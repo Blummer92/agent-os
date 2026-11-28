@@ -310,6 +310,16 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
     if lesson_id is None:
         return LessonActivationSkip(None, "missing-stable-identity")
 
+    # Preserve an identity-scoped case refusal even if another property
+    # is also invalid. Otherwise a clean-looking twin can reach CKR2.
+    applicability_cases = (
+        _parse_applicability_cases(properties[_SUPPORTING_CASES_PROPERTY])
+        if _SUPPORTING_CASES_PROPERTY in properties
+        else ()
+    )
+    if applicability_cases is None:
+        return LessonActivationSkip(lesson_id, _INVALID_SUPPORTING_CASES)
+
     source_revision = row.get("last_edited_time")
     if not isinstance(source_revision, str) or not source_revision.strip():
         return LessonActivationSkip(lesson_id, "missing-verified-revision")
@@ -350,14 +360,6 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
     applies_to = _multi_select_names(properties.get(_APPLIES_TO_PROPERTY))
     if applies_to is None:
         return LessonActivationSkip(lesson_id, "ambiguous-applies-to-vocabulary")
-
-    applicability_cases = (
-        _parse_applicability_cases(properties[_SUPPORTING_CASES_PROPERTY])
-        if _SUPPORTING_CASES_PROPERTY in properties
-        else ()
-    )
-    if applicability_cases is None:
-        return LessonActivationSkip(lesson_id, _INVALID_SUPPORTING_CASES)
 
     canonical_ref = _github_source_link(properties.get(_SOURCE_LINK_PROPERTY))
     currentness = KnowledgeCurrentness.CURRENT if canonical_ref else KnowledgeCurrentness.UNVERIFIABLE
@@ -441,11 +443,16 @@ def _bound_relevant_lessons_with_order(
             prior, coverage = _rank_tied_candidates(request, candidates)
             prior_ordered.extend(candidates[i].knowledge_id for i in prior)
             reordered.extend(candidates[i].knowledge_id for i in coverage)
-        # Bound identities first, then retain every original record for those
-        # identities, including otherwise unranked conflicting revisions.
-        ranked_ids = _bounded_identity_order(reordered)
+        # Apply eligibility to the frozen rank, not to its scoring corpus.
+        # Keep every original revision of usable identities for conflict checks.
+        eligible_ids = {lesson.lesson_id for lesson in lessons if _lesson_is_eligible(lesson)}
+        ranked_ids = _bounded_identity_order(
+            identity for identity in reordered if identity in eligible_ids
+        )
         selected_ids = set(ranked_ids)
-        prior_ids = _bounded_identity_order(prior_ordered)
+        prior_ids = _bounded_identity_order(
+            identity for identity in prior_ordered if identity in eligible_ids
+        )
         prior_member_set = set(prior_ids)
         if selected_ids != prior_member_set:
             prior_bounded = tuple(

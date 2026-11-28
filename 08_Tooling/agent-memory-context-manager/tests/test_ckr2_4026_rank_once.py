@@ -280,7 +280,8 @@ def test_production_filters_ineligible_before_selecting_without_rescoring(monkey
     assert ranked.selection_reason_codes == ("knowledge-sufficient",)
     assert ranked.selected_lesson_ids == ("LL-18", "LL-9", "LL-55")
     _assert_generic_abstention(result)
-    assert result.candidate_count == 4
+    # Backfill the disabled identity without recalculating full-pool weights.
+    assert result.candidate_count == 5
 
 
 @pytest.mark.parametrize("learning_type", [

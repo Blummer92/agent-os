@@ -170,3 +170,99 @@ def test_partial_supporting_case_property_does_not_become_a_candidate(marker):
     item = _example(201)
     item["properties"]["Supporting Cases"].update(marker)
     assert normalize_lesson_row(item) == LessonActivationSkip("LL-201", "invalid-supporting-cases")
+
+
+@pytest.mark.parametrize("omitted", ["last_edited_time", "Lesson Learned", "Learning Type"])
+def test_bad_case_refusal_survives_another_normalization_failure(omitted):
+    valid = _example(201, cases=None)
+    malformed = _example(201)
+    malformed["properties"]["Supporting Cases"] = {"type": "select"}
+    if omitted == "last_edited_time":
+        del malformed[omitted]
+    else:
+        del malformed["properties"][omitted]
+    request = replace(
+        LL102_REQUEST, known_knowledge_refs=(), capability_keywords=("quality-assurance",),
+    )
+    result = orchestrate_lesson_retrieval(
+        request, execute_read=_pages([valid], [malformed, _example(202, cases=None)]),
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("LL-202",)
+    assert result.retrieval_diagnostics["skip_reasons"] == {"invalid-supporting-cases": 1}
+
+
+def test_bad_case_copy_also_refuses_a_structured_twin():
+    valid = _example(201)
+    malformed = _example(201)
+    malformed["properties"]["Supporting Cases"] = {"type": "select"}
+    request = replace(
+        LL102_REQUEST, known_knowledge_refs=(),
+        capability_keywords=("review durable run evidence",),
+    )
+    result = orchestrate_lesson_retrieval(
+        request, execute_read=_pages([valid], [malformed, _example(202)]),
+    )
+    assert result.selected_lesson_ids == ("LL-202",)
+
+
+def test_invalid_cases_cannot_bypass_known_identity_scope():
+    unrelated = _example(202)
+    unrelated["properties"]["Supporting Cases"] = {"type": "select"}
+    request = replace(
+        LL102_REQUEST, known_knowledge_refs=("LL-201",),
+        capability_keywords=("review durable run evidence",),
+    )
+    result = orchestrate_lesson_retrieval(request, execute_read=_pages([_example(201), unrelated]))
+    assert result.selected_lesson_ids == ()
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
+
+
+@pytest.mark.parametrize("sizes", [[0] * 20 + [18], [410] * 5], ids=["segment-count", "aggregate-length"])
+def test_case_budget_is_checked_before_any_case_can_surface(sizes):
+    from agent_memory_context_manager.lesson_activation_bridge import LessonActivationSkip, normalize_lesson_row
+
+    item = _example(201)
+    values = [("x" * size) + (";" if size else "") for size in sizes]
+    item["properties"]["Supporting Cases"]["rich_text"] = [
+        {"type": "text", "text":{"content": value}, "plain_text": value} for value in values
+    ]
+    assert normalize_lesson_row(item) == LessonActivationSkip("LL-201", "invalid-supporting-cases")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("route", ["workspace", "activation"])
+def test_disabled_rows_do_not_take_any_of_the_five_shortlist_slots(route, reverse):
+    from agent_memory_context_manager.lesson_activation_bridge import orchestrate_lesson_activation
+
+    rows = [_example(i) for i in range(201, 207)]
+    for item in rows[:-1]:
+        item["properties"]["Surface Before Work?"]["checkbox"] = False
+    retrieve = orchestrate_lesson_activation if route == "activation" else orchestrate_lesson_retrieval
+    req = replace(
+        LL102_REQUEST, known_knowledge_refs=(),
+        capability_keywords=("review durable run evidence",),
+    )
+    control = retrieve(req, execute_read=_pages([rows[-1]]))
+    result = retrieve(req, execute_read=_pages(rows[::-1] if reverse else rows))
+    assert control.selected_lesson_ids == ("LL-206",)
+    assert result.selected_lesson_ids == control.selected_lesson_ids
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+
+
+def test_shortlist_backfill_preserves_the_eligible_ineligible_conflict():
+    first = [_example(i) for i in range(201, 206)]
+    for row in first:
+        row["properties"]["Surface Before Work?"]["checkbox"] = False
+    ineligible = _example(206)
+    ineligible["properties"]["Surface Before Work?"]["checkbox"] = False
+    request = replace(
+        LL102_REQUEST, known_knowledge_refs=(),
+        capability_keywords=("review durable run evidence",),
+    )
+    result = orchestrate_lesson_retrieval(
+        request, execute_read=_pages(first, [_example(206), ineligible]),
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW
+    assert result.selection_reason_codes == ("duplicate-identity-conflict",)
+    assert result.selected_lesson_ids == ()
