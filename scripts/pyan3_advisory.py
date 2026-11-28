@@ -118,13 +118,11 @@ def _make_profile_visitor(modules: dict[str, str], root: Path):
 def _normalize(visitor, root: Path, modules: dict[str, str] | None = None) -> tuple[list[dict], list[dict], list[dict], int]:
     """Reduce Pyan3's noisy graph to defined structural nodes and their edges."""
     nodes: dict[str, dict] = {}
-    raw: dict[str, object] = {}
     for group in visitor.nodes.values():
         for node in group:
             if _kind(node) not in STRUCTURAL or not node.defined or node.name == "^^^argument^^^":
                 continue
             nid = _node_id(node)
-            raw[nid] = node
             filename = getattr(node, "filename", None) or ""
             if modules is not None and filename:
                 filename = modules.get(filename, "")
