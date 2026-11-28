@@ -15,7 +15,7 @@ from pathlib import Path
 
 MAX_EVIDENCE_BYTES = 8_000_000
 _SHA = re.compile(r"^[0-9a-f]{40}$")
-_SCHEMAS = {"jscpd": "agent-os-jscpd-advisory/1", "pyan3": "agent-os-pyan3-advisory/1"}
+ADVISORY_SCHEMAS = {"jscpd": "agent-os-jscpd-advisory/1", "pyan3": "agent-os-pyan3-advisory/1"}
 PASSING = frozenset({"ok", "ok-zero-findings"})
 
 
@@ -59,8 +59,8 @@ def _candidates_consistent(data: dict, count: int) -> bool:
 
 
 def classify(kind: str, path: Path, expected_sha: str) -> tuple[str, str]:
-    """Return ``(state, detail)``; only ``ok`` and ``ok-zero-findings`` may pass."""
-    if kind not in _SCHEMAS:
+    """Validate one advisory report on disk; failures are report-only."""
+    if kind not in ADVISORY_SCHEMAS:
         raise ValueError(f"unknown advisory kind: {kind}")
     if not _SHA.fullmatch(expected_sha):
         return "invalid-evidence", "expected head SHA is not a 40-hex commit"
@@ -72,7 +72,16 @@ def classify(kind: str, path: Path, expected_sha: str) -> tuple[str, str]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return "invalid-evidence", "evidence is unreadable or not JSON"
-    if not isinstance(data, dict) or data.get("schema") != _SCHEMAS[kind] or data.get("tool") != kind:
+    return classify_payload(kind, data, expected_sha)
+
+
+def classify_payload(kind: str, data: object, expected_sha: str) -> tuple[str, str]:
+    """Shared report contract for the on-disk guard, health, and ZIP collector."""
+    if kind not in ADVISORY_SCHEMAS:
+        raise ValueError(f"unknown advisory kind: {kind}")
+    if not _SHA.fullmatch(expected_sha):
+        return "invalid-evidence", "expected head SHA is not a 40-hex commit"
+    if not isinstance(data, dict) or data.get("schema") != ADVISORY_SCHEMAS[kind] or data.get("tool") != kind:
         return "invalid-evidence", "schema or tool does not match the producer contract"
     if data.get("head_sha") != expected_sha:
         return "stale-sha", "evidence head_sha does not match the pull request head"
@@ -94,7 +103,7 @@ def classify(kind: str, path: Path, expected_sha: str) -> tuple[str, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kind", required=True, choices=sorted(_SCHEMAS))
+    parser.add_argument("--kind", required=True, choices=sorted(ADVISORY_SCHEMAS))
     parser.add_argument("--file", required=True, type=Path)
     parser.add_argument("--sha", required=True)
     args = parser.parse_args(argv)

@@ -53,7 +53,8 @@ def test_generate_outcome_failure_overrides_stale_report(tmp_path) -> None:
     out_dir = tmp_path / "out"
     health_dir = tmp_path / "health"
     out_dir.mkdir()
-    report = {"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": "ok", "head_sha": HEAD}
+    report = {"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": "ok", "head_sha": HEAD,
+              "candidate_count": 0, "candidates": []}
     (out_dir / "pyan3-advisory.json").write_text(json.dumps(report), encoding="utf-8")
     rc = main(["--tool", "pyan3", "--output-dir", str(out_dir), "--report", "pyan3-advisory.json",
                "--head", HEAD, "--generate-outcome", "failure", "--health-dir", str(health_dir)])

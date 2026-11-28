@@ -23,13 +23,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from scripts.advisory_evidence_guard import (
+    ADVISORY_SCHEMAS,
+    classify as classify_advisory_file,
+    classify_payload,
+)
+
 SCHEMA = "agent-os-ci-evidence-health/1"
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
-_ADVISORY_SCHEMAS = {
-    "pyan3": "agent-os-pyan3-advisory/1",
-    "jscpd": "agent-os-jscpd-advisory/1",
-}
 
 # pytest 9 counts unittest/pytest subtests in the suite ``tests`` total
 # without emitting one <testcase> per subtest, so a genuine aggregate
@@ -388,6 +390,7 @@ def classify_issue_acceptance(text: str, *, workflow_conclusion: str) -> dict:
 
 
 def validate_advisory_report(report: AdvisoryReport | None, *, expected_head: str) -> str:
+    """Validate a typed envelope only; use file/payload validation for ingestion."""
     if report is None:
         return "EVIDENCE_MISSING"
     if not _SHA.fullmatch(expected_head) or report.head_sha != expected_head:
@@ -396,7 +399,7 @@ def validate_advisory_report(report: AdvisoryReport | None, *, expected_head: st
         return "REJECT_SCANNER_ERROR"
     if report.status != "ok":
         return "REJECT_SCHEMA"
-    if _ADVISORY_SCHEMAS.get(report.tool) != report.schema:
+    if ADVISORY_SCHEMAS.get(report.tool) != report.schema:
         return "REJECT_SCHEMA"
     return "EVIDENCE_VALID"
 
@@ -406,7 +409,7 @@ def load_advisory_report(path: Path, *, tool: str) -> AdvisoryReport | None:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(payload, dict):
+    if not isinstance(payload, dict) or payload.get("tool") != tool:
         return None
     status = payload.get("status")
     head_sha = payload.get("head_sha")
@@ -416,19 +419,24 @@ def load_advisory_report(path: Path, *, tool: str) -> AdvisoryReport | None:
     return AdvisoryReport(tool=tool, schema=schema, status=status, head_sha=head_sha)
 
 
+_REPORT_STATE_TO_HEALTH = {
+    "ok": "EVIDENCE_VALID",
+    "ok-zero-findings": "EVIDENCE_VALID",
+    "artifact-missing": "EVIDENCE_MISSING",
+    "stale-sha": "REJECT_WRONG_HEAD",
+    "scanner-error": "REJECT_SCANNER_ERROR",
+    "invalid-evidence": "REJECT_SCHEMA",
+}
+
+
 def validate_advisory_report_file(path: Path, *, tool: str, expected_head: str) -> str:
-    if not path.is_file():
-        return "EVIDENCE_MISSING"
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return "REJECT_SCHEMA"
-    if not isinstance(payload, dict):
-        return "REJECT_SCHEMA"
-    report = load_advisory_report(path, tool=tool)
-    if report is None:
-        return "REJECT_SCHEMA"
-    return validate_advisory_report(report, expected_head=expected_head)
+    state, _ = classify_advisory_file(tool, path, expected_head)
+    return _REPORT_STATE_TO_HEALTH[state]
+
+
+def validate_advisory_report_payload(payload: object, *, tool: str, expected_head: str) -> str:
+    state, _ = classify_payload(tool, payload, expected_head)
+    return _REPORT_STATE_TO_HEALTH[state]
 
 
 def parse_junit_report(xml: bytes, *, max_bytes: int = 8_000_000) -> tuple[tuple[str, ...], dict[str, int], tuple[tuple[int, int], ...]]:
@@ -738,7 +746,7 @@ def build_health_receipt(
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tool", required=True, choices=sorted(_ADVISORY_SCHEMAS))
+    parser.add_argument("--tool", required=True, choices=sorted(ADVISORY_SCHEMAS))
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--report", required=True)
     parser.add_argument("--head", required=True)
