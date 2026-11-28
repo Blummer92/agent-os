@@ -45,6 +45,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # A changed file with one of these suffixes that no registered project owns is an
 # unknown JS/TS project and fails closed.
 _NODE_SOURCE_SUFFIXES = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+_UNSUPPORTED_NODE_LOCKFILES = frozenset({
+    "pnpm-lock.yaml", "pnpm-workspace.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+})
+_NODE_MANIFESTS = frozenset({"package.json", "package-lock.json", "npm-shrinkwrap.json"}) | _UNSUPPORTED_NODE_LOCKFILES
 
 
 class Project(NamedTuple):
@@ -189,8 +193,9 @@ def unowned_node_changes(
     own project. Untouched unregistered projects never fail unrelated pull requests.
     """
     changed = [_normalize(p) for p in changed_files if p]
-    # A path a registered project reads from outside its directory is known to the lane too.
-    known = [project.directory for project in projects] + [
+    registered = {project.directory for project in projects}
+    # Trigger-only paths own inputs, not independent nested package manifests.
+    known = list(registered) + [
         extra for project in projects for extra in project.also_triggered_by
     ]
 
@@ -199,23 +204,39 @@ def unowned_node_changes(
 
     unowned: set[str] = set()
     for path in changed:  # added or edited manifests, even where HEAD tracks nothing else (deleted paths are excluded upstream)
-        if PurePosixPath(path).name in ("package.json", "package-lock.json"):
+        if PurePosixPath(path).name in _NODE_MANIFESTS:
             directory = str(PurePosixPath(path).parent)
             if directory == ".":
                 unowned.add("package.json (repository root)")
-            elif not owned(directory):
+            elif directory not in registered:
                 unowned.add(directory)
     for tracked in tracked_files:
         tracked = _normalize(tracked)
-        if PurePosixPath(tracked).name != "package.json":
+        if PurePosixPath(tracked).name not in _NODE_MANIFESTS:
             continue
         directory = str(PurePosixPath(tracked).parent)
-        if directory != "." and not owned(directory) and any(_under(path, directory) for path in changed):
+        if directory != "." and directory not in registered and any(
+            _under(path, directory) for path in changed
+        ):
             unowned.add(directory)
     unowned.update(
         path for path in changed if path.endswith(_NODE_SOURCE_SUFFIXES) and not owned(path)
     )
     return tuple(sorted(unowned))
+
+
+def unsupported_node_lockfiles(
+    projects: Sequence[Project],
+    files: Iterable[str],
+) -> tuple[str, ...]:
+    """Identify exact registered project roots for which the lane cannot use its npm plan."""
+    roots = {project.directory for project in projects}
+    return tuple(sorted({
+        path
+        for path in map(_normalize, files)
+        if PurePosixPath(path).name in _UNSUPPORTED_NODE_LOCKFILES
+        and str(PurePosixPath(path).parent) in roots
+    }))
 
 
 class _CaseEvidence(NamedTuple):
@@ -565,6 +586,14 @@ def main() -> int:
         _summary(lines)
         _annotate("notice", message)
         return 0
+
+    unsupported = unsupported_node_lockfiles(applicable, (*tracked, *present))
+    if unsupported:
+        message = "unsupported Node package manager configuration for the registered frontend plan: " + ", ".join(unsupported)
+        lines.append(f"- FAIL: {message}")
+        _summary(lines)
+        _annotate("error", message)
+        return 1
 
     results = run_projects(applicable)
     problems = evaluate(applicable, results)

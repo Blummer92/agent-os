@@ -82,7 +82,7 @@ def _report(reason=None, **fields):
     }
 
 
-def _measure(path, expected_files):
+def _measure(path, expected_files, *, floor=FLOOR):
     try:
         with path.open("rb") as handle:
             data = handle.read(MAX_REPORT_BYTES + 1)
@@ -94,7 +94,7 @@ def _measure(path, expected_files):
         if meta["branch_coverage"] is not True or not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){2}", version):
             raise ValueError
         lines, statements, branches, branch_total = totals = _counts(report["totals"])
-        if not statements or not branch_total:
+        if not statements or (floor is not None and not branch_total):
             raise ValueError
         raw = report["files"]
         if not isinstance(raw, dict) or not raw:
@@ -116,7 +116,7 @@ def _measure(path, expected_files):
 
     covered, total = lines + branches, statements + branch_total
     return _report(
-        "coverage-below-floor" if covered * 100 < FLOOR * total else None,
+        "coverage-below-floor" if floor is not None and covered * 100 < floor * total else None,
         covered=covered, total=total, tool_version=version, source_files=len(expected_files),
         report_sha256=hashlib.sha256(data).hexdigest(),
     )
