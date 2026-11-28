@@ -266,3 +266,15 @@ def test_shortlist_backfill_preserves_the_eligible_ineligible_conflict():
     assert result.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW
     assert result.selection_reason_codes == ("duplicate-identity-conflict",)
     assert result.selected_lesson_ids == ()
+
+
+def test_negated_partial_overlap_does_not_contradict_a_long_positive_case():
+    case = "webhook delivery retry budget telemetry metrics"
+    lesson = ll102_candidate(
+        applicability_cases=(case,), use_when=("Persist the observed record",),
+        avoid_when=("Do not use webhook delivery retry budget",),
+    )
+    result = evaluate_applicability(replace(LL102_REQUEST, capability_keywords=(case,)), lesson)
+    assert result.matched and not result.contradicted, (
+        "four shared terms cannot veto a six-term positive case"
+    )
