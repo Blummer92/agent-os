@@ -26,6 +26,10 @@ def tree(root: Path, files: dict[str, str]) -> str:
         dest = root / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(body, encoding="utf-8")
+    return commit_all(root, "fixture")
+
+
+def commit_all(root: Path, message: str) -> str:
     git(root, "add", ".")
     git(
         root,
@@ -36,7 +40,7 @@ def tree(root: Path, files: dict[str, str]) -> str:
         "commit",
         "--no-gpg-sign",
         "-qm",
-        "fixture",
+        message,
     )
     return git(root, "rev-parse", "HEAD")
 
@@ -212,30 +216,40 @@ def test_real_tool_clean_and_findings(tool, tmp_path):
         "from pathlib import Path\n\ndef accepts(x: int) -> int:\n    return 'a'\n",
         encoding="utf-8",
     )
-    git(root, "add", ".")
-    git(
-        root,
-        "-c",
-        "user.name=Fixture",
-        "-c",
-        "user.email=fixture@example.test",
-        "commit",
-        "--no-gpg-sign",
-        "-qm",
-        "findings",
-    )
+    new = commit_all(root, "findings")
     out = tmp_path / "findings"
-    assert (
-        scanner.main(
-            [*args, "--head", git(root, "rev-parse", "HEAD"), "--out", str(out)]
-        )
-        == 0
-    )
+    assert scanner.main([*args, "--head", new, "--out", str(out)]) == 0
     receipt = json.loads((out / "receipt.json").read_text())
     assert receipt["status"] == "findings"
     assert next(iter(receipt["executions"].values()))["by_rule"] == {
         ("F401" if tool == "ruff" else "return-value"): 1
     }
+
+
+def test_ruff_runner_refuses_incomplete_inventory_before_lint(tmp_path, monkeypatch):
+    root = tmp_path / "src"
+    head = tree(root, {"a.py": "pass\n", "b.py": "pass\n"})
+    seen = []
+
+    def fake_call(command, _stage, **_kwargs):
+        seen.append(command)
+        if "--version" in command:
+            return 0, "ruff 0.17.6\n", 0.0
+        assert "--show-files" in command, "refused inventory must not start linting"
+        return 0, "a.py\na.py\n", 0.0
+
+    monkeypatch.setattr(scanner, "call", fake_call)
+    out = tmp_path / "out"
+    assert (
+        scanner.main(
+            ["--root", str(root), "--head", head, "--tool", "ruff", "--out", str(out)]
+        )
+        == 1
+    )
+    receipt = json.loads((out / "receipt.json").read_text())
+    assert receipt["status"] == "scanner-error"
+    assert receipt["reason"] == "ruff-file-inventory-mismatch"
+    assert len(seen) == 2
 
 
 def test_mypy_duplicate_target_receipt_and_mismatched_error_total_are_rejected():

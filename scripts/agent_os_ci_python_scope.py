@@ -83,6 +83,7 @@ def stage_sources(
         dest = stage / item.path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
+    cfg_paths = {stage / cfg.path for cfg in cfgs}
     for cfg in cfgs:
         p = stage / cfg.path
         doc = tomllib.loads(p.read_text(encoding="utf-8"))
@@ -94,7 +95,6 @@ def stage_sources(
             if not isinstance(extend, str) or Path(extend).is_absolute():
                 raise ScopeError(f"unbound-ruff-config: {cfg.path}")
             destination = (p.parent / extend).resolve()
-            cfg_paths = {stage / x.path for x in cfgs}
             # Validate every nested link once; reject paths outside verified configs.
             if destination not in cfg_paths:
                 raise ScopeError(f"unbound-ruff-config: {cfg.path}")
@@ -150,11 +150,15 @@ def call(
     return ran.returncode, normal, round(time.monotonic() - start, 4)
 
 
-def ruff_result(files: tuple[str, ...], listed: str, diagnostics: str, rc: int) -> dict:
-    shown = tuple(x.removeprefix("./") for x in listed.splitlines())
-    expected = set(files)
-    if set(shown) != expected or len(shown) != len(files):
+def _require_ruff_files(expected: tuple[str, ...], shown: list[str]) -> None:
+    if len(shown) != len(expected) or set(shown) != set(expected):
         raise ScopeError("ruff-file-inventory-mismatch")
+
+
+def ruff_result(files: tuple[str, ...], listed: str, diagnostics: str, rc: int) -> dict:
+    shown = [x.removeprefix("./") for x in listed.splitlines()]
+    _require_ruff_files(files, shown)
+    expected = set(files)
     try:
         rows = json.loads(diagnostics)
     except ValueError as exc:
@@ -303,10 +307,7 @@ def run_tool(
         )
         if rc:
             raise ScopeError("ruff-discovery-error")
-        if set(listed.splitlines()) != set(files) or len(listed.splitlines()) != len(
-            files
-        ):
-            raise ScopeError("ruff-file-inventory-mismatch")
+        _require_ruff_files(files, listed.splitlines())
         rc, log, seconds = call(
             [*args, "--output-format", "json", "--", *files],
             stage,
