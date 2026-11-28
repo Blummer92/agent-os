@@ -1,0 +1,32 @@
+[
+  {
+    "id": "4114-coding_knowledge_selection",
+    "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+    "base": "0d3d4a42113dba4ed18a85019e4c5de4fa5d97ab",
+    "head": "4903ae9e915515e3476ab0d0ef19682bbef6f287",
+    "blobs": {
+      "base": "ac7f28554d8c65d6c39e7f6231a77ab79e7d0b20",
+      "head": "a3bde96c21fc082e8965551d96be16a4a8056309"
+    }
+  },
+  {
+    "id": "4144-test_markdown_line_limit_advisory",
+    "path": "tests/test_markdown_line_limit_advisory.py",
+    "base": "c9b3fa3fd15e66800507bf566904daa065f7d108",
+    "head": "be9c71ec2d51051fb02e01bdc5efec1c45e4b2cd",
+    "blobs": {
+      "base": "e1e106dfc508bd784dead99b85dabd4a107091d5",
+      "head": "1c98932d348d77f125734e3ad061870daf9c387f"
+    }
+  },
+  {
+    "id": "4114-bridge",
+    "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py",
+    "base": "0d3d4a42113dba4ed18a85019e4c5de4fa5d97ab",
+    "head": "4903ae9e915515e3476ab0d0ef19682bbef6f287",
+    "blobs": {
+      "base": "311c8bd89ec02ff1391bb4b559033590f6867700",
+      "head": "f1b42de50701a9ea2bf6a0c73d2d3acb0856bb14"
+    }
+  }
+]

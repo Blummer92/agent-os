@@ -1,0 +1,5 @@
+platform	filename	sha256
+linux-x86_64	ast_grep_py-0.51.3-cp312-cp312-manylinux_2_28_x86_64.whl	5074a995399ad6617b2ecae108d7a7ada26b349745c1b6fea8cb554bad97b598
+linux-arm64	ast_grep_py-0.51.3-cp312-cp312-manylinux_2_28_aarch64.whl	dc416c1f7e97f0dac114f379d2f12e5a3d85da3e1e6801f3da858cd0739dee19
+macos-arm64	ast_grep_py-0.51.3-cp312-cp312-macosx_11_0_arm64.whl	409f1cdb5015a19cfefba52bde41646fb27c690ac4bdfe2fc8ce3ff685f3a264
+macos-x86_64	ast_grep_py-0.51.3-cp312-cp312-macosx_10_12_x86_64.whl	901de3a6214d745770dbb3c727be009b8cafcedf4e56a8d184e4940c56127da2

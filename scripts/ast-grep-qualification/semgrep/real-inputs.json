@@ -1,0 +1,99 @@
+[
+  {
+    "base": {
+      "blob_sha1": "0d9da9d78212df85fa672140b4ab7ce3ec98a23a",
+      "commit": "b748994c7e37a68ccc8ecd7bb53d7a8fbcecd586",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "repository": "Blummer92/agent-os",
+      "sha256": "e556790683200a10ac89b292ea5c89905bb695894148bcd6f5eb98a3c817e229"
+    },
+    "base_commit": "b748994c7e37a68ccc8ecd7bb53d7a8fbcecd586",
+    "base_status": "available",
+    "focus_symbol": null,
+    "head": {
+      "blob_sha1": "ac7f28554d8c65d6c39e7f6231a77ab79e7d0b20",
+      "commit": "67c5b5cc86e5d21b76bf28e3aae9d7206247e817",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "repository": "Blummer92/agent-os",
+      "sha256": "3aec1527d7578007704a8706d3d7e08e1c390192279f7aff70924d308a147041"
+    },
+    "head_commit": "67c5b5cc86e5d21b76bf28e3aae9d7206247e817",
+    "id": "pr-4097",
+    "pr": 4097,
+    "scope": "one pinned primary changed file"
+  },
+  {
+    "base": null,
+    "base_commit": "00dcf6841a2165e8068317fc2407e9e8653605a2",
+    "base_status": "verified-addition",
+    "focus_symbol": null,
+    "head": {
+      "blob_sha1": "2be660a9d6e76bc9ff7f31c3a8abe46e5786c303",
+      "commit": "e72c9623b5d0e3d5516f48f14de9d9c7e1ae4164",
+      "path": ".github/workflows/agent-os-post-merge-learning.yml",
+      "repository": "Blummer92/agent-os",
+      "sha256": "bd969431e042be157f7fa9e090511f8ebe6b5a3ad799ffab8dc8f93187799060"
+    },
+    "head_commit": "e72c9623b5d0e3d5516f48f14de9d9c7e1ae4164",
+    "id": "pr-4102",
+    "pr": 4102,
+    "scope": "one pinned primary changed file"
+  },
+  {
+    "base": null,
+    "base_commit": "b089253882aa3ccda3ad3e531630706fc8eea6b7",
+    "base_status": "verified-addition",
+    "focus_symbol": null,
+    "head": {
+      "blob_sha1": "f6c125bab1c968bccec0e60629500d49d083a8c2",
+      "commit": "daa00a2801320bd0cb177ffe91e439c3c3c3c83f",
+      "path": ".github/workflows/agent-os-root-shadow.yml",
+      "repository": "Blummer92/agent-os",
+      "sha256": "0bb624b3591150103c826ccd3928b96b1a61ac4cf99ead347f61b6a09f0a3e29"
+    },
+    "head_commit": "daa00a2801320bd0cb177ffe91e439c3c3c3c83f",
+    "id": "pr-4154",
+    "pr": 4154,
+    "scope": "one pinned primary changed file"
+  },
+  {
+    "base": null,
+    "base_commit": "00dcf6841a2165e8068317fc2407e9e8653605a2",
+    "base_status": "verified-addition",
+    "focus_symbol": null,
+    "head": {
+      "blob_sha1": "c3b6526470d8501a39774383e61a002d65129bbb",
+      "commit": "9fd1aa9d0c7b0ef0c2da2052f4e5104b4f99259b",
+      "path": "scripts/ci_perf/check_summary.py",
+      "repository": "Blummer92/agent-os",
+      "sha256": "b3ffa96f639f7f03c558d7d15895651071fe61417ba4375d4fff1088e9585437"
+    },
+    "head_commit": "9fd1aa9d0c7b0ef0c2da2052f4e5104b4f99259b",
+    "id": "pr-4165",
+    "pr": 4165,
+    "scope": "one pinned primary changed file"
+  },
+  {
+    "base": {
+      "blob_sha1": "33ae8dceea5dcd324c86e6a29e7a77a5213b1136",
+      "commit": "02182a0dce6d1d6bd80079bbea1ee88af44ccc66",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "repository": "Blummer92/agent-os",
+      "sha256": "b52796d0b80637ab12e072cf092ac27be95adbb9ead5a7080697e005ae83328e"
+    },
+    "base_commit": "02182a0dce6d1d6bd80079bbea1ee88af44ccc66",
+    "base_status": "available",
+    "focus_symbol": null,
+    "head": {
+      "blob_sha1": "2701547ca1dc7632ea7d1d9aff2c735ab692278c",
+      "commit": "8dbb88278867170efafd88b43ba6c731cc25c951",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "repository": "Blummer92/agent-os",
+      "sha256": "b3fdc0ef9b24a4460ca3a6cd263c0fbbad0e5bbe25078ab51a6bb3729083dab3"
+    },
+    "head_commit": "8dbb88278867170efafd88b43ba6c731cc25c951",
+    "id": "pr-4167",
+    "pr": 4167,
+    "scope": "one pinned primary changed file"
+  }
+]

@@ -1,0 +1,309 @@
+{
+  "backend": "reference",
+  "controls": [
+    {
+      "base": [
+        {
+          "line_end": 2,
+          "line_sha256": "d5a4a22ceea9e8c1fde51516eaf608407bd764a6754771586ce10c0ac0768575",
+          "line_start": 2,
+          "rule": "normalize-label"
+        },
+        {
+          "line_end": 3,
+          "line_sha256": "d5427d876b59f37eab251967883b80bbebdb995542d3af6d4e042c7bf49401db",
+          "line_start": 3,
+          "rule": "preview-label"
+        }
+      ],
+      "base_blob": "a94ac5beae2033522bb014ee9c22cbdb4f273975",
+      "head": [
+        {
+          "line_end": 4,
+          "line_sha256": "78dcb49f097875d0e40b701e16f8a6b7b894b11057e4e2f1a1e81cd480d51a26",
+          "line_start": 4,
+          "rule": "normalize-label"
+        },
+        {
+          "line_end": 3,
+          "line_sha256": "e1c9bd6d885e809e08395eeec6bfad583436001acd7141fdb09734c2c4f59a91",
+          "line_start": 3,
+          "rule": "preview-label"
+        }
+      ],
+      "head_blob": "acd11fa54b18cf9bd02df5c77c9936751958cc65",
+      "id": "conditionally-reversed",
+      "note": "Textual order changes, but paths differ. Do not equate reordering with a behavior proof.",
+      "semantic_applicability": "unverified"
+    },
+    {
+      "base": [
+        {
+          "line_end": 3,
+          "line_sha256": "2f20f3848092ca4cc37c063842cdd9d24c8f1960e127aea0f603ee60f75a1057",
+          "line_start": 2,
+          "rule": "text-guard"
+        }
+      ],
+      "base_blob": "bcefc99bb1473adf05e56849f5100d76aa98fa1d",
+      "head": [],
+      "head_blob": "1d087acfedb0a93d93b18c7e0729a04e0664d7da",
+      "id": "equivalent-guard-refactor",
+      "note": "Lost exact pattern does not mean guard behavior disappeared.",
+      "semantic_applicability": "unverified"
+    },
+    {
+      "base": [
+        {
+          "line_end": 2,
+          "line_sha256": "b5be8b07c47c5635a93873d613e3d823d660d52d817db861cc40d15036529186",
+          "line_start": 2,
+          "rule": "format-count"
+        }
+      ],
+      "base_blob": "6ab952aebe2ce7c2527ca876aca160ffd82c0eb0",
+      "head": [
+        {
+          "line_end": 5,
+          "line_sha256": "435cb79f13c18affc9d416d8a896dfff490a9d401558281d1f616ed22cf46370",
+          "line_start": 5,
+          "rule": "default-caption"
+        },
+        {
+          "line_end": 3,
+          "line_sha256": "63969e280cb6e56d878e4c2be1bb8df0e6c88972135b9de3f9055dd02cdab26d",
+          "line_start": 3,
+          "rule": "format-count"
+        },
+        {
+          "line_end": 5,
+          "line_sha256": "0c634b5a2e9cbb3b4a7df334750eeb1a178346ef7e75021ceafee91e36715a45",
+          "line_start": 4,
+          "rule": "handler-value-error"
+        }
+      ],
+      "head_blob": "c8d717b7d423e5352227ab08985c34b91d4b2cc2",
+      "id": "fallback-added",
+      "note": "Added handler and default caption are facts; whether that fallback is appropriate requires policy/context.",
+      "semantic_applicability": "unverified"
+    },
+    {
+      "base": [
+        {
+          "line_end": 2,
+          "line_sha256": "6f051bc637e00365cc0ed5348fa0e7b7ff3a8a92880110ebf993436c0da2b285",
+          "line_start": 2,
+          "rule": "queued"
+        }
+      ],
+      "base_blob": "ef09885f506a318a780cf1e3f338aadb8795381d",
+      "head": [
+        {
+          "line_end": 2,
+          "line_sha256": "27d63bfe6afac8bae1d9091cadb0245d71163f24a80d19757bbd6c51884adcde",
+          "line_start": 2,
+          "rule": "done"
+        }
+      ],
+      "head_blob": "676d9353f51876983a05ea691c2018a8ad587dc4",
+      "id": "display-transition-label",
+      "note": "Changed state label does not prove a valid state-machine transition.",
+      "semantic_applicability": "unverified"
+    },
+    {
+      "base": [
+        {
+          "line_end": 5,
+          "line_sha256": "435cb79f13c18affc9d416d8a896dfff490a9d401558281d1f616ed22cf46370",
+          "line_start": 5,
+          "rule": "default-caption"
+        },
+        {
+          "line_end": 3,
+          "line_sha256": "63969e280cb6e56d878e4c2be1bb8df0e6c88972135b9de3f9055dd02cdab26d",
+          "line_start": 3,
+          "rule": "format-count"
+        },
+        {
+          "line_end": 5,
+          "line_sha256": "0c634b5a2e9cbb3b4a7df334750eeb1a178346ef7e75021ceafee91e36715a45",
+          "line_start": 4,
+          "rule": "handler-value-error"
+        }
+      ],
+      "base_blob": "c8d717b7d423e5352227ab08985c34b91d4b2cc2",
+      "head": [
+        {
+          "line_end": 5,
+          "line_sha256": "435cb79f13c18affc9d416d8a896dfff490a9d401558281d1f616ed22cf46370",
+          "line_start": 5,
+          "rule": "default-caption"
+        },
+        {
+          "line_end": 3,
+          "line_sha256": "63969e280cb6e56d878e4c2be1bb8df0e6c88972135b9de3f9055dd02cdab26d",
+          "line_start": 3,
+          "rule": "format-count"
+        },
+        {
+          "line_end": 5,
+          "line_sha256": "2e6621d4d351ec9894dcb22b0f9aa167a5ee8fbe79d4f4fbe0ac89c8453fad7b",
+          "line_start": 4,
+          "rule": "handler-exception"
+        }
+      ],
+      "head_blob": "a6cf8de10866a36ef84dba76fd2b2270cd246afc",
+      "id": "exception-broadened",
+      "note": "Caught names differ structurally; actual class binding and effects still need context.",
+      "semantic_applicability": "unverified"
+    },
+    {
+      "base": [
+        {
+          "line_end": 3,
+          "line_sha256": "ffa3197eca661fee0cd52ae2da1e162b1d68ed720ad886f0b7facd83557e567c",
+          "line_start": 2,
+          "rule": "validation"
+        }
+      ],
+      "base_blob": "985dc213cf333584dcc2012559f21aa6852f013a",
+      "head": [],
+      "head_blob": "94207af362917774c050d2d8050e5284dc3b1c21",
+      "id": "revision-comparison-withdrawn",
+      "note": "Exact comparison removed in this source pair; proves neither execution nor global absence of checking.",
+      "semantic_applicability": "unverified"
+    }
+  ],
+  "cross_file_inference_performed": false,
+  "observed_prs": [
+    {
+      "base": "0d3d4a42113dba4ed18a85019e4c5de4fa5d97ab",
+      "base_findings": [
+        {
+          "line_end": 386,
+          "line_sha256": "82c5e64cc316a9270b2310d3df948b8ed32ba8d0c6d35c9067b9cc0586c3b6a2",
+          "line_start": 386,
+          "rule": "selection-call"
+        }
+      ],
+      "blobs": {
+        "base": "ac7f28554d8c65d6c39e7f6231a77ab79e7d0b20",
+        "head": "a3bde96c21fc082e8965551d96be16a4a8056309"
+      },
+      "head": "4903ae9e915515e3476ab0d0ef19682bbef6f287",
+      "head_findings": [
+        {
+          "line_end": 386,
+          "line_sha256": "82c5e64cc316a9270b2310d3df948b8ed32ba8d0c6d35c9067b9cc0586c3b6a2",
+          "line_start": 386,
+          "rule": "selection-call"
+        }
+      ],
+      "hunk_ranges": [
+        "@@ -19 +19 @@",
+        "@@ -443,0 +444 @@",
+        "@@ -477,3 +478,4 @@",
+        "@@ -489 +490,0 @@",
+        "@@ -511,4 +512,2 @@",
+        "@@ -575,0 +575,17 @@",
+        "@@ -676,0 +693,14 @@",
+        "@@ -710,10 +739,0 @@"
+      ],
+      "id": "4114-coding_knowledge_selection",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "semantic_applicability": "unverified",
+      "witnesses_reason_identifier_text": {
+        "base": [],
+        "head": [
+          {
+            "line": 580,
+            "line_sha256": "98dd5a9718287430a90c992b7dcdbe02e22c73b7b632a1936eee58c88cf3e6ae"
+          },
+          {
+            "line": 705,
+            "line_sha256": "6aacb958eb20043a9e8db3a4d52bd8479be6dfb9a9388cb0639fd2909bc0e586"
+          }
+        ]
+      }
+    },
+    {
+      "base": "c9b3fa3fd15e66800507bf566904daa065f7d108",
+      "base_findings": [],
+      "blobs": {
+        "base": "e1e106dfc508bd784dead99b85dabd4a107091d5",
+        "head": "1c98932d348d77f125734e3ad061870daf9c387f"
+      },
+      "head": "be9c71ec2d51051fb02e01bdc5efec1c45e4b2cd",
+      "head_findings": [],
+      "hunk_ranges": [
+        "@@ -13,0 +14,2 @@",
+        "@@ -29,2 +31,11 @@",
+        "@@ -34,2 +45,4 @@"
+      ],
+      "id": "4144-test_markdown_line_limit_advisory",
+      "path": "tests/test_markdown_line_limit_advisory.py",
+      "semantic_applicability": "unverified",
+      "witnesses_reason_identifier_text": {
+        "base": [],
+        "head": []
+      }
+    },
+    {
+      "base": "0d3d4a42113dba4ed18a85019e4c5de4fa5d97ab",
+      "base_findings": [
+        {
+          "line_end": 414,
+          "line_sha256": "31d7a9b3c15e52c92afb685417274ffd53fca814e98012f33c62b251193dcd86",
+          "line_start": 414,
+          "rule": "selection-call"
+        },
+        {
+          "line_end": 529,
+          "line_sha256": "5e7a88c4d967646c2c40ad145912970ad8906d4d044e564d855612f65c51ef13",
+          "line_start": 529,
+          "rule": "selection-call"
+        }
+      ],
+      "blobs": {
+        "base": "311c8bd89ec02ff1391bb4b559033590f6867700",
+        "head": "f1b42de50701a9ea2bf6a0c73d2d3acb0856bb14"
+      },
+      "head": "4903ae9e915515e3476ab0d0ef19682bbef6f287",
+      "head_findings": [
+        {
+          "line_end": 415,
+          "line_sha256": "31d7a9b3c15e52c92afb685417274ffd53fca814e98012f33c62b251193dcd86",
+          "line_start": 415,
+          "rule": "selection-call"
+        },
+        {
+          "line_end": 530,
+          "line_sha256": "5e7a88c4d967646c2c40ad145912970ad8906d4d044e564d855612f65c51ef13",
+          "line_start": 530,
+          "rule": "selection-call"
+        }
+      ],
+      "hunk_ranges": [
+        "@@ -35,0 +36 @@",
+        "@@ -551 +552 @@"
+      ],
+      "id": "4114-bridge",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py",
+      "semantic_applicability": "unverified",
+      "witnesses_reason_identifier_text": {
+        "base": [],
+        "head": [
+          {
+            "line": 36,
+            "line_sha256": "8933624723d3964d9c7152e60f5659f984dc3210c90b09889e51e6dbe7b07f39"
+          },
+          {
+            "line": 552,
+            "line_sha256": "57f390a238d7095b0aed8cad8aa75a4a83e2ece17e6b5bfcd6beddb301984870"
+          }
+        ]
+      }
+    }
+  ],
+  "selection_scored": false
+}

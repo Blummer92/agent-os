@@ -1,0 +1,119 @@
+[
+  {
+    "pr": 4101,
+    "path": "scripts/agent_os_notion_lessons_write/relevance_qualification.py",
+    "title": "feat(writer): CKR2 relevance checks and verified Notion write recovery (#3417)",
+    "base": "a15634b197d0dc823ba995746f796cfff07b12bb",
+    "merge_base": "a15634b197d0dc823ba995746f796cfff07b12bb",
+    "head": "80dd99d630f2eddb21249a9505464cc4a41b101b",
+    "paths": [
+      ".github/workflows/agent-os-notion-lessons-write.yml",
+      "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py",
+      "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py",
+      "08_Tooling/agent-os-execution-service/tests/test_ckr6_retrieval_diagnostics.py",
+      "08_Tooling/agent-os-execution-service/tests/test_ckr6_selection_basis.py",
+      "08_Tooling/agent-os-execution-service/tests/test_lessons_write_to_ckr6_readiness.py",
+      "docs/3417-writer-relevance-qualification.md",
+      "scripts/agent_os_notion_lessons_write/catalog.py",
+      "scripts/agent_os_notion_lessons_write/create_reservation.py",
+      "scripts/agent_os_notion_lessons_write/live.py",
+      "scripts/agent_os_notion_lessons_write/relevance_qualification.py",
+      "scripts/agent_os_notion_lessons_write/runner.py",
+      "scripts/agent_os_notion_lessons_write/writer.py",
+      "tests/agent_os_notion_lessons_write/conftest.py",
+      "tests/agent_os_notion_lessons_write/test_create_reservation.py",
+      "tests/agent_os_notion_lessons_write/test_junit_subtest_evidence.py",
+      "tests/agent_os_notion_lessons_write/test_live.py",
+      "tests/agent_os_notion_lessons_write/test_relevance_qualification.py",
+      "tests/agent_os_notion_lessons_write/test_writer.py"
+    ],
+    "status": "added",
+    "sides": {
+      "head": {
+        "name": "4101-head-relevance_qualification.py",
+        "sha": "f847e98987c1d56fc5758075a3d1dab2d49cd84f",
+        "ref": "80dd99d630f2eddb21249a9505464cc4a41b101b"
+      }
+    }
+  },
+  {
+    "pr": 4109,
+    "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+    "title": "fix(ckr2): bind Notion-writer readback match to persistence verification",
+    "base": "301d19f5d6017db27218ef1772482752f59196b8",
+    "merge_base": "301d19f5d6017db27218ef1772482752f59196b8",
+    "head": "8d01551311bf7a1af8979fcef83161183409dbc0",
+    "paths": [
+      "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "08_Tooling/agent-memory-context-manager/tests/test_ckr2_4026_notion_writer_readback.py"
+    ],
+    "status": "modified",
+    "sides": {
+      "base": {
+        "name": "4109-base-coding_knowledge_selection.py",
+        "sha": "1497a7d79a1877952b9f338d1d66611a43f10b35",
+        "ref": "301d19f5d6017db27218ef1772482752f59196b8"
+      },
+      "head": {
+        "name": "4109-head-coding_knowledge_selection.py",
+        "sha": "8e560e9d0ee6e4bf74c319d3fe40ded2cd6acbeb",
+        "ref": "8d01551311bf7a1af8979fcef83161183409dbc0"
+      }
+    }
+  },
+  {
+    "pr": 4111,
+    "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+    "title": "fix(ckr2): source-owned GitHub REST lesson relevance with hard negatives",
+    "base": "28e21ce598e1188f3d72ca9125b9ac95cdd3c2ea",
+    "merge_base": "28e21ce598e1188f3d72ca9125b9ac95cdd3c2ea",
+    "head": "3965d0a50f6649de42b4211ca5c4a42e5ed15e55",
+    "paths": [
+      "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py",
+      "08_Tooling/agent-memory-context-manager/tests/test_ckr2_4026_github_rest_evidence.py",
+      "08_Tooling/agent-memory-context-manager/tests/test_ckr2_4026_rest_action_object.py",
+      "08_Tooling/agent-memory-context-manager/tests/test_ckr2_4026_rest_mutation_sensitivity.py",
+      "08_Tooling/agent-memory-context-manager/tests/test_ckr2_4026_rest_polarity_independent.py"
+    ],
+    "status": "modified",
+    "sides": {
+      "base": {
+        "name": "4111-base-coding_knowledge_selection.py",
+        "sha": "0d9da9d78212df85fa672140b4ab7ce3ec98a23a",
+        "ref": "28e21ce598e1188f3d72ca9125b9ac95cdd3c2ea"
+      },
+      "head": {
+        "name": "4111-head-coding_knowledge_selection.py",
+        "sha": "4cea7d99f4fd24a9ad7ac8aef288d11a358c174d",
+        "ref": "3965d0a50f6649de42b4211ca5c4a42e5ed15e55"
+      }
+    }
+  },
+  {
+    "pr": 4153,
+    "path": "scripts/agent_os_remote_validation/validation_profiles.yml",
+    "title": "fix(ci): route advisory Python dependency updates to aggregate validation",
+    "base": "b089253882aa3ccda3ad3e531630706fc8eea6b7",
+    "merge_base": "b089253882aa3ccda3ad3e531630706fc8eea6b7",
+    "head": "c7c4344d5f4297f62a40f13927450895f0fadc1c",
+    "paths": [
+      "scripts/agent_os_remote_validation/validation_profiles.yml",
+      "scripts/ci-python-quality-requirements.txt",
+      "tests/agent_os_remote_validation/test_selector.py"
+    ],
+    "status": "modified",
+    "sides": {
+      "base": {
+        "name": "4153-base-validation_profiles.yml",
+        "sha": "ce62cf95cb44438718ef556b8e0eec3bc7f690fd",
+        "ref": "b089253882aa3ccda3ad3e531630706fc8eea6b7"
+      },
+      "head": {
+        "name": "4153-head-validation_profiles.yml",
+        "sha": "c8699d444b3fcc26b38ca689041fd9971559a892",
+        "ref": "c7c4344d5f4297f62a40f13927450895f0fadc1c"
+      }
+    }
+  }
+]

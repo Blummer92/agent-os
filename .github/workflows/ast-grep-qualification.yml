@@ -1,0 +1,397 @@
+# ast-grep qualification (DRAFT-ONLY — NOT tested on GitHub Actions).
+#
+# Purpose: run the draft qualification harness (draft/qualification/
+# run_qualification.py) once, manually, in an isolated GitHub-hosted job,
+# against exact Git blob bytes for a pinned corpus. Observe-only: no merge,
+# no Ready/status/comment/PR authority, no lesson or production change.
+#
+# Template provenance (see draft/TEMPLATE-NOTES.md): patterns reused from
+# agent-os-ci-evidence-collector.yml (blob 445cf0843d18064f1cb55f0bd9be9e26529b14e4,
+# upload-artifact@v7 + retention + if-no-files-found) and
+# ckr4-benchmark-harness.yml (blob 92b269dd2553a522b8e56cf8d4e839d41b4e9a61,
+# workflow_dispatch-only, contents: read, persist-credentials: false,
+# concurrency group), corroborated by agent-os-validation.yml
+# (ubuntu-latest, timeout-minutes 30, setup-python@v7, isolated venv).
+# Deviations from templates, recorded:
+#   * runs-on: ubuntu-latest (what every template uses; brief permits it).
+#     The harness records the actual OS/arch/glibc at run time.
+#   * python-version: "3.12", NOT the templates' "3.11" — required by the
+#     pinned cp312 wheel. Using 3.11 would make the pinned wheel uninstallable.
+#   * retention-days: 30 per the brief (templates use 7/14).
+#   * Single job with separate steps (not separate jobs): passing raw source
+#     snapshots between jobs would require an inter-job artifact holding raw
+#     snapshots, which the no-raw-snapshot rule forbids. The upload is a
+#     separate step after sanitization; analyzer steps run with GITHUB_TOKEN
+#     explicitly emptied/unset (see below).
+#   * permissions: contents: read ONLY at workflow level. ckr4-benchmark-
+#     harness.yml proves this suffices for a dispatch-only harness +
+#     upload-artifact@v7 run in this repo; the evidence collector's extra
+#     actions: read was considered and NOT adopted (tighter proof wins).
+#     If a live run ever fails at upload on token scope, report that
+#     evidence — do NOT silently upgrade to a write grant.
+#
+# Assumed trusted layout at the dispatch ref (owner commits these from the
+# coordinator final tree; the workflow FAILS CLOSED if pinned JSON hashes
+# differ). Baseline files are byte-identical copies from the source archive;
+# pin-manifest.json is coordinator-derived from corpus verification and is
+# cross-checked against the archive sources at run time:
+#   scripts/ast-grep-qualification/run_qualification.py
+#   scripts/ast-grep-qualification/requirements-linux-cp312-x86_64.txt
+#   scripts/ast-grep-qualification/astgrep/{adversary.py,test_adversary.py,extra-reference.json,extra-pins.json,wheel-pins.tsv,requirements-linux-cp312-x86_64.txt,REPORT.md}
+#   scripts/ast-grep-qualification/qa/{PRs.json,labels.json,REPORT.md}
+#   scripts/ast-grep-qualification/semgrep/real-inputs.json
+#   scripts/ast-grep-qualification/acquire-inputs/pin-manifest.json
+# pin-manifest.json covers 11 pairs / 18 snapshots across 10 PRs; PR 4144 is
+# excluded. qa/labels.json is present for audit only and is NEVER read by
+# acquisition or the harness (expected lesson IDs are not analyzer input).
+# Source archive SHA-256: 3c11d10df368ea8d2f2a1dac88fef726cba492cb3f549a50373075ecbc4a7a7c
+# Pinned wheel: ast_grep_py-0.51.3-cp312-cp312-manylinux_2_28_x86_64.whl
+# SHA-256: 5074a995399ad6617b2ecae108d7a7ada26b349745c1b6fea8cb554bad97b598
+# The system `sg` binary is a group-switching utility, NOT ast-grep: no step
+# invokes bare `sg`, searches PATH for it, or runs any CLI outline. CLI
+# outline is unobserved in this draft (see harness).
+# Semgrep leg: unobserved (second companion archive missing). Nothing here
+# runs Semgrep, and no Semgrep result may be inferred from this workflow.
+# No external AI service, no persistent runner, no live credentials in
+# analyzer processes, no TLS/hash/package-validation disabling, no
+# PR-supplied config/scripts, no execution of contributor scripts or
+# imported PR source. Snapshots are read as text only.
+
+name: ast-grep qualification (draft, manual only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ast-grep-qualification-manual
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Qualify ast-grep-py 0.51.3 (observe-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      SNAP_DIR: ${{ runner.temp }}/astgrep-snapshots
+      EVIDENCE_DIR: ${{ runner.temp }}/astgrep-evidence
+      VENV_DIR: ${{ runner.temp }}/astgrep-venv
+      WHEELHOUSE_DIR: ${{ runner.temp }}/astgrep-wheelhouse
+    steps:
+      - name: Check out trusted qualification files only
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify environment (read-only)
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          python3 --version
+          uname -a
+          ldd --version | head -n 1
+          echo "python: $(python3 -c 'import sys; print(sys.version)')"
+          test "$(python3 -c 'import sys; print(sys.version_info[:2] == (3, 12))')" = "True"
+
+      # (i) Trusted acquisition. This is the ONLY phase that may use
+      # GITHUB_TOKEN, and only for read-only Git blob GETs. It fetches exact
+      # blob bytes, verifies each blob's Git SHA-1 before writing, and
+      # writes a provenance manifest. No checkout of PR code, no clone.
+      - name: Acquire pinned snapshots via read-only Git blob API
+        timeout-minutes: 10
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$SNAP_DIR"
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.request
+          from pathlib import Path, PurePosixPath
+
+          REPO = "Blummer92/agent-os"
+          TOKEN = os.environ["GITHUB_TOKEN"]
+          SNAP = Path(os.environ["SNAP_DIR"])
+          QUAL = Path("scripts/ast-grep-qualification")
+          EXPECTED = {
+              QUAL / "acquire-inputs" / "pin-manifest.json":
+                  "0f41ed33bbe04642f33cea25a5082a6f79eb950744ef0b14b7cd2dbc712d880f",
+              QUAL / "astgrep" / "extra-pins.json":
+                  "998f6b240c28b7e2d6289b5e030432a739698a77d6ea11ddc2c915987615ce6a",
+              QUAL / "qa" / "PRs.json":
+                  "da2670766b435b6ed949bb96d1504bf8907781e8bec00f549803323c30fa8ec4",
+              QUAL / "semgrep" / "real-inputs.json":
+                  "399b5c2aaac771db7b278bbd3ce5bc4e4e658bfbc125ec9d7906513a3e8b8466",
+          }
+          for path, want in EXPECTED.items():
+              got = hashlib.sha256(path.read_bytes()).hexdigest()
+              if got != want:
+                  print(f"FAIL: trusted input hash mismatch: {path} got {got} want {want}", file=sys.stderr)
+                  sys.exit(1)
+          manifest_doc = json.loads((QUAL / "acquire-inputs" / "pin-manifest.json").read_text())
+          snapshots = manifest_doc["snapshots"]
+          if len(snapshots) != 18:
+              print(f"FAIL: pin-manifest must list exactly 18 snapshots, got {len(snapshots)}", file=sys.stderr)
+              sys.exit(1)
+          if sorted({s["pr"] for s in snapshots}) != [4097, 4101, 4102, 4109, 4111, 4114, 4153, 4154, 4165, 4167]:
+              print("FAIL: pin-manifest PR set is not the 10 required PRs", file=sys.stderr)
+              sys.exit(1)
+          if any(s["pr"] == 4144 for s in snapshots):
+              print("FAIL: PR 4144 is out of scope and must not be in pin-manifest", file=sys.stderr)
+              sys.exit(1)
+          # Cross-check every manifest snapshot against the committed archive
+          # source files it was derived from. Fail closed on any mismatch.
+          real = {e["pr"]: e for e in json.loads((QUAL / "semgrep" / "real-inputs.json").read_text())}
+          pins = {p["id"]: p for p in json.loads((QUAL / "astgrep" / "extra-pins.json").read_text())}
+          prs = {e["pr"]: e for e in json.loads((QUAL / "qa" / "PRs.json").read_text())}
+          def source_side(snap):
+              if snap["pin_id"] in pins:
+                  pin = pins[snap["pin_id"]]
+                  return {"commit": pin[snap["side"] if snap["side"] in ("base", "head") else "head"],
+                          "blob_sha": pin["blobs"][snap["side"]], "sha256": None, "path": pin["path"]}
+              if snap["pr"] in real:
+                  entry = real[snap["pr"]]
+                  side_obj = entry[snap["side"]]
+                  if side_obj is None:
+                      return None
+                  return {"commit": side_obj["commit"], "blob_sha": side_obj["blob_sha1"],
+                          "sha256": side_obj["sha256"], "path": side_obj["path"]}
+              if snap["pr"] in prs:
+                  info = prs[snap["pr"]]["sides"][snap["side"]]
+                  return {"commit": info["ref"], "blob_sha": info["sha"], "sha256": None,
+                          "path": prs[snap["pr"]]["path"]}
+              return None
+          for snap in snapshots:
+              src = source_side(snap)
+              if src is None:
+                  print(f"FAIL: no archive source for snapshot {snap}", file=sys.stderr)
+                  sys.exit(1)
+              for field in ("commit", "blob_sha", "path"):
+                  key = {"commit": "ref_commit", "blob_sha": "blob_sha", "path": "path"}[field]
+                  if snap[key] != src[field]:
+                      print(f"FAIL: pin-manifest/source mismatch {snap['pin_id']} {snap['side']} {field}", file=sys.stderr)
+                      sys.exit(1)
+              if src["sha256"] is not None and snap.get("source_sha256") != src["sha256"]:
+                  print(f"FAIL: pin-manifest/source SHA-256 mismatch {snap['pin_id']} {snap['side']}", file=sys.stderr)
+                  sys.exit(1)
+              if snap["merge_base"] != snap["base"] and snap["pr"] != 4114:
+                  print(f"FAIL: merge_base != base outside 4114: {snap}", file=sys.stderr)
+                  sys.exit(1)
+          sha_re = re.compile(r"^[a-f0-9]{40}$")
+
+          def fetch_blob(sha):
+              url = f"https://api.github.com/repos/{REPO}/git/blobs/{sha}"
+              last = None
+              for attempt in range(3):
+                  req = urllib.request.Request(url, headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {TOKEN}",
+                      "User-Agent": "ast-grep-qualification-acquire"})
+                  try:
+                      with urllib.request.urlopen(req, timeout=30) as resp:
+                          payload = json.load(resp)
+                      break
+                  except urllib.error.HTTPError as exc:
+                      last = exc
+                      if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                          time.sleep(2 ** (attempt + 1))
+                          continue
+                      raise
+                  except Exception as exc:
+                      last = exc
+                      if attempt < 2:
+                          time.sleep(2 ** (attempt + 1))
+                          continue
+                      raise
+              else:
+                  raise last
+              if payload.get("sha") != sha or payload.get("encoding") != "base64":
+                  raise ValueError(f"blob response mismatch for {sha}")
+              return base64.b64decode("".join(payload["content"].split()))
+
+          out = []
+          for snap in snapshots:
+              if not sha_re.match(snap["blob_sha"]):
+                  raise ValueError(f"invalid blob sha: {snap}")
+              pure = PurePosixPath(snap["path"])
+              if pure.is_absolute() or ".." in pure.parts or ":" in snap["path"]:
+                  raise ValueError(f"unsafe path: {snap['path']}")
+              raw = fetch_blob(snap["blob_sha"])
+              if hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != snap["blob_sha"]:
+                  raise ValueError(f"blob SHA-1 mismatch: {snap['blob_sha']}")
+              if snap.get("source_sha256") and hashlib.sha256(raw).hexdigest() != snap["source_sha256"]:
+                  raise ValueError(f"blob SHA-256 mismatch: {snap['blob_sha']}")
+              fname = f"{snap['pin_id']}-{snap['side']}-{Path(snap['path']).name}"
+              (SNAP / fname).write_bytes(raw)
+              language = "yaml" if snap["path"].endswith((".yml", ".yaml")) else "python"
+              out.append({**{k: snap[k] for k in ("repo", "pr", "pin_id", "merge_base", "base", "head", "side", "path", "blob_sha", "ref_commit", "base_status")},
+                          "file": fname, "language": language, "bytes": len(raw),
+                          "source_sha256": hashlib.sha256(raw).hexdigest()})
+          (SNAP / "snapshots-manifest.json").write_text(
+              json.dumps({"repo": REPO, "snapshots": out}, indent=2, sort_keys=True), encoding="utf-8")
+          (SNAP / "provenance-manifest.json").write_text(
+              json.dumps({"repo": REPO, "acquisition": "read-only Git blob API (GET /git/blobs), pin-manifest cross-checked against committed archive sources",
+                          "pinned_inputs_sha256": {str(k): v for k, v in EXPECTED.items()},
+                          "snapshot_count": len(out),
+                          "notes": ["4114 comparison base is the merge-base 0d3d4a42; live PR-object base tip differs and was not used",
+                                    "4154 head addressed by blob SHA only; SHA-addressed commit lookups fail for that commit"]}, indent=2, sort_keys=True), encoding="utf-8")
+          print(f"acquired {len(out)} snapshots, all blob SHA-1 verified, pin-manifest cross-checked")
+          PY
+
+      # Credential boundary: from here on, no step receives GITHUB_TOKEN.
+      # Each analyzer step also declares GITHUB_TOKEN: '' so the token
+      # cannot leak through the job environment into analyzer processes.
+      - name: Remove credentials from analyzer environment
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+        run: |
+          set -euo pipefail
+          unset GITHUB_TOKEN GH_TOKEN || true
+          test -z "${GITHUB_TOKEN:-}"
+          test -z "${GH_TOKEN:-}"
+          echo "credentials removed from analyzer environment"
+
+      # (ii) Analyzer phase. Wheel hash is verified BEFORE install; any
+      # mismatch fails closed. No --trusted-host, no hash-validation
+      # disabling, no extra index. Cold-install timing is measured here
+      # (download start -> install end) and handed to the harness.
+      - name: Download pinned wheel with hash verification
+        timeout-minutes: 10
+        env:
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+        run: |
+          set -euo pipefail
+          mkdir -p "$WHEELHOUSE_DIR" "$EVIDENCE_DIR"
+          echo "START_NS=$(date +%s%N)" > "${{ runner.temp }}/install-timing.env"
+          python3 -m pip download --only-binary=:all: --no-deps --require-hashes \
+            -r scripts/ast-grep-qualification/requirements-linux-cp312-x86_64.txt \
+            -d "$WHEELHOUSE_DIR"
+          ls -la "$WHEELHOUSE_DIR"
+          python3 - <<'PY'
+          import hashlib, os, sys
+          from pathlib import Path
+          wheelhouse = Path(os.environ["WHEELHOUSE_DIR"])
+          want_name = "ast_grep_py-0.51.3-cp312-cp312-manylinux_2_28_x86_64.whl"
+          want_sha = "5074a995399ad6617b2ecae108d7a7ada26b349745c1b6fea8cb554bad97b598"
+          matches = list(wheelhouse.glob("*.whl"))
+          if len(matches) != 1 or matches[0].name != want_name:
+              print(f"FAIL: expected exactly one wheel {want_name}, found {[m.name for m in matches]}", file=sys.stderr)
+              sys.exit(1)
+          got = hashlib.sha256(matches[0].read_bytes()).hexdigest()
+          if got != want_sha:
+              print("FAIL: wheel SHA-256 mismatch before install", file=sys.stderr)
+              sys.exit(1)
+          print(f"wheel hash verified: {want_name}")
+          PY
+
+      - name: Install pinned wheel into isolated venv and verify engine loads
+        timeout-minutes: 10
+        env:
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+        run: |
+          set -euo pipefail
+          python3 -m venv "$VENV_DIR"
+          "$VENV_DIR/bin/python" -m pip install --no-index --find-links "$WHEELHOUSE_DIR" \
+            --require-hashes --only-binary=:all: --no-deps \
+            -r scripts/ast-grep-qualification/requirements-linux-cp312-x86_64.txt
+          "$VENV_DIR/bin/python" -c "import importlib.metadata; assert importlib.metadata.version('ast-grep-py') == '0.51.3'"
+          echo "END_NS=$(date +%s%N)" >> "${{ runner.temp }}/install-timing.env"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          vals = {}
+          for line in Path(os.environ["RUNNER_TEMP"], "install-timing.env").read_text().splitlines():
+              k, _, v = line.partition("=")
+              vals[k] = int(v)
+          out = {"started_ns": vals["START_NS"], "ended_ns": vals["END_NS"],
+                 "cold_install_ns": vals["END_NS"] - vals["START_NS"],
+                 "steps": ["pip download --require-hashes", "venv install --no-index --find-links --require-hashes"]}
+          Path(os.environ["EVIDENCE_DIR"], "install-timing.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+          print(f"cold install measured: {out['cold_install_ns']} ns")
+          PY
+
+      - name: Run qualification harness on scratch snapshots only
+        timeout-minutes: 15
+        env:
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+        run: |
+          set -euo pipefail
+          "$VENV_DIR/bin/python" scripts/ast-grep-qualification/run_qualification.py \
+            --snapshots-dir "$SNAP_DIR" \
+            --manifest "$SNAP_DIR/snapshots-manifest.json" \
+            --out-dir "$EVIDENCE_DIR" \
+            --install-timing "$EVIDENCE_DIR/install-timing.json"
+          # Harness exit code is NOT masked: blocked (2) / observed-fail (1)
+          # fail this step so the job result stays fail-closed. The harness
+          # writes its evidence outputs before exiting; upload below (always)
+          # publishes the blocked/failed evidence, never a pass claim.
+
+      # Sanitization scan BEFORE upload: fail closed on any credential-like
+      # pattern or any non-allowlisted file in the evidence directory, and
+      # never upload raw source snapshots. The scan result is recorded in
+      # sanitization-scan.json (included in the artifact only when it passes).
+      - name: Sanitize evidence before upload
+        id: sanitize-evidence
+        if: always()
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, sys
+          from pathlib import Path
+          evidence = Path(os.environ["EVIDENCE_DIR"])
+          allowed = {"environment.json", "native-execution-results.jsonl",
+                     "source-span-results.jsonl", "qualification-manifest.json",
+                     "dependency-lock.json", "performance.json", "failure-report.md",
+                     "ast-control-comparison.json", "junit.xml",
+                     "sanitization-scan.json", "install-timing.json"}
+          patterns = [re.compile(p) for p in [
+              r"ghp_[A-Za-z0-9]{20,}", r"github_pat_[A-Za-z0-9_]+",
+              r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+              r"sk-[A-Za-z0-9]{20,}", r"xox[baprs]-[A-Za-z0-9-]{10,}",
+              r"(?i)password\s*=\s*['\"][^'\"]+",
+          ]]
+          unexpected = sorted(p.name for p in evidence.iterdir() if p.name not in allowed)
+          hits = []
+          for path in sorted(evidence.iterdir()):
+              if path.is_file() and path.name in allowed and path.name != "sanitization-scan.json":
+                  text = path.read_bytes().decode("utf-8", errors="ignore")
+                  if any(p.search(text) for p in patterns):
+                      hits.append(path.name)
+          result = {"status": "observed-pass" if not hits and not unexpected else "blocked",
+                    "credential_pattern_hits": hits, "unexpected_files": unexpected,
+                    "scanned_files": sorted(p.name for p in evidence.iterdir() if p.is_file())}
+          (evidence / "sanitization-scan.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+          if hits or unexpected:
+              print(f"FAIL: sanitization scan blocked upload: hits={hits} unexpected={unexpected}", file=sys.stderr)
+              sys.exit(1)
+          print("sanitization scan passed; no credential-like patterns, no unexpected files")
+          PY
+
+      # (iii) Upload ONLY. Separate step, artifact upload only, no other
+      # action. Runs even when the harness reported blocked/observed-fail so
+      # the evidence (including the block) is preserved; the job result
+      # remains failed from the harness step in that case.
+      - name: Upload qualification evidence
+        if: ${{ always() && steps.sanitize-evidence.outcome == 'success' }}
+        id: upload-evidence
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v7
+        with:
+          name: ast-grep-qualification-evidence
+          path: ${{ runner.temp }}/astgrep-evidence/
+          if-no-files-found: error
+          retention-days: 30
