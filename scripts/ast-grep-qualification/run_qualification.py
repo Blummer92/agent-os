@@ -1216,14 +1216,14 @@ def _p2_attempt_find(engine, root, source: str, *, pattern=None, rule=None,
     t0 = time.perf_counter_ns()
     try:
         if kind is not None:
-            nodes = list(root.find_all(kind=kind))
             call = f"find_all(kind={kind!r})"
+            nodes = list(root.find_all(kind=kind))
         elif rule is not None:
-            nodes = list(root.find_all(rule=rule))
             call = "find_all(rule={...})"
+            nodes = list(root.find_all(rule=rule))
         else:
-            nodes = list(root.find_all(pattern=pattern))
             call = "find_all(pattern=...)"
+            nodes = list(root.find_all(pattern=pattern))
     except Exception as exc:  # noqa: BLE001 - per-attempt, recorded
         return {"status": "unsupported", "call": call,
                 "reason": f"{call} rejected: {type(exc).__name__}",
