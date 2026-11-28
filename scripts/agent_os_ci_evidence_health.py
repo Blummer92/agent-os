@@ -23,11 +23,18 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from scripts.advisory_evidence_guard import (
-    ADVISORY_SCHEMAS,
-    classify as classify_advisory_file,
-    classify_payload,
-)
+if __package__:
+    from scripts.advisory_evidence_guard import (
+        ADVISORY_SCHEMAS,
+        classify as classify_advisory_file,
+        classify_payload,
+    )
+else:
+    from advisory_evidence_guard import (
+        ADVISORY_SCHEMAS,
+        classify as classify_advisory_file,
+        classify_payload,
+    )
 
 SCHEMA = "agent-os-ci-evidence-health/1"
 _SHA = re.compile(r"^[0-9a-f]{40}$")
