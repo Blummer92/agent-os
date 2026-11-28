@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 
+from scripts.agent_os_static_scan_scope import PROFILES, is_test_path, tracked_python
 from scripts.agent_os_pr_remediation.ci_evidence_recovery import (
     sanitize_actionable_failure,
 )
@@ -47,6 +48,9 @@ MAX_UNRESOLVED = 100
 MAX_CYCLES = 50
 MAX_NODES = 5000
 MAX_EDGES = 10000
+MAX_PROFILE_NODES = 20_000
+MAX_PROFILE_EDGES = 60_000
+MAX_PROFILE_CANDIDATES = 5_000
 LIMITATIONS = (
     "Approximate static call graph (Pyan3). Dynamic imports/calls, attribute "
     "dispatch, decorators-as-registration, entrypoints and callers outside the "
@@ -66,9 +70,7 @@ def _kind(node) -> str:
 
 
 def _is_test_file(path: str) -> bool:
-    parts = Path(path).parts
-    name = Path(path).name
-    return "tests" in parts or "test" in parts or name.startswith("test_") or name.endswith("_test.py")
+    return bool(path) and is_test_path(path)
 
 
 def _make_visitor(files: list[str], root: Path):
@@ -83,7 +85,37 @@ def _make_visitor(files: list[str], root: Path):
     return CallGraphVisitor(files, root=str(root))
 
 
-def _normalize(visitor, root: Path) -> tuple[list[dict], list[dict], list[dict], int]:
+def _logical_modules(paths: list[Path], root: Path) -> dict[str, str]:
+    """Use package source roots for absolute/relative import identity."""
+    modules: dict[str, str] = {}
+    for path in paths:
+        name = path.relative_to(root).as_posix()
+        parts = list(path.relative_to(root).with_suffix("").parts)
+        if parts[0] == "src":
+            parts = parts[1:]
+        elif len(parts) > 3 and parts[0] == "08_Tooling" and parts[2] == "src":
+            parts = parts[3:]
+        module = ".".join(parts)
+        if module in modules:
+            raise ValueError("ambiguous-logical-python-module")
+        modules[module] = name
+    return modules
+
+
+def _make_profile_visitor(modules: dict[str, str], root: Path):
+    from importlib.metadata import version
+
+    if version("pyan3") != VERSION:
+        raise RuntimeError("unexpected-pyan3-version")
+    from pyan.analyzer import CallGraphVisitor
+
+    return CallGraphVisitor.from_sources(
+        ((root / path).read_text(encoding="utf-8"), module)
+        for module, path in modules.items()
+    )
+
+
+def _normalize(visitor, root: Path, modules: dict[str, str] | None = None) -> tuple[list[dict], list[dict], list[dict], int]:
     """Reduce Pyan3's noisy graph to defined structural nodes and their edges."""
     nodes: dict[str, dict] = {}
     raw: dict[str, object] = {}
@@ -94,6 +126,8 @@ def _normalize(visitor, root: Path) -> tuple[list[dict], list[dict], list[dict],
             nid = _node_id(node)
             raw[nid] = node
             filename = getattr(node, "filename", None) or ""
+            if modules is not None and filename:
+                filename = modules.get(filename, "")
             try:
                 filename = str(Path(filename).relative_to(root))
             except (ValueError, TypeError):
@@ -190,7 +224,7 @@ def _strongly_connected(graph: dict[str, set[str]]) -> list[list[str]]:
     return sorted(result)
 
 
-def _import_cycles(root: Path, files: list[Path]) -> list[list[str]]:
+def _import_cycles(root: Path, files: list[Path], modules: dict[str, str] | None = None) -> list[list[str]]:
     """Module import cycles among in-scope files, from AST imports only."""
     def module_name(path: Path) -> str:
         rel = path.relative_to(root).with_suffix("")
@@ -199,7 +233,11 @@ def _import_cycles(root: Path, files: list[Path]) -> list[list[str]]:
             parts.pop()
         return ".".join(parts)
 
-    names = {module_name(f): f for f in files}
+    names = (
+        {module_name(f): f for f in files}
+        if modules is None
+        else {m.removesuffix(".__init__"): root / p for m, p in modules.items()}
+    )
     by_suffix: dict[str, str] = {}
     for name in names:
         parts = name.split(".")
@@ -223,7 +261,7 @@ def _import_cycles(root: Path, files: list[Path]) -> list[list[str]]:
                 elif node.module:
                     targets = [node.module]
             for target in targets:
-                hit = target if target in names else by_suffix.get(target)
+                hit = target if target in names else (by_suffix.get(target) if modules is None else None)
                 if hit and hit != name:
                     graph[name].add(hit)
                 elif hit == name and isinstance(node, ast.Import):
@@ -265,15 +303,27 @@ def _classify(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[di
     return candidates, test_only, decorated_excluded
 
 
-def scan(root: Path, output: Path, *, sha: str | None = None, scope: tuple[str, ...] = SCOPE) -> dict:
+def scan(
+    root: Path, output: Path, *, sha: str | None = None,
+    scope: tuple[str, ...] = SCOPE, profile: str | None = None,
+) -> dict:
     """Return evidence even when the scanner is missing or fails."""
     output.mkdir(parents=True, exist_ok=True)
     if sha is None:
         rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False)
         sha = rev.stdout.strip() if rev.returncode == 0 else "unavailable"
-    files = sorted(
-        p for rel in scope for p in (root / rel).rglob("*.py") if "__pycache__" not in p.parts
-    ) if all((root / rel).exists() for rel in scope) else []
+    profile_error = None
+    manifest_digest = None
+    if profile is None:
+        files = sorted(
+            p for rel in scope for p in (root / rel).rglob("*.py") if "__pycache__" not in p.parts
+        ) if all((root / rel).exists() for rel in scope) else []
+    else:
+        try:
+            selected, manifest_digest = tracked_python(root, sha, profile)
+            files = [root / path for path in selected]
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            files, profile_error = [], _safe_detail(exc)
     parse_failures: list[str] = []
     parseable: list[Path] = []
     for path in files:
@@ -293,12 +343,22 @@ def scan(root: Path, output: Path, *, sha: str | None = None, scope: tuple[str, 
     test_only: list[dict] = []
     decorated_excluded = 0
     if not files:
-        status, detail = "scanner-error", "scope not found or empty"
+        status, detail = "scanner-error", profile_error or "scope not found or empty"
+    elif profile is not None and parse_failures:
+        status, detail = "scanner-error", "profile-incomplete: source parse failed"
     else:
         try:
-            visitor = _make_visitor([str(p) for p in parseable], root)
-            nodes, edges, unresolved, defines_count = _normalize(visitor, root)
-            import_cycles = _import_cycles(root, parseable)
+            if profile is None:
+                visitor = _make_visitor([str(p) for p in parseable], root)
+                nodes, edges, unresolved, defines_count = _normalize(visitor, root)
+                import_cycles = _import_cycles(root, parseable)
+            else:
+                modules = _logical_modules(parseable, root)
+                visitor = _make_profile_visitor(modules, root)
+                nodes, edges, unresolved, defines_count = _normalize(visitor, root, modules)
+                import_cycles = _import_cycles(root, parseable, modules)
+                if tracked_python(root, sha, profile)[1] != manifest_digest:
+                    raise ValueError("source-manifest-changed")
             call_graph: dict[str, set[str]] = defaultdict(set)
             for edge in edges:
                 call_graph[edge["from"]].add(edge["to"])
@@ -307,6 +367,19 @@ def scan(root: Path, output: Path, *, sha: str | None = None, scope: tuple[str, 
         except Exception as exc:  # scanner failure is evidence, never fatal
             status, detail = "scanner-error", _safe_detail(exc)
             nodes, edges, unresolved = [], [], []
+    node_cap = MAX_NODES if profile is None else MAX_PROFILE_NODES
+    edge_cap = MAX_EDGES if profile is None else MAX_PROFILE_EDGES
+    graph_nodes = nodes[:node_cap]
+    displayed = {node["id"] for node in graph_nodes}
+    graph_edges = [
+        edge for edge in edges if edge["from"] in displayed and edge["to"] in displayed
+    ][:edge_cap]
+    graph_counts = {
+        "node_count": len(nodes),
+        "edge_count": len(edges),
+        "exported_node_count": len(graph_nodes),
+        "exported_edge_count": len(graph_edges),
+    }
     evidence = {
         "schema": "agent-os-pyan3-advisory/1",
         "status": status,
@@ -318,8 +391,7 @@ def scan(root: Path, output: Path, *, sha: str | None = None, scope: tuple[str, 
         "limitations": LIMITATIONS,
         "file_count": len(files),
         "parse_failures": parse_failures,
-        "node_count": len(nodes),
-        "edge_count": len(edges),
+        **graph_counts,
         "defines_edge_count": defines_count,
         "unresolved_count": len(unresolved),
         "unresolved": unresolved[:MAX_UNRESOLVED],
@@ -333,18 +405,40 @@ def scan(root: Path, output: Path, *, sha: str | None = None, scope: tuple[str, 
         "test_only_referenced": test_only[:MAX_CANDIDATES],
         "decorated_excluded_count": decorated_excluded,
     }
+    if profile is not None:
+        evidence.update(
+            profile=profile, scope=[profile], manifest_sha256=manifest_digest,
+            sources=[p.relative_to(root).as_posix() for p in files],
+            parsed_files=len(parseable), analysis_completeness=(
+                "complete-scoped-input" if status == "ok" else "unobserved-or-incomplete"
+            ),
+        )
     (output / "raw").mkdir(exist_ok=True)
+    if profile is not None:
+        (output / "raw" / "pyan3-candidates.json").write_text(
+            json.dumps({
+                "head_sha": sha, "profile": profile, "status": status,
+                "manifest_sha256": manifest_digest, "candidate_count": len(candidates),
+                "candidates": candidates[:MAX_PROFILE_CANDIDATES],
+                "truncated": len(candidates) > MAX_PROFILE_CANDIDATES,
+            }, sort_keys=True) + "\n", encoding="utf-8",
+        )
     (output / "raw" / "pyan3-graph.json").write_text(
-        json.dumps({"nodes": nodes[:MAX_NODES], "edges": edges[:MAX_EDGES],
-                    "nodes_truncated": len(nodes) > MAX_NODES,
-                    "edges_truncated": len(edges) > MAX_EDGES}, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8")
+        json.dumps({
+            "nodes": graph_nodes, "edges": graph_edges,
+            **graph_counts,
+            "nodes_truncated": len(graph_nodes) < len(nodes),
+            "edges_truncated": len(graph_edges) < len(edges),
+        }, indent=2 if profile is None else None, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     (output / "pyan3-advisory.json").write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     lines = [
         "# Pyan3 advisory", "",
         f"- SHA: `{sha}`", f"- Tool: pyan3 {VERSION}", f"- Status: {status}",
         f"- Files: {len(files)}; nodes: {len(nodes)}; resolved edges: {len(edges)}; "
         f"unresolved edges: {len(unresolved)}",
+        f"- Exported graph: {len(graph_nodes)} nodes; {len(graph_edges)} resolved edges",
         f"- Import cycles: {len(import_cycles)}; call cycles: {len(call_cycles)}",
         f"- Potentially disconnected candidates: {len(candidates)} (first {MAX_CANDIDATES} in JSON); "
         f"test-only referenced: {len(test_only)}; decorated excluded: {decorated_excluded}",
@@ -365,8 +459,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("tmp/pyan3-advisory"))
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--sha")
+    parser.add_argument("--profile", choices=PROFILES)
     args = parser.parse_args()
-    result = scan(args.root.resolve(), args.output.resolve(), sha=args.sha)
+    result = scan(
+        args.root.resolve(), args.output.resolve(), sha=args.sha, profile=args.profile
+    )
     print(json.dumps({k: v for k, v in result.items() if k not in ("candidates", "unresolved")}, sort_keys=True))
     # Advisory: findings and scanner errors never block other validation.
     return 0

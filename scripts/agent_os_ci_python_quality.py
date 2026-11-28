@@ -12,6 +12,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from scripts.agent_os_static_scan_scope import PROFILES, tracked_python
+
 SCOPE = "08_Tooling/visual-asset-intake/src/visual_asset_intake"
 CONFIG = "scripts/ci-python-quality.toml"
 REQUIREMENTS = "scripts/ci-python-quality-requirements.txt"
@@ -58,15 +60,33 @@ def run_check(tool: str, expected_version: str, sources: list[str]) -> dict:
     if len(diagnostics) > MAX_LOG_BYTES:
         return dict(result, reason_code="scanner-output-too-large")
     result["diagnostics"] = diagnostics.decode("utf-8", errors="replace")
+    if tool == "vulture":
+        lines = [line for line in result["diagnostics"].splitlines() if line.strip()]
+        if ran.returncode == 0 and not lines:
+            return dict(result, status="clean", reason_code=None, finding_count=0)
+        # Vulture 2.16 includes the matched line count after confidence. A
+        # mixed syntax-error/finding stream is incomplete even with exit 3.
+        matches = [
+            re.fullmatch(r"(.+?):[1-9][0-9]*: .+ \([0-9]{1,3}% confidence"
+                         r"(?:, [1-9][0-9]* lines?)?\)", line)
+            for line in lines
+        ]
+        if ran.returncode == findings_exit and matches and all(
+            m is not None and m.group(1) in sources for m in matches
+        ):
+            return dict(result, status="findings", reason_code=None, finding_count=len(matches))
+        return dict(result, reason_code="scanner-exit-unexpected")
     if ran.returncode == 0:
         return dict(result, status="clean", reason_code=None)
-    findings_marker = {"black": "would reformat ", "mypy": ": error: ", "vulture": "% confidence)"}
+    findings_marker = {"black": "would reformat ", "mypy": ": error: "}
     if ran.returncode == findings_exit and findings_marker[tool] in result["diagnostics"]:
         return dict(result, status="findings", reason_code=None)
     return dict(result, reason_code="scanner-exit-unexpected")
 
 
-def build_report(head: str, run_id: int, attempt: int) -> dict:
+def build_report(
+    head: str, run_id: int, attempt: int, *, vulture_profile: str | None = None,
+) -> dict:
     report = {
         "schema": "agent-os-ci-python-quality/1",
         "head_sha": head,
@@ -82,7 +102,7 @@ def build_report(head: str, run_id: int, attempt: int) -> dict:
         observed = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, timeout=10).strip()
         if observed != head:
             return report
-        inputs = [SCOPE, CONFIG, REQUIREMENTS]
+        inputs = [SCOPE, CONFIG, REQUIREMENTS] if vulture_profile is None else [CONFIG, REQUIREMENTS]
         diff = subprocess.run(
             ["git", "diff", "--quiet", "HEAD", "--", *inputs], check=False, timeout=10
         )
@@ -90,7 +110,20 @@ def build_report(head: str, run_id: int, attempt: int) -> dict:
         tracked = set(raw.decode("utf-8").split("\0"))
         if not {CONFIG, REQUIREMENTS} <= tracked:
             return dict(report, reason_code="tool-config-invalid")
-        sources = sorted(path for path in tracked if path.endswith(".py"))
+        if vulture_profile is None:
+            sources = sorted(path for path in tracked if path.endswith(".py"))
+        else:
+            try:
+                sources, manifest = tracked_python(Path.cwd(), head, vulture_profile)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                return dict(report, reason_code="invalid-vulture-profile-source")
+            report.update(
+                profile=vulture_profile, scope=vulture_profile, manifest_sha256=manifest,
+                limitations=(
+                    "Static unused-name candidates only; plugin registrations, templates, dynamic "
+                    "imports and callbacks can create false positives; never deletion authority."
+                ),
+            )
         if not sources or any(
             not Path(path).is_file() or Path(path).resolve() != Path(path).absolute()
             for path in sources
@@ -101,17 +134,28 @@ def build_report(head: str, run_id: int, attempt: int) -> dict:
         report["sources"] = sources
     except (OSError, ValueError, subprocess.SubprocessError):
         return report
+    requested = CHECKS if vulture_profile is None else ("vulture",)
     try:
         lines = Path(REQUIREMENTS).read_text(encoding="utf-8").splitlines()
         pairs = [line.split("==") for line in lines if line]
         pins = dict(pairs)
         if len(pins) != len(pairs) or not Path(CONFIG).is_file() or any(
-            not pins.get(tool) for tool in CHECKS
+            not pins.get(tool) for tool in requested
         ):
             raise ValueError("missing or duplicate scanner pins or config")
     except (OSError, ValueError):
         return dict(report, reason_code="tool-config-invalid")
-    report["tools"] = {tool: run_check(tool, pins[tool], sources) for tool in CHECKS}
+    report["tools"] = {tool: run_check(tool, pins[tool], sources) for tool in requested}
+    if vulture_profile is not None:
+        try:
+            if (tracked_python(Path.cwd(), head, vulture_profile)[1] != manifest
+                or subprocess.run(
+                    ["git", "diff", "--quiet", "HEAD", "--", CONFIG, REQUIREMENTS],
+                    check=False, timeout=10,
+                ).returncode != 0):
+                raise ValueError("source-manifest-changed")
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return dict(report, reason_code="vulture-profile-source-changed", tools={})
     statuses = {item["status"] for item in report["tools"].values()}
     if "scanner-error" in statuses:
         return dict(report, reason_code="scanner-error")
@@ -124,11 +168,17 @@ def main() -> int:
     parser.add_argument("--run-id", required=True, type=int)
     parser.add_argument("--attempt", required=True, type=int)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--vulture-profile", choices=PROFILES,
+        help="Opt-in expanded Vulture-only advisory; Black and mypy pilot unchanged",
+    )
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.head) or min(args.run_id, args.attempt) <= 0:
         parser.error("head, run ID, and attempt must be valid")
     args.output.mkdir(parents=True, exist_ok=True)
-    report = build_report(args.head, args.run_id, args.attempt)
+    report = build_report(
+        args.head, args.run_id, args.attempt, vulture_profile=args.vulture_profile
+    )
     with (args.output / "python-quality.json").open("x", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)
         handle.write("\n")
