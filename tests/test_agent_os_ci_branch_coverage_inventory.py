@@ -15,6 +15,12 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
 
 
+def commit_fixture(root, message):
+    git(root, "add", ".")
+    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", message)
+    return git(root, "rev-parse", "HEAD")
+
+
 @pytest.fixture
 def repo(tmp_path):
     root = tmp_path / "source"
@@ -27,8 +33,7 @@ def repo(tmp_path):
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("VALUE = 1\n")
-    git(root, "add", ".")
-    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture")
+    commit_fixture(root, "fixture")
     return root
 
 
@@ -49,9 +54,8 @@ def test_source_outside_known_layout_cannot_disappear(repo):
     unfamiliar = repo / "newtools" / "run.py"
     unfamiliar.parent.mkdir()
     unfamiliar.write_text("VALUE = 42\n")
-    git(repo, "add", ".")
-    git(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "new top level")
-    result = discover(repo, git(repo, "rev-parse", "HEAD"))
+    head = commit_fixture(repo, "new top level")
+    result = discover(repo, head)
     assert result["unclassified"] == ["newtools/run.py"]
     with pytest.raises(ValueError, match="unclassified"):
         check_report(result, "new-project", repo / "missing.json")
@@ -102,9 +106,8 @@ def test_additional_package_in_required_project_starts_advisory(repo):
     alternative = repo / "08_Tooling/workflow-scheduler/src/secondary_pkg/new.py"
     alternative.parent.mkdir(parents=True)
     alternative.write_text("VALUE = 42\n")
-    git(repo, "add", ".")
-    git(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "extra package")
-    result = discover(repo, git(repo, "rev-parse", "HEAD"))
+    head = commit_fixture(repo, "extra package")
+    result = discover(repo, head)
     assert result["required_source_files"] == 1
     unit = result["suites"]["workflow-scheduler:outside-required-package"]
     assert list(unit["expected"]) == ["src/secondary_pkg/new.py"]
