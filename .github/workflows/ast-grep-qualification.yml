@@ -367,7 +367,10 @@ jobs:
                      "source-span-results.jsonl", "qualification-manifest.json",
                      "dependency-lock.json", "performance.json", "failure-report.md",
                      "ast-control-comparison.json", "junit.xml",
-                     "sanitization-scan.json", "install-timing.json"}
+                     "sanitization-scan.json", "install-timing.json",
+                     "api-introspection.json", "yaml-introspection.json",
+                     "relational-conventions.jsonl", "defect-probes.jsonl",
+                     "yaml-probes.jsonl", "span-verification.jsonl"}
           patterns = [re.compile(p) for p in [
               r"ghp_[A-Za-z0-9]{20,}", r"github_pat_[A-Za-z0-9_]+",
               r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
