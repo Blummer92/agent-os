@@ -1,0 +1,57 @@
+{
+  "profiles": {
+    "pilot": {
+      "sensitivity": "conservative",
+      "description": "Original two implementation directories and historical Markdown coverage"
+    },
+    "production": {
+      "sensitivity": "conservative",
+      "description": "Maintained tracked implementation, cross-directory and cross-package"
+    },
+    "test": {
+      "sensitivity": "conservative",
+      "description": "Maintained executable test and fixture code"
+    },
+    "configuration": {
+      "sensitivity": "conservative",
+      "description": "Executable YAML patterns only; separate from code"
+    }
+  },
+  "thresholds": {
+    "conservative": {
+      "min_lines": 8,
+      "min_tokens": 60
+    },
+    "balanced": {
+      "min_lines": 5,
+      "min_tokens": 40
+    },
+    "sensitive": {
+      "min_lines": 3,
+      "min_tokens": 25
+    }
+  },
+  "staging_extensions": {
+    "python": "py",
+    "javascript": "js",
+    "typescript": "ts",
+    "tsx": "tsx",
+    "jsx": "jsx",
+    "bash": "sh",
+    "html": "html",
+    "css": "css",
+    "yaml": "yml"
+  },
+  "configuration_formats": [
+    "yaml"
+  ],
+  "unsupported_staging_suffixes": [
+    ".min.js",
+    ".min.css",
+    ".bundle.js",
+    ".generated.ts",
+    ".generated.py",
+    ".gen.ts",
+    ".d.ts"
+  ]
+}
