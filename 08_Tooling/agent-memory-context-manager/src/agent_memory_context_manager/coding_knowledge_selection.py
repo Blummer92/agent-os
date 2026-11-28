@@ -7,11 +7,12 @@ from enum import Enum
 from itertools import combinations
 import json
 import re
-from typing import Any
+from typing import Any, Literal
 
 MAX_CANDIDATES = 5
 MAX_SELECTED = 3
 MAX_SIGNAL_ITEMS = 20
+ApplicabilityMode = Literal["all-of", "any-of"]
 MAX_TEXT_CHARS = 512
 # Advisory narrative text (candidate use_when / avoid_when guidance) is bounded
 # separately from structured identity text. This approved 2048-character limit
@@ -116,6 +117,8 @@ class CodingKnowledgeCandidate:
     # and the existing matcher decides exactly as before. Cases are
     # lesson-owned text, never matcher configuration keyed to an ID.
     applicability_cases: tuple[str, ...] = ()
+    # None preserves the historical all-of contract and serialized shape.
+    applicability_mode: ApplicabilityMode | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -138,6 +141,7 @@ class CodingKnowledgeCandidate:
                 getattr(self, name), name, max_chars=MAX_GUIDANCE_TEXT_CHARS
             )
         _validate_text_tuple(self.applicability_cases, "applicability_cases")
+        _validate_applicability_mode(self.applicability_mode, self.applicability_cases)
         if type(self.currentness) is not KnowledgeCurrentness:
             raise TypeError("currentness must be a KnowledgeCurrentness value")
         if type(self.authority_conflict) is not bool:
@@ -170,6 +174,11 @@ class SelectedKnowledge:
             "canonical_github_refs": list(candidate.canonical_github_refs),
             "evidence_refs": list(candidate.evidence_refs),
             "applicability_cases": list(candidate.applicability_cases),
+            **(
+                {"applicability_mode": candidate.applicability_mode}
+                if candidate.applicability_mode is not None
+                else {}
+            ),
             "reason_codes": list(self.reason_codes),
         }
 
@@ -775,8 +784,8 @@ def _executed_revision_evidence_match(candidate: CodingKnowledgeCandidate) -> bo
 #
 # One explainable mechanism, no per-lesson configuration: a lesson that
 # carries source-owned, reviewed applicability cases (its "Supporting
-# Cases" record) matches only when every positive case is evidenced by the
-# request's finite signals, no exclusion case is evidenced, and no later
+# Cases" record) matches when the request satisfies the explicit positive
+# mode (all-of by default), every path scope, no exclusion case, and no later
 # guidance contradicts a satisfied positive case. Exclusions and
 # contradictions win over every positive signal, including the narrow
 # reviewed branches below. A lesson without cases abstains here and keeps
@@ -1007,7 +1016,14 @@ def evaluate_applicability(
             False, ("applicability-positive-case-missing",), satisfied,
             unsatisfied, (), (), evidence,
         )
-    if unsatisfied:
+    if candidate.applicability_mode == "any-of":
+        missing_required = (
+            any(kinds[i] == "path" for i in unsatisfied)
+            or not any(kinds[i] == "positive" for i in satisfied)
+        )
+    else:
+        missing_required = bool(unsatisfied)
+    if missing_required:
         return _result(
             False, ("applicability-conditions-unsatisfied",), satisfied,
             unsatisfied, (), (), evidence,
@@ -1039,7 +1055,7 @@ def evaluate_applicability(
             False, ("applicability-contradicted-guidance",), satisfied,
             unsatisfied, (), contradicted, evidence,
         )
-    return _result(True, (_APPLICABILITY_REASON,), satisfied, (), (), (), evidence)
+    return _result(True, (_APPLICABILITY_REASON,), satisfied, unsatisfied, (), (), evidence)
 
 
 def _match_candidate(
@@ -1305,6 +1321,15 @@ def _result(
         candidate_count=candidate_count,
         selected_count=len(selected),
     )
+
+
+def _validate_applicability_mode(mode: object, cases: tuple[str, ...]) -> None:
+    if mode is None:
+        return
+    if type(mode) is not str or mode not in ("all-of", "any-of"):
+        raise ValueError("applicability_mode must be all-of or any-of")
+    if not cases:
+        raise ValueError("explicit applicability_mode requires cases")
 
 
 def _validate_text(value: object, field: str, *, max_chars: int = MAX_TEXT_CHARS) -> None:

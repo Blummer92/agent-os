@@ -13,6 +13,7 @@ from typing import Any
 
 from .coding_knowledge_selection import (
     MAX_GUIDANCE_TEXT_CHARS,
+    ApplicabilityMode,
     CodingKnowledgeCandidate,
     CodingKnowledgeRequest,
     CodingKnowledgeSelectionResult,
@@ -21,6 +22,7 @@ from .coding_knowledge_selection import (
     SufficiencyStatus,
     select_coding_knowledge,
     _select_coding_knowledge,
+    _validate_applicability_mode,
 )
 
 MAX_LESSON_RECORDS = 5
@@ -112,6 +114,7 @@ class LessonRecordEvidence:
     # "Supporting Cases" record. Empty for lessons without that record;
     # the matcher then decides exactly as before.
     applicability_cases: tuple[str, ...] = ()
+    applicability_mode: ApplicabilityMode | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -126,6 +129,7 @@ class LessonRecordEvidence:
         for name in ("canonical_github_refs", "evidence_refs", "keywords", "dropped_supporting_refs"):
             _items(getattr(self, name), name)
         _items(self.applicability_cases, "applicability_cases")
+        _validate_applicability_mode(self.applicability_mode, self.applicability_cases)
         if type(self.surface_before_work) is not bool:
             raise TypeError("surface_before_work must be bool")
         if type(self.archived) is not bool or type(self.authority_conflict) is not bool:
@@ -398,6 +402,7 @@ def _as_selection_candidate(lesson: LessonRecordEvidence) -> CodingKnowledgeCand
         evidence_refs=lesson.evidence_refs,
         authority_conflict=lesson.authority_conflict,
         applicability_cases=lesson.applicability_cases,
+        applicability_mode=lesson.applicability_mode,
     )
 
 
