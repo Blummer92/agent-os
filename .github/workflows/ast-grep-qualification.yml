@@ -94,6 +94,11 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
       - name: Verify environment (read-only)
         timeout-minutes: 5
         run: |
