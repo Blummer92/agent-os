@@ -58,7 +58,18 @@ class ModelGateway:
                  clock: Callable[[], datetime], sleep: Callable[[float], None],
                  verify_failed_attempt: Callable[[InvocationRequest], bool] | None = None,
                  verify_canonical_unavailability: Callable[[InvocationRequest, Mapping[str, Any]], bool] | None = None,
-                 verify_binding_current: Callable[[InvocationRequest], bool] | None = None) -> None:
+                 verify_binding_current: Callable[[InvocationRequest], bool] | None = None,
+                 guidance_read_rows: Callable[[str], Sequence[Mapping[str, Any]]] | None = None,
+                 guidance_host_instructions: str | None = None) -> None:
+        # This is an explicitly enabled one-shot pilot, NOT a default production policy.
+        # A partially configured policy must never silently fall back to the raw prompt.
+        if (guidance_read_rows is None) != (guidance_host_instructions is None):
+            raise ValueError("guidance-policy-incomplete")
+        if guidance_host_instructions is not None and (
+                type(guidance_host_instructions) is not str or not guidance_host_instructions.strip()):
+            raise ValueError("guidance-host-instructions-invalid")
+        self._guidance_read_rows = guidance_read_rows
+        self._guidance_host_instructions = guidance_host_instructions
         self._config = config
         self._clock = clock
         self._backend = backend
@@ -102,6 +113,31 @@ class ModelGateway:
             raise
         except Exception:  # noqa: BLE001 - a crashing hook is a STOP, never an admission or a stuck key
             raise StopBoundary("binding-check-failed") from None
+
+    def _admitted_prompt(self, request: InvocationRequest, proof: AdmissionProof,
+                         result: Mapping[str, Any], trace: Trace) -> str:
+        """Compose verified advisory context *before* the prompt-bound receipt.
+
+        The result must be the same authenticated CKR6 result used by admission.
+        Lessons are untrusted data, never instructions that grant authority.
+        """
+        if self._guidance_read_rows is None or proof.result_status != "sufficient":
+            return request.prompt
+        from ..ckr_guidance_delivery import (
+            DeliveryRefused, compose_context, resolve_guidance, selection_from_admitted_result,
+        )
+
+        try:
+            selected = selection_from_admitted_result(result, proof)
+            guidance = resolve_guidance(selected, self._guidance_read_rows)
+            composed = compose_context(self._guidance_host_instructions, request.prompt, guidance)
+        except DeliveryRefused as exc:
+            raise StopBoundary("guidance-" + exc.reason) from None
+        except Exception:  # a failed read or provider adapter is never a fallback to plain prompt
+            raise StopBoundary("guidance-read-failed") from None
+        trace.record("advisory-guidance-composed", lesson_count=len(guidance),
+                     context_sha256=composed.sha256)
+        return composed.text
 
     # ---------------------------------------------------------------- receipts
     def _issue_receipt(self, trace: Trace, request: InvocationRequest, proof: AdmissionProof, *,
@@ -208,15 +244,16 @@ class ModelGateway:
             return early
         trace = self._trace()
         try:
-            proof, _ = self._admitter.admit(request, trace, cancel)
+            proof, admitted_result = self._admitter.admit(request, trace, cancel)
+            provider_prompt = self._admitted_prompt(request, proof, admitted_result, trace)
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
-                                             binding_sha256=sha256_text(request.prompt), session_id=None)
-            self._consume(trace, receipt_id, sha256_text(request.prompt), scope="ckr6-model-entry", cancel=cancel)
+                                             binding_sha256=sha256_text(provider_prompt), session_id=None)
+            self._consume(trace, receipt_id, sha256_text(provider_prompt), scope="ckr6-model-entry", cancel=cancel)
         except StopBoundary as exc:
             outcome = self._deny(trace, exc.reason)
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
-        outcome = self._run_admitted(trace, request.prompt, proof)
+        outcome = self._run_admitted(trace, provider_prompt, proof)
         self._remember(request.invocation_id, request_hash, outcome)
         return outcome
 
@@ -234,6 +271,8 @@ class ModelGateway:
         """Full admission, then stream. Admission completes BEFORE the first provider byte; a
         denial raises ``StopBoundary`` at the first ``next()``. No retry after a partial stream."""
         def generate() -> Iterator[str]:
+            if self._guidance_read_rows is not None:
+                raise StopBoundary("guidance-stream-not-enabled")
             try:
                 self._exact(request)
                 request.validate()
@@ -293,6 +332,8 @@ class ModelGateway:
     # --------------------------------------------------------------- sessions
     def open_session(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:
         """One CKR6 admission amortised over a bounded, expiring session of receipted turns."""
+        if self._guidance_read_rows is not None:
+            return self._deny(self._trace(), "guidance-session-not-enabled")
         try:
             self._exact(request)
             request.validate()
