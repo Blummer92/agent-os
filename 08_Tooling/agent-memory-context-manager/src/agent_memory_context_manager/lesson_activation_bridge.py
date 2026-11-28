@@ -47,6 +47,7 @@ from .lesson_preflight import (
     LessonRecordEvidence,
     LessonRetrievalStatus,
     _as_selection_candidate,
+    _lesson_is_eligible,
     consume_lesson_preflight,
     plan_lesson_preflight,
 )
@@ -148,6 +149,9 @@ _LEARNING_TYPE_CAPABILITY: dict[str, str] = {
     "Scope/permission lesson": "authorization-routing",
     "Trigger lesson": "scheduling",
 }
+
+
+_INVALID_SUPPORTING_CASES = "invalid-supporting-cases"
 
 
 class LessonActivationError(ValueError):
@@ -353,7 +357,7 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
         else ()
     )
     if applicability_cases is None:
-        return LessonActivationSkip(lesson_id, "invalid-supporting-cases")
+        return LessonActivationSkip(lesson_id, _INVALID_SUPPORTING_CASES)
 
     canonical_ref = _github_source_link(properties.get(_SOURCE_LINK_PROPERTY))
     currentness = KnowledgeCurrentness.CURRENT if canonical_ref else KnowledgeCurrentness.UNVERIFIABLE
@@ -517,7 +521,7 @@ def describe_selection_basis(
     only the request's hint fields (never ``task_reference``), does not
     mutate or reorder its inputs, and is never consulted by selection.
     ``tied_identities`` counts DISTINCT lesson IDs in the best bucket over
-    the whole pool given (before the five-ID bound), so a duplicate revision
+    the eligible pool (before the five-ID bound), so a duplicate revision
     counts once.
     """
     best = 0
@@ -526,6 +530,8 @@ def describe_selection_basis(
     via_library_name = False
     hints = {_norm(value) for value in request.library_hints}
     for lesson in lessons:
+        if not _lesson_is_eligible(lesson):
+            continue
         bucket, matched = _match_candidate(request, _as_selection_candidate(lesson))
         if not bucket:
             continue
@@ -560,6 +566,18 @@ def describe_selection_basis(
 
 def _bounded_identity_order(ordered: Iterable[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(ordered))[:MAX_LESSON_RECORDS]
+
+
+def _applicability_refused_identity(row: LessonActivationSkip) -> str | None:
+    return row.lesson_id if row.reason == _INVALID_SUPPORTING_CASES else None
+
+
+def _without_refused_applicability(
+    lessons: Iterable[LessonRecordEvidence], refused: set[str],
+) -> tuple[LessonRecordEvidence, ...]:
+    # A discarded copy with invalid cases cannot make its identity look like
+    # a clean legacy row. Suppress only that identity, not unrelated lessons.
+    return tuple(lesson for lesson in lessons if lesson.lesson_id not in refused)
 
 
 def orchestrate_lesson_activation(
@@ -620,13 +638,19 @@ def orchestrate_lesson_activation(
         raise LessonActivationError("paginated retrieval exceeded page bound")
 
     lessons: list[LessonRecordEvidence] = []
+    refused: set[str] = set()
     for row in rows:
         normalized = normalize_lesson_row(row)
         if isinstance(normalized, LessonRecordEvidence):
             _require_known_identity(normalized.lesson_id, known_numbers)
             lessons.append(normalized)
+        elif (identity := _applicability_refused_identity(normalized)) is not None:
+            _require_known_identity(identity, known_numbers)
+            refused.add(identity)
 
-    bounded, rank_order = _bound_relevant_lessons_with_order(request, lessons)
+    bounded, rank_order = _bound_relevant_lessons_with_order(
+        request, _without_refused_applicability(lessons, refused),
+    )
     return consume_lesson_preflight(request, bounded, _ranked_order=rank_order)
 
 
@@ -693,15 +717,33 @@ def _parse_applicability_cases(prop: Any) -> tuple[str, ...] | None:
     Never truncate to a subset or let malformed evidence reach the legacy
     matcher. A Notion row can have an empty rich-text array for this column.
     """
-    if isinstance(prop, str):
-        text = prop
-    elif isinstance(prop, Mapping) and prop.get("type") == "rich_text":
-        text = _read_text_segments(prop.get("rich_text"), preserve_whitespace=True)
-    else:
+    if (
+        not isinstance(prop, Mapping)
+        or prop.get("type") != "rich_text"
+        or prop.get("has_more", False) is not False
+        or prop.get("next_cursor") is not None
+    ):
         return None
-    if text is None or len(text) > MAX_GUIDANCE_TEXT_CHARS:
+    items = prop.get("rich_text")
+    if not isinstance(items, list) or len(items) > MAX_ROW_LIST_ITEMS:
         return None
-    if isinstance(prop, Mapping) and not text.strip():
+    parts: list[str] = []
+    total = 0
+    for item in items:
+        # Rendered plain_text is not authored evidence: the label of a page
+        # mention can change without an edit to the applicability case.
+        if not isinstance(item, Mapping) or item.get("type") != "text":
+            return None
+        authored = item.get("text")
+        value = authored.get("content") if isinstance(authored, Mapping) else None
+        if not isinstance(value, str):
+            return None
+        total += len(value)
+        if total > MAX_GUIDANCE_TEXT_CHARS:
+            return None
+        parts.append(value)
+    text = "".join(parts)
+    if not text.strip():
         return ()
     cases = tuple(case.strip() for case in re.split(r"[;\n]+", text) if case.strip())
     if not cases or len(cases) > _APPLICABILITY_MAX_CASES:
@@ -730,7 +772,7 @@ def _guidance_text(prop: Any) -> tuple[str | None, str]:
     return joined, "ok"
 
 
-def _read_text_segments(items: Any, *, preserve_whitespace: bool = False) -> str | None:
+def _read_text_segments(items: Any) -> str | None:
     """Join a bounded provider rich-text array without coercing malformed items."""
     if not isinstance(items, list) or len(items) > MAX_ROW_LIST_ITEMS:
         return None
@@ -743,7 +785,7 @@ def _read_text_segments(items: Any, *, preserve_whitespace: bool = False) -> str
             return None
         parts.append(text)
     joined = "".join(parts)
-    return joined if preserve_whitespace else joined.strip() or None
+    return joined.strip() or None
 
 
 def _plain_text(rich_text: Any) -> str | None:

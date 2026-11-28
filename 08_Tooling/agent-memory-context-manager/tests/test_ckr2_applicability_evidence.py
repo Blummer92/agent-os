@@ -703,7 +703,7 @@ def test_negative_directives_veto_without_adding_positive_evidence(directive):
 def test_empty_valid_rich_text_has_no_structured_cases(segments):
     raw = ll102_row()
     raw["properties"]["Supporting Cases"]["rich_text"] = [
-        {"plain_text": segment} for segment in segments
+        _rich(segment)["rich_text"][0] for segment in segments
     ]
     candidate = _candidate_from_row(raw)
     assert candidate.applicability_cases == ()
@@ -715,7 +715,7 @@ def test_empty_valid_rich_text_has_no_structured_cases(segments):
 def test_rich_text_formatting_runs_are_not_case_boundaries(separator):
     raw = ll102_row()
     raw["properties"]["Supporting Cases"]["rich_text"] = [
-        {"plain_text": segment} for segment in (
+        _rich(segment)["rich_text"][0] for segment in (
             "Do not apply to a PR-only workflow.", separator, "Review docu", "ment layout.",
         )
     ]

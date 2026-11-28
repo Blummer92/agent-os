@@ -238,6 +238,14 @@ def plan_lesson_preflight(
     return LessonPreflightPlan(True, (reason,), RetrievalEscalation.FILTERED_DATA_SOURCE_QUERY)
 
 
+def _lesson_is_eligible(lesson: LessonRecordEvidence) -> bool:
+    return (
+        not lesson.archived
+        and lesson.status in _ALLOWED_STATUSES
+        and lesson.surface_before_work
+    )
+
+
 def consume_lesson_preflight(
     request: CodingKnowledgeRequest,
     lessons: tuple[LessonRecordEvidence, ...] = (),
@@ -304,7 +312,7 @@ def consume_lesson_preflight(
     ineligible_ids: set[str] = set()
     stale_or_conflicting = 0
     for lesson in lessons:
-        if lesson.archived or lesson.status not in _ALLOWED_STATUSES or not lesson.surface_before_work:
+        if not _lesson_is_eligible(lesson):
             ineligible_ids.add(lesson.lesson_id)
             continue
         if lesson.currentness is not KnowledgeCurrentness.CURRENT or lesson.authority_conflict:

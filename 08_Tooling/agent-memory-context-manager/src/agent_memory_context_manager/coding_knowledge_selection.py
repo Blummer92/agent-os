@@ -1051,16 +1051,12 @@ def _match_candidate(
     # positives block every later path, including the generic fallback.
     # Satisfied positives are remembered and applied only after the narrow
     # reviewed branches below have had their chance to decide.
-    applicability = evaluate_applicability(request, candidate)
-    has_applicability = bool(candidate.applicability_cases)
-    if has_applicability and not applicability.matched:
-        return 0, applicability.reason_codes
-    applicability_matched = has_applicability and applicability.matched
-
-    def _no_match() -> tuple[int, tuple[str, ...]]:
-        if applicability_matched:
-            return 2, (_APPLICABILITY_REASON,)
-        return 0, ()
+    fallback = (0, ())
+    if candidate.applicability_cases:
+        applicability = evaluate_applicability(request, candidate)
+        if not applicability.matched:
+            return 0, applicability.reason_codes
+        fallback = (2, (_APPLICABILITY_REASON,))
 
     library_hints = {_norm(value) for value in request.library_hints}
     candidate_library = _norm(candidate.library_name) if candidate.library_name else ""
@@ -1086,7 +1082,7 @@ def _match_candidate(
         # A claimed rule cannot win on metadata, a caller-supplied hint, or a path alone.
         if (exact_revision_request or (ecosystem_match and capability_overlap)) and _executed_revision_evidence_match(candidate):
             return 2, (_EXECUTED_REVISION_REASON,)
-        return _no_match()
+        return fallback
 
     if exact_library:
         reasons = ["exact-library-match"]
@@ -1232,13 +1228,13 @@ def _match_candidate(
         return 2, (_NOTION_EXECUTOR_REASON,)
 
     if exact_revision_request and (not ecosystem_match or _norm(candidate.ecosystem) == "agent-os"):
-        return _no_match()
+        return fallback
 
     # Satisfied structured applicability outranks the loose generic
     # fallback: the lesson's own record evidenced the task, so the result
     # must say so instead of reporting a metadata overlap.
-    if applicability_matched:
-        return 2, (_APPLICABILITY_REASON,)
+    if candidate.applicability_cases:
+        return fallback
 
     if ecosystem_match and capability_overlap:
         return 2, ("ecosystem-capability-match",)
