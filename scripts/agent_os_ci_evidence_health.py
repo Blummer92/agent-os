@@ -411,21 +411,6 @@ def validate_advisory_report(report: AdvisoryReport | None, *, expected_head: st
     return "EVIDENCE_VALID"
 
 
-def load_advisory_report(path: Path, *, tool: str) -> AdvisoryReport | None:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict) or payload.get("tool") != tool:
-        return None
-    status = payload.get("status")
-    head_sha = payload.get("head_sha")
-    schema = payload.get("schema")
-    if not isinstance(status, str) or not isinstance(head_sha, str) or not isinstance(schema, str):
-        return None
-    return AdvisoryReport(tool=tool, schema=schema, status=status, head_sha=head_sha)
-
-
 _REPORT_STATE_TO_HEALTH = {
     "ok": "EVIDENCE_VALID",
     "ok-zero-findings": "EVIDENCE_VALID",
