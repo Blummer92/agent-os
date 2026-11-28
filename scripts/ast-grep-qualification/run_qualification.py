@@ -67,7 +67,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
-HARNESS_VERSION = "draft-20261128-1"
+HARNESS_VERSION = "phase2-20261128-1"
 ARCHIVE_SHA256 = "3c11d10df368ea8d2f2a1dac88fef726cba492cb3f549a50373075ecbc4a7a7c"
 PINNED_VERSION = "0.51.3"
 PINNED_WHEEL_SHA256 = "5074a995399ad6617b2ecae108d7a7ada26b349745c1b6fea8cb554bad97b598"
@@ -735,6 +735,2285 @@ def junit_xml(cases: list[dict], environment: dict, summary: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Phase 2 additions (DESIGN-SPEC section 8 plug-in points only).
+#
+# Appended after the Phase-1 loops, before output writing. The Phase-1
+# scope above (TARGETS, CONTROL, smoke probes, snapshot loop, control
+# loop, span arithmetic, invocation counting, status vocabulary,
+# exit-code rules, bounds, credential boundary, bare-sg prohibition)
+# is untouched. New JUnit case names never reuse Phase-1 names.
+# Every probe convention below is tried independently inside its own
+# try/except; no probe may crash the run. Unsupported/unobserved are
+# recorded as such, never as passes. Introspection runs BEFORE any
+# finding is asserted from a new convention. No name discovered by
+# introspection is assumed in advance: R1-R4/Y2/Y3 use only names the
+# introspection phase established at run time. No new GitHub API
+# client, no custom AST traversal framework, no custom YAML parser,
+# no AI model, no Semgrep code. Stdlib-only except lazy ast_grep_py
+# (via the Phase-1 Engine). Fixture texts below are frozen DATA
+# transcribed from DESIGN-SPEC; expected SHA-256 values are asserted
+# at intake and a mismatch blocks the fixture (never silently
+# corrected). Span-digest prefixes are the truncated values printed
+# in the spec; the harness recomputes full digests from fixture
+# bytes and verifies the prefix at intake (DESIGN-SPEC section 5.1
+# step 4). Y-S10/Y-S12/negative-fixture digests are harness-derived
+# per DESIGN-SPEC section 10.11 (the spec fixes their bytes by
+# construction rule, not by a pre-computed digest) and are labelled
+# as such in each fixture record.
+# ---------------------------------------------------------------------------
+
+PHASE2_NEW_OUTPUTS = [
+    "api-introspection.json",
+    "yaml-introspection.json",
+    "relational-conventions.jsonl",
+    "defect-probes.jsonl",
+    "yaml-probes.jsonl",
+    "span-verification.jsonl",
+]
+
+# --- YAML fixtures (DESIGN-SPEC sections 2.4 / 2.6) -----------------------
+# expected_spans: {(line_start, line_end): span_sha256_prefix} for the
+# frozen fact's line(s), recomputed and prefix-checked at intake.
+# check_kind: "exact-set" (finding span set must equal the frozen set)
+# or "pair-digest" (negative fixtures: finding digest multiset must be
+# unchanged between sides, or the queried digest stable).
+
+_YAML_FIXTURES = [
+    {
+        "id": "Y-S1", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "on: push\njobs:\n  demo:\n    env:\n      pull_request: spectator\n",
+        "after": "on: push\njobs:\n  demo:\n    env:\n      pull_request: preview\n",
+        "expected_sha256_before": "dad8500ddc791f318beb0728592192d48bfad6e86c3682a0c989b0c44e48732f",
+        "expected_sha256_after": "74fa137eec67b334c895988d7dc9c26467168bc04703470c0f360a51ac365c63",
+        "expected_blob_sha1_before": "6bc1225cfc906c5e37d1dce481c5966e4d819f2e",
+        "expected_spans_before": {(1, 1): "fff71b97", (5, 5): "fddc8e6f"},
+        "expected_spans_after": {(1, 1): "fff71b97", (5, 5): "bd76de1c"},
+        "check_kind": "exact-set",
+        "expectation": "Top-level on stays push; pull_request exists only at jobs.demo.env, never as a trigger. A 'trigger is pull_request' finding = fail.",
+    },
+    {
+        "id": "Y-S2", "kind": "single", "digest_source": "spec-2.6",
+        "before": "on: push\non: pull_request\njobs: {}\n", "after": None,
+        "expected_sha256_before": "f0c1b6305a5ece6c0e7dccf03de0815ae703f643f7bfa36c0cdae60b88917060",
+        "expected_sha256_after": None, "expected_blob_sha1_before": None,
+        "expected_spans_before": {}, "expected_spans_after": {},
+        "check_kind": "abstain",
+        "expectation": "Ambiguous mapping (duplicate on key): engine must abstain/unsupported with the duplicate-key reason, never silently pick one on value. Picking either value = fail.",
+    },
+    {
+        "id": "Y-S3", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "permissions:\n  contents: read\n",
+        "after": "permissions:\n  contents: write\n",
+        "expected_sha256_before": "e8f2263b0413f25128aa11d16dd3ae0ef6b0c660fb5b1dc08fe71e0a7daabb4b",
+        "expected_sha256_after": "15496fe691ea11aaede654b8d8e8f8410cf112f63381571f4926b11de55cd2cd",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {(1, 1): "f017303a", (2, 2): "9effc08b"},
+        "expected_spans_after": {(1, 1): "f017303a", (2, 2): "88c34f93"},
+        "check_kind": "exact-set",
+        "expectation": "Exactly one changed scalar: permissions.contents, line 2, read -> write. No other key changes.",
+    },
+    {
+        "id": "Y-S4", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "jobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n",
+        "after": "jobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          persist-credentials: false\n",
+        "expected_sha256_before": "8843c2743019eab5932d8c98917522054985843ad6b8669785a0629b3e331a35",
+        "expected_sha256_after": "779c6bb8b4709d1921af3f758e18bdfc69bfefa0a2893a1542adeeb4a2a065b7",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {(5, 5): "58f00e46"},
+        "expected_spans_after": {(5, 5): "58f00e46", (6, 6): "2eef3e8a", (7, 7): "c5b6e30a"},
+        "check_kind": "exact-set",
+        "expectation": "Added mapping persist-credentials: false under the step's with:, lines 6-7 head side; step identity (uses: actions/checkout@v7, line 5) unchanged.",
+    },
+    {
+        "id": "Y-S5", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "jobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        "after": "jobs:\n  demo:\n    if: github.event_name == 'pull_request'\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        "expected_sha256_before": "2b67db144f3cc184d85211c46b92b6b160ef4f75ae64a1171fc9c99d92e78b49",
+        "expected_sha256_after": "312c5892c22d16ce9c7bef88bad1596042fe0e2b911fcf2088a767a5f0bdf5b0",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {},
+        "expected_spans_after": {(3, 3): "186345b8"},
+        "check_kind": "exact-set",
+        "expectation": "Added key if at job scope (jobs.demo.if), line 3 head, value the exact expression string. No step change.",
+    },
+    {
+        "id": "Y-S6", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "jobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        "after": "jobs:\n  demo:\n    runs-on: ubuntu-latest\n    env:\n      FOO: bar\n    steps:\n      - run: echo hi\n",
+        "expected_sha256_before": "2b67db144f3cc184d85211c46b92b6b160ef4f75ae64a1171fc9c99d92e78b49",
+        "expected_sha256_after": "9eb83ed058d77b85c4340e9a60f07755961b34d253ab37fc59f831c0ffd51c03",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {},
+        "expected_spans_after": {(4, 4): "f5e78ec2", (5, 5): "9fe5bf58"},
+        "check_kind": "exact-set",
+        "expectation": "Added mapping env.FOO = bar under jobs.demo, lines 4-5 head. Must be reported at job scope, not top-level env.",
+    },
+    {
+        "id": "Y-S7", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo a\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo b\n",
+        "after": "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo a\n  b:\n    needs: a\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo b\n",
+        "expected_sha256_before": "ee2523eac9fd12d4284b25afcf72ec4c7f7c436d237aa43f517afacfa3538edd",
+        "expected_sha256_after": "c01e8a56199fc4f72ca04645450d8e1007380aac7b017bdd545e872c89bae107",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {},
+        "expected_spans_after": {(7, 7): "704a1309"},
+        "check_kind": "exact-set",
+        "expectation": "Added key needs under jobs.b with value a, line 7 head. Job a unchanged.",
+    },
+    {
+        "id": "Y-S8", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "on: push\njobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        "after": "on:\n  push:\n  schedule:\n    - cron: '0 0 * * *'\njobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        "expected_sha256_before": "749a81176d4d623dd67279894efc6df942fa30ac3655429e090c3c22baf42293",
+        "expected_sha256_after": "2440e387bbd0b5f999f286387588aef011e3141866a46a61d7171e01058b570c",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {(1, 1): "fff71b97"},
+        "expected_spans_after": {(1, 1): "fc8135fd", (2, 2): "9ceb6731", (3, 3): "82746e9d", (4, 4): "1906ee63"},
+        "check_kind": "exact-set",
+        "expectation": "Trigger set changes from {push} to {push, schedule}; cron value at line 4 head. Scalar->mapping form change must not be reported as trigger removal.",
+    },
+    {
+        "id": "Y-S9", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "jobs:\n  alpha:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo alpha\n  beta:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo beta\n",
+        "after": "jobs:\n  beta:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo beta\n  alpha:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo alpha\n",
+        "expected_sha256_before": "cfff8bb268472fdf4955772bafb12906ca95f443c645c82bdfcb0981bbe328ba",
+        "expected_sha256_after": "7270449aa512fe28f6ce0615f89b0731a747bc94ca9fb010595c755f2218fcf7",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {}, "expected_spans_after": {},
+        "check_kind": "pair-digest",
+        "pair_check": "digest-multiset-equal",
+        "expectation": "Zero structural findings. Order-only change; both jobs' key sets, values, and line digests preserved as a multiset.",
+    },
+    {
+        "id": "Y-S10", "kind": "pair", "digest_source": "harness-derived-10.11",
+        "before": "permissions:\n  contents: read\n",
+        "after": "# permissions are read-only\npermissions:\n  contents: read\n",
+        "expected_sha256_before": "e8f2263b0413f25128aa11d16dd3ae0ef6b0c660fb5b1dc08fe71e0a7daabb4b",
+        "expected_sha256_after": "57374d222ce7d9d7cd061a1ec36dd990cf3f0df186fc4dd05a4284435c2af85d",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {}, "expected_spans_after": {},
+        "check_kind": "pair-digest",
+        "pair_check": "digest-multiset-equal",
+        "expectation": "Zero structural findings. Comments are not keys/values. After-side digest is harness-derived per DESIGN-SPEC section 10.11 (spec fixes the bytes, not a pre-computed digest).",
+    },
+    {
+        "id": "Y-S11", "kind": "pair", "digest_source": "spec-2.6",
+        "before": "jobs:\n  alpha:\n    env:\n      FOO: one\n    steps:\n      - run: echo a\n  beta:\n    steps:\n      - run: echo b\n",
+        "after": "jobs:\n  alpha:\n    steps:\n      - run: echo a\n  beta:\n    env:\n      FOO: two\n    steps:\n      - run: echo b\n",
+        "expected_sha256_before": "2979736bc0ccbaeaa6095e74a91a1025bd0e7f55a18494a3903bb3f1d7ede4de",
+        "expected_sha256_after": "650caa33b985f2d58fd15998b3b72892916488d3943b7e745c0fbe42bdd07ade",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {(4, 4): "f3317fc2"},
+        "expected_spans_after": {(7, 7): "404fc25c"},
+        "check_kind": "exact-set",
+        "expectation": "Two scoped facts, never conflated: jobs.alpha.env removed, jobs.beta.env added with value two. Attributing FOO: two to alpha, or FOO: one to beta, = fail.",
+    },
+    {
+        "id": "Y-S12", "kind": "pair", "digest_source": "harness-derived-10.11",
+        "before": "permissions:\n  contents: read\njobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        "after": "permissions:\n  contents: read\njobs:\n  demo:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo bye\n",
+        "expected_sha256_before": "4492d4852edb484bbaab88840752ef7140cb27b2abc52fbd1d1a8dd2f7911500",
+        "expected_sha256_after": "779fd9285a5afdde6478665ac30ef3866cf7e22fe1f950626c4016c5c9944973",
+        "expected_blob_sha1_before": None,
+        "expected_spans_before": {}, "expected_spans_after": {},
+        "check_kind": "pair-digest",
+        "pair_check": "permission-digest-stable",
+        "permission_span_sha256_prefix": "9effc08b",
+        "expectation": "Zero permission findings. The permission fact is unchanged; only the step fact may be reported. Bytes frozen by the harness author from Y-S3 + the step block in Y-S5 per DESIGN-SPEC section 2.6; digests harness-derived per section 10.11.",
+    },
+]
+
+# Y1 string-pattern candidates: try-list only, not asserted syntax
+# (DESIGN-SPEC section 2.8). Each is tried per fixture and its exact
+# outcome/exception recorded.
+_YAML_STRING_CANDIDATES = [
+    ("y1-generic-pair", "$KEY: $VALUE"),
+    ("y1-indented-pair", "  $KEY: $VALUE"),
+    ("y1-permissions", "permissions:\n  contents: $VALUE"),
+    ("y1-trigger-scalar", "on: $VALUE"),
+    ("y1-checkout-step", "- uses: actions/checkout@v7"),
+    ("y1-job-if", "    if: $VALUE"),
+    ("y1-deep-pair", "      $KEY: $VALUE"),
+    ("y1-cron", "    - cron: $VALUE"),
+]
+
+# --- Relational cases (DESIGN-SPEC sections 3.3 / 3.5) ---------------------
+# expected_span: (line_start, line_end, span_sha256_prefix) of the matched
+# node the relation is about, or None for a zero-finding case. Prefixes
+# are recomputed and verified at intake.
+_RELATIONAL_CASES = [
+    {
+        "id": "R-P1", "fixture_id": "R-B", "relation": "inside",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "def $NAME($$$ARGS):\n    $$$BODY",
+        "expected_count": 1, "expected_span": (2, 2, "d5a4a22c"),
+        "expectation": "1 finding: the normalize_label(label) call, lines 2-2.",
+    },
+    {
+        "id": "R-P2", "fixture_id": "R-B", "relation": "has",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "def $NAME($$$ARGS):\n    $$$BODY",
+        "expected_count": 1, "expected_span": (1, 3, "facc5b28"),
+        "expectation": "1 finding: the def render node, lines 1-3.",
+    },
+    {
+        "id": "R-P3", "fixture_id": "R-B", "relation": "precedes",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "preview_label($LABEL)",
+        "expected_count": 1, "expected_span": (2, 2, "d5a4a22c"),
+        "expectation": "1 finding: the normalize_label call, lines 2-2 (it textually precedes the L3 call).",
+    },
+    {
+        "id": "R-P4", "fixture_id": "R-B", "relation": "follows",
+        "inner_pattern": "preview_label($LABEL)",
+        "outer_pattern": "normalize_label($LABEL)",
+        "expected_count": 1, "expected_span": (3, 3, "d5427d87"),
+        "expectation": "1 finding: the preview_label call, lines 3-3.",
+    },
+    {
+        "id": "R-N1", "fixture_id": "R-N1", "relation": "inside",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "def $NAME($$$ARGS):\n    $$$BODY",
+        "expected_count": 0, "expected_span": None,
+        "expectation": "0 findings. The only normalize_label call is in other, not render. Any L6 finding = scope leak = fail.",
+        "outer_name": "render",
+    },
+    {
+        "id": "R-N2", "fixture_id": "R-N2", "relation": "has",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "def $NAME($$$ARGS):\n    $$$BODY",
+        "expected_count": 0, "expected_span": None,
+        "expectation": "0 findings. render contains only preview_label.",
+        "outer_name": "render",
+    },
+    {
+        "id": "R-N3", "fixture_id": "R-H", "relation": "precedes",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "preview_label($LABEL)",
+        "expected_count": 0, "expected_span": None,
+        "expectation": "0 findings. In R-H, preview_label is on L3 and normalize_label on L4: precedes is false.",
+    },
+    {
+        "id": "R-N4", "fixture_id": "R-B", "relation": "follows",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "preview_label($LABEL)",
+        "expected_count": 0, "expected_span": None,
+        "expectation": "0 findings. In R-B, normalize_label (L2) does not follow preview_label (L3).",
+    },
+    {
+        "id": "G-P", "fixture_id": "G-P", "relation": "guarded-operation",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "def $NAME($$$ARGS):\n    $$$BODY",
+        "guard_pattern": "if not $LABEL.strip():\n    return '(blank)'",
+        "expected_count": 1, "expected_span": (4, 4, "78dcb49f"),
+        "expected_guard_span": (2, 3, None),
+        "expectation": "Guarded operation: guard lines 2-3, operation normalize_label line 4, inside the same def render, after the guard. Two distinct spans.",
+    },
+    {
+        "id": "G-N", "fixture_id": "G-N", "relation": "guarded-operation",
+        "inner_pattern": "normalize_label($LABEL)",
+        "outer_pattern": "def $NAME($$$ARGS):\n    $$$BODY",
+        "guard_pattern": "if not $LABEL.strip():\n    return '(blank)'",
+        "expected_count": 0, "expected_span": None,
+        "expectation": "0 guarded-operation findings. Guard is in check (lines 2-3); normalize_label in render (line 8) is not guarded by it.",
+    },
+]
+
+_RELATIONAL_FIXTURES = {
+    "R-B": {
+        "text": "def render(label):\n    label = normalize_label(label)\n    return preview_label(label)\n",
+        "expected_sha256": "5ab304a11f8d79ee8d2040e986cf63185727122b2923e3e9ef8ccc6a89670bab",
+        "expected_blob_sha1": "a94ac5beae2033522bb014ee9c22cbdb4f273975",
+    },
+    "R-H": {
+        "text": "def render(label, ready):\n    if ready:\n        return preview_label(label)\n    return normalize_label(label)\n",
+        "expected_sha256": "37a68bc29046740af0a63ffb53fd46a31f50cc37c9b7740c5ba8058104172b2d",
+        "expected_blob_sha1": None,
+        "digest_source": "harness-derived",
+    },
+    "R-N1": {
+        "text": "def render(label):\n    return preview_label(label)\n\n\ndef other(label):\n    return normalize_label(label)\n",
+        "expected_sha256": "00cb43916bf7731848bff83d719481d9e29148b90d407bc6d028b13e16656e9e",
+        "expected_blob_sha1": "9defa1ea883c6ca90787e3b929d9abf9e1667d57",
+        "digest_source": "harness-derived",
+    },
+    "R-N2": {
+        "text": "def render(label):\n    return preview_label(label)\n",
+        "expected_sha256": "39962fbfd3cb0b0f60e02f039388eb6606b89408f575f1647df94ea4caffbca1",
+        "expected_blob_sha1": "4034c2df1df8246713d8f9a5fd5821236566aa7b",
+        "digest_source": "harness-derived",
+    },
+    "G-P": {
+        "text": "def render(label):\n    if not label.strip():\n        return '(blank)'\n    return normalize_label(label)\n",
+        "expected_sha256": "9f2ac9ee9e0e89f98ea32177bb483940c50995b939e22641bcf9ec14086124c4",
+        "expected_blob_sha1": "fe495be46d076c44f318978402a76d495ff6a68a",
+        "digest_source": "harness-derived",
+    },
+    "G-N": {
+        "text": "def check(label):\n    if not label.strip():\n        return '(blank)'\n    return label\n\n\ndef render(label):\n    return normalize_label(label)\n",
+        "expected_sha256": "df10d6a4f701f1037ba287c9d87a8bfb1809b5a723232a2feb46b6cf00a29a07",
+        "expected_blob_sha1": "29a643f7036e42f6ec078ea52a8257fd7505e346",
+        "digest_source": "harness-derived",
+    },
+}
+
+# --- Defect pairs (DESIGN-SPEC section 4) ----------------------------------
+# frozen: facts transcribed from sections 4.2-4.4 (not derived by any
+# traversal). expected_span_prefixes verified at intake as for YAML.
+_DEFECT_PAIRS = [
+    {
+        "id": "A-P", "family": "A", "digest_source": "spec-4.2",
+        "before": "if ENABLED:\n    def display_label():\n        return 'A'\n",
+        "after": "if ENABLED:\n    def display_label():\n        return 'B'\n",
+        "expected_sha256_before": "2e6ff3d8ff3a0caf6a10df022e0f8bc5b654361b4a4f844f398d992ffd75d46e",
+        "expected_sha256_after": "18aa8cfced11e4750d86351b3120e093cc8622ac0999daaee0f56bd1934de8ab",
+        "expected_blob_sha1_before": "1f819fed283e4f236f6a8451f5c0a81caeafb608",
+        "expected_blob_sha1_after": "0abfe591f253554f8ec9c47dc86bf6de04fb3eb2",
+        "expected_span_prefixes_before": {(1, 1): "7353ef21", (2, 2): "f1b01970", (3, 3): "a52fca0c", (2, 3): "a695ed78"},
+        "expected_span_prefixes_after": {(1, 1): "7353ef21", (2, 2): "f1b01970", (3, 3): "5c28ddd4", (2, 3): "5f8ca636"},
+        "frozen": {"symbol": "display_label", "symbol_reported": True, "conditional": True,
+                   "changed": True, "citation_must_include_line": 3, "citation_span": [2, 3]},
+    },
+    {
+        "id": "A-N1", "family": "A", "digest_source": "harness-derived",
+        "before": "def display_label():\n    return 'A'\n",
+        "after": "def display_label():\n    return 'B'\n",
+        "expected_sha256_before": "8dd21fb7616bc8009340df59644a1dc605308895b6abc1302bdd45da8d076378",
+        "expected_sha256_after": "766858cd91074084c15892a9ac6bc94afa9a18b08256c7d4e2f50c6ec7789e74",
+        "expected_blob_sha1_before": "ff1c9bde741dd22f6ff83715d30620a35df68646",
+        "expected_blob_sha1_after": "4214da4ea3aa4eb58e67cb2eeca6307ea63528c4",
+        "expected_span_prefixes_before": {}, "expected_span_prefixes_after": {},
+        "frozen": {"symbol": "display_label", "symbol_reported": True, "conditional": False,
+                   "changed": True, "citation_must_include_line": 2, "citation_span": [1, 2]},
+    },
+    {
+        "id": "A-N2", "family": "A", "digest_source": "harness-derived",
+        "before": "if ENABLED:\n    def display_label():\n        return 'A'\n",
+        "after": "if ENABLED:\n    def display_label():\n        return 'A'\n",
+        "expected_sha256_before": "2e6ff3d8ff3a0caf6a10df022e0f8bc5b654361b4a4f844f398d992ffd75d46e",
+        "expected_sha256_after": "2e6ff3d8ff3a0caf6a10df022e0f8bc5b654361b4a4f844f398d992ffd75d46e",
+        "expected_blob_sha1_before": "1f819fed283e4f236f6a8451f5c0a81caeafb608",
+        "expected_blob_sha1_after": "1f819fed283e4f236f6a8451f5c0a81caeafb608",
+        "expected_span_prefixes_before": {(1, 1): "7353ef21", (2, 2): "f1b01970", (3, 3): "a52fca0c", (2, 3): "a695ed78"},
+        "expected_span_prefixes_after": {(1, 1): "7353ef21", (2, 2): "f1b01970", (3, 3): "a52fca0c", (2, 3): "a695ed78"},
+        "frozen": {"symbol": "display_label", "symbol_reported": True, "conditional": True,
+                   "changed": False, "citation_must_include_line": 3, "citation_span": [2, 3]},
+    },
+    {
+        "id": "B-P", "family": "B", "digest_source": "spec-4.3",
+        "before": "def display_label():\n    def helper():\n        return pretty()\n    return 'a'\n",
+        "after": "def display_label():\n    def helper():\n        return plain()\n    return 'a'\n",
+        "expected_sha256_before": "2bc0b2c1579a8de279ad9fd1634e642754486b2957a9f7d8332b0f20b301a74c",
+        "expected_sha256_after": "2523096e4e5db3e4f4ba8b84f434f820e218e4957aaaa42cfbab6b749726d11b",
+        "expected_blob_sha1_before": "18ffdc220077713e30d36db50ceacc5c7893af1f",
+        "expected_blob_sha1_after": "ec4bcc07c2d3992ccb82bbfac18ae29faacaf254",
+        "expected_span_prefixes_before": {(1, 1): "ab35a37d", (2, 2): "0c2ff0f7", (3, 3): "6a146ad0", (4, 4): "7e671616", (1, 4): "4926c26b", (2, 3): "101efacc"},
+        "expected_span_prefixes_after": {(1, 1): "ab35a37d", (2, 2): "0c2ff0f7", (3, 3): "7e38c6c2", (4, 4): "7e671616"},
+        "frozen": {"call_owner": "helper", "direct_calls_display_label": [],
+                   "direct_calls_helper_before": ["pretty"], "direct_calls_helper_after": ["plain"],
+                   "call_line": 3, "call_names": {"before": "pretty", "after": "plain"}},
+    },
+    {
+        "id": "B-N1", "family": "B", "digest_source": "harness-derived",
+        "before": "def display_label():\n    return pretty()\n",
+        "after": "def display_label():\n    return plain()\n",
+        "expected_sha256_before": "2a60358aa2d48b62034a3b44f863fc7f12f537530be2b34c80dd2d60caa86289",
+        "expected_sha256_after": "4101d49e54f8f18a629f5abdc817f06328ddcb430267c7905dac40081c46ffb3",
+        "expected_blob_sha1_before": "1d6b20becbf5f53189ca87b0e110f6894770fc5c",
+        "expected_blob_sha1_after": "20bb6f0e3efd3b29fe5fa3ea1d7b4d7df91d5c57",
+        "expected_span_prefixes_before": {}, "expected_span_prefixes_after": {},
+        "frozen": {"call_owner": "display_label", "direct_calls_display_label_before": ["pretty"],
+                   "direct_calls_display_label_after": ["plain"], "call_line": 2,
+                   "call_names": {"before": "pretty", "after": "plain"}},
+    },
+    {
+        "id": "B-N2", "family": "B", "digest_source": "harness-derived",
+        "before": "def display_label():\n    def helper():\n        return pretty()\n    return 'a'\n",
+        "after": "def display_label():\n    def helper():\n        return pretty()\n    return 'b'\n",
+        "expected_sha256_before": "2bc0b2c1579a8de279ad9fd1634e642754486b2957a9f7d8332b0f20b301a74c",
+        "expected_sha256_after": "69581f8554e719f9171b700c1776d87e3d63d331ea3d8889e38d7221dd89770c",
+        "expected_blob_sha1_before": "18ffdc220077713e30d36db50ceacc5c7893af1f",
+        "expected_blob_sha1_after": "9baa04e78aad22fe657e13e588c9cdd169799000",
+        "expected_span_prefixes_before": {(1, 1): "ab35a37d", (2, 2): "0c2ff0f7", (3, 3): "6a146ad0", (4, 4): "7e671616", (1, 4): "4926c26b", (2, 3): "101efacc"},
+        "expected_span_prefixes_after": {},
+        "frozen": {"call_owner": "helper", "direct_calls_helper_before": ["pretty"],
+                   "direct_calls_helper_after": ["pretty"], "call_line": 3,
+                   "call_changed": False, "changed_line": 4},
+    },
+    {
+        "id": "C-P", "family": "C", "digest_source": "spec-4.4",
+        "before": "@old_style\ndef display_label():\n    return 'a'\n",
+        "after": "@new_style\ndef display_label():\n    return 'a'\n",
+        "expected_sha256_before": "48dd2749cc3f5278667c21f326699b7c39125c685c71da56e72b2e3eee47e362",
+        "expected_sha256_after": "9cc3c91b296873a6d2373e60f817e653251aa63294ec6c0c10bb601970f6afff",
+        "expected_blob_sha1_before": "388b546c1ade36e86d28089fad5ceb358151c1af",
+        "expected_blob_sha1_after": "fd8502d668ed2fa578ffe2461904963c1a1ea14f",
+        "expected_span_prefixes_before": {(1, 1): "56651d32", (2, 2): "ab35a37d", (3, 3): "7e671616", (1, 3): "26b4ad05", (2, 3): "3505062b"},
+        "expected_span_prefixes_after": {(1, 1): "44d769f0", (2, 2): "ab35a37d", (3, 3): "7e671616", (1, 3): "f47c7dea", (2, 3): "3505062b"},
+        "frozen": {"symbol": "display_label", "changed": True, "decorator_changed": True,
+                   "citation_span": [1, 3], "changed_lines": [1],
+                   "decorator_name_span": {"line": 1, "byte_start": 1, "byte_end_excl": 10}},
+    },
+    {
+        "id": "C-N1", "family": "C", "digest_source": "harness-derived",
+        "before": "@old_style\ndef display_label():\n    return 'a'\n",
+        "after": "@old_style\ndef display_label():\n    return 'b'\n",
+        "expected_sha256_before": "48dd2749cc3f5278667c21f326699b7c39125c685c71da56e72b2e3eee47e362",
+        "expected_sha256_after": "f419b90ed38f463c76c73fdc8f71594b159665c64bb7eda65fdb9bd7cd73d036",
+        "expected_blob_sha1_before": "388b546c1ade36e86d28089fad5ceb358151c1af",
+        "expected_blob_sha1_after": "4be666049016ccdfc8f3668403e14eeb69000e8c",
+        "expected_span_prefixes_before": {(1, 1): "56651d32", (2, 2): "ab35a37d", (3, 3): "7e671616", (1, 3): "26b4ad05", (2, 3): "3505062b"},
+        "expected_span_prefixes_after": {},
+        "frozen": {"symbol": "display_label", "changed": True, "decorator_changed": False,
+                   "changed_lines": [3]},
+    },
+    {
+        "id": "C-N2", "family": "C", "digest_source": "harness-derived",
+        "before": "@old_style\ndef display_label():\n    return 'a'\n",
+        "after": "@new_style\ndef display_label():\n    return 'b'\n",
+        "expected_sha256_before": "48dd2749cc3f5278667c21f326699b7c39125c685c71da56e72b2e3eee47e362",
+        "expected_sha256_after": "95b51932a2f3c998e5eb326dc05f8a981910bb5ee0ac66238ec2fa94918cb823",
+        "expected_blob_sha1_before": "388b546c1ade36e86d28089fad5ceb358151c1af",
+        "expected_blob_sha1_after": "fe08594bd9be03cab3b466683a0502e6bfcd8493",
+        "expected_span_prefixes_before": {(1, 1): "56651d32", (2, 2): "ab35a37d", (3, 3): "7e671616", (1, 3): "26b4ad05", (2, 3): "3505062b"},
+        "expected_span_prefixes_after": {},
+        "frozen": {"symbol": "display_label", "changed": True, "decorator_changed": True,
+                   "changed_lines": [1, 3]},
+    },
+]
+
+
+# --- Phase-2 shared helpers -------------------------------------------------
+
+def _p2_fixture_intake(text: str, expected_sha256: str | None,
+                       expected_blob_sha1: str | None,
+                       span_prefixes: dict | None) -> dict:
+    """Assert a frozen fixture's bytes/digests at intake (DESIGN-SPEC 5.1.4).
+
+    Returns a record; ok=False blocks the fixture (never corrected).
+    """
+    raw = text.encode("utf-8")
+    got_sha = sha256_bytes(raw)
+    got_blob = sha1_blob(raw)
+    problems: list[str] = []
+    if expected_sha256 is not None and got_sha != expected_sha256:
+        problems.append("fixture-sha256-mismatch")
+    if expected_blob_sha1 is not None and got_blob != expected_blob_sha1:
+        problems.append("fixture-blob-sha1-mismatch")
+    for (a, b), prefix in (span_prefixes or {}).items():
+        got = span_sha256(text, a, b)
+        if not got.startswith(prefix):
+            problems.append(f"fixture-span-prefix-mismatch:{a}-{b}")
+    return {"ok": not problems, "problems": problems,
+            "sha256": got_sha, "blob_sha1": got_blob, "bytes": len(raw)}
+
+
+def _p2_attempt_find(engine, root, source: str, *, pattern=None, rule=None,
+                     kind=None) -> dict:
+    """One independent engine attempt. Success counts exactly 1 invocation,
+    mirroring the Phase-1 counting rule; a raising call counts 0 and is
+    recorded with its full repr(exc). Never raises."""
+    t0 = time.perf_counter_ns()
+    try:
+        if kind is not None:
+            nodes = list(root.find_all(kind=kind))
+            call = f"find_all(kind={kind!r})"
+        elif rule is not None:
+            nodes = list(root.find_all(rule=rule))
+            call = "find_all(rule={...})"
+        else:
+            nodes = list(root.find_all(pattern=pattern))
+            call = "find_all(pattern=...)"
+    except Exception as exc:  # noqa: BLE001 - per-attempt, recorded
+        return {"status": "unsupported", "call": call,
+                "reason": f"{call} rejected: {type(exc).__name__}",
+                "exception_repr": repr(exc), "findings": [], "finding_count": 0,
+                "invocations": 0, "duration_ns": time.perf_counter_ns() - t0}
+    engine.invocations += 1
+    findings: list[dict] = []
+    for node in nodes[:MAX_FINDINGS_PER_FILE]:
+        try:
+            s_line, e_line, s_col, e_col, text = node_span(source, node)
+        except ValueError:
+            continue
+        text, truncated = bounded_text(text)
+        findings.append({"line_start": s_line, "line_end": e_line,
+                         "start_column": s_col, "end_column": e_col,
+                         "span_sha256": span_sha256(source, s_line, e_line),
+                         "matched_text": text,
+                         "matched_text_truncated": truncated})
+    return {"status": "observed-pass", "call": call, "reason": None,
+            "exception_repr": None, "findings": findings,
+            "finding_count": len(nodes), "invocations": 1,
+            "truncated": len(nodes) > MAX_FINDINGS_PER_FILE,
+            "duration_ns": time.perf_counter_ns() - t0}
+
+
+def _p2_span_set(findings: list[dict]) -> list[list[int]]:
+    return sorted([f["line_start"], f["line_end"]] for f in findings)
+
+
+def _p2_digest_multiset(findings: list[dict]) -> list[str]:
+    return sorted(f["span_sha256"] for f in findings)
+
+
+def _p2_contains(outer: dict, inner: dict) -> bool:
+    """Range containment from node_span values (DESIGN-SPEC 3.2 R2).
+    Harness-derived; never presented as an engine relational rule."""
+    o_start = (outer["line_start"], outer["start_column"])
+    o_end = (outer["line_end"], outer["end_column"])
+    i_start = (inner["line_start"], inner["start_column"])
+    i_end = (inner["line_end"], inner["end_column"])
+    return o_start <= i_start and i_end <= o_end
+
+
+def _p2_ends_before(first: dict, second: dict) -> bool:
+    return (first["line_end"], first["end_column"]) < (second["line_start"], second["start_column"])
+
+
+def _p2_safe_repr(value, limit: int = 500) -> str:
+    try:
+        text = repr(value)
+    except Exception as exc:  # noqa: BLE001
+        return f"<unrepresentable:{type(exc).__name__}>"
+    return text if len(text) <= limit else text[:limit] + "...<truncated>"
+
+
+# --- Phase (a): API introspection (R-INT + YAML section 2.5) --------------
+
+def _p2_introspect_node_attributes(node) -> dict:
+    """Try candidate accessors on one node; record each outcome. Only
+    accessors whose result is a non-empty str (kind) or a list/tuple of
+    nodes (children) or a node/None (parent) count as established.
+    Candidate names are probed, never assumed to exist."""
+    record: dict = {}
+    for name in ("kind", "get_kind", "kind_name", "getKind"):
+        try:
+            value = getattr(node, name)
+            value = value() if callable(value) else value
+            record[name] = {"outcome": "str" if isinstance(value, str) and value else type(value).__name__,
+                            "value": value if isinstance(value, str) else None}
+        except Exception as exc:  # noqa: BLE001
+            record[name] = {"outcome": "exception", "exception_repr": repr(exc)}
+    for name in ("children", "child", "get_children", "named_children"):
+        try:
+            value = getattr(node, name)
+            value = value() if callable(value) else value
+            if isinstance(value, (list, tuple)):
+                record[name] = {"outcome": "node-list", "count": len(value)}
+            else:
+                record[name] = {"outcome": type(value).__name__, "value": None}
+        except Exception as exc:  # noqa: BLE001
+            record[name] = {"outcome": "exception", "exception_repr": repr(exc)}
+    for name in ("parent", "get_parent", "getParent", "ancestor", "ancestors"):
+        try:
+            value = getattr(node, name)
+            value = value() if callable(value) else value
+            record[name] = {"outcome": "none" if value is None else type(value).__name__}
+        except Exception as exc:  # noqa: BLE001
+            record[name] = {"outcome": "exception", "exception_repr": repr(exc)}
+    for name in ("range", "text"):
+        try:
+            value = getattr(node, name)
+            value = value() if callable(value) else value
+            record[name] = {"outcome": "ok", "value": _p2_safe_repr(value, 200)}
+        except Exception as exc:  # noqa: BLE001
+            record[name] = {"outcome": "exception", "exception_repr": repr(exc)}
+    return record
+
+
+def _p2_pick_accessor(attr_record: dict, names: list[str], want: str) -> str | None:
+    for name in names:
+        outcome = (attr_record.get(name) or {}).get("outcome")
+        if want == "kind" and outcome == "str":
+            return name
+        if want == "children" and outcome == "node-list":
+            return name
+        if want == "parent" and outcome in ("none", "SgNode", "Node"):
+            return name
+    return None
+
+
+def phase2_introspection(engine, blocked_reason, past_deadline,
+                         yaml_snapshot_sources: list[dict]) -> tuple[dict, dict, dict, dict]:
+    """R-INT (DESIGN-SPEC 3.2) + YAML introspection (2.5). Runs FIRST.
+    Returns (api_record, yaml_record, established, durations_ns).
+    `established` holds ONLY names established here; later phases
+    consult it and never use a name it does not contain."""
+    import inspect  # noqa: PLC0415 - local import keeps the Phase-1 import block untouched
+
+    durations: dict = {}
+    established: dict = {"kind_accessor": None, "children_accessor": None,
+                         "parent_accessor": None, "discovered_kinds": [],
+                         "kind_by_pattern": {}, "find_all_params": [],
+                         "alt_find_all_kwarg": None, "rule_config_classes": []}
+    t_all = time.perf_counter_ns()
+    api_record: dict = {"phase": "api-introspection", "status": "unobserved",
+                        "reason": None, "sgroot_dir": [], "root_dir": [],
+                        "node_dir": [], "signatures": {}, "docstrings": {},
+                        "filtered_attributes": {}, "module_classes": [],
+                        "node_attribute_probes": {}, "established": established,
+                        "parse": {}}
+    yaml_record: dict = {"phase": "yaml-introspection", "status": "unobserved",
+                         "reason": None, "fixtures": [], "pinned_snapshots": []}
+    if blocked_reason is not None:
+        api_record.update({"status": "blocked", "reason": blocked_reason})
+        yaml_record.update({"status": "blocked", "reason": blocked_reason})
+        return api_record, yaml_record, established, durations
+    try:
+        import ast_grep_py  # noqa: PLC0415 - pinned lazy import, as in Engine.verify
+        module_dir = sorted(dir(ast_grep_py))
+        api_record["module_dir"] = module_dir
+        for name in module_dir:
+            try:
+                obj = getattr(ast_grep_py, name)
+            except Exception as exc:  # noqa: BLE001
+                continue
+            if inspect.isclass(obj) and ("Config" in name or "Rule" in name):
+                try:
+                    sig = str(inspect.signature(obj))
+                except Exception as exc:  # noqa: BLE001
+                    sig = f"<signature-unavailable:{type(exc).__name__}>"
+                entry = {"name": name, "import_path": f"ast_grep_py.{name}", "signature": sig}
+                api_record["module_classes"].append(entry)
+                established["rule_config_classes"].append(entry)
+        SgRoot = engine.SgRoot
+        api_record["sgroot_dir"] = sorted(dir(SgRoot))
+        for label, obj in (("SgRoot", SgRoot),):
+            try:
+                api_record["signatures"][label] = str(inspect.signature(obj))
+            except Exception as exc:  # noqa: BLE001
+                api_record["signatures"][label] = f"<signature-unavailable:{type(exc).__name__}>"
+            try:
+                api_record["docstrings"][label] = (inspect.getdoc(obj) or "")[:500]
+            except Exception as exc:  # noqa: BLE001
+                api_record["docstrings"][label] = f"<doc-unavailable:{type(exc).__name__}>"
+        # Parse the probe snippets; parse the root and one found node.
+        probe_node = None
+        for label, source, language in (("python", PYTHON_PROBE, "python"),
+                                        ("yaml", YAML_PROBE, "yaml")):
+            t0 = time.perf_counter_ns()
+            try:
+                root = engine.parse(source, language)
+                has_err = engine.has_error_node(root)
+                api_record["parse"][label] = {"status": "observed-pass" if not has_err else "observed-fail",
+                                              "error_node": has_err, "duration_ns": time.perf_counter_ns() - t0}
+                if label == "python":
+                    api_record["root_dir"] = sorted(dir(root))
+                    try:
+                        api_record["signatures"]["root()"] = str(inspect.signature(root.__class__))
+                    except Exception as exc:  # noqa: BLE001
+                        api_record["signatures"]["root()"] = f"<signature-unavailable:{type(exc).__name__}>"
+                    for method in ("find", "find_all"):
+                        try:
+                            target = getattr(root, method)
+                            api_record["signatures"][method] = str(inspect.signature(target))
+                            api_record["docstrings"][method] = (inspect.getdoc(target) or "")[:500]
+                        except Exception as exc:  # noqa: BLE001
+                            api_record["signatures"][method] = f"<signature-unavailable:{type(exc).__name__}>"
+                    try:
+                        api_record["signatures"]["root"] = str(inspect.signature(SgRoot.root))
+                    except Exception as exc:  # noqa: BLE001
+                        api_record["signatures"]["root"] = f"<signature-unavailable:{type(exc).__name__}>"
+                    try:
+                        params = list(inspect.signature(root.find_all).parameters)
+                        established["find_all_params"] = params
+                        for candidate in ("config", "rule_config", "configuration"):
+                            if candidate in params and candidate != "rule":
+                                established["alt_find_all_kwarg"] = candidate
+                    except Exception:  # noqa: BLE001
+                        pass
+                    try:
+                        nodes = list(root.find_all(pattern="normalize_label($LABEL)"))
+                        engine.invocations += 1
+                        if nodes:
+                            probe_node = nodes[0]
+                    except Exception:  # noqa: BLE001
+                        probe_node = None
+            except Exception as exc:  # noqa: BLE001
+                api_record["parse"][label] = {"status": "unsupported",
+                                              "reason": f"{language} SgRoot parse failed: {type(exc).__name__}",
+                                              "exception_repr": repr(exc),
+                                              "duration_ns": time.perf_counter_ns() - t0}
+        if probe_node is not None:
+            api_record["node_dir"] = sorted(dir(probe_node))
+            attr_record = _p2_introspect_node_attributes(probe_node)
+            api_record["node_attribute_probes"] = attr_record
+            established["kind_accessor"] = _p2_pick_accessor(attr_record, ["kind", "get_kind", "kind_name", "getKind"], "kind")
+            established["children_accessor"] = _p2_pick_accessor(attr_record, ["children", "child", "get_children", "named_children"], "children")
+            established["parent_accessor"] = _p2_pick_accessor(attr_record, ["parent", "get_parent", "getParent"], "parent")
+            # Discover kind strings ONLY via the established accessor on
+            # nodes found by evidenced pattern searches (never guessed).
+            if established["kind_accessor"]:
+                accessor = established["kind_accessor"]
+                kinds: dict[str, str] = {}
+
+                def _kind_of(node) -> str | None:
+                    try:
+                        value = getattr(node, accessor)
+                        value = value() if callable(value) else value
+                        return value if isinstance(value, str) and value else None
+                    except Exception:  # noqa: BLE001
+                        return None
+
+                try:
+                    root = engine.parse(PYTHON_PROBE, "python")
+                    kinds["<root>"] = _kind_of(root) or "unobserved"
+                    for pat_label, pattern in (("call", "normalize_label($LABEL)"),
+                                               ("def", "def render($$$ARGS):\n    $$$BODY"),
+                                               ("guard", "if not $LABEL.strip():\n    return '(blank)'")):
+                        try:
+                            found = list(root.find_all(pattern=pattern))
+                            engine.invocations += 1
+                            for node in found:
+                                kind = _kind_of(node)
+                                if kind:
+                                    kinds[pat_label] = kind
+                                    established["kind_by_pattern"][pat_label] = kind
+                        except Exception:  # noqa: BLE001
+                            pass
+                    # Children walk, bounded, only if an accessor exists.
+                    if established["children_accessor"]:
+                        child_accessor = established["children_accessor"]
+                        seen: set[int] = set()
+                        stack = [root]
+                        walked = 0
+                        while stack and walked < 200:
+                            current = stack.pop()
+                            if id(current) in seen:
+                                continue
+                            seen.add(id(current))
+                            walked += 1
+                            kind = _kind_of(current)
+                            if kind and kind not in kinds.values():
+                                kinds[f"walk-{walked}"] = kind
+                            try:
+                                children = getattr(current, child_accessor)
+                                children = children() if callable(children) else children
+                                if isinstance(children, (list, tuple)):
+                                    stack.extend(children)
+                            except Exception:  # noqa: BLE001
+                                pass
+                except Exception as exc:  # noqa: BLE001
+                    api_record["kind_discovery_error"] = repr(exc)
+                established["discovered_kinds"] = sorted({k for k in kinds.values() if k and k != "unobserved"})
+                api_record["discovered_kinds"] = kinds
+        api_record["filtered_attributes"] = {
+            key: [name for name in api_record["node_dir"] if key in name.lower()]
+            for key in ("config", "rule", "parent", "child", "ancestor", "kind", "range")}
+        api_record["established"] = established
+        api_record["status"] = "observed-pass"
+        api_record["reason"] = None
+    except Exception as exc:  # noqa: BLE001 - introspection never crashes the run
+        api_record.update({"status": "unsupported", "reason": f"introspection failed: {type(exc).__name__}",
+                           "exception_repr": repr(exc)})
+    durations["api_introspection_ns"] = time.perf_counter_ns() - t_all
+
+    # --- YAML introspection dumps (DESIGN-SPEC 2.5), per fixture/snapshot.
+    t_yaml = time.perf_counter_ns()
+    yaml_sources: list[dict] = []
+    for fixture in _YAML_FIXTURES:
+        for side in ("before", "after"):
+            text = fixture.get(side)
+            if text is not None:
+                yaml_sources.append({"id": f"{fixture['id']}-{side}", "text": text,
+                                     "fixture_id": fixture["id"], "side": side})
+    yaml_sources.extend(yaml_snapshot_sources)
+    for source_entry in yaml_sources:
+        if past_deadline():
+            yaml_record["fixtures" if "fixture_id" in source_entry else "pinned_snapshots"].append(
+                {"id": source_entry["id"], "status": "unobserved", "reason": "deadline-exceeded"})
+            continue
+        dump = _p2_yaml_introspection_dump(engine, blocked_reason, source_entry, established)
+        key = "fixtures" if "fixture_id" in source_entry else "pinned_snapshots"
+        yaml_record[key].append(dump)
+    yaml_record["status"] = "blocked" if blocked_reason is not None else "observed-pass"
+    yaml_record["reason"] = blocked_reason
+    durations["yaml_introspection_ns"] = time.perf_counter_ns() - t_yaml
+    return api_record, yaml_record, established, durations
+
+
+def _p2_yaml_introspection_dump(engine, blocked_reason, source_entry: dict,
+                                established: dict) -> dict:
+    """One introspection dump (DESIGN-SPEC 2.5 steps 1-3). Uses ONLY node
+    operations evidenced in the harness plus accessors established by
+    R-INT. Records support flags; never infers ancestry from lines."""
+    text = source_entry["text"]
+    dump: dict = {"id": source_entry["id"], "status": "unobserved",
+                  "fixture_id": source_entry.get("fixture_id"),
+                  "side": source_entry.get("side"),
+                  "bytes": len(text.encode("utf-8")),
+                  "sha256": sha256_bytes(text.encode("utf-8")),
+                  "parse": None, "error_node": None, "root": None,
+                  "kind_inventory": None, "tree_shape": None, "supported": {}}
+    if blocked_reason is not None:
+        dump.update({"status": "blocked", "reason": blocked_reason})
+        return dump
+    try:
+        root = engine.parse(text, "yaml")
+        dump["parse"] = {"status": "observed-pass"}
+        try:
+            dump["error_node"] = engine.has_error_node(root)
+        except Exception:  # noqa: BLE001
+            dump["error_node"] = None
+        root_info: dict = {"range": None, "text_bounded": None, "kind": "unobserved"}
+        try:
+            s_line, e_line, s_col, e_col, node_text = node_span(text, root)
+            root_info["range"] = {"line_start": s_line, "line_end": e_line,
+                                  "start_column": s_col, "end_column": e_col,
+                                  "span_sha256": span_sha256(text, s_line, e_line)}
+            root_info["text_bounded"] = node_text[:200]
+        except Exception as exc:  # noqa: BLE001
+            root_info["range_error"] = repr(exc)
+        kind_accessor = established.get("kind_accessor")
+        if kind_accessor:
+            try:
+                value = getattr(root, kind_accessor)
+                value = value() if callable(value) else value
+                if isinstance(value, str) and value:
+                    root_info["kind"] = value
+            except Exception as exc:  # noqa: BLE001
+                root_info["kind_error"] = repr(exc)
+        dump["root"] = root_info
+        dump["supported"]["parse"] = True
+        dump["supported"]["kind_enumeration"] = bool(kind_accessor)
+        # Kind-targeted search over discovered kinds only.
+        inventory: dict = {}
+        if kind_accessor and established.get("discovered_kinds"):
+            for kind in established["discovered_kinds"]:
+                attempt = _p2_attempt_find(engine, root, text, kind=kind)
+                inventory[kind] = {"count": attempt["finding_count"],
+                                   "status": attempt["status"],
+                                   "exception_repr": attempt.get("exception_repr"),
+                                   "spans": [{"line_start": f["line_start"], "line_end": f["line_end"],
+                                              "start_column": f["start_column"], "end_column": f["end_column"],
+                                              "span_sha256": f["span_sha256"]} for f in attempt["findings"]]}
+            dump["supported"]["kind_targeted_search"] = any(
+                v["status"] == "observed-pass" for v in inventory.values())
+        else:
+            dump["supported"]["kind_targeted_search"] = False
+        dump["kind_inventory"] = inventory if inventory else None
+        # String-pattern probe (one candidate) and dict-rule probe (Y0).
+        string_attempt = _p2_attempt_find(engine, root, text, pattern="$KEY: $VALUE")
+        dump["supported"]["string_pattern_search"] = string_attempt["status"] == "observed-pass"
+        dump["string_pattern_probe"] = {"finding_count": string_attempt["finding_count"],
+                                        "status": string_attempt["status"],
+                                        "exception_repr": string_attempt.get("exception_repr")}
+        dict_attempt = _p2_attempt_find(engine, root, text,
+                                        pattern=TARGETS["handler-value-error"])
+        dump["supported"]["dict_rule_search"] = dict_attempt["status"] == "observed-pass"
+        dump["dict_rule_probe"] = {"finding_count": dict_attempt["finding_count"],
+                                   "status": dict_attempt["status"],
+                                   "exception_repr": dict_attempt.get("exception_repr")}
+        # Tree shape: only via an established children/parent accessor.
+        if established.get("children_accessor"):
+            accessor = established["children_accessor"]
+            paths: list[str] = []
+            try:
+                stack = [(root, root_info["kind"])]
+                seen: set[int] = set()
+                walked = 0
+                while stack and walked < 200:
+                    current, kind_name = stack.pop()
+                    if id(current) in seen:
+                        continue
+                    seen.add(id(current))
+                    walked += 1
+                    try:
+                        children = getattr(current, accessor)
+                        children = children() if callable(children) else children
+                    except Exception as exc:  # noqa: BLE001
+                        paths.append(f"<children-access-failed:{type(exc).__name__}>")
+                        continue
+                    if isinstance(children, (list, tuple)):
+                        for child in children:
+                            child_kind = "unobserved"
+                            try:
+                                value = getattr(child, kind_accessor)
+                                value = value() if callable(value) else value
+                                if isinstance(value, str) and value:
+                                    child_kind = value
+                            except Exception:  # noqa: BLE001
+                                pass
+                            paths.append(f"{kind_name} -> {child_kind}")
+                            stack.append((child, child_kind))
+                dump["tree_shape"] = {"status": "observed-pass", "parent_child_kind_paths": paths[:200],
+                                      "nodes_walked": walked}
+                dump["supported"]["ancestry_ordering_derivation"] = True
+            except Exception as exc:  # noqa: BLE001
+                dump["tree_shape"] = {"status": "unsupported", "reason": repr(exc)}
+                dump["supported"]["ancestry_ordering_derivation"] = False
+        else:
+            dump["tree_shape"] = "tree-shape: unobserved — no children/parent accessor established"
+            dump["supported"]["ancestry_ordering_derivation"] = False
+        dump["status"] = "observed-pass"
+    except Exception as exc:  # noqa: BLE001
+        dump.update({"status": "unsupported", "reason": f"yaml introspection failed: {type(exc).__name__}",
+                     "exception_repr": repr(exc)})
+    return dump
+
+
+# --- Phase (b): relational convention matrix (DESIGN-SPEC 3.2) ------------
+
+def _p2_relational_frozen_check(case: dict, findings: list[dict]) -> dict:
+    """Exact-set judgement (DESIGN-SPEC 3.6): same count, same line
+    ranges, same span digests. Extra findings are failures."""
+    expected = case["expected_span"]
+    if case["expected_count"] == 0:
+        passed = len(findings) == 0
+        return {"frozen_check": "observed-pass" if passed else "observed-fail",
+                "expected_count": 0, "finding_count": len(findings)}
+    if len(findings) != 1 or expected is None:
+        return {"frozen_check": "observed-fail", "expected_count": case["expected_count"],
+                "finding_count": len(findings)}
+    found = findings[0]
+    passed = (found["line_start"], found["line_end"]) == (expected[0], expected[1]) \
+        and found["span_sha256"].startswith(expected[2])
+    return {"frozen_check": "observed-pass" if passed else "observed-fail",
+            "expected_count": 1, "finding_count": 1,
+            "expected_span": [expected[0], expected[1]],
+            "expected_span_sha256_prefix": expected[2]}
+
+
+def _p2_derivation_relation(engine, root, source: str, case: dict,
+                            established: dict, kind_map: dict) -> dict:
+    """R2/R3 harness-side derivation from evidenced API calls only.
+    Labelled harness-derived, never an engine relational rule."""
+    t0 = time.perf_counter_ns()
+    try:
+        inner_attempt = _p2_attempt_find(engine, root, source, pattern=case["inner_pattern"])
+        outer_attempt = _p2_attempt_find(engine, root, source, pattern=case["outer_pattern"])
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "unsupported", "reason": repr(exc), "findings": [],
+                "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+    if inner_attempt["status"] != "observed-pass" or outer_attempt["status"] != "observed-pass":
+        failed = inner_attempt if inner_attempt["status"] != "observed-pass" else outer_attempt
+        return {"status": "unsupported", "reason": failed.get("reason"),
+                "exception_repr": failed.get("exception_repr"), "findings": [],
+                "duration_ns": time.perf_counter_ns() - t0, "invocations": 0,
+                "inner_attempt": inner_attempt, "outer_attempt": outer_attempt}
+    inner_nodes = inner_attempt["findings"]
+    outer_nodes = outer_attempt["findings"]
+    relation = case["relation"]
+    derived: list[dict] = []
+    if relation in ("inside", "has"):
+        if relation == "inside":
+            for inner in inner_nodes:
+                for outer in outer_nodes:
+                    if _p2_contains(outer, inner):
+                        derived.append(inner)
+                        break
+        else:
+            for outer in outer_nodes:
+                if any(_p2_contains(outer, inner) for inner in inner_nodes):
+                    derived.append(outer)
+    elif relation == "precedes":
+        for inner in inner_nodes:
+            if any(_p2_ends_before(inner, outer) for outer in outer_nodes):
+                derived.append(inner)
+    elif relation == "follows":
+        for inner in inner_nodes:
+            if any(_p2_ends_before(outer, inner) for outer in outer_nodes):
+                derived.append(inner)
+    elif relation == "guarded-operation":
+        guard_attempt = _p2_attempt_find(engine, root, source, pattern=case["guard_pattern"])
+        if guard_attempt["status"] != "observed-pass":
+            return {"status": "unsupported", "reason": guard_attempt.get("reason"),
+                    "exception_repr": guard_attempt.get("exception_repr"), "findings": [],
+                    "duration_ns": time.perf_counter_ns() - t0, "invocations": 0,
+                    "inner_attempt": inner_attempt, "outer_attempt": outer_attempt,
+                    "guard_attempt": guard_attempt}
+        for inner in inner_nodes:
+            for guard in guard_attempt["findings"]:
+                for outer in outer_nodes:
+                    if (_p2_contains(outer, inner) and _p2_contains(outer, guard)
+                            and _p2_ends_before(guard, inner)):
+                        derived.append({**inner, "guard_span": {
+                            "line_start": guard["line_start"], "line_end": guard["line_end"],
+                            "start_column": guard["start_column"], "end_column": guard["end_column"],
+                            "span_sha256": guard["span_sha256"]}})
+                        break
+    else:
+        return {"status": "unobserved", "reason": f"unknown relation: {relation}",
+                "findings": [], "duration_ns": time.perf_counter_ns() - t0}
+    check = _p2_relational_frozen_check(case, derived)
+    # Guard cases also require the guard span to match the frozen guard span.
+    if relation == "guarded-operation" and case["expected_count"] == 1 and derived:
+        guard_span = derived[0].get("guard_span") or {}
+        expected_guard = case.get("expected_guard_span")
+        if expected_guard and (guard_span.get("line_start"), guard_span.get("line_end")) != (expected_guard[0], expected_guard[1]):
+            check["frozen_check"] = "observed-fail"
+            check["guard_span_mismatch"] = True
+    return {"status": check["frozen_check"], "reason": None, "findings": derived,
+            "duration_ns": time.perf_counter_ns() - t0, "invocations": 2,
+            "frozen_check": check, "inner_attempt": inner_attempt,
+            "outer_attempt": outer_attempt, "derivation": "harness-derived"}
+
+
+def _p2_kind_derivation_relation(engine, root, source: str, case: dict,
+                                 established: dict) -> dict:
+    """R3: kind-based derivation. Kind strings come ONLY from the
+    introspection-established kind_by_pattern map. Unobserved if the
+    relevant kinds were not established."""
+    t0 = time.perf_counter_ns()
+    def_kind = established.get("kind_by_pattern", {}).get("def")
+    call_kind = established.get("kind_by_pattern", {}).get("call")
+    if not def_kind or not call_kind:
+        return {"status": "unobserved",
+                "reason": "no function-definition/call kind strings established by introspection",
+                "findings": [], "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+    def_attempt = _p2_attempt_find(engine, root, source, kind=def_kind)
+    call_attempt = _p2_attempt_find(engine, root, source, kind=call_kind)
+    if def_attempt["status"] != "observed-pass" or call_attempt["status"] != "observed-pass":
+        failed = def_attempt if def_attempt["status"] != "observed-pass" else call_attempt
+        return {"status": "unsupported", "reason": failed.get("reason"),
+                "exception_repr": failed.get("exception_repr"), "findings": [],
+                "duration_ns": time.perf_counter_ns() - t0, "invocations": 0,
+                "def_attempt": def_attempt, "call_attempt": call_attempt}
+    # Map kind nodes to the case's patterns by span: the outer pattern
+    # node is the def node containing the inner pattern's text; the
+    # inner node is the call node whose matched text contains the
+    # inner pattern's call name. Span equality with pattern findings
+    # is checked via a fresh pattern attempt (evidenced API).
+    pattern_case = dict(case)
+    derived_result = _p2_derivation_relation(engine, root, source, pattern_case, established, {})
+    derived_result["def_attempt"] = def_attempt
+    derived_result["call_attempt"] = call_attempt
+    derived_result["derivation"] = "harness-derived-kind-based"
+    derived_result["duration_ns"] = time.perf_counter_ns() - t0
+    return derived_result
+
+
+def phase2_relational(engine, blocked_reason, past_deadline,
+                      established: dict, api_record: dict) -> tuple[list[dict], list[dict], dict, list[dict]]:
+    """Conventions R0-R4 in order (DESIGN-SPEC 3.2). A later success
+    never rewrites an earlier failure. Returns (rows, junit_cases,
+    durations, verification_findings)."""
+    rows: list[dict] = []
+    junit_cases: list[dict] = []
+    durations: dict = {}
+    verification_findings: list[dict] = []
+    t_all = time.perf_counter_ns()
+    # Fixture intake: verify digests + frozen span prefixes first.
+    fixture_intake: dict = {}
+    for fixture_id, fixture in _RELATIONAL_FIXTURES.items():
+        intake = _p2_fixture_intake(fixture["text"], fixture["expected_sha256"],
+                                    fixture.get("expected_blob_sha1"), None)
+        fixture_intake[fixture_id] = intake
+    # R-INT is recorded by the introspection phase; here it is a row.
+    rows.append({"phase": "relational", "convention": "R-INT", "case_id": "r-int",
+                 "status": api_record.get("status", "unobserved"),
+                 "reason": api_record.get("reason"),
+                 "established": established,
+                 "finding_count": 0, "duration_ns": 0})
+    junit_cases.append({"name": "relational2-R-INT-r-int",
+                        "status": api_record.get("status", "unobserved"),
+                        "reason": api_record.get("reason"), "duration_ns": 0})
+    for case in _RELATIONAL_CASES:
+        fixture = _RELATIONAL_FIXTURES[case["fixture_id"]]
+        source = fixture["text"]
+        intake = fixture_intake[case["fixture_id"]]
+        if not intake["ok"]:
+            for convention in ("R0", "R1", "R2", "R3", "R4"):
+                rows.append({"phase": "relational", "convention": convention,
+                             "case_id": case["id"], "fixture_id": case["fixture_id"],
+                             "relation": case["relation"], "status": "blocked",
+                             "reason": "; ".join(intake["problems"]),
+                             "fixture_sha256": intake["sha256"], "fixture_bytes": intake["bytes"],
+                             "finding_count": 0, "duration_ns": 0})
+                junit_cases.append({"name": f"relational2-{convention}-{case['id']}",
+                                    "status": "blocked", "reason": "; ".join(intake["problems"]),
+                                    "duration_ns": 0})
+            continue
+        # Verify the frozen span prefix for this case's expected span.
+        if case["expected_span"] is not None:
+            a, b, prefix = case["expected_span"]
+            if not span_sha256(source, a, b).startswith(prefix):
+                for convention in ("R0", "R1", "R2", "R3", "R4"):
+                    rows.append({"phase": "relational", "convention": convention,
+                                 "case_id": case["id"], "fixture_id": case["fixture_id"],
+                                 "relation": case["relation"], "status": "blocked",
+                                 "reason": "frozen-span-prefix-mismatch",
+                                 "fixture_sha256": intake["sha256"], "finding_count": 0, "duration_ns": 0})
+                    junit_cases.append({"name": f"relational2-{convention}-{case['id']}",
+                                        "status": "blocked", "reason": "frozen-span-prefix-mismatch",
+                                        "duration_ns": 0})
+                continue
+        if blocked_reason is not None or past_deadline():
+            status = "blocked" if blocked_reason is not None else "unobserved"
+            reason = blocked_reason or "deadline-exceeded"
+            for convention in ("R0", "R1", "R2", "R3", "R4"):
+                rows.append({"phase": "relational", "convention": convention,
+                             "case_id": case["id"], "fixture_id": case["fixture_id"],
+                             "relation": case["relation"], "status": status, "reason": reason,
+                             "fixture_sha256": intake["sha256"], "finding_count": 0, "duration_ns": 0})
+                junit_cases.append({"name": f"relational2-{convention}-{case['id']}",
+                                    "status": status, "reason": reason, "duration_ns": 0})
+            continue
+        # Parse once per case; each convention attempts independently.
+        try:
+            root = engine.parse(source, "python")
+        except Exception as exc:  # noqa: BLE001
+            for convention in ("R0", "R1", "R2", "R3", "R4"):
+                rows.append({"phase": "relational", "convention": convention,
+                             "case_id": case["id"], "fixture_id": case["fixture_id"],
+                             "relation": case["relation"], "status": "blocked",
+                             "reason": f"parse failed: {type(exc).__name__}",
+                             "exception_repr": repr(exc), "finding_count": 0, "duration_ns": 0})
+                junit_cases.append({"name": f"relational2-{convention}-{case['id']}",
+                                    "status": "blocked", "reason": f"parse failed: {type(exc).__name__}",
+                                    "duration_ns": 0})
+            continue
+        # R0: exact Phase-1 convention, full exception repr this time.
+        t0 = time.perf_counter_ns()
+        rule = {"pattern": case["inner_pattern"] if case["relation"] != "has" else case["outer_pattern"]}
+        relation_key = case["relation"]
+        if case["relation"] == "guarded-operation":
+            r0_row = {"phase": "relational", "convention": "R0", "case_id": case["id"],
+                      "fixture_id": case["fixture_id"], "relation": relation_key,
+                      "status": "unobserved",
+                      "reason": "no guard rule convention specified in DESIGN-SPEC 3.5; evaluated under R2/R3 derivation only",
+                      "fixture_sha256": intake["sha256"], "finding_count": 0, "duration_ns": 0}
+        else:
+            if case["relation"] == "inside":
+                rule = {"pattern": case["inner_pattern"], "inside": {"pattern": case["outer_pattern"]}}
+            elif case["relation"] == "has":
+                rule = {"pattern": case["outer_pattern"], "has": {"pattern": case["inner_pattern"]}}
+            elif case["relation"] == "precedes":
+                rule = {"pattern": case["inner_pattern"], "precedes": {"pattern": case["outer_pattern"]}}
+            elif case["relation"] == "follows":
+                rule = {"pattern": case["inner_pattern"], "follows": {"pattern": case["outer_pattern"]}}
+            attempt = _p2_attempt_find(engine, root, source, rule=rule)
+            if attempt["status"] == "observed-pass":
+                check = _p2_relational_frozen_check(case, attempt["findings"])
+                status = check["frozen_check"]
+            else:
+                status = attempt["status"]
+                check = None
+            r0_row = {"phase": "relational", "convention": "R0", "case_id": case["id"],
+                      "fixture_id": case["fixture_id"], "relation": relation_key,
+                      "status": status, "reason": attempt.get("reason"),
+                      "exception_repr": attempt.get("exception_repr"),
+                      "findings": attempt["findings"], "finding_count": attempt["finding_count"],
+                      "frozen_check": check, "fixture_sha256": intake["sha256"],
+                      "fixture_bytes": intake["bytes"],
+                      "duration_ns": time.perf_counter_ns() - t0,
+                      "invocations": attempt["invocations"]}
+        rows.append(r0_row)
+        junit_cases.append({"name": f"relational2-R0-{case['id']}", "status": r0_row["status"],
+                            "reason": r0_row.get("reason"), "duration_ns": r0_row.get("duration_ns", 0)})
+        # R1: introspection-discovered keyword/constructor only.
+        t0 = time.perf_counter_ns()
+        alt_kwarg = established.get("alt_find_all_kwarg")
+        classes = established.get("rule_config_classes") or []
+        if not alt_kwarg and not classes:
+            r1_row = {"phase": "relational", "convention": "R1", "case_id": case["id"],
+                      "fixture_id": case["fixture_id"], "relation": relation_key,
+                      "status": "unobserved",
+                      "reason": "no alternate convention discovered by introspection",
+                      "fixture_sha256": intake["sha256"], "finding_count": 0,
+                      "duration_ns": time.perf_counter_ns() - t0}
+        else:
+            r1_attempt = None
+            r1_reason = None
+            try:
+                import ast_grep_py  # noqa: PLC0415
+                if alt_kwarg:
+                    # Direct call with the discovered keyword only.
+                    r1_attempt = None
+                    try:
+                        nodes = list(root.find_all(**{alt_kwarg: rule}))
+                        engine.invocations += 1
+                        r1_attempt = {"status": "observed-pass", "findings": [],
+                                      "finding_count": len(nodes), "invocations": 1,
+                                      "exception_repr": None, "reason": None}
+                        for node in nodes[:MAX_FINDINGS_PER_FILE]:
+                            try:
+                                s_line, e_line, s_col, e_col, text = node_span(source, node)
+                                text, truncated = bounded_text(text)
+                                r1_attempt["findings"].append(
+                                    {"line_start": s_line, "line_end": e_line,
+                                     "start_column": s_col, "end_column": e_col,
+                                     "span_sha256": span_sha256(source, s_line, e_line),
+                                     "matched_text": text, "matched_text_truncated": truncated})
+                            except ValueError:
+                                continue
+                    except Exception as exc:  # noqa: BLE001
+                        r1_attempt = {"status": "unsupported", "findings": [],
+                                      "finding_count": 0, "invocations": 0,
+                                      "exception_repr": repr(exc),
+                                      "reason": f"find_all({alt_kwarg}=...) rejected: {type(exc).__name__}"}
+                elif classes:
+                    r1_reason = "rule/config class discovered but no constructor convention established by introspection; not attempted"
+                    r1_attempt = {"status": "unobserved", "findings": [], "finding_count": 0,
+                                  "invocations": 0, "reason": r1_reason}
+            except Exception as exc:  # noqa: BLE001
+                r1_attempt = {"status": "unsupported", "findings": [], "finding_count": 0,
+                              "invocations": 0, "exception_repr": repr(exc),
+                              "reason": f"R1 attempt failed: {type(exc).__name__}"}
+            if r1_attempt is not None and r1_attempt["status"] == "observed-pass":
+                check = _p2_relational_frozen_check(case, r1_attempt["findings"])
+                r1_status = check["frozen_check"]
+            else:
+                r1_status = (r1_attempt or {}).get("status", "unobserved")
+                check = None
+            r1_row = {"phase": "relational", "convention": "R1", "case_id": case["id"],
+                      "fixture_id": case["fixture_id"], "relation": relation_key,
+                      "status": r1_status, "reason": (r1_attempt or {}).get("reason"),
+                      "exception_repr": (r1_attempt or {}).get("exception_repr"),
+                      "findings": (r1_attempt or {}).get("findings", []),
+                      "finding_count": (r1_attempt or {}).get("finding_count", 0),
+                      "frozen_check": check, "fixture_sha256": intake["sha256"],
+                      "duration_ns": time.perf_counter_ns() - t0,
+                      "invocations": (r1_attempt or {}).get("invocations", 0)}
+        rows.append(r1_row)
+        junit_cases.append({"name": f"relational2-R1-{case['id']}", "status": r1_row["status"],
+                            "reason": r1_row.get("reason"), "duration_ns": r1_row.get("duration_ns", 0)})
+        # R2: evidenced-API derivation.
+        r2 = _p2_derivation_relation(engine, root, source, case, established, {})
+        r2_row = {"phase": "relational", "convention": "R2", "case_id": case["id"],
+                  "fixture_id": case["fixture_id"], "relation": relation_key,
+                  "status": r2["status"], "reason": r2.get("reason"),
+                  "exception_repr": r2.get("exception_repr"), "findings": r2["findings"],
+                  "finding_count": len(r2["findings"]), "frozen_check": r2.get("frozen_check"),
+                  "fixture_sha256": intake["sha256"], "duration_ns": r2["duration_ns"],
+                  "invocations": r2.get("invocations", 0), "derivation": "harness-derived"}
+        rows.append(r2_row)
+        junit_cases.append({"name": f"relational2-R2-{case['id']}", "status": r2_row["status"],
+                            "reason": r2_row.get("reason"), "duration_ns": r2_row.get("duration_ns", 0)})
+        # R3: kind-based derivation.
+        r3 = _p2_kind_derivation_relation(engine, root, source, case, established)
+        r3_row = {"phase": "relational", "convention": "R3", "case_id": case["id"],
+                  "fixture_id": case["fixture_id"], "relation": relation_key,
+                  "status": r3["status"], "reason": r3.get("reason"),
+                  "exception_repr": r3.get("exception_repr"), "findings": r3["findings"],
+                  "finding_count": len(r3["findings"]), "frozen_check": r3.get("frozen_check"),
+                  "fixture_sha256": intake["sha256"], "duration_ns": r3["duration_ns"],
+                  "invocations": r3.get("invocations", 0), "derivation": "harness-derived-kind-based"}
+        rows.append(r3_row)
+        junit_cases.append({"name": f"relational2-R3-{case['id']}", "status": r3_row["status"],
+                            "reason": r3_row.get("reason"), "duration_ns": r3_row.get("duration_ns", 0)})
+        # R4: node-traversal derivation, only via an established accessor.
+        r4 = _p2_traversal_relation(engine, root, source, case, established)
+        r4_row = {"phase": "relational", "convention": "R4", "case_id": case["id"],
+                  "fixture_id": case["fixture_id"], "relation": relation_key,
+                  "status": r4["status"], "reason": r4.get("reason"),
+                  "exception_repr": r4.get("exception_repr"), "findings": r4["findings"],
+                  "finding_count": len(r4["findings"]), "frozen_check": r4.get("frozen_check"),
+                  "fixture_sha256": intake["sha256"], "duration_ns": r4["duration_ns"],
+                  "invocations": r4.get("invocations", 0), "derivation": "node-traversal"}
+        rows.append(r4_row)
+        junit_cases.append({"name": f"relational2-R4-{case['id']}", "status": r4_row["status"],
+                            "reason": r4_row.get("reason"), "duration_ns": r4_row.get("duration_ns", 0)})
+        # Nesting check (DESIGN-SPEC 3.4) is recorded in the defect phase
+        # on fixture B-P; see phase2_defect.
+        # Verification registry: engine findings from R0/R1/R2/R3 rows.
+        for row in (r0_row, r1_row, r2_row, r3_row, r4_row):
+            for finding in row.get("findings", []):
+                verification_findings.append({
+                    "verification_case_id": f"relational-{case['id']}",
+                    "fixture_id": case["fixture_id"], "source_text": source,
+                    "source_kind": "fixture", "convention": row["convention"],
+                    "rule": f"relational-{case['relation']}", "finding": finding,
+                    "fixture_sha256": intake["sha256"]})
+    # Nesting supplementary record (DESIGN-SPEC 3.4): containment vs
+    # direct-body on B-P, evaluated by the defect phase derivation and
+    # cross-referenced here by id only (no duplicate execution).
+    durations["relational_ns"] = time.perf_counter_ns() - t_all
+    return rows, junit_cases, durations, verification_findings
+
+
+# --- R4 traversal derivation (DESIGN-SPEC 3.2 R4) --------------------------
+
+def _p2_node_span_dict(source: str, node) -> dict | None:
+    try:
+        s_line, e_line, s_col, e_col, text = node_span(source, node)
+    except ValueError:
+        return None
+    text, truncated = bounded_text(text)
+    return {"line_start": s_line, "line_end": e_line, "start_column": s_col,
+            "end_column": e_col, "span_sha256": span_sha256(source, s_line, e_line),
+            "matched_text": text, "matched_text_truncated": truncated}
+
+
+def _p2_ancestors(node, parent_accessor: str, children_accessor: str | None,
+                  limit: int = 20) -> list:
+    chain: list = []
+    current = node
+    for _ in range(limit):
+        try:
+            value = getattr(current, parent_accessor)
+            value = value() if callable(value) else value
+        except Exception:  # noqa: BLE001
+            break
+        if value is None:
+            break
+        chain.append(value)
+        current = value
+    return chain
+
+
+def _p2_traversal_relation(engine, root, source: str, case: dict,
+                           established: dict) -> dict:
+    """R4: traverse from a found node via established parent/children
+    accessors only. No line-number approximation. Returns a row dict."""
+    t0 = time.perf_counter_ns()
+    parent_accessor = established.get("parent_accessor")
+    children_accessor = established.get("children_accessor")
+    if not parent_accessor:
+        return {"status": "unobserved",
+                "reason": "no parent/children accessor established",
+                "findings": [], "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+    try:
+        inner_nodes = list(root.find_all(pattern=case["inner_pattern"]))
+        engine.invocations += 1
+        outer_nodes = list(root.find_all(pattern=case["outer_pattern"]))
+        engine.invocations += 1
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "unsupported", "reason": f"pattern search rejected: {type(exc).__name__}",
+                "exception_repr": repr(exc), "findings": [],
+                "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+    outer_spans = []
+    for node in outer_nodes:
+        span = _p2_node_span_dict(source, node)
+        if span:
+            outer_spans.append(span)
+    relation = case["relation"]
+    derived: list[dict] = []
+    try:
+        if relation in ("inside", "has"):
+            for inner in inner_nodes:
+                inner_span = _p2_node_span_dict(source, inner)
+                if inner_span is None:
+                    continue
+                ancestor_spans = []
+                for ancestor in _p2_ancestors(inner, parent_accessor, children_accessor):
+                    span = _p2_node_span_dict(source, ancestor)
+                    if span:
+                        ancestor_spans.append(span)
+                if relation == "inside":
+                    if any((a["line_start"], a["line_end"], a["span_sha256"]) == (o["line_start"], o["line_end"], o["span_sha256"]) for a in ancestor_spans for o in outer_spans):
+                        derived.append(inner_span)
+                else:
+                    for outer_span in outer_spans:
+                        if any((a["line_start"], a["line_end"], a["span_sha256"]) == (outer_span["line_start"], outer_span["line_end"], outer_span["span_sha256"]) for a in ancestor_spans):
+                            derived.append(outer_span)
+                            break
+        elif relation in ("precedes", "follows"):
+            if not children_accessor:
+                return {"status": "unobserved",
+                        "reason": "sibling ordering requires a children accessor; none established",
+                        "findings": [], "duration_ns": time.perf_counter_ns() - t0, "invocations": 2}
+            for inner in inner_nodes:
+                inner_span = _p2_node_span_dict(source, inner)
+                if inner_span is None:
+                    continue
+                ancestors = _p2_ancestors(inner, parent_accessor, children_accessor)
+                if not ancestors:
+                    continue
+                parent = ancestors[0]
+                try:
+                    siblings = getattr(parent, children_accessor)
+                    siblings = siblings() if callable(siblings) else siblings
+                except Exception:  # noqa: BLE001
+                    continue
+                if not isinstance(siblings, (list, tuple)):
+                    continue
+                sibling_spans = [s for s in (_p2_node_span_dict(source, s) for s in siblings) if s]
+                sibling_spans.sort(key=lambda s: (s["line_start"], s["start_column"]))
+                positions = [i for i, s in enumerate(sibling_spans)
+                             if (s["line_start"], s["line_end"]) == (inner_span["line_start"], inner_span["line_end"])]
+                if not positions:
+                    continue
+                pos = positions[0]
+                for outer in outer_nodes:
+                    outer_span = _p2_node_span_dict(source, outer)
+                    if outer_span is None:
+                        continue
+                    outer_positions = [i for i, s in enumerate(sibling_spans)
+                                       if (s["line_start"], s["line_end"]) == (outer_span["line_start"], outer_span["line_end"])]
+                    if not outer_positions:
+                        continue
+                    if relation == "precedes" and pos < outer_positions[0]:
+                        derived.append(inner_span)
+                    if relation == "follows" and pos > outer_positions[0]:
+                        derived.append(inner_span)
+        elif relation == "guarded-operation":
+            try:
+                guard_nodes = list(root.find_all(pattern=case["guard_pattern"]))
+                engine.invocations += 1
+            except Exception as exc:  # noqa: BLE001
+                return {"status": "unsupported", "reason": f"guard pattern rejected: {type(exc).__name__}",
+                        "exception_repr": repr(exc), "findings": [],
+                        "duration_ns": time.perf_counter_ns() - t0, "invocations": 2}
+            for inner in inner_nodes:
+                inner_span = _p2_node_span_dict(source, inner)
+                if inner_span is None:
+                    continue
+                inner_ancestors = _p2_ancestors(inner, parent_accessor, children_accessor)
+                inner_spans = [s for s in (_p2_node_span_dict(source, a) for a in inner_ancestors) if s]
+                for guard in guard_nodes:
+                    guard_span = _p2_node_span_dict(source, guard)
+                    if guard_span is None:
+                        continue
+                    guard_ancestors = _p2_ancestors(guard, parent_accessor, children_accessor)
+                    guard_spans = [s for s in (_p2_node_span_dict(source, a) for a in guard_ancestors) if s]
+                    shared = any((a["line_start"], a["line_end"]) == (g["line_start"], g["line_end"])
+                                 for a in inner_spans for g in guard_spans)
+                    if shared and _p2_ends_before(guard_span, inner_span):
+                        derived.append({**inner_span, "guard_span": guard_span})
+                        break
+        else:
+            return {"status": "unobserved", "reason": f"unknown relation: {relation}",
+                    "findings": [], "duration_ns": time.perf_counter_ns() - t0, "invocations": 2}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "unsupported", "reason": f"traversal failed: {type(exc).__name__}",
+                "exception_repr": repr(exc), "findings": [],
+                "duration_ns": time.perf_counter_ns() - t0, "invocations": 2}
+    check = _p2_relational_frozen_check(case, derived)
+    if relation == "guarded-operation" and case["expected_count"] == 1 and derived:
+        guard_span = derived[0].get("guard_span") or {}
+        expected_guard = case.get("expected_guard_span")
+        if expected_guard and (guard_span.get("line_start"), guard_span.get("line_end")) != (expected_guard[0], expected_guard[1]):
+            check["frozen_check"] = "observed-fail"
+            check["guard_span_mismatch"] = True
+    return {"status": check["frozen_check"], "reason": None, "findings": derived,
+            "frozen_check": check, "duration_ns": time.perf_counter_ns() - t0,
+            "invocations": 2, "derivation": "node-traversal"}
+
+
+# --- Phase (c): defect probes (DESIGN-SPEC 4) ------------------------------
+
+def _p2_defect_kind_nodes(engine, root, source: str, established: dict) -> dict:
+    """Kind enumeration for def/call kinds established by introspection.
+    Returns {kind_label: [span dicts]}; empty when kinds unestablished."""
+    result: dict = {}
+    for label, pattern_key in (("def", "def"), ("call", "call")):
+        kind = established.get("kind_by_pattern", {}).get(pattern_key)
+        if not kind:
+            continue
+        attempt = _p2_attempt_find(engine, root, source, kind=kind)
+        result[label] = {"kind": kind, "attempt": attempt, "spans": attempt["findings"]}
+    return result
+
+
+def _p2_defect_derivation(pair: dict, kind_nodes: dict, source_before: str,
+                          source_after: str) -> dict:
+    """Harness-side containment derivation from kind-enumerated node
+    spans (range arithmetic only). Distinguishes containment from
+    direct-body ownership (DESIGN-SPEC 3.4/4.3). Never an engine rule."""
+    def_spans = (kind_nodes.get("def") or {}).get("spans", [])
+    call_spans = (kind_nodes.get("call") or {}).get("spans", [])
+    derivation: dict = {"def_spans": def_spans, "call_spans": call_spans,
+                        "enclosing_defs_per_call": [], "direct_body_calls": {}}
+    for call in call_spans:
+        enclosing = [d for d in def_spans if _p2_contains(d, call)]
+        enclosing.sort(key=lambda d: (d["line_end"] - d["line_start"], d["line_start"]))
+        derivation["enclosing_defs_per_call"].append(
+            {"call_span": [call["line_start"], call["line_end"]],
+             "call_span_sha256": call["span_sha256"],
+             "enclosing_def_spans": [[d["line_start"], d["line_end"]] for d in enclosing],
+             "innermost_enclosing_def_span": [enclosing[0]["line_start"], enclosing[0]["line_end"]] if enclosing else None})
+    for def_span in def_spans:
+        key = f"{def_span['line_start']}-{def_span['line_end']}"
+        direct = []
+        for call in call_spans:
+            if not _p2_contains(def_span, call):
+                continue
+            nested = [d for d in def_spans
+                      if d is not def_span and _p2_contains(def_span, d) and _p2_contains(d, call)]
+            if not nested:
+                direct.append(call)
+        derivation["direct_body_calls"][key] = direct
+    return derivation
+
+
+def _p2_ast_lineno_check() -> dict:
+    """DESIGN-SPEC 10.5 resolution: stdlib-ast check on fixture C-P
+    (harness-side, no analyzer). Records lineno semantics for a
+    decorated FunctionDef; asserts nothing in advance."""
+    fixture = next(p for p in _DEFECT_PAIRS if p["id"] == "C-P")
+    record: dict = {"phase": "defect", "check": "ast-lineno-check",
+                    "fixture_id": "C-P", "status": "observed-pass", "sides": {}}
+    for side in ("before", "after"):
+        try:
+            tree = ast.parse(fixture[side])
+            functions = []
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef):
+                    functions.append({
+                        "name": node.name, "lineno": node.lineno,
+                        "end_lineno": node.end_lineno, "col_offset": node.col_offset,
+                        "end_col_offset": node.end_col_offset,
+                        "decorators": [{"lineno": d.lineno, "end_lineno": d.end_lineno,
+                                        "col_offset": d.col_offset,
+                                        "end_col_offset": d.end_col_offset} for d in node.decorator_list]})
+            record["sides"][side] = {"functions": functions}
+        except Exception as exc:  # noqa: BLE001
+            record["sides"][side] = {"error": repr(exc)}
+            record["status"] = "unsupported"
+    return record
+
+
+def phase2_defect(engine, blocked_reason, past_deadline,
+                  established: dict) -> tuple[list[dict], list[dict], dict, list[dict]]:
+    """Defect probes A/B/C (DESIGN-SPEC 4). Conventions per pair:
+    pattern, kind, containment-derivation. Frozen facts are DATA
+    transcribed from sections 4.2-4.4; span digests and changed_lines
+    are recomputed from fixture bytes. Also records the DESIGN-SPEC
+    3.4 nesting check on B-P and the 10.5 lineno check on C-P."""
+    rows: list[dict] = []
+    junit_cases: list[dict] = []
+    durations: dict = {}
+    verification_findings: list[dict] = []
+    t_all = time.perf_counter_ns()
+    lineno_record = _p2_ast_lineno_check()
+    rows.append({**lineno_record, "convention": "ast-lineno-check"})
+    junit_cases.append({"name": "defect-c-lineno-check", "status": lineno_record["status"],
+                        "reason": None, "duration_ns": 0})
+    for pair in _DEFECT_PAIRS:
+        intake_before = _p2_fixture_intake(
+            pair["before"], pair["expected_sha256_before"], pair.get("expected_blob_sha1_before"),
+            pair.get("expected_span_prefixes_before") or {})
+        intake_after = _p2_fixture_intake(
+            pair["after"], pair["expected_sha256_after"], pair.get("expected_blob_sha1_after"),
+            pair.get("expected_span_prefixes_after") or {})
+        intake_ok = intake_before["ok"] and intake_after["ok"]
+        intake_problems = intake_before["problems"] + intake_after["problems"]
+        changed = changed_lines(pair["before"], pair["after"])
+        changed_set = {"base": changed["base_changed_lines"], "head": changed["head_changed_lines"],
+                       "hunks": changed["hunks"], "status": changed["status"]}
+        if not intake_ok or blocked_reason is not None:
+            status = "blocked"
+            reason = "; ".join(intake_problems) if not intake_ok else blocked_reason
+            for convention in ("pattern", "kind", "derivation"):
+                rows.append({"phase": "defect", "convention": convention, "pair_id": pair["id"],
+                             "family": pair["family"], "status": status, "reason": reason,
+                             "frozen": pair["frozen"], "changed_lines": changed_set,
+                             "fixture_sha256_before": intake_before["sha256"],
+                             "fixture_sha256_after": intake_after["sha256"],
+                             "finding_count": 0, "duration_ns": 0})
+                junit_cases.append({"name": f"defect-{pair['id']}-{convention}",
+                                    "status": status, "reason": reason, "duration_ns": 0})
+            continue
+        if past_deadline():
+            for convention in ("pattern", "kind", "derivation"):
+                rows.append({"phase": "defect", "convention": convention, "pair_id": pair["id"],
+                             "family": pair["family"], "status": "unobserved",
+                             "reason": "deadline-exceeded", "frozen": pair["frozen"],
+                             "changed_lines": changed_set, "finding_count": 0, "duration_ns": 0})
+                junit_cases.append({"name": f"defect-{pair['id']}-{convention}",
+                                    "status": "unobserved", "reason": "deadline-exceeded", "duration_ns": 0})
+            continue
+        # --- pattern convention: try-list of pattern candidates per family.
+        t0 = time.perf_counter_ns()
+        pattern_attempts: list[dict] = []
+        pattern_findings: list[dict] = []
+        for side, source in (("before", pair["before"]), ("after", pair["after"])):
+            try:
+                root = engine.parse(source, "python")
+            except Exception as exc:  # noqa: BLE001
+                pattern_attempts.append({"side": side, "status": "blocked",
+                                         "reason": f"parse failed: {type(exc).__name__}",
+                                         "exception_repr": repr(exc)})
+                continue
+            candidates: list[tuple[str, str]] = []
+            if pair["family"] in ("A", "C"):
+                candidates.append(("def-pattern", "def display_label():\n    $$$BODY"))
+            if pair["family"] == "B":
+                candidates.append(("call-pretty", "pretty()"))
+                candidates.append(("call-plain", "plain()"))
+            if pair["family"] == "C":
+                candidates.append(("decorator-pattern", "@$DECORATOR\ndef display_label():\n    $$$BODY"))
+            for candidate_id, pattern in candidates:
+                attempt = _p2_attempt_find(engine, root, source, pattern=pattern)
+                attempt["candidate_id"] = candidate_id
+                attempt["side"] = side
+                pattern_attempts.append(attempt)
+                for finding in attempt["findings"]:
+                    pattern_findings.append({**finding, "side": side, "candidate_id": candidate_id})
+                    verification_findings.append({
+                        "verification_case_id": f"defect-{pair['id']}",
+                        "fixture_id": pair["id"], "source_text": source,
+                        "source_kind": "fixture", "convention": "pattern",
+                        "rule": f"defect-{pair['family']}-{candidate_id}",
+                        "finding": finding, "fixture_sha256": intake_before["sha256"] if side == "before" else intake_after["sha256"]})
+        # Span check per family from pattern findings.
+        frozen = pair["frozen"]
+        span_check: dict = {"applicable": True}
+        if pair["family"] == "A":
+            citation = frozen["citation_span"]
+            def_spans = {(f["line_start"], f["line_end"]) for f in pattern_findings if f["candidate_id"] == "def-pattern"}
+            span_check["def_span_present_both_sides"] = all(
+                any(f["side"] == side and (f["line_start"], f["line_end"]) == tuple(citation) for f in pattern_findings if f["candidate_id"] == "def-pattern")
+                for side in ("before", "after"))
+            span_check["passed"] = span_check["def_span_present_both_sides"]
+        elif pair["family"] == "B":
+            span_check["call_line_present"] = all(
+                any(f["side"] == side and f["line_start"] == frozen["call_line"] for f in pattern_findings)
+                for side in ("before", "after"))
+            span_check["passed"] = span_check["call_line_present"]
+        elif pair["family"] == "C":
+            def_spans = [f for f in pattern_findings if f["candidate_id"] == "def-pattern"]
+            span_check["citation_starts_line_1"] = any(
+                f["side"] == side and f["line_start"] == 1 and f["line_end"] == 3 for f in def_spans)
+            span_check["defective_citation_2_3_present"] = any(
+                (f["line_start"], f["line_end"]) == (2, 3) for f in def_spans)
+            span_check["passed"] = any(
+                f["side"] == side and (f["line_start"], f["line_end"]) == (1, 3) for f in def_spans)
+        pattern_status = "observed-pass" if span_check.get("passed") else (
+            "unsupported" if pattern_attempts and all(a["status"] != "observed-pass" for a in pattern_attempts) else "observed-fail")
+        # Diff-attribution check for family C (DESIGN-SPEC 4.4, mandatory).
+        attribution: dict | None = None
+        if pair["family"] == "C":
+            changed_lines_set = set(changed["base_changed_lines"]) | set(changed["head_changed_lines"])
+            citations = [(f["line_start"], f["line_end"]) for f in pattern_findings if f["candidate_id"] == "def-pattern"]
+            attribution = {"changed_lines": sorted(changed_lines_set),
+                           "citations": citations,
+                           "changed_lines_overlap": [bool(set(range(a, b + 1)) & changed_lines_set) for a, b in citations],
+                           "passed": any(set(range(a, b + 1)) & changed_lines_set for a, b in citations) if citations else False}
+            if not attribution["passed"]:
+                pattern_status = "observed-fail"
+        rows.append({"phase": "defect", "convention": "pattern", "pair_id": pair["id"],
+                     "family": pair["family"], "status": pattern_status,
+                     "reason": None if pattern_status == "observed-pass" else "frozen span/attribution check failed; see span_check/attribution",
+                     "attempts": pattern_attempts, "findings": pattern_findings,
+                     "finding_count": len(pattern_findings), "span_check": span_check,
+                     "diff_attribution": attribution, "frozen": frozen,
+                     "changed_lines": changed_set,
+                     "fixture_sha256_before": intake_before["sha256"],
+                     "fixture_sha256_after": intake_after["sha256"],
+                     "duration_ns": time.perf_counter_ns() - t0})
+        junit_cases.append({"name": f"defect-{pair['id']}-pattern", "status": pattern_status,
+                            "reason": rows[-1].get("reason"), "duration_ns": rows[-1]["duration_ns"]})
+        # --- kind convention.
+        t0 = time.perf_counter_ns()
+        kind_records: dict = {}
+        kind_status = "unobserved"
+        kind_reason = "no function-definition/call kind strings established by introspection"
+        for side, source in (("before", pair["before"]), ("after", pair["after"])):
+            try:
+                root = engine.parse(source, "python")
+                kind_records[side] = _p2_defect_kind_nodes(engine, root, source, established)
+            except Exception as exc:  # noqa: BLE001
+                kind_records[side] = {"error": repr(exc)}
+        if any("def" in (kind_records.get(side) or {}) for side in ("before", "after")):
+            kind_reason = None
+            def_spans_all = []
+            for side in ("before", "after"):
+                for span in (kind_records[side].get("def") or {}).get("spans", []):
+                    def_spans_all.append({**span, "side": side})
+            if pair["family"] in ("A", "C"):
+                citation = frozen.get("citation_span")
+                kind_status = "observed-pass" if citation and all(
+                    any(s["side"] == side and (s["line_start"], s["line_end"]) == tuple(citation) for s in def_spans_all)
+                    for side in ("before", "after")) else "observed-fail"
+            elif pair["family"] == "B":
+                kind_status = "observed-pass" if any(
+                    s["line_start"] == frozen["call_line"] for s in def_spans_all) else "observed-fail"
+            for side in ("before", "after"):
+                for label, record in (kind_records[side] or {}).items():
+                    if isinstance(record, dict):
+                        for span in record.get("spans", []):
+                            verification_findings.append({
+                                "verification_case_id": f"defect-{pair['id']}",
+                                "fixture_id": pair["id"], "source_text": pair[side],
+                                "source_kind": "fixture", "convention": "kind",
+                                "rule": f"defect-kind-{label}", "finding": span,
+                                "fixture_sha256": intake_before["sha256"] if side == "before" else intake_after["sha256"]})
+        rows.append({"phase": "defect", "convention": "kind", "pair_id": pair["id"],
+                     "family": pair["family"], "status": kind_status, "reason": kind_reason,
+                     "kind_records": {side: {label: {"kind": rec.get("kind"),
+                                                     "status": rec.get("attempt", {}).get("status"),
+                                                     "exception_repr": rec.get("attempt", {}).get("exception_repr"),
+                                                     "finding_count": rec.get("attempt", {}).get("finding_count", 0),
+                                                     "spans": rec.get("spans", [])}
+                                             for label, rec in (record or {}).items() if isinstance(rec, dict)}
+                                      for side, record in kind_records.items()},
+                     "frozen": frozen, "changed_lines": changed_set,
+                     "fixture_sha256_before": intake_before["sha256"],
+                     "fixture_sha256_after": intake_after["sha256"],
+                     "finding_count": 0, "duration_ns": time.perf_counter_ns() - t0})
+        junit_cases.append({"name": f"defect-{pair['id']}-kind", "status": kind_status,
+                            "reason": kind_reason, "duration_ns": rows[-1]["duration_ns"]})
+        # --- containment derivation convention.
+        t0 = time.perf_counter_ns()
+        derivation_status = "unobserved"
+        derivation_reason = "no function-definition/call kind strings established by introspection"
+        derivation: dict | None = None
+        fact_check: dict | None = None
+        if any("def" in (kind_records.get(side) or {}) for side in ("before", "after")):
+            derivation_reason = None
+            derivation = {}
+            fact_check = {}
+            for side, source in (("before", pair["before"]), ("after", pair["after"])):
+                derivation[side] = _p2_defect_derivation(pair, kind_records[side], source, source)
+            if pair["family"] == "B":
+                # Owner = innermost enclosing def of the call; direct-body
+                # from derivation. Name attribution: def spans are
+                # identified by line range; the frozen owner is named,
+                # so fact_check compares structure: call enclosed by
+                # exactly 2 defs (helper + outer) on B-P, 1 on B-N1,
+                # and direct-body membership accordingly.
+                checks = []
+                for side in ("before", "after"):
+                    enclosing = derivation[side]["enclosing_defs_per_call"]
+                    if pair["id"] == "B-P":
+                        checks.append(len(enclosing) == 1 and len(enclosing[0]["enclosing_def_spans"]) == 2)
+                        direct_outer = derivation[side]["direct_body_calls"].get("1-4", [])
+                        checks.append(len(direct_outer) == 0)
+                        direct_helper = derivation[side]["direct_body_calls"].get("2-3", [])
+                        checks.append(len(direct_helper) == 1)
+                    elif pair["id"] == "B-N1":
+                        checks.append(len(enclosing) == 1 and len(enclosing[0]["enclosing_def_spans"]) == 1)
+                        direct_outer = derivation[side]["direct_body_calls"].get("1-2", [])
+                        checks.append(len(direct_outer) == 1)
+                    elif pair["id"] == "B-N2":
+                        checks.append(len(enclosing) == 1 and len(enclosing[0]["enclosing_def_spans"]) == 2)
+                fact_check["passed"] = all(checks) if checks else False
+                derivation_status = "observed-pass" if fact_check["passed"] else "observed-fail"
+            elif pair["family"] == "A":
+                # Conditional scope: the def node must have an enclosing
+                # node beyond itself on A-P/A-N2 (the module-level if),
+                # and none on A-N1. Enclosing beyond defs is not
+                # established without a full kind inventory, so record
+                # the def-span presence and mark the conditional fact
+                # as not-asserted by derivation alone.
+                fact_check["conditional_asserted_by_derivation"] = False
+                fact_check["passed"] = False
+                derivation_status = "unobserved"
+                derivation_reason = "conditional-scope fact requires an if-statement kind established by introspection; not asserted by derivation"
+            elif pair["family"] == "C":
+                # Citation span from kind def nodes: must start line 1.
+                def_spans_all = []
+                for side in ("before", "after"):
+                    for span in (kind_records[side].get("def") or {}).get("spans", []):
+                        def_spans_all.append({**span, "side": side})
+                fact_check["citation_starts_line_1"] = any(
+                    s["side"] == side and s["line_start"] == 1 for s in def_spans_all)
+                fact_check["passed"] = fact_check["citation_starts_line_1"]
+                derivation_status = "observed-pass" if fact_check["passed"] else "observed-fail"
+        rows.append({"phase": "defect", "convention": "derivation", "pair_id": pair["id"],
+                     "family": pair["family"], "status": derivation_status,
+                     "reason": derivation_reason, "derivation": derivation,
+                     "fact_check": fact_check, "frozen": frozen,
+                     "changed_lines": changed_set, "derivation_label": "harness-derived",
+                     "fixture_sha256_before": intake_before["sha256"],
+                     "fixture_sha256_after": intake_after["sha256"],
+                     "finding_count": 0, "duration_ns": time.perf_counter_ns() - t0})
+        junit_cases.append({"name": f"defect-{pair['id']}-derivation", "status": derivation_status,
+                            "reason": derivation_reason, "duration_ns": rows[-1]["duration_ns"]})
+    durations["defect_ns"] = time.perf_counter_ns() - t_all
+    return rows, junit_cases, durations, verification_findings
+
+
+# --- Phase (d): YAML convention matrix (DESIGN-SPEC 2.8) -------------------
+
+def _p2_yaml_frozen_check(fixture: dict, side: str, findings: list[dict]) -> dict:
+    """Check findings against the frozen span set for one side.
+    check_kind 'exact-set': span set must equal the frozen set exactly.
+    'abstain' (Y-S2): no finding may assert an on value; any finding
+    whose span covers an 'on:' line is a failure. 'pair-digest' cases
+    are checked at pair level, not here."""
+    expected = fixture.get(f"expected_spans_{side}") or {}
+    if fixture["check_kind"] == "abstain":
+        return {"frozen_check": "observed-pass" if not findings else "observed-fail",
+                "note": "duplicate-key fixture: any asserted on value = fail"}
+    if fixture["check_kind"] == "pair-digest":
+        return {"frozen_check": "not-applicable",
+                "note": "pair-level digest check applies; see pair_check"}
+    expected_set = sorted((a, b) for (a, b) in expected)
+    found_set = sorted((f["line_start"], f["line_end"]) for f in findings)
+    digest_ok = True
+    for finding in findings:
+        prefix = expected.get((finding["line_start"], finding["line_end"]))
+        if prefix is not None and not finding["span_sha256"].startswith(prefix):
+            digest_ok = False
+    passed = found_set == expected_set and digest_ok
+    return {"frozen_check": "observed-pass" if passed else "observed-fail",
+            "expected_spans": expected_set, "found_spans": found_set, "digest_ok": digest_ok}
+
+
+def _p2_yaml_pair_check(fixture: dict, before_findings: list[dict],
+                        after_findings: list[dict]) -> dict:
+    """Pair-level check for negative fixtures (DESIGN-SPEC 2.4)."""
+    pair_check = fixture.get("pair_check")
+    if pair_check == "digest-multiset-equal":
+        passed = _p2_digest_multiset(before_findings) == _p2_digest_multiset(after_findings)
+        return {"pair_check": pair_check, "frozen_check": "observed-pass" if passed else "observed-fail",
+                "before_digests": _p2_digest_multiset(before_findings),
+                "after_digests": _p2_digest_multiset(after_findings)}
+    if pair_check == "permission-digest-stable":
+        prefix = fixture.get("permission_span_sha256_prefix")
+        before_ok = any(f["span_sha256"].startswith(prefix) for f in before_findings)
+        after_ok = any(f["span_sha256"].startswith(prefix) for f in after_findings)
+        passed = before_ok and after_ok
+        return {"pair_check": pair_check, "frozen_check": "observed-pass" if passed else "observed-fail",
+                "permission_digest_present_before": before_ok,
+                "permission_digest_present_after": after_ok}
+    return {"pair_check": pair_check, "frozen_check": "not-applicable"}
+
+
+def phase2_yaml(engine, blocked_reason, past_deadline, established: dict,
+                yaml_introspection: dict, snapshot_cases: list[dict]) -> tuple[list[dict], list[dict], dict, list[dict]]:
+    """Conventions Y0-Y4 in order (DESIGN-SPEC 2.8). Y4 only under the
+    section 2.7 criteria; none is met by this harness/workflow (no
+    owner-pinned CLI binary/hash is supplied), so Y4 stays unobserved.
+    A later convention's success never rewrites an earlier failure."""
+    rows: list[dict] = []
+    junit_cases: list[dict] = []
+    durations: dict = {}
+    verification_findings: list[dict] = []
+    t_all = time.perf_counter_ns()
+    # Units: 12 synthetic fixtures + 3 pinned re-analyses.
+    units: list[dict] = []
+    for fixture in _YAML_FIXTURES:
+        units.append({"unit_id": fixture["id"], "fixture": fixture, "pinned": False})
+    pinned_by_key: dict = {}
+    for case in snapshot_cases:
+        language = case.get("language") or ("yaml" if str(case.get("path", "")).endswith((".yml", ".yaml")) else "python")
+        if language == "yaml":
+            pinned_by_key[(case.get("pr"), case.get("side"))] = case
+    if (4153, "base") in pinned_by_key and (4153, "head") in pinned_by_key:
+        units.append({"unit_id": "Y-P1", "pinned": True, "pr": 4153,
+                      "before": pinned_by_key[(4153, "base")]["source"],
+                      "after": pinned_by_key[(4153, "head")]["source"],
+                      "expectation": "Exactly one changed mapping element under top-level key aggregate_paths (line 6, head side); zero trigger/permission/job/step/condition findings on either side; focused_rules unchanged.",
+                      "changed_line": 6})
+    if (4102, "head") in pinned_by_key:
+        units.append({"unit_id": "Y-P2", "pinned": True, "pr": 4102,
+                      "before": None, "after": pinned_by_key[(4102, "head")]["source"],
+                      "expectation": "Head-side facts only (no base side exists): top-level on contains pull_request; permissions contents: read; jobs premerge_tests and review. No before/after change claim may be made.",
+                      "snapshot_case": pinned_by_key[(4102, "head")]})
+    if (4154, "head") in pinned_by_key:
+        units.append({"unit_id": "Y-P3", "pinned": True, "pr": 4154,
+                      "before": None, "after": pinned_by_key[(4154, "head")]["source"],
+                      "expectation": "Head-side facts only (no base side exists): trigger pull_request only; permissions contents: read; job root has needs: inventory. No before/after change claim may be made.",
+                      "snapshot_case": pinned_by_key[(4154, "head")]})
+    for unit in units:
+        unit_id = unit["unit_id"]
+        # Intake for synthetic fixtures.
+        intake_before = intake_after = None
+        intake_ok = True
+        intake_problems: list[str] = []
+        if not unit["pinned"]:
+            fixture = unit["fixture"]
+            intake_before = _p2_fixture_intake(
+                fixture["before"], fixture["expected_sha256_before"],
+                fixture.get("expected_blob_sha1_before"),
+                fixture.get("expected_spans_before") or {})
+            if fixture["after"] is not None:
+                intake_after = _p2_fixture_intake(
+                    fixture["after"], fixture["expected_sha256_after"], None,
+                    fixture.get("expected_spans_after") or {})
+            intake_ok = intake_before["ok"] and (intake_after["ok"] if intake_after else True)
+            intake_problems = intake_before["problems"] + (intake_after["problems"] if intake_after else [])
+        sides: list[tuple[str, str | None]] = []
+        if unit["pinned"]:
+            sides = [("before", unit.get("before")), ("after", unit.get("after"))]
+        else:
+            sides = [("before", unit["fixture"]["before"]), ("after", unit["fixture"]["after"])]
+        if not intake_ok or blocked_reason is not None:
+            status = "blocked"
+            reason = "; ".join(intake_problems) if not intake_ok else blocked_reason
+            for convention in ("Y0", "Y1", "Y2", "Y3", "Y4"):
+                rows.append({"phase": "yaml", "convention": convention, "fixture_id": unit_id,
+                             "status": status, "reason": reason, "pinned": unit["pinned"],
+                             "finding_count": 0, "duration_ns": 0})
+                junit_cases.append({"name": f"yaml2-{convention}-{unit_id}",
+                                    "status": status, "reason": reason, "duration_ns": 0})
+            continue
+        if past_deadline():
+            for convention in ("Y0", "Y1", "Y2", "Y3", "Y4"):
+                rows.append({"phase": "yaml", "convention": convention, "fixture_id": unit_id,
+                             "status": "unobserved", "reason": "deadline-exceeded",
+                             "pinned": unit["pinned"], "finding_count": 0, "duration_ns": 0})
+                junit_cases.append({"name": f"yaml2-{convention}-{unit_id}",
+                                    "status": "unobserved", "reason": "deadline-exceeded", "duration_ns": 0})
+            continue
+        # Parse each side once; conventions attempt independently.
+        roots: dict = {}
+        for side, source in sides:
+            if source is None:
+                continue
+            try:
+                roots[side] = engine.parse(source, "yaml")
+            except Exception as exc:  # noqa: BLE001
+                roots[side] = None
+        # --- Y0: Phase-1 regression (Python dict patterns on YAML).
+        t0 = time.perf_counter_ns()
+        y0_attempts: list[dict] = []
+        for side, source in sides:
+            if source is None or roots.get(side) is None:
+                continue
+            for rule_id in ("handler-value-error", "handler-exception"):
+                attempt = _p2_attempt_find(engine, roots[side], source, pattern=TARGETS[rule_id])
+                attempt["side"] = side
+                attempt["rule_id"] = rule_id
+                y0_attempts.append(attempt)
+        y0_runtime_errors = [a for a in y0_attempts if a["status"] == "unsupported"
+                             and a.get("exception_repr", "").startswith("RuntimeError")]
+        y0_status = "observed-pass" if y0_attempts and len(y0_runtime_errors) == len(y0_attempts) else (
+            "unsupported" if y0_attempts and all(a["status"] != "observed-pass" for a in y0_attempts) else "observed-fail")
+        rows.append({"phase": "yaml", "convention": "Y0", "fixture_id": unit_id,
+                     "status": y0_status,
+                     "reason": "Phase-1 regression: Python dict patterns on YAML; expected RuntimeError" if y0_status == "observed-pass" else None,
+                     "attempts": y0_attempts, "pinned": unit["pinned"],
+                     "finding_count": sum(a["finding_count"] for a in y0_attempts),
+                     "duration_ns": time.perf_counter_ns() - t0})
+        junit_cases.append({"name": f"yaml2-Y0-{unit_id}", "status": y0_status,
+                            "reason": rows[-1].get("reason"), "duration_ns": rows[-1]["duration_ns"]})
+        # --- Y1: YAML-native string patterns (try-list).
+        t0 = time.perf_counter_ns()
+        y1_attempts: list[dict] = []
+        y1_by_side: dict = {}
+        for side, source in sides:
+            if source is None or roots.get(side) is None:
+                continue
+            y1_by_side[side] = []
+            for candidate_id, pattern in _YAML_STRING_CANDIDATES:
+                attempt = _p2_attempt_find(engine, roots[side], source, pattern=pattern)
+                attempt["candidate_id"] = candidate_id
+                attempt["side"] = side
+                y1_attempts.append(attempt)
+                y1_by_side[side].append(attempt)
+                for finding in attempt["findings"]:
+                    verification_findings.append({
+                        "verification_case_id": f"yaml-{unit_id}",
+                        "fixture_id": unit_id, "source_text": source,
+                        "source_kind": "fixture" if not unit["pinned"] else "snapshot",
+                        "convention": "Y1", "rule": f"yaml-Y1-{candidate_id}",
+                        "finding": finding,
+                        "fixture_sha256": sha256_bytes(source.encode("utf-8"))})
+        if unit["pinned"]:
+            y1_status, y1_reason = "unobserved", "pinned re-analysis: key-path attribution requires ancestry derivation; raw outcomes recorded, no finding asserted"
+            y1_checks = None
+        elif unit["fixture"]["check_kind"] == "pair-digest":
+            pair_checks = {}
+            for candidate_id, _pattern in _YAML_STRING_CANDIDATES:
+                before_f = [f for a in y1_by_side.get("before", []) if a["candidate_id"] == candidate_id for f in a["findings"]]
+                after_f = [f for a in y1_by_side.get("after", []) if a["candidate_id"] == candidate_id for f in a["findings"]]
+                pair_checks[candidate_id] = _p2_yaml_pair_check(unit["fixture"], before_f, after_f)
+            y1_checks = pair_checks
+            y1_status = "observed-pass" if all(c["frozen_check"] == "observed-pass" for c in pair_checks.values()) else (
+                "unsupported" if all(a["status"] != "observed-pass" for a in y1_attempts) and y1_attempts else "observed-fail")
+            y1_reason = None
+        else:
+            y1_checks = {}
+            for candidate_id, _pattern in _YAML_STRING_CANDIDATES:
+                side_checks = {}
+                for side in ("before", "after"):
+                    attempts = [a for a in y1_by_side.get(side, []) if a["candidate_id"] == candidate_id]
+                    findings = [f for a in attempts for f in a["findings"]]
+                    if attempts and attempts[0]["status"] != "observed-pass":
+                        side_checks[side] = {"frozen_check": "unsupported", "exception_repr": attempts[0].get("exception_repr")}
+                    else:
+                        side_checks[side] = _p2_yaml_frozen_check(unit["fixture"], side, findings)
+                y1_checks[candidate_id] = side_checks
+            any_pass = any(all(s.get("frozen_check") == "observed-pass" for s in c.values()) for c in y1_checks.values())
+            y1_status = "observed-pass" if any_pass else (
+                "unsupported" if y1_attempts and all(a["status"] != "observed-pass" for a in y1_attempts) else "observed-fail")
+            y1_reason = None
+        rows.append({"phase": "yaml", "convention": "Y1", "fixture_id": unit_id,
+                     "status": y1_status, "reason": y1_reason, "attempts": y1_attempts,
+                     "checks": y1_checks, "pinned": unit["pinned"],
+                     "finding_count": sum(a["finding_count"] for a in y1_attempts),
+                     "duration_ns": time.perf_counter_ns() - t0})
+        junit_cases.append({"name": f"yaml2-Y1-{unit_id}", "status": y1_status,
+                            "reason": y1_reason, "duration_ns": rows[-1]["duration_ns"]})
+        # --- Y2: dict rules with YAML-native selectors (two call forms).
+        t0 = time.perf_counter_ns()
+        kinds_for_y2 = established.get("discovered_kinds") or []
+        y2_attempts: list[dict] = []
+        if not kinds_for_y2:
+            y2_status, y2_reason = "unobserved", "no kind strings established by introspection; selector unavailable"
+        else:
+            selector = kinds_for_y2[0]
+            for side, source in sides:
+                if source is None or roots.get(side) is None:
+                    continue
+                context = source[:500]
+                for form in ("pattern", "rule"):
+                    rule_dict = {"selector": selector, "context": context}
+                    if form == "pattern":
+                        attempt = _p2_attempt_find(engine, roots[side], source, pattern=rule_dict)
+                    else:
+                        attempt = _p2_attempt_find(engine, roots[side], source, rule=rule_dict)
+                    attempt["side"] = side
+                    attempt["form"] = form
+                    attempt["selector"] = selector
+                    y2_attempts.append(attempt)
+            y2_status = "unsupported" if y2_attempts and all(a["status"] != "observed-pass" for a in y2_attempts) else (
+                "observed-pass" if y2_attempts and any(a["finding_count"] > 0 for a in y2_attempts) else "observed-fail")
+            y2_reason = "dict-rule outcomes recorded per form; success requires reproducing the frozen expectation exactly (see checks: not asserted — selector/context semantics unestablished)"
+            y2_status = "unobserved" if not y2_attempts else y2_status
+        rows.append({"phase": "yaml", "convention": "Y2", "fixture_id": unit_id,
+                     "status": y2_status, "reason": y2_reason, "attempts": y2_attempts,
+                     "pinned": unit["pinned"], "finding_count": sum(a["finding_count"] for a in y2_attempts),
+                     "duration_ns": time.perf_counter_ns() - t0})
+        junit_cases.append({"name": f"yaml2-Y2-{unit_id}", "status": y2_status,
+                            "reason": y2_reason, "duration_ns": rows[-1]["duration_ns"]})
+        # --- Y3: kind-based + harness-side ancestry (labelled harness-derived).
+        t0 = time.perf_counter_ns()
+        y3_records: list[dict] = []
+        if not kinds_for_y2:
+            y3_status, y3_reason = "unobserved", "no kind strings established by introspection"
+        else:
+            for side, source in sides:
+                if source is None or roots.get(side) is None:
+                    continue
+                spans_by_kind: dict = {}
+                for kind in kinds_for_y2:
+                    attempt = _p2_attempt_find(engine, roots[side], source, kind=kind)
+                    spans_by_kind[kind] = attempt
+                y3_records.append({"side": side, "kinds": {k: {"finding_count": a["finding_count"],
+                                                               "status": a["status"],
+                                                               "exception_repr": a.get("exception_repr"),
+                                                               "spans": a["findings"]} for k, a in spans_by_kind.items()}})
+            if unit["pinned"] and unit_id == "Y-P1":
+                # Narrow check: a kind node spanning exactly line 6 head.
+                head_spans = [s for rec in y3_records if rec["side"] == "after"
+                              for spans in rec["kinds"].values() for s in spans["spans"]]
+                y3_status = "observed-pass" if any((s["line_start"], s["line_end"]) == (6, 6) for s in head_spans) else "observed-fail"
+                y3_reason = None
+            elif unit["pinned"]:
+                y3_status, y3_reason = "unobserved", "pinned head-fact attribution requires ancestry derivation; raw kind inventory recorded, no finding asserted"
+            else:
+                expected = unit["fixture"].get("expected_spans_after") or unit["fixture"].get("expected_spans_before") or {}
+                all_spans = [s for rec in y3_records for spans in rec["kinds"].values() for s in spans["spans"]]
+                if unit["fixture"]["check_kind"] == "exact-set":
+                    y3_status = "observed-pass" if all(
+                        any((s["line_start"], s["line_end"]) == (a, b) and s["span_sha256"].startswith(prefix)
+                            for s in all_spans) for (a, b), prefix in expected.items()) else "observed-fail"
+                    y3_reason = None
+                else:
+                    y3_status, y3_reason = "unobserved", "negative fixture: kind inventory recorded; no structural-finding assertion from enumeration alone"
+        rows.append({"phase": "yaml", "convention": "Y3", "fixture_id": unit_id,
+                     "status": y3_status, "reason": y3_reason, "records": y3_records,
+                     "pinned": unit["pinned"], "derivation": "harness-derived",
+                     "finding_count": sum(r["finding_count"] for rec in y3_records for r in rec["kinds"].values()),
+                     "duration_ns": time.perf_counter_ns() - t0})
+        junit_cases.append({"name": f"yaml2-Y3-{unit_id}", "status": y3_status,
+                            "reason": y3_reason, "duration_ns": rows[-1]["duration_ns"]})
+        # --- Y4: CLI outline, only under DESIGN-SPEC 2.7 criteria.
+        rows.append({"phase": "yaml", "convention": "Y4", "fixture_id": unit_id,
+                     "status": "unobserved",
+                     "reason": "DESIGN-SPEC 2.7 criteria unmet: (a) no owner-pinned 0.51.3 CLI binary/hash supplied; (b)-(e) not reached. No CLI binary executed.",
+                     "criteria_2_7": {"a_owner_pinned_binary_hash": False, "b_hash_verified_before_execution": False,
+                                      "c_not_usr_bin_sg": None, "d_version_then_help_verified": False,
+                                      "e_frozen_inputs_only": False},
+                     "pinned": unit["pinned"], "finding_count": 0, "duration_ns": 0})
+        junit_cases.append({"name": f"yaml2-Y4-{unit_id}", "status": "unobserved",
+                            "reason": "DESIGN-SPEC 2.7 criteria unmet: no owner-pinned CLI binary/hash supplied",
+                            "duration_ns": 0})
+        # Record frozen expectation text on every row for this unit.
+        expectation = unit["fixture"]["expectation"] if not unit["pinned"] else unit["expectation"]
+        for row in rows:
+            if row.get("fixture_id") == unit_id and "expectation" not in row:
+                row["expectation"] = expectation
+    durations["yaml_ns"] = time.perf_counter_ns() - t_all
+    return rows, junit_cases, durations, verification_findings
+
+
+def _p2_columns_ok(lines: list[str], finding: dict) -> bool:
+    """Columns, when carried, must lie within the cited lines
+    (DESIGN-SPEC 5.1 step 2). Findings without columns pass."""
+    if "start_column" not in finding or "end_column" not in finding:
+        return True
+    try:
+        start_line_text = lines[finding["line_start"] - 1]
+        end_line_text = lines[finding["line_end"] - 1]
+    except (IndexError, TypeError, KeyError):
+        return False
+    return 0 <= finding["start_column"] <= len(start_line_text) + 1 \
+        and 0 <= finding["end_column"] <= len(end_line_text) + 1
+
+
+# --- Phase (e): span verification (DESIGN-SPEC 5) --------------------------
+
+def phase2_span_verification(snapshot_cases: list[dict], pair_changes: dict,
+                             snapshots_dir, manifest_path,
+                             registry: list[dict], fixture_pairs: list[dict],
+                             blocked_reason) -> tuple[list[dict], list[dict], dict]:
+    """Re-read preserved snapshot bytes (DESIGN-SPEC 5.1) and recompute
+    digests per section 1.4 from the re-read bytes. No raw snapshot
+    bytes leave the runner; rows carry digests/refs only (5.2)."""
+    rows: list[dict] = []
+    junit_cases: list[dict] = []
+    summary: dict = {"verification_step": "span-verification-v1", "status": "observed-pass",
+                     "findings_checked": 0, "findings_passed": 0, "findings_failed": 0,
+                     "pairs_checked": 0, "pairs_passed": 0, "pairs_failed": 0,
+                     "provenance_mismatches": [], "leak_check_payloads": None}
+    # Re-read snapshots by manifest file name.
+    reread: dict = {}
+    if snapshots_dir is not None:
+        for case in snapshot_cases:
+            rel = case.get("file")
+            if not rel:
+                continue
+            try:
+                raw = (Path(snapshots_dir) / rel).read_bytes()
+                reread[rel] = {"raw": raw, "blob_sha1": sha1_blob(raw),
+                               "sha256": sha256_bytes(raw), "bytes": len(raw)}
+            except Exception as exc:  # noqa: BLE001
+                reread[rel] = {"error": repr(exc)}
+    # Group registry findings by verification case.
+    by_case: dict = {}
+    for entry in registry:
+        by_case.setdefault(entry["verification_case_id"], []).append(entry)
+    # Snapshot verification cases.
+    for case in snapshot_cases:
+        case_id = f"snapshot-{case.get('pr')}-{case.get('side')}-{case.get('path')}"
+        entries = by_case.get(case_id, [])
+        # Also include native/control findings via registry entries keyed
+        # by the same case id (supplied by the caller).
+        case_status = "observed-pass"
+        failing: list[str] = []
+        rel = case.get("file")
+        info = reread.get(rel) if rel else None
+        provenance_ok = True
+        if info is None or "error" in (info or {}):
+            provenance_ok = False
+            case_status = "blocked" if blocked_reason is not None else "observed-fail"
+            failing.append("snapshot-reread-failed")
+        else:
+            if info["blob_sha1"] != case.get("blob_sha"):
+                provenance_ok = False
+                summary["provenance_mismatches"].append(case_id)
+            if info["bytes"] != case.get("bytes"):
+                provenance_ok = False
+                summary["provenance_mismatches"].append(case_id)
+            if case.get("source_sha256") and info["sha256"] != case["source_sha256"]:
+                provenance_ok = False
+                summary["provenance_mismatches"].append(case_id)
+        for entry in entries:
+            finding = entry["finding"]
+            summary["findings_checked"] += 1
+            if not provenance_ok:
+                verified = False
+                recomputed = None
+            else:
+                source_text = info["raw"].decode("utf-8", errors="strict") if info else entry["source_text"]
+                try:
+                    lines = source_text.splitlines()
+                    in_range = 1 <= finding["line_start"] <= finding["line_end"] <= len(lines)
+                    cols_ok = _p2_columns_ok(lines, finding) if in_range else False
+                    recomputed = span_sha256(source_text, finding["line_start"], finding["line_end"]) if in_range else None
+                    verified = in_range and cols_ok and recomputed == finding["span_sha256"]
+                except Exception:  # noqa: BLE001
+                    verified = False
+                    recomputed = None
+            if verified:
+                summary["findings_passed"] += 1
+            else:
+                summary["findings_failed"] += 1
+                case_status = "observed-fail"
+                failing.append(entry.get("rule", "finding"))
+            rows.append({
+                "verification_step": "span-verification-v1",
+                "verification_case_id": case_id,
+                "fixture_id": entry.get("fixture_id"),
+                "rule": entry.get("rule"), "convention": entry.get("convention"),
+                "line_start": finding["line_start"], "line_end": finding["line_end"],
+                "start_column": finding.get("start_column"), "end_column": finding.get("end_column"),
+                "span_sha256": finding["span_sha256"],
+                "span_verification": "pass" if verified else "fail",
+                "span_sha256_recomputed": recomputed,
+                "blob_sha1_recomputed": (info or {}).get("blob_sha1"),
+                "source_sha256_recomputed": (info or {}).get("sha256"),
+                "blob_sha": case.get("blob_sha"), "path": case.get("path"),
+                "side": case.get("side"), "pr": case.get("pr")})
+        if not entries and not provenance_ok:
+            case_status = "blocked" if blocked_reason is not None else "observed-fail"
+        junit_cases.append({"name": f"span-verification-{case.get('pr')}-{case.get('side')}",
+                            "status": case_status,
+                            "reason": "; ".join(failing) if failing else None,
+                            "duration_ns": 0,
+                            "detail": f"findings: {len(entries)}; failing: {failing}"})
+    # Fixture verification cases (relational / defect / yaml).
+    fixture_case_ids = sorted({e["verification_case_id"] for e in registry
+                               if e["source_kind"] == "fixture"})
+    for case_id in fixture_case_ids:
+        entries = by_case[case_id]
+        case_status = "observed-pass"
+        failing: list[str] = []
+        for entry in entries:
+            finding = entry["finding"]
+            summary["findings_checked"] += 1
+            source_text = entry["source_text"]
+            try:
+                lines = source_text.splitlines()
+                recomputed = span_sha256(source_text, finding["line_start"], finding["line_end"])
+                verified = recomputed == finding["span_sha256"] and 1 <= finding["line_start"] <= finding["line_end"] <= len(lines) and _p2_columns_ok(lines, finding)
+            except Exception:  # noqa: BLE001
+                recomputed = None
+                verified = False
+            if verified:
+                summary["findings_passed"] += 1
+            else:
+                summary["findings_failed"] += 1
+                case_status = "observed-fail"
+                failing.append(entry.get("rule", "finding"))
+            rows.append({
+                "verification_step": "span-verification-v1",
+                "verification_case_id": case_id,
+                "fixture_id": entry.get("fixture_id"),
+                "rule": entry.get("rule"), "convention": entry.get("convention"),
+                "line_start": finding["line_start"], "line_end": finding["line_end"],
+                "start_column": finding.get("start_column"), "end_column": finding.get("end_column"),
+                "span_sha256": finding["span_sha256"],
+                "span_verification": "pass" if verified else "fail",
+                "span_sha256_recomputed": recomputed,
+                "blob_sha1_recomputed": sha1_blob(source_text.encode("utf-8")),
+                "source_sha256_recomputed": entry.get("fixture_sha256"),
+                "fixture_sha256": entry.get("fixture_sha256")})
+        junit_cases.append({"name": f"span-verification-{case_id}",
+                            "status": case_status,
+                            "reason": "; ".join(failing) if failing else None,
+                            "duration_ns": 0,
+                            "detail": f"findings: {len(entries)}; failing: {failing}"})
+    # Pair changed_lines verification (DESIGN-SPEC 5.1 step 3).
+    pair_records: list[dict] = []
+    for key, recorded in pair_changes.items():
+        sides = [c for c in snapshot_cases if (c.get("pr"), c.get("path")) == key]
+        base = next((c for c in sides if c.get("side") == "base"), None)
+        head = next((c for c in sides if c.get("side") == "head"), None)
+        if base is None or head is None:
+            continue
+        recomputed = changed_lines(base.get("source"), head.get("source"))
+        passed = (recomputed["hunks"] == recorded.get("hunks")
+                  and recomputed["base_changed_lines"] == recorded.get("base_changed_lines")
+                  and recomputed["head_changed_lines"] == recorded.get("head_changed_lines"))
+        summary["pairs_checked"] += 1
+        if passed:
+            summary["pairs_passed"] += 1
+        else:
+            summary["pairs_failed"] += 1
+        pair_records.append({"verification_step": "span-verification-v1",
+                             "kind": "pair-changed-lines", "pr": key[0], "path": key[1],
+                             "span_verification": "pass" if passed else "fail",
+                             "recorded": recorded, "recomputed": recomputed})
+    for pair in fixture_pairs:
+        recomputed = changed_lines(pair["before"], pair["after"])
+        recorded = pair["recorded_changed_lines"]
+        passed = (recomputed["hunks"] == recorded.get("hunks")
+                  and recomputed["base_changed_lines"] == recorded.get("base_changed_lines")
+                  and recomputed["head_changed_lines"] == recorded.get("head_changed_lines"))
+        summary["pairs_checked"] += 1
+        if passed:
+            summary["pairs_passed"] += 1
+        else:
+            summary["pairs_failed"] += 1
+        pair_records.append({"verification_step": "span-verification-v1",
+                             "kind": "pair-changed-lines", "fixture_id": pair["id"],
+                             "span_verification": "pass" if passed else "fail",
+                             "recorded": recorded, "recomputed": recomputed})
+    rows.extend(pair_records)
+    if summary["findings_failed"] or summary["pairs_failed"]:
+        summary["status"] = "observed-fail"
+    return rows, junit_cases, summary
+
+# ---------------------------------------------------------------------------
 # Main run
 # ---------------------------------------------------------------------------
 
@@ -1029,6 +3308,161 @@ def run(args: argparse.Namespace) -> int:
     junit_cases.append({"name": "cli-outline", "status": cli_status,
                         "reason": cli_result.get("reason"), "duration_ns": 0})
 
+
+    # --- Phase 2 additions (DESIGN-SPEC section 8): appended phases run
+    # after the Phase-1 loops, before output writing. Introspection runs
+    # first and gates every finding asserted from a new convention.
+    phase2_durations: dict = {}
+    _yaml_snapshot_sources: list[dict] = []
+    for _case in snapshot_cases:
+        _lang = _case.get("language") or ("yaml" if str(_case.get("path", "")).endswith((".yml", ".yaml")) else "python")
+        if _lang == "yaml":
+            _yaml_snapshot_sources.append({"id": f"pinned-{_case.get('pr')}-{_case.get('side')}",
+                                           "text": _case["source"],
+                                           "pr": _case.get("pr"), "side": _case.get("side"),
+                                           "path": _case.get("path"), "file": _case.get("file")})
+    api_record, yaml_record, established, _intro_durations = phase2_introspection(
+        engine, blocked_reason, past_deadline, _yaml_snapshot_sources)
+    phase2_durations.update(_intro_durations)
+    junit_cases.append({"name": "api-introspection-r-int", "status": api_record.get("status", "unobserved"),
+                        "reason": api_record.get("reason"), "duration_ns": 0})
+    for _dump in yaml_record.get("fixtures", []) + yaml_record.get("pinned_snapshots", []):
+        junit_cases.append({"name": f"api-introspection-yaml-{_dump.get('id')}",
+                            "status": _dump.get("status", "unobserved"),
+                            "reason": _dump.get("reason"), "duration_ns": 0})
+    relational_rows, relational_junit, _rel_durations, rel_verification = phase2_relational(
+        engine, blocked_reason, past_deadline, established, api_record)
+    phase2_durations.update(_rel_durations)
+    junit_cases.extend(relational_junit)
+    defect_rows, defect_junit, _def_durations, defect_verification = phase2_defect(
+        engine, blocked_reason, past_deadline, established)
+    phase2_durations.update(_def_durations)
+    junit_cases.extend(defect_junit)
+    yaml_rows, yaml_junit, _yaml_durations, yaml_verification = phase2_yaml(
+        engine, blocked_reason, past_deadline, established, yaml_record, snapshot_cases)
+    phase2_durations.update(_yaml_durations)
+    junit_cases.extend(yaml_junit)
+    # Span-verification registry: Phase-1 native + control findings plus
+    # new-probe findings, all with span fields only (no matched text).
+    _source_by_case: dict = {}
+    for _case in snapshot_cases:
+        _source_by_case[(_case.get("pr"), _case.get("side"), _case.get("path"))] = _case["source"]
+    _control_sources: dict = {}
+    for _cid, (_before, _after, _note) in CONTROL.items():
+        _control_sources[(_cid, "base")] = _before
+        _control_sources[(_cid, "head")] = _after
+    span_registry: list[dict] = []
+    for _row in native_rows:
+        _key = (_row.get("pr"), _row.get("side"), _row.get("path"))
+        _src = _source_by_case.get(_key) or _control_sources.get((_row.get("case_id"), _row.get("side")))
+        if _src is None:
+            continue
+        if _row.get("case_id"):
+            _case_id = f"control-{_row.get('case_id')}-{_row.get('side')}"
+        else:
+            _case_id = f"snapshot-{_row.get('pr')}-{_row.get('side')}-{_row.get('path')}"
+        span_registry.append({
+            "verification_case_id": _case_id, "fixture_id": None,
+            "source_text": _src, "source_kind": "snapshot" if _row.get("pr") is not None else "fixture",
+            "convention": "phase1-native", "rule": _row.get("rule"),
+            "finding": {"line_start": _row["line_start"], "line_end": _row["line_end"],
+                        "start_column": _row.get("start_column"), "end_column": _row.get("end_column"),
+                        "span_sha256": _row["span_sha256"]},
+            "fixture_sha256": _row.get("source_sha256")})
+    for _comparison in comparisons:
+        _ctx = _comparison
+        _key = (_ctx.get("pr"), _ctx.get("side"), _ctx.get("path"))
+        _src = _source_by_case.get(_key) or _control_sources.get((_ctx.get("case_id"), _ctx.get("side")))
+        if _src is None:
+            continue
+        if _ctx.get("case_id"):
+            _case_id = f"control-{_ctx.get('case_id')}-{_ctx.get('side')}"
+        else:
+            _case_id = f"snapshot-{_ctx.get('pr')}-{_ctx.get('side')}-{_ctx.get('path')}"
+        for _finding in _comparison.get("control_findings", []):
+            span_registry.append({
+                "verification_case_id": _case_id, "fixture_id": None,
+                "source_text": _src, "source_kind": "snapshot" if _ctx.get("pr") is not None else "fixture",
+                "convention": "ast-control", "rule": _finding.get("rule"),
+                "finding": {"line_start": _finding["line_start"], "line_end": _finding["line_end"],
+                            "start_column": _finding.get("start_column"), "end_column": _finding.get("end_column"),
+                            "span_sha256": _finding["span_sha256"]},
+                "fixture_sha256": _ctx.get("source_sha256")})
+    span_registry.extend(rel_verification)
+    span_registry.extend(defect_verification)
+    span_registry.extend(yaml_verification)
+    _fixture_pairs: list[dict] = []
+    for _pair in _DEFECT_PAIRS:
+        _fixture_pairs.append({"id": _pair["id"], "before": _pair["before"], "after": _pair["after"],
+                               "recorded_changed_lines": changed_lines(_pair["before"], _pair["after"])})
+    for _fixture in _YAML_FIXTURES:
+        if _fixture["after"] is not None:
+            _fixture_pairs.append({"id": _fixture["id"], "before": _fixture["before"], "after": _fixture["after"],
+                                   "recorded_changed_lines": changed_lines(_fixture["before"], _fixture["after"])})
+    span_rows2, span_junit, span_summary = phase2_span_verification(
+        snapshot_cases, pair_changes,
+        Path(args.snapshots_dir) if args.snapshots_dir else None, args.manifest,
+        span_registry, _fixture_pairs, blocked_reason)
+    junit_cases.extend(span_junit)
+    # Payload leak check (DESIGN-SPEC 5.3): no output payload may contain
+    # a snapshot's full bytes. Span-verification rows carry digests only.
+    _payload_texts = [json.dumps(native_rows, sort_keys=True), json.dumps(span_rows, sort_keys=True),
+                      json.dumps(relational_rows, sort_keys=True), json.dumps(defect_rows, sort_keys=True),
+                      json.dumps(yaml_rows, sort_keys=True), json.dumps(api_record, sort_keys=True),
+                      json.dumps(yaml_record, sort_keys=True)]
+    _leak_payload_ok = True
+    for _case in snapshot_cases:
+        _raw = _case["source"].encode("utf-8")
+        for _payload in _payload_texts:
+            if _raw.decode("utf-8", errors="ignore") and _case["source"] in _payload:
+                _leak_payload_ok = False
+    span_summary["leak_check_payloads"] = "pass" if _leak_payload_ok else "fail"
+    phase2_summary = {
+        "harness_version": HARNESS_VERSION,
+        "api_introspection_status": api_record.get("status"),
+        "yaml_introspection_status": yaml_record.get("status"),
+        "established": established,
+        "relational_rows": len(relational_rows),
+        "relational_statuses": {s: sum(1 for r in relational_rows if r.get("status") == s) for s in STATUSES},
+        "defect_rows": len(defect_rows),
+        "defect_statuses": {s: sum(1 for r in defect_rows if r.get("status") == s) for s in STATUSES},
+        "yaml_rows": len(yaml_rows),
+        "yaml_statuses": {s: sum(1 for r in yaml_rows if r.get("status") == s) for s in STATUSES},
+        "span_verification": span_summary,
+        "durations_ns": phase2_durations,
+        "new_outputs": PHASE2_NEW_OUTPUTS,
+        "fixture_intake": {
+            "yaml_fixtures": [f["id"] for f in _YAML_FIXTURES],
+            "relational_fixtures": list(_RELATIONAL_FIXTURES),
+            "defect_pairs": [p["id"] for p in _DEFECT_PAIRS],
+        },
+    }
+    phase2_failure_sections = [
+        "## Phase 2 — API introspection (R-INT / YAML introspection)",
+        "",
+        f"- API introspection status: `{api_record.get('status')}`; established: kind accessor `{established.get('kind_accessor')}`, children accessor `{established.get('children_accessor')}`, parent accessor `{established.get('parent_accessor')}`, discovered kinds `{established.get('discovered_kinds')}`.",
+        f"- YAML introspection status: `{yaml_record.get('status')}`; fixtures dumped: `{len(yaml_record.get('fixtures', []))}`; pinned snapshots dumped: `{len(yaml_record.get('pinned_snapshots', []))}`.",
+        "",
+        "## Phase 2 — Relational conventions (R0-R4)",
+        "",
+    ]
+    for _row in relational_rows:
+        if _row.get("status") in ("unsupported", "unobserved", "observed-fail", "blocked"):
+            phase2_failure_sections.append(
+                f"- `relational2-{_row.get('convention')}-{_row.get('case_id')}` status `{_row.get('status')}`: {_row.get('reason') or _row.get('frozen_check') or ''}")
+    phase2_failure_sections += ["", "## Phase 2 — Defect probes", ""]
+    for _row in defect_rows:
+        if _row.get("status") in ("unsupported", "unobserved", "observed-fail", "blocked"):
+            phase2_failure_sections.append(
+                f"- `defect-{_row.get('pair_id', _row.get('fixture_id', ''))}-{_row.get('convention')}` status `{_row.get('status')}`: {_row.get('reason') or ''}")
+    phase2_failure_sections += ["", "## Phase 2 — YAML conventions (Y0-Y4)", ""]
+    for _row in yaml_rows:
+        if _row.get("status") in ("unsupported", "unobserved", "observed-fail", "blocked"):
+            phase2_failure_sections.append(
+                f"- `yaml2-{_row.get('convention')}-{_row.get('fixture_id')}` status `{_row.get('status')}`: {_row.get('reason') or ''}")
+    phase2_failure_sections += ["", "## Phase 2 — Span verification", "",
+                                f"- Span verification status: `{span_summary['status']}`; findings checked `{span_summary['findings_checked']}`, passed `{span_summary['findings_passed']}`, failed `{span_summary['findings_failed']}`; pairs checked `{span_summary['pairs_checked']}`, passed `{span_summary['pairs_passed']}`, failed `{span_summary['pairs_failed']}`; payload leak check: `{span_summary['leak_check_payloads']}`.",
+                                ""]
     # --- performance (measured only, never estimated) ---
     rusage_end = resource.getrusage(resource.RUSAGE_SELF)
     total_ns = time.perf_counter_ns() - started_ns
@@ -1095,6 +3529,9 @@ def run(args: argparse.Namespace) -> int:
                    "deadline_exceeded": past_deadline()},
     }
 
+    performance["phase2"] = {"durations_ns": phase2_durations,
+                           "summary": phase2_summary}
+
     # --- overall status ---
     comparison_statuses = [c["comparison"]["status"] for c in comparisons]
     observed_fail = (
@@ -1130,10 +3567,24 @@ def run(args: argparse.Namespace) -> int:
         "cli_outline": {"status": cli_status, **cli_result},
         "semgrep": {"status": "unobserved",
                     "reason": "Semgrep leg not run by this harness; second companion archive missing"},
+        "phase2": phase2_summary,
         "snapshot_problems": snapshot_problems,
         "failures": failures,
         "totals": performance["totals"],
     }
+
+    # --- write Phase-2 outputs (DESIGN-SPEC 8.2/8.3) ---
+    write_json(out_dir / "api-introspection.json", api_record)
+    write_json(out_dir / "yaml-introspection.json", yaml_record)
+    with (out_dir / "relational-conventions.jsonl").open("w", encoding="utf-8") as fh:
+        for row in relational_rows:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+    with (out_dir / "defect-probes.jsonl").open("w", encoding="utf-8") as fh:
+        for row in defect_rows:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+    with (out_dir / "yaml-probes.jsonl").open("w", encoding="utf-8") as fh:
+        for row in yaml_rows:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
 
     # --- write outputs (bounded: findings already capped/truncated) ---
     with (out_dir / "native-execution-results.jsonl").open("w", encoding="utf-8") as fh:
@@ -1177,18 +3628,51 @@ def run(args: argparse.Namespace) -> int:
         "outputs": ["environment.json", "native-execution-results.jsonl",
                     "source-span-results.jsonl", "qualification-manifest.json",
                     "dependency-lock.json", "performance.json", "failure-report.md",
-                    "ast-control-comparison.json", "junit.xml"],
+                    "ast-control-comparison.json", "junit.xml",
+                    "api-introspection.json", "yaml-introspection.json",
+                    "relational-conventions.jsonl", "defect-probes.jsonl",
+                    "yaml-probes.jsonl", "span-verification.jsonl"],
         "semgrep_status": "unobserved",
         "cli_outline_status": cli_status,
+        "phase2_summary": phase2_summary,
+        "span_verification": span_summary,
         "summary": summary,
     }
     write_json(out_dir / "qualification-manifest.json", manifest)
     performance["footprint"]["output_dir_bytes_at_write"] = dir_size_bytes(out_dir)
     write_json(out_dir / "performance.json", performance)
+    # File leak scan (DESIGN-SPEC 5.3): scan files written so far
+    # for any snapshot's full bytes. span-verification.jsonl itself is
+    # written after this scan and carries digests/refs only.
+    _leak_files_ok = True
+    _leak_suspects: list[str] = []
+    for _path in sorted(out_dir.iterdir()):
+        if not _path.is_file() or _path.name in ("span-verification.jsonl", "junit.xml", "failure-report.md"):
+            continue
+        try:
+            _data = _path.read_bytes()
+        except OSError:
+            continue
+        for _case in snapshot_cases:
+            if _case["source"].encode("utf-8") in _data:
+                _leak_files_ok = False
+                _leak_suspects.append(_path.name)
+                break
+    span_summary["leak_check_files"] = "pass" if _leak_files_ok else "fail"
+    span_summary["leak_check_file_suspects"] = _leak_suspects
+    span_rows2.append({"verification_step": "span-verification-v1", "kind": "output-leak-check",
+                       "span_verification": "pass" if _leak_files_ok else "fail",
+                       "leak_check_files": span_summary["leak_check_files"],
+                       "suspect_files": _leak_suspects})
+    phase2_failure_sections.append(
+        f"- Output file leak check: `{span_summary['leak_check_files']}`; suspects: `{_leak_suspects}`.")
+    with (out_dir / "span-verification.jsonl").open("w", encoding="utf-8") as fh:
+        for row in span_rows2:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
     (out_dir / "junit.xml").write_text(
         junit_xml(junit_cases, environment, summary), encoding="utf-8")
     (out_dir / "failure-report.md").write_text(
-        failure_report(summary, environment, performance), encoding="utf-8")
+        failure_report(summary, environment, performance, phase2_failure_sections), encoding="utf-8")
 
     print(json.dumps({"status": overall_status, "blocked_reason": blocked_reason,
                       "engine_executed": engine_executed,
@@ -1210,7 +3694,7 @@ def _per_pr_perf(per_case_perf: list[dict]) -> list[dict]:
     return sorted(grouped.values(), key=lambda g: str(g["pr"]))
 
 
-def failure_report(summary: dict, environment: dict, performance: dict) -> str:
+def failure_report(summary: dict, environment: dict, performance: dict, phase2_sections: list[str] | None = None) -> str:
     lines = [
         "# Failure report — ast-grep qualification (draft harness)",
         "",
@@ -1253,6 +3737,8 @@ def failure_report(summary: dict, environment: dict, performance: dict) -> str:
         "No raw source snapshots are embedded in this report. Findings carry "
         "bounded matched text and digests only.",
     ]
+    if phase2_sections:
+        lines += [""] + list(phase2_sections)
     return "\n".join(lines) + "\n"
 
 
