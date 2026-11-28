@@ -33,7 +33,13 @@ def evidence(tmp_path, monkeypatch):
             environment_sha256="b" * 64,
             plan_sha256=sha256(plan.read_bytes()).hexdigest(), junit_sha256=sha256(raw).hexdigest(),
         ))
-    shadow.write_json(runs / "serial" / "completeness.json", {"verdict": "COMPLETE", "missing_count": 0, "executed_count": 4})
+    shadow.write_json(runs / "serial" / "completeness.json", {
+        "schema": "agent-os-ci-test-completeness/1", "suite_name": "root",
+        "verdict": "COMPLETE", "missing_count": 0, "executed_count": 4,
+        "reference_returncode": 0, "reference_noconftest_returncode": 0,
+        "skipped_mandatory": [], "skip_allowlist_missing": False, "skip_allowlist_stale": [],
+        "outcome": {"tests": 4, "errors": 0, "failures": 0, "skipped": 0},
+    })
     return plan, runs, binding
 
 
@@ -248,6 +254,27 @@ def test_duplicate_across_nested_module_owners_refused(evidence, monkeypatch):
 
 @pytest.mark.parametrize(("field", "value"), [("verdict", "INCOMPLETE"), ("executed_count", 3), ("missing_count", 1)])
 def test_completeness_requires_verdict_and_counts(evidence, field, value):
+    plan, root, binding = evidence
+    path = root / "serial" / "completeness.json"
+    shadow.write_json(path, dict(json.loads(path.read_text()), **{field: value}))
+    with pytest.raises(shadow.Refusal, match="independent-completeness-mismatch"):
+        shadow.compare(plan, root, binding)
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("schema", None),
+    ("suite_name", "other-suite"),
+    ("reference_returncode", 1),
+    ("reference_noconftest_returncode", None),
+    ("reference_noconftest_returncode", False),
+    ("skipped_mandatory", ["tests/test_0.py::test_value"]),
+    ("skip_allowlist_missing", True),
+    ("skip_allowlist_stale", ["tests/test_0.py::test_value"]),
+    ("outcome", {"tests": 4, "errors": 0, "failures": 1, "skipped": 0}),
+    ("outcome", {"tests": 4, "errors": 0, "failures": 0, "skipped": 1}),
+    ("outcome", {"tests": 3, "errors": 0, "failures": 0, "skipped": 0}),
+])
+def test_completeness_refuses_contradictory_receipt(evidence, field, value):
     plan, root, binding = evidence
     path = root / "serial" / "completeness.json"
     shadow.write_json(path, dict(json.loads(path.read_text()), **{field: value}))

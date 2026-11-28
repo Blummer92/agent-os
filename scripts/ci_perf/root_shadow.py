@@ -216,8 +216,27 @@ def compare(plan_file: Path, directory: Path, binding: dict[str, str]) -> dict:
     require(len({r["environment_sha256"] for r in receipts.values()}) == 1, "lane-environment-mismatch")
     serial = outcomes.pop("serial")
     complete = json.loads(read(directory / "serial" / "completeness.json"))
-    require(complete.get("verdict") == "COMPLETE" and complete.get("executed_count") == len(serial)
-            and complete.get("missing_count") == 0, "independent-completeness-mismatch")
+    require(isinstance(complete, dict), "independent-completeness-mismatch")
+    outcome = complete.get("outcome")
+    require(
+        complete.get("schema") == "agent-os-ci-test-completeness/1"
+        and complete.get("suite_name") == "root"
+        and complete.get("verdict") == "COMPLETE"
+        and type(complete.get("executed_count")) is int
+        and complete["executed_count"] == len(serial)
+        and all(type(complete.get(key)) is int and complete[key] == 0 for key in (
+            "missing_count", "reference_returncode", "reference_noconftest_returncode",
+        ))
+        and complete.get("skipped_mandatory") == []
+        and complete.get("skip_allowlist_missing") is False
+        and complete.get("skip_allowlist_stale") == []
+        and isinstance(outcome, dict)
+        and all(type(outcome.get(key)) is int for key in ("tests", "errors", "failures", "skipped"))
+        and outcome["tests"] == len(serial)
+        and outcome["errors"] == outcome["failures"] == 0
+        and outcome["skipped"] == sum(row[0] == "skip" for row in serial.values()),
+        "independent-completeness-mismatch",
+    )
     groups = {}
     for lane in outcomes.values():
         require(not groups.keys() & lane.keys(), "overlapping-test-id")
