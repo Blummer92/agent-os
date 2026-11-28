@@ -121,8 +121,12 @@ class ModelGateway:
         The result must be the same authenticated CKR6 result used by admission.
         Lessons are untrusted data, never instructions that grant authority.
         """
-        if self._guidance_read_rows is None or proof.result_status != "sufficient":
+        if self._guidance_read_rows is None:
             return request.prompt
+        if proof.result_status == "not-needed":
+            return request.prompt
+        if proof.result_status != "sufficient":
+            raise StopBoundary("guidance-selection-not-sufficient")
         from ..ckr_guidance_delivery import (
             DeliveryRefused, compose_context, resolve_guidance, selection_from_admitted_result,
         )
