@@ -77,11 +77,16 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
-      SNAP_DIR: ${{ runner.temp }}/astgrep-snapshots
-      EVIDENCE_DIR: ${{ runner.temp }}/astgrep-evidence
-      VENV_DIR: ${{ runner.temp }}/astgrep-venv
-      WHEELHOUSE_DIR: ${{ runner.temp }}/astgrep-wheelhouse
     steps:
+      - name: Set temp directory paths from RUNNER_TEMP
+        run: |
+          set -euo pipefail
+          {
+            echo "SNAP_DIR=$RUNNER_TEMP/astgrep-snapshots"
+            echo "EVIDENCE_DIR=$RUNNER_TEMP/astgrep-evidence"
+            echo "VENV_DIR=$RUNNER_TEMP/astgrep-venv"
+            echo "WHEELHOUSE_DIR=$RUNNER_TEMP/astgrep-wheelhouse"
+          } >> "$GITHUB_ENV"
       - name: Check out trusted qualification files only
         uses: actions/checkout@v7
         with:
