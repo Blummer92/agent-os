@@ -92,17 +92,6 @@ def test_non_parity_is_refused(evidence, change, code):
         shadow.compare(plan, root, binding)
 
 
-@pytest.mark.parametrize("payload", [
-    b"<!DOCTYPE testsuites><testsuites/>",
-    report([1, 1]),
-    report([1]).replace(b'tests="1"', b'tests="0"'),
-    report([1]).replace(b'failures="0"', b'failures="1"'),
-])
-def test_invalid_junit_does_not_produce_inventory(payload):
-    with pytest.raises(shadow.Refusal):
-        shadow.load_junit(payload)
-
-
 def test_partition_obeys_weight_and_least_load(monkeypatch):
     files = [f"tests/test_{i}.py" for i in range(9)]
     monkeypatch.setattr(shadow, "SELECTED_SLOW_FILES", {files[8]: 1})
@@ -161,6 +150,9 @@ def test_collection_keeps_only_tracked_root_modules(name, tracked):
 
 
 @pytest.mark.parametrize(("payload", "reason"), [
+    (b"<!DOCTYPE testsuites><testsuites/>", "invalid-junit"),
+    (report([1]).replace(b'tests="1"', b'tests="0"'), "junit-count-mismatch"),
+    (report([1]).replace(b'failures="0"', b'failures="1"'), "junit-not-clean"),
     (b"<!DOCTYPE testsuites>" + report([1]), "invalid-junit"),
     (b"<!-- <!ENTITY marker -->" + report([1]), "invalid-junit"),
     (report([1]).replace(b'errors="0"', b'errors="1"'), "junit-not-clean"),
