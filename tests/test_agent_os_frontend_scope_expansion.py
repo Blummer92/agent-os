@@ -188,3 +188,13 @@ def test_main_binds_read_calls_and_output_channels(monkeypatch, tmp_path, capsys
     assert len([line for line in captured.out.splitlines() if line.startswith(f"{annotation} title=Frontend checks::")]) == 1
     assert (tmp_path / "output").read_text() == f"tested_sha={HEAD}\n"
     assert f"Diff base (merge-base with main): `{BASE}`" in (tmp_path / "summary").read_text()
+
+
+def test_find_package_roots_keeps_deletions_and_trigger_ownership_separate():
+    trigger = "08_Tooling/agent-os-execution-service/scripts"
+    manifest = f"{trigger}/package.json"
+    deleted = f"{TEACHER}/source/deleted.ts"
+    roots = checks.find_package_roots([manifest, deleted], [manifest], [])
+    assert {project.name for project in roots.applicable} == {"teacher-os-web", "software-tutorial-capture"}
+    assert roots.unowned == (trigger,)
+    assert checks.find_package_roots([deleted], [], []).unowned == ()
