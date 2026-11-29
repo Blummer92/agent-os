@@ -969,6 +969,22 @@ jobs:
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
 
+      - name: Set up Node for native jscpd validation
+        if: ${{ hashFiles('tests/test_jscpd_advisory.py') != '' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Provision pinned jscpd for native contract tests
+        if: ${{ hashFiles('tests/test_jscpd_advisory.py') != '' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/jscpd-contract"
+          npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund --no-save jscpd@4.0.5
+          test "$("$prefix/node_modules/.bin/jscpd" --version)" = "4.0.5"
+          printf '%s\n' "$prefix/node_modules/.bin" >> "$GITHUB_PATH"
+
       - name: Run aggregate validation
         id: aggregate
         env:

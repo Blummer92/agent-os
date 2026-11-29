@@ -26,3 +26,10 @@ To compare a prior same-profile report, supply all of `--baseline`, `--baseline-
 Review callers, side effects, provenance, contracts and tests under #1729 Wire-or-Retire and the #2502 retirement gate. The current workflow remains unchanged. Workflow activation, schedule and required-status changes need separate authorization.
 
 A malformed clone row, for example a reversed start/end span from one historical 4.0.5 artifact, makes the run incomplete. Validated rows may be retained in a clearly labeled `raw/quarantined-report.json` with rejected native row indices. That file is not the full report and is not eligible as a baseline.
+
+
+### Advisory guard execution and receipt requirements
+
+Run the guard in both advisory jobs with `if: always()`, after evidence generation and upload. Otherwise a failed earlier step skips the guard before it can report `artifact-missing`. This does not make the guard a dependency of authoritative aggregate validation.
+
+An `ok` report needs its producer's positive completeness marker and a supported profile. A zero-findings report additionally needs nonempty scan evidence (jscpd `scanned_files`, Pyan3 `parsed_files`). Legacy successful reports without completeness are intentionally rejected. Before rollout, make the ordinary pilot producers emit this actual evidence; do not synthesize it in the guard. A truncated preview is exactly 100 summaries and a larger count within the guard cap. No classification grants authority or authorizes code removal.

@@ -7,8 +7,9 @@ import hashlib
 import json
 import os
 import signal
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+from fnmatch import fnmatchcase
 import resource
 from shutil import which
 import subprocess
@@ -22,6 +23,14 @@ if __package__:
 else:
     from agent_os_ci_source_inventory import Source, discover
 
+PROFILE_NAMES = ("pilot", "production", "test", "configuration")
+SENSITIVITIES = ("conservative", "balanced", "sensitive")
+_FORMAT_EXTENSIONS = {
+    "python": ("py", "pyi"), "javascript": ("js", "mjs", "cjs", "gs"),
+    "typescript": ("ts", "mts", "cts"), "tsx": ("tsx",), "jsx": ("jsx",),
+    "bash": ("sh", "bash", "zsh"), "html": ("html",), "css": ("css",),
+    "yaml": ("yml", "yaml"),
+}
 SCOPE = ("scripts/agent_os_issue_acceptance", "08_Tooling/agent-os-execution-service/src")
 VERSION = "4.0.5"
 PROFILES = Path(__file__).with_name("jscpd-advisory-profiles.json")
@@ -48,37 +57,149 @@ def _git_env() -> dict:
     return {k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
 
 
+def _load_config(raw: bytes) -> dict:
+    try:
+        config = json.loads(raw)
+    except (ValueError, RecursionError) as exc:
+        raise ScanError("invalid-config-json") from exc
+    if not isinstance(config, dict) or config.get("schema") != "agent-os-jscpd-profiles/1":
+        raise ScanError("invalid-config-schema")
+    expected = {"schema", "profiles", "thresholds", "staging_extensions",
+                "extension_match", "threshold_semantics", "configuration_formats",
+                "configuration_formats_scope", "unsupported_suffix_match",
+                "unsupported_staging_suffixes", "comparison", "report_policy"}
+    if set(config) != expected:
+        raise ScanError("invalid-config-shape")
+    profiles = config.get("profiles")
+    if not isinstance(profiles, dict) or set(profiles) != set(PROFILE_NAMES):
+        raise ScanError("invalid-config-profile")
+    for rule in profiles.values():
+        if not isinstance(rule, dict) or rule.get("sensitivity") not in SENSITIVITIES:
+            raise ScanError("invalid-config-sensitivity")
+        if rule.get("tracked_files_only") is not True:
+            raise ScanError("invalid-config-tracked-only")
+        for key in ("include_globs", "exclude_globs"):
+            globs = rule.get(key)
+            if not isinstance(globs, list) or (key == "include_globs" and not globs) or any(
+                not isinstance(glob, str) or not glob or glob.startswith("/") or "\\" in glob
+                or any(part in ("", ".", "..") for part in glob.split("/"))
+                for glob in globs
+            ):
+                raise ScanError("invalid-config-glob")
+    if profiles["test"].get("fixture_policy") != "inventory-classified-executable-test-support-only":
+        raise ScanError("invalid-config-test-fixture-policy")
+    roles = {"pilot": ["production", "non-source"], "production": ["production"],
+             "test": ["test"], "configuration": ["configuration"]}
+    if any(rule.get("source_roles") != roles[name] for name, rule in profiles.items()):
+        raise ScanError("invalid-config-source-roles")
+    thresholds = config.get("thresholds")
+    if not isinstance(thresholds, dict) or set(thresholds) != set(SENSITIVITIES):
+        raise ScanError("invalid-config-sensitivity")
+    fields = ("min_lines", "min_tokens")
+    for limits in thresholds.values():
+        if not isinstance(limits, dict) or set(limits) != set(fields) or any(
+            type(limits[k]) is not int or limits[k] <= 0 for k in fields
+        ):
+            raise ScanError("invalid-config-threshold")
+    for field in fields:
+        numbers = [thresholds[s][field] for s in SENSITIVITIES]
+        if not numbers[0] > numbers[1] > numbers[2]:
+            raise ScanError("invalid-config-threshold-order")
+    extensions = config.get("staging_extensions")
+    if not isinstance(extensions, dict) or set(extensions) != set(_FORMAT_EXTENSIONS) or any(
+        not isinstance(exts, list) or not exts or any(
+            not isinstance(ext, str) or not re.fullmatch(r"[a-z0-9]+", ext) or ext not in _FORMAT_EXTENSIONS[lang] for ext in exts
+        ) or len(exts) != len(set(exts))
+        for lang, exts in extensions.items()
+    ):
+        raise ScanError("invalid-config-extension")
+    if config.get("extension_match") != "case-insensitive":
+        raise ScanError("invalid-config-extension-match")
+    if config.get("threshold_semantics") != {
+        "operator": "and", "mode": "mild", "line_metric": "native-source-span",
+        "token_metric": "native-language-tokenizer",
+    }:
+        raise ScanError("invalid-config-threshold-semantics")
+    if config.get("configuration_formats_scope") != "configuration-profile-inputs-only":
+        raise ScanError("invalid-config-configuration-scope")
+    if config.get("configuration_formats") != ["yaml"]:
+        raise ScanError("invalid-config-configuration-formats")
+    if config.get("unsupported_suffix_match") != "basename-case-insensitive-ends-with":
+        raise ScanError("invalid-config-suffix-match")
+    suffixes = config.get("unsupported_staging_suffixes")
+    if not isinstance(suffixes, list) or any(
+        not isinstance(s, str) or not re.fullmatch(r"(?:\.[A-Za-z0-9]+)+", s) for s in suffixes
+    ):
+        raise ScanError("invalid-config-unsupported-suffix")
+    if config.get("comparison") != {
+        "within_selected_profile_only": True,
+        "expanded_precedence": ["configuration", "test", "production"],
+        "pilot": "independent-explicit-selection",
+    }:
+        raise ScanError("invalid-config-comparison-policy")
+    report = config.get("report_policy")
+    if not isinstance(report, dict) or set(report) != {"report_only", "merge_authority"} or (
+        report["report_only"] is not True or report["merge_authority"] is not False
+    ):
+        raise ScanError("invalid-config-report-policy")
+    config["unsupported_staging_suffixes"] = sorted({s.casefold() for s in suffixes})
+    return config
+
+
+def _matches_path(path: str, rule: dict) -> bool:
+    return any(fnmatchcase(path, pattern) for pattern in rule["include_globs"]) and not any(
+        fnmatchcase(path, pattern) for pattern in rule["exclude_globs"]
+    )
+
+
 def classify(src: Source, profile: str, config: dict) -> tuple[str | None, str]:
-    if src.path.endswith(tuple(config["unsupported_staging_suffixes"])):
+    if PurePosixPath(src.path).name.casefold().endswith(tuple(config["unsupported_staging_suffixes"])):
         return None,"non-executable-declaration-or-generated-output"
-    if profile=="pilot" and any(src.path.startswith(root+"/") for root in SCOPE):
-        if src.profile=="non-source" and src.path.endswith(".md"):
-            return "md","eligible"
-        if src.profile!="production":
-            return None,src.reason
-    elif profile=="pilot" or src.profile!=profile:
-        return None,src.reason if src.profile in ("excluded","review","non-source") else "other-profile"
+    if profile not in PROFILE_NAMES:
+        raise ScanError("invalid-config-profile")
+    if profile != "pilot":
+        owner = next((name for name in config["comparison"]["expanded_precedence"]
+                      if src.profile in config["profiles"][name]["source_roles"]
+                      and _matches_path(src.path, config["profiles"][name])), None)
+        if owner != profile:
+            return None, src.reason if src.profile in ("excluded", "review", "non-source") else "other-profile"
+    rule = config["profiles"][profile]
+    if not _matches_path(src.path, rule):
+        return None, "other-profile"
+    if src.profile not in rule["source_roles"]:
+        return None, src.reason if src.profile in ("excluded", "review", "non-source") else "other-profile"
+    if src.profile == "non-source":
+        return ("md", "eligible") if src.path.lower().endswith(".md") else (None, src.reason)
     if profile=="configuration" and src.language not in config["configuration_formats"]:
         return None,"configuration-tokenizer-unqualified"
-    ext=config["staging_extensions"].get(src.language)
-    return (ext,"eligible") if ext else (None,"unsupported-scanner-format")
+    ext = PurePosixPath(src.path).suffix.lower().removeprefix(".")
+    aliases = config["staging_extensions"].get(src.language, ())
+    if ext in aliases or (not ext and src.language == "bash"):
+        return _FORMAT_EXTENSIONS[src.language][0], "eligible"
+    return None, "unsupported-scanner-format"
 
 
 def _blob(data: bytes) -> str:
     return hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
 
 
-def _atomic_json(path: Path, data: object) -> None:
+def _atomic_write(path: Path, write) -> None:
     temp = None
     try:
         with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as f:
             temp = Path(f.name)
-            json.dump(data, f, sort_keys=True, indent=2, allow_nan=False)
-            f.write("\n")
+            write(f)
         temp.replace(path)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)
+
+
+def _atomic_json(path: Path, data: object) -> None:
+    def write(stream):
+        json.dump(data, stream, sort_keys=True, indent=2, allow_nan=False)
+        stream.write("\n")
+    _atomic_write(path, write)
 
 
 def _stage(root: Path, sha: str, staging: Path, profile: str, config: dict, min_lines: int) -> tuple[dict, list, Counter]:
@@ -117,10 +238,13 @@ def _stage(root: Path, sha: str, staging: Path, profile: str, config: dict, min_
     if archive.stat().st_size > MAX_TREE+24_000_000:
         raise ScanError("archive-budget-exceeded")
     seen=set()
-    with tarfile.open(archive) as source:
+    directories = {str(parent) for name in tracked for parent in PurePosixPath(name).parents if str(parent) != "."}
+    with tarfile.open(archive, mode="r:") as source:
         for m in source:
-            if not m.isfile() or m.name not in tracked:
+            if m.isdir() and m.name in directories:
                 continue
+            if not m.isfile() or m.name not in tracked:
+                raise ScanError("unexpected-git-archive-member")
             if m.name in seen:
                 raise ScanError("archive-duplicate-path")
             seen.add(m.name)
@@ -148,11 +272,13 @@ def _stage(root: Path, sha: str, staging: Path, profile: str, config: dict, min_
                         raise ScanError("eligible-file-line-budget-exceeded")
                     elif not data.strip():
                         reason="empty-source"
-                    elif data.count(b"\n")+1<min_lines:
+                    elif loc < min_lines:
                         # v4 applies min-lines to input files as well as clones.
                         reason="below-engine-minimum-lines"
             ent=record(item,reason,loc)
             if reason=="eligible":
+                if not isinstance(ext, str) or not re.fullmatch(r"[a-z0-9]+", ext):
+                    raise ScanError("invalid-staging-extension")
                 key=f"source-{len(files):06}.{ext}"
                 (staging/key).write_bytes(data)
                 files[key]=ent
@@ -207,6 +333,7 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
           total["duplicatedLines"] > total["lines"] or total["duplicatedTokens"] > total["tokens"]):
         raise ScanError("inconsistent-native-statistics")
     normalized,invalid=[],[]
+    seen_spans = set()
     source_lines={}
     for index,d in enumerate(report["duplicates"]):
         try:
@@ -220,11 +347,13 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
                     raise ScanError("invalid-clone-location")
                 key=_file_key(loc.get("name"),staging,files)
                 ent=files[key]
-                if (d["format"],key) not in sources:
+                if (d["format"],key) not in sources or not _format_matches(key,d["format"]):
                     raise ScanError("unbound-clone-format")
                 a,b=loc.get("start"),loc.get("end")
                 if not _integer(a,1) or not _integer(b,a) or b>ent["physical_lines"]:
                     raise ScanError("out-of-range-clone-location")
+                if b - a + 1 != row["lines"]:
+                    raise ScanError("clone-span-length-mismatch")
                 if key not in source_lines:
                     source_lines[key]=(staging/key).read_bytes().split(b"\n")
                 span_hash=hashlib.sha256(b"\n".join(source_lines[key][a-1:b])).hexdigest()
@@ -237,8 +366,21 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
                 raise
             invalid.append({"native_row":index,"reason":str(e)})
         else:
-            normalized.append(row)
+            signature = tuple(sorted(_span(row[k]) for k in ("firstFile","secondFile")))
+            if signature not in seen_spans:
+                seen_spans.add(signature)
+                normalized.append(row)
     return normalized,total,sources,invalid
+
+
+def _format_matches(key: str, fmt: str) -> bool:
+    extension = PurePosixPath(key).suffix.removeprefix(".")
+    primary = {options[0]: language for language, options in _FORMAT_EXTENSIONS.items()}
+    if extension == "md":
+        return fmt == "markdown" or fmt in _FORMAT_EXTENSIONS
+    if extension == "html":
+        return fmt in {"html", "javascript", "css"}
+    return primary.get(extension) == fmt
 
 
 def _span(spot: dict) -> tuple:
@@ -312,9 +454,15 @@ def compare_baseline(report: dict, baseline: Path, expected_sha: str, expected_d
         return {"status":"unverified"}
 
 
+def _scanner_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items()
+            if k in ("PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SYSTEMROOT", "WINDIR")}
+
+
 def _run_scanner(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
     # Do not forward scanner stdout or untrusted source to workflow commands.
     with subprocess.Popen(args, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          stdin=subprocess.DEVNULL, env=_scanner_env(),
                           start_new_session=True) as p:
         try:
             return subprocess.CompletedProcess(args, p.wait(timeout=240))
@@ -331,35 +479,45 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
          profile: str = "pilot", sensitivity: str | None = None, executable: str | None = None,
          baseline: tuple[Path, str, str] | None = None) -> dict:
     """Maintain v1 consumer shape. Any missing proof is scanner-error, not a green empty result."""
-    output.mkdir(parents=True,exist_ok=True)
     raw_destination=output/"raw"/"jscpd-report.json"
     inventory_destination=output/"raw"/"source-inventory.json"
     quarantine_destination=output/"raw"/"quarantined-report.json"
-    if raw_destination.parent.is_symlink():
-        raise ScanError("symlink-output-directory")
-    raw_destination.parent.mkdir(exist_ok=True)
-    # Clear any old success before attempting acquisition or execution.
-    for old in (output/"jscpd-advisory.json",output/"jscpd-advisory.md",raw_destination,inventory_destination,quarantine_destination):
-        old.unlink(missing_ok=True)
+    output_ready = False
     start=monotonic()
     head="unavailable"
     evidence = {"schema":"agent-os-jscpd-advisory/1","status":"scanner-error","head_sha":head,"tool":"jscpd",
                 "version":VERSION,"profile":profile,"scope":list(SCOPE) if profile=="pilot" else [],
                 "limitations":LIMITATIONS,"candidate_count":0,"candidates":[],"truncated":False,
-                "raw_full":False,"scan_status":"error",
+                "raw_full":False,"scan_status":"error", "report_only":True, "merge_authority":False,
                 "baseline":{"status":"unavailable" if baseline else "not-requested"}}
     try:
-        text=PROFILES.read_bytes()
-        config=json.loads(text)
-        setting=sensitivity or config["profiles"][profile]["sensitivity"]
-        bounds=config["thresholds"][setting]
+        if output.is_symlink():
+            raise ScanError("symlink-output-directory")
+        output.mkdir(parents=True, exist_ok=True)
+        if raw_destination.parent.is_symlink():
+            raise ScanError("symlink-output-directory")
+        raw_destination.parent.mkdir(exist_ok=True)
+        # Never leave a previous success at a safe output destination.
+        for old in (output/"jscpd-advisory.json",output/"jscpd-advisory.md",
+                    raw_destination,inventory_destination,quarantine_destination):
+            old.unlink(missing_ok=True)
+        output_ready = True
         head=_git(root,"rev-parse","--verify","HEAD^{commit}").decode("ascii").strip()
+        evidence.update(head_sha=head, requested_sha=sha or head)
+        if not HEX40.fullmatch(head) or (sha is not None and sha != head):
+            raise ScanError("stale-or-invalid-head")
+        text=PROFILES.read_bytes()
+        config=_load_config(text)
+        if profile not in PROFILE_NAMES:
+            raise ScanError("invalid-config-profile")
+        setting=config["profiles"][profile]["sensitivity"] if sensitivity is None else sensitivity
+        if setting not in SENSITIVITIES:
+            raise ScanError("invalid-config-sensitivity")
+        bounds=config["thresholds"][setting]
         policy_module=Path(sys.modules[discover.__module__].__file__)
         evidence.update(head_sha=head,requested_sha=sha or head,sensitivity=setting,thresholds=bounds,
                         profile_sha256=hashlib.sha256(text).hexdigest(),
                         source_policy_sha256=hashlib.sha256(policy_module.read_bytes()).hexdigest())
-        if not HEX40.fullmatch(head) or (sha is not None and sha!=head):
-            raise ScanError("stale-or-invalid-head")
         with TemporaryDirectory(prefix="jscpd-advisory-") as temp:
             stage = Path(temp)/"inputs"
             stage.mkdir()
@@ -379,19 +537,24 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
                 prefix+=["--yes",f"jscpd@{VERSION}"]
             install_start=monotonic()
             check=subprocess.run([*prefix,"--version"],cwd=stage.parent,capture_output=True,
-                                 text=True,timeout=120,check=False)
+                                 text=True,timeout=120,check=False,stdin=subprocess.DEVNULL,env=_scanner_env())
             evidence["dependency_probe_wall_seconds"]=round(monotonic()-install_start,4)
             if check.returncode:
                 evidence["dependency_probe_returncode"]=check.returncode
                 raise ScanError("dependency-acquisition-or-version-probe-failed")
-            if check.stdout.strip()!=VERSION:
+            observed = check.stdout.strip()
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", observed):
+                raise ScanError("invalid-scanner-version-output")
+            evidence["observed_version"] = observed
+            if observed != VERSION:
                 raise ScanError("scanner-version-mismatch")
-            evidence["observed_version"]=VERSION
             args=[*prefix,str(stage),"--min-lines",str(bounds["min_lines"]),
                   "--min-tokens",str(bounds["min_tokens"]),"--max-lines",str(MAX_LINES+1),
-                  "--max-size","2mb","--mode","mild","--absolute","--reporters","json","--output","native","--silent"]
+                  "--max-size",f"{MAX_FILE}b","--mode",config["threshold_semantics"]["mode"],"--absolute","--reporters","json","--output","native","--silent"]
             scanner_start=monotonic()
             rc=_run_scanner(args,stage.parent).returncode
+            if _git(root,"rev-parse","--verify","HEAD^{commit}").decode("ascii").strip()!=head:
+                raise ScanError("head-changed-during-scan")
             evidence["scanner_wall_seconds"]=round(monotonic()-scanner_start,4)
             evidence["scanner_returncode"]=rc
             if rc:
@@ -404,12 +567,10 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
             native=json.loads(raw.read_bytes(),parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite")))
             clones,total,sources,invalid=_normalized(native,files,stage,quarantine=True)
             clones,components,groups,cross=_review(clones,files)
-            if _git(root,"rev-parse","--verify","HEAD^{commit}").decode("ascii").strip()!=head:
-                raise ScanError("head-changed-during-scan")
             full={"head_sha":head,"profile":profile,"version":VERSION,"thresholds":bounds,"mode":"mild",
                   "profile_sha256":evidence["profile_sha256"],
                   "source_policy_sha256":evidence["source_policy_sha256"],
-                  "statistics":{"total":total,"components":components,
+                  "statistics":{"total":dict(total,clones=len(clones)), "native_total":total, "components":components,
                                 "covered_sources":[{"path":files[key]["path"],"format":fmt,"native_lines":lines}
                                                    for (fmt,key),lines in sorted(sources.items())]},
                   "duplicates":clones}
@@ -430,6 +591,7 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
                 raw_destination.unlink()
                 raise ScanError("normalized-report-budget-exceeded")
             evidence.update(status="ok",scan_status="complete",scanned_files=len(files),native_token_maps=len(sources),
+                            native_candidate_count=total["clones"], duplicate_clone_count=total["clones"]-len(clones),
                             candidate_count=len(clones),candidates=clones[:SUMMARY_LIMIT],
                             truncated=len(clones)>SUMMARY_LIMIT,raw_full=True,linked_span_groups=groups,
                             cross_component_pairs=cross,statistics=total,
@@ -447,16 +609,23 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
     evidence["elapsed_seconds"]=round(monotonic()-start,4)
     evidence["children_peak_rss"] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     evidence["children_peak_rss_units"] = "bytes" if sys.platform=="darwin" else "KiB on Linux"
-    _atomic_json(output/"jscpd-advisory.json",evidence)
-    (output/"jscpd-advisory.md").write_text(
+    if not output_ready:
+        return evidence
+    summary = (
         f"# jscpd advisory\n\n- SHA: `{head}`\n- Version: {VERSION}\n- Profile: {profile}\n"
         f"- Status: {evidence['scan_status']} ({evidence.get('detail','verified file coverage')})\n"
         f"- Included / scanned: {evidence.get('eligible_files','unknown')} / {evidence.get('scanned_files','unknown')}\n"
         f"- Observed pair findings: {evidence['candidate_count'] if evidence['raw_full'] else 'unknown'}\n"
         f"- Cross-component pairs: {evidence.get('cross_component_pairs','unknown')}\n"
         f"- Complete machine-readable report: {'yes' if evidence['raw_full'] else 'no'}\n\n"
-        "Findings require human review under #1729 and #2502; no code deletion is authorized.\n",
-        encoding="utf-8")
+        "Findings require human review under #1729 and #2502; no code deletion is authorized.\n"
+    )
+    try:
+        _atomic_write(output/"jscpd-advisory.md", lambda stream: stream.write(summary))
+        _atomic_json(output/"jscpd-advisory.json",evidence)
+    except OSError:
+        evidence.update(status="scanner-error", scan_status="error", raw_full=False,
+                        detail="advisory-output-write-failed")
     return evidence
 
 
@@ -465,8 +634,8 @@ def main() -> int:
     parser.add_argument("--output",type=Path,default=Path("tmp/jscpd-advisory"))
     parser.add_argument("--root",type=Path,default=Path("."))
     parser.add_argument("--sha")
-    parser.add_argument("--profile",choices=("pilot","production","test","configuration"),default="pilot")
-    parser.add_argument("--sensitivity",choices=("conservative","balanced","sensitive"))
+    parser.add_argument("--profile",choices=PROFILE_NAMES,default="pilot")
+    parser.add_argument("--sensitivity",choices=SENSITIVITIES)
     parser.add_argument("--executable",help="Already-installed trusted jscpd 4.0.5; no install attempt")
     parser.add_argument("--baseline",type=Path,help="Previously qualified full report")
     parser.add_argument("--baseline-sha")
@@ -475,7 +644,7 @@ def main() -> int:
     baseline=(a.baseline,a.baseline_sha,a.baseline_digest)
     if any(baseline) and not all(baseline):
         parser.error("baseline requires path, SHA and report digest")
-    result=scan(a.root.resolve(),a.output.resolve(),sha=a.sha,profile=a.profile,sensitivity=a.sensitivity,
+    result=scan(a.root.resolve(),a.output.absolute(),sha=a.sha,profile=a.profile,sensitivity=a.sensitivity,
                 executable=a.executable,baseline=baseline if a.baseline else None)
     print(json.dumps({k:v for k,v in result.items() if k not in ("candidates","scope")},sort_keys=True))
     # Advisory failures are surfaced by the existing separate quality guard.
