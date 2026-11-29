@@ -1542,6 +1542,17 @@ def main() -> None:
     profile = os.environ.get("AGENT_OS_MCP_TOOL_PROFILE")
     if profile is None:
         pass
+    elif profile == "local-ast-grep":
+        from .ast_grep_tool import TOOL, register_ast_grep_tool
+
+        # Start a separate, single-tool instance. Other publication surfaces
+        # and repository-local default registration remain byte-for-byte unchanged.
+        local = MCPServer("Agent OS Structural Context")
+        register_ast_grep_tool(local)
+        if {tool.name for tool in asyncio.run(local.list_tools())} != {TOOL}:
+            raise RuntimeError("Agent OS structural profile tool containment failed")
+        local.run(transport="stdio")
+        return
     elif profile in _MCP_PUBLICATION_PROFILES:
         _apply_publication_profile(mcp, profile)
     else:
