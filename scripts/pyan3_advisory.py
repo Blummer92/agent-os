@@ -571,14 +571,16 @@ def scan(
         "test_only_referenced": test_only[:MAX_CANDIDATES],
         "decorated_excluded_count": decorated_excluded,
     }
+    reported_profile = "pilot" if profile is None else profile
     evidence.update(
+        profile=reported_profile,
         manifest_sha256=manifest_digest, sources=names, parsed_files=len(trees),
         analysis_completeness="complete-scoped-input" if status == "ok" else "unobserved-or-incomplete",
     )
     if profile is not None:
-        evidence.update(profile=profile, scope=[profile])
+        evidence["scope"] = [profile]
     _atomic_write(targets[0], json.dumps({
-        "head_sha": sha, "profile": profile, "status": status,
+        "head_sha": sha, "profile": reported_profile, "status": status,
         "manifest_sha256": manifest_digest, "candidate_count": len(candidates),
         "candidates": candidates[:MAX_RAW_CANDIDATES], "truncated": len(candidates) > MAX_RAW_CANDIDATES,
     }, sort_keys=True) + "\n")

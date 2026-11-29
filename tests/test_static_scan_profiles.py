@@ -252,6 +252,7 @@ def test_dynamic_dispatch_does_not_turn_candidate_into_authority(tmp_path):
     (0, b"warning: partial scan\n", "scanner-error", None),
     (3, b"outside.py:1: unused import 'os' (90% confidence, 1 line)\n", "scanner-error", None),
     (3, b"inside.py:3: unused import 'os' (90% confidence, 1 line)\n", "findings", 1),
+    (1, b"inside.py:3: unused import 'os' (90% confidence, 1 line)\n", "scanner-error", None),
 ])
 def test_vulture_result_must_match_exit_and_source_scope(monkeypatch, exit_code, payload, status, count):
     def result(args, *, stdout, **kwargs):

@@ -266,6 +266,12 @@ def test_pilot_evidence_is_bound_to_committed_selected_python(tmp_path, monkeypa
         assert result["sources"] == ["pkg/a.py", "pkg/b.py", "tests/test_a.py"]
         assert result["parsed_files"] == 3
         assert result["analysis_completeness"] == "complete-scoped-input"
+        from scripts.advisory_evidence_guard import classify
+
+        status, detail = classify("pyan3", tmp_path / "out/pyan3-advisory.json", sha)
+        assert status == "ok", detail
+        assert result["profile"] == "pilot"
+        assert result["scope"] == ["pkg", "tests"]
         assert json.loads((tmp_path / "out/raw/pyan3-candidates.json").read_text())["candidate_count"] == 1
     else:
         assert result["candidate_count"] == result["node_count"] == 0
