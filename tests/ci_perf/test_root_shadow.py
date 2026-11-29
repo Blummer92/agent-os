@@ -291,3 +291,68 @@ def test_shadow_workflow_guard_contract():
     assert 'test "$ROOT_RESULT" = success' in parity
     assert 'test -z "$(find "$RUNNER_TEMP/downloads" -mindepth 1 -print -quit)"' in parity
     assert "pip install" not in parity
+
+
+def historical_times(tmp_path, ids, values):
+    raw = report(ids)
+    for value in values:
+        raw = raw.replace(b'name="test_value"/>', f'name="test_value" time="{value}"/>'.encode(), 1)
+    source = tmp_path / "historical.xml"
+    source.write_bytes(raw)
+    return source, sha256(raw).hexdigest()
+
+
+def test_timing_reference_cannot_add_or_drop_modules(tmp_path):
+    paths = Counter({f"tests/test_{i}.py": 1 for i in range(6)})
+    source, digest = historical_times(tmp_path, [0, 1, 99], ["1.25", "0", "5"])
+    times = shadow.read_timing_reference(source, digest, paths)
+    assert times == {"tests/test_0.py": 1250000000, "tests/test_1.py": 0}
+    lanes = shadow.partition(paths, times)
+    assert sorted(p for lane in lanes for p in lane) == sorted(paths)
+    assert lanes == shadow.partition(Counter(dict(reversed(list(paths.items())))), times)
+
+
+def test_timing_performance_controls_use_measured_weights(monkeypatch):
+    files = [f"tests/test_{i}.py" for i in range(8)]
+    paths = Counter(files)
+    times = {path: duration for path, duration in zip(files, [20, 1, 1, 1, 18, 1, 1, 1])}
+    monkeypatch.setattr(shadow, "SELECTED_SLOW_FILES", {})
+    old = shadow.partition(paths)
+    new = shadow.partition(paths, times)
+    assert max(sum(times[p] for p in lane) for lane in old) == 38
+    assert max(sum(times[p] for p in lane) for lane in new) == 20
+    assert sorted(p for lane in new for p in lane) == sorted(paths)
+
+
+@pytest.mark.parametrize("value", ["", "NaN", "-1", "Inf", "1e-3"])
+def test_timing_reference_refuses_bad_duration(tmp_path, value):
+    source, digest = historical_times(tmp_path, [0], [value])
+    with pytest.raises(shadow.Refusal, match="invalid-reference-testcase-time"):
+        shadow.read_timing_reference(source, digest, Counter({"tests/test_0.py": 1}))
+
+
+def test_timing_reference_refuses_wrong_digest_and_unrelated_source(tmp_path):
+    source, digest = historical_times(tmp_path, [0], ["1"])
+    paths = Counter({"tests/test_1.py": 1})
+    with pytest.raises(shadow.Refusal, match="reference-junit-digest-mismatch"):
+        shadow.read_timing_reference(source, "f" * 64, paths)
+    with pytest.raises(shadow.Refusal, match="reference-junit-no-common-modules"):
+        shadow.read_timing_reference(source, digest, paths)
+
+
+def test_plan_keeps_current_collection_in_charge(tmp_path, monkeypatch):
+    source, digest = historical_times(tmp_path, [0, 1, 90], ["1", "2", "50"])
+    now = [f"tests/test_{i}.py" for i in range(6)]
+    monkeypatch.setattr(shadow, "tracked_python", lambda: set(now))
+    def collect(_args, *, plugins):
+        plugins[0].items.extend(f"{name}::test_value" for name in now)
+        return 0
+    monkeypatch.setattr(pytest, "main", collect)
+    plan = tmp_path / "plan.json"
+    shadow.plan(plan, {"head": "a" * 40}, (source, digest))
+    report_json = json.loads(plan.read_text())
+    assert sorted(p for lane in report_json["lanes"] for p in lane) == now
+    assert report_json["timing_reference"] == {
+        "junit_sha256": digest, "measured_modules": 2, "fallback_modules": 4,
+    }
+    assert "result" not in report_json
