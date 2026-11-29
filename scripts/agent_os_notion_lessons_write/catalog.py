@@ -701,7 +701,7 @@ LESSONS = MappingProxyType({
             "Lesson Learned": "Verify scanner findings against exact source, even when the tool completes",
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4174",
             "What Happened": "jscpd 4.0.5 ran in mild and strict modes on the same 165 committed files. Mild returned 55 clone rows with 16 invalid spans; strict returned 111 with 25 invalid spans. Both advisory reports were incomplete even though the required aggregate passed. Diagnosis: Changing matching mode changed the results but did not repair unequal or out-of-range source spans. Aggregate success did not validate the advisory findings.",
-            "What To Do Next Time": "Compare scanner modes or versions on identical pinned inputs. Check both endpoints against the exact source blobs and require the reported physical line count to match both spans before accepting a clone.",
+            "What To Do Next Time": "Compare scanner modes or versions on identical pinned inputs. Verify both spans against the exact source blobs, interpret reported lengths according to the scanner version's convention, and count impossible coordinates separately from unequal but in-range spans.",
             "Area": "Testing",
         }),
     }),
