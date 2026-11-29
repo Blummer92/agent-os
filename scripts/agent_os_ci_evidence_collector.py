@@ -28,12 +28,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.advisory_evidence_guard import MAX_EVIDENCE_BYTES  # noqa: E402
+from scripts.advisory_evidence_guard import MAX_EVIDENCE_BYTES, parse_evidence  # noqa: E402
 from scripts.agent_os_ci_evidence_health import (  # noqa: E402
     StreamObservation,
     SUBTEST_RECEIPT_PREFIX,
     classify_stream,
     extract_subtest_markers,
+    MAX_SUBTEST_RECEIPT_BYTES,
     load_subtest_receipts,
     validate_advisory_report_payload,
     validate_junit,
@@ -333,8 +334,8 @@ def _advisory_report_from_zip(zip_bytes: bytes, report_file: str) -> tuple[dict 
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             if zf.getinfo(candidates[0]).file_size > MAX_EVIDENCE_BYTES:
                 return None, "invalid-json"
-            payload = json.loads(zf.read(candidates[0]).decode("utf-8"))
-    except (ValueError, KeyError, zipfile.BadZipFile):
+            payload = parse_evidence(zf.read(candidates[0]))
+    except (ValueError, KeyError, RecursionError, zipfile.BadZipFile):
         return None, "invalid-json"
     return (payload, "") if isinstance(payload, dict) else (None, "invalid-json")
 
@@ -535,11 +536,10 @@ def classify_junit_artifact(zip_bytes: bytes, *, source_run_id: int | None = Non
         return {"classification": "EVIDENCE_MISSING"}
     try:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-            receipt_members = {
-                m: zf.read(m)
-                for m in members
-                if m.startswith(SUBTEST_RECEIPT_PREFIX) and m.lower().endswith(".json")
-            }
+            names = [m for m in members if m.rsplit("/", 1)[-1].startswith(SUBTEST_RECEIPT_PREFIX)]
+            if any(zf.getinfo(m).file_size > MAX_SUBTEST_RECEIPT_BYTES for m in names):
+                return {"classification": "REJECT_SCHEMA"}
+            receipt_members = {m: zf.read(m) for m in names}
             receipts = load_subtest_receipts(receipt_members)
             if any(name not in xml_members for name in receipts):
                 return {"classification": "REJECT_SCHEMA"}

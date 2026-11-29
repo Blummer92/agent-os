@@ -38,7 +38,8 @@ def _zip(files: dict[str, bytes]) -> bytes:
 def _pyan_report(status: str = "ok", head: str = HEAD) -> bytes:
     return json.dumps(
         {"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": status, "head_sha": head,
-         "candidate_count": 0, "candidates": []}
+         "candidate_count": 0, "candidates": [],
+         "profile": "pilot", "parsed_files": 1, "analysis_completeness": "complete-scoped-input"}
     ).encode()
 
 

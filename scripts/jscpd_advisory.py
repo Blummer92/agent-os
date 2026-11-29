@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 
@@ -13,33 +13,92 @@ VERSION = "4.0.5"
 EXCLUDE = "**/build/**,**/dist/**,**/node_modules/**,**/__pycache__/**,**/.venv/**,**/tests/**,**/fixtures/**"
 
 
+def _git(root: Path, *args: str) -> bytes:
+    return subprocess.check_output(["git", "--no-replace-objects", "-C", str(root), *args],
+                                   stderr=subprocess.PIPE, timeout=20)
+
+
+def _observed_scope(report: dict, allowed: set[str], root: Path) -> int:
+    """Prove the native run observed nonempty, approved scope and reconciled counts."""
+    clones = report["duplicates"]
+    stats = report["statistics"]
+    if not isinstance(clones, list) or not isinstance(stats["formats"], dict):
+        raise ValueError("invalid-native-scope")
+    paths: set[str] = set()
+    maps = lines = tokens = 0
+    for fmt in stats["formats"].values():
+        sources = fmt["sources"]
+        if not isinstance(sources, dict):
+            raise ValueError("invalid-native-scope")
+        for name, detail in sources.items():
+            path = PurePosixPath(name)
+            if path.is_absolute():
+                path = path.relative_to(root)
+            if path.as_posix() not in allowed:
+                raise ValueError("unbound-native-source")
+            if any(type(detail[key]) is not int or detail[key] < 1 for key in ("lines", "tokens")):
+                raise ValueError("invalid-native-scope")
+            paths.add(path.as_posix())
+            maps += 1
+            lines += detail["lines"]
+            tokens += detail["tokens"]
+    expected = {"sources": maps, "lines": lines, "tokens": tokens, "clones": len(clones)}
+    if not paths or any(type(stats["total"][k]) is not int or stats["total"][k] != v for k, v in expected.items()):
+        raise ValueError("incomplete-native-scope")
+    return len(paths)
+
+
 def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "npx") -> dict:
     """Return evidence even when the scanner is missing or fails."""
     output.mkdir(parents=True, exist_ok=True)
-    if sha is None:
-        rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False)
-        sha = rev.stdout.strip() if rev.returncode == 0 else "unavailable"
-    args = [command, "--yes", f"jscpd@{VERSION}", *SCOPE,
-            "--min-lines", "8", "--min-tokens", "60", "--reporters", "json",
-            "--output", str(output / "raw"), "--ignore", EXCLUDE, "--silent"]
+    raw = output / "raw" / "jscpd-report.json"
+    status, clones, scanned, detail = "scanner-error", [], 0, None
+    result = None
     try:
+        if raw.parent.is_symlink():
+            raise ValueError("symlink-native-output")
+        raw.unlink(missing_ok=True)
+        head = _git(root, "rev-parse", "HEAD").decode("ascii").strip()
+        sha = sha or head
+        if not re.fullmatch(r"[0-9a-f]{40}", head) or sha != head:
+            raise ValueError("stale-or-invalid-head")
+        if _git(root, "diff", "--name-only", head, "--", *SCOPE) or _git(
+            root, "ls-files", "--others", "--", *SCOPE
+        ):
+            raise ValueError("checkout-inputs-unverified")
+        allowed = set(_git(root, "ls-tree", "-r", "-z", "--name-only", head, "--", *SCOPE)
+                      .decode("utf-8").split("\0")) - {""}
+        args = [command, "--yes", f"jscpd@{VERSION}", *SCOPE,
+                "--min-lines", "8", "--min-tokens", "60", "--reporters", "json",
+                "--output", str(raw.parent), "--ignore", EXCLUDE, "--silent"]
         result = subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=240, check=False)
-        raw = output / "raw" / "jscpd-report.json"
-        parsed = json.loads(raw.read_text(encoding="utf-8")) if raw.is_file() else None
-        if result.returncode != 0 or not isinstance(parsed, dict):
-            status = "scanner-error"
-            clones = []
-        else:
-            status = "ok"
-            clones = parsed.get("duplicates", [])
-            if not isinstance(clones, list):
-                status, clones = "scanner-error", []
-    except (OSError, subprocess.TimeoutExpired, ValueError, json.JSONDecodeError):
-        status, clones = "scanner-error", []
+        if result.returncode != 0:
+            raise ValueError("scanner-or-install-failed")
+        if _git(root, "rev-parse", "HEAD").decode("ascii").strip() != head:
+            raise ValueError("head-changed-during-scan")
+        if raw.is_symlink() or not raw.is_file():
+            raise ValueError("missing-native-report")
+        with raw.open("rb") as stream:
+            data = stream.read(32_000_001)
+        if len(data) > 32_000_000:
+            raise ValueError("native-report-budget-exceeded")
+        parsed = json.loads(data.decode("utf-8"))
+        if not isinstance(parsed, dict):
+            raise ValueError("invalid-native-report")
+        scanned = _observed_scope(parsed, allowed, root)
+        clones = parsed["duplicates"]
+        status = "ok"
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+        detail = str(exc)[:200] if type(exc) is ValueError else "unreadable-or-incomplete-native-scope"
     evidence = {
         "schema": "agent-os-jscpd-advisory/1",
         "status": status,
-        "head_sha": sha,
+        "head_sha": sha or "unavailable",
+        "profile": "pilot",
+        "scan_status": "complete" if status == "ok" else "error",
+        "scanned_files": scanned,
+        "scanner_returncode": result.returncode if result else None,
+        "detail": detail,
         "tool": "jscpd",
         "version": VERSION,
         "scope": list(SCOPE),

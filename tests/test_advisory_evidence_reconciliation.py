@@ -26,7 +26,7 @@ def archive(name, data):
 @pytest.mark.parametrize(
     ("change", "guard_state", "verdict"),
     [
-        ({}, "ok-zero-findings", "EVIDENCE_VALID"),
+        ({"omit_completeness": True}, "invalid-evidence", "REJECT_SCHEMA"),
         pytest.param(
             {"profile": "production"},
             "invalid-evidence", "REJECT_SCHEMA", id="profile-without-completeness",
@@ -60,7 +60,15 @@ def test_report_identity_and_findings_agree_at_every_boundary(tmp_path, stream, 
         "head_sha": HEAD,
         "candidate_count": 0,
         "candidates": [],
+        "profile": "production",
+        "scanned_files" if tool == "jscpd" else "parsed_files": 1,
     } | change
+    if tool == "jscpd" and report["candidates"] == [{"id": "a"}, {"id": "b"}]:
+        report["candidates"] = [{"lines": 8}, {"lines": 9}]
+    marker = "scan_status" if tool == "jscpd" else "analysis_completeness"
+    report.setdefault(marker, "complete" if tool == "jscpd" else "complete-scoped-input")
+    if report.pop("omit_completeness", False) or change == {"profile": "production"}:
+        report.pop(marker, None)
     report.pop("analysis_completeness" if tool == "jscpd" else "scan_status", None)
     name = f"{tool}-advisory.json"
     path = tmp_path / name

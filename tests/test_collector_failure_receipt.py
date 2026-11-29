@@ -31,6 +31,7 @@ def report(tool='pyan3'):
     return archive(tool + '-advisory.json', json.dumps({
         'schema': 'agent-os-' + tool + '-advisory/1', 'tool': tool,
         'status': 'ok', 'head_sha': HEAD, 'candidate_count': 0, 'candidates': [],
+        'profile': 'pilot', 'parsed_files': 1, 'analysis_completeness': 'complete-scoped-input',
     }))
 
 
