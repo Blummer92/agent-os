@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 
+from scripts.agent_os_ci_source_inventory import discover
 from scripts.agent_os_static_scan_scope import PROFILES, is_test_path, tracked_python
 from scripts.agent_os_pr_remediation.ci_evidence_recovery import (
     sanitize_actionable_failure,
@@ -267,13 +268,17 @@ def _import_cycles(root: Path, files: list[Path], modules: dict[str, str] | None
     return _strongly_connected(graph)[:MAX_CYCLES]
 
 
-def _classify(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[dict], int]:
+def _classify(
+    nodes: list[dict], edges: list[dict], *, test_paths: set[str] | None = None,
+) -> tuple[list[dict], list[dict], int]:
     """Split unreferenced nodes into candidates vs test-only-referenced.
 
     A node is a candidate only when no analyzed caller references it, it is
     production code, and it is not a module, dunder, `main`, or decorated
-    (decorated nodes may be plugin/registry entrypoints).
+    (decorated nodes may be plugin/registry entrypoints). Expanded profiles
+    pass the committed test paths; the legacy pilot keeps its path heuristic.
     """
+    is_test = _is_test_file if test_paths is None else test_paths.__contains__
     by_id = {n["id"]: n for n in nodes}
     incoming: dict[str, set[str]] = defaultdict(set)
     for edge in edges:
@@ -283,11 +288,11 @@ def _classify(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[di
     decorated_excluded = 0
     for nid in sorted(by_id):
         node = by_id[nid]
-        if node["kind"] == "module" or _is_test_file(node["file"]):
+        if node["kind"] == "module" or is_test(node["file"]):
             continue
         callers = incoming.get(nid, set())
         if callers:
-            if all(_is_test_file(by_id[c]["file"]) for c in callers if c in by_id):
+            if all(is_test(by_id[c]["file"]) for c in callers if c in by_id):
                 test_only.append({"id": nid, "file": node["file"], "line": node["line"],
                                   "callers": sorted(callers)})
             continue
@@ -312,6 +317,7 @@ def scan(
         sha = rev.stdout.strip() if rev.returncode == 0 else "unavailable"
     profile_error = None
     manifest_digest = None
+    test_paths = None if profile is None else set()
     if profile is None:
         files = sorted(
             p for rel in scope for p in (root / rel).rglob("*.py") if "__pycache__" not in p.parts
@@ -319,6 +325,10 @@ def scan(
     else:
         try:
             selected, manifest_digest = tracked_python(root, sha, profile)
+            if profile == "production-with-tests":
+                test_paths = set(selected).intersection(
+                    item.path for item in discover(root, sha).select("test", "python")
+                )
             files = [root / path for path in selected]
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             files, profile_error = [], _safe_detail(exc)
@@ -361,7 +371,9 @@ def scan(
             for edge in edges:
                 call_graph[edge["from"]].add(edge["to"])
             call_cycles = _strongly_connected(call_graph)[:MAX_CYCLES]
-            candidates, test_only, decorated_excluded = _classify(nodes, edges)
+            candidates, test_only, decorated_excluded = _classify(
+                nodes, edges, test_paths=test_paths,
+            )
         except Exception as exc:  # scanner failure is evidence, never fatal
             status, detail = "scanner-error", _safe_detail(exc)
             nodes, edges, unresolved = [], [], []

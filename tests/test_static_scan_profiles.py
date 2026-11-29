@@ -83,6 +83,39 @@ def test_pyan3_cross_distribution_alias_and_test_caller(tmp_path, inputs):
     assert "sample.core.live" not in candidates
 
 
+def test_pyan_expanded_profiles_keep_canonical_test_roles(tmp_path):
+    pytest.importorskip("pyan")
+    sha = repository(tmp_path, {
+        "src/demo.py": (
+            "def only_e2e():\n    return 1\n\n"
+            "def mixed():\n    return 2\n"
+        ),
+        "e2e/check.py": (
+            "from demo import only_e2e, mixed\n\n"
+            "def verify():\n    return only_e2e() + mixed()\n"
+        ),
+        "testing/probe.py": (
+            "from demo import mixed\n\n"
+            "def production_probe():\n    return mixed()\n"
+        ),
+    })
+    both = scan(tmp_path, tmp_path / "both", sha=sha, profile="production-with-tests")
+    assert both["status"] == "ok", both["detail"]
+    assert both["sources"] == ["e2e/check.py", "src/demo.py", "testing/probe.py"]
+    assert {row["id"]: row["callers"] for row in both["test_only_referenced"]} == {
+        "demo.only_e2e": ["e2e.check.verify"],
+    }
+    assert {row["id"] for row in both["candidates"]} == {"testing.probe.production_probe"}
+
+    production = scan(tmp_path, tmp_path / "production", sha=sha, profile="production")
+    assert production["status"] == "ok", production["detail"]
+    assert production["sources"] == ["src/demo.py", "testing/probe.py"]
+    assert production["test_only_referenced"] == []
+    assert {row["id"] for row in production["candidates"]} == {
+        "demo.only_e2e", "testing.probe.production_probe",
+    }
+
+
 def test_pyan_wide_source_parse_failure_refuses(tmp_path):
     sha = repository(tmp_path, {"src/invalid.py": "not Python on this line\n"})
     r = scan(tmp_path, tmp_path / "out", sha=sha, profile="production")
