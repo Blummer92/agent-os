@@ -37,7 +37,9 @@ def _zip(files: dict[str, bytes]) -> bytes:
 
 def _pyan_report(status: str = "ok", head: str = HEAD) -> bytes:
     return json.dumps(
-        {"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": status, "head_sha": head}
+        {"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": status, "head_sha": head,
+         "candidate_count": 0, "candidates": [],
+         "profile": "pilot", "parsed_files": 1, "analysis_completeness": "complete-scoped-input"}
     ).encode()
 
 
@@ -66,7 +68,7 @@ def _rest_job(attempt: int = 2) -> dict:
 
 def _health_zip(classification: str, **fields) -> bytes:
     payload = {"schema": "agent-os-ci-evidence-health/1", "classification": classification,
-               "run_id": 100, "run_attempt": 2, "head_sha": HEAD}
+               "run_id": 100, "run_attempt": 2, "head_sha": HEAD, "stream": "pyan3"}
     payload.update(fields)
     return _zip({"pyan3-health.json": json.dumps(payload).encode()})
 
@@ -232,7 +234,7 @@ def test_receipt_mismatch_refinement_keeps_incomplete_precedence():
 # behavior (no identity requested) is preserved exactly.
 def _health_zip_full(classification: str, **fields) -> bytes:
     payload = {"schema": "agent-os-ci-evidence-health/1", "classification": classification,
-               "run_id": 100, "run_attempt": 2, "head_sha": HEAD}
+               "run_id": 100, "run_attempt": 2, "head_sha": HEAD, "stream": "pyan3"}
     payload.update(fields)
     return _zip({"pyan3-health.json": json.dumps(payload).encode()})
 
