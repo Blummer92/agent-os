@@ -30,7 +30,8 @@ def archive(name, data):
 def report(tool='pyan3'):
     return archive(tool + '-advisory.json', json.dumps({
         'schema': 'agent-os-' + tool + '-advisory/1', 'tool': tool,
-        'status': 'ok', 'head_sha': HEAD,
+        'status': 'ok', 'head_sha': HEAD, 'candidate_count': 0, 'candidates': [],
+        'profile': 'pilot', 'parsed_files': 1, 'analysis_completeness': 'complete-scoped-input',
     }))
 
 
@@ -162,7 +163,7 @@ class FailureReceiptTests(unittest.TestCase):
         self.artifacts.append(artifact(13, 'pyan3-health-1-attempt-2'))
         health = archive('pyan3-health.json', json.dumps({
             'schema': 'agent-os-ci-evidence-health/1', 'run_id': 100,
-            'run_attempt': 2, 'head_sha': HEAD, 'classification': 'REJECT_SCANNER_ERROR'}))
+            'run_attempt': 2, 'head_sha': HEAD, 'stream': 'pyan3', 'classification': 'REJECT_SCANNER_ERROR'}))
         code, receipt = self.invoke([RuntimeError(PRIVATE), health])
         self.assertEqual(code, 1)
         self.assertEqual(receipt['streams']['pyan']['classification'], 'REJECT_SCANNER_ERROR')

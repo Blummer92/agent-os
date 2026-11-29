@@ -294,6 +294,8 @@ def scan(root: Path, output: Path, *, sha: str | None = None, scope: tuple[str, 
     decorated_excluded = 0
     if not files:
         status, detail = "scanner-error", "scope not found or empty"
+    elif parse_failures:
+        status, detail = "scanner-error", "pilot source parse incomplete"
     else:
         try:
             visitor = _make_visitor([str(p) for p in parseable], root)
@@ -315,6 +317,11 @@ def scan(root: Path, output: Path, *, sha: str | None = None, scope: tuple[str, 
         "tool": "pyan3",
         "version": VERSION,
         "scope": list(scope),
+        "profile": "pilot",
+        "parsed_files": len(parseable),
+        "analysis_completeness": (
+            "complete-scoped-input" if status == "ok" else "unobserved-or-incomplete"
+        ),
         "limitations": LIMITATIONS,
         "file_count": len(files),
         "parse_failures": parse_failures,
