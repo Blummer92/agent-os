@@ -904,3 +904,31 @@ def test_ruff_capture_redacts_json_before_persisting_but_after_attribution(
     assert report["status"] == "findings"
     assert written["filename"] == "b.py"
     assert written["message"] == "stage is <stage>; executable <tool-env>/lib"
+
+
+@pytest.mark.parametrize(
+    "observed,complete",
+    [
+        (("nested/b.py", "./a.py"), True),
+        ((), False),
+        (("a.py",), False),
+        (("a.py", "outside.py"), False),
+        (("a.py", "nested/b.py", "nested/b.py"), False),
+    ],
+)
+def test_baselines_reconcile_same_roster_with_tool_specific_status(observed, complete):
+    files = ("a.py", "nested/b.py")
+    listed = "\n".join(observed)
+    mypy = mypy_log(*observed) + "\nSuccess: no issues found in 2 source files\n"
+    receipt = scanner.mypy_result(files, mypy, 0)
+    if complete:
+        assert scanner.ruff_result(files, listed, "[]", 0)["analyzed_files"] == 2
+        assert (receipt["status"], receipt["analyzed_files"]) == ("clean", 2)
+    else:
+        with pytest.raises(scanner.ScopeError, match="ruff-file-inventory-mismatch"):
+            scanner.ruff_result(files, listed, "[]", 0)
+        assert (receipt["status"], receipt["analyzed_files"], receipt["reason"]) == (
+            "incomplete",
+            None,
+            "mypy-target-receipt-incomplete",
+        )

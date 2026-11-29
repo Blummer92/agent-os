@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 from collections import Counter, defaultdict
+from collections.abc import Collection
 import hashlib
 import json
 import os
@@ -446,8 +447,15 @@ def _capture(
     path.write_text(data, encoding="utf-8")
 
 
+def _matches_source_roster(
+    expected: Collection[str], observed: Collection[str]
+) -> bool:
+    # Set equality alone misses duplicate source receipts in scanner output.
+    return len(observed) == len(expected) and set(observed) == set(expected)
+
+
 def _require_ruff_files(expected: tuple[str, ...], shown: list[str]) -> None:
-    if len(shown) != len(expected) or set(shown) != set(expected):
+    if not _matches_source_roster(expected, shown):
         raise ScopeError("ruff-file-inventory-mismatch")
 
 
@@ -527,6 +535,7 @@ def mypy_result(
         ),
     }
     expected = {x.removeprefix("./") for x in files}
+    roster_matches = _matches_source_roster(expected, target_rows)
     if "Traceback (most recent call last):" in text or "INTERNAL ERROR" in text:
         return dict(result, status="scanner-error", reason="mypy-runtime-error")
     abort = re.findall(
@@ -538,19 +547,13 @@ def mypy_result(
         and len(abort) == 1
         and int(abort[0]) == len(errors) > 0
         and not counts
-        and shown == expected
-        and len(target_rows) == len(expected)
+        and roster_matches
     ):
         # Native mypy 2.4.1 uses exit 2 for a verified early parser abort.
         return dict(result, reason="mypy-early-abort")
     if rc not in {0, 1}:
         return dict(result, status="scanner-error", reason="mypy-unexpected-exit")
-    if (
-        shown != expected
-        or len(target_rows) != len(expected)
-        or len(counts) != 1
-        or counts[0][1] != len(expected)
-    ):
+    if not roster_matches or len(counts) != 1 or counts[0][1] != len(expected):
         return dict(result, reason="mypy-target-receipt-incomplete")
     if rc != int(bool(errors)) or counts[0][0] != len(errors):
         return dict(
