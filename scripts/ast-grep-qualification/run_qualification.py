@@ -34,10 +34,18 @@ Contract (see draft/ast-grep-qualification.yml):
     mark it ``unobserved``. Nothing in performance.json is estimated.
   * Status values used anywhere in outputs are ONLY:
     observed-pass, observed-fail, blocked, unobserved, unsupported.
+  * The manifest's top-level status reflects BOTH execution and
+    evidence completion: "analysis_status" is the execution verdict
+    and "reporting_status" is observed-pass only when every required
+    output verified on disk (see artifact-state reconciliation).
+    A reporting failure leaves status "blocked", never a success.
   * Exit codes: 2 = blocked (the native engine did not genuinely execute:
-    version mismatch, import failure, or no SgRoot parse/find succeeded);
-    1 = engine executed but at least one observed-fail; 0 = no observed
-    failure and no block (observed-pass / unsupported / unobserved only).
+    version mismatch, import failure, or no SgRoot parse/find succeeded;
+    or reporting is incomplete after engine execution, i.e. a required
+    output failed verification on disk -- see artifact-state
+    reconciliation); 1 = engine executed but at least one observed-fail;
+    0 = no observed failure and no block (observed-pass / unsupported /
+    unobserved only).
 
 Bounded handling: files over --max-bytes (default 120_000, the baseline
 CAP) or containing NUL bytes are skipped as ``unsupported`` with the reason
@@ -64,6 +72,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
@@ -703,6 +712,54 @@ def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _xml_safe_text(value: str) -> str:
+    """Return `value` with only XML 1.0-forbidden code points replaced.
+
+    XML 1.0 (5th edition) Char is #x9 | #xA | #xD | [#x20-#xD7FF] |
+    [#xE000-#xFFFD] | [#x10000-#x10FFFF]. Every other code point (C0
+    controls except tab/LF/CR, surrogates, #xFFFE/#xFFFF) is replaced,
+    one-for-one, by U+FFFD. All valid characters — including non-ASCII
+    and emoji — pass through unchanged. ElementTree's unicode
+    serialization does not reject forbidden characters; it emits
+    non-well-formed XML (and lone surrogates then fail UTF-8 encoding
+    when junit.xml is written), so sanitizing here is what makes the
+    output parseable.
+    """
+    return "".join(
+        ch if ch in "\t\n\r" or 0x20 <= ord(ch) <= 0xD7FF
+        or 0xE000 <= ord(ch) <= 0xFFFD or 0x10000 <= ord(ch) <= 0x10FFFF
+        else "\ufffd"
+        for ch in value)
+
+
+def _junit_message(case: dict, fallback: str) -> str:
+    """Message attribute value for one non-pass case.
+
+    A missing or None reason falls back to `fallback` (the case's
+    status label, matching the pre-existing defaults); a present
+    reason — including the empty string — is preserved, sanitized
+    only where XML forbids a character. Non-string reasons (not in
+    the case schema) are stringified rather than dropped, so no case
+    is ever omitted.
+    """
+    reason = case.get("reason", fallback)
+    if reason is None:
+        return fallback
+    if not isinstance(reason, str):
+        reason = str(reason)
+    return _xml_safe_text(reason)
+
+
+def _junit_detail(case: dict) -> str:
+    """Element text for a failure/error case, bounded as before."""
+    detail = case.get("detail", "")
+    if detail is None:
+        detail = ""
+    if not isinstance(detail, str):
+        detail = str(detail)
+    return _xml_safe_text(detail)[:2000]
+
+
 def junit_xml(cases: list[dict], environment: dict, summary: dict) -> str:
     suite = ET.Element("testsuite", {
         "name": "ast-grep-qualification",
@@ -724,14 +781,274 @@ def junit_xml(cases: list[dict], environment: dict, summary: dict) -> str:
             "time": f"{case.get('duration_ns', 0) / 1e9:.6f}",
         })
         if case["status"] == "observed-fail":
-            el = ET.SubElement(tc, "failure", {"message": case.get("reason", "observed-fail")})
-            el.text = case.get("detail", "")[:2000]
+            el = ET.SubElement(tc, "failure", {"message": _junit_message(case, "observed-fail")})
+            el.text = _junit_detail(case)
         elif case["status"] == "blocked":
-            el = ET.SubElement(tc, "error", {"message": case.get("reason", "blocked")})
-            el.text = case.get("detail", "")[:2000]
+            el = ET.SubElement(tc, "error", {"message": _junit_message(case, "blocked")})
+            el.text = _junit_detail(case)
         elif case["status"] in ("unsupported", "unobserved"):
-            ET.SubElement(tc, "skipped", {"message": case.get("reason", case["status"])})
+            ET.SubElement(tc, "skipped", {"message": _junit_message(case, case["status"])})
     return ET.tostring(suite, encoding="unicode", xml_declaration=True)
+
+
+# ---------------------------------------------------------------------------
+# Artifact-state reconciliation (Workstream C, 2026-11-28).
+#
+# Defect addressed: run() used to build the qualification manifest from
+# INTENT -- a hardcoded "outputs" list and a status decided before any
+# output was written -- and to write the manifest BEFORE junit.xml and
+# failure-report.md existed. When junit_xml() raised (a skipped case with
+# reason None is not serializable by ElementTree), the exception escaped
+# to main()'s last-resort handler, which overwrote failure-report.md with
+# a template claiming "Engine execution: unobserved", while the manifest
+# on disk kept claiming status observed-pass and listing junit.xml.
+# Run 46202194216 is that exact artifact set.
+#
+# Rules (reusing the existing write_json / junit_xml / sha256_bytes
+# helpers; no new artifact framework):
+#   * REQUIRED_OUTPUTS is the single source of truth for the files the
+#     manifest may claim. It is identical, in order, to the hardcoded
+#     list the manifest used to carry.
+#   * A file is claimed in "outputs" only after it has been verified
+#     on disk: present, non-empty, and parseable with basic structure
+#     checked (JSON parses to an object/array; JSONL lines each parse;
+#     junit.xml parses as XML with the expected case count when one is
+#     supplied, else with its tests attribute equal to its testcase
+#     count). This is parseability/basic-structure checking only, not
+#     comprehensive per-artifact schema validation.
+#   * "output_digests" records a SHA-256 ONLY for a file that passed
+#     that verification. The manifest itself is never given a digest
+#     (a self-digest cannot survive the write that records it).
+#   * Analysis and reporting are separate verdicts, both using the
+#     existing status vocabulary (no new status strings):
+#     "analysis_status" is the execution verdict decided before
+#     reporting; "reporting_status" is observed-pass only when every
+#     required artifact verified, else blocked. The top-level
+#     "status" is the reconciled verdict: the analysis verdict when
+#     reporting passed, "blocked" otherwise -- a reporting failure
+#     can never leave a successful qualification standing.
+#   * Partial artifacts are NEVER deleted or overwritten with
+#     templates by reconciliation. A malformed file stays on disk
+#     for forensics; it is simply not claimed, and its digest is
+#     not recorded as a verified digest.
+#   * Verification is point-in-time (files are re-read from disk);
+#     the manifest's self-listing is verified by an immediate
+#     read-back after writing, never assumed.
+# ---------------------------------------------------------------------------
+
+REQUIRED_OUTPUTS = [
+    "environment.json",
+    "native-execution-results.jsonl",
+    "source-span-results.jsonl",
+    "qualification-manifest.json",
+    "dependency-lock.json",
+    "performance.json",
+    "failure-report.md",
+    "ast-control-comparison.json",
+    "junit.xml",
+    "api-introspection.json",
+    "yaml-introspection.json",
+    "relational-conventions.jsonl",
+    "defect-probes.jsonl",
+    "yaml-probes.jsonl",
+    "span-verification.jsonl",
+]
+
+
+def _exit_code_for_status(status: str) -> int:
+    if status == "blocked":
+        return 2
+    if status == "observed-fail":
+        return 1
+    return 0
+
+
+def _validate_output_file(path: Path, name: str, expected_junit_cases: int | None = None) -> dict:
+    """Verify one claimed output file on disk. Never writes anything."""
+    result: dict = {"name": name, "present": False, "valid": False,
+                    "status": "blocked", "sha256": None, "error": None}
+    if not path.is_file():
+        result["error"] = "missing"
+        return result
+    result["present"] = True
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        result["error"] = f"unreadable:{type(exc).__name__}"
+        return result
+    if not data:
+        result["error"] = "empty"
+        return result
+    try:
+        if name == "junit.xml":
+            root = ET.fromstring(data)
+            if root.tag != "testsuite":
+                result["error"] = f"junit-root-not-testsuite:{root.tag}"
+                return result
+            tests_attr = root.get("tests")
+            if tests_attr is None:
+                result["error"] = "junit-missing-tests-attribute"
+                return result
+            try:
+                tests = int(tests_attr)
+            except ValueError:
+                result["error"] = f"junit-tests-not-int:{tests_attr!r}"
+                return result
+            testcase_count = len(root.findall("testcase"))
+            if testcase_count != tests:
+                result["error"] = (f"junit-case-count-mismatch:tests={tests} "
+                                   f"testcases={testcase_count}")
+                return result
+            if expected_junit_cases is not None and tests != expected_junit_cases:
+                result["error"] = (f"junit-case-count-mismatch:tests={tests} "
+                                   f"expected={expected_junit_cases}")
+                return result
+        elif name.endswith(".json"):
+            parsed = json.loads(data.decode("utf-8"))
+            if not isinstance(parsed, (dict, list)):
+                result["error"] = "json-top-level-not-object-or-array"
+                return result
+        elif name.endswith(".jsonl"):
+            text = data.decode("utf-8")
+            rows = [line for line in text.splitlines() if line.strip()]
+            if not rows:
+                result["error"] = "jsonl-empty"
+                return result
+            for line in rows:
+                json.loads(line)
+        elif name.endswith(".md"):
+            data.decode("utf-8")
+    except Exception as exc:  # noqa: BLE001 - any parse failure is a defect, not a crash
+        result["error"] = f"malformed:{type(exc).__name__}"
+        return result
+    result["valid"] = True
+    result["status"] = "observed-pass"
+    result["sha256"] = sha256_bytes(data)
+    return result
+
+
+def reconcile_artifacts(out_dir: Path, claimed_outputs: list[str], *,
+                        expected_junit_cases: int | None = None,
+                        expected_digests: dict | None = None) -> dict:
+    """Reconcile claimed outputs against on-disk truth (read-only).
+
+    Returns reporting_status ("observed-pass" only when every claimed
+    file verified AND every required output was claimed), the verified
+    output list in claimed order, digests for verified files only, a
+    per-file record, and the list of problems. A digest mismatch
+    against ``expected_digests`` rejects the file: its actual digest
+    stays in the per-file record for forensics but is NOT promoted
+    into ``output_digests``.
+    """
+    out_dir = Path(out_dir)
+    files: dict = {}
+    problems: list[dict] = []
+    verified: list[str] = []
+    digests: dict = {}
+    for name in claimed_outputs:
+        expected = expected_junit_cases if name == "junit.xml" else None
+        result = _validate_output_file(out_dir / name, name, expected)
+        if result["valid"] and expected_digests and name in expected_digests:
+            if result["sha256"] != expected_digests[name]:
+                result = {**result, "valid": False, "status": "blocked",
+                          "error": "digest-mismatch: manifest digest != file sha256",
+                          "claimed_sha256": expected_digests[name]}
+        files[name] = result
+        if result["valid"]:
+            verified.append(name)
+            digests[name] = result["sha256"]
+        else:
+            problems.append({"file": name, "error": result["error"]})
+    for name in REQUIRED_OUTPUTS:
+        if name not in claimed_outputs:
+            problems.append({"file": name, "error": "required-output-not-claimed"})
+    reporting_status = "observed-pass" if not problems else "blocked"
+    return {
+        "reporting_status": reporting_status,
+        "classification": "reporting-complete" if not problems else "reporting-incomplete",
+        "verified_outputs": verified,
+        "output_digests": digests,
+        "files": files,
+        "problems": problems,
+        "missing": [p["file"] for p in problems if files.get(p["file"], {}).get("error") == "missing"],
+        "invalid": [p["file"] for p in problems if p["file"] in files
+                    and files[p["file"]].get("error") not in (None, "missing")],
+    }
+
+
+def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
+                           expected_junit_cases: int | None = None) -> dict:
+    """Post-hoc check of a manifest on disk against its artifact set.
+
+    Read-only: never writes, deletes, or overwrites anything. A manifest
+    that claims a success verdict (status observed-pass) while any
+    claimed output is missing/malformed or any recorded digest
+    mismatches is classified reporting-incomplete and its success
+    claim is rejected, however the analysis itself went. Manifests
+    written before Workstream C have no analysis_status /
+    output_digests fields; their absence is not itself a defect --
+    only a missing/malformed output or a digest mismatch rejects
+    the claim.
+    """
+    manifest_path = Path(manifest_path)
+    out_dir = Path(out_dir) if out_dir is not None else manifest_path.parent
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return {"classification": "reporting-incomplete", "reporting_status": "blocked",
+                "evidence_complete": False, "success_claim_trustworthy": False,
+                "claim_rejected": False, "manifest_status": None, "analysis_status": None,
+                "error": f"manifest-unreadable:{type(exc).__name__}",
+                "verified_outputs": [], "problems": [{"file": manifest_path.name,
+                                                      "error": f"manifest-unreadable:{type(exc).__name__}"}],
+                "missing": [], "invalid": [], "digest_mismatches": []}
+    if not isinstance(manifest, dict):
+        return {"classification": "reporting-incomplete", "reporting_status": "blocked",
+                "evidence_complete": False, "success_claim_trustworthy": False,
+                "claim_rejected": False, "manifest_status": None, "analysis_status": None,
+                "error": "manifest-not-object", "verified_outputs": [],
+                "problems": [{"file": manifest_path.name, "error": "manifest-not-object"}],
+                "missing": [], "invalid": [], "digest_mismatches": []}
+    claimed = manifest.get("outputs")
+    if not isinstance(claimed, list):
+        claimed = []
+    digests = manifest.get("output_digests")
+    reconciliation = reconcile_artifacts(
+        out_dir, claimed, expected_junit_cases=expected_junit_cases,
+        expected_digests=digests if isinstance(digests, dict) else None)
+    manifest_status = manifest.get("status")
+    evidence_complete = reconciliation["reporting_status"] == "observed-pass"
+    digest_mismatches = [name for name, rec in reconciliation["files"].items()
+                         if (rec.get("error") or "").startswith("digest-mismatch")]
+    return {"classification": reconciliation["classification"],
+            "reporting_status": reconciliation["reporting_status"],
+            "evidence_complete": evidence_complete,
+            "success_claim_trustworthy": bool(manifest_status == "observed-pass" and evidence_complete),
+            "claim_rejected": bool(manifest_status == "observed-pass" and not evidence_complete),
+            "manifest_status": manifest_status,
+            "analysis_status": manifest.get("analysis_status"),
+            "verified_outputs": reconciliation["verified_outputs"],
+            "output_digests": reconciliation["output_digests"],
+            "problems": reconciliation["problems"],
+            "missing": reconciliation["missing"],
+            "invalid": reconciliation["invalid"],
+            "digest_mismatches": digest_mismatches,
+            "files": reconciliation["files"]}
+
+
+def finalize_reporting_status(analysis_status: str, reconciliation: dict) -> tuple[str, str, int]:
+    """Combine the execution verdict with the evidence verdict.
+
+    Reporting-complete: the analysis verdict stands, with its
+    pre-existing exit code. Reporting-incomplete: the reconciled
+    status is "blocked" with exit code 2, whatever the analysis
+    verdict was -- the analysis verdict itself is preserved in
+    "analysis_status" and is never rewritten as a success.
+    """
+    reporting_status = reconciliation["reporting_status"]
+    if reporting_status == "observed-pass":
+        return analysis_status, reporting_status, _exit_code_for_status(analysis_status)
+    return "blocked", "blocked", 2
 
 
 # ---------------------------------------------------------------------------
@@ -3611,39 +3928,13 @@ def run(args: argparse.Namespace) -> int:
         "note": "Wheel hash verification happens in the workflow BEFORE install; "
                 "this file records the installed version only and does not re-prove the wheel hash.",
     })
-    manifest = {
-        "harness_version": HARNESS_VERSION,
-        "source_archive_sha256": ARCHIVE_SHA256,
-        "status": overall_status,
-        "engine_executed": engine_executed,
-        "native_engine_invocations": engine.invocations,
-        "analyzer_version": engine.version,
-        "pinned_version": PINNED_VERSION,
-        "environment": environment,
-        "snapshot_count": len(snapshot_cases),
-        "snapshot_problems": len(snapshot_problems),
-        "control_count": len(CONTROL),
-        "rule_count": len(TARGETS),
-        "relational_probe_count": len(RELATIONAL_PROBES),
-        "outputs": ["environment.json", "native-execution-results.jsonl",
-                    "source-span-results.jsonl", "qualification-manifest.json",
-                    "dependency-lock.json", "performance.json", "failure-report.md",
-                    "ast-control-comparison.json", "junit.xml",
-                    "api-introspection.json", "yaml-introspection.json",
-                    "relational-conventions.jsonl", "defect-probes.jsonl",
-                    "yaml-probes.jsonl", "span-verification.jsonl"],
-        "semgrep_status": "unobserved",
-        "cli_outline_status": cli_status,
-        "phase2_summary": phase2_summary,
-        "span_verification": span_summary,
-        "summary": summary,
-    }
-    write_json(out_dir / "qualification-manifest.json", manifest)
-    performance["footprint"]["output_dir_bytes_at_write"] = dir_size_bytes(out_dir)
-    write_json(out_dir / "performance.json", performance)
     # File leak scan (DESIGN-SPEC 5.3): scan files written so far
     # for any snapshot's full bytes. span-verification.jsonl itself is
-    # written after this scan and carries digests/refs only.
+    # written after this scan and carries digests/refs only. The scan
+    # runs BEFORE the manifest is built (it used to run after it, so
+    # the manifest embedded a stale span_summary without the leak
+    # results); junit.xml and failure-report.md keep their pre-existing
+    # exclusion from the scan.
     _leak_files_ok = True
     _leak_suspects: list[str] = []
     for _path in sorted(out_dir.iterdir()):
@@ -3669,12 +3960,148 @@ def run(args: argparse.Namespace) -> int:
     with (out_dir / "span-verification.jsonl").open("w", encoding="utf-8") as fh:
         for row in span_rows2:
             fh.write(json.dumps(row, sort_keys=True) + "\n")
-    (out_dir / "junit.xml").write_text(
-        junit_xml(junit_cases, environment, summary), encoding="utf-8")
-    (out_dir / "failure-report.md").write_text(
-        failure_report(summary, environment, performance, phase2_failure_sections), encoding="utf-8")
 
-    print(json.dumps({"status": overall_status, "blocked_reason": blocked_reason,
+    # --- reporting: junit.xml + failure-report.md (guarded) ---
+    # junit_xml() can raise (e.g. a skipped case whose reason is None
+    # is not serializable by ElementTree -- the run 46202194216
+    # failure). A reporting failure must NEVER crash the harness into
+    # main()'s last-resort handler (which used to overwrite
+    # failure-report.md with a template) and must NEVER leave a
+    # success claim standing. Partial files are preserved for
+    # forensics; reconciliation below decides the final status from
+    # on-disk truth. Each failure is recorded in `failures` BEFORE
+    # failure-report.md is generated, so the real failure report
+    # names the reporting defect.
+    _reporting_failed: dict[str, str] = {}
+    try:
+        (out_dir / "junit.xml").write_text(
+            junit_xml(junit_cases, environment, summary), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        _reporting_failed["junit.xml"] = f"junit.xml generation/write failed: {type(exc).__name__}"
+        failures.append({"kind": "reporting", "status": "blocked",
+                         "reason": _reporting_failed["junit.xml"]})
+    try:
+        (out_dir / "failure-report.md").write_text(
+            failure_report(summary, environment, performance, phase2_failure_sections), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        _reporting_failed["failure-report.md"] = f"failure-report.md generation/write failed: {type(exc).__name__}"
+        failures.append({"kind": "reporting", "status": "blocked",
+                         "reason": _reporting_failed["failure-report.md"]})
+
+    # performance.json is written BEFORE the manifest (it used to be
+    # written after it, so the manifest claimed it before it existed).
+    # The footprint now covers every non-manifest output.
+    performance["footprint"]["output_dir_bytes_at_write"] = dir_size_bytes(out_dir)
+    write_json(out_dir / "performance.json", performance)
+
+    # --- manifest: built from verified on-disk state, never from intent ---
+    # Pre-write reconciliation over every required output except the
+    # manifest itself (which does not exist yet). Digests are recorded
+    # only for files that passed verification.
+    _pre = reconcile_artifacts(
+        out_dir, [name for name in REQUIRED_OUTPUTS if name != "qualification-manifest.json"],
+        expected_junit_cases=len(junit_cases))
+    if _reporting_failed:
+        # A reporting write failed even if a stale/partial file happens
+        # to parse: fail closed and do not claim the failed file.
+        for _failed_name, _failed_reason in _reporting_failed.items():
+            _pre["problems"].append({"file": _failed_name, "error": _failed_reason})
+            if _failed_name in _pre["verified_outputs"]:
+                _pre["verified_outputs"].remove(_failed_name)
+            _pre["output_digests"].pop(_failed_name, None)
+            _pre["files"][_failed_name] = {**_pre["files"].get(_failed_name, {}),
+                                           "valid": False, "status": "blocked",
+                                           "error": _failed_reason}
+        _pre["reporting_status"] = "blocked"
+        _pre["classification"] = "reporting-incomplete"
+    summary["analysis_status"] = overall_status
+    summary["reporting_status"] = _pre["reporting_status"]
+    manifest = {
+        "harness_version": HARNESS_VERSION,
+        "source_archive_sha256": ARCHIVE_SHA256,
+        "status": "blocked",  # provisional: corrected to the reconciled verdict below
+        "analysis_status": overall_status,
+        "reporting_status": "blocked",  # provisional: corrected below
+        "engine_executed": engine_executed,
+        "native_engine_invocations": engine.invocations,
+        "analyzer_version": engine.version,
+        "pinned_version": PINNED_VERSION,
+        "environment": environment,
+        "snapshot_count": len(snapshot_cases),
+        "snapshot_problems": len(snapshot_problems),
+        "control_count": len(CONTROL),
+        "rule_count": len(TARGETS),
+        "relational_probe_count": len(RELATIONAL_PROBES),
+        "outputs": [name for name in REQUIRED_OUTPUTS
+                    if name in _pre["verified_outputs"] or name == "qualification-manifest.json"],
+        "output_digests": dict(_pre["output_digests"]),
+        "artifact_reconciliation": {
+            "reporting_status": _pre["reporting_status"],
+            "classification": _pre["classification"],
+            "verified_outputs": list(_pre["verified_outputs"]),
+            "problems": list(_pre["problems"]),
+            "files": _pre["files"],
+            "note": "provisional: pre-write reconciliation; corrected after post-write read-back",
+        },
+        "semgrep_status": "unobserved",
+        "cli_outline_status": cli_status,
+        "phase2_summary": phase2_summary,
+        "span_verification": span_summary,
+        "summary": summary,
+    }
+    write_json(out_dir / "qualification-manifest.json", manifest)
+
+    # Post-write verification: re-read everything the manifest claims,
+    # including the manifest itself (its self-listing is verified by
+    # this read-back, never assumed), against the digests just
+    # recorded. The manifest is then rewritten ONCE with the
+    # reconciled verdict; a provisional "blocked" claim is what
+    # survives if the process dies between the two writes.
+    _post = reconcile_artifacts(
+        out_dir, list(manifest["outputs"]),
+        expected_junit_cases=len(junit_cases),
+        expected_digests=dict(_pre["output_digests"]))
+    if _reporting_failed:
+        for _failed_name, _failed_reason in _reporting_failed.items():
+            _post["problems"].append({"file": _failed_name, "error": _failed_reason})
+            if _failed_name in _post["verified_outputs"]:
+                _post["verified_outputs"].remove(_failed_name)
+            _post["output_digests"].pop(_failed_name, None)
+        _post["reporting_status"] = "blocked"
+        _post["classification"] = "reporting-incomplete"
+    _post_digests = {name: digest for name, digest in _post["output_digests"].items()
+                     if name != "qualification-manifest.json"}
+    final_status, reporting_status, exit_code = finalize_reporting_status(overall_status, _post)
+    manifest["status"] = final_status
+    manifest["reporting_status"] = reporting_status
+    manifest["outputs"] = list(_post["verified_outputs"])
+    manifest["output_digests"] = _post_digests
+    manifest["artifact_reconciliation"] = {
+        "reporting_status": _post["reporting_status"],
+        "classification": _post["classification"],
+        "verified_outputs": list(_post["verified_outputs"]),
+        "problems": list(_post["problems"]),
+        "files": _post["files"],
+        "note": "post-write reconciliation: every claimed output re-read from disk",
+    }
+    summary["status"] = final_status
+    summary["reporting_status"] = reporting_status
+    write_json(out_dir / "qualification-manifest.json", manifest)
+    try:
+        json.loads((out_dir / "qualification-manifest.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - final read-back failed: stay blocked, prune the self-claim
+        manifest["status"] = "blocked"
+        manifest["reporting_status"] = "blocked"
+        manifest["outputs"] = [name for name in manifest["outputs"]
+                               if name != "qualification-manifest.json"]
+        summary["status"] = "blocked"
+        summary["reporting_status"] = "blocked"
+        final_status, reporting_status, exit_code = "blocked", "blocked", 2
+        write_json(out_dir / "qualification-manifest.json", manifest)
+
+    print(json.dumps({"status": final_status, "analysis_status": overall_status,
+                      "reporting_status": reporting_status,
+                      "blocked_reason": blocked_reason,
                       "engine_executed": engine_executed,
                       "native_engine_invocations": engine.invocations,
                       "exit_code": exit_code}, sort_keys=True))
@@ -3742,6 +4169,386 @@ def failure_report(summary: dict, environment: dict, performance: dict, phase2_s
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------------------
+# Last-resort failure reporting (Workstream B).
+#
+# run() keeps ALL execution state in locals (environment, engine,
+# engine_executed, junit_cases, summary, manifest, performance). When
+# run() raises, those locals are gone: main()'s except clause receives
+# only the exception and args. The only execution facts still available
+# are the output files run() already wrote to out_dir (row files,
+# environment.json, qualification-manifest.json, performance.json,
+# span-verification.jsonl) before the failing step. This section reads
+# those already-written files back and carries their values into the
+# failure report, instead of asserting fabricated zeros. It never
+# re-scores, re-derives, or invents a fact: a value is reported only
+# with the file it was read from, and anything not recovered is
+# reported as unknown, never as zero. It does not touch junit_xml,
+# the analysis rules, fixtures, or scoring.
+# ---------------------------------------------------------------------------
+
+# Output files in the order run() writes them. Used only to infer, from
+# which files are present/absent at handler time, which reporting stage
+# the failure interrupted. The inference is labelled as such; the
+# verbatim traceback below it gives the exact raising frame.
+_HARNESS_OUTPUT_STAGES: tuple[tuple[str, str], ...] = (
+    ("api-introspection.json", "Phase-2 API introspection output"),
+    ("yaml-introspection.json", "Phase-2 YAML introspection output"),
+    ("relational-conventions.jsonl", "Phase-2 relational row output"),
+    ("defect-probes.jsonl", "Phase-2 defect-probe row output"),
+    ("yaml-probes.jsonl", "Phase-2 YAML row output"),
+    ("native-execution-results.jsonl", "native execution row output"),
+    ("source-span-results.jsonl", "source span row output"),
+    ("environment.json", "environment output"),
+    ("ast-control-comparison.json", "AST-control comparison output"),
+    ("dependency-lock.json", "dependency-lock output"),
+    ("qualification-manifest.json", "qualification manifest"),
+    ("performance.json", "performance output"),
+    ("span-verification.jsonl", "span-verification row output"),
+    ("junit.xml", "JUnit serialization"),
+    ("failure-report.md", "failure-report write"),
+)
+
+_ROW_FILES: tuple[str, ...] = (
+    "native-execution-results.jsonl",
+    "source-span-results.jsonl",
+    "relational-conventions.jsonl",
+    "defect-probes.jsonl",
+    "yaml-probes.jsonl",
+    "span-verification.jsonl",
+)
+
+
+def _read_json_object(path: Path) -> dict | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - unreadable/malformed evidence is not state
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _count_jsonl_rows(path: Path) -> int | None:
+    try:
+        return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    except Exception:  # noqa: BLE001 - unreadable evidence is not a count
+        return None
+
+
+def _infer_failing_stage(outputs_present: list[str]) -> str:
+    if not outputs_present:
+        return ("unknown — no completed output files were found in the output "
+                "directory; the failure occurred before any output was written "
+                "or before output writing began (stage not recoverable from "
+                "on-disk evidence alone)")
+    for filename, label in _HARNESS_OUTPUT_STAGES:
+        if filename not in outputs_present:
+            if filename == "junit.xml":
+                return ("final artifact completion — JUnit serialization "
+                        "(junit.xml), after all earlier outputs listed as present "
+                        "were already written; junit.xml and failure-report.md "
+                        "were absent")
+            if filename == "failure-report.md":
+                return ("final artifact completion — failure-report.md write, "
+                        "after junit.xml was written")
+            return f"output writing — {label} ({filename} was absent; earlier outputs were present)"
+    return ("after final artifact completion — junit.xml and failure-report.md "
+            "were both present; the failure occurred during result printing "
+            "or return, after reporting completed")
+
+
+def recover_execution_state(out_dir: Path) -> dict:
+    """Recover already-recorded execution facts from files in out_dir.
+
+    Reads only files run() writes before the failing step. Returns a
+    dict whose every fact carries its source file; unrecovered facts
+    are None (unknown), never zero. Never raises.
+    """
+    recovered: dict = {
+        "execution_state_found": False,
+        "evidence_sources": [],
+        "unreadable_files": [],
+        "outputs_present": [],
+        "engine_executed": None,
+        "native_engine_invocations": None,
+        "invocation_source": None,
+        "analyzer_version": None,
+        "pinned_version": None,
+        "harness_version": None,
+        "source_archive_sha256": None,
+        "archive_source": None,
+        "environment": None,
+        "environment_source": None,
+        "snapshot_count": None,
+        "snapshot_problems": None,
+        "manifest_status": None,
+        "blocked_reason": None,
+        "row_counts": {},
+        "performance_totals": None,
+        "dependency_lock_installed_version": None,
+        "failing_stage": "",
+    }
+    try:
+        outputs_present = [name for name, _label in _HARNESS_OUTPUT_STAGES
+                           if (out_dir / name).is_file()]
+    except Exception:  # noqa: BLE001 - an unreadable directory yields no state
+        outputs_present = []
+    recovered["outputs_present"] = outputs_present
+    recovered["failing_stage"] = _infer_failing_stage(outputs_present)
+
+    manifest = _read_json_object(out_dir / "qualification-manifest.json")
+    if (out_dir / "qualification-manifest.json").is_file() and manifest is None:
+        recovered["unreadable_files"].append("qualification-manifest.json")
+    environment_doc = _read_json_object(out_dir / "environment.json")
+    if (out_dir / "environment.json").is_file() and environment_doc is None:
+        recovered["unreadable_files"].append("environment.json")
+    performance = _read_json_object(out_dir / "performance.json")
+    if (out_dir / "performance.json").is_file() and performance is None:
+        recovered["unreadable_files"].append("performance.json")
+    dependency_lock = _read_json_object(out_dir / "dependency-lock.json")
+    if (out_dir / "dependency-lock.json").is_file() and dependency_lock is None:
+        recovered["unreadable_files"].append("dependency-lock.json")
+
+    if manifest is not None:
+        recovered["evidence_sources"].append("qualification-manifest.json")
+        top_executed = manifest.get("engine_executed")
+        if isinstance(top_executed, bool):
+            recovered["engine_executed"] = top_executed
+        summary = manifest.get("summary")
+        if recovered["engine_executed"] is None and isinstance(summary, dict):
+            summary_executed = summary.get("engine_executed")
+            if isinstance(summary_executed, bool):
+                recovered["engine_executed"] = summary_executed
+        invocations = manifest.get("native_engine_invocations")
+        if isinstance(invocations, int) and not isinstance(invocations, bool):
+            recovered["native_engine_invocations"] = invocations
+            recovered["invocation_source"] = "qualification-manifest.json"
+        recovered["analyzer_version"] = manifest.get("analyzer_version")
+        recovered["pinned_version"] = manifest.get("pinned_version")
+        recovered["harness_version"] = manifest.get("harness_version")
+        recovered["source_archive_sha256"] = manifest.get("source_archive_sha256")
+        if recovered["source_archive_sha256"] is not None:
+            recovered["archive_source"] = "qualification-manifest.json"
+        manifest_env = manifest.get("environment")
+        if isinstance(manifest_env, dict):
+            recovered["environment"] = manifest_env
+            recovered["environment_source"] = "qualification-manifest.json"
+        snapshot_count = manifest.get("snapshot_count")
+        if isinstance(snapshot_count, int) and not isinstance(snapshot_count, bool):
+            recovered["snapshot_count"] = snapshot_count
+        snapshot_problems = manifest.get("snapshot_problems")
+        if isinstance(snapshot_problems, int) and not isinstance(snapshot_problems, bool):
+            recovered["snapshot_problems"] = snapshot_problems
+        recovered["manifest_status"] = manifest.get("status")
+        recovered["blocked_reason"] = manifest.get("blocked_reason")
+        if isinstance(summary, dict) and recovered["blocked_reason"] is None:
+            recovered["blocked_reason"] = summary.get("blocked_reason")
+
+    if recovered["environment"] is None and environment_doc is not None:
+        recovered["evidence_sources"].append("environment.json")
+        recovered["environment"] = environment_doc
+        recovered["environment_source"] = "environment.json"
+    if recovered["source_archive_sha256"] is None and isinstance(recovered["environment"], dict):
+        recovered["source_archive_sha256"] = recovered["environment"].get("source_archive_sha256")
+        if recovered["source_archive_sha256"] is not None:
+            recovered["archive_source"] = recovered["environment_source"]
+    if recovered["analyzer_version"] is None and isinstance(recovered["environment"], dict):
+        recovered["analyzer_version"] = recovered["environment"].get("installed_ast_grep_py_version")
+    if recovered["harness_version"] is None and isinstance(recovered["environment"], dict):
+        recovered["harness_version"] = recovered["environment"].get("harness_version")
+    if recovered["pinned_version"] is None and isinstance(recovered["environment"], dict):
+        recovered["pinned_version"] = recovered["environment"].get("pinned_ast_grep_py_version")
+
+    if performance is not None:
+        recovered["evidence_sources"].append("performance.json")
+        totals = performance.get("totals")
+        if isinstance(totals, dict):
+            recovered["performance_totals"] = totals
+            if recovered["native_engine_invocations"] is None:
+                perf_invocations = totals.get("native_engine_invocations")
+                if isinstance(perf_invocations, int) and not isinstance(perf_invocations, bool):
+                    recovered["native_engine_invocations"] = perf_invocations
+                    recovered["invocation_source"] = "performance.json"
+
+    if dependency_lock is not None:
+        recovered["evidence_sources"].append("dependency-lock.json")
+        recovered["dependency_lock_installed_version"] = dependency_lock.get("installed_version")
+        if recovered["analyzer_version"] is None:
+            recovered["analyzer_version"] = recovered["dependency_lock_installed_version"]
+
+    for name in _ROW_FILES:
+        path = out_dir / name
+        if path.is_file():
+            count = _count_jsonl_rows(path)
+            recovered["row_counts"][name] = count
+            if count is None:
+                recovered["unreadable_files"].append(name)
+
+    recovered["execution_state_found"] = bool(
+        recovered["evidence_sources"] or recovered["row_counts"])
+    return recovered
+
+
+def build_harness_failure_report(exc: BaseException, traceback_text: str,
+                                 out_dir: Path, recovered: dict | None = None) -> str:
+    """Build the last-resort failure report, preserving recovered facts.
+
+    `recovered` comes from recover_execution_state(out_dir); when None
+    it is recovered here. Facts not recovered are reported as unknown.
+    The traceback text is embedded verbatim.
+    """
+    if recovered is None:
+        recovered = recover_execution_state(out_dir)
+    exc_label = f"{type(exc).__name__}: {exc}"
+    environment = recovered.get("environment") if isinstance(recovered.get("environment"), dict) else None
+    lines = [
+        "# Failure report — ast-grep qualification (draft harness)",
+        "",
+        "Status: `blocked`",
+        "",
+        "Reporting status: `incomplete-reporting` — the harness failed while "
+        "completing its artifacts. This is incomplete reporting, not a "
+        "failed-analysis verdict: it does not by itself establish that the "
+        "analysis failed, and it does not by itself invalidate execution "
+        "evidence already written to the output directory. JUnit-based counts "
+        "are unobserved because junit.xml was not completed; qualification "
+        "must not be read from this report alone.",
+        "",
+        f"Failing stage: `{recovered['failing_stage']}`",
+        "(Stage inferred from which output files were present/absent in the "
+        "output directory at handler time; the verbatim traceback below gives "
+        "the exact raising frame.)",
+        "",
+        f"Harness failed before completing: `{exc_label}`",
+        "",
+        "## Execution evidence recovered (already recorded, preserved)",
+        "",
+        "The values below were read back from output files already written "
+        "before the failure. They are not re-measured, re-scored, or "
+        "re-derived by this handler. If the output directory was reused by "
+        "an earlier invocation, these files may reflect that invocation; "
+        "the handler cannot prove provenance from the directory alone.",
+        "",
+    ]
+    if recovered["execution_state_found"]:
+        executed = recovered["engine_executed"]
+        if isinstance(executed, bool):
+            lines.append(f"- Engine executed: `{str(executed).lower()}` (source: qualification-manifest.json).")
+        else:
+            lines.append("- Engine executed: `unknown` — no manifest recorded an engine-executed value; "
+                         "this report does not assert that the engine did or did not execute.")
+        invocations = recovered["native_engine_invocations"]
+        if isinstance(invocations, int):
+            lines.append(f"- Native engine invocations (counted from real engine calls only, as recorded): "
+                         f"`{invocations}` (source: {recovered['invocation_source']}).")
+        else:
+            lines.append("- Native engine invocations: `unknown` — no manifest/performance evidence was "
+                         "found; no invocation count is asserted.")
+        # Integration addition (adversarial case: conflicting counts):
+        # surface a manifest/performance disagreement instead of
+        # silently presenting one number as the count.
+        _perf_totals = recovered.get("performance_totals")
+        _perf_inv = _perf_totals.get("native_engine_invocations") if isinstance(_perf_totals, dict) else None
+        if isinstance(invocations, int) and isinstance(_perf_inv, int) and _perf_inv != invocations:
+            lines.append(f"- CONFLICTING invocation counts: qualification-manifest.json records "
+                         f"`{invocations}` while performance.json totals record `{_perf_inv}`. "
+                         "Neither value is preferred by this handler; the conflict is unresolved.")
+        analyzer = recovered["analyzer_version"]
+        lines.append(f"- Analyzer version: `{analyzer}` (pinned `{recovered['pinned_version']}`)"
+                     if analyzer is not None else
+                     "- Analyzer version: `unknown` — no analyzer version was recovered.")
+        if recovered["manifest_status"] is not None:
+            lines.append(f"- Manifest status (as recorded before the failure): `{recovered['manifest_status']}`.")
+        if recovered["blocked_reason"] is not None:
+            lines.append(f"- Manifest blocked reason (as recorded before the failure): `{recovered['blocked_reason']}`.")
+        if recovered["harness_version"] is not None:
+            lines.append(f"- Harness version: `{recovered['harness_version']}`.")
+    else:
+        lines += [
+            "- Engine executed: `unknown` — no execution state was recovered from the output "
+            "directory; this report does not assert that the engine did or did not execute.",
+            "- Native engine invocations: `unknown` — no manifest/performance evidence was found; "
+            "no invocation count is asserted.",
+            "- Analyzer version: `unknown` — no analyzer version was recovered.",
+        ]
+    if environment is not None:
+        lines.append(f"- Python: `{environment.get('python_version')}` on `{environment.get('platform')}`; "
+                     f"glibc: `{environment.get('glibc_ldd')}` "
+                     f"(source: {recovered['environment_source']}).")
+    else:
+        lines.append("- Environment identity: `unknown` — no environment evidence was recovered.")
+    if recovered["source_archive_sha256"] is not None:
+        lines.append(f"- Source archive SHA-256 (acquisition evidence): `{recovered['source_archive_sha256']}` "
+                     f"(source: {recovered['archive_source']}).")
+    else:
+        lines.append("- Source acquisition evidence: `unknown` — no source-archive SHA-256 was recovered; "
+                     "no acquisition claim is made.")
+    if recovered["snapshot_count"] is not None:
+        lines.append(f"- Snapshots recorded in the manifest: `{recovered['snapshot_count']}`; "
+                     f"snapshot problems: `{recovered['snapshot_problems']}`.")
+    if recovered["row_counts"]:
+        for name in _ROW_FILES:
+            if name in recovered["row_counts"]:
+                count = recovered["row_counts"][name]
+                lines.append(f"- Row file `{name}`: `{count}` rows present."
+                             if isinstance(count, int) else
+                             f"- Row file `{name}`: present but unreadable; no row count asserted.")
+    if recovered["outputs_present"]:
+        lines.append(f"- Completed outputs present at handler time: `{', '.join(recovered['outputs_present'])}`.")
+    else:
+        lines.append("- Completed outputs present at handler time: none.")
+    if recovered["unreadable_files"]:
+        lines.append(f"- Files present but unreadable and not relied on: `{', '.join(recovered['unreadable_files'])}`.")
+    lines += [
+        "",
+        "## What this report does and does not establish",
+        "",
+        "- It establishes only that the harness raised the exception below at "
+        "the stage above, and (where recovered) the execution facts listed "
+        "above as they were already recorded.",
+        "- It does not re-verify the contents of the row/manifest files, does "
+        "not re-score any finding, and does not establish qualification. "
+        "Findings in already-written row files remain exactly as recorded in "
+        "those files; their qualification status must be read from the "
+        "completed artifacts, not from this report.",
+        "- Phase-2 failure sections held only in run() memory were not "
+        "recovered; see the row files and span-verification output for the "
+        "Phase-2 records that were written.",
+        "",
+        "## Traceback (verbatim)",
+        "",
+        "```",
+        (traceback_text.rstrip("\n") if traceback_text else "(no traceback captured)"),
+        "```",
+        "",
+        "No raw source snapshots are embedded in this report.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_harness_failure_report(out_dir: Path, exc: BaseException,
+                                 traceback_text: str) -> dict:
+    """Recover state, build the report, and write it without discarding
+    a complete report. Returns {"recovered", "report_path", "report_filename"}.
+
+    If failure-report.md is absent, it is written there. If it already
+    exists, it may be the real report from a completed analysis whose
+    reporting step then failed, so the existing report is preserved
+    and this report goes to harness-error-report.md instead. (Merged
+    with workstream C: never overwrite a partial artifact with a
+    template/last-resort report.)
+    """
+    recovered = recover_execution_state(out_dir)
+    text = build_harness_failure_report(exc, traceback_text, out_dir, recovered)
+    failure_report_path = out_dir / "failure-report.md"
+    if failure_report_path.is_file():
+        target = out_dir / "harness-error-report.md"
+    else:
+        target = failure_report_path
+    target.write_text(text, encoding="utf-8")
+    return {"recovered": recovered, "report_path": str(target),
+            "report_filename": target.name}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Draft ast-grep qualification harness (read snapshots as text only).")
     parser.add_argument("--snapshots-dir", type=Path, default=None,
@@ -3762,21 +4569,59 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return run(args)
-    except Exception as exc:  # noqa: BLE001 - last-resort: still write a failure report
+    except Exception as exc:  # noqa: BLE001 - last-resort: preserve recorded facts, still report
+        # Capture the traceback NOW, while this exception is active: any
+        # later try/except in this handler must not replace it, and the
+        # report embeds it verbatim. run()'s locals are already gone, so
+        # execution facts are recovered from files run() already wrote.
+        traceback_text = traceback.format_exc()
+        recovered: dict | None = None
+        report_filename: str | None = None
         try:
             out_dir = Path(args.out_dir)
             out_dir.mkdir(parents=True, exist_ok=True)
-            (out_dir / "failure-report.md").write_text(
-                "# Failure report — ast-grep qualification (draft harness)\n\n"
-                f"Status: `blocked`\n\nHarness failed before completing: "
-                f"{type(exc).__name__}: {str(exc)[:500]}\n\n"
-                "Engine execution: unobserved. No finding in this run may be "
-                "treated as observed.\n", encoding="utf-8")
+            written = write_harness_failure_report(out_dir, exc, traceback_text)
+            recovered = written["recovered"]
+            report_filename = written["report_filename"]
+            # Merged workstream C hunk: best effort — if a manifest
+            # already exists, downgrade its verdict to
+            # blocked/reporting-incomplete so a crash after the
+            # manifest was written cannot leave a success claim
+            # standing. An unparseable manifest is left untouched for
+            # forensics; this handler never deletes or rewrites it
+            # beyond the downgrade.
+            _manifest_path = out_dir / "qualification-manifest.json"
+            if _manifest_path.is_file():
+                try:
+                    _doc = json.loads(_manifest_path.read_text(encoding="utf-8"))
+                    if isinstance(_doc, dict):
+                        _doc.setdefault("analysis_status", _doc.get("status"))
+                        _doc["status"] = "blocked"
+                        _doc["reporting_status"] = "blocked"
+                        _rec = _doc.get("artifact_reconciliation")
+                        if isinstance(_rec, dict):
+                            _rec["reporting_status"] = "blocked"
+                            _rec["classification"] = "reporting-incomplete"
+                        _doc["reporting_error"] = f"harness-error:{type(exc).__name__}"
+                        write_json(_manifest_path, _doc)
+                except Exception:  # noqa: BLE001
+                    pass
         except Exception:  # noqa: BLE001
             pass
-        print(json.dumps({"status": "blocked", "blocked_reason": f"harness-error:{type(exc).__name__}",
-                          "engine_executed": False, "native_engine_invocations": 0,
-                          "exit_code": 2}, sort_keys=True))
+        payload: dict = {
+            "status": "blocked",
+            "blocked_reason": f"harness-error:{type(exc).__name__}",
+            # Recovered values when available; None (unknown) when no
+            # execution state was recovered — never a fabricated zero.
+            "engine_executed": recovered["engine_executed"] if recovered is not None else None,
+            "native_engine_invocations": recovered["native_engine_invocations"] if recovered is not None else None,
+            "execution_state_recovered": bool(recovered is not None and recovered["execution_state_found"]),
+            "execution_evidence_sources": recovered["evidence_sources"] if recovered is not None else [],
+            "failing_stage": recovered["failing_stage"] if recovered is not None else "unknown",
+            "harness_failure_report": report_filename,
+            "exit_code": 2,
+        }
+        print(json.dumps(payload, sort_keys=True))
         return 2
 
 
