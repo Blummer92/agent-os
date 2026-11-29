@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -542,6 +543,8 @@ def test_ruff_refuses_malformed_message_and_coordinates(changes):
 
 def native_tool(tool):
     exe = os.environ.get(f"CI_SCOPE_TEST_{tool.upper()}")
+    if exe is None:
+        exe = shutil.which(tool)
     if exe is None or not Path(exe).is_file():
         pytest.skip(f"qualified {tool} executable not supplied")
     version = subprocess.run(
@@ -553,6 +556,30 @@ def native_tool(tool):
     ]:
         pytest.skip(f"approved {tool} version not installed")
     return str(Path(exe).resolve())
+
+
+
+@pytest.mark.parametrize("tool", ["ruff", "mypy"])
+def test_native_tool_uses_pinned_ci_installation_without_override(
+    tmp_path, monkeypatch, tool
+):
+    monkeypatch.delenv(f"CI_SCOPE_TEST_{tool.upper()}", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    exe = tmp_path / tool
+    exe.touch(mode=0o700)
+
+    def version(args, **kwargs):
+        assert args == [str(exe), "--version"]
+        return subprocess.CompletedProcess(
+            args, 0, stdout=f"{tool} {scanner.VERSIONS[tool]}\n"
+        )
+
+    monkeypatch.setattr(subprocess, "run", version)
+    try:
+        selected = native_tool(tool)
+    except pytest.skip.Exception:
+        pytest.fail("native contract checks must run when CI has the pinned tools")
+    assert selected == str(exe.resolve())
 
 
 @pytest.mark.parametrize(
