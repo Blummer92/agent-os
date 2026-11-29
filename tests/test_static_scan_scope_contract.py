@@ -162,3 +162,17 @@ def test_legacy_test_names_and_case_are_recognized():
     for name in ("src/test.py", "src/Tests.PY", "src/Tests/handler.py", "src/TEST_API.py"):
         assert scope.is_test_path(name)
     assert not scope.is_test_path("src/context.py")
+
+
+def test_selected_source_rows_do_not_change_roster_or_digest(tmp_path):
+    head = repository(tmp_path, {"src/demo.py": "pass\n", "e2e/case.py": "pass\n",
+                                 "testing/production.py": "pass\n", "tests/fixtures/data.py": "pass\n"})
+    rows = {"obsolete": None}
+    both = scope.tracked_python(tmp_path, head, "production-with-tests")
+    assert scope.tracked_python(tmp_path, head, "production-with-tests", selected_sources=rows) == both
+    assert list(rows) == both[0]
+    assert {name for name, row in rows.items() if row.profile == "test"} == {"e2e/case.py"}
+    assert scope.tracked_python(tmp_path, head, "production", selected_sources=rows) == scope.tracked_python(
+        tmp_path, head, "production"
+    )
+    assert set(rows) == {"src/demo.py", "testing/production.py"}

@@ -127,7 +127,7 @@ def test_pyan3_cross_distribution_alias_and_test_caller(tmp_path, inputs):
     assert not {"sample.core.live", "sample.core.tested_only", "tests.test_sample.test_target"} & candidates.keys()
 
 
-def test_pyan_expanded_profiles_keep_canonical_test_roles(tmp_path):
+def test_pyan_expanded_profiles_keep_canonical_test_roles(tmp_path, monkeypatch):
     require_pinned_pyan()
     sha = repository(tmp_path, {
         "src/demo.py": (
@@ -147,8 +147,22 @@ def test_pyan_expanded_profiles_keep_canonical_test_roles(tmp_path):
     roles = {item.path: item.profile for item in discover(tmp_path, sha).files}
     assert roles["testing/probe.py"] == "production"
     assert roles["e2e/check.py"] == "test"
+    from scripts import agent_os_ci_source_inventory as inventory
+
+    tree_walks = []
+    real_git = inventory._git
+
+    def observed_git(root, *args):
+        if args and args[0] == "ls-tree":
+            tree_walks.append(args[-1])
+        return real_git(root, *args)
+
+    monkeypatch.setattr(inventory, "_git", observed_git)
     both = scan(tmp_path, tmp_path / "both", sha=sha, profile="production-with-tests")
     assert both["status"] == "ok", both["detail"]
+    # The first pass feeds both source selection and test roles; the second
+    # independently checks no selected working-tree bytes changed.
+    assert tree_walks == [sha, sha]
     assert both["sources"] == ["e2e/check.py", "src/demo.py", "testing/probe.py"]
     assert {row["id"]: row["callers"] for row in both["test_only_referenced"]} == {
         "demo.only_e2e": ["e2e.check.verify"],

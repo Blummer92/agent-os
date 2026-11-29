@@ -84,9 +84,11 @@ def _verified_source(root: Path, name: str, oid: str) -> None:
 
 
 def tracked_python(
-    root: Path, head: str, profile: str, *, skipped_counts: dict[str, int] | None = None,
+    root: Path, head: str, profile: str, *,
+    skipped_counts: dict[str, int] | None = None,
+    selected_sources: dict[str, Source] | None = None,
 ) -> tuple[list[str], str]:
-    """Verify exact committed lower-case .py blobs; optionally collect exclusion counts."""
+    """Verify committed .py blobs; optionally export roles/counts from the same snapshot."""
     if profile not in PROFILES or type(head) is not str or not _HEX.fullmatch(head):
         raise ValueError("invalid-profile-or-head")
     try:
@@ -126,7 +128,7 @@ def tracked_python(
         raise ValueError("invalid-source-inventory")
 
     roles = {"production"} if profile == "production" else {"production", "test"}
-    entries: dict[str, tuple[str, str]] = {}
+    entries: dict[str, Source] = {}
     seen: set[str] = set()
     skipped: Counter[str] = Counter()
     for item in inventory.files:
@@ -148,18 +150,21 @@ def tracked_python(
         else:
             if item.mode not in {"100644", "100755"}:
                 raise ValueError(f"unsupported-python-file-type: {name!r}")
-            entries[name] = (item.blob, item.mode)
+            entries[name] = item
     if not entries or len(entries) > MAX_FILES:
         raise ValueError("empty-or-oversized-static-profile")
 
     digest = sha256()
     names = sorted(entries)
     for name in names:
-        oid, mode = entries[name]
-        _verified_source(root, name, oid)
-        digest.update(f"{profile}\0{mode}\0{oid}\0{name}\n".encode("utf-8"))
+        item = entries[name]
+        _verified_source(root, name, item.blob)
+        digest.update(f"{profile}\0{item.mode}\0{item.blob}\0{name}\n".encode("utf-8"))
     check_checkout()
     if skipped_counts is not None:
         skipped_counts.clear()
         skipped_counts.update(sorted(skipped.items()))
+    if selected_sources is not None:
+        selected_sources.clear()
+        selected_sources.update((name, entries[name]) for name in names)
     return names, digest.hexdigest()

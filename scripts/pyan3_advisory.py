@@ -19,7 +19,6 @@ import subprocess
 import sys
 import tempfile
 
-from scripts.agent_os_ci_source_inventory import discover
 from scripts.agent_os_static_scan_scope import (
     MAX_FILES, MAX_SOURCE_BYTES, PROFILES, is_test_path, tracked_python,
 )
@@ -486,13 +485,12 @@ def scan(
                 f"{oid}\0{name}\n" for name, oid in entries.items()
             ).encode("utf-8")).hexdigest()
         else:
-            names, manifest_digest = tracked_python(root, valid_sha, profile)
-            selected = set(names)
-            inventory = discover(root, valid_sha)
-            entries = {
-                item.path: item.blob for item in inventory.files if item.path in selected
-            }
-            test_paths = selected.intersection(item.path for item in inventory.select("test", "python"))
+            selected_sources = {}
+            names, manifest_digest = tracked_python(
+                root, valid_sha, profile, selected_sources=selected_sources,
+            )
+            entries = {name: item.blob for name, item in selected_sources.items()}
+            test_paths = {name for name, item in selected_sources.items() if item.profile == "test"}
         files = [root / name for name in names]
         modules = _logical_modules(files, root)
         source_text: dict[str, str] = {}

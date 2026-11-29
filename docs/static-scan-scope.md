@@ -33,6 +33,10 @@ expanded profiles use the committed inventory, not this heuristic.
 The result remains `(sorted_relative_names, sha256)`. Callers that need
 exclusion counts can pass a fresh `skipped_counts={}` mapping; a successful
 call replaces the mapping with nonzero counts, one reason per unselected file.
+The optional `selected_sources={}` output exposes the same verified inventory
+rows keyed by normalized path. Pyan3 uses those rows for its source blobs and
+test caller labels, not a redundant tree read. It still re-checks the selected
+manifest after analysis; neither optional output changes the digest.
 The manifest digest covers the requested profile, committed Git mode, committed
 blob, and normalized name for every included row, with NUL field delimiters and a
 line feed after each row, ordered by the path. Prior digests should not be reused
