@@ -19,7 +19,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: stacked-validation-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ inputs.expected_base_sha }}-${{ github.sha }}
+  group: stacked-validation-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ inputs.expected_base_sha }}
   cancel-in-progress: false
 
 env:
@@ -40,6 +40,7 @@ jobs:
       actions: read
     outputs:
       reuse: ${{ steps.admit.outputs.reuse }}
+      plan_sha256: ${{ steps.admit.outputs.plan_sha256 }}
     steps:
       - name: Refuse unapproved dispatch before checkout
         run: |
@@ -47,13 +48,20 @@ jobs:
           test "$GITHUB_REPOSITORY" = "Blummer92/agent-os"
           test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
           test "$GITHUB_REF" = "refs/heads/main"
+          test "$REPO_OWNER" = "Blummer92"
           test "$GITHUB_ACTOR" = "$REPO_OWNER"
           test "$TRIGGERING_ACTOR" = "$REPO_OWNER"
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          test "$HEAD_SHA" != "$BASE_SHA"
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Bind current head and dependency and compute canonical plan
+        timeout-minutes: 5
         id: admit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,7 +70,7 @@ jobs:
       - name: Upload exact-head/base plan
         uses: actions/upload-artifact@v7
         with:
-          name: stacked-plan-${{ github.run_attempt }}
+          name: stacked-plan-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stacked-plan.json
           if-no-files-found: error
           retention-days: 7
@@ -72,21 +80,45 @@ jobs:
     needs: admit
     if: ${{ needs.admit.result == 'success' && needs.admit.outputs.reuse == '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
+      PLAN_SHA256: ${{ needs.admit.outputs.plan_sha256 }}
+    defaults:
+      run:
+        working-directory: candidate
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
+          path: trusted
+          persist-credentials: false
+      - name: Download admitted plan
+        uses: actions/download-artifact@v7
+        with:
+          name: stacked-plan-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Bind downloaded plan to exact head and base
+        timeout-minutes: 2
+        working-directory: trusted
+        run: python3 -m scripts.agent_os_stacked_validation validate-plan
+      - uses: actions/checkout@v7
+        with:
           ref: ${{ inputs.expected_head_sha }}
+          path: candidate
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify checkout and dependency ancestry
+      - name: Verify checkout and dependency and workflow ancestry
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
-          git cat-file -e "$GITHUB_SHA^{commit}"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "$HEAD_SHA"; then
+            echo "::error::Refresh the stack onto the current protected workflow revision before validation."
+            exit 1
+          fi
           git update-ref refs/remotes/origin/main "$GITHUB_SHA"
       - uses: actions/setup-python@v7
         with:
@@ -94,7 +126,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+      - name: Bind pip dependency declarations to the trusted plan
+        timeout-minutes: 2
+        working-directory: trusted
+        run: python3 -m scripts.agent_os_stacked_validation verify-pip
       - name: Install validation dependencies
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           python -m pip install -r requirements-dev.txt
@@ -102,6 +139,7 @@ jobs:
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
       - name: Run aggregate validation
+        timeout-minutes: 30
         id: aggregate
         env:
           CI_JUNIT_DIR: ${{ runner.temp }}/stacked-junit
@@ -111,25 +149,43 @@ jobs:
           CI_JUNIT_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: bash ./scripts/ci-local.sh --hosted
       - name: Run applicable frontend checks
+        timeout-minutes: 15
+        if: ${{ !cancelled() && (steps.aggregate.outcome == 'success' || steps.aggregate.outcome == 'failure') }}
         env:
           EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
-        run: python scripts/agent_os_frontend_checks.py
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_RUN_ID" =~ ^[1-9][0-9]*$ && "$EXPECTED_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          test "$EXPECTED_RUN_ID" = "$GITHUB_RUN_ID"
+          test "$EXPECTED_RUN_ATTEMPT" = "$GITHUB_RUN_ATTEMPT"
+          printf 'Frontend validation: head=%s run=%s attempt=%s\n' "$EXPECTED_HEAD_SHA" "$EXPECTED_RUN_ID" "$EXPECTED_RUN_ATTEMPT"
+          python scripts/agent_os_frontend_checks.py
       - name: Upload aggregate JUnit
+        id: junit
+        continue-on-error: true
         if: ${{ always() && (steps.aggregate.outcome == 'success' || steps.aggregate.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
-          name: stacked-junit-${{ github.run_attempt }}
+          name: stacked-junit-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stacked-junit/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
       - name: Upload branch coverage
+        id: coverage
+        continue-on-error: true
         if: ${{ always() && (steps.aggregate.outcome == 'success' || steps.aggregate.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
-          name: stacked-coverage-${{ github.run_attempt }}
+          name: stacked-coverage-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stacked-coverage/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
+
+      - name: Warn when validation artifacts were not uploaded
+        if: ${{ !cancelled() && (steps.junit.outcome == 'failure' || steps.coverage.outcome == 'failure') }}
+        run: echo "::warning::One or more diagnostic uploads failed; completion still requires exact-attempt artifacts."
 
   complete:
     name: Recheck stack identity and evidence
@@ -141,21 +197,31 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
+    env:
+      PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
+      PLAN_SHA256: ${{ needs.admit.outputs.plan_sha256 }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Download admitted plan
+        uses: actions/download-artifact@v7
+        with:
+          name: stacked-plan-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
       - name: Explain duplicate execution
+        timeout-minutes: 5
         if: ${{ needs.admit.outputs.reuse != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           PRIOR_RUN: ${{ needs.admit.outputs.reuse }}
         run: |
           set -euo pipefail
-          python3 -m scripts.agent_os_stacked_validation confirm-reuse
+          python3 -m scripts.agent_os_stacked_validation confirm-reuse > "$RUNNER_TEMP/stacked-completion.json"
           printf 'Exact tuple already validated in run %s. No new aggregate was executed.\n' "$PRIOR_RUN" >> "$GITHUB_STEP_SUMMARY"
       - name: Require completed execution and fresh refs
+        timeout-minutes: 5
         if: ${{ needs.admit.outputs.reuse == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -165,10 +231,9 @@ jobs:
           test "$VALIDATE_RESULT" = "success"
           python3 -m scripts.agent_os_stacked_validation complete > "$RUNNER_TEMP/stacked-completion.json"
       - name: Upload advisory completion receipt
-        if: ${{ needs.admit.outputs.reuse == '' }}
         uses: actions/upload-artifact@v7
         with:
-          name: stacked-completion-${{ github.run_attempt }}
+          name: stacked-completion-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stacked-completion.json
           if-no-files-found: error
           retention-days: 7
