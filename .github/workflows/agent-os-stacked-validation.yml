@@ -84,7 +84,6 @@ jobs:
     permissions:
       contents: read
     env:
-      PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
       PLAN_SHA256: ${{ needs.admit.outputs.plan_sha256 }}
     defaults:
       run:
@@ -103,6 +102,8 @@ jobs:
       - name: Bind downloaded plan to exact head and base
         timeout-minutes: 2
         working-directory: trusted
+        env:
+          PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
         run: python3 -m scripts.agent_os_stacked_validation validate-plan
       - uses: actions/checkout@v7
         with:
@@ -129,6 +130,8 @@ jobs:
       - name: Bind pip dependency declarations to the trusted plan
         timeout-minutes: 2
         working-directory: trusted
+        env:
+          PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
         run: python3 -m scripts.agent_os_stacked_validation verify-pip
       - name: Install validation dependencies
         timeout-minutes: 10
@@ -198,7 +201,6 @@ jobs:
       actions: read
       pull-requests: read
     env:
-      PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
       PLAN_SHA256: ${{ needs.admit.outputs.plan_sha256 }}
     steps:
       - uses: actions/checkout@v7
@@ -215,6 +217,7 @@ jobs:
         if: ${{ needs.admit.outputs.reuse != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
           PRIOR_RUN: ${{ needs.admit.outputs.reuse }}
         run: |
           set -euo pipefail
@@ -225,6 +228,7 @@ jobs:
         if: ${{ needs.admit.outputs.reuse == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
           VALIDATE_RESULT: ${{ needs.validate.result }}
         run: |
           set -euo pipefail

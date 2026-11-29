@@ -835,3 +835,21 @@ def test_reuse_has_a_distinct_uploaded_receipt_and_cannot_become_execution_proof
         )
         is None
     )
+
+
+def test_runner_temp_context_is_not_used_in_job_environment():
+    spec = config("agent-os-stacked-validation.yml")
+    consumers = {"admit", "validate-plan", "verify-pip", "confirm-reuse", "complete"}
+    observed = set()
+    for job in spec["jobs"].values():
+        assert not any(
+            "${{ runner." in value for value in job.get("env", {}).values()
+        )
+        for step in job["steps"]:
+            run = step.get("run", "")
+            for consumer in consumers:
+                command = f"python3 -m scripts.agent_os_stacked_validation {consumer}"
+                if any(line.startswith(command) for line in run.splitlines()):
+                    observed.add(consumer)
+                    assert step["env"]["PLAN_DEST"] == "${{ runner.temp }}/stacked-plan.json"
+    assert observed == consumers
