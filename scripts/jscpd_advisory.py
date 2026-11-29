@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import hashlib
+from io import StringIO
 import json
 import os
 import signal
@@ -17,6 +18,7 @@ import sys
 import tarfile
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import monotonic
+import tokenize
 
 if __package__:
     from .agent_os_ci_source_inventory import Source, discover
@@ -40,6 +42,8 @@ MAX_INVENTORY = 16_000_000
 MAX_TREE = 96_000_000
 MAX_FILE = 1_000_000
 MAX_LINES = 100_000
+MAX_UNEQUAL_SPAN_BYTES = 64 * 1024
+MAX_UNEQUAL_PROOF_BYTES = 8 * 1024 * 1024
 SUMMARY_LIMIT = 100
 HEX40 = re.compile(r"[a-f0-9]{40}")
 LIMITATIONS = "Textual clone candidates only; never deletion or semantic equivalence evidence."
@@ -331,6 +335,37 @@ def _quarantine_coordinates(clone: object, files: dict, staging: Path) -> dict:
     return details
 
 
+def _python_span_tokens(source: bytes, start: int, end: int) -> tuple | None:
+    """Use full-source token context; never reinterpret text inside a multiline token."""
+    try:
+        text = source.decode("utf-8")
+        result = []
+        for token in tokenize.generate_tokens(StringIO(text).readline):
+            if token.start[0] > end:
+                break
+            if token.end[0] < start:
+                continue
+            if token.start[0] < start or token.end[0] > end or token.type == tokenize.ERRORTOKEN:
+                return None
+            if token.type == tokenize.NL and not token.line.strip(" \t\r\n"):
+                continue
+            result.append((token.type, token.string))
+    except (UnicodeError, SyntaxError, tokenize.TokenError):
+        return None
+    return tuple(result) if any(kind == tokenize.NAME for kind, _ in result) else None
+
+
+def _verified_unequal_python_spans(left: tuple, right: tuple) -> bool:
+    left_bytes, left_range, left_fragment = left
+    right_bytes, right_range, right_fragment = right
+    if sum(bool(line.strip(b" \t\r")) for line in left_fragment.split(b"\n")) != sum(
+        bool(line.strip(b" \t\r")) for line in right_fragment.split(b"\n")
+    ):
+        return False
+    tokens = _python_span_tokens(left_bytes, *left_range)
+    return tokens is not None and tokens == _python_span_tokens(right_bytes, *right_range)
+
+
 def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = False
                 ) -> tuple[list, dict, dict, list]:
     if not isinstance(report, dict) or not isinstance(report.get("duplicates"), list):
@@ -339,6 +374,7 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
     if not isinstance(stats, dict) or not isinstance(stats.get("formats"), dict):
         raise ScanError("missing-native-coverage")
     sources = {}
+    clone_sources = set()
     token_total = 0
     for name, fmt in stats["formats"].items():
         if not isinstance(fmt, dict) or not isinstance(fmt.get("sources"), dict):
@@ -346,9 +382,13 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
         for path, detail in fmt["sources"].items():
             key = _file_key(path, staging, files)
             if ((name,key) in sources or not isinstance(detail,dict) or
-                    not _integer(detail.get("lines"),1) or not _integer(detail.get("tokens"),1)):
+                    not _integer(detail.get("lines")) or not _integer(detail.get("tokens"))):
                 raise ScanError("bad-native-coverage")
+            # v4 token maps report last minus first, so a singleton map may
+            # have zero extent. It proves presence but cannot substantiate a clone.
             sources[name,key]=detail["lines"]
+            if detail["lines"] > 0 and detail["tokens"] > 0:
+                clone_sources.add((name, key))
             token_total += detail["tokens"]
     # Embedded languages can give more than one token map per physical file.
     if {key for _,key in sources} != files.keys():
@@ -363,30 +403,59 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
     normalized,invalid=[],[]
     seen_spans = set()
     source_lines={}
+    proof_bytes_left = MAX_UNEQUAL_PROOF_BYTES
     for index,d in enumerate(report["duplicates"]):
         try:
             if (not isinstance(d,dict) or not _integer(d.get("lines"),1) or
                     not isinstance(d.get("format"),str)):
                 raise ScanError("invalid-clone-row")
             row={"format":d["format"],"lines":d["lines"]}
+            fragments = []
+            locations = []
             for name in ("firstFile","secondFile"):
                 loc=d.get(name)
                 if not isinstance(loc,dict):
                     raise ScanError("invalid-clone-location")
                 key=_file_key(loc.get("name"),staging,files)
                 ent=files[key]
-                if (d["format"],key) not in sources or not _format_matches(key,d["format"]):
+                if (d["format"],key) not in clone_sources or not _format_matches(key,d["format"]):
                     raise ScanError("unbound-clone-format")
                 a,b=loc.get("start"),loc.get("end")
                 if not _integer(a,1) or not _integer(b,a) or b>ent["physical_lines"]:
                     raise ScanError("out-of-range-clone-location")
-                if b - a + 1 != row["lines"]:
+                if name == "firstFile" and b - a + 1 != row["lines"]:
                     raise ScanError("clone-span-length-mismatch")
                 if key not in source_lines:
-                    source_lines[key]=(staging/key).read_bytes().split(b"\n")
-                span_hash=hashlib.sha256(b"\n".join(source_lines[key][a-1:b])).hexdigest()
+                    staged = staging / key
+                    if staged.is_symlink() or not staged.is_file():
+                        raise ScanError("staged-clone-blob-mismatch")
+                    with staged.open("rb") as stream:
+                        data = stream.read(MAX_FILE + 1)
+                    if len(data) > MAX_FILE or _blob(data) != ent["blob"]:
+                        raise ScanError("staged-clone-blob-mismatch")
+                    source_lines[key] = data.split(b"\n")
+                fragment = b"\n".join(source_lines[key][a-1:b])
+                fragments.append(fragment)
+                locations.append((key, a, b))
+                span_hash=hashlib.sha256(fragment).hexdigest()
                 row[name]={"name":ent["path"],"start":a,"end":b,"blob_sha":ent["blob"],
                            "span_sha256":span_hash}
+            second = row["secondFile"]
+            if second["end"] - second["start"] + 1 != row["lines"]:
+                if row["format"] != "python" or any(
+                    len(fragment) > MAX_UNEQUAL_SPAN_BYTES for fragment in fragments
+                ):
+                    raise ScanError("clone-span-length-mismatch")
+                size = sum((staging / key).stat().st_size for key, _, _ in locations)
+                if size > proof_bytes_left:
+                    raise ScanError("clone-span-length-mismatch")
+                proof_bytes_left -= size
+                proof = [
+                    (b"\n".join(source_lines[key]), (start, end), fragment)
+                    for (key, start, end), fragment in zip(locations, fragments, strict=True)
+                ]
+                if not _verified_unequal_python_spans(*proof):
+                    raise ScanError("clone-span-length-mismatch")
             if _span(row["firstFile"])==_span(row["secondFile"]):
                 raise ScanError("self-clone-location")
         except ScanError as e:

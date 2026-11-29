@@ -33,3 +33,21 @@ A malformed clone row, for example a reversed start/end span from one historical
 Run the guard in both advisory jobs with `if: always()`, after evidence generation and upload. Otherwise a failed earlier step skips the guard before it can report `artifact-missing`. This does not make the guard a dependency of authoritative aggregate validation.
 
 An `ok` report needs its producer's positive completeness marker and a supported profile. A zero-findings report additionally needs nonempty scan evidence (jscpd `scanned_files`, Pyan3 `parsed_files`). Legacy successful reports without completeness are intentionally rejected. Before rollout, make the ordinary pilot producers emit this actual evidence; do not synthesize it in the guard. A truncated preview is exactly 100 summaries and a larger count within the guard cap. No classification grants authority or authorizes code removal.
+
+For 4.0.5, the JSON reporter's clone `lines` is the **first** fragment's
+inclusive physical span, not a second-fragment length promise. Both
+endpoints must bind and fall inside their own committed file. For unequal
+spans the runner accepts only bounded Python slices with the same number of
+nonblank lines and matching token sequences in full source context. It ignores
+blank-line NL tokens, not comments, indentation, or literal contents. It
+refuses slices cutting through a token or exceeding 64 KiB per fragment or
+8 MiB total source-byte verification budget per report. Other unequal spans
+remain quarantined. This does not certify semantic equivalence or repair
+invalid coordinates. Clone span hashes are derived only from staged bytes
+that match their committed blob.
+
+Coverage is by exact file/format map presence. v4 numeric extents use
+last-minus-first, so a legitimate singleton or single-line map can have zero
+extent. Negative, missing, duplicate, or inconsistent coverage is still
+refused; zero-extent maps do not substantiate clone claims. This distinction
+does not change the policy for incomplete scans.
