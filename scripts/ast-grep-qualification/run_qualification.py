@@ -2573,7 +2573,7 @@ def _p2_fixture_intake(text: str, expected_sha256: str | None,
 
 
 def _p2_attempt_find(engine, root, source: str, *, pattern=None, rule=None,
-                     kind=None) -> dict:
+                     kind=None, inspect_node=None) -> dict:
     """One independent engine attempt. Success counts exactly 1 invocation,
     mirroring the Phase-1 counting rule; a raising call counts 0 and is
     recorded with its full repr(exc). Never raises."""
@@ -2608,11 +2608,13 @@ def _p2_attempt_find(engine, root, source: str, *, pattern=None, rule=None,
         except ValueError:
             continue
         text, truncated = bounded_text(text)
-        findings.append({"line_start": s_line, "line_end": e_line,
-                         "start_column": s_col, "end_column": e_col,
-                         "span_sha256": span_sha256(source, s_line, e_line),
-                         "matched_text": text,
-                         "matched_text_truncated": truncated})
+        finding = {"line_start": s_line, "line_end": e_line,
+                   "start_column": s_col, "end_column": e_col,
+                   "span_sha256": span_sha256(source, s_line, e_line),
+                   "matched_text": text, "matched_text_truncated": truncated}
+        if inspect_node is not None:
+            finding["decorated_evidence"] = inspect_node(source, node)
+        findings.append(finding)
     return {"status": "observed-pass", "call": call, "reason": None,
             "exception_repr": None, "findings": findings,
             "finding_count": len(nodes), "invocations": 1,
@@ -2955,6 +2957,57 @@ def _p2_yaml_diff(before_map: dict, after_map: dict) -> list[dict]:
                          "before": before_map.get(path),
                          "after": after_map.get(path)})
     return diff
+
+
+def _p2_yaml_pinned_p1_check(before_facts: list[dict], after_facts: list[dict],
+                             changed_line: int) -> dict:
+    """Compare the P1 mapping without losing the recorded native spelling.
+
+    The pinned file uses JSON-compatible flow YAML: the engine's key field
+    retains quotes. Compare simple identifier keys by their content, leaving
+    escaped, typed, or compound keys untouched. Do not parse source text,
+    reconstruct spans, or silently accept duplicate canonical paths.
+    """
+    def top_level_facts(facts: list[dict]) -> list[dict]:
+        result = []
+        for fact in facts:
+            if len(fact["path"]) != 1:
+                continue
+            key = fact["path"][0]
+            if isinstance(key, str):
+                match = re.fullmatch(r"""(['"])([A-Za-z_][A-Za-z0-9_-]*)\1""", key)
+                if match is not None:
+                    key = match.group(2)
+            result.append(dict(fact, path=[key]))
+        return result
+
+    before = top_level_facts(before_facts)
+    after = top_level_facts(after_facts)
+    before_map, before_duplicates = _p2_yaml_fact_map(before)
+    after_map, after_duplicates = _p2_yaml_fact_map(after)
+    diff = _p2_yaml_diff(before_map, after_map)
+    expected_path = ("aggregate_paths",)
+    head_witness = next((fact for fact in after if tuple(fact["path"]) == expected_path
+                         and fact["key_line"] == changed_line), None)
+    # Nested flow-sequence entries can share a derived path because the
+    # enumerator does not attribute flow-item indexes. Compare the complete
+    # native root-pair spans outside aggregate_paths, not a lossy descendant
+    # path map. This detects any change within focused_rules as well.
+    def other_spans(facts: list[dict]) -> dict:
+        return {tuple(fact["path"]): fact["pair_span"]["span_sha256"]
+                for fact in facts if tuple(fact["path"]) != expected_path}
+
+    before_spans, after_spans = other_spans(before), other_spans(after)
+    outside_changes = sorted(
+        (list(path) for path in before_spans.keys() | after_spans.keys()
+         if before_spans.get(path) != after_spans.get(path)), key=str)
+    passed = (not before_duplicates and not after_duplicates and len(diff) == 1
+              and tuple(diff[0]["path"]) == expected_path and head_witness is not None
+              and not outside_changes)
+    return {"check_kind": "pinned-p1", "diff": diff, "changed_line": changed_line,
+            "duplicate_paths": {"before": before_duplicates, "after": after_duplicates},
+            "changed_outside_root_spans": outside_changes,
+            "frozen_check": "observed-pass" if passed else "observed-fail"}
 
 
 def _p2_yaml_derivation_check(fixture: dict, before_facts: list[dict],
@@ -4306,7 +4359,7 @@ def _p2_traversal_relation(engine, root, source: str, case: dict,
 
 # --- Phase (c): defect probes (DESIGN-SPEC 4) ------------------------------
 
-def _p2_defect_kind_nodes(engine, root, source: str, established: dict) -> dict:
+def _p2_defect_kind_nodes(engine, root, source: str, established: dict, *, decorated: bool = False) -> dict:
     """Kind enumeration for def/call kinds established by introspection.
     Returns {kind_label: [span dicts]}; empty when kinds unestablished."""
     result: dict = {}
@@ -4314,9 +4367,119 @@ def _p2_defect_kind_nodes(engine, root, source: str, established: dict) -> dict:
         kind = established.get("kind_by_pattern", {}).get(pattern_key)
         if not kind:
             continue
-        attempt = _p2_attempt_find(engine, root, source, kind=kind)
+        inspect_node = _p2_c_parent_evidence if decorated and label == "def" else None
+        attempt = _p2_attempt_find(engine, root, source, kind=kind, inspect_node=inspect_node)
         result[label] = {"kind": kind, "attempt": attempt, "spans": attempt["findings"]}
+    if decorated:
+        kind = "decorated_definition"
+        attempt = _p2_attempt_find(engine, root, source, kind=kind, inspect_node=_p2_c_node_evidence)
+        result["decorated"] = {"kind": kind, "attempt": attempt, "spans": attempt["findings"]}
     return result
+
+
+def _p2_c_span(source: str, node) -> dict:
+    """Read an exact source slice from a required native range (no fallback)."""
+    position = node.range()
+    lines = source.encode("utf-8").splitlines(keepends=True)
+    start, end = position.start, position.end
+    if not (0 <= start.line <= end.line < len(lines)):
+        raise ValueError("decorated span outside source")
+    if not (0 <= start.column <= len(lines[start.line]) and
+            0 <= end.column <= len(lines[end.line])):
+        raise ValueError("decorated span column outside source")
+    start_offset = sum(map(len, lines[:start.line])) + start.column
+    end_offset = sum(map(len, lines[:end.line])) + end.column
+    raw = source.encode("utf-8")[start_offset:end_offset]
+    if not raw or raw != node.text().encode("utf-8"):
+        raise ValueError("decorated native text/range mismatch")
+    return {"line_start": start.line + 1, "line_end": end.line + int(end.column != 0),
+            "start_column": start.column, "end_column": end.column,
+            "span_sha256": span_sha256(source, start.line + 1, end.line + int(end.column != 0)),
+            "node_sha256": sha256_bytes(raw)}
+
+
+def _p2_c_node_evidence(source: str, wrapper) -> dict:
+    """Attribute native decorated_definition children to this wrapper only."""
+    try:
+        if wrapper is None or wrapper.kind() != "decorated_definition":
+            raise ValueError("decorated_definition not observed")
+        children = wrapper.children()
+        defs = [child for child in children if child.kind() == "function_definition"]
+        decorators = [child for child in children if child.kind() == "decorator"]
+        if len(defs) != 1 or not decorators:
+            raise ValueError("decorated definition lacks unique function or decorator")
+        function = _p2_c_span(source, defs[0])
+        citation = _p2_c_span(source, wrapper)
+        decorator_spans = [_p2_c_span(source, child) for child in decorators]
+        names = [_p2_c_span(source, child) for decorator in decorators
+                 for child in decorator.children() if child.kind() == "identifier"]
+        if (not _p2_contains(citation, function) or
+                not all(_p2_contains(citation, span) and _p2_ends_before(span, function)
+                        for span in decorator_spans) or
+                (citation["line_start"], citation["start_column"]) !=
+                (decorator_spans[0]["line_start"], decorator_spans[0]["start_column"]) or
+                (citation["line_end"], citation["end_column"]) !=
+                (function["line_end"], function["end_column"])):
+            raise ValueError("decorated definition ranges disagree")
+        symbol = defs[0].field("name")
+        _p2_c_span(source, symbol)
+        return {"symbol": symbol.text(), "citation": citation, "function": function,
+                "decorators": decorator_spans, "decorator_names": names}
+    except (AttributeError, IndexError, RuntimeError, TypeError, ValueError) as exc:
+        return {"error": type(exc).__name__}
+
+
+def _p2_c_parent_evidence(source: str, function) -> dict:
+    """Derive a citation via the bare function node's direct parent."""
+    try:
+        evidence = _p2_c_node_evidence(source, function.parent())
+        if "error" not in evidence and _p2_c_span(source, function) != evidence["function"]:
+            raise ValueError("parent's function does not match the observed function")
+        return evidence
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        return {"error": type(exc).__name__}
+
+
+def _p2_c_frozen_check(frozen: dict, findings: list[dict], changed: dict) -> dict:
+    """Check both source sides; a bare def, unrelated wrapper, or empty side cannot pass."""
+    facts = {side: [f["decorated_evidence"] for f in findings if f["side"] == side and
+                    (f.get("decorated_evidence") or {}).get("symbol") == frozen["symbol"]]
+             for side in ("before", "after")}
+    if any(len(side) != 1 for side in facts.values()):
+        return {"passed": False, "reason": "missing or ambiguous native decorated evidence",
+                "observations": {k: len(v) for k, v in facts.items()}}
+    before, after = facts["before"][0], facts["after"][0]
+    citations = [before["citation"], after["citation"]]
+    expected_span = frozen.get("citation_span")
+    expected_name = frozen.get("decorator_name_span")
+    name_match = expected_name is None or all(
+        len(f["decorator_names"]) == 1 and
+        f["decorator_names"][0]["line_start"] == f["decorator_names"][0]["line_end"] == expected_name["line"] and
+        f["decorator_names"][0]["start_column"] == expected_name["byte_start"] and
+        f["decorator_names"][0]["end_column"] == expected_name["byte_end_excl"]
+        for f in (before, after))
+    expected_changed_lines = frozen["changed_lines"]
+    side_lines = [changed["base"], changed["head"]]
+    def covers(span, lines):
+        return all(span["line_start"] <= line <= span["line_end"] for line in lines)
+
+    checks = {
+        "citation_spans": expected_span is None or all(
+            [s["line_start"], s["line_end"]] == expected_span for s in citations),
+        "changed_lines": changed["status"] == "observed-pass" and
+            all(lines == expected_changed_lines for lines in side_lines),
+        "changed_lines_covered": all(
+            lines and covers(f["citation"], lines) and all(
+                any(covers(span, [line]) for span in [f["function"], *f["decorators"]])
+                for line in lines)
+            for f, lines in zip((before, after), side_lines)),
+        "changed": (before["citation"]["node_sha256"] != after["citation"]["node_sha256"]) == frozen["changed"],
+        "decorator_changed": ([d["node_sha256"] for d in before["decorators"]] !=
+                              [d["node_sha256"] for d in after["decorators"]]) == frozen["decorator_changed"],
+        "decorator_name_span": name_match,
+    }
+    return {"passed": all(checks.values()), "checks": checks, "citations": citations,
+            "decorator_spans": [before["decorators"], after["decorators"]]}
 
 
 def _p2_defect_derivation(pair: dict, kind_nodes: dict, source_before: str,
@@ -4449,7 +4612,8 @@ def phase2_defect(engine, blocked_reason, past_deadline,
             if pair["family"] == "C":
                 candidates.append(("decorator-pattern", "@$DECORATOR\ndef display_label():\n    $$$BODY"))
             for candidate_id, pattern in candidates:
-                attempt = _p2_attempt_find(engine, root, source, pattern=pattern)
+                inspect_node = _p2_c_node_evidence if candidate_id == "decorator-pattern" else None
+                attempt = _p2_attempt_find(engine, root, source, pattern=pattern, inspect_node=inspect_node)
                 attempt["candidate_id"] = candidate_id
                 attempt["side"] = side
                 pattern_attempts.append(attempt)
@@ -4477,26 +4641,12 @@ def phase2_defect(engine, blocked_reason, past_deadline,
                 for side in ("before", "after"))
             span_check["passed"] = span_check["call_line_present"]
         elif pair["family"] == "C":
-            def_spans = [f for f in pattern_findings if f["candidate_id"] == "def-pattern"]
-            span_check["citation_starts_line_1"] = any(
-                f["side"] == side and f["line_start"] == 1 and f["line_end"] == 3 for f in def_spans)
-            span_check["defective_citation_2_3_present"] = any(
-                (f["line_start"], f["line_end"]) == (2, 3) for f in def_spans)
-            span_check["passed"] = any(
-                f["side"] == side and (f["line_start"], f["line_end"]) == (1, 3) for f in def_spans)
+            # Keep bare definition matches as diagnostic observations, not citations.
+            span_check.update(_p2_c_frozen_check(frozen, pattern_findings, changed_set))
         pattern_status = "observed-pass" if span_check.get("passed") else (
             "unsupported" if pattern_attempts and all(a["status"] != "observed-pass" for a in pattern_attempts) else "observed-fail")
         # Diff-attribution check for family C (DESIGN-SPEC 4.4, mandatory).
-        attribution: dict | None = None
-        if pair["family"] == "C":
-            changed_lines_set = set(changed["base_changed_lines"]) | set(changed["head_changed_lines"])
-            citations = [(f["line_start"], f["line_end"]) for f in pattern_findings if f["candidate_id"] == "def-pattern"]
-            attribution = {"changed_lines": sorted(changed_lines_set),
-                           "citations": citations,
-                           "changed_lines_overlap": [bool(set(range(a, b + 1)) & changed_lines_set) for a, b in citations],
-                           "passed": any(set(range(a, b + 1)) & changed_lines_set for a, b in citations) if citations else False}
-            if not attribution["passed"]:
-                pattern_status = "observed-fail"
+        attribution = span_check if pair["family"] == "C" else None
         rows.append({"phase": "defect", "convention": "pattern", "pair_id": pair["id"],
                      "family": pair["family"], "status": pattern_status,
                      "reason": None if pattern_status == "observed-pass" else "frozen span/attribution check failed; see span_check/attribution",
@@ -4518,7 +4668,8 @@ def phase2_defect(engine, blocked_reason, past_deadline,
             engine.set_ledger_context("defect", f"{pair['id']}:{side}:kind")
             try:
                 root = engine.parse(source, "python")
-                kind_records[side] = _p2_defect_kind_nodes(engine, root, source, established)
+                kind_records[side] = _p2_defect_kind_nodes(
+                    engine, root, source, established, decorated=pair["family"] == "C")
             except Exception as exc:  # noqa: BLE001
                 kind_records[side] = {"error": repr(exc)}
         if any("def" in (kind_records.get(side) or {}) for side in ("before", "after")):
@@ -4527,14 +4678,11 @@ def phase2_defect(engine, blocked_reason, past_deadline,
             for side in ("before", "after"):
                 for span in (kind_records[side].get("def") or {}).get("spans", []):
                     def_spans_all.append({**span, "side": side})
-            if pair["family"] in ("A", "C"):
+            if pair["family"] == "A":
                 citation = frozen.get("citation_span")
                 kind_status = "observed-pass" if citation and all(
                     any(s["side"] == side and (s["line_start"], s["line_end"]) == tuple(citation) for s in def_spans_all)
                     for side in ("before", "after")) else "observed-fail"
-            elif pair["family"] == "B":
-                kind_status = "observed-pass" if any(
-                    s["line_start"] == frozen["call_line"] for s in def_spans_all) else "observed-fail"
             for side in ("before", "after"):
                 for label, record in (kind_records[side] or {}).items():
                     if isinstance(record, dict):
@@ -4545,6 +4693,18 @@ def phase2_defect(engine, blocked_reason, past_deadline,
                                 "source_kind": "fixture", "convention": "kind",
                                 "rule": f"defect-kind-{label}", "finding": span,
                                 "fixture_sha256": intake_before["sha256"] if side == "before" else intake_after["sha256"]})
+        if pair["family"] == "B":
+            kind_status, kind_reason = _p2_b_kind_call_check(pair, kind_records, changed_set)
+        elif pair["family"] == "C":
+            kind_facts = [{**span, "side": side} for side, records in kind_records.items()
+                          for span in (records.get("decorated") or {}).get("spans", [])]
+            c_kind_check = _p2_c_frozen_check(frozen, kind_facts, changed_set)
+            c_attempts = [(r.get("decorated") or {}).get("attempt", {}) for r in kind_records.values()]
+            if any(a.get("status") == "unsupported" for a in c_attempts):
+                kind_status, kind_reason = "unsupported", "native decorated_definition selector rejected"
+            else:
+                kind_status = "observed-pass" if c_kind_check["passed"] else "observed-fail"
+                kind_reason = None if c_kind_check["passed"] else "frozen decorated citation check failed"
         rows.append({"phase": "defect", "convention": "kind", "pair_id": pair["id"],
                      "family": pair["family"], "status": kind_status, "reason": kind_reason,
                      "kind_records": {side: {label: {"kind": rec.get("kind"),
@@ -4557,6 +4717,7 @@ def phase2_defect(engine, blocked_reason, past_deadline,
                      "frozen": frozen, "changed_lines": changed_set,
                      "fixture_sha256_before": intake_before["sha256"],
                      "fixture_sha256_after": intake_after["sha256"],
+                     **({"fact_check": c_kind_check} if pair["family"] == "C" else {}),
                      "finding_count": 0, "duration_ns": time.perf_counter_ns() - t0})
         junit_cases.append({"name": f"defect-{pair['id']}-kind", "status": kind_status,
                             "reason": kind_reason, "duration_ns": rows[-1]["duration_ns"]})
@@ -4608,15 +4769,14 @@ def phase2_defect(engine, blocked_reason, past_deadline,
                 derivation_status = "unobserved"
                 derivation_reason = "conditional-scope fact requires an if-statement kind established by introspection; not asserted by derivation"
             elif pair["family"] == "C":
-                # Citation span from kind def nodes: must start line 1.
-                def_spans_all = []
-                for side in ("before", "after"):
-                    for span in (kind_records[side].get("def") or {}).get("spans", []):
-                        def_spans_all.append({**span, "side": side})
-                fact_check["citation_starts_line_1"] = any(
-                    s["side"] == side and s["line_start"] == 1 for s in def_spans_all)
-                fact_check["passed"] = fact_check["citation_starts_line_1"]
+                # This independent derivation starts from bare function nodes and
+                # attributes their direct native decorated_definition parents.
+                c_parent_facts = [{**span, "side": side} for side, records in kind_records.items()
+                                  for span in (records.get("def") or {}).get("spans", [])]
+                fact_check = _p2_c_frozen_check(frozen, c_parent_facts, changed_set)
                 derivation_status = "observed-pass" if fact_check["passed"] else "observed-fail"
+                if not fact_check["passed"]:
+                    derivation_reason = "frozen parent-attributed decorated citation check failed"
         rows.append({"phase": "defect", "convention": "derivation", "pair_id": pair["id"],
                      "family": pair["family"], "status": derivation_status,
                      "reason": derivation_reason, "derivation": derivation,
@@ -4629,6 +4789,49 @@ def phase2_defect(engine, blocked_reason, past_deadline,
                             "reason": derivation_reason, "duration_ns": rows[-1]["duration_ns"]})
     durations["defect_ns"] = time.perf_counter_ns() - t_all
     return rows, junit_cases, durations, verification_findings
+
+
+def _p2_b_kind_call_check(pair: dict, kind_records: dict, changed: dict) -> tuple[str, str | None]:
+    """Check native call-kind evidence, not the separate ownership derivation."""
+    sides = ("before", "after")
+    frozen = pair["frozen"]
+    line = frozen["call_line"]
+    names = frozen.get("call_names")
+    if names is None:
+        names = {side: frozen[f"direct_calls_{frozen['call_owner']}_{side}"][0] for side in sides}
+    calls = {side: kind_records.get(side, {}).get("call") for side in sides}
+    if any(call is None for call in calls.values()):
+        return "unobserved", "missing native call-kind evidence"
+    for side, call in calls.items():
+        if call["attempt"]["status"] != "observed-pass":
+            return call["attempt"]["status"], f"{side}: call-kind query did not complete"
+    digests = {}
+    for side, call in calls.items():
+        expected = f"{names[side]}()".encode("utf-8")
+        attempt = call["attempt"]
+        spans = call["spans"]
+        if attempt["finding_count"] != 1 or len(spans) != 1 or attempt.get("truncated"):
+            return "observed-fail", f"{side}: expected one fully retained native call-kind span"
+        span = spans[0]
+        start, end = span["start_column"], span["end_column"]
+        source = pair[side]
+        source_line = source.splitlines()[line - 1].encode("utf-8")
+        digests[side] = span["span_sha256"]
+        if ((span["line_start"], span["line_end"]) != (line, line)
+                or not 0 <= start < end <= len(source_line)
+                or source_line[start:end] != expected
+                or span["matched_text"].encode("utf-8") != expected
+                or span["matched_text_truncated"] is not False
+                or digests[side] != span_sha256(source, line, line)):
+            return "observed-fail", f"{side}: call-kind span did not match the frozen call at line {line}"
+    if frozen.get("call_changed") is False and (
+        digests["before"] != digests["after"]
+        or set(changed["base"]) != {frozen["changed_line"]}
+        or set(changed["head"]) != {frozen["changed_line"]}
+        or line == frozen["changed_line"]
+    ):
+        return "observed-fail", "frozen unchanged call or changed line not established"
+    return "observed-pass", None
 
 
 # --- Phase (d): YAML convention matrix (DESIGN-SPEC 2.8) -------------------
@@ -5007,28 +5210,12 @@ def phase2_yaml(engine, blocked_reason, past_deadline, established: dict,
             if not derivation_ok:
                 y3_status, y3_reason = "unsupported", "pair-fact derivation unavailable or partial; no finding asserted"
             elif unit["pinned"] and unit_id == "Y-P1":
-                # Narrow check via derivation: exactly one changed fact
-                # under top-level key aggregate_paths, on head line 6,
-                # and no other change. (The real snapshot source is not
-                # available in this harness run unless supplied via
-                # snapshot_cases; without it this branch is not reached
-                # with real data -- see FINDINGS-REPORT.)
-                before_facts = facts_by_side.get("before", {}).get("facts", [])
-                after_facts = facts_by_side.get("after", {}).get("facts", [])
-                before_map, _bd = _p2_yaml_fact_map(before_facts)
-                after_map, _ad = _p2_yaml_fact_map(after_facts)
-                diff = _p2_yaml_diff(before_map, after_map)
-                changed_line = unit.get("changed_line", 6)
-                head_fact = next((f for f in after_facts
-                                  if tuple(f["path"]) in [tuple(d["path"]) for d in diff]
-                                  and f["key_line"] == changed_line), None)
-                passed = (len(diff) == 1 and tuple(diff[0]["path"])[:1] == ("aggregate_paths",)
-                          and head_fact is not None)
-                y3_status = "observed-pass" if passed else "observed-fail"
-                y3_reason = None if passed else "P1 derivation diff is not exactly one aggregate_paths change on line 6"
-                y3_derivation = {"check_kind": "pinned-p1", "diff": diff,
-                                 "changed_line": changed_line,
-                                 "frozen_check": y3_status}
+                y3_derivation = _p2_yaml_pinned_p1_check(
+                    facts_by_side["before"]["facts"], facts_by_side["after"]["facts"],
+                    unit["changed_line"])
+                y3_status = y3_derivation["frozen_check"]
+                y3_reason = (None if y3_status == "observed-pass" else
+                             "P1 derivation diff is not exactly one aggregate_paths change on line 6")
             elif unit["pinned"]:
                 y3_status, y3_reason = "unobserved", "derived pair facts recorded; no frozen expectation table for this snapshot, no finding asserted"
                 y3_derivation = {"check_kind": "pinned-unasserted",
@@ -5184,7 +5371,7 @@ def phase2_span_verification(snapshot_cases: list[dict], pair_changes: dict,
                 "side": case.get("side"), "pr": case.get("pr")})
         if not entries and not provenance_ok:
             case_status = "blocked" if blocked_reason is not None else "observed-fail"
-        junit_cases.append({"name": f"span-verification-{case.get('pr')}-{case.get('side')}",
+        junit_cases.append({"name": f"span-verification-{case_id.removeprefix('snapshot-')}",
                             "status": case_status,
                             "reason": "; ".join(failing) if failing else None,
                             "duration_ns": 0,
