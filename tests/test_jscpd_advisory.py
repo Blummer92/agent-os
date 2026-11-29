@@ -1,11 +1,12 @@
 """Contract tests. Fake CLI emits fixtures; an optional test invokes real jscpd."""
-from copy import deepcopy
 import hashlib
 import json
 import os
-from pathlib import Path
+import shutil
 import subprocess
 import sys
+from copy import deepcopy
+from pathlib import Path
 
 import pytest
 
@@ -205,11 +206,7 @@ def test_git_export_ignore_cannot_hide_source(checkout,tmp_path,monkeypatch):
 
 
 def test_summary_compatible_with_canonical_guard(checkout,tmp_path,monkeypatch):
-    guard_dir=os.environ.get("AGENT_OS_CI_GUARD_SOURCE")
-    if not guard_dir:
-        pytest.skip("set AGENT_OS_CI_GUARD_SOURCE to exact checkout/scripts")
-    sys.path.insert(0,guard_dir)
-    from advisory_evidence_guard import classify
+    from scripts.advisory_evidence_guard import classify
     simulate_native(monkeypatch)
     out=tmp_path/"out"
     a=scanner.scan(checkout,out,profile="production")
@@ -235,10 +232,27 @@ def test_same_profile_baseline_preserves_shifted_pair_contract(checkout,tmp_path
     assert scanner.compare_baseline(after,report,a["head_sha"],a["full_report_sha256"])["status"]=="incompatible"
 
 
+def _native_jscpd_executable():
+    override = os.environ.get("JSCPD_V4_EXECUTABLE")
+    return shutil.which("jscpd") if override is None else override
+
+
+def test_native_lookup_defaults_to_installed_jscpd_and_respects_override(tmp_path, monkeypatch):
+    monkeypatch.delenv("JSCPD_V4_EXECUTABLE", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert _native_jscpd_executable() is None
+    installed = tmp_path / "jscpd"
+    installed.touch(mode=0o700)
+    assert _native_jscpd_executable() == str(installed)
+    override = str(tmp_path / "explicit-jscpd")
+    monkeypatch.setenv("JSCPD_V4_EXECUTABLE", override)
+    assert _native_jscpd_executable() == override
+
+
 def test_native_cross_directory_control(checkout,tmp_path):
-    native=os.environ.get("JSCPD_V4_EXECUTABLE")
+    native = _native_jscpd_executable()
     if not native:
-        pytest.skip("jscpd 4.0.5 executable not supplied")
+        pytest.skip("jscpd 4.0.5 executable not supplied or on PATH")
     r=scanner.scan(checkout,tmp_path/"out",profile="production",sensitivity="balanced",executable=native)
     assert r["status"]=="ok",r
     raw=json.loads((tmp_path/"out/raw/jscpd-report.json").read_bytes())
