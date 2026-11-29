@@ -664,3 +664,34 @@ def test_cli_choices_use_the_same_config_registry(monkeypatch, capsys, flag, val
         scanner.main()
     assert error.value.code == 2
     assert f"argument {flag}: invalid choice:" in capsys.readouterr().err
+
+
+def test_strict_trial_changes_only_mode_and_keeps_span_validation(checkout, tmp_path, monkeypatch):
+    def reverse_span(report, _paths):
+        spot = report["duplicates"][0]["secondFile"]
+        spot["start"], spot["end"] = 8, 2
+
+    simulate_native(monkeypatch, pairs=1, bad=reverse_span)
+    fake = scanner._run_scanner
+    modes = []
+
+    def observe(args, cwd):
+        args = list(args)
+        position = args.index("--mode") + 1
+        modes.append(args[position])
+        args[position] = "mild"  # existing fixture validates the other flags
+        return fake(args, cwd)
+
+    monkeypatch.setattr(scanner, "_run_scanner", observe)
+    first = scanner.scan(checkout, tmp_path / "mild", profile="production")
+    second = scanner.scan(checkout, tmp_path / "strict", profile="production", mode="strict")
+    assert modes == ["mild", "strict"]
+    assert first["mode"] == "mild" and second["mode"] == "strict"
+    assert first["head_sha"] == second["head_sha"]
+    assert first["eligible_files"] == second["eligible_files"]
+    for label, receipt in (("mild", first), ("strict", second)):
+        assert receipt["status"] == "scanner-error"
+        assert receipt["scan_status"] == "incomplete"
+        assert receipt["detail"] == "out-of-range-clone-location"
+        quarantine = json.loads((tmp_path / label / "raw/quarantined-report.json").read_bytes())
+        assert quarantine["mode"] == label

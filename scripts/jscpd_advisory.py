@@ -25,6 +25,7 @@ else:
 
 PROFILE_NAMES = ("pilot", "production", "test", "configuration")
 SENSITIVITIES = ("conservative", "balanced", "sensitive")
+NATIVE_MODES = ("mild", "strict")
 _FORMAT_EXTENSIONS = {
     "python": ("py", "pyi"), "javascript": ("js", "mjs", "cjs", "gs"),
     "typescript": ("ts", "mts", "cts"), "tsx": ("tsx",), "jsx": ("jsx",),
@@ -477,7 +478,7 @@ def _run_scanner(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
 
 def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "npx",
          profile: str = "pilot", sensitivity: str | None = None, executable: str | None = None,
-         baseline: tuple[Path, str, str] | None = None) -> dict:
+         baseline: tuple[Path, str, str] | None = None, mode: str | None = None) -> dict:
     """Maintain v1 consumer shape. Any missing proof is scanner-error, not a green empty result."""
     raw_destination=output/"raw"/"jscpd-report.json"
     inventory_destination=output/"raw"/"source-inventory.json"
@@ -513,6 +514,10 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
         setting=config["profiles"][profile]["sensitivity"] if sensitivity is None else sensitivity
         if setting not in SENSITIVITIES:
             raise ScanError("invalid-config-sensitivity")
+        active_mode = config["threshold_semantics"]["mode"] if mode is None else mode
+        if active_mode not in NATIVE_MODES:
+            raise ScanError("invalid-native-mode")
+        evidence["mode"] = active_mode
         bounds=config["thresholds"][setting]
         policy_module=Path(sys.modules[discover.__module__].__file__)
         evidence.update(head_sha=head,requested_sha=sha or head,sensitivity=setting,thresholds=bounds,
@@ -550,7 +555,7 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
                 raise ScanError("scanner-version-mismatch")
             args=[*prefix,str(stage),"--min-lines",str(bounds["min_lines"]),
                   "--min-tokens",str(bounds["min_tokens"]),"--max-lines",str(MAX_LINES+1),
-                  "--max-size",f"{MAX_FILE}b","--mode",config["threshold_semantics"]["mode"],"--absolute","--reporters","json","--output","native","--silent"]
+                  "--max-size",f"{MAX_FILE}b","--mode",active_mode,"--absolute","--reporters","json","--output","native","--silent"]
             scanner_start=monotonic()
             rc=_run_scanner(args,stage.parent).returncode
             if _git(root,"rev-parse","--verify","HEAD^{commit}").decode("ascii").strip()!=head:
@@ -567,7 +572,7 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
             native=json.loads(raw.read_bytes(),parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite")))
             clones,total,sources,invalid=_normalized(native,files,stage,quarantine=True)
             clones,components,groups,cross=_review(clones,files)
-            full={"head_sha":head,"profile":profile,"version":VERSION,"thresholds":bounds,"mode":"mild",
+            full={"head_sha":head,"profile":profile,"version":VERSION,"thresholds":bounds,"mode":active_mode,
                   "profile_sha256":evidence["profile_sha256"],
                   "source_policy_sha256":evidence["source_policy_sha256"],
                   "statistics":{"total":dict(total,clones=len(clones)), "native_total":total, "components":components,
@@ -636,6 +641,7 @@ def main() -> int:
     parser.add_argument("--sha")
     parser.add_argument("--profile",choices=PROFILE_NAMES,default="pilot")
     parser.add_argument("--sensitivity",choices=SENSITIVITIES)
+    parser.add_argument("--mode", choices=NATIVE_MODES, help="Explicit diagnostic mode; default is the profile mode")
     parser.add_argument("--executable",help="Already-installed trusted jscpd 4.0.5; no install attempt")
     parser.add_argument("--baseline",type=Path,help="Previously qualified full report")
     parser.add_argument("--baseline-sha")
@@ -645,7 +651,7 @@ def main() -> int:
     if any(baseline) and not all(baseline):
         parser.error("baseline requires path, SHA and report digest")
     result=scan(a.root.resolve(),a.output.absolute(),sha=a.sha,profile=a.profile,sensitivity=a.sensitivity,
-                executable=a.executable,baseline=baseline if a.baseline else None)
+                executable=a.executable,baseline=baseline if a.baseline else None,mode=a.mode)
     print(json.dumps({k:v for k,v in result.items() if k not in ("candidates","scope")},sort_keys=True))
     # Advisory failures are surfaced by the existing separate quality guard.
     return 0
