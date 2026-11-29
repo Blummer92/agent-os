@@ -46,8 +46,16 @@ Operations:
 - `definitions`: function (including async) and class definitions, name and
   lexical enclosing definition. A function immediately inside a class is a
   method location, not proof of a dispatch relationship.
-- `sync-function-pattern`: one fixed Python function pattern, reconciled with
-  native node kinds and exact definition spans. No arbitrary pattern input.
+- `sync-function-pattern`: four fixed Python function patterns (unannotated,
+  return-annotated, PEP-695 generic unannotated, and PEP-695 generic
+  return-annotated), reconciled with native node kinds and exact definition
+  spans. Async, decorated, nested, multi-line-signature, and class-method
+  definitions are covered when their form matches one of the four patterns.
+  No arbitrary pattern input. A file containing a function definition matched
+  by none of the four patterns is refused with reason
+  `pattern-coverage-incomplete` and no findings, rather than reporting an
+  incomplete observed result; class definitions are not covered by the
+  patterns and never trigger that refusal.
 - `changed-definitions`: head definitions overlapping inserted/replaced lines
   in a bounded comparison of the same tracked path at the two exact commits.
   Pure deletions, renamed/new files, decorator-only changes outside a definition,

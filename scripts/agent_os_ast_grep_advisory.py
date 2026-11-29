@@ -2,6 +2,14 @@
 
 This tool does not feed CKR, decide a gate, fix code, or analyze YAML.
 It reads committed Git blobs, never working-tree source or PR programs.
+
+The sync-function-pattern operation uses four pinned patterns (unannotated,
+return-annotated, PEP-695 generic unannotated, and PEP-695 generic
+return-annotated) reconciled with the native kind scan. A coverage guard
+refuses the operation (pattern-coverage-incomplete, no findings) when any
+function definition found by the kind scan matches none of the four
+patterns, instead of reporting an incomplete observed result. Class
+definitions are not covered by the patterns and never trigger the guard.
 """
 
 from __future__ import annotations
@@ -229,22 +237,41 @@ def inspect_python(
                 raise PilotBlocked("native-name-span-mismatch")
             spans[span] = name
     if operation == "sync-function-pattern":
-        # One pinned repository-owned AST-grep pattern; callers cannot supply patterns.
+        # Four pinned repository-owned AST-grep patterns; callers cannot
+        # supply patterns. Verified against ast-grep-py 0.51.3: the
+        # return-annotation slot covers typed definitions and the PEP-695
+        # type-parameter slots cover generic definitions. Spans are
+        # unioned with set semantics: a span matching more than one
+        # pattern is deduplicated, not an error.
         matched = set()
-        for node in root.find_all(pattern="def $NAME($$$ARGS):\n    $$$BODY"):
-            if len(matched) >= MAX_FINDINGS_PER_KIND:
-                raise PilotBlocked("finding-limit")
-            p = node.range()
-            span = (
-                p.start.line + 1,
-                p.start.column,
-                p.end.line + 1,
-                p.end.column,
-                node.kind(),
-            )
-            if span not in spans or span in matched:
-                raise PilotBlocked("unbound-pattern-span")
-            matched.add(span)
+        for pattern in (
+            "def $NAME($$$ARGS):\n    $$$BODY",
+            "def $NAME($$$ARGS) -> $RET:\n    $$$BODY",
+            "def $NAME[$$$TPARAMS]($$$ARGS):\n    $$$BODY",
+            "def $NAME[$$$TPARAMS]($$$ARGS) -> $RET:\n    $$$BODY",
+        ):
+            for node in root.find_all(pattern=pattern):
+                p = node.range()
+                span = (
+                    p.start.line + 1,
+                    p.start.column,
+                    p.end.line + 1,
+                    p.end.column,
+                    node.kind(),
+                )
+                if span not in spans:
+                    raise PilotBlocked("unbound-pattern-span")
+                if span not in matched:
+                    if len(matched) >= MAX_FINDINGS_PER_KIND:
+                        raise PilotBlocked("finding-limit")
+                    matched.add(span)
+        # Coverage guard (fail-closed): every function definition found
+        # by the kind scan must match at least one pinned pattern. Class
+        # spans are not covered by the def-only patterns and must not
+        # trigger this guard.
+        for span in spans:
+            if span[4] == "function_definition" and span not in matched:
+                raise PilotBlocked("pattern-coverage-incomplete")
     else:
         matched = spans
     findings = [

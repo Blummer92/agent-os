@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
-from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
+from agent_memory_context_manager.coding_knowledge_selection import (
+    CodingKnowledgeRequest,
+    StructuralFinding,
+)
 from agent_memory_context_manager.lesson_activation_bridge import (
     SELECTION_BASIS_VALUES,
     LessonActivationSkip,
@@ -139,6 +142,7 @@ def activate_issue_start_lesson_preflight(
     canonical_rule_refs: tuple[str, ...] = (),
     known_knowledge_refs: tuple[str, ...] = (),
     specialized_knowledge_required: bool | None = None,
+    structural_findings: tuple[StructuralFinding, ...] = (),
     execute_read: ReadExecutor | None = None,
 ) -> dict[str, object]:
     """Resolve CKR6 before the first substantial Agent OS hypothesis.
@@ -178,6 +182,7 @@ def activate_issue_start_lesson_preflight(
         canonical_rule_refs=canonical_rule_refs,
         known_knowledge_refs=known_knowledge_refs,
         specialized_knowledge_required=issue_start_materiality,
+        structural_findings=structural_findings,
     )
     wanted = frozenset(f"LL-{n}" for n in known_lesson_numbers(known_knowledge_refs))
     skipped: list[dict[str, str]] = []
