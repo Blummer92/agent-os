@@ -93,6 +93,26 @@ The result exposes finite sufficiency (`not-needed`, `sufficient`, `insufficient
 
 `CodingKnowledgeSelectionResult.to_handoff_projection()` maps only into existing Memory Manager concepts: `known_facts`, `prior_decisions`, `allowed_inspect_first`, and `stop_conditions`. It does not create or modify the canonical handoff-packet schema. Benchmark counters are available through the result (`candidate_count`, `selected_count`, knowledge/canonical refs, sufficiency, and recommended escalation) for #1146; unit tests do not establish compute savings.
 
+### Supporting Cases: positive conditions
+
+An authored rich-text Supporting Cases field can start with a standalone
+`@applicability any-of` or `@applicability all-of` line. Keep using semicolons
+or line breaks to separate cases below it. The directive is exact and optional.
+Without it, all positive cases remain required and the legacy selection JSON
+does not change. Explicit modes are shown as `applicability_mode` on selected
+records.
+
+```text
+@applicability any-of
+When checking which revision produced hosted evidence;
+when qualifying a relevance fix against main and a PR
+```
+
+Any-of requires at least one positive case; it does not relax exact file
+scope, exclusions, contradictions, currentness, or provenance. Missing
+evidence is not a match. Unknown, repeated, or misplaced directives reject
+the record. No existing lesson is migrated by this feature.
+
 ## CKR10 — Decision / ADR Retrieval Preflight
 `decision_preflight.plan_decision_preflight(...)` and `consume_decision_preflight(...)` extend the existing CKR2/CKR6 preflight pattern to already-read Decision Log / ADR evidence. Decision-sensitive tasks use bounded retrieval; routine mechanical work returns `not-needed` with zero Decision Log lookup. The adapter accepts at most five records and CKR2 retains at most three.
 

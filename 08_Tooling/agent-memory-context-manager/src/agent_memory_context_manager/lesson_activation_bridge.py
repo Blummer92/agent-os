@@ -28,6 +28,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from .coding_knowledge_selection import (
     MAX_GUIDANCE_TEXT_CHARS,
     MAX_SELECTED,
+    ApplicabilityMode,
     CodingKnowledgeRequest,
     KnowledgeCurrentness,
     RetrievalEscalation,
@@ -312,13 +313,14 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
 
     # Preserve an identity-scoped case refusal even if another property
     # is also invalid. Otherwise a clean-looking twin can reach CKR2.
-    applicability_cases = (
+    applicability = (
         _parse_applicability_cases(properties[_SUPPORTING_CASES_PROPERTY])
         if _SUPPORTING_CASES_PROPERTY in properties
-        else ()
+        else ((), None)
     )
-    if applicability_cases is None:
+    if applicability is None:
         return LessonActivationSkip(lesson_id, _INVALID_SUPPORTING_CASES)
+    applicability_cases, applicability_mode = applicability
 
     source_revision = row.get("last_edited_time")
     if not isinstance(source_revision, str) or not source_revision.strip():
@@ -401,6 +403,7 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
             dropped_supporting_refs=dropped_supporting_refs,
             archived=status == "Archived note",
             applicability_cases=applicability_cases,
+            applicability_mode=applicability_mode,
         )
         # Validate CKR2 text invariants inside the per-row isolation boundary.
         _as_selection_candidate(lesson)
@@ -718,11 +721,21 @@ def _continuation_cursor(raw: Mapping[str, Any], *, at_row_bound: bool) -> str |
     return cursor
 
 
-def _parse_applicability_cases(prop: Any) -> tuple[str, ...] | None:
-    """Return cases, () for an empty provider field, or None for invalid data.
+_APPLICABILITY_DIRECTIVE = "@applicability"
+_APPLICABILITY_HEADERS: dict[str, ApplicabilityMode] = {
+    "@applicability all-of": "all-of",
+    "@applicability any-of": "any-of",
+}
 
-    Never truncate to a subset or let malformed evidence reach the legacy
-    matcher. A Notion row can have an empty rich-text array for this column.
+
+def _parse_applicability_cases(
+    prop: Any,
+) -> tuple[tuple[str, ...], ApplicabilityMode | None] | None:
+    """Read authored cases and an optional first-line mode; refuse invalid input.
+
+    A missing directive preserves all-of. The keyword is reserved only at
+    the start of a case. A typo, repeated or misplaced directive is invalid,
+    never topical evidence or a reason to fall back to legacy matching.
     """
     if (
         not isinstance(prop, Mapping)
@@ -749,15 +762,25 @@ def _parse_applicability_cases(prop: Any) -> tuple[str, ...] | None:
         if total > MAX_GUIDANCE_TEXT_CHARS:
             return None
         parts.append(value)
-    text = "".join(parts)
-    if not text.strip():
-        return ()
+    text = "".join(parts).strip()
+    if not text:
+        return (), None
+    header, _, body = text.partition("\n")
+    mode = None
+    if header.casefold().startswith(_APPLICABILITY_DIRECTIVE):
+        mode = _APPLICABILITY_HEADERS.get(header.strip())
+        if mode is None:
+            return None
+        text = body
     cases = tuple(case.strip() for case in re.split(r"[;\n]+", text) if case.strip())
     if not cases or len(cases) > _APPLICABILITY_MAX_CASES:
         return None
-    if any(len(case) > MAX_ROW_TEXT_CHARS for case in cases):
+    if any(
+        len(case) > MAX_ROW_TEXT_CHARS or case.casefold().startswith(_APPLICABILITY_DIRECTIVE)
+        for case in cases
+    ):
         return None
-    return cases
+    return cases, mode
 
 
 def _guidance_text(prop: Any) -> tuple[str | None, str]:
