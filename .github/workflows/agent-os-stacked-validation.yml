@@ -1,0 +1,174 @@
+name: Agent OS stacked validation (advisory)
+run-name: stacked-validation:${{ inputs.pr_number }}:${{ inputs.expected_head_sha }}:${{ inputs.expected_base_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Open Ready stacked pull request number"
+        required: true
+        type: string
+      expected_head_sha:
+        description: "Exact current candidate SHA"
+        required: true
+        type: string
+      expected_base_sha:
+        description: "Exact current approved dependency SHA"
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: stacked-validation-${{ inputs.pr_number }}-${{ inputs.expected_head_sha }}-${{ inputs.expected_base_sha }}-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  PR_NUMBER: ${{ inputs.pr_number }}
+  HEAD_SHA: ${{ inputs.expected_head_sha }}
+  BASE_SHA: ${{ inputs.expected_base_sha }}
+  REPO_OWNER: ${{ github.repository_owner }}
+  TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+
+jobs:
+  admit:
+    name: Verify stacked validation target
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.admit.outputs.reuse }}
+    steps:
+      - name: Refuse unapproved dispatch before checkout
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "Blummer92/agent-os"
+          test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$GITHUB_ACTOR" = "$REPO_OWNER"
+          test "$TRIGGERING_ACTOR" = "$REPO_OWNER"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Bind current head and dependency and compute canonical plan
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_DEST: ${{ runner.temp }}/stacked-plan.json
+        run: python3 -m scripts.agent_os_stacked_validation admit >> "$GITHUB_OUTPUT"
+      - name: Upload exact-head/base plan
+        uses: actions/upload-artifact@v7
+        with:
+          name: stacked-plan-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stacked-plan.json
+          if-no-files-found: error
+          retention-days: 7
+
+  validate:
+    name: Run stacked aggregate
+    needs: admit
+    if: ${{ needs.admit.result == 'success' && needs.admit.outputs.reuse == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.expected_head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify checkout and dependency ancestry
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          git cat-file -e "$GITHUB_SHA^{commit}"
+          git update-ref refs/remotes/origin/main "$GITHUB_SHA"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install validation dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
+          python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
+          python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
+      - name: Run aggregate validation
+        id: aggregate
+        env:
+          CI_JUNIT_DIR: ${{ runner.temp }}/stacked-junit
+          CI_COVERAGE_DIR: ${{ runner.temp }}/stacked-coverage
+          CI_JUNIT_HEAD_SHA: ${{ inputs.expected_head_sha }}
+          CI_JUNIT_RUN_ID: ${{ github.run_id }}
+          CI_JUNIT_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: bash ./scripts/ci-local.sh --hosted
+      - name: Run applicable frontend checks
+        env:
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: python scripts/agent_os_frontend_checks.py
+      - name: Upload aggregate JUnit
+        if: ${{ always() && (steps.aggregate.outcome == 'success' || steps.aggregate.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: stacked-junit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stacked-junit/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload branch coverage
+        if: ${{ always() && (steps.aggregate.outcome == 'success' || steps.aggregate.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: stacked-coverage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stacked-coverage/
+          if-no-files-found: error
+          retention-days: 7
+
+  complete:
+    name: Recheck stack identity and evidence
+    if: ${{ always() && needs.admit.result == 'success' }}
+    needs: [admit, validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Explain duplicate execution
+        if: ${{ needs.admit.outputs.reuse != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_RUN: ${{ needs.admit.outputs.reuse }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.agent_os_stacked_validation confirm-reuse
+          printf 'Exact tuple already validated in run %s. No new aggregate was executed.\n' "$PRIOR_RUN" >> "$GITHUB_STEP_SUMMARY"
+      - name: Require completed execution and fresh refs
+        if: ${{ needs.admit.outputs.reuse == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+        run: |
+          set -euo pipefail
+          test "$VALIDATE_RESULT" = "success"
+          python3 -m scripts.agent_os_stacked_validation complete > "$RUNNER_TEMP/stacked-completion.json"
+      - name: Upload advisory completion receipt
+        if: ${{ needs.admit.outputs.reuse == '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: stacked-completion-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stacked-completion.json
+          if-no-files-found: error
+          retention-days: 7
