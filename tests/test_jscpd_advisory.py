@@ -153,6 +153,8 @@ def test_nonzero_timeout_no_report_cannot_accept_stale(checkout,tmp_path,monkeyp
     (lambda r,p:r["statistics"]["formats"]["python"]["sources"].update({"../"+p[0].name:{"lines":12,"tokens":75}}),
      "unbound-native-path"),
     (lambda r,p:r["statistics"]["total"].__setitem__("clones",0),"inconsistent-native-statistics"),
+    pytest.param(lambda r,p:r["statistics"]["total"].__setitem__("tokens",1_000),
+                 "inconsistent-native-statistics",id="inconsistent-token-total"),
     (lambda r,p:r["duplicates"][0]["firstFile"].__setitem__("end",10001),"out-of-range-clone-location"),
     (lambda r,p:r["duplicates"][0].__setitem__("format","yaml"),"unbound-clone-format"),
 ])

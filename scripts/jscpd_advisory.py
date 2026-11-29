@@ -185,6 +185,7 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
     if not isinstance(stats, dict) or not isinstance(stats.get("formats"), dict):
         raise ScanError("missing-native-coverage")
     sources = {}
+    token_total = 0
     for name, fmt in stats["formats"].items():
         if not isinstance(fmt, dict) or not isinstance(fmt.get("sources"), dict):
             raise ScanError("missing-native-coverage")
@@ -194,6 +195,7 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
                     not _integer(detail.get("lines"),1) or not _integer(detail.get("tokens"),1)):
                 raise ScanError("bad-native-coverage")
             sources[name,key]=detail["lines"]
+            token_total += detail["tokens"]
     # Embedded languages can give more than one token map per physical file.
     if {key for _,key in sources} != files.keys():
         raise ScanError("incomplete-native-coverage")
@@ -201,7 +203,7 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
     if (not isinstance(total, dict) or not all(_integer(total.get(k)) for k in
           ("sources","clones","lines","tokens","duplicatedLines","duplicatedTokens")) or
           total["sources"] != len(sources) or total["clones"] != len(report["duplicates"]) or
-          total["lines"] != sum(sources.values()) or
+          total["lines"] != sum(sources.values()) or total["tokens"] != token_total or
           total["duplicatedLines"] > total["lines"] or total["duplicatedTokens"] > total["tokens"]):
         raise ScanError("inconsistent-native-statistics")
     normalized,invalid=[],[]

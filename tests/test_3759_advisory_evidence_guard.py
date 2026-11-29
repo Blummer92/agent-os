@@ -3,12 +3,10 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from subprocess import CompletedProcess
-from unittest.mock import patch
 
 import pytest
 
-from scripts import jscpd_advisory, pyan3_advisory
+from scripts import pyan3_advisory
 from scripts.advisory_evidence_guard import PASSING, classify, main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,26 +127,63 @@ def test_main_exit_codes(tmp_path, capsys):
     assert "advisory only" in capsys.readouterr().err.lower()
 
 
+def _run_jscpd_fixture(tmp_path, *, fail=False):
+    """Run the actual producer CLI with exact committed input and a local scanner stub."""
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
+
+    git("init", "-q")
+    source = tmp_path / "scripts" / "agent_os_issue_acceptance" / "sample.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("def sample():\n" + "".join(f"    value = {i}\n" for i in range(10)))
+    git("add", "--", str(source.relative_to(tmp_path)))
+    git("-c", "core.hooksPath=/dev/null", "-c", "user.name=QA",
+        "-c", "user.email=qa@example.invalid", "commit", "-qm", "fixture")
+    sha = git("rev-parse", "HEAD")
+
+    executable = tmp_path / "scanner-fixture"
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "if sys.argv[1:] == ['--version']:\n"
+        "    print('4.0.5')\n"
+        "    raise SystemExit(0)\n"
+        + ("raise SystemExit(9)\n" if fail else
+           "source, = Path(sys.argv[1]).iterdir()\n"
+           "coverage = {str(source): {'lines': 11, 'tokens': 70}}\n"
+           "total = dict(sources=1, clones=0, lines=11, tokens=70, "
+           "duplicatedLines=0, duplicatedTokens=0)\n"
+           "report = {'duplicates': [], 'statistics': {'formats': "
+           "{'python': {'sources': coverage}}, 'total': total}}\n"
+           "Path('native').mkdir()\n"
+           "Path('native/jscpd-report.json').write_text(json.dumps(report))\n")
+    )
+    executable.chmod(0o700)
+    output = tmp_path / "out"
+    result = subprocess.run(
+        [sys.executable, "-m", "scripts.jscpd_advisory", "--root", str(tmp_path),
+         "--output", str(output), "--sha", sha, "--executable", str(executable)],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    )
+    return sha, output / "jscpd-advisory.json", json.loads(result.stdout)
+
+
 def test_real_jscpd_producer_scanner_error_now_fails_the_job(tmp_path):
     """Differential: the producer exits 0 on scanner-error; the guard must not."""
-    with patch("scripts.jscpd_advisory.subprocess.run", side_effect=FileNotFoundError):
-        assert jscpd_advisory.scan(tmp_path, tmp_path / "out", sha=SHA)["status"] == "scanner-error"
-    assert jscpd_advisory.main.__module__  # producer entry point stays advisory (exit 0)
-    code = main(["--kind", "jscpd", "--file", str(tmp_path / "out" / "jscpd-advisory.json"), "--sha", SHA])
-    assert code == 1
+    sha, path, producer = _run_jscpd_fixture(tmp_path, fail=True)
+    assert producer["status"] == "scanner-error"
+    assert producer["scanner_returncode"] == 9
+    assert classify("jscpd", path, sha)[0] == "scanner-error"
+    assert main(["--kind", "jscpd", "--file", str(path), "--sha", sha]) == 1
 
 
 def test_real_jscpd_producer_clean_report_passes_as_zero_findings(tmp_path):
-    def fake_run(args, **kwargs):
-        raw = tmp_path / "out" / "raw"
-        raw.mkdir(parents=True, exist_ok=True)
-        (raw / "jscpd-report.json").write_text('{"duplicates":[]}')
-        return CompletedProcess(args, 0, "", "")
-
-    with patch("scripts.jscpd_advisory.subprocess.run", side_effect=fake_run):
-        jscpd_advisory.scan(tmp_path, tmp_path / "out", sha=SHA)
-    path = tmp_path / "out" / "jscpd-advisory.json"
-    assert classify("jscpd", path, SHA)[0] == "ok-zero-findings"
+    sha, path, producer = _run_jscpd_fixture(tmp_path)
+    assert producer["scan_status"] == "complete"
+    assert producer["scanned_files"] == 1 and producer["candidate_count"] == 0
+    assert classify("jscpd", path, sha)[0] == "ok-zero-findings"
+    assert main(["--kind", "jscpd", "--file", str(path), "--sha", sha]) == 0
 
 
 def test_real_pyan3_producer_empty_scope_is_scanner_error_and_fails(tmp_path):
