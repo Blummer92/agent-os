@@ -324,7 +324,7 @@ def test_invalid_or_incomplete_native_evidence_is_red(checkout, tmp_path, monkey
         assert r["accepted_count"] == 0
         partial = json.loads(quarantine.read_bytes())
         assert partial["status"] == "incomplete" and partial["duplicates"] == []
-        assert partial["invalid_rows"] == [{"native_row": 0, "reason": expected}]
+        assert [(row["native_row"], row["reason"]) for row in partial["invalid_rows"]] == [(0, expected)]
     else:
         assert r["scan_status"] == "error" and not quarantine.exists()
 
@@ -577,7 +577,9 @@ def test_reversed_native_span_quarantines_only_bad_row(checkout,tmp_path,monkeyp
     assert r["native_candidate_count"]==2 and r["accepted_count"]==1
     assert not r["raw_full"] and not (out/"raw/jscpd-report.json").exists()
     partial=json.loads((out/"raw/quarantined-report.json").read_bytes())
-    assert partial["invalid_rows"]==[{"native_row":0,"reason":"out-of-range-clone-location"}]
+    rejected, = partial["invalid_rows"]
+    assert (rejected["native_row"], rejected["reason"]) == (0, "out-of-range-clone-location")
+    assert (rejected["secondFile"]["start"], rejected["secondFile"]["end"]) == (8, 2)
     assert len(partial["duplicates"])==1
 
 
@@ -695,3 +697,58 @@ def test_strict_trial_changes_only_mode_and_keeps_span_validation(checkout, tmp_
         assert receipt["detail"] == "out-of-range-clone-location"
         quarantine = json.loads((tmp_path / label / "raw/quarantined-report.json").read_bytes())
         assert quarantine["mode"] == label
+
+
+@pytest.mark.parametrize("case", ["unequal-second-span", "unbound-second-span"])
+def test_quarantine_cites_only_bound_coordinates(checkout, tmp_path, monkeypatch, case):
+    def bad(report, paths):
+        row = report["duplicates"][0]
+        row["fragment"] = "not published as diagnostic evidence"
+        if case == "unequal-second-span":
+            row["secondFile"]["end"] = 7
+        else:
+            row["secondFile"]["name"] = "/outside/stage/private.py"
+
+    simulate_native(monkeypatch, pairs=1, bad=bad)
+    output = tmp_path / "out"
+    result = scanner.scan(checkout, output, profile="production")
+    assert result["status"] == "scanner-error" and result["scan_status"] == "incomplete"
+    assert not result["raw_full"]
+    assert not (output / "raw/jscpd-report.json").exists()
+    artifact = (output / "raw/quarantined-report.json").read_text()
+    row, = json.loads(artifact)["invalid_rows"]
+    assert row["reported_lines"] == 8
+    assert row["firstFile"] == {
+        "name": "outside/new_tool/validate.py", "start": 1, "end": 8,
+        "physical_lines": 12, "blob_sha": git(checkout, "rev-parse", "HEAD:outside/new_tool/validate.py"),
+    }
+    if case == "unequal-second-span":
+        assert row["reason"] == "clone-span-length-mismatch"
+        assert row["secondFile"] == {
+            "name": "src/core/other.py", "start": 1, "end": 7,
+            "physical_lines": 12, "blob_sha": git(checkout, "rev-parse", "HEAD:src/core/other.py"),
+        }
+    else:
+        assert row["reason"] == "unbound-native-path"
+        assert "secondFile" not in row
+    assert "/outside/stage/private.py" not in artifact
+    assert "not published as diagnostic evidence" not in artifact
+    assert str(tmp_path) not in artifact
+
+
+def test_quarantine_keeps_all_rejections_but_bounds_coordinates(checkout, tmp_path, monkeypatch):
+    def bad(report, paths):
+        invalid = report["duplicates"][0]
+        invalid["secondFile"]["end"] = 7
+        report["duplicates"] *= scanner.SUMMARY_LIMIT + 1
+        report["statistics"]["total"]["clones"] = len(report["duplicates"])
+
+    simulate_native(monkeypatch, pairs=1, bad=bad)
+    output = tmp_path / "out"
+    result = scanner.scan(checkout, output, profile="production")
+    assert result["status"] == "scanner-error" and result["scan_status"] == "incomplete"
+    rows = json.loads((output / "raw/quarantined-report.json").read_bytes())["invalid_rows"]
+    assert [row["native_row"] for row in rows] == list(range(scanner.SUMMARY_LIMIT + 1))
+    assert all(row["reason"] == "clone-span-length-mismatch" for row in rows)
+    assert sum("firstFile" in row for row in rows) == scanner.SUMMARY_LIMIT
+    assert rows[-1] == {"native_row": scanner.SUMMARY_LIMIT, "reason": "clone-span-length-mismatch"}

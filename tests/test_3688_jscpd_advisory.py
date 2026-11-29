@@ -191,7 +191,7 @@ def test_invalid_clone_row_quarantines_separately_from_good_row(pilot, tmp_path,
     raw = output / "raw"
     assert not (raw / "jscpd-report.json").exists()
     quarantine = _json(raw / "quarantined-report.json")
-    assert quarantine["invalid_rows"] == [{"native_row": 0, "reason": reason}]
+    assert [(row["native_row"], row["reason"]) for row in quarantine["invalid_rows"]] == [(0, reason)]
     assert len(quarantine["duplicates"]) == 1
 
 

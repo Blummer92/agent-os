@@ -304,6 +304,33 @@ def _file_key(name: str, staging: Path, files: dict) -> str:
     return p.name
 
 
+
+def _quarantine_coordinates(clone: object, files: dict, staging: Path) -> dict:
+    # Retain bounded, source-bound coordinates without copying native paths or fragments.
+    def line(value: object) -> bool:
+        return _integer(value, 0) and value <= 2_147_483_647
+
+    details: dict = {}
+    if not isinstance(clone, dict):
+        return details
+    if line(clone.get("lines")):
+        details["reported_lines"] = clone["lines"]
+    for side in ("firstFile", "secondFile"):
+        endpoint = clone.get(side)
+        if not isinstance(endpoint, dict):
+            continue
+        try:
+            source = files[_file_key(endpoint.get("name"), staging, files)]
+        except ScanError:
+            continue
+        details[side] = {"name": source["path"], "blob_sha": source["blob"],
+                         "physical_lines": source["physical_lines"]}
+        for key in ("start", "end"):
+            if line(endpoint.get(key)):
+                details[side][key] = endpoint[key]
+    return details
+
+
 def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = False
                 ) -> tuple[list, dict, dict, list]:
     if not isinstance(report, dict) or not isinstance(report.get("duplicates"), list):
@@ -365,7 +392,10 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
         except ScanError as e:
             if not quarantine:
                 raise
-            invalid.append({"native_row":index,"reason":str(e)})
+            detail = {"native_row": index, "reason": str(e)}
+            if len(invalid) < SUMMARY_LIMIT:
+                detail.update(_quarantine_coordinates(d, files, staging))
+            invalid.append(detail)
         else:
             signature = tuple(sorted(_span(row[k]) for k in ("firstFile","secondFile")))
             if signature not in seen_spans:

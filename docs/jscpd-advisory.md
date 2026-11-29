@@ -25,7 +25,7 @@ To compare a prior same-profile report, supply all of `--baseline`, `--baseline-
 
 Review callers, side effects, provenance, contracts and tests under #1729 Wire-or-Retire and the #2502 retirement gate. The current workflow remains unchanged. Workflow activation, schedule and required-status changes need separate authorization.
 
-A malformed clone row, for example a reversed start/end span from one historical 4.0.5 artifact, makes the run incomplete. Validated rows may be retained in a clearly labeled `raw/quarantined-report.json` with rejected native row indices. That file is not the full report and is not eligible as a baseline.
+A malformed clone row, for example a reversed start/end span from one historical 4.0.5 artifact, makes the run incomplete. Validated rows may be retained in a clearly labeled `raw/quarantined-report.json` with rejected native row indices. For the first 100 rejected rows, the quarantine also records any bounded claimed coordinates and their committed file identities and physical line counts when the endpoints bind to staged files. It never exports native paths or source fragments. These claimed coordinates are diagnostics, not accepted clone evidence. The quarantine is not the full report and is not eligible as a baseline.
 
 
 ### Advisory guard execution and receipt requirements
