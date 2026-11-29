@@ -39,13 +39,45 @@ Contract (see draft/ast-grep-qualification.yml):
     and "reporting_status" is observed-pass only when every required
     output verified on disk (see artifact-state reconciliation).
     A reporting failure leaves status "blocked", never a success.
+    "analysis_status" and the top-level "status" are PHASE-1-SCOPE
+    verdicts only (see Exit codes below): they never by themselves
+    establish overall structural qualification. Overall structural
+    qualification is reported separately as "qualification_status"
+    (qualified / partial / failed / blocked), computed from the
+    Phase-1 AND Phase-2 verdicts ("phase1_status" /
+    "phase2_status") together with reporting completeness
+    ("reporting_completeness": complete / incomplete / unverified).
+    The existing "reporting_status" field keeps its observed-pass /
+    blocked values unchanged; "reporting_completeness" is the
+    additive complete/incomplete reading of it. The verdict never
+    depends on the manifest self-digest entry in
+    artifact_reconciliation.files (see the reconciliation rules).
   * Exit codes: 2 = blocked (the native engine did not genuinely execute:
     version mismatch, import failure, or no SgRoot parse/find succeeded;
     or reporting is incomplete after engine execution, i.e. a required
     output failed verification on disk -- see artifact-state
-    reconciliation); 1 = engine executed but at least one observed-fail;
-    0 = no observed failure and no block (observed-pass / unsupported /
-    unobserved only).
+    reconciliation); 1 = engine executed but at least one observed-fail
+    IN THE PHASE-1 SCOPE (a Phase-1 comparison status or a smoke probe
+    -- see run()); 0 = no Phase-1 observed failure and no block
+    (observed-pass / unsupported / unobserved only in that scope).
+    PHASE-2 CASE OUTCOMES DO NOT DETERMINE THE EXIT CODE. The exit
+    code's scope is recorded verbatim in every manifest and CLI
+    summary as "workflow_exit_scope". Consequently GitHub Actions
+    success (exit 0) means ONLY "Phase-1 comparisons and smoke probes
+    passed (or were unsupported/unobserved) and reporting completed";
+    it does NOT mean overall structural qualification, and it does
+    NOT mean Phase-2 cases passed. Actions failure (exit 1 or 2)
+    means the Phase-1 scope failed/blocked or reporting is
+    incomplete; it says nothing by itself about Phase-2 outcomes,
+    which must be read from "phase2_status" and the JUnit/row
+    outputs. This Phase-1-only exit-code scope is intentional and
+    preserved: Phase-2 failures stay visible in junit.xml, the
+    row files, failure-report.md, and "phase2_status" /
+    "qualification_status", and "qualification_status" is never
+    "qualified" while a mandatory Phase-2 case has observed-fail
+    status. A run that claims to qualify Phase 2 must therefore be
+    read from "qualification_status", never from the exit code or
+    from "status" alone.
 
 Bounded handling: files over --max-bytes (default 120_000, the baseline
 CAP) or containing NUL bytes are skipped as ``unsupported`` with the reason
@@ -818,7 +850,25 @@ def junit_xml(cases: list[dict], environment: dict, summary: dict) -> str:
 #     comprehensive per-artifact schema validation.
 #   * "output_digests" records a SHA-256 ONLY for a file that passed
 #     that verification. The manifest itself is never given a digest
-#     (a self-digest cannot survive the write that records it).
+#     (a self-digest cannot survive the write that records it), and
+#     its per-file record in "artifact_reconciliation.files" likewise
+#     records NO digest: sha256 is None and the entry is explicitly
+#     marked unverifiable-by-construction, with the reason stated.
+#     The entry still records existence/parseability (present/valid/
+#     status), which are verifiable by re-reading the file. A digest
+#     stored inside the file it digests is never treated as valid:
+#     verify_manifest_claims() rejects a manifest whose stored
+#     reconciliation entry claims one.
+#   * The manifest's own SHA-256 is verifiable ONLY externally, after
+#     the run: an independent verifier recomputes SHA-256 over the
+#     final qualification-manifest.json bytes (e.g. sha256sum, or a
+#     separate hashlib read of the output directory only) and records
+#     that digest in its own record outside the manifest (the
+#     artifact-level / verifier record, e.g. the evidence ZIP
+#     integrity manifest) -- never inside the manifest. The harness
+#     supports this by recording digests for all 14 other outputs,
+#     writing the manifest last with no further write to it on the
+#     normal path, and carrying no self-digest anywhere inside it.
 #   * Analysis and reporting are separate verdicts, both using the
 #     existing status vocabulary (no new status strings):
 #     "analysis_status" is the execution verdict decided before
@@ -834,6 +884,13 @@ def junit_xml(cases: list[dict], environment: dict, summary: dict) -> str:
 #   * Verification is point-in-time (files are re-read from disk);
 #     the manifest's self-listing is verified by an immediate
 #     read-back after writing, never assumed.
+#   * The qualification verdict (compute_qualification_verdict)
+#     consumes ONLY reconciliation["reporting_status"] for reporting
+#     completeness. It never reads artifact_reconciliation.files,
+#     so the manifest self-digest entry there -- stale by
+#     construction in the pre-fix harness -- cannot change the
+#     verdict. The self-digest entry itself is a separate
+#     workstream's fix and is NOT touched here.
 # ---------------------------------------------------------------------------
 
 REQUIRED_OUTPUTS = [
@@ -853,6 +910,21 @@ REQUIRED_OUTPUTS = [
     "yaml-probes.jsonl",
     "span-verification.jsonl",
 ]
+
+# The manifest file itself. Its reconciliation entry must never carry
+# a digest: recording a digest changes the file's bytes, so any
+# digest recorded inside the manifest describes an earlier write and
+# is stale by construction (run 46204616653 recorded the provisional
+# write's digest as valid; the final file hashed differently).
+MANIFEST_FILENAME = "qualification-manifest.json"
+MANIFEST_SELF_DIGEST_REASON = (
+    "A manifest cannot record a SHA-256 of its own final bytes: "
+    "recording the digest changes the bytes, so any digest recorded "
+    "inside the manifest is the digest of an earlier write and is "
+    "stale by construction. Validate the final manifest externally: "
+    "compute its SHA-256 after the run with an independent tool and "
+    "record it outside the manifest (artifact-level / verifier "
+    "record), never inside it.")
 
 
 def _exit_code_for_status(status: str) -> int:
@@ -939,6 +1011,16 @@ def reconcile_artifacts(out_dir: Path, claimed_outputs: list[str], *,
     against ``expected_digests`` rejects the file: its actual digest
     stays in the per-file record for forensics but is NOT promoted
     into ``output_digests``.
+
+    The manifest itself is the one exception to digest recording:
+    its per-file record carries ``sha256: None`` and is explicitly
+    marked unverifiable-by-construction (see MANIFEST_SELF_DIGEST_REASON).
+    Its existence/parseability are still verified and it still counts
+    toward ``verified_outputs``; it is never entered in
+    ``output_digests`` and no expected digest for it is ever compared
+    (such a comparison would be circular). ``_validate_output_file``
+    still computes the point-in-time digest of the bytes it just read;
+    only recording that digest inside the manifest is forbidden.
     """
     out_dir = Path(out_dir)
     files: dict = {}
@@ -948,7 +1030,16 @@ def reconcile_artifacts(out_dir: Path, claimed_outputs: list[str], *,
     for name in claimed_outputs:
         expected = expected_junit_cases if name == "junit.xml" else None
         result = _validate_output_file(out_dir / name, name, expected)
-        if result["valid"] and expected_digests and name in expected_digests:
+        if name == MANIFEST_FILENAME:
+            # Self-digest: never record, never compare. The digest of
+            # the bytes just read describes the write that is about to
+            # be superseded (or, post-hoc, a file whose digest cannot
+            # be certified from inside itself); recording it as valid
+            # would be stale by construction.
+            result = {**result, "sha256": None, "sha256_verifiable": False,
+                      "digest_verification": "unverifiable-by-construction",
+                      "digest_unverifiable_reason": MANIFEST_SELF_DIGEST_REASON}
+        elif result["valid"] and expected_digests and name in expected_digests:
             if result["sha256"] != expected_digests[name]:
                 result = {**result, "valid": False, "status": "blocked",
                           "error": "digest-mismatch: manifest digest != file sha256",
@@ -956,7 +1047,8 @@ def reconcile_artifacts(out_dir: Path, claimed_outputs: list[str], *,
         files[name] = result
         if result["valid"]:
             verified.append(name)
-            digests[name] = result["sha256"]
+            if name != MANIFEST_FILENAME:
+                digests[name] = result["sha256"]
         else:
             problems.append({"file": name, "error": result["error"]})
     for name in REQUIRED_OUTPUTS:
@@ -988,7 +1080,27 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
     written before Workstream C have no analysis_status /
     output_digests fields; their absence is not itself a defect --
     only a missing/malformed output or a digest mismatch rejects
-    the claim.
+    the claim. A stored reconciliation entry that claims a SHA-256
+    for the manifest itself, marked valid, is likewise rejected:
+    such a self-digest is stale by construction (see
+    MANIFEST_SELF_DIGEST_REASON) and can never satisfy
+    evidence-completion; the final manifest's digest is verifiable
+    only externally, after the run. The returned
+    ``manifest_self_digest_verifiable`` is therefore always False,
+    and ``stale_self_digest_claim`` reports whether the manifest
+    under check made such a claim.
+
+    "success_claim_trustworthy" speaks ONLY to the Phase-1-scope /
+    reporting claim carried by "status" (see the module docstring:
+    the exit code and top-level status are Phase-1-scoped). It
+    says nothing about overall structural qualification: callers
+    must read the additive "qualification_status" (plus
+    "phase1_status" / "phase2_status" / "reporting_completeness",
+    passed through verbatim below, None for manifests written
+    before those fields existed) for that verdict. A manifest
+    whose status is observed-pass with qualification_status
+    "partial" is a truthful Phase-1/reporting record and NOT a
+    qualified run.
     """
     manifest_path = Path(manifest_path)
     out_dir = Path(out_dir) if out_dir is not None else manifest_path.parent
@@ -998,17 +1110,25 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
         return {"classification": "reporting-incomplete", "reporting_status": "blocked",
                 "evidence_complete": False, "success_claim_trustworthy": False,
                 "claim_rejected": False, "manifest_status": None, "analysis_status": None,
+                "phase1_status": None, "phase2_status": None,
+                "qualification_status": None, "reporting_completeness": None,
                 "error": f"manifest-unreadable:{type(exc).__name__}",
                 "verified_outputs": [], "problems": [{"file": manifest_path.name,
                                                       "error": f"manifest-unreadable:{type(exc).__name__}"}],
-                "missing": [], "invalid": [], "digest_mismatches": []}
+                "missing": [], "invalid": [], "digest_mismatches": [],
+                "stale_self_digest_claim": False,
+                "manifest_self_digest_verifiable": False}
     if not isinstance(manifest, dict):
         return {"classification": "reporting-incomplete", "reporting_status": "blocked",
                 "evidence_complete": False, "success_claim_trustworthy": False,
                 "claim_rejected": False, "manifest_status": None, "analysis_status": None,
+                "phase1_status": None, "phase2_status": None,
+                "qualification_status": None, "reporting_completeness": None,
                 "error": "manifest-not-object", "verified_outputs": [],
                 "problems": [{"file": manifest_path.name, "error": "manifest-not-object"}],
-                "missing": [], "invalid": [], "digest_mismatches": []}
+                "missing": [], "invalid": [], "digest_mismatches": [],
+                "stale_self_digest_claim": False,
+                "manifest_self_digest_verifiable": False}
     claimed = manifest.get("outputs")
     if not isinstance(claimed, list):
         claimed = []
@@ -1017,7 +1137,36 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
         out_dir, claimed, expected_junit_cases=expected_junit_cases,
         expected_digests=digests if isinstance(digests, dict) else None)
     manifest_status = manifest.get("status")
-    evidence_complete = reconciliation["reporting_status"] == "observed-pass"
+    # A self-digest claimed inside the manifest is stale by
+    # construction, whatever its value: it was computed over bytes
+    # that predate the write containing it. Only an entry that
+    # explicitly presents a digest string as valid is a claim; a
+    # fixed entry (sha256 None, marked unverifiable) and an absent
+    # entry are not claims.
+    stale_self_digest_claim = False
+    _stored = manifest.get("artifact_reconciliation")
+    if isinstance(_stored, dict):
+        _stored_files = _stored.get("files")
+        if isinstance(_stored_files, dict):
+            _stored_entry = _stored_files.get(MANIFEST_FILENAME)
+            if (isinstance(_stored_entry, dict)
+                    and isinstance(_stored_entry.get("sha256"), str)
+                    and _stored_entry.get("sha256")
+                    and _stored_entry.get("valid") is True):
+                stale_self_digest_claim = True
+    if stale_self_digest_claim:
+        reconciliation["problems"] = list(reconciliation["problems"]) + [{
+            "file": MANIFEST_FILENAME,
+            "error": ("stale-self-digest-claim: artifact_reconciliation "
+                      "records a SHA-256 for qualification-manifest.json "
+                      "marked valid; a self-digest recorded inside the "
+                      "manifest is stale by construction")}]
+        if MANIFEST_FILENAME not in reconciliation["invalid"]:
+            reconciliation["invalid"] = list(reconciliation["invalid"]) + [MANIFEST_FILENAME]
+        reconciliation["reporting_status"] = "blocked"
+        reconciliation["classification"] = "reporting-incomplete"
+    evidence_complete = (reconciliation["reporting_status"] == "observed-pass"
+                         and not stale_self_digest_claim)
     digest_mismatches = [name for name, rec in reconciliation["files"].items()
                          if (rec.get("error") or "").startswith("digest-mismatch")]
     return {"classification": reconciliation["classification"],
@@ -1027,13 +1176,19 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
             "claim_rejected": bool(manifest_status == "observed-pass" and not evidence_complete),
             "manifest_status": manifest_status,
             "analysis_status": manifest.get("analysis_status"),
+            "phase1_status": manifest.get("phase1_status"),
+            "phase2_status": manifest.get("phase2_status"),
+            "qualification_status": manifest.get("qualification_status"),
+            "reporting_completeness": manifest.get("reporting_completeness"),
             "verified_outputs": reconciliation["verified_outputs"],
             "output_digests": reconciliation["output_digests"],
             "problems": reconciliation["problems"],
             "missing": reconciliation["missing"],
             "invalid": reconciliation["invalid"],
             "digest_mismatches": digest_mismatches,
-            "files": reconciliation["files"]}
+            "files": reconciliation["files"],
+            "stale_self_digest_claim": stale_self_digest_claim,
+            "manifest_self_digest_verifiable": False}
 
 
 def finalize_reporting_status(analysis_status: str, reconciliation: dict) -> tuple[str, str, int]:
@@ -1044,11 +1199,340 @@ def finalize_reporting_status(analysis_status: str, reconciliation: dict) -> tup
     status is "blocked" with exit code 2, whatever the analysis
     verdict was -- the analysis verdict itself is preserved in
     "analysis_status" and is never rewritten as a success.
+
+    Scope: ``analysis_status`` here is the PHASE-1-SCOPE verdict
+    decided in run() (Phase-1 comparisons + smoke probes only).
+    This function decides the reconciled top-level "status" and
+    the process exit code; it does NOT decide overall structural
+    qualification. That verdict is computed separately by
+    compute_qualification_verdict() from the Phase-1 and Phase-2
+    verdicts together with reporting completeness, and a reporting
+    failure blocks it (qualification_status "blocked") whatever
+    the analysis verdicts were.
     """
     reporting_status = reconciliation["reporting_status"]
     if reporting_status == "observed-pass":
         return analysis_status, reporting_status, _exit_code_for_status(analysis_status)
     return "blocked", "blocked", 2
+
+
+# ---------------------------------------------------------------------------
+# Phase-1 vs Phase-2 qualification reporting (Workstream B, 2026-11-28).
+#
+# Defect addressed: run 46204616653 completed successfully (exit 0,
+# top-level status observed-pass) even though 36 Phase-2 analyzer
+# cases observed-fail, because overall_status / exit code were
+# computed ONLY from Phase-1 comparison + smoke verdicts and the
+# docstring did not state the Phase-2 exclusion. A reader of
+# "success" could take it as complete structural qualification.
+#
+# Fix (additive only; no existing field is renamed, removed, or
+# re-valued, and the exit-code computation itself is unchanged):
+#   * Phase-1 and Phase-2 verdicts are reported separately, in both
+#     the CLI summary and the manifest, from the SAME pure function
+#     (compute_qualification_verdict), so the two can never drift.
+#   * "phase1_status": qualified / failed / blocked, for the
+#     declared Phase-1 scope only (Python structural comparisons,
+#     smoke probes, snapshot intake, draft relational probes, CLI
+#     outline). "qualified" means no observed-fail and no blocked
+#     case in that scope; unsupported/unobserved cases do not
+#     prevent it (they are counted, never hidden), matching the
+#     pre-existing exit-code rule for that scope.
+#   * "phase2_status": qualified / partial / failed / blocked /
+#     unobserved, for the Phase-2 scope (YAML conventions, relational
+#     conventions, AST-defect probes, API/YAML introspection, span
+#     verification). "qualified" requires every Phase-2 case to
+#     have observed-pass status: any observed-fail, blocked,
+#     unsupported, or unobserved case prevents it, so unsupported /
+#     unobserved capabilities never read as passes. "partial"
+#     means some cases passed and the scope is not fully supported
+#     (failures and/or unsupported/unobserved remain). "failed"
+#     means failures were observed and nothing passed. "unobserved"
+#     means no Phase-2 case observed a pass or a failure.
+#     "blocked" means Phase-2 execution was blocked.
+#   * "qualification_status": qualified / partial / failed /
+#     blocked -- the overall structural qualification outcome for
+#     the declared scope (Phase 1 AND Phase 2). "qualified" is the
+#     ONLY value that means qualified; "partial" means PARTIAL,
+#     NOT QUALIFIED. A reporting failure forces "blocked"
+#     regardless of the analysis verdicts, and the phase verdicts
+#     themselves are preserved (never rewritten) when reporting
+#     fails. An analyzer failure, an unsupported capability, an
+#     unobserved capability, and a reporting failure are therefore
+#     never conflated: the first three are visible in the phase
+#     verdicts and counts, the last blocks the overall verdict.
+#   * "reporting_completeness": complete / incomplete / unverified
+#     -- the additive complete/incomplete reading of the existing
+#     "reporting_status" (observed-pass -> complete, blocked ->
+#     incomplete). The existing "reporting_status" field keeps its
+#     values; renaming them would break verify_manifest_claims()
+#     and every existing manifest consumer.
+#   * "workflow_exit_scope": the exact scope used to determine the
+#     process exit status (Phase-1 scope only; see the module
+#     docstring). The exit code is PRESERVED unchanged: a run whose
+#     Phase-1 scope passes still exits 0 even when Phase-2 cases
+#     fail, and its qualification_status says so ("partial", not
+#     "qualified"). If a run explicitly claims to qualify Phase 2,
+#     its overall qualification result must be read from
+#     "qualification_status", never from the exit code.
+#   * The verdict depends on reporting completeness ONLY through
+#     the reconciliation "reporting_status" (observed-pass vs
+#     blocked). It never reads artifact_reconciliation.files and
+#     never depends on the manifest self-digest entry there (the
+#     stale-self-digest defect is a separate workstream's fix);
+#     a stale or missing self-entry cannot change the verdict.
+# ---------------------------------------------------------------------------
+
+# Exact scope string recorded in every manifest / CLI summary. Keep
+# this single constant as the source of truth; do not paraphrase it
+# in run(), failure_report(), or the docstring.
+WORKFLOW_EXIT_SCOPE = (
+    "phase1-only: process exit code is determined by Phase-1 comparison "
+    "and smoke verdicts plus reporting completeness; Phase-2 case "
+    "outcomes do not determine the exit code"
+)
+
+QUALIFICATION_SCOPE = (
+    "Overall structural qualification requires Phase-1 evidence "
+    "(Python structural, declared scope) AND Phase-2 evidence "
+    "(YAML structural, relational rules, AST-defect probes, span "
+    "verification). Semgrep, CLI outline, and cross-file findings "
+    "are outside the observed scope and remain unobserved unless "
+    "separately evidenced."
+)
+
+# JUnit case-name prefixes belonging to each phase. Partitioning is
+# by name because junit_cases is the single unified inventory that
+# junit.xml serializes; using it guarantees the manifest verdict
+# counts exactly the cases JUnit reports. "snapshot-" also covers
+# "snapshot-intake-..." cases. Anything matching neither set is
+# "unclassified": counted separately, never silently assigned to
+# either phase, and never allowed to support a "qualified" claim.
+_PHASE1_JUNIT_PREFIXES = (
+    "engine-smoke-", "snapshot-", "ast-control-", "control-",
+    "relational-probe-",
+)
+_PHASE2_JUNIT_PREFIXES = (
+    "api-introspection-", "relational2-", "defect-", "yaml2-",
+    "span-verification-",
+)
+
+
+def _count_statuses(cases: list[dict]) -> dict:
+    """Count JUnit cases by the existing status vocabulary."""
+    counts = {status: 0 for status in sorted(STATUSES)}
+    for case in cases:
+        status = case.get("status")
+        if status in counts:
+            counts[status] += 1
+        else:  # unknown status string: never a pass; count as unobserved
+            counts["unobserved"] += 1
+    counts["total"] = sum(counts[status] for status in STATUSES)
+    return counts
+
+
+def partition_junit_cases(cases: list[dict]) -> dict:
+    """Split the unified JUnit inventory into Phase-1 / Phase-2 /
+    unclassified case lists, with per-phase status counts.
+
+    Returns {"phase1": [...], "phase2": [...], "unclassified": [...],
+    "phase1_counts": {...}, "phase2_counts": {...},
+    "unclassified_counts": {...}}. The three lists partition the
+    input: every case appears in exactly one list.
+    """
+    phase1: list[dict] = []
+    phase2: list[dict] = []
+    unclassified: list[dict] = []
+    for case in cases:
+        name = case.get("name", "")
+        if name == "cli-outline" or name.startswith(_PHASE1_JUNIT_PREFIXES):
+            phase1.append(case)
+        elif name.startswith(_PHASE2_JUNIT_PREFIXES):
+            phase2.append(case)
+        else:
+            unclassified.append(case)
+    return {
+        "phase1": phase1,
+        "phase2": phase2,
+        "unclassified": unclassified,
+        "phase1_counts": _count_statuses(phase1),
+        "phase2_counts": _count_statuses(phase2),
+        "unclassified_counts": _count_statuses(unclassified),
+    }
+
+
+def _phase1_status(counts: dict, *, engine_executed: bool, blocked_reason: str | None) -> str:
+    """Phase-1 verdict for its declared scope (see section header)."""
+    if not engine_executed or blocked_reason is not None:
+        return "blocked"
+    if counts["total"] == 0:
+        return "blocked"
+    if counts["blocked"] > 0:
+        return "blocked"
+    if counts["observed-fail"] > 0:
+        return "failed"
+    return "qualified"
+
+
+def _phase2_status(counts: dict, *, engine_executed: bool, blocked_reason: str | None) -> str:
+    """Phase-2 verdict (see section header for the value meanings)."""
+    if not engine_executed or blocked_reason is not None:
+        return "blocked"
+    if counts["total"] == 0:
+        return "unobserved"
+    if counts["blocked"] > 0 and counts["observed-fail"] == 0 and counts["observed-pass"] == 0:
+        return "blocked"
+    if counts["observed-fail"] > 0 and counts["observed-pass"] == 0:
+        return "failed"
+    if (counts["observed-fail"] == 0 and counts["blocked"] == 0
+            and counts["unsupported"] == 0 and counts["unobserved"] == 0
+            and counts["observed-pass"] > 0):
+        return "qualified"
+    if counts["observed-pass"] > 0:
+        return "partial"
+    return "unobserved"
+
+
+def compute_qualification_verdict(phase1_counts: dict, phase2_counts: dict, *,
+                                  engine_executed: bool,
+                                  blocked_reason: str | None,
+                                  reporting_complete: bool | None,
+                                  unclassified_counts: dict | None = None) -> dict:
+    """Compute the Phase-1 / Phase-2 / overall qualification verdict.
+
+    Pure function: no engine, no disk, no manifest reads. ``counts``
+    are status-count dicts as produced by _count_statuses()
+    (missing keys read as 0). ``reporting_complete`` is True when
+    artifact reconciliation reported observed-pass, False when it
+    reported blocked, and None when reporting has not yet been
+    verified (provisional, pre-reconciliation only): None yields
+    reporting_completeness "unverified" and a phase-derived
+    qualification_status that MUST be recomputed with a boolean
+    before it is treated as final -- the final manifest and CLI
+    summary always carry the recomputed value. A False value
+    forces qualification_status "blocked" regardless of the
+    analysis verdicts, while phase1_status / phase2_status keep
+    the analysis verdicts. This function takes no digest or
+    self-entry input: the verdict must never depend on the
+    manifest self-digest entry (see section header).
+    """
+    p1 = {status: int(phase1_counts.get(status, 0) or 0) for status in STATUSES}
+    p1["total"] = int(phase1_counts.get("total", sum(p1.values())) or 0)
+    p2 = {status: int(phase2_counts.get(status, 0) or 0) for status in STATUSES}
+    p2["total"] = int(phase2_counts.get("total", sum(p2.values())) or 0)
+    uncl = unclassified_counts or {}
+    un = {status: int(uncl.get(status, 0) or 0) for status in STATUSES}
+    un["total"] = int(uncl.get("total", sum(un.values())) or 0)
+
+    phase1_status = _phase1_status(p1, engine_executed=engine_executed,
+                                   blocked_reason=blocked_reason)
+    phase2_status = _phase2_status(p2, engine_executed=engine_executed,
+                                   blocked_reason=blocked_reason)
+    if reporting_complete is True:
+        reporting_completeness = "complete"
+    elif reporting_complete is False:
+        reporting_completeness = "incomplete"
+    else:
+        reporting_completeness = "unverified"
+
+    notes: list[str] = [
+        f"Phase 1: {p1['observed-pass']} passed, {p1['observed-fail']} failed, "
+        f"{p1['blocked']} blocked, {p1['unsupported']} unsupported, "
+        f"{p1['unobserved']} unobserved ({p1['total']} cases).",
+        f"Phase 2: {p2['observed-pass']} passed, {p2['observed-fail']} failed, "
+        f"{p2['blocked']} blocked, {p2['unsupported']} unsupported, "
+        f"{p2['unobserved']} unobserved ({p2['total']} cases).",
+    ]
+    if un["total"] > 0:
+        notes.append(
+            f"Unclassified cases: {un['total']} (passed {un['observed-pass']}, "
+            f"failed {un['observed-fail']}, blocked {un['blocked']}, "
+            f"unsupported {un['unsupported']}, unobserved {un['unobserved']}); "
+            "not assigned to either phase and never counted as qualification evidence.")
+    if blocked_reason is not None:
+        notes.append(f"Engine blocked: {blocked_reason}.")
+    if not engine_executed:
+        notes.append("Engine did not execute.")
+
+    # Overall verdict from the phase verdicts + reporting completeness.
+    if reporting_complete is False:
+        qualification_status = "blocked"
+        notes.append("Reporting incomplete: overall qualification blocked "
+                     "regardless of the analysis verdicts.")
+    elif not engine_executed or blocked_reason is not None or phase1_status == "blocked":
+        qualification_status = "blocked"
+    elif phase1_status == "failed":
+        qualification_status = "failed"
+    elif phase2_status == "blocked":
+        qualification_status = "blocked"
+    elif phase1_status == "qualified" and phase2_status == "qualified":
+        qualification_status = "qualified"
+    elif phase1_status == "qualified" and phase2_status == "failed":
+        qualification_status = "failed"
+    elif phase1_status == "qualified" and phase2_status in ("partial", "unobserved"):
+        qualification_status = "partial"
+        if phase2_status == "partial":
+            notes.append("Overall structural qualification: PARTIAL, NOT QUALIFIED "
+                         "-- Phase-2 failures / unsupported / unobserved cases remain.")
+        else:
+            notes.append("Overall structural qualification: PARTIAL, NOT QUALIFIED "
+                         "-- Phase-2 scope unobserved.")
+    else:  # fail closed on any unexpected combination
+        qualification_status = "blocked"
+        notes.append("Unexpected phase combination; overall qualification blocked (fail closed).")
+
+    # Unclassified cases can only downgrade, never upgrade.
+    if un["observed-fail"] > 0 and qualification_status != "blocked":
+        qualification_status = "failed"
+        notes.append("Unclassified observed-fail case(s) present: overall qualification failed.")
+    elif un["blocked"] > 0 and qualification_status in ("qualified", "partial"):
+        qualification_status = "blocked"
+        notes.append("Unclassified blocked case(s) present: overall qualification blocked.")
+    elif un["total"] > 0 and qualification_status == "qualified":
+        qualification_status = "partial"
+        notes.append("Unclassified case(s) present: scope not fully classified, "
+                     "so overall qualification is PARTIAL, NOT QUALIFIED.")
+    if reporting_complete is None:
+        notes.append("Reporting not yet verified (provisional verdict): recompute "
+                     "with reporting completeness before treating this as final; "
+                     "see the reconciled manifest.")
+
+    return {
+        "phase1_status": phase1_status,
+        "phase2_status": phase2_status,
+        "qualification_status": qualification_status,
+        "reporting_completeness": reporting_completeness,
+        "workflow_exit_scope": WORKFLOW_EXIT_SCOPE,
+        "qualification_scope": QUALIFICATION_SCOPE,
+        "phase1_counts": p1,
+        "phase2_counts": p2,
+        "unclassified_counts": un,
+        "notes": notes,
+    }
+
+
+def verdict_manifest_fields(verdict: dict, *, provisional: bool) -> dict:
+    """Additive manifest/summary fields for one verdict dict.
+
+    Returns ONLY the new fields; existing "status" /
+    "analysis_status" / "reporting_status" values are never set
+    here, so the Phase-1-scope reconciled verdict is untouched.
+    """
+    return {
+        "phase1_status": verdict["phase1_status"],
+        "phase2_status": verdict["phase2_status"],
+        "qualification_status": verdict["qualification_status"],
+        "reporting_completeness": verdict["reporting_completeness"],
+        "workflow_exit_scope": verdict["workflow_exit_scope"],
+        "qualification_scope": verdict["qualification_scope"],
+        "qualification_provisional": bool(provisional),
+        "qualification_notes": list(verdict["notes"]),
+        "phase_counts": {
+            "phase1": dict(verdict["phase1_counts"]),
+            "phase2": dict(verdict["phase2_counts"]),
+            "unclassified": dict(verdict["unclassified_counts"]),
+        },
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -3870,6 +4354,25 @@ def run(args: argparse.Namespace) -> int:
         failures.append({"kind": "engine", "status": "blocked", "reason": blocked_reason,
                          "native_engine_invocations": engine.invocations})
 
+    # --- qualification verdict (Phase 1 vs Phase 2) ---
+    # overall_status / exit_code above are PHASE-1-SCOPED ONLY (see
+    # module docstring): they deliberately ignore Phase-2 outcomes.
+    # The qualification verdict below is computed from the SAME
+    # junit_cases inventory that junit.xml serializes, partitioned
+    # by case name, so its counts can never drift from JUnit. It is
+    # provisional here (reporting not yet verified) and is recomputed
+    # with the reconciliation result before the final manifest write
+    # and the CLI summary; see compute_qualification_verdict().
+    # The exit code is NOT recomputed from this verdict: preserving
+    # the Phase-1-gated exit behavior is intentional (workflow_exit_scope).
+    _partition = partition_junit_cases(junit_cases)
+    _verdict = compute_qualification_verdict(
+        _partition["phase1_counts"], _partition["phase2_counts"],
+        engine_executed=engine_executed, blocked_reason=blocked_reason,
+        reporting_complete=None,
+        unclassified_counts=_partition["unclassified_counts"])
+    _verdict_fields = verdict_manifest_fields(_verdict, provisional=True)
+
     summary = {
         "harness_version": HARNESS_VERSION,
         "source_archive_sha256": ARCHIVE_SHA256,
@@ -3888,6 +4391,7 @@ def run(args: argparse.Namespace) -> int:
         "snapshot_problems": snapshot_problems,
         "failures": failures,
         "totals": performance["totals"],
+        **_verdict_fields,
     }
 
     # --- write Phase-2 outputs (DESIGN-SPEC 8.2/8.3) ---
@@ -4042,19 +4546,25 @@ def run(args: argparse.Namespace) -> int:
             "problems": list(_pre["problems"]),
             "files": _pre["files"],
             "note": "provisional: pre-write reconciliation; corrected after post-write read-back",
+            "manifest_self_digest": None,
+            "manifest_digest_verification": MANIFEST_SELF_DIGEST_REASON,
         },
         "semgrep_status": "unobserved",
         "cli_outline_status": cli_status,
         "phase2_summary": phase2_summary,
         "span_verification": span_summary,
         "summary": summary,
+        **_verdict_fields,  # provisional verdict (reporting unverified); corrected below
     }
     write_json(out_dir / "qualification-manifest.json", manifest)
 
     # Post-write verification: re-read everything the manifest claims,
     # including the manifest itself (its self-listing is verified by
-    # this read-back, never assumed), against the digests just
-    # recorded. The manifest is then rewritten ONCE with the
+    # this read-back for existence/parseability, never assumed),
+    # against the digests just recorded. The manifest's per-file
+    # record carries no digest (unverifiable-by-construction; see
+    # reconcile_artifacts), so this read-back can never produce a
+    # stale self-digest. The manifest is then rewritten ONCE with the
     # reconciled verdict; a provisional "blocked" claim is what
     # survives if the process dies between the two writes.
     _post = reconcile_artifacts(
@@ -4072,6 +4582,20 @@ def run(args: argparse.Namespace) -> int:
     _post_digests = {name: digest for name, digest in _post["output_digests"].items()
                      if name != "qualification-manifest.json"}
     final_status, reporting_status, exit_code = finalize_reporting_status(overall_status, _post)
+    # Final qualification verdict: reporting completeness comes ONLY
+    # from _post["reporting_status"] (observed-pass vs blocked). The
+    # manifest self-digest entry in _post["files"] is never consulted
+    # (see the reconciliation rules). A reporting failure forces
+    # qualification_status "blocked" here, whatever the analysis
+    # verdicts were; the phase verdicts are preserved. The exit code
+    # above is unchanged by this verdict (workflow_exit_scope).
+    _final_verdict = compute_qualification_verdict(
+        _partition["phase1_counts"], _partition["phase2_counts"],
+        engine_executed=engine_executed, blocked_reason=blocked_reason,
+        reporting_complete=(_post["reporting_status"] == "observed-pass"),
+        unclassified_counts=_partition["unclassified_counts"])
+    _final_verdict_fields = verdict_manifest_fields(_final_verdict, provisional=False)
+    manifest.update(_final_verdict_fields)
     manifest["status"] = final_status
     manifest["reporting_status"] = reporting_status
     manifest["outputs"] = list(_post["verified_outputs"])
@@ -4083,7 +4607,10 @@ def run(args: argparse.Namespace) -> int:
         "problems": list(_post["problems"]),
         "files": _post["files"],
         "note": "post-write reconciliation: every claimed output re-read from disk",
+        "manifest_self_digest": None,
+        "manifest_digest_verification": MANIFEST_SELF_DIGEST_REASON,
     }
+    summary.update(_final_verdict_fields)
     summary["status"] = final_status
     summary["reporting_status"] = reporting_status
     write_json(out_dir / "qualification-manifest.json", manifest)
@@ -4092,15 +4619,30 @@ def run(args: argparse.Namespace) -> int:
     except Exception:  # noqa: BLE001 - final read-back failed: stay blocked, prune the self-claim
         manifest["status"] = "blocked"
         manifest["reporting_status"] = "blocked"
+        manifest["qualification_status"] = "blocked"
+        manifest["reporting_completeness"] = "incomplete"
         manifest["outputs"] = [name for name in manifest["outputs"]
                                if name != "qualification-manifest.json"]
         summary["status"] = "blocked"
         summary["reporting_status"] = "blocked"
+        summary["qualification_status"] = "blocked"
+        summary["reporting_completeness"] = "incomplete"
         final_status, reporting_status, exit_code = "blocked", "blocked", 2
         write_json(out_dir / "qualification-manifest.json", manifest)
 
+    # CLI summary: identical verdict fields to the manifest (read
+    # from the manifest dict itself, so the two can never drift).
+    # "status" / "analysis_status" / "exit_code" keep their
+    # Phase-1-scope meanings; overall qualification is ONLY
+    # "qualification_status" -- see workflow_exit_scope.
     print(json.dumps({"status": final_status, "analysis_status": overall_status,
                       "reporting_status": reporting_status,
+                      "phase1_status": manifest.get("phase1_status"),
+                      "phase2_status": manifest.get("phase2_status"),
+                      "qualification_status": manifest.get("qualification_status"),
+                      "reporting_completeness": manifest.get("reporting_completeness"),
+                      "workflow_exit_scope": manifest.get("workflow_exit_scope"),
+                      "phase_counts": manifest.get("phase_counts"),
                       "blocked_reason": blocked_reason,
                       "engine_executed": engine_executed,
                       "native_engine_invocations": engine.invocations,
@@ -4131,6 +4673,44 @@ def failure_report(summary: dict, environment: dict, performance: dict, phase2_s
         f"Blocked reason: `{summary['blocked_reason'] or 'none'}`",
         f"Analyzer version: `{summary['analyzer_version']}` (pinned `{summary['pinned_version']}`)",
         f"Python: `{environment['python_version']}` on `{environment['platform']}`; glibc: `{environment['glibc_ldd']}`",
+        "",
+        "## Qualification verdict (Phase 1 vs Phase 2)",
+        "",
+        "The `Status` line above is the PHASE-1-SCOPE verdict only "
+        "(Phase-1 comparisons + smoke probes, plus reporting "
+        "completeness). It is NOT overall structural qualification. "
+        "GitHub Actions success (exit 0) means only that the "
+        "Phase-1 scope passed (or was unsupported/unobserved) and "
+        "reporting completed; it does not mean Phase-2 cases passed. "
+        "Read overall structural qualification from "
+        "`qualification_status` in qualification-manifest.json and "
+        "the CLI summary, never from the exit code or the `Status` "
+        "line alone. This report is written BEFORE reporting "
+        "reconciliation, so the verdict below is the analysis-only "
+        "verdict with reporting unverified; the manifest carries "
+        "the reconciled verdict.",
+        "",
+    ]
+    _p1 = summary.get("phase1_status", "unknown")
+    _p2 = summary.get("phase2_status", "unknown")
+    _qual = summary.get("qualification_status", "unknown")
+    _rep = summary.get("reporting_completeness", "unverified")
+    _counts = summary.get("phase_counts") or {}
+    _p1c = _counts.get("phase1") or {}
+    _p2c = _counts.get("phase2") or {}
+    _qual_label = ("Overall structural qualification (reconciled)"
+                   if _rep == "complete"
+                   else "Overall structural qualification (analysis-only, reporting not complete)")
+    lines += [
+        f"- Phase 1 status: `{_p1}` (passed `{_p1c.get('observed-pass', '?')}`, "
+        f"failed `{_p1c.get('observed-fail', '?')}`, blocked `{_p1c.get('blocked', '?')}`, "
+        f"unsupported `{_p1c.get('unsupported', '?')}`, unobserved `{_p1c.get('unobserved', '?')}`).",
+        f"- Phase 2 status: `{_p2}` (passed `{_p2c.get('observed-pass', '?')}`, "
+        f"failed `{_p2c.get('observed-fail', '?')}`, blocked `{_p2c.get('blocked', '?')}`, "
+        f"unsupported `{_p2c.get('unsupported', '?')}`, unobserved `{_p2c.get('unobserved', '?')}`).",
+        f"- {_qual_label} (reporting `{_rep}`): `{_qual}`. "
+        "Only `qualified` means qualified; `partial` means PARTIAL, NOT QUALIFIED.",
+        f"- Exit-code scope: `{summary.get('workflow_exit_scope', 'Phase-1 scope only; Phase-2 outcomes do not determine the exit code')}`.",
         "",
         "## Failures / blocks / unsupported / unobserved",
         "",
@@ -4281,6 +4861,10 @@ def recover_execution_state(out_dir: Path) -> dict:
         "snapshot_count": None,
         "snapshot_problems": None,
         "manifest_status": None,
+        "phase1_status": None,
+        "phase2_status": None,
+        "qualification_status": None,
+        "reporting_completeness": None,
         "blocked_reason": None,
         "row_counts": {},
         "performance_totals": None,
@@ -4339,6 +4923,10 @@ def recover_execution_state(out_dir: Path) -> dict:
         if isinstance(snapshot_problems, int) and not isinstance(snapshot_problems, bool):
             recovered["snapshot_problems"] = snapshot_problems
         recovered["manifest_status"] = manifest.get("status")
+        recovered["phase1_status"] = manifest.get("phase1_status")
+        recovered["phase2_status"] = manifest.get("phase2_status")
+        recovered["qualification_status"] = manifest.get("qualification_status")
+        recovered["reporting_completeness"] = manifest.get("reporting_completeness")
         recovered["blocked_reason"] = manifest.get("blocked_reason")
         if isinstance(summary, dict) and recovered["blocked_reason"] is None:
             recovered["blocked_reason"] = summary.get("blocked_reason")
@@ -4458,6 +5046,13 @@ def build_harness_failure_report(exc: BaseException, traceback_text: str,
                      "- Analyzer version: `unknown` — no analyzer version was recovered.")
         if recovered["manifest_status"] is not None:
             lines.append(f"- Manifest status (as recorded before the failure): `{recovered['manifest_status']}`.")
+        if recovered.get("qualification_status") is not None:
+            lines.append(f"- Overall qualification status (as recorded before the failure): "
+                         f"`{recovered['qualification_status']}` (Phase 1: `{recovered.get('phase1_status')}`, "
+                         f"Phase 2: `{recovered.get('phase2_status')}`; reporting completeness: "
+                         f"`{recovered.get('reporting_completeness')}`). "
+                         "A crash after the manifest was written leaves reporting incomplete, "
+                         "so this recorded value is not a final qualification verdict.")
         if recovered["blocked_reason"] is not None:
             lines.append(f"- Manifest blocked reason (as recorded before the failure): `{recovered['blocked_reason']}`.")
         if recovered["harness_version"] is not None:
@@ -4598,6 +5193,12 @@ def main(argv: list[str] | None = None) -> int:
                         _doc.setdefault("analysis_status", _doc.get("status"))
                         _doc["status"] = "blocked"
                         _doc["reporting_status"] = "blocked"
+                        # Crash == reporting incomplete: the overall
+                        # qualification verdict is blocked too, whatever
+                        # the analysis verdicts were; the phase verdicts
+                        # are preserved, never rewritten.
+                        _doc["qualification_status"] = "blocked"
+                        _doc["reporting_completeness"] = "incomplete"
                         _rec = _doc.get("artifact_reconciliation")
                         if isinstance(_rec, dict):
                             _rec["reporting_status"] = "blocked"
