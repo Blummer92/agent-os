@@ -38,7 +38,7 @@ from scripts.agent_os_stacked_validation import (
     Refused,
     changed_files,
     prior_success,
-    verified_run,
+    execution_artifacts,
     verify,
 )
 
@@ -137,7 +137,7 @@ def test_rename_and_complete_file_population(scenario):
 def completed(scenario):
     target, _ = scenario
     steps = [
-        dict(name=name, conclusion="success")
+        dict(name=name, status="completed", conclusion="success")
         for name in (
             "Run aggregate validation",
             "Run applicable frontend checks",
@@ -145,13 +145,23 @@ def completed(scenario):
             "Upload branch coverage",
         )
     ]
-    jobs = [dict(name="Run stacked aggregate", conclusion="success", steps=steps)]
+    jobs = [
+        dict(
+            name="Run stacked aggregate",
+            status="completed",
+            conclusion="success",
+            run_id=10,
+            head_sha=target.workflow_sha,
+            steps=steps,
+        )
+    ]
     artifacts = [
         dict(
             name=f"stacked-{kind}-{target.pr}-{target.head}-1",
             expired=False,
             size_in_bytes=1,
             id=index,
+            workflow_run={"id": 10, "head_sha": target.workflow_sha},
         )
         for index, kind in enumerate(("junit", "coverage", "completion"), start=101)
     ]
@@ -199,7 +209,7 @@ def test_incomplete_result_is_never_evidence(completed, mutation):
         artifacts[1]["name"] = f"stacked-coverage-{target.pr}-{target.head}-2"
     else:
         artifacts.append(dict(artifacts[0]))
-    assert not verified_run(api(jobs, artifacts), target, 10, 1, completion=True)
+    assert not execution_artifacts(api(jobs, artifacts), target, 10, 1, completion=True)
 
 
 def archived_completion(target, artifacts, *, override=None):
@@ -308,7 +318,7 @@ def test_receipt_digest_and_complete_api_populations_are_required(completed):
             reply["total_count"] += 1
         return reply
 
-    assert not verified_run(partial, target, 10, 1, completion=True)
+    assert not execution_artifacts(partial, target, 10, 1, completion=True)
 
 
 def test_workflow_isolated_from_required_status_and_checks_actual_execution():
@@ -332,7 +342,7 @@ def test_workflow_isolated_from_required_status_and_checks_actual_execution():
     )
     assert 'test "$VALIDATE_RESULT" = "success"' in script
     assert "ci-local.sh --hosted" in script
-    assert "git merge-base --is-ancestor" in script
+    assert "verify-candidate-ancestry" in script
     assert "gh api -X" not in script and "authoritative-aggregate" not in script
 
 
@@ -480,8 +490,10 @@ def test_upload_warning_is_not_a_completion_waiver(completed):
         assert upload["continue-on-error"] == "true"
         assert upload["with"]["if-no-files-found"] == "warn"
     target, jobs, artifacts, _ = completed
-    assert verified_run(api(jobs, artifacts), target, 10, 1, completion=True)
-    assert not verified_run(api(jobs, artifacts[1:]), target, 10, 1, completion=True)
+    assert execution_artifacts(api(jobs, artifacts), target, 10, 1, completion=True)
+    assert not execution_artifacts(
+        api(jobs, artifacts[1:]), target, 10, 1, completion=True
+    )
 
 
 def fixture_pip_inputs():
@@ -530,48 +542,61 @@ def test_concurrency_serializes_the_same_subject_across_workflow_revisions():
 
 
 def test_verified_candidate_must_include_dependency_and_workflow_ancestry(tmp_path):
-    import os
     import subprocess
 
+    from scripts import agent_os_stacked_validation as module
+
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    trusted = tmp_path / "trusted"
+
     def git(*args):
-        return subprocess.check_output(("git", *args), cwd=tmp_path, text=True).strip()
+        return subprocess.check_output(("git", *args), cwd=candidate, text=True).strip()
 
     git("init", "-q")
     git("config", "user.email", "fixture@example.test")
     git("config", "user.name", "Fixture")
     git("commit", "-qm", "common", "--allow-empty")
-    common = git("rev-parse", "HEAD")
     git("branch", "stack")
     git("commit", "-qm", "protected workflow", "--allow-empty")
     protected = git("rev-parse", "HEAD")
+    git("worktree", "add", "-q", "--detach", str(trusted), protected)
     git("switch", "-q", "stack")
     git("commit", "-qm", "dependency", "--allow-empty")
     dependency = git("rev-parse", "HEAD")
     git("commit", "-qm", "candidate", "--allow-empty")
     speculative = git("rev-parse", "HEAD")
+
+    target = Target(4174, speculative, dependency, protected, "Blummer92")
+    for path, checkout in ((candidate, speculative), (trusted, protected)):
+        with pytest.raises(Refused, match="refresh the stack"):
+            module.verify_ancestry(target, path, checked_out_sha=checkout)
+
+    git("merge", "-q", "--no-edit", protected)
+    refreshed = git("rev-parse", "HEAD")
+    target = Target(target.pr, refreshed, dependency, protected, target.owner)
+    module.verify_ancestry(target, candidate, checked_out_sha=refreshed)
+    module.verify_ancestry(target, trusted, checked_out_sha=protected)
+    assert git("for-each-ref", "refs/remotes/origin/main") == ""
+
+    bad_dependency = Target(target.pr, refreshed, "c" * 40, protected, target.owner)
+    with pytest.raises(Refused, match="exact approved dependency"):
+        module.verify_ancestry(bad_dependency, trusted, checked_out_sha=protected)
+    with pytest.raises(Refused, match="exact SHA"):
+        module.verify_ancestry(target, trusted, checked_out_sha=refreshed)
+
     workflow = config("agent-os-stacked-validation.yml")
+    steps = workflow["jobs"]["validate"]["steps"]
     step = next(
         s
-        for s in workflow["jobs"]["validate"]["steps"]
+        for s in steps
         if s.get("name") == "Verify checkout and dependency and workflow ancestry"
     )
-    env = dict(os.environ, BASE_SHA=dependency, GITHUB_SHA=protected)
-
-    def guard(head):
-        return subprocess.run(
-            ["bash", "-c", step["run"]],
-            cwd=tmp_path,
-            env=env | {"HEAD_SHA": head},
-            capture_output=True,
-            check=False,
-        )
-
-    before = guard(speculative)
-    assert before.returncode != 0 and b"Refresh the stack" in before.stdout
-    git("merge", "-q", "--no-edit", protected)
-    assert guard(git("rev-parse", "HEAD")).returncode == 0
-    assert git("rev-parse", "refs/remotes/origin/main") == protected
-    assert common != protected
+    assert step["working-directory"] == "trusted"
+    assert step["run"].endswith("verify-candidate-ancestry")
+    trusted_checkout = workflow["jobs"]["complete"]["steps"][0]["with"]
+    assert trusted_checkout["ref"] == "${{ github.sha }}"
+    assert trusted_checkout["fetch-depth"] == "0"
 
 
 def test_frontend_identity_guard_does_not_invoke_runner_for_wrong_attempt(tmp_path):
@@ -695,7 +720,7 @@ def test_inline_workflow_shell_parses():
 
 
 def test_complete_reads_protected_plan_and_emits_bound_receipt(
-    scenario, completed, monkeypatch, tmp_path
+    scenario, completed, monkeypatch, tmp_path, capsys
 ):
     import hashlib
     import json
@@ -722,9 +747,13 @@ def test_complete_reads_protected_plan_and_emits_bound_receipt(
     _, jobs, artifacts, _ = completed
     artifact_lookup = api(jobs, artifacts[:2])
     read_calls = []
+    move_after_evidence = False
 
     def get(path, *, paginate=False):
         read_calls.append(path)
+        if move_after_evidence and "/artifacts?" in path:
+            head_ref = objects["pulls/4174"]["head"]["ref"]
+            objects[f"git/ref/heads/{head_ref}"]["object"]["sha"] = "e" * 40
         return objects[path] if path in objects else artifact_lookup(path)
 
     request = dict(
@@ -748,6 +777,14 @@ def test_complete_reads_protected_plan_and_emits_bound_receipt(
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(module, "gh", get)
     monkeypatch.setattr(sys, "argv", ["entry", "complete"])
+    ancestry = []
+    monkeypatch.setattr(
+        module,
+        "verify_ancestry",
+        lambda checked, path, *, checked_out_sha: ancestry.append(
+            (checked, path, checked_out_sha)
+        ),
+    )
     assert module.main() == 1
     assert not any(path.startswith("actions/") for path in read_calls)
 
@@ -756,7 +793,13 @@ def test_complete_reads_protected_plan_and_emits_bound_receipt(
     assert (
         read_calls.count("pulls/4174") == 3
     )  # first refusal, then before and after evidence
-    # Receipt's byte-level shape is separately validated by the archive and exact-tuple tests.
+    # A later fresh lookup observes a ref move instead of reusing admission reads.
+    capsys.readouterr()
+    move_after_evidence = True
+    assert module.main() == 1
+    terminal = capsys.readouterr()
+    assert "stale head" in terminal.err and terminal.out == ""
+    assert read_calls.count("pulls/4174") == 5
 
 
 def test_reuse_has_a_distinct_uploaded_receipt_and_cannot_become_execution_proof(
@@ -809,7 +852,16 @@ def test_reuse_has_a_distinct_uploaded_receipt_and_cannot_become_execution_proof
     monkeypatch.setattr(module, "gh", objects.__getitem__)
     monkeypatch.setattr(module, "prior_success", lambda *args: 10)
     monkeypatch.setattr(sys, "argv", ["entry", "confirm-reuse"])
+    ancestry = []
+    monkeypatch.setattr(
+        module,
+        "verify_ancestry",
+        lambda checked, path, *, checked_out_sha: ancestry.append(
+            (checked, path, checked_out_sha)
+        ),
+    )
     assert module.main() == 0
+    assert ancestry == [(target, ROOT, target.workflow_sha)]
     receipt = json.loads(capsys.readouterr().out)
     assert receipt == module.reuse_payload(target, digest, 11, 1, 10)
     assert receipt["actual_tests_executed"] is False
@@ -837,6 +889,89 @@ def test_reuse_has_a_distinct_uploaded_receipt_and_cannot_become_execution_proof
     )
 
 
+def test_early_metadata_guard_refuses_values_outside_canonical_numeric_bounds():
+    import os
+    import subprocess
+
+    spec = config("agent-os-stacked-validation.yml")
+    shell = spec["jobs"]["admit"]["steps"][0]["run"]
+    env = dict(
+        os.environ,
+        GITHUB_REPOSITORY=REPO,
+        GITHUB_EVENT_NAME="workflow_dispatch",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_ACTOR="Blummer92",
+        TRIGGERING_ACTOR="Blummer92",
+        REPO_OWNER="Blummer92",
+        PR_NUMBER="1",
+        HEAD_SHA="a" * 40,
+        BASE_SHA="b" * 40,
+        GITHUB_SHA="c" * 40,
+        GITHUB_RUN_ID="9" * 20,
+        GITHUB_RUN_ATTEMPT="9" * 10,
+    )
+    assert subprocess.run(["bash", "-c", shell], env=env).returncode == 0
+    for field in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"):
+        assert (
+            subprocess.run(
+                ["bash", "-c", shell], env=env | {field: env[field] + "0"}
+            ).returncode
+            != 0
+        )
+
+
+@pytest.mark.parametrize(
+    "part, field, value",
+    [
+        ("job", "run_id", 11),
+        ("job", "head_sha", "e" * 40),
+        ("job", "run_attempt", 2),
+        ("job", "status", "in_progress"),
+        ("artifact", "workflow_run", {"id": 11}),
+    ],
+)
+def test_provider_job_and_artifact_payloads_must_agree_with_query_scope(
+    completed, part, field, value
+):
+    target, jobs, artifacts, _ = completed
+    record = jobs[0] if part == "job" else artifacts[0]
+    record[field] = value
+    assert not execution_artifacts(api(jobs, artifacts), target, 10, 1, completion=True)
+
+
+@pytest.mark.parametrize("job_first_ready", [True, False])
+def test_only_completed_past_job_facts_are_reused_within_one_discovery(
+    completed, job_first_ready
+):
+    target, jobs, artifacts, prior = completed
+    download = archived_completion(target, artifacts)
+    get = api(jobs, artifacts, [prior, prior])
+    calls = {"runs": 0, "jobs": 0, "artifacts": 0}
+
+    def read(path):
+        field = next(field for field in calls if f"/{field}?" in path)
+        calls[field] += 1
+        if not job_first_ready and field == "jobs" and calls[field] == 1:
+            return {"jobs": [], "total_count": 1}
+        if job_first_ready and field == "artifacts" and calls[field] == 1:
+            return {"artifacts": [], "total_count": 0}
+        return get(path)
+
+    assert prior_success(target, read, 12, "d" * 64, download) == 10
+    if job_first_ready:
+        assert calls == {"runs": 1, "jobs": 1, "artifacts": 2}
+    else:
+        assert calls == {"runs": 1, "jobs": 2, "artifacts": 1}
+    # A new discovery cannot use the previous invocation's job or artifact facts.
+    before = calls.copy()
+    artifacts[0]["expired"] = True
+    assert prior_success(target, read, 12, "d" * 64, download) is None
+    assert calls == {
+        key: before[key] + inc
+        for key, inc in (("runs", 1), ("jobs", 1), ("artifacts", 2))
+    }
+
+
 def test_runner_temp_context_is_not_used_in_job_environment():
     spec = config("agent-os-stacked-validation.yml")
     consumers = {"admit", "validate-plan", "verify-pip", "confirm-reuse", "complete"}
@@ -853,3 +988,17 @@ def test_runner_temp_context_is_not_used_in_job_environment():
                     observed.add(consumer)
                     assert step["env"]["PLAN_DEST"] == "${{ runner.temp }}/stacked-plan.json"
     assert observed == consumers
+
+
+def test_shadow_route_has_no_trigger_or_authority_over_required_validation():
+    stacked = config("agent-os-stacked-validation.yml")
+    existing = config("agent-os-validation.yml")
+    assert set(stacked["on"]) == {"workflow_dispatch"}
+    assert stacked["permissions"] == {}
+    assert all(
+        mode == "read"
+        for job in stacked["jobs"].values()
+        for mode in job["permissions"].values()
+    )
+    assert "aggregate-gate" not in stacked["jobs"]
+    assert existing["jobs"]["aggregate-gate"]["permissions"]["statuses"] == "write"

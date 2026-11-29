@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
@@ -31,6 +32,7 @@ WORKFLOW = "agent-os-stacked-validation.yml"
 DEPENDENCIES = {"ci/shared-source-inventory-20261128": 4172}
 SHA = re.compile("[0-9a-f]{40}")
 NUMBER = re.compile("[1-9][0-9]{0,9}")
+RUN_ID = re.compile("[1-9][0-9]{0,19}")
 DIGEST = re.compile("[0-9a-f]{64}")
 MAX_PLAN_BYTES = 262_144
 MAX_RECEIPT_BYTES = 16_384
@@ -299,44 +301,91 @@ def changed_files(pr, pages):
     return tuple(dict.fromkeys(names + old))
 
 
-def executed(jobs, name, step):
-    matches = [job for job in jobs if job["name"] == name]
-    if len(matches) != 1 or matches[0]["conclusion"] != "success":
+REQUIRED_EXECUTION_STEPS = frozenset(
+    {
+        "Run aggregate validation",
+        "Run applicable frontend checks",
+        "Upload aggregate JUnit",
+        "Upload branch coverage",
+    }
+)
+
+
+def complete_page(response, field):
+    """One bounded, fully visible provider page; this does not cache freshness."""
+    if type(response) is not dict:
+        return None
+    rows = response.get(field)
+    count = response.get("total_count")
+    if (
+        type(rows) is not list
+        or type(count) is not int
+        or not count == len(rows) <= 100
+        or any(type(row) is not dict for row in rows)
+    ):
+        return None
+    return rows
+
+
+def attempt_job_completed(get, workflow_sha, run, attempt):
+    response = get(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")
+    jobs = complete_page(response, "jobs")
+    if jobs is None:
         return False
-    steps = [s for s in matches[0]["steps"] if s["name"] == step]
-    return len(steps) == 1 and steps[0]["conclusion"] == "success"
+    matches = [job for job in jobs if job.get("name") == "Run stacked aggregate"]
+    if len(matches) != 1:
+        return False
+    job = matches[0]
+    if (
+        job.get("status") != "completed"
+        or job.get("conclusion") != "success"
+        or type(job.get("run_id")) is not int
+        or job["run_id"] != run
+        or job.get("head_sha") != workflow_sha
+        or (
+            "run_attempt" in job
+            and (type(job["run_attempt"]) is not int or job["run_attempt"] != attempt)
+        )
+    ):
+        return False
+    steps = job.get("steps")
+    if type(steps) is not list or any(type(step) is not dict for step in steps):
+        return False
+    # Count every named row, not just green ones, so a conflicting duplicate
+    # step never disappears. A completed job alone still does not prove a lane.
+    names = Counter(step["name"] for step in steps if isinstance(step.get("name"), str))
+    return REQUIRED_EXECUTION_STEPS <= {
+        step["name"]
+        for step in steps
+        if isinstance(step.get("name"), str)
+        and names[step["name"]] == 1
+        and step.get("status") == "completed"
+        and step.get("conclusion") == "success"
+    }
 
 
 def evidence_artifact_name(kind, target, attempt):
     return f"stacked-{kind}-{target.pr}-{target.head}-{attempt}"
 
 
-def execution_artifacts(get, target, run, attempt, *, completion):
-    if type(attempt) is not int or attempt < 1:
+def execution_artifacts(get, target, run, attempt, *, completion, checked_jobs=None):
+    if type(run) is not int or run < 1 or type(attempt) is not int or attempt < 1:
         return None
-    jobs_reply = get(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")
-    jobs = jobs_reply["jobs"]
-    if jobs_reply.get("total_count") != len(jobs) or len(jobs) > 100:
-        return None
-    if not all(
-        executed(jobs, "Run stacked aggregate", step)
-        for step in (
-            "Run aggregate validation",
-            "Run applicable frontend checks",
-            "Upload aggregate JUnit",
-            "Upload branch coverage",
-        )
-    ):
-        return None
+    key = (run, attempt, target.workflow_sha)
+    if checked_jobs is None or key not in checked_jobs:
+        if not attempt_job_completed(get, target.workflow_sha, run, attempt):
+            return None
+        if checked_jobs is not None:
+            checked_jobs.add(key)
     kinds = ["junit", "coverage"] + (["completion"] if completion else [])
     response = get(f"actions/runs/{run}/artifacts?per_page=100")
-    artifacts = response["artifacts"]
-    if response.get("total_count") != len(artifacts) or len(artifacts) > 100:
+    artifacts = complete_page(response, "artifacts")
+    if artifacts is None:
         return None
     found = {}
     for kind in kinds:
         name = evidence_artifact_name(kind, target, attempt)
-        matches = [item for item in artifacts if item["name"] == name]
+        matches = [item for item in artifacts if item.get("name") == name]
         if len(matches) != 1:
             return None
         artifact = matches[0]
@@ -348,22 +397,25 @@ def execution_artifacts(get, target, run, attempt, *, completion):
             and artifact["id"] > 0
         ):
             return None
+        if "workflow_run" in artifact:
+            binding = artifact["workflow_run"]
+            if (
+                type(binding) is not dict
+                or type(binding.get("id")) is not int
+                or binding["id"] != run
+                or (
+                    "head_sha" in binding and binding["head_sha"] != target.workflow_sha
+                )
+            ):
+                return None
         found[kind] = artifact
     if len({item["id"] for item in found.values()}) != len(found):
         return None
     return found
 
 
-def verified_run(get, target, run, attempt, *, completion):
-    return (
-        execution_artifacts(get, target, run, attempt, completion=completion)
-        is not None
-    )
-
-
-def completion_payload(target, plan_digest, run, attempt, artifacts):
+def receipt_identity(target, plan_digest, run, attempt):
     return {
-        "schema": "agent-os-stacked-validation/2",
         "authority": "advisory-only",
         "repository": REPO,
         "pr": target.pr,
@@ -373,6 +425,13 @@ def completion_payload(target, plan_digest, run, attempt, artifacts):
         "plan_sha256": plan_digest,
         "run_id": run,
         "attempt": attempt,
+    }
+
+
+def completion_payload(target, plan_digest, run, attempt, artifacts):
+    return {
+        **receipt_identity(target, plan_digest, run, attempt),
+        "schema": "agent-os-stacked-validation/2",
         "junit_artifact_id": artifacts["junit"]["id"],
         "coverage_artifact_id": artifacts["coverage"]["id"],
     }
@@ -380,17 +439,9 @@ def completion_payload(target, plan_digest, run, attempt, artifacts):
 
 def reuse_payload(target, plan_digest, run, attempt, prior_run):
     return {
+        **receipt_identity(target, plan_digest, run, attempt),
         "schema": "agent-os-stacked-reuse/1",
-        "authority": "advisory-only",
         "actual_tests_executed": False,
-        "repository": REPO,
-        "pr": target.pr,
-        "base_sha": target.base,
-        "head_sha": target.head,
-        "workflow_sha": target.workflow_sha,
-        "plan_sha256": plan_digest,
-        "run_id": run,
-        "attempt": attempt,
         "prior_verified_run_id": prior_run,
     }
 
@@ -429,6 +480,10 @@ def prior_success(target, get, current_id, plan_digest, get_archive):
     # Only a matching real execution, with provider-retained exact-attempt proof
     # and its own completion receipt, can suppress a new execution.
     query = f"actions/workflows/{WORKFLOW}/runs?branch=main&event=workflow_dispatch&status=success&per_page=100"
+    # Only successful terminal job facts are immutable for this exact attempt.
+    # Artifacts may expire/disappear, and PRs/refs/run-list metadata can move.
+    # This set is private to one discovery check, never used for current completion.
+    checked_jobs = set()
     for run in get(query)["workflow_runs"][:100]:
         if (
             type(run["id"]) is int
@@ -443,7 +498,12 @@ def prior_success(target, get, current_id, plan_digest, get_archive):
             and run["actor"]["login"] == target.owner
         ):
             artifacts = execution_artifacts(
-                get, target, run["id"], run["run_attempt"], completion=True
+                get,
+                target,
+                run["id"],
+                run["run_attempt"],
+                completion=True,
+                checked_jobs=checked_jobs,
             )
             if artifacts is not None:
                 try:
@@ -486,35 +546,81 @@ def gh(path, *, paginate=False, binary=False):
         ) from None
 
 
+def dispatch_identity(env):
+    """Parse protected input once for each CLI phase, before service reads."""
+    if (
+        env["GITHUB_REPOSITORY"] != REPO
+        or env["GITHUB_REF"] != "refs/heads/main"
+        or env["GITHUB_EVENT_NAME"] != "workflow_dispatch"
+        or env["REPO_OWNER"] != OWNER
+        or env["GITHUB_ACTOR"] != env["REPO_OWNER"]
+        or env["TRIGGERING_ACTOR"] != env["REPO_OWNER"]
+        or not NUMBER.fullmatch(env["PR_NUMBER"])
+        or not RUN_ID.fullmatch(env["GITHUB_RUN_ID"])
+        or not NUMBER.fullmatch(env["GITHUB_RUN_ATTEMPT"])
+        or env["HEAD_SHA"] == env["BASE_SHA"]
+        or any(
+            not SHA.fullmatch(env[k]) for k in ("HEAD_SHA", "BASE_SHA", "GITHUB_SHA")
+        )
+    ):
+        raise Refused("dispatch identity or input shape is not approved")
+    target = Target(
+        int(env["PR_NUMBER"]),
+        env["HEAD_SHA"],
+        env["BASE_SHA"],
+        env["GITHUB_SHA"],
+        env["REPO_OWNER"],
+    )
+    return target, int(env["GITHUB_RUN_ID"]), int(env["GITHUB_RUN_ATTEMPT"])
+
+
+def verify_ancestry(target, worktree, *, checked_out_sha):
+    """Prove exact Git topology; no remote changes and no candidate execution."""
+    git = ["git", "--no-replace-objects", "-C", str(worktree)]
+    kwargs = {"timeout": 30, "stderr": subprocess.DEVNULL}
+    checkout = subprocess.check_output([*git, "rev-parse", "HEAD"], **kwargs)
+    if checkout.decode("ascii").strip() != checked_out_sha:
+        raise Refused("checkout does not match its expected exact SHA")
+    for ancestor, reason in (
+        (target.base, "candidate does not include its exact approved dependency"),
+        (
+            target.workflow_sha,
+            "refresh the stack onto the current protected workflow revision",
+        ),
+    ):
+        status = subprocess.run(
+            [*git, "merge-base", "--is-ancestor", ancestor, target.head],
+            stdout=subprocess.DEVNULL,
+            **kwargs,
+        ).returncode
+        if status:
+            raise Refused(reason)
+
+
 def main():
     env = os.environ
     try:
-        if (
-            env["GITHUB_REPOSITORY"] != REPO
-            or env["GITHUB_REF"] != "refs/heads/main"
-            or env["GITHUB_EVENT_NAME"] != "workflow_dispatch"
-            or env["REPO_OWNER"] != OWNER
-            or env["GITHUB_ACTOR"] != env["REPO_OWNER"]
-            or env["TRIGGERING_ACTOR"] != env["REPO_OWNER"]
-            or not NUMBER.fullmatch(env["PR_NUMBER"])
-            or not re.fullmatch(r"[1-9][0-9]{0,19}", env["GITHUB_RUN_ID"])
-            or not NUMBER.fullmatch(env["GITHUB_RUN_ATTEMPT"])
-            or env["HEAD_SHA"] == env["BASE_SHA"]
-            or any(
-                not SHA.fullmatch(env[k])
-                for k in ("HEAD_SHA", "BASE_SHA", "GITHUB_SHA")
-            )
-        ):
-            raise Refused("dispatch identity or input shape is not approved")
-        target = Target(
-            int(env["PR_NUMBER"]),
-            env["HEAD_SHA"],
-            env["BASE_SHA"],
-            env["GITHUB_SHA"],
-            env["REPO_OWNER"],
-        )
+        target, run, attempt = dispatch_identity(env)
         if sys.argv[1:] == ["validate-plan"]:
             downloaded_plan(target, env)
+            return 0
+        if sys.argv[1:] == ["verify-candidate-ancestry"]:
+            worktree = Path(env["GITHUB_WORKSPACE"]) / "candidate"
+            verify_ancestry(target, worktree, checked_out_sha=target.head)
+            # Used only for the candidate's existing frontend diff selection.
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(worktree),
+                    "update-ref",
+                    "refs/remotes/origin/main",
+                    target.workflow_sha,
+                ],
+                timeout=30,
+                check=True,
+                stderr=subprocess.DEVNULL,
+            )
             return 0
         if sys.argv[1:] == ["verify-pip"]:
             _, pip_inputs = downloaded_plan(target, env)
@@ -539,8 +645,9 @@ def main():
             if status:
                 raise Refused("checkout pip inputs were locally changed")
             return 0
+        if sys.argv[1:] in (["complete"], ["confirm-reuse"]):
+            verify_ancestry(target, Path.cwd(), checked_out_sha=target.workflow_sha)
         pr = verify(target, gh)
-        run, attempt = int(env["GITHUB_RUN_ID"]), int(env["GITHUB_RUN_ATTEMPT"])
         if sys.argv[1:] == ["admit"]:
             files = changed_files(
                 pr, gh(f"pulls/{target.pr}/files?per_page=100", paginate=True)
