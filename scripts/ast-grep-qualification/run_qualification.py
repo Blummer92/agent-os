@@ -105,6 +105,7 @@ import subprocess
 import sys
 import time
 import traceback
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
@@ -345,17 +346,459 @@ def collect_environment() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Invocation ledger (Workstream C, 2026-11-28).
+#
+# Defect addressed: the historic run 46207069830 reports 906 native
+# engine invocations consistently (manifest / performance / JUnit /
+# CLI), but row-level records reconstruct only 680 of them. The other
+# 226 were real, successful engine calls whose code paths emit no
+# per-attempt invocation record: API/YAML introspection probes,
+# re-parses, and derivation attempts whose row-level "invocations"
+# fields under-report (hardcoded 2s, discarded kind-attempt counts).
+# The global Engine.invocations counter was the ONLY evidence, so the
+# total was internally consistent but not independently
+# reconstructable. See FINDINGS-REPORT.md for the full attribution.
+#
+# Fix (additive only; no existing field is renamed, removed, or
+# re-valued, and no analyzer outcome, fixture expectation, or scoring
+# changes): every successful parse/find now ALSO records one
+# aggregated ledger entry through the single choke point
+# Engine.record_invocation(), which is the ONLY place that increments
+# Engine.invocations after this patch. Rejected calls (the engine
+# raised) record outcome "rejected" with contribution 0, matching the
+# pre-existing convention that a rejected call counts 0. The ledger
+# is aggregated per (phase, operation, case, native operation,
+# language, outcome, detail): one row carries the summed contribution
+# and call count for that key, so the file stays small and no source
+# text is ever recorded (only a SHA-256 source identity, when the
+# call site knows the source). A verifier re-sums the rows and
+# compares them with the global counter and with per-phase
+# checkpoints recorded by run(); any mismatch blocks reporting.
+#
+# Bound: at most MAX_LEDGER_RECORDS distinct aggregate keys. If a
+# run would exceed it, the ledger sets overflow=True and stops
+# storing new keys (the counter still moves, so verification fails
+# closed with a bound-exceeded problem instead of silently dropping
+# evidence). Expected size for this harness is well under 500 rows:
+# one row per (phase, operation, case, rule/attempt-kind) key.
+#
+# Detection limits, stated honestly: the verifier proves that the
+# recorded rows sum to the counter and to the phase checkpoints, that
+# record ids are intact, and that rejected rows contribute 0. It
+# cannot prove a fabricated row did not occur if the counter was
+# fabricated consistently with it, because the counter itself is
+# only ever moved by record_invocation(); the choke point (no direct
+# `invocations +=` anywhere else, enforced by test) is what makes
+# consistent fabrication require editing the harness itself. A
+# ledger file presented after a crash that prevented the ledger
+# write is detected as missing; a truncated file is detected by the
+# header count/total cross-check.
+# ---------------------------------------------------------------------------
+
+LEDGER_FILENAME = "invocation-ledger.jsonl"
+LEDGER_VERSION = "invocation-ledger-v1"
+MAX_LEDGER_RECORDS = 2000
+LEDGER_PHASES = ("phase1", "introspection", "relational", "defect",
+                 "yaml", "span-verification")
+_LEDGER_OUTCOMES = ("success", "rejected")
+
+
+def ledger_record_id(run_id: str, phase: str, operation: str, case_id: str,
+                     native_operation: str, language, outcome: str,
+                     detail: str) -> str:
+    """Deterministic id for one aggregate ledger key (no payload)."""
+    canonical = json.dumps(
+        [LEDGER_VERSION, run_id, phase, operation, case_id,
+         native_operation, language, outcome, detail],
+        sort_keys=True, separators=(",", ":"))
+    return sha256_bytes(canonical.encode("utf-8"))
+
+
+class InvocationLedger:
+    """Aggregated record of native engine invocations for one run.
+
+    Rows are keyed by (phase, operation, case_id, native_operation,
+    language, outcome, detail). Each record() call merges into its
+    key's row; the row carries the summed contribution, the call
+    count, and the summed duration. No source text is stored.
+    """
+
+    def __init__(self, run_id: str | None = None) -> None:
+        self.run_id = run_id or uuid.uuid4().hex
+        self._rows: dict = {}
+        self.overflow = False
+
+    def record(self, *, phase: str, operation: str, case_id: str,
+               native_operation: str, language=None,
+               outcome: str = "success", contribution: int = 1,
+               duration_ns: int = 0, detail: str = "",
+               source_id: str | None = None) -> int:
+        """Merge one engine attempt into its aggregate row.
+
+        Returns the contribution to add to the global counter (1 for
+        a successful call, 0 for a rejected one). Raises ValueError
+        on a caller bug (bad outcome/contribution pairing); production
+        call sites only ever pass (success, 1) or (rejected, 0).
+        """
+        if outcome not in _LEDGER_OUTCOMES:
+            raise ValueError(f"unknown ledger outcome: {outcome!r}")
+        if isinstance(contribution, bool) or not isinstance(contribution, int):
+            raise ValueError("ledger contribution must be an int")
+        if outcome == "success" and contribution != 1:
+            raise ValueError("successful ledger record must contribute 1")
+        if outcome == "rejected" and contribution != 0:
+            raise ValueError("rejected ledger record must contribute 0")
+        if not phase or not operation or not native_operation:
+            raise ValueError("ledger record needs phase, operation, native_operation")
+        if duration_ns < 0:
+            raise ValueError("ledger duration_ns must be >= 0")
+        key = (phase, operation, case_id or "", native_operation,
+               language, outcome, detail or "")
+        row = self._rows.get(key)
+        if row is None:
+            if len(self._rows) >= MAX_LEDGER_RECORDS:
+                # Fail closed: stop storing, keep counting, and let
+                # verification reject the run for bound overflow.
+                self.overflow = True
+                return contribution
+            row = {
+                "ledger_version": LEDGER_VERSION,
+                "run_id": self.run_id,
+                "record_id": ledger_record_id(
+                    self.run_id, key[0], key[1], key[2], key[3],
+                    key[4], key[5], key[6]),
+                "phase": key[0], "operation": key[1], "case_id": key[2],
+                "native_operation": key[3], "language": key[4],
+                "outcome": key[5], "detail": key[6],
+                "contribution": 0, "call_count": 0, "duration_ns": 0,
+                "_source_ids": set(),
+            }
+            self._rows[key] = row
+        row["call_count"] += 1
+        row["contribution"] += contribution
+        row["duration_ns"] += int(duration_ns)
+        if source_id and len(row["_source_ids"]) < 16:
+            row["_source_ids"].add(source_id)
+        return contribution
+
+    def rows(self) -> list[dict]:
+        """Public rows, deterministically ordered, without internals."""
+        out: list[dict] = []
+        for key in sorted(self._rows, key=lambda k: tuple("" if v is None else str(v) for v in k)):
+            row = dict(self._rows[key])
+            sids = sorted(row.pop("_source_ids"))
+            row["source_ids"] = sids
+            row["source_id_count"] = len(sids)
+            out.append(row)
+        return out
+
+    def total(self) -> int:
+        return sum(row["contribution"] for row in self._rows.values())
+
+    def per_phase_totals(self) -> dict:
+        totals: dict = {}
+        for row in self._rows.values():
+            totals[row["phase"]] = totals.get(row["phase"], 0) + row["contribution"]
+        return totals
+
+    def to_payload(self, verification: dict | None = None) -> dict:
+        """Manifest/summary block: totals and verification, never rows."""
+        status = (verification or {}).get("status")
+        return {
+            "ledger_version": LEDGER_VERSION,
+            "run_id": self.run_id,
+            "file": LEDGER_FILENAME,
+            "record_count": len(self._rows),
+            "total_contribution": self.total(),
+            "per_phase_totals": self.per_phase_totals(),
+            "complete": status == "observed-pass",
+            "overflow": self.overflow,
+            "verification": verification,
+        }
+
+
+def verify_invocation_ledger(ledger: InvocationLedger, expected_total: int,
+                             checkpoints=None,
+                             max_records: int = MAX_LEDGER_RECORDS) -> dict:
+    """Verify an in-memory ledger against the counter and checkpoints.
+
+    ``checkpoints`` is a list of {"phase", "start", "end"} counter
+    snapshots bracketing each phase; an end of None means the phase
+    never closed (e.g. a late exception) and is a failure. Returns a
+    dict with status "observed-pass" or "blocked" and a problems list.
+    """
+    problems: list[str] = []
+    rows = ledger.rows()
+    if not isinstance(ledger.run_id, str) or not ledger.run_id:
+        problems.append("ledger-run-id-missing")
+    if ledger.overflow:
+        problems.append("ledger-bound-exceeded: more distinct aggregate keys than MAX_LEDGER_RECORDS; rows were dropped")
+    if len(rows) > max_records:
+        problems.append(f"ledger-record-count-exceeded: {len(rows)} > {max_records}")
+    total = sum(row["contribution"] for row in rows)
+    if total != expected_total:
+        problems.append(f"grand-total-mismatch: ledger total {total} != engine counter {expected_total}")
+    seen_ids: set[str] = set()
+    for row in rows:
+        if row["record_id"] in seen_ids:
+            problems.append(f"duplicated-invocation-identifier: {row['record_id']}")
+        seen_ids.add(row["record_id"])
+        want = ledger_record_id(
+            row["run_id"], row["phase"], row["operation"], row["case_id"],
+            row["native_operation"], row["language"], row["outcome"], row["detail"])
+        if want != row["record_id"]:
+            problems.append(f"ledger-record-id-mismatch: {row['record_id']}")
+        if row["run_id"] != ledger.run_id:
+            problems.append("ledger-run-id-mismatch: row run_id differs from ledger run_id")
+        if row["outcome"] == "success" and row["contribution"] != row["call_count"]:
+            problems.append("ledger-success-contribution-mismatch: success row contribution != call count")
+        if row["outcome"] == "rejected" and row["contribution"] != 0:
+            problems.append("ledger-rejected-counted: rejected row contributes a non-zero count")
+        if row["duration_ns"] < 0 or row["call_count"] < 1:
+            problems.append("ledger-row-malformed: negative duration or call count < 1")
+    phase_totals = ledger.per_phase_totals()
+    seen_phases: set[str] = set()
+    for cp in checkpoints or []:
+        phase = cp.get("phase")
+        start, end = cp.get("start"), cp.get("end")
+        if phase in seen_phases:
+            problems.append(f"duplicated-checkpoint-phase: {phase}")
+        seen_phases.add(phase)
+        if end is None:
+            problems.append(f"unclosed-checkpoint: phase {phase} never closed (missing records after a late exception are not reconstructable)")
+            continue
+        if not isinstance(start, int) or not isinstance(end, int) or end < start:
+            problems.append(f"checkpoint-malformed: {phase} start={start} end={end}")
+            continue
+        if phase_totals.get(phase, 0) != end - start:
+            problems.append(
+                f"per-phase-total-mismatch: phase {phase} ledger {phase_totals.get(phase, 0)} != checkpoint delta {end - start}")
+    return {
+        "status": "observed-pass" if not problems else "blocked",
+        "complete": not problems,
+        "problems": problems,
+        "total_contribution": total,
+        "per_phase_totals": phase_totals,
+        "record_count": len(rows),
+        "run_id": ledger.run_id,
+        "checkpoints_checked": len(checkpoints or []),
+    }
+
+
+def _check_ledger_lines(lines: list[dict]) -> list[str]:
+    """Structural checks shared by the file validator and the verifier.
+
+    ``lines[0]`` must be the header; the rest are aggregate rows.
+    Returns problem strings (empty when structurally sound).
+    """
+    problems: list[str] = []
+    if not lines:
+        return ["ledger-empty: no header line"]
+    header = lines[0]
+    if not isinstance(header, dict) or header.get("record_kind") != "header":
+        return ["ledger-missing-header: first line is not a ledger header"]
+    if header.get("ledger_version") != LEDGER_VERSION:
+        problems.append("ledger-version-mismatch")
+    if not isinstance(header.get("run_id"), str) or not header.get("run_id"):
+        problems.append("ledger-header-run-id-missing")
+    if not isinstance(header.get("record_count"), int) or isinstance(header.get("record_count"), bool):
+        problems.append("ledger-header-record-count-malformed")
+    if not isinstance(header.get("total_contribution"), int) or isinstance(header.get("total_contribution"), bool):
+        problems.append("ledger-header-total-malformed")
+    if "complete" in header and not isinstance(header.get("complete"), bool):
+        problems.append("ledger-header-complete-malformed")
+    data = lines[1:]
+    if isinstance(header.get("record_count"), int) and header["record_count"] != len(data):
+        problems.append(
+            f"ledger-partial: header record_count {header['record_count']} != data rows {len(data)}; a partial ledger is presented as complete" if header.get("complete") else
+            f"ledger-record-count-mismatch: header {header['record_count']} != data rows {len(data)}")
+    row_total = 0
+    seen_ids: set[str] = set()
+    seen_keys: set[tuple] = set()
+    for row in data:
+        _problems_before_row = len(problems)
+        if not isinstance(row, dict):
+            problems.append("ledger-row-malformed: row is not an object")
+            continue
+        for field in ("ledger_version", "run_id", "record_id", "phase", "operation",
+                      "case_id", "native_operation", "language", "outcome",
+                      "detail", "contribution", "call_count", "duration_ns",
+                      "source_ids", "source_id_count"):
+            if field not in row:
+                problems.append(f"ledger-row-malformed: missing field {field}")
+        if len(problems) > _problems_before_row:
+            continue
+        if row["ledger_version"] != LEDGER_VERSION:
+            problems.append("ledger-row-version-mismatch")
+        if row["run_id"] != header.get("run_id"):
+            problems.append("ledger-row-run-id-mismatch")
+        if row["record_id"] in seen_ids:
+            problems.append(f"duplicated-invocation-identifier: {row['record_id']}")
+        seen_ids.add(row["record_id"])
+        key = (row["phase"], row["operation"], row["case_id"], row["native_operation"],
+               row["language"], row["outcome"], row["detail"])
+        if key in seen_keys:
+            problems.append("ledger-duplicated-key: two rows share one aggregate key")
+        seen_keys.add(key)
+        want = ledger_record_id(
+            row["run_id"], row["phase"], row["operation"], row["case_id"],
+            row["native_operation"], row["language"], row["outcome"], row["detail"])
+        if want != row["record_id"]:
+            problems.append(f"ledger-record-id-mismatch: {row['record_id']}")
+        if row["outcome"] not in _LEDGER_OUTCOMES:
+            problems.append(f"ledger-row-malformed: unknown outcome {row['outcome']!r}")
+        if isinstance(row["contribution"], bool) or not isinstance(row["contribution"], int) or row["contribution"] < 0:
+            problems.append("ledger-row-malformed: contribution must be a non-negative int")
+        if row["outcome"] == "rejected" and row["contribution"] != 0:
+            problems.append("ledger-rejected-counted: rejected row contributes a non-zero count")
+        if row["outcome"] == "success" and row["contribution"] != row["call_count"]:
+            problems.append("ledger-success-contribution-mismatch: success row contribution != call count")
+        if not isinstance(row["call_count"], int) or row["call_count"] < 1:
+            problems.append("ledger-row-malformed: call_count must be >= 1")
+        if not isinstance(row["duration_ns"], int) or row["duration_ns"] < 0:
+            problems.append("ledger-row-malformed: duration_ns must be >= 0")
+        if not isinstance(row["source_ids"], list) or len(row["source_ids"]) > 16:
+            problems.append("ledger-row-malformed: source_ids must be a list of at most 16")
+        row_total += row["contribution"] if isinstance(row["contribution"], int) else 0
+    if isinstance(header.get("total_contribution"), int) and header["total_contribution"] != row_total:
+        problems.append(f"ledger-total-mismatch: header total {header['total_contribution']} != row sum {row_total}")
+    return problems
+
+
+def verify_ledger_file(path, *, claim: dict | None = None) -> dict:
+    """Post-hoc verification of a written ledger file against a claim.
+
+    ``claim`` is the manifest invocation_ledger block (run_id, total,
+    per-phase totals, complete). A missing file, a malformed or
+    truncated file, a claim of completeness for an incomplete ledger,
+    or any sum mismatch fails with status "blocked". Detection limit:
+    a file whose rows and header were fabricated consistently with
+    each other AND with the manifest claim cannot be distinguished
+    from a genuine file by this check alone; the in-run choke point
+    (Engine.record_invocation) is what binds rows to real calls.
+    """
+    path = Path(path)
+    result: dict = {"status": "blocked", "problems": [], "total_contribution": None,
+                    "record_count": 0, "per_phase_totals": {}, "run_id": None}
+    if not path.is_file():
+        result["problems"].append("ledger-missing: invocation-ledger.jsonl not found; records after a late exception are absent")
+        return result
+    try:
+        raw = path.read_text(encoding="utf-8")
+        lines = [json.loads(line) for line in raw.splitlines() if line.strip()]
+    except Exception as exc:  # noqa: BLE001
+        result["problems"].append(f"ledger-malformed: {type(exc).__name__}")
+        return result
+    problems = _check_ledger_lines(lines)
+    if lines and isinstance(lines[0], dict) and lines[0].get("complete") is not True:
+        # The writer itself marked this ledger incomplete (e.g. its
+        # in-run verification failed); no claim can upgrade it.
+        problems.append("ledger-header-incomplete: ledger file header complete is not true")
+    if lines and isinstance(lines[0], dict):
+        result["run_id"] = lines[0].get("run_id")
+        data = lines[1:]
+        result["record_count"] = len(data)
+        totals: dict = {}
+        for row in data:
+            if isinstance(row, dict) and isinstance(row.get("contribution"), int):
+                totals[row.get("phase")] = totals.get(row.get("phase"), 0) + row["contribution"]
+        result["per_phase_totals"] = totals
+        result["total_contribution"] = sum(totals.values())
+    if claim is not None:
+        if claim.get("complete") is not True:
+            problems.append("ledger-claimed-incomplete: manifest invocation_ledger complete is not true; a partial ledger must not be presented as complete")
+        if claim.get("run_id") is not None and claim.get("run_id") != result["run_id"]:
+            problems.append("ledger-run-id-mismatch: manifest run_id differs from ledger file run_id")
+        if claim.get("total_contribution") is not None and claim.get("total_contribution") != result["total_contribution"]:
+            problems.append(f"ledger-grand-total-mismatch: manifest total {claim.get('total_contribution')} != file row sum {result['total_contribution']}")
+        if isinstance(claim.get("per_phase_totals"), dict):
+            for phase, want in claim["per_phase_totals"].items():
+                if result["per_phase_totals"].get(phase, 0) != want:
+                    problems.append(f"ledger-per-phase-total-mismatch: phase {phase} manifest {want} != file {result['per_phase_totals'].get(phase, 0)}")
+    result["problems"] = problems
+    result["status"] = "observed-pass" if not problems else "blocked"
+    result["complete"] = not problems
+    return result
+
+
+def write_ledger_file(path: Path, ledger: InvocationLedger, verification: dict | None) -> None:
+    """Write the ledger file: one header line, then one row per key.
+
+    The header carries the run binding and the totals the rows must
+    sum to, so truncation is detectable on re-read. It never carries
+    a digest of the file itself (that would be stale by construction,
+    exactly like the manifest self-digest defect).
+    """
+    rows = ledger.rows()
+    header = {
+        "record_kind": "header",
+        "ledger_version": LEDGER_VERSION,
+        "run_id": ledger.run_id,
+        "record_count": len(rows),
+        "total_contribution": ledger.total(),
+        "per_phase_totals": ledger.per_phase_totals(),
+        "complete": bool(verification and verification.get("status") == "observed-pass"),
+        "overflow": bool(ledger.overflow),
+    }
+    with Path(path).open("w", encoding="utf-8") as fh:
+        fh.write(json.dumps(header, sort_keys=True) + "\n")
+        for row in rows:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+
+# ---------------------------------------------------------------------------
 # Native engine (ast-grep-py). Every successful parse/find increments the
 # shared counter; the counter is the ONLY evidence for engine execution.
+# After the Workstream C ledger patch, every increment ALSO records an
+# aggregated ledger entry via Engine.record_invocation (the sole
+# increment site); see the ledger block above.
 # ---------------------------------------------------------------------------
 
 class Engine:
-    def __init__(self) -> None:
+    def __init__(self, run_id: str | None = None) -> None:
         self.invocations = 0
         self.executed = False
         self.version: str | None = None
         self.blocked_reason: str | None = None
         self.SgRoot = None
+        self.ledger = InvocationLedger(run_id)
+        self._ledger_phase = "phase1"
+        self._ledger_case = ""
+
+    def set_ledger_context(self, phase: str, case_id: str | None = None) -> None:
+        """Set the phase/case inherited by Engine-method ledger records.
+
+        Direct call sites that know their own phase/case pass them
+        explicitly to record_invocation() instead; this context covers
+        Engine.parse / has_error_node / find_all_patterns /
+        run_relational_probe, which are called from loops that know
+        the current case. Phases set it on entry and per case.
+        """
+        self._ledger_phase = phase
+        self._ledger_case = case_id or ""
+
+    def record_invocation(self, *, operation: str, native_operation: str,
+                          outcome: str = "success", contribution: int = 1,
+                          duration_ns: int = 0, detail: str = "",
+                          language=None, source_id: str | None = None,
+                          phase: str | None = None,
+                          case_id: str | None = None) -> int:
+        """Record one engine attempt AND move the shared counter.
+
+        This is the ONLY increment site for self.invocations after
+        the ledger patch: the ledger validates the outcome /
+        contribution pairing, merges the attempt into its aggregate
+        row, and returns the contribution to add. Rejected calls
+        contribute 0, preserving the pre-existing counting rule.
+        """
+        added = self.ledger.record(
+            phase=phase or self._ledger_phase,
+            operation=operation,
+            case_id=case_id if case_id is not None else self._ledger_case,
+            native_operation=native_operation, language=language,
+            outcome=outcome, contribution=contribution,
+            duration_ns=duration_ns, detail=detail, source_id=source_id)
+        self.invocations += added
+        return added
 
     def verify(self) -> None:
         """Version gate. Raises EngineBlocked; never assumes execution."""
@@ -377,25 +820,33 @@ class Engine:
     def parse(self, source: str, language: str):
         """Parse one snippet. Counts as an invocation ONLY on success."""
         assert self.SgRoot is not None
+        source_id = sha256_bytes(source.encode("utf-8"))
         root = self.SgRoot(source, language).root()
-        self.invocations += 1
+        self.record_invocation(operation="parse", native_operation="SgRoot.parse",
+                               language=language, source_id=source_id)
         self.executed = True
         return root
 
     def has_error_node(self, root) -> bool:
         try:
             found = root.find(kind="ERROR")
-            self.invocations += 1
+            self.record_invocation(operation="has_error_node", native_operation="root.find",
+                                   detail="kind=ERROR")
             return found is not None
         except TypeError:
             pass
         except Exception:
+            self.record_invocation(operation="has_error_node", native_operation="root.find",
+                                   detail="kind=ERROR", outcome="rejected", contribution=0)
             return False
         try:
             found_list = list(root.find_all(kind="ERROR"))
-            self.invocations += 1
+            self.record_invocation(operation="has_error_node", native_operation="root.find_all",
+                                   detail="kind=ERROR")
             return len(found_list) > 0
         except Exception:
+            self.record_invocation(operation="has_error_node", native_operation="root.find_all",
+                                   detail="kind=ERROR", outcome="rejected", contribution=0)
             return False
 
     def find_all_patterns(self, root, source: str) -> tuple[list[dict], dict[str, dict]]:
@@ -416,8 +867,12 @@ class Engine:
                     "reason": f"find_all rejected pattern definition: {type(exc).__name__}",
                     "invocations": 0,
                 }
+                self.record_invocation(operation="find_all_patterns",
+                                       native_operation="root.find_all",
+                                       detail=rule_id, outcome="rejected", contribution=0)
                 continue
-            self.invocations += 1
+            self.record_invocation(operation="find_all_patterns",
+                                   native_operation="root.find_all", detail=rule_id)
             kept = 0
             out_of_range = False
             for node in nodes:
@@ -464,6 +919,8 @@ class Engine:
         try:
             nodes = list(root.find_all(rule=probe["rule"]))
         except TypeError as exc:
+            self.record_invocation(operation="relational_probe", native_operation="root.find_all",
+                                   detail=probe["id"], outcome="rejected", contribution=0)
             return {
                 "id": probe["id"], "relation": probe["relation"],
                 "provenance": probe["provenance"], "status": "unsupported",
@@ -471,13 +928,16 @@ class Engine:
                 "findings": 0, "invocations": 0,
             }
         except Exception as exc:  # noqa: BLE001
+            self.record_invocation(operation="relational_probe", native_operation="root.find_all",
+                                   detail=probe["id"], outcome="rejected", contribution=0)
             return {
                 "id": probe["id"], "relation": probe["relation"],
                 "provenance": probe["provenance"], "status": "unsupported",
                 "reason": f"relational probe failed: {type(exc).__name__}",
                 "findings": 0, "invocations": 0,
             }
-        self.invocations += 1
+        self.record_invocation(operation="relational_probe", native_operation="root.find_all",
+                               detail=probe["id"])
         spans: list[dict] = []
         for node in nodes[:MAX_FINDINGS_PER_FILE]:
             try:
@@ -806,6 +1266,11 @@ def junit_xml(cases: list[dict], environment: dict, summary: dict) -> str:
         ET.SubElement(props, "property", {"name": key, "value": str(environment.get(key))})
     ET.SubElement(props, "property", {"name": "native_engine_invocations",
                                       "value": str(summary.get("native_engine_invocations", 0))})
+    _ledger = summary.get("invocation_ledger") or {}
+    ET.SubElement(props, "property", {"name": "invocation_ledger_total",
+                                      "value": str(_ledger.get("total_contribution", 0))})
+    ET.SubElement(props, "property", {"name": "invocation_ledger_complete",
+                                      "value": str(_ledger.get("complete", False)).lower()})
     for case in cases:
         tc = ET.SubElement(suite, "testcase", {
             "classname": "ast-grep-qualification",
@@ -935,6 +1400,22 @@ def _exit_code_for_status(status: str) -> int:
     return 0
 
 
+def _validate_ledger_bytes(data: bytes) -> str | None:
+    """Structural validation of invocation-ledger.jsonl bytes.
+
+    Returns the first problem string, or None when the header/rows
+    are structurally sound (header count/total match the rows, no
+    duplicated record ids, record ids recompute). Claim-level checks
+    (manifest totals, completeness) live in verify_ledger_file().
+    """
+    try:
+        lines = [json.loads(line) for line in data.decode("utf-8").splitlines() if line.strip()]
+    except Exception as exc:  # noqa: BLE001
+        return f"ledger-malformed:{type(exc).__name__}"
+    problems = _check_ledger_lines(lines)
+    return problems[0] if problems else None
+
+
 def _validate_output_file(path: Path, name: str, expected_junit_cases: int | None = None) -> dict:
     """Verify one claimed output file on disk. Never writes anything."""
     result: dict = {"name": name, "present": False, "valid": False,
@@ -993,6 +1474,11 @@ def _validate_output_file(path: Path, name: str, expected_junit_cases: int | Non
     except Exception as exc:  # noqa: BLE001 - any parse failure is a defect, not a crash
         result["error"] = f"malformed:{type(exc).__name__}"
         return result
+    if name == LEDGER_FILENAME:
+        _ledger_error = _validate_ledger_bytes(data)
+        if _ledger_error is not None:
+            result["error"] = _ledger_error
+            return result
     result["valid"] = True
     result["status"] = "observed-pass"
     result["sha256"] = sha256_bytes(data)
@@ -1117,7 +1603,8 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
                                                       "error": f"manifest-unreadable:{type(exc).__name__}"}],
                 "missing": [], "invalid": [], "digest_mismatches": [],
                 "stale_self_digest_claim": False,
-                "manifest_self_digest_verifiable": False}
+                "manifest_self_digest_verifiable": False,
+                "invocation_ledger_verification": None}
     if not isinstance(manifest, dict):
         return {"classification": "reporting-incomplete", "reporting_status": "blocked",
                 "evidence_complete": False, "success_claim_trustworthy": False,
@@ -1128,7 +1615,8 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
                 "problems": [{"file": manifest_path.name, "error": "manifest-not-object"}],
                 "missing": [], "invalid": [], "digest_mismatches": [],
                 "stale_self_digest_claim": False,
-                "manifest_self_digest_verifiable": False}
+                "manifest_self_digest_verifiable": False,
+                "invocation_ledger_verification": None}
     claimed = manifest.get("outputs")
     if not isinstance(claimed, list):
         claimed = []
@@ -1165,8 +1653,26 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
             reconciliation["invalid"] = list(reconciliation["invalid"]) + [MANIFEST_FILENAME]
         reconciliation["reporting_status"] = "blocked"
         reconciliation["classification"] = "reporting-incomplete"
+    # Invocation ledger (Workstream C): when the manifest carries an
+    # invocation_ledger claim, the ledger file must exist and
+    # reconcile with the claim. Manifests without the field (written
+    # before the ledger existed) are unaffected.
+    ledger_verification = None
+    ledger_claim = manifest.get("invocation_ledger")
+    if isinstance(ledger_claim, dict):
+        ledger_verification = verify_ledger_file(out_dir / LEDGER_FILENAME, claim=ledger_claim)
+        if ledger_verification["status"] != "observed-pass":
+            reconciliation["problems"] = list(reconciliation["problems"]) + [{
+                "file": LEDGER_FILENAME,
+                "error": "invocation-ledger-verification-failed: " + "; ".join(ledger_verification["problems"])}]
+            if LEDGER_FILENAME not in reconciliation["invalid"]:
+                reconciliation["invalid"] = list(reconciliation["invalid"]) + [LEDGER_FILENAME]
+            reconciliation["reporting_status"] = "blocked"
+            reconciliation["classification"] = "reporting-incomplete"
     evidence_complete = (reconciliation["reporting_status"] == "observed-pass"
-                         and not stale_self_digest_claim)
+                         and not stale_self_digest_claim
+                         and (ledger_verification is None
+                              or ledger_verification["status"] == "observed-pass"))
     digest_mismatches = [name for name, rec in reconciliation["files"].items()
                          if (rec.get("error") or "").startswith("digest-mismatch")]
     return {"classification": reconciliation["classification"],
@@ -1188,7 +1694,8 @@ def verify_manifest_claims(manifest_path: Path, *, out_dir: Path | None = None,
             "digest_mismatches": digest_mismatches,
             "files": reconciliation["files"],
             "stale_self_digest_claim": stale_self_digest_claim,
-            "manifest_self_digest_verifiable": False}
+            "manifest_self_digest_verifiable": False,
+            "invocation_ledger_verification": ledger_verification}
 
 
 def finalize_reporting_status(analysis_status: str, reconciliation: dict) -> tuple[str, str, int]:
@@ -1738,6 +2245,62 @@ _YAML_STRING_CANDIDATES = [
     ("y1-cron", "    - cron: $VALUE"),
 ]
 
+# --- YAML pair-fact scope tables (DESIGN-SPEC sections 2.4 / 2.6) ---------
+# YAML-only derivation data for the Y3 kind+ancestry check. Each entry is
+# transcribed verbatim from the fixture's own `expectation` prose plus its
+# frozen `expected_spans` (key lines) and the fixture bytes themselves:
+#   path -> (before_value, after_value, before_key_line, after_key_line)
+# None on a side means the pair is absent on that side. Values use the
+# derivation's own vocabulary: raw value text for leaf pairs, "<mapping>"
+# / "<sequence>" for container pairs whose value subtree holds further
+# pairs, "<empty>" for a pair with no value child. The check function
+# verifies, per fixture, that every frozen expected_spans line is a
+# scope key-line and that every scoped line digest matches the frozen
+# prefix -- so a transcription error fails closed instead of silently
+# redefining the expectation. No frozen outcome is changed:
+# these tables operationalize the expectations already in _YAML_FIXTURES.
+# Sequence items are addressed by their 0-based index in the path
+# (e.g. ("jobs", "demo", "steps", 0, "uses")).
+_YAML_PAIR_KINDS = ("block_mapping_pair", "flow_pair")
+_YAML_Y1_ENUMERATOR_CANDIDATES = ("y1-generic-pair", "y1-indented-pair", "y1-deep-pair")
+_YAML_EXPECTED_FACTS = {
+    "Y-S1": {
+        ("on",): ("push", "push", 1, 1),
+        ("jobs", "demo", "env", "pull_request"): ("spectator", "preview", 5, 5),
+    },
+    "Y-S3": {
+        ("permissions",): ("<mapping>", "<mapping>", 1, 1),
+        ("permissions", "contents"): ("read", "write", 2, 2),
+    },
+    "Y-S4": {
+        ("jobs", "demo", "steps", 0, "uses"): ("actions/checkout@v7", "actions/checkout@v7", 5, 5),
+        ("jobs", "demo", "steps", 0, "with"): (None, "<mapping>", None, 6),
+        ("jobs", "demo", "steps", 0, "with", "persist-credentials"): (None, "false", None, 7),
+    },
+    "Y-S5": {
+        ("jobs", "demo", "if"): (None, "github.event_name == 'pull_request'", None, 3),
+    },
+    "Y-S6": {
+        ("jobs", "demo", "env"): (None, "<mapping>", None, 4),
+        ("jobs", "demo", "env", "FOO"): (None, "bar", None, 5),
+    },
+    "Y-S7": {
+        ("jobs", "b", "needs"): (None, "a", None, 7),
+    },
+    "Y-S8": {
+        ("on",): ("push", "<mapping>", 1, 1),
+        ("on", "push"): (None, "<empty>", None, 2),
+        ("on", "schedule"): (None, "<sequence>", None, 3),
+        ("on", "schedule", 0, "cron"): (None, "'0 0 * * *'", None, 4),
+    },
+    "Y-S11": {
+        ("jobs", "alpha", "env"): ("<mapping>", None, 3, None),
+        ("jobs", "alpha", "env", "FOO"): ("one", None, 4, None),
+        ("jobs", "beta", "env"): (None, "<mapping>", None, 6),
+        ("jobs", "beta", "env", "FOO"): (None, "two", None, 7),
+    },
+}
+
 # --- Relational cases (DESIGN-SPEC sections 3.3 / 3.5) ---------------------
 # expected_span: (line_start, line_end, span_sha256_prefix) of the matched
 # node the relation is about, or None for a zero-finding case. Prefixes
@@ -2015,6 +2578,8 @@ def _p2_attempt_find(engine, root, source: str, *, pattern=None, rule=None,
     mirroring the Phase-1 counting rule; a raising call counts 0 and is
     recorded with its full repr(exc). Never raises."""
     t0 = time.perf_counter_ns()
+    call_kind = "kind" if kind is not None else ("rule" if rule is not None else "pattern")
+    native_op = f"root.find_all({call_kind})"
     try:
         if kind is not None:
             call = f"find_all(kind={kind!r})"
@@ -2026,11 +2591,16 @@ def _p2_attempt_find(engine, root, source: str, *, pattern=None, rule=None,
             call = "find_all(pattern=...)"
             nodes = list(root.find_all(pattern=pattern))
     except Exception as exc:  # noqa: BLE001 - per-attempt, recorded
+        engine.record_invocation(operation="attempt_find", native_operation=native_op,
+                                 detail=call_kind, outcome="rejected", contribution=0,
+                                 duration_ns=time.perf_counter_ns() - t0)
         return {"status": "unsupported", "call": call,
                 "reason": f"{call} rejected: {type(exc).__name__}",
                 "exception_repr": repr(exc), "findings": [], "finding_count": 0,
                 "invocations": 0, "duration_ns": time.perf_counter_ns() - t0}
-    engine.invocations += 1
+    _dur_ns = time.perf_counter_ns() - t0
+    engine.record_invocation(operation="attempt_find", native_operation=native_op,
+                             detail=call_kind, duration_ns=_dur_ns)
     findings: list[dict] = []
     for node in nodes[:MAX_FINDINGS_PER_FILE]:
         try:
@@ -2078,6 +2648,516 @@ def _p2_safe_repr(value, limit: int = 500) -> str:
     except Exception as exc:  # noqa: BLE001
         return f"<unrepresentable:{type(exc).__name__}>"
     return text if len(text) <= limit else text[:limit] + "...<truncated>"
+
+
+# --- YAML-only derivation helpers (DESIGN-SPEC 2.5 / 2.8) ------------------
+# These helpers are used ONLY by the YAML phases. They read the native
+# engine's own AST through the accessors established by R-INT (kind,
+# children, parent/ancestors, field) and through kind-targeted find_all
+# calls. They parse no YAML text themselves: keys, values, and key-paths
+# come from SgNode field()/ancestors() results, never from splitting
+# source lines. No custom YAML parser is introduced. Derivation results
+# are labelled harness-derived wherever they are recorded.
+
+def _p2_yaml_node_kind(node) -> str | None:
+    try:
+        value = node.kind()
+    except Exception:  # noqa: BLE001
+        return None
+    return value if isinstance(value, str) and value else None
+
+
+def _p2_yaml_node_range(node):
+    try:
+        r = node.range()
+        return (int(r.start.line), int(r.start.column), int(r.end.line), int(r.end.column))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _p2_discover_yaml_kinds(engine, established: dict, texts: list[str]) -> dict:
+    """Walk YAML trees with the established accessors and collect the
+    NAMED kinds actually present. Anonymous (punctuation) kinds are
+    recorded separately: the kind matcher rejects them (evidenced:
+    kind=":" -> RuntimeError 'Unexpected token'), so they must never
+    enter a kind-targeted search. Returns a record; never raises."""
+    record: dict = {"named": {}, "anonymous": [], "sources_walked": 0,
+                    "parse_failures": 0, "errors": []}
+    kind_accessor = established.get("kind_accessor")
+    children_accessor = established.get("children_accessor")
+    if not kind_accessor or not children_accessor:
+        record["errors"].append("no kind/children accessor established")
+        return record
+    named: dict[str, int] = {}
+    anonymous: set[str] = set()
+    for text in texts:
+        try:
+            root = engine.parse(text, "yaml")
+        except Exception as exc:  # noqa: BLE001
+            record["parse_failures"] += 1
+            record["errors"].append(f"yaml parse failed: {type(exc).__name__}")
+            continue
+        record["sources_walked"] += 1
+        stack = [root]
+        walked = 0
+        while stack and walked < 10000:
+            node = stack.pop()
+            walked += 1
+            kind = _p2_yaml_node_kind(node)
+            if kind is None:
+                continue
+            try:
+                is_named = node.is_named()
+                is_named = is_named() if callable(is_named) else is_named
+            except Exception:  # noqa: BLE001
+                is_named = None
+            if is_named is True:
+                named[kind] = named.get(kind, 0) + 1
+            elif is_named is False:
+                anonymous.add(kind)
+            else:
+                record["errors"].append(f"is_named unavailable for kind {kind!r}")
+                continue
+            try:
+                children = getattr(node, children_accessor)
+                children = children() if callable(children) else children
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(children, (list, tuple)):
+                stack.extend(children)
+    record["named"] = dict(sorted(named.items()))
+    record["anonymous"] = sorted(anonymous)
+    return record
+
+
+def _p2_yaml_value_shape(value_node, pair_kinds: tuple[str, ...]) -> tuple[bool, str]:
+    """Inspect a value node's subtree (children walk, bounded). Returns
+    (has_descendant_pair, shape). The shape is the value's DIRECT
+    structure -- the container kind immediately under the value node
+    (one wrapper level unwrapped) -- never a deeper descendant's kind:
+    e.g. `on:` whose mapping value contains a sequence deeper down is
+    '<mapping>', not '<sequence>'. Never raises."""
+    has_pair = False
+    stack = [value_node]
+    walked = 0
+    while stack and walked < 10000:
+        node = stack.pop()
+        walked += 1
+        kind = _p2_yaml_node_kind(node)
+        if node is not value_node and kind in pair_kinds:
+            has_pair = True
+        try:
+            children = node.children()
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(children, (list, tuple)):
+            stack.extend(children)
+    if walked >= 10000:
+        return False, "<walk-cap-exceeded>"
+    shape = ""
+    if has_pair:
+        try:
+            children = list(value_node.children())
+        except Exception:  # noqa: BLE001
+            children = []
+        # Unwrap one block_node/flow_node wrapper level (e.g. a value
+        # that is a block_node holding the mapping/sequence itself).
+        kinds = [_p2_yaml_node_kind(c) for c in children]
+        if len(children) == 1 and kinds[0] in ("block_node", "flow_node"):
+            try:
+                children = list(children[0].children())
+            except Exception:  # noqa: BLE001
+                children = []
+            kinds = [_p2_yaml_node_kind(c) for c in children]
+        if any(k in ("block_sequence", "flow_sequence") for k in kinds):
+            shape = "<sequence>"
+        elif any(k in ("block_mapping", "flow_mapping") for k in kinds):
+            shape = "<mapping>"
+        else:
+            shape = "<container>"
+    return has_pair, shape
+
+
+def _p2_yaml_pair_facts(engine, root, source: str, established: dict,
+                        case_id: str | None = None) -> dict:
+    """Enumerate mapping pairs with key-path attribution (harness-derived).
+
+    One counted kind-targeted find_all per pair kind (YAML kinds only),
+    then per-node field('key')/field('value') and ancestors() to build
+    the key-path. Sequence items contribute their 0-based index.
+    Returns {"status", "facts", "attempts", "partial", "errors"}; the
+    status is 'unsupported' if any pair-kind search is rejected, and
+    'partial' (never asserted) if any node could not be attributed.
+    Facts are JSON-serializable dicts; paths are lists."""
+    t0 = time.perf_counter_ns()
+    attempts: list[dict] = []
+    nodes: list = []
+    for pair_kind in _YAML_PAIR_KINDS:
+        try:
+            found = list(root.find_all(kind=pair_kind))
+        except Exception as exc:  # noqa: BLE001
+            engine.record_invocation(operation="yaml_pair_facts",
+                                     native_operation=f"root.find_all(kind={pair_kind!r})",
+                                     outcome="rejected", contribution=0,
+                                     duration_ns=time.perf_counter_ns() - t0,
+                                     language="yaml", phase="yaml", case_id=case_id)
+            attempts.append({"kind": pair_kind, "status": "unsupported",
+                             "exception_repr": repr(exc), "finding_count": 0,
+                             "invocations": 0, "duration_ns": time.perf_counter_ns() - t0})
+            return {"status": "unsupported", "facts": [], "attempts": attempts,
+                    "partial": True, "errors": [f"kind {pair_kind!r} rejected"],
+                    "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+        engine.record_invocation(operation="yaml_pair_facts",
+                                 native_operation=f"root.find_all(kind={pair_kind!r})",
+                                 duration_ns=time.perf_counter_ns() - t0,
+                                 language="yaml", phase="yaml", case_id=case_id)
+        attempts.append({"kind": pair_kind, "status": "observed-pass",
+                         "exception_repr": None, "finding_count": len(found),
+                         "invocations": 1, "duration_ns": time.perf_counter_ns() - t0})
+        nodes.extend(found)
+    facts: list[dict] = []
+    errors: list[str] = []
+    partial = False
+    for node in nodes:
+        try:
+            key_node = node.field("key")
+            value_node = node.field("value")
+        except Exception as exc:  # noqa: BLE001
+            partial = True
+            errors.append(f"field access failed: {type(exc).__name__}")
+            continue
+        if key_node is None:
+            partial = True
+            errors.append("pair without key field")
+            continue
+        try:
+            key_text = key_node.text()
+        except Exception as exc:  # noqa: BLE001
+            partial = True
+            errors.append(f"key text failed: {type(exc).__name__}")
+            continue
+        key_range = _p2_yaml_node_range(key_node)
+        if key_range is None:
+            partial = True
+            errors.append("key range unavailable")
+            continue
+        key_line = key_range[0] + 1
+        lines = source.splitlines()
+        if not (1 <= key_line <= max(1, len(lines))):
+            partial = True
+            errors.append("key line out of range")
+            continue
+        # Key-path from ancestors (nearest-first, so reversed): pair
+        # keys outermost-first; block_sequence_item contributes its index.
+        segments: list = []
+        try:
+            ancestors = list(node.ancestors())
+        except Exception as exc:  # noqa: BLE001
+            partial = True
+            errors.append(f"ancestors failed: {type(exc).__name__}")
+            continue
+        path_ok = True
+        for anc in reversed(ancestors):
+            anc_kind = _p2_yaml_node_kind(anc)
+            if anc_kind in _YAML_PAIR_KINDS:
+                try:
+                    anc_key = anc.field("key")
+                except Exception:  # noqa: BLE001
+                    path_ok = False
+                    break
+                if anc_key is None:
+                    path_ok = False
+                    break
+                try:
+                    segments.append(anc_key.text())
+                except Exception:  # noqa: BLE001
+                    path_ok = False
+                    break
+            elif anc_kind == "block_sequence_item":
+                try:
+                    parent = anc.parent()
+                    siblings = [c for c in parent.children()
+                                if _p2_yaml_node_kind(c) == "block_sequence_item"]
+                except Exception:  # noqa: BLE001
+                    path_ok = False
+                    break
+                item_range = _p2_yaml_node_range(anc)
+                index = None
+                for i, sib in enumerate(siblings):
+                    if _p2_yaml_node_range(sib) == item_range:
+                        index = i
+                        break
+                if index is None:
+                    path_ok = False
+                    break
+                segments.append(index)
+        if not path_ok:
+            partial = True
+            errors.append("key-path derivation failed")
+            continue
+        segments.append(key_text)
+        if value_node is None:
+            value: str | None = "<empty>"
+        else:
+            has_pair, shape = _p2_yaml_value_shape(value_node, _YAML_PAIR_KINDS)
+            if shape == "<walk-cap-exceeded>":
+                partial = True
+                errors.append("value subtree walk cap exceeded")
+                continue
+            if has_pair:
+                value = shape or "<container>"
+            else:
+                try:
+                    value = value_node.text()
+                except Exception as exc:  # noqa: BLE001
+                    partial = True
+                    errors.append(f"value text failed: {type(exc).__name__}")
+                    continue
+        try:
+            s_line, e_line, s_col, e_col, pair_text = node_span(source, node)
+        except ValueError:
+            partial = True
+            errors.append("pair span out of range")
+            continue
+        pair_text, truncated = bounded_text(pair_text)
+        facts.append({"path": segments, "key": key_text, "value": value,
+                      "key_line": key_line,
+                      "key_span_sha256": span_sha256(source, key_line, key_line),
+                      "pair_span": {"line_start": s_line, "line_end": e_line,
+                                    "start_column": s_col, "end_column": e_col,
+                                    "span_sha256": span_sha256(source, s_line, e_line)},
+                      "pair_text": pair_text,
+                      "pair_text_truncated": truncated})
+    facts.sort(key=lambda f: (f["key_line"], [str(p) for p in f["path"]]))
+    return {"status": "observed-pass" if not partial else "partial",
+            "facts": facts, "attempts": attempts, "partial": partial,
+            "errors": errors, "duration_ns": time.perf_counter_ns() - t0,
+            "invocations": len(attempts)}
+
+
+def _p2_yaml_fact_map(facts: list[dict]) -> tuple[dict, list[list]]:
+    """path-tuple -> value, plus duplicate paths (ambiguous: >1 fact)."""
+    fact_map: dict = {}
+    seen: dict = {}
+    for fact in facts:
+        path = tuple(fact["path"])
+        seen[path] = seen.get(path, 0) + 1
+        fact_map.setdefault(path, fact["value"])
+    duplicates = [list(p) for p, c in seen.items() if c > 1]
+    return fact_map, duplicates
+
+
+def _p2_yaml_diff(before_map: dict, after_map: dict) -> list[dict]:
+    diff: list[dict] = []
+    for path in sorted(set(before_map) | set(after_map), key=str):
+        if before_map.get(path, "<absent>") != after_map.get(path, "<absent>"):
+            diff.append({"path": list(path),
+                         "before": before_map.get(path),
+                         "after": after_map.get(path)})
+    return diff
+
+
+def _p2_yaml_derivation_check(fixture: dict, before_facts: list[dict],
+                              after_facts: list[dict], before_source: str | None,
+                              after_source: str | None) -> dict:
+    """Check derived pair facts against the frozen expectation.
+
+    exact-set: scoped facts must match _YAML_EXPECTED_FACTS (value,
+    key line, frozen line-digest prefix) AND the full before/after
+    fact diff must equal exactly the scoped changes -- no change
+    outside the scope, no scoped change missing. Scope key-lines must
+    equal the frozen expected_spans lines per side.
+    pair-digest: Y-S9/Y-S10 fact multisets equal; Y-S12 permission
+    fact stable and every change inside the jobs subtree.
+    abstain (Y-S2): duplicate key-path with distinct values detected;
+    no single-value assertion is emitted by this check.
+    Returns a record with frozen_check observed-pass/observed-fail."""
+    check_kind = fixture["check_kind"]
+    before_map, before_dups = _p2_yaml_fact_map(before_facts)
+    after_map, after_dups = _p2_yaml_fact_map(after_facts)
+    diff = _p2_yaml_diff(before_map, after_map)
+    record: dict = {"check_kind": check_kind, "diff": diff,
+                    "duplicate_paths_before": before_dups,
+                    "duplicate_paths_after": after_dups,
+                    "before_fact_count": len(before_facts),
+                    "after_fact_count": len(after_facts),
+                    "scope_results": [], "frozen_check": "observed-fail",
+                    "reason": None}
+    if check_kind == "abstain":
+        on_facts = [f for f in (before_facts if before_source is not None else [])
+                    if tuple(f["path"]) == ("on",)]
+        values = sorted({f["value"] for f in on_facts})
+        record["on_fact_count"] = len(on_facts)
+        record["on_values"] = values
+        record["on_key_lines"] = [f["key_line"] for f in on_facts]
+        passed = len(on_facts) == 2 and len(values) == 2
+        record["frozen_check"] = "observed-pass" if passed else "observed-fail"
+        record["reason"] = ("duplicate key-path detected in full enumeration; "
+                            "no single on-value asserted" if passed else
+                            "duplicate on key-path not evidenced with two distinct values")
+        return record
+    if check_kind == "pair-digest":
+        pair_check = fixture.get("pair_check")
+        if pair_check == "permission-digest-stable":
+            prefix = fixture.get("permission_span_sha256_prefix")
+            before_perm = before_map.get(("permissions", "contents"))
+            after_perm = after_map.get(("permissions", "contents"))
+            before_fact = next((f for f in before_facts
+                                if tuple(f["path"]) == ("permissions", "contents")), None)
+            after_fact = next((f for f in after_facts
+                               if tuple(f["path"]) == ("permissions", "contents")), None)
+            digest_ok = (before_fact is not None and after_fact is not None
+                         and before_fact["key_span_sha256"].startswith(prefix)
+                         and after_fact["key_span_sha256"].startswith(prefix))
+            outside = [d for d in diff if tuple(d["path"])[:1] != ("jobs",)]
+            passed = (before_perm == after_perm == "read" and digest_ok
+                      and not outside and len(diff) > 0)
+            record["permission_stable"] = before_perm == after_perm
+            record["permission_digest_ok"] = digest_ok
+            record["changes_outside_jobs"] = outside
+            record["frozen_check"] = "observed-pass" if passed else "observed-fail"
+            record["reason"] = None if passed else "permission fact not stable or change outside jobs subtree"
+            return record
+        # digest-multiset-equal (Y-S9) and Y-S10: order-insensitive
+        # equality of the full (key-path, value) fact multisets.
+        before_multi = sorted(str((tuple(f["path"]), f["value"])) for f in before_facts)
+        after_multi = sorted(str((tuple(f["path"]), f["value"])) for f in after_facts)
+        passed = before_multi == after_multi
+        record["fact_multiset_equal"] = passed
+        record["frozen_check"] = "observed-pass" if passed else "observed-fail"
+        record["reason"] = None if passed else "fact multiset differs between sides"
+        return record
+    # exact-set
+    scope = _YAML_EXPECTED_FACTS.get(fixture["id"])
+    if scope is None:
+        record["frozen_check"] = "observed-fail"
+        record["reason"] = f"no expected-fact scope table for {fixture['id']}"
+        return record
+    # Every frozen expected_spans line must be a scope key-line on that
+    # side (the frozen set may list only the leaf fact lines, e.g.
+    # Y-S11 lists the FOO lines while the scope also covers the env
+    # container lines). A frozen line outside the scope fails closed.
+    for side, source in (("before", before_source), ("after", after_source)):
+        if source is None:
+            continue
+        expected = fixture.get(f"expected_spans_{side}") or {}
+        idx = 2 if side == "before" else 3
+        scope_lines = {entry[idx] for entry in scope.values()
+                       if entry[idx] is not None}
+        frozen_lines = {a for (a, _b) in expected}
+        if not frozen_lines <= scope_lines:
+            record["frozen_check"] = "observed-fail"
+            record["reason"] = (f"frozen lines not in scope ({side}): "
+                                f"frozen {sorted(frozen_lines)} scope {sorted(scope_lines)}")
+            return record
+    expected_changed = {path for path, (bv, av, _bl, _al) in scope.items() if bv != av}
+    diff_paths = {tuple(d["path"]) for d in diff}
+    scope_ok = True
+    for path, (bv, av, bl, al) in sorted(scope.items(), key=lambda kv: str(kv[0])):
+        entry: dict = {"path": list(path), "expected": [bv, av, bl, al], "ok": True,
+                       "problems": []}
+        for side, expected_value, expected_line, facts, source in (
+                ("before", bv, bl, before_facts, before_source),
+                ("after", av, al, after_facts, after_source)):
+            if source is None:
+                continue
+            fact = next((f for f in facts if tuple(f["path"]) == path), None)
+            if expected_value is None:
+                if fact is not None:
+                    entry["ok"] = False
+                    entry["problems"].append(f"{side}: fact present, expected absent")
+            else:
+                if fact is None:
+                    entry["ok"] = False
+                    entry["problems"].append(f"{side}: fact absent, expected {expected_value!r}")
+                    continue
+                if fact["value"] != expected_value:
+                    entry["ok"] = False
+                    entry["problems"].append(
+                        f"{side}: value {fact['value']!r} != {expected_value!r}")
+                if fact["key_line"] != expected_line:
+                    entry["ok"] = False
+                    entry["problems"].append(
+                        f"{side}: key line {fact['key_line']} != {expected_line}")
+                expected_spans = fixture.get(f"expected_spans_{side}") or {}
+                prefix = expected_spans.get((expected_line, expected_line))
+                if prefix is not None and not fact["key_span_sha256"].startswith(prefix):
+                    entry["ok"] = False
+                    entry["problems"].append(f"{side}: key-line digest prefix mismatch")
+        if not entry["ok"]:
+            scope_ok = False
+        record["scope_results"].append(entry)
+    duplicates = before_dups or after_dups
+    passed = scope_ok and diff_paths == expected_changed and not duplicates
+    record["expected_changed_paths"] = [list(p) for p in sorted(expected_changed, key=str)]
+    record["diff_paths"] = [list(p) for p in sorted(diff_paths, key=str)]
+    record["frozen_check"] = "observed-pass" if passed else "observed-fail"
+    if not passed and not record["reason"]:
+        record["reason"] = ("scope/diff mismatch: scope_ok=%s duplicates=%s "
+                            "diff=%s expected=%s" % (scope_ok, duplicates,
+                                                     sorted(diff_paths, key=str),
+                                                     sorted(expected_changed, key=str)))
+    return record
+
+
+def _p2_yaml_attempt_rule(engine, root, source: str, *, label: str,
+                          kind=None, pattern=None, config=None,
+                          case_id: str | None = None, **rule_kwargs) -> dict:
+    """One corrected-form rule attempt via unpacked kwargs / config.
+
+    find_all's signature is (config=None, **rule): a rule dict must be
+    unpacked as kwargs (or passed as config), never as a kwarg literally
+    named 'rule' (that raises 'unknown field `rule`'). Success counts
+    exactly 1 invocation, mirroring _p2_attempt_find. Never raises."""
+    t0 = time.perf_counter_ns()
+    if config is not None:
+        call = f"find_all(config={config!r})"
+    else:
+        parts = ([f"kind={kind!r}"] if kind is not None else []) \
+            + ([f"pattern={pattern!r}"] if pattern is not None else []) \
+            + [f"{k}={v!r}" for k, v in sorted(rule_kwargs.items())]
+        call = "find_all(" + ", ".join(parts) + ")"
+    try:
+        if config is not None:
+            nodes = list(root.find_all(config=config))
+        else:
+            kwargs: dict = {}
+            if kind is not None:
+                kwargs["kind"] = kind
+            if pattern is not None:
+                kwargs["pattern"] = pattern
+            kwargs.update(rule_kwargs)
+            nodes = list(root.find_all(**kwargs))
+    except Exception as exc:  # noqa: BLE001 - per-attempt, recorded
+        engine.record_invocation(operation="yaml_attempt_rule",
+                                 native_operation=call, outcome="rejected",
+                                 contribution=0, duration_ns=time.perf_counter_ns() - t0,
+                                 language="yaml", phase="yaml", case_id=case_id)
+        return {"status": "unsupported", "call": call, "form": label,
+                "reason": f"{call} rejected: {type(exc).__name__}",
+                "exception_repr": repr(exc), "findings": [], "finding_count": 0,
+                "invocations": 0, "duration_ns": time.perf_counter_ns() - t0}
+    engine.record_invocation(operation="yaml_attempt_rule",
+                             native_operation=call,
+                             duration_ns=time.perf_counter_ns() - t0,
+                             language="yaml", phase="yaml", case_id=case_id)
+    findings: list[dict] = []
+    for node in nodes[:MAX_FINDINGS_PER_FILE]:
+        try:
+            s_line, e_line, s_col, e_col, text = node_span(source, node)
+        except ValueError:
+            continue
+        text, truncated = bounded_text(text)
+        findings.append({"line_start": s_line, "line_end": e_line,
+                         "start_column": s_col, "end_column": e_col,
+                         "span_sha256": span_sha256(source, s_line, e_line),
+                         "matched_text": text,
+                         "matched_text_truncated": truncated})
+    return {"status": "observed-pass", "call": call, "form": label,
+            "reason": None, "exception_repr": None, "findings": findings,
+            "finding_count": len(nodes), "invocations": 1,
+            "truncated": len(nodes) > MAX_FINDINGS_PER_FILE,
+            "duration_ns": time.perf_counter_ns() - t0}
 
 
 # --- Phase (a): API introspection (R-INT + YAML section 2.5) --------------
@@ -2146,6 +3226,7 @@ def phase2_introspection(engine, blocked_reason, past_deadline,
     durations: dict = {}
     established: dict = {"kind_accessor": None, "children_accessor": None,
                          "parent_accessor": None, "discovered_kinds": [],
+                         "yaml_discovered_kinds": [], "yaml_anonymous_kinds": [],
                          "kind_by_pattern": {}, "find_all_params": [],
                          "alt_find_all_kwarg": None, "rule_config_classes": []}
     t_all = time.perf_counter_ns()
@@ -2161,6 +3242,7 @@ def phase2_introspection(engine, blocked_reason, past_deadline,
         api_record.update({"status": "blocked", "reason": blocked_reason})
         yaml_record.update({"status": "blocked", "reason": blocked_reason})
         return api_record, yaml_record, established, durations
+    engine.set_ledger_context("introspection", "api-introspection")
     try:
         import ast_grep_py  # noqa: PLC0415 - pinned lazy import, as in Engine.verify
         module_dir = sorted(dir(ast_grep_py))
@@ -2226,7 +3308,10 @@ def phase2_introspection(engine, blocked_reason, past_deadline,
                         pass
                     try:
                         nodes = list(root.find_all(pattern="normalize_label($LABEL)"))
-                        engine.invocations += 1
+                        engine.record_invocation(operation="introspection_probe",
+                                                 native_operation="root.find_all(pattern)",
+                                                 detail="normalize_label",
+                                                 phase="introspection", case_id="api-introspection")
                         if nodes:
                             probe_node = nodes[0]
                     except Exception:  # noqa: BLE001
@@ -2265,7 +3350,10 @@ def phase2_introspection(engine, blocked_reason, past_deadline,
                                                ("guard", "if not $LABEL.strip():\n    return '(blank)'")):
                         try:
                             found = list(root.find_all(pattern=pattern))
-                            engine.invocations += 1
+                            engine.record_invocation(operation="introspection_kind_discovery",
+                                                     native_operation="root.find_all(pattern)",
+                                                     detail=pat_label,
+                                                     phase="introspection", case_id="api-introspection")
                             for node in found:
                                 kind = _kind_of(node)
                                 if kind:
@@ -2299,6 +3387,24 @@ def phase2_introspection(engine, blocked_reason, past_deadline,
                     api_record["kind_discovery_error"] = repr(exc)
                 established["discovered_kinds"] = sorted({k for k in kinds.values() if k and k != "unobserved"})
                 api_record["discovered_kinds"] = kinds
+        # YAML grammar kinds, discovered by walking YAML trees with the
+        # SAME accessors (never the Python probe's kinds: Python kind
+        # strings are invalid selectors for YAML trees). Sources: the
+        # YAML probe, every frozen YAML fixture text, and every pinned
+        # YAML snapshot source supplied to this phase. Additive only:
+        # discovered_kinds / kind_by_pattern are untouched.
+        _yaml_texts = [YAML_PROBE]
+        for _fixture in _YAML_FIXTURES:
+            for _side in ("before", "after"):
+                if _fixture.get(_side) is not None:
+                    _yaml_texts.append(_fixture[_side])
+        for _entry in yaml_snapshot_sources:
+            if isinstance(_entry, dict) and _entry.get("text") is not None:
+                _yaml_texts.append(_entry["text"])
+        _yaml_discovery = _p2_discover_yaml_kinds(engine, established, _yaml_texts)
+        established["yaml_discovered_kinds"] = sorted(_yaml_discovery["named"])
+        established["yaml_anonymous_kinds"] = _yaml_discovery["anonymous"]
+        api_record["yaml_kind_discovery"] = _yaml_discovery
         api_record["filtered_attributes"] = {
             key: [name for name in api_record["node_dir"] if key in name.lower()]
             for key in ("config", "rule", "parent", "child", "ancestor", "kind", "range")}
@@ -2325,6 +3431,7 @@ def phase2_introspection(engine, blocked_reason, past_deadline,
             yaml_record["fixtures" if "fixture_id" in source_entry else "pinned_snapshots"].append(
                 {"id": source_entry["id"], "status": "unobserved", "reason": "deadline-exceeded"})
             continue
+        engine.set_ledger_context("introspection", source_entry["id"])
         dump = _p2_yaml_introspection_dump(engine, blocked_reason, source_entry, established)
         key = "fixtures" if "fixture_id" in source_entry else "pinned_snapshots"
         yaml_record[key].append(dump)
@@ -2378,10 +3485,17 @@ def _p2_yaml_introspection_dump(engine, blocked_reason, source_entry: dict,
         dump["root"] = root_info
         dump["supported"]["parse"] = True
         dump["supported"]["kind_enumeration"] = bool(kind_accessor)
-        # Kind-targeted search over discovered kinds only.
+        # Kind-targeted search over YAML-discovered kinds only. The
+        # Python probe's kinds are invalid YAML selectors and must not
+        # be enumerated here; if no YAML kinds were established, fall
+        # back to the Python list and record the fallback (baseline
+        # behaviour: every attempt unsupported) instead of inventing
+        # YAML kinds.
         inventory: dict = {}
-        if kind_accessor and established.get("discovered_kinds"):
-            for kind in established["discovered_kinds"]:
+        yaml_kinds = established.get("yaml_discovered_kinds") or []
+        dump["kind_inventory_source"] = "yaml" if yaml_kinds else "python-fallback"
+        if kind_accessor and (yaml_kinds or established.get("discovered_kinds")):
+            for kind in (yaml_kinds or established["discovered_kinds"]):
                 attempt = _p2_attempt_find(engine, root, text, kind=kind)
                 inventory[kind] = {"count": attempt["finding_count"],
                                    "status": attempt["status"],
@@ -2456,6 +3570,132 @@ def _p2_yaml_introspection_dump(engine, blocked_reason, source_entry: dict,
 
 # --- Phase (b): relational convention matrix (DESIGN-SPEC 3.2) ------------
 
+# --- Relational native-rule helpers (Workstream B) -------------------------
+# The pinned engine's find_all signature is (config=None, **rule): a rule
+# is passed UNPACKED as keyword arguments, or wrapped as
+# config={"rule": {...}}. The baseline R0 form find_all(rule={...}) is
+# rejected as an unknown field and the baseline R1 form
+# find_all(config={...rule fields at top level...}) is rejected for a
+# missing `rule` field. Both rejections are preserved verbatim in the
+# test evidence; the helpers below use the evidenced conventions only.
+# Relational sub-rules need stopBy="end" to traverse past the nearest
+# ancestor/descendant (the default, "neighbor", reaches only the
+# immediate parent/child boundary). precedes/follows have NO native
+# form for call-to-call document order: they are sibling-only (see
+# _p2_relational_native_rule), so they stay honestly unsupported.
+
+def _p2_def_name_from_text(matched_text: str) -> str | None:
+    """The defined name of a `def` finding from its own matched text.
+
+    First line only, e.g. "def render(label):" -> "render". Returns None
+    when the text is not recognisably a def header; callers treat None
+    as "not the named function" (fail closed), never as a match."""
+    if not isinstance(matched_text, str):
+        return None
+    first = matched_text.split("\n", 1)[0]
+    match = re.match(r"(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", first)
+    return match.group(1) if match else None
+
+
+def _p2_filter_outer_by_name(outer_findings: list[dict], outer_name) -> list[dict]:
+    """Keep only outer findings naming `outer_name`, when one is named.
+
+    The frozen cases carry `outer_name` (e.g. R-N1: "render") precisely
+    to name the enclosing function the relation is about. The baseline
+    derivations ignored it and matched ANY enclosing def, which is the
+    R-N1 false-positive root cause (a call inside `other` counted as
+    inside `render`). With no outer_name the filter is a no-op."""
+    if not outer_name:
+        return outer_findings
+    return [f for f in outer_findings
+            if _p2_def_name_from_text(f.get("matched_text", "")) == outer_name]
+
+
+def _p2_relational_native_rule(case: dict) -> tuple[dict | None, str | None]:
+    """Build the single native rule for a case, or (None, reason).
+
+    inside/has ARE natively expressible (with stopBy="end", and with
+    the outer pattern specialised to the named function when the case
+    names one). precedes/follows and guarded-operation are NOT
+    expressible as one native rule returning the frozen node: native
+    precedes/follows relate siblings only, and a native statement-level
+    guard composite returns the statement node, not the call node.
+    Those cases return None with the demonstrated reason; callers
+    record them unsupported/unobserved instead of faking a pass."""
+    relation = case["relation"]
+    outer_pattern = case["outer_pattern"]
+    if case.get("outer_name") and "$NAME" in outer_pattern:
+        outer_pattern = outer_pattern.replace("$NAME", case["outer_name"], 1)
+    if relation == "inside":
+        return ({"pattern": case["inner_pattern"],
+                 "inside": {"pattern": outer_pattern, "stopBy": "end"}}, None)
+    if relation == "has":
+        return ({"pattern": outer_pattern,
+                 "has": {"pattern": case["inner_pattern"], "stopBy": "end"}}, None)
+    if relation in ("precedes", "follows"):
+        return (None,
+                "native precedes/follows are sibling-only relations: a call in "
+                "one statement never precedes/follows a call in another "
+                "statement, even with stopBy=end; call-to-call document order "
+                "is not expressible as a single native rule")
+    if relation == "guarded-operation":
+        return (None,
+                "no single native rule expresses guarded-operation returning "
+                "the operation (call) node: a native statement-level guard "
+                "composite returns the return_statement, not the call span")
+    return None, f"unknown relation: {relation}"
+
+
+def _p2_native_rule_attempt(engine, root, source: str, *, rule=None,
+                            config=None, case_id: str | None = None) -> dict:
+    """One native-rule attempt via an evidenced calling convention.
+
+    Mirrors _p2_attempt_find's counting/recording contract (1 invocation
+    on success, 0 with the verbatim exception repr on rejection) but
+    passes the rule unpacked (find_all(**rule)) or wrapped
+    (find_all(config={"rule": rule})). Never raises. Relational-local;
+    _p2_attempt_find itself is untouched (it is shared with the defect
+    and YAML phases)."""
+    t0 = time.perf_counter_ns()
+    try:
+        if config is not None:
+            call = "find_all(config={\"rule\": {...}})"
+            nodes = list(root.find_all(config=config))
+        else:
+            call = "find_all(**rule)"
+            nodes = list(root.find_all(**rule))
+    except Exception as exc:  # noqa: BLE001 - per-attempt, recorded
+        engine.record_invocation(operation="relational_native_rule",
+                                 native_operation=call, outcome="rejected",
+                                 contribution=0, duration_ns=time.perf_counter_ns() - t0,
+                                 language="python", phase="relational", case_id=case_id)
+        return {"status": "unsupported", "call": call,
+                "reason": f"{call} rejected: {type(exc).__name__}",
+                "exception_repr": repr(exc), "findings": [], "finding_count": 0,
+                "invocations": 0, "duration_ns": time.perf_counter_ns() - t0}
+    engine.record_invocation(operation="relational_native_rule",
+                             native_operation=call,
+                             duration_ns=time.perf_counter_ns() - t0,
+                             language="python", phase="relational", case_id=case_id)
+    findings: list[dict] = []
+    for node in nodes[:MAX_FINDINGS_PER_FILE]:
+        try:
+            s_line, e_line, s_col, e_col, text = node_span(source, node)
+        except ValueError:
+            continue
+        text, truncated = bounded_text(text)
+        findings.append({"line_start": s_line, "line_end": e_line,
+                         "start_column": s_col, "end_column": e_col,
+                         "span_sha256": span_sha256(source, s_line, e_line),
+                         "matched_text": text,
+                         "matched_text_truncated": truncated})
+    return {"status": "observed-pass", "call": call, "reason": None,
+            "exception_repr": None, "findings": findings,
+            "finding_count": len(nodes), "invocations": 1,
+            "truncated": len(nodes) > MAX_FINDINGS_PER_FILE,
+            "duration_ns": time.perf_counter_ns() - t0}
+
+
 def _p2_relational_frozen_check(case: dict, findings: list[dict]) -> dict:
     """Exact-set judgement (DESIGN-SPEC 3.6): same count, same line
     ranges, same span digests. Extra findings are failures."""
@@ -2495,6 +3735,12 @@ def _p2_derivation_relation(engine, root, source: str, case: dict,
                 "inner_attempt": inner_attempt, "outer_attempt": outer_attempt}
     inner_nodes = inner_attempt["findings"]
     outer_nodes = outer_attempt["findings"]
+    # Named-enclosure filter (Workstream B): when the case names the
+    # enclosing function, only def findings bearing that name count as
+    # the outer node. Without this, ANY enclosing def matches and a call
+    # inside a sibling function is a false positive (R-N1). The filter
+    # is a no-op for relations that name no outer function.
+    outer_nodes = _p2_filter_outer_by_name(outer_nodes, case.get("outer_name"))
     relation = case["relation"]
     derived: list[dict] = []
     if relation in ("inside", "has"):
@@ -2652,6 +3898,7 @@ def phase2_relational(engine, blocked_reason, past_deadline,
                                     "status": status, "reason": reason, "duration_ns": 0})
             continue
         # Parse once per case; each convention attempts independently.
+        engine.set_ledger_context("relational", case["id"])
         try:
             root = engine.parse(source, "python")
         except Exception as exc:  # noqa: BLE001
@@ -2665,26 +3912,30 @@ def phase2_relational(engine, blocked_reason, past_deadline,
                                     "status": "blocked", "reason": f"parse failed: {type(exc).__name__}",
                                     "duration_ns": 0})
             continue
-        # R0: exact Phase-1 convention, full exception repr this time.
+        # R0: native rule, unpacked keyword convention (find_all(**rule)).
+        # The baseline form find_all(rule={...}) is not a calling
+        # convention of this API: `rule` is not a parameter (the
+        # signature is find_all(config=None, **rule)) and the engine
+        # rejects it with "unknown field `rule` ...". That verbatim
+        # rejection is pinned in the Workstream B test evidence; here
+        # the rule is passed the way the pinned API accepts it.
+        # Relations with no single native rule (precedes/follows,
+        # guarded-operation) are recorded unsupported/unobserved with
+        # the demonstrated reason, never faked through a derivation.
         t0 = time.perf_counter_ns()
-        rule = {"pattern": case["inner_pattern"] if case["relation"] != "has" else case["outer_pattern"]}
         relation_key = case["relation"]
-        if case["relation"] == "guarded-operation":
+        rule, native_reason = _p2_relational_native_rule(case)
+        if rule is None:
             r0_row = {"phase": "relational", "convention": "R0", "case_id": case["id"],
                       "fixture_id": case["fixture_id"], "relation": relation_key,
-                      "status": "unobserved",
-                      "reason": "no guard rule convention specified in DESIGN-SPEC 3.5; evaluated under R2/R3 derivation only",
-                      "fixture_sha256": intake["sha256"], "finding_count": 0, "duration_ns": 0}
+                      "status": "unobserved" if relation_key == "guarded-operation" else "unsupported",
+                      "reason": native_reason, "exception_repr": None,
+                      "findings": [], "finding_count": 0, "frozen_check": None,
+                      "fixture_sha256": intake["sha256"],
+                      "fixture_bytes": intake["bytes"],
+                      "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
         else:
-            if case["relation"] == "inside":
-                rule = {"pattern": case["inner_pattern"], "inside": {"pattern": case["outer_pattern"]}}
-            elif case["relation"] == "has":
-                rule = {"pattern": case["outer_pattern"], "has": {"pattern": case["inner_pattern"]}}
-            elif case["relation"] == "precedes":
-                rule = {"pattern": case["inner_pattern"], "precedes": {"pattern": case["outer_pattern"]}}
-            elif case["relation"] == "follows":
-                rule = {"pattern": case["inner_pattern"], "follows": {"pattern": case["outer_pattern"]}}
-            attempt = _p2_attempt_find(engine, root, source, rule=rule)
+            attempt = _p2_native_rule_attempt(engine, root, source, rule=rule, case_id=case["id"])
             if attempt["status"] == "observed-pass":
                 check = _p2_relational_frozen_check(case, attempt["findings"])
                 status = check["frozen_check"]
@@ -2703,70 +3954,58 @@ def phase2_relational(engine, blocked_reason, past_deadline,
         rows.append(r0_row)
         junit_cases.append({"name": f"relational2-R0-{case['id']}", "status": r0_row["status"],
                             "reason": r0_row.get("reason"), "duration_ns": r0_row.get("duration_ns", 0)})
-        # R1: introspection-discovered keyword/constructor only.
+        # R1: the config envelope (find_all(config={"rule": {...}})).
+        # config= and the R0 unpacked form are NOT interchangeable: they
+        # are two envelopes for one contract. config= expects a Config
+        # dict whose `rule` field holds the rule; the baseline R1 call
+        # passed the rule's fields at the top level of config, so the
+        # engine rejected it with "missing field `rule`". With the rule
+        # wrapped correctly, R1 returns exactly the R0 findings: the
+        # two conventions implement the same contract, differing only
+        # in envelope. Relations with no native rule stay unsupported
+        # here with the same demonstrated reason as R0.
         t0 = time.perf_counter_ns()
         alt_kwarg = established.get("alt_find_all_kwarg")
         classes = established.get("rule_config_classes") or []
-        if not alt_kwarg and not classes:
+        if rule is None:
+            r1_row = {"phase": "relational", "convention": "R1", "case_id": case["id"],
+                      "fixture_id": case["fixture_id"], "relation": relation_key,
+                      "status": "unsupported", "reason": native_reason,
+                      "exception_repr": None, "findings": [], "finding_count": 0,
+                      "frozen_check": None, "fixture_sha256": intake["sha256"],
+                      "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+        elif not alt_kwarg and not classes:
             r1_row = {"phase": "relational", "convention": "R1", "case_id": case["id"],
                       "fixture_id": case["fixture_id"], "relation": relation_key,
                       "status": "unobserved",
                       "reason": "no alternate convention discovered by introspection",
                       "fixture_sha256": intake["sha256"], "finding_count": 0,
                       "duration_ns": time.perf_counter_ns() - t0}
-        else:
-            r1_attempt = None
-            r1_reason = None
-            try:
-                import ast_grep_py  # noqa: PLC0415
-                if alt_kwarg:
-                    # Direct call with the discovered keyword only.
-                    r1_attempt = None
-                    try:
-                        nodes = list(root.find_all(**{alt_kwarg: rule}))
-                        engine.invocations += 1
-                        r1_attempt = {"status": "observed-pass", "findings": [],
-                                      "finding_count": len(nodes), "invocations": 1,
-                                      "exception_repr": None, "reason": None}
-                        for node in nodes[:MAX_FINDINGS_PER_FILE]:
-                            try:
-                                s_line, e_line, s_col, e_col, text = node_span(source, node)
-                                text, truncated = bounded_text(text)
-                                r1_attempt["findings"].append(
-                                    {"line_start": s_line, "line_end": e_line,
-                                     "start_column": s_col, "end_column": e_col,
-                                     "span_sha256": span_sha256(source, s_line, e_line),
-                                     "matched_text": text, "matched_text_truncated": truncated})
-                            except ValueError:
-                                continue
-                    except Exception as exc:  # noqa: BLE001
-                        r1_attempt = {"status": "unsupported", "findings": [],
-                                      "finding_count": 0, "invocations": 0,
-                                      "exception_repr": repr(exc),
-                                      "reason": f"find_all({alt_kwarg}=...) rejected: {type(exc).__name__}"}
-                elif classes:
-                    r1_reason = "rule/config class discovered but no constructor convention established by introspection; not attempted"
-                    r1_attempt = {"status": "unobserved", "findings": [], "finding_count": 0,
-                                  "invocations": 0, "reason": r1_reason}
-            except Exception as exc:  # noqa: BLE001
-                r1_attempt = {"status": "unsupported", "findings": [], "finding_count": 0,
-                              "invocations": 0, "exception_repr": repr(exc),
-                              "reason": f"R1 attempt failed: {type(exc).__name__}"}
-            if r1_attempt is not None and r1_attempt["status"] == "observed-pass":
+        elif alt_kwarg == "config":
+            r1_attempt = _p2_native_rule_attempt(
+                engine, root, source, config={"rule": rule}, case_id=case["id"])
+            if r1_attempt["status"] == "observed-pass":
                 check = _p2_relational_frozen_check(case, r1_attempt["findings"])
                 r1_status = check["frozen_check"]
             else:
-                r1_status = (r1_attempt or {}).get("status", "unobserved")
+                r1_status = r1_attempt["status"]
                 check = None
             r1_row = {"phase": "relational", "convention": "R1", "case_id": case["id"],
                       "fixture_id": case["fixture_id"], "relation": relation_key,
-                      "status": r1_status, "reason": (r1_attempt or {}).get("reason"),
-                      "exception_repr": (r1_attempt or {}).get("exception_repr"),
-                      "findings": (r1_attempt or {}).get("findings", []),
-                      "finding_count": (r1_attempt or {}).get("finding_count", 0),
+                      "status": r1_status, "reason": r1_attempt.get("reason"),
+                      "exception_repr": r1_attempt.get("exception_repr"),
+                      "findings": r1_attempt.get("findings", []),
+                      "finding_count": r1_attempt.get("finding_count", 0),
                       "frozen_check": check, "fixture_sha256": intake["sha256"],
                       "duration_ns": time.perf_counter_ns() - t0,
-                      "invocations": (r1_attempt or {}).get("invocations", 0)}
+                      "invocations": r1_attempt.get("invocations", 0)}
+        else:
+            r1_row = {"phase": "relational", "convention": "R1", "case_id": case["id"],
+                      "fixture_id": case["fixture_id"], "relation": relation_key,
+                      "status": "unobserved",
+                      "reason": "rule/config class discovered but no constructor convention established by introspection; not attempted",
+                      "fixture_sha256": intake["sha256"], "finding_count": 0,
+                      "duration_ns": time.perf_counter_ns() - t0}
         rows.append(r1_row)
         junit_cases.append({"name": f"relational2-R1-{case['id']}", "status": r1_row["status"],
                             "reason": r1_row.get("reason"), "duration_ns": r1_row.get("duration_ns", 0)})
@@ -2854,31 +4093,104 @@ def _p2_ancestors(node, parent_accessor: str, children_accessor: str | None,
     return chain
 
 
+def _p2_span_chain(source: str, node, parent_accessor: str,
+                   kind_accessor: str | None) -> list[dict]:
+    """Ancestor chain as span dicts, self-first, each with its kind.
+
+    Internal to R4 ordering/guard reasoning only; chain dicts are never
+    emitted as findings. The kind (when established) disambiguates
+    same-span ancestors of different kinds (e.g. assignment vs
+    expression_statement on one line)."""
+    chain: list[dict] = []
+    current = node
+    for _ in range(21):
+        span = _p2_node_span_dict(source, current)
+        if span is None:
+            break
+        kind = None
+        if kind_accessor:
+            try:
+                value = getattr(current, kind_accessor)
+                value = value() if callable(value) else value
+                kind = value if isinstance(value, str) and value else None
+            except Exception:  # noqa: BLE001
+                kind = None
+        chain.append({**span, "kind": kind})
+        try:
+            value = getattr(current, parent_accessor)
+            value = value() if callable(value) else value
+        except Exception:  # noqa: BLE001
+            break
+        if value is None:
+            break
+        current = value
+    return chain
+
+
+def _p2_chain_key(span: dict) -> tuple:
+    return (span["line_start"], span["line_end"], span["start_column"],
+            span["end_column"], span.get("kind"))
+
+
 def _p2_traversal_relation(engine, root, source: str, case: dict,
                            established: dict) -> dict:
     """R4: traverse from a found node via established parent/children
-    accessors only. No line-number approximation. Returns a row dict."""
+    accessors only. No line-number approximation. Returns a row dict.
+
+    Ordering (precedes/follows) is lowest-common-ancestor ordering:
+    walk both ancestor chains to their first shared node, then compare
+    the child subtrees of that node containing each node. The baseline
+    compared only immediate-parent siblings, so calls in different
+    statements (whose immediate parents differ) never matched. A node
+    that is itself an ancestor of the other yields no ordering claim.
+    Guarded-operation requires a SHARED enclosing def node (an outer
+    pattern finding), not merely any shared ancestor: the module root
+    is an ancestor of every node, so "any shared ancestor" made every
+    cross-function guard look controlling (G-N)."""
     t0 = time.perf_counter_ns()
     parent_accessor = established.get("parent_accessor")
     children_accessor = established.get("children_accessor")
+    kind_accessor = established.get("kind_accessor")
     if not parent_accessor:
         return {"status": "unobserved",
                 "reason": "no parent/children accessor established",
                 "findings": [], "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
     try:
         inner_nodes = list(root.find_all(pattern=case["inner_pattern"]))
-        engine.invocations += 1
-        outer_nodes = list(root.find_all(pattern=case["outer_pattern"]))
-        engine.invocations += 1
     except Exception as exc:  # noqa: BLE001
+        engine.record_invocation(operation="traversal_relation",
+                                 native_operation="root.find_all(pattern)",
+                                 detail="inner", phase="relational", case_id=case["id"],
+                                 outcome="rejected", contribution=0)
         return {"status": "unsupported", "reason": f"pattern search rejected: {type(exc).__name__}",
                 "exception_repr": repr(exc), "findings": [],
                 "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+    engine.record_invocation(operation="traversal_relation",
+                             native_operation="root.find_all(pattern)",
+                             detail="inner", phase="relational", case_id=case["id"])
+    try:
+        outer_nodes = list(root.find_all(pattern=case["outer_pattern"]))
+    except Exception as exc:  # noqa: BLE001
+        engine.record_invocation(operation="traversal_relation",
+                                 native_operation="root.find_all(pattern)",
+                                 detail="outer", phase="relational", case_id=case["id"],
+                                 outcome="rejected", contribution=0)
+        return {"status": "unsupported", "reason": f"pattern search rejected: {type(exc).__name__}",
+                "exception_repr": repr(exc), "findings": [],
+                "duration_ns": time.perf_counter_ns() - t0, "invocations": 0}
+    engine.record_invocation(operation="traversal_relation",
+                             native_operation="root.find_all(pattern)",
+                             detail="outer", phase="relational", case_id=case["id"])
     outer_spans = []
     for node in outer_nodes:
         span = _p2_node_span_dict(source, node)
         if span:
             outer_spans.append(span)
+    # Named-enclosure filter, as in the R2 derivation: only def findings
+    # bearing the case's outer_name count as the outer node (R-N1).
+    outer_spans = _p2_filter_outer_by_name(outer_spans, case.get("outer_name"))
+    outer_span_keys = {(o["line_start"], o["line_end"], o["span_sha256"])
+                       for o in outer_spans}
     relation = case["relation"]
     derived: list[dict] = []
     try:
@@ -2901,49 +4213,52 @@ def _p2_traversal_relation(engine, root, source: str, case: dict,
                             derived.append(outer_span)
                             break
         elif relation in ("precedes", "follows"):
-            if not children_accessor:
-                return {"status": "unobserved",
-                        "reason": "sibling ordering requires a children accessor; none established",
-                        "findings": [], "duration_ns": time.perf_counter_ns() - t0, "invocations": 2}
+            # Lowest-common-ancestor ordering over parent chains. No
+            # children-accessor requirement: ordering is a property of
+            # the ancestor chains, not of one parent's child list.
             for inner in inner_nodes:
                 inner_span = _p2_node_span_dict(source, inner)
                 if inner_span is None:
                     continue
-                ancestors = _p2_ancestors(inner, parent_accessor, children_accessor)
-                if not ancestors:
-                    continue
-                parent = ancestors[0]
-                try:
-                    siblings = getattr(parent, children_accessor)
-                    siblings = siblings() if callable(siblings) else siblings
-                except Exception:  # noqa: BLE001
-                    continue
-                if not isinstance(siblings, (list, tuple)):
-                    continue
-                sibling_spans = [s for s in (_p2_node_span_dict(source, s) for s in siblings) if s]
-                sibling_spans.sort(key=lambda s: (s["line_start"], s["start_column"]))
-                positions = [i for i, s in enumerate(sibling_spans)
-                             if (s["line_start"], s["line_end"]) == (inner_span["line_start"], inner_span["line_end"])]
-                if not positions:
-                    continue
-                pos = positions[0]
+                inner_chain = _p2_span_chain(source, inner, parent_accessor, kind_accessor)
+                matched = False
                 for outer in outer_nodes:
                     outer_span = _p2_node_span_dict(source, outer)
                     if outer_span is None:
                         continue
-                    outer_positions = [i for i, s in enumerate(sibling_spans)
-                                       if (s["line_start"], s["line_end"]) == (outer_span["line_start"], outer_span["line_end"])]
-                    if not outer_positions:
+                    outer_chain = _p2_span_chain(source, outer, parent_accessor, kind_accessor)
+                    outer_keys = {_p2_chain_key(s) for s in outer_chain}
+                    lca_index = next(
+                        (i for i, s in enumerate(inner_chain)
+                         if _p2_chain_key(s) in outer_keys), None)
+                    if lca_index is None or lca_index == 0:
+                        continue  # no shared ancestor, or ancestor relation
+                    child_inner = inner_chain[lca_index - 1]
+                    outer_lca_index = next(
+                        (i for i, s in enumerate(outer_chain)
+                         if _p2_chain_key(s) == _p2_chain_key(inner_chain[lca_index])), None)
+                    if outer_lca_index is None or outer_lca_index == 0:
                         continue
-                    if relation == "precedes" and pos < outer_positions[0]:
-                        derived.append(inner_span)
-                    if relation == "follows" and pos > outer_positions[0]:
-                        derived.append(inner_span)
+                    child_outer = outer_chain[outer_lca_index - 1]
+                    if relation == "precedes" and _p2_ends_before(child_inner, child_outer):
+                        matched = True
+                    if relation == "follows" and _p2_ends_before(child_outer, child_inner):
+                        matched = True
+                    if matched:
+                        break
+                if matched:
+                    derived.append(inner_span)
         elif relation == "guarded-operation":
             try:
                 guard_nodes = list(root.find_all(pattern=case["guard_pattern"]))
-                engine.invocations += 1
+                engine.record_invocation(operation="traversal_relation",
+                                         native_operation="root.find_all(pattern)",
+                                         detail="guard", phase="relational", case_id=case["id"])
             except Exception as exc:  # noqa: BLE001
+                engine.record_invocation(operation="traversal_relation",
+                                         native_operation="root.find_all(pattern)",
+                                         detail="guard", phase="relational", case_id=case["id"],
+                                         outcome="rejected", contribution=0)
                 return {"status": "unsupported", "reason": f"guard pattern rejected: {type(exc).__name__}",
                         "exception_repr": repr(exc), "findings": [],
                         "duration_ns": time.perf_counter_ns() - t0, "invocations": 2}
@@ -2953,15 +4268,21 @@ def _p2_traversal_relation(engine, root, source: str, case: dict,
                     continue
                 inner_ancestors = _p2_ancestors(inner, parent_accessor, children_accessor)
                 inner_spans = [s for s in (_p2_node_span_dict(source, a) for a in inner_ancestors) if s]
+                # Same enclosing def only: intersect each side's ancestor
+                # spans with the outer (def) spans. Any-shared-ancestor
+                # is wrong here because the module root is shared by all.
+                inner_defs = {(s["line_start"], s["line_end"], s["span_sha256"])
+                              for s in inner_spans} & outer_span_keys
                 for guard in guard_nodes:
                     guard_span = _p2_node_span_dict(source, guard)
                     if guard_span is None:
                         continue
                     guard_ancestors = _p2_ancestors(guard, parent_accessor, children_accessor)
                     guard_spans = [s for s in (_p2_node_span_dict(source, a) for a in guard_ancestors) if s]
-                    shared = any((a["line_start"], a["line_end"]) == (g["line_start"], g["line_end"])
-                                 for a in inner_spans for g in guard_spans)
-                    if shared and _p2_ends_before(guard_span, inner_span):
+                    guard_defs = {(s["line_start"], s["line_end"], s["span_sha256"])
+                                  for s in guard_spans} & outer_span_keys
+                    shared_def = bool(inner_defs & guard_defs)
+                    if shared_def and _p2_ends_before(guard_span, inner_span):
                         derived.append({**inner_span, "guard_span": guard_span})
                         break
         else:
@@ -3111,6 +4432,7 @@ def phase2_defect(engine, blocked_reason, past_deadline,
         pattern_attempts: list[dict] = []
         pattern_findings: list[dict] = []
         for side, source in (("before", pair["before"]), ("after", pair["after"])):
+            engine.set_ledger_context("defect", f"{pair['id']}:{side}:pattern")
             try:
                 root = engine.parse(source, "python")
             except Exception as exc:  # noqa: BLE001
@@ -3193,6 +4515,7 @@ def phase2_defect(engine, blocked_reason, past_deadline,
         kind_status = "unobserved"
         kind_reason = "no function-definition/call kind strings established by introspection"
         for side, source in (("before", pair["before"]), ("after", pair["after"])):
+            engine.set_ledger_context("defect", f"{pair['id']}:{side}:kind")
             try:
                 root = engine.parse(source, "python")
                 kind_records[side] = _p2_defect_kind_nodes(engine, root, source, established)
@@ -3433,6 +4756,7 @@ def phase2_yaml(engine, blocked_reason, past_deadline, established: dict,
                                     "status": "unobserved", "reason": "deadline-exceeded", "duration_ns": 0})
             continue
         # Parse each side once; conventions attempt independently.
+        engine.set_ledger_context("yaml", unit_id)
         roots: dict = {}
         for side, source in sides:
             if source is None:
@@ -3489,6 +4813,7 @@ def phase2_yaml(engine, blocked_reason, past_deadline, established: dict,
         if unit["pinned"]:
             y1_status, y1_reason = "unobserved", "pinned re-analysis: key-path attribution requires ancestry derivation; raw outcomes recorded, no finding asserted"
             y1_checks = None
+            y1_aggregation = "pinned-unobserved"
         elif unit["fixture"]["check_kind"] == "pair-digest":
             pair_checks = {}
             for candidate_id, _pattern in _YAML_STRING_CANDIDATES:
@@ -3496,8 +4821,27 @@ def phase2_yaml(engine, blocked_reason, past_deadline, established: dict,
                 after_f = [f for a in y1_by_side.get("after", []) if a["candidate_id"] == candidate_id for f in a["findings"]]
                 pair_checks[candidate_id] = _p2_yaml_pair_check(unit["fixture"], before_f, after_f)
             y1_checks = pair_checks
-            y1_status = "observed-pass" if all(c["frozen_check"] == "observed-pass" for c in pair_checks.values()) else (
-                "unsupported" if all(a["status"] != "observed-pass" for a in y1_attempts) and y1_attempts else "observed-fail")
+            # Pair checks are meaningful only for the pair-enumerating
+            # candidates: a scoped/empty pattern (e.g. the cron pattern
+            # on a permissions fixture) evidences nothing about the
+            # pair fact, so requiring ALL try-list candidates to pass
+            # the pair check misattributes their silence. Pass iff
+            # every enumerator that returned findings passes, and at
+            # least one enumerator returned findings.
+            enumerator_checks = {}
+            for candidate_id in _YAML_Y1_ENUMERATOR_CANDIDATES:
+                total = sum(a["finding_count"] for a in y1_attempts
+                            if a["candidate_id"] == candidate_id)
+                if total > 0:
+                    enumerator_checks[candidate_id] = pair_checks[candidate_id]
+            y1_aggregation = "enumerator-pair-digest"
+            if enumerator_checks and all(c["frozen_check"] == "observed-pass"
+                                         for c in enumerator_checks.values()):
+                y1_status = "observed-pass"
+            elif y1_attempts and all(a["status"] != "observed-pass" for a in y1_attempts):
+                y1_status = "unsupported"
+            else:
+                y1_status = "observed-fail"
             y1_reason = None
         else:
             y1_checks = {}
@@ -3511,43 +4855,115 @@ def phase2_yaml(engine, blocked_reason, past_deadline, established: dict,
                     else:
                         side_checks[side] = _p2_yaml_frozen_check(unit["fixture"], side, findings)
                 y1_checks[candidate_id] = side_checks
-            any_pass = any(all(s.get("frozen_check") == "observed-pass" for s in c.values()) for c in y1_checks.values())
-            y1_status = "observed-pass" if any_pass else (
-                "unsupported" if y1_attempts and all(a["status"] != "observed-pass" for a in y1_attempts) else "observed-fail")
+            if unit["fixture"]["check_kind"] == "abstain":
+                # Abstain (duplicate key): EVERY executed candidate must
+                # pass -- a single irrelevant pattern returning zero
+                # findings must not rescue candidates that assert an
+                # on-line finding. (Baseline any-pass let empty
+                # patterns pass Y-S2 vacuously.)
+                executed = [c for c in y1_checks.values()
+                            if any(s.get("frozen_check") != "unsupported" for s in c.values())]
+                y1_aggregation = "all-abstain"
+                y1_status = "observed-pass" if executed and all(
+                    all(s.get("frozen_check") == "observed-pass" for s in c.values())
+                    for c in executed) else (
+                    "unsupported" if y1_attempts and all(a["status"] != "observed-pass" for a in y1_attempts) else "observed-fail")
+            else:
+                # Exact-set: a candidate counts only if it returned at
+                # least one finding across the sides (an all-empty
+                # candidate evidences nothing about a non-empty
+                # frozen set).
+                y1_aggregation = "any-relevant"
+                any_pass = False
+                for candidate_id, c in y1_checks.items():
+                    total = sum(a["finding_count"] for a in y1_attempts
+                                if a["candidate_id"] == candidate_id)
+                    if total > 0 and all(s.get("frozen_check") == "observed-pass"
+                                         for s in c.values()):
+                        any_pass = True
+                y1_status = "observed-pass" if any_pass else (
+                    "unsupported" if y1_attempts and all(a["status"] != "observed-pass" for a in y1_attempts) else "observed-fail")
             y1_reason = None
         rows.append({"phase": "yaml", "convention": "Y1", "fixture_id": unit_id,
                      "status": y1_status, "reason": y1_reason, "attempts": y1_attempts,
                      "checks": y1_checks, "pinned": unit["pinned"],
+                     "aggregation": y1_aggregation,
                      "finding_count": sum(a["finding_count"] for a in y1_attempts),
                      "duration_ns": time.perf_counter_ns() - t0})
         junit_cases.append({"name": f"yaml2-Y1-{unit_id}", "status": y1_status,
                             "reason": y1_reason, "duration_ns": rows[-1]["duration_ns"]})
-        # --- Y2: dict rules with YAML-native selectors (two call forms).
+        # --- Y2: dict rules with YAML-native selectors (call forms).
+        # Baseline defects, both preserved as attempts: (1) the selector
+        # came from the PYTHON probe's kinds (":" is not a valid YAML
+        # kind matcher -- 'Unexpected token'); (2) the 'rule' form
+        # passed the dict as a kwarg literally named 'rule', which the
+        # engine rejects ('unknown field `rule`'). Corrected forms use
+        # the YAML pair kind as selector and unpack the rule as kwargs
+        # / pass it as config. Even corrected, dict rules enumerate
+        # pairs but do not attribute key-paths, so the frozen
+        # expectation is not reproduced by rules alone: Y2 stays
+        # unsupported, with the Y3 derivation recorded as the narrowly
+        # scoped alternative. Enumeration success alone is never
+        # counted as a pass here.
         t0 = time.perf_counter_ns()
-        kinds_for_y2 = established.get("discovered_kinds") or []
+        yaml_kinds = established.get("yaml_discovered_kinds") or []
         y2_attempts: list[dict] = []
-        if not kinds_for_y2:
-            y2_status, y2_reason = "unobserved", "no kind strings established by introspection; selector unavailable"
+        if not yaml_kinds:
+            y2_status, y2_reason = "unobserved", "no YAML kind strings established by introspection; Python kinds are not valid YAML selectors"
         else:
-            selector = kinds_for_y2[0]
+            selector = "block_mapping_pair" if "block_mapping_pair" in yaml_kinds else yaml_kinds[0]
             for side, source in sides:
                 if source is None or roots.get(side) is None:
                     continue
                 context = source[:500]
-                for form in ("pattern", "rule"):
-                    rule_dict = {"selector": selector, "context": context}
-                    if form == "pattern":
-                        attempt = _p2_attempt_find(engine, roots[side], source, pattern=rule_dict)
-                    else:
-                        attempt = _p2_attempt_find(engine, roots[side], source, rule=rule_dict)
-                    attempt["side"] = side
-                    attempt["form"] = form
-                    attempt["selector"] = selector
-                    y2_attempts.append(attempt)
-            y2_status = "unsupported" if y2_attempts and all(a["status"] != "observed-pass" for a in y2_attempts) else (
-                "observed-pass" if y2_attempts and any(a["finding_count"] > 0 for a in y2_attempts) else "observed-fail")
-            y2_reason = "dict-rule outcomes recorded per form; success requires reproducing the frozen expectation exactly (see checks: not asserted — selector/context semantics unestablished)"
-            y2_status = "unobserved" if not y2_attempts else y2_status
+                # Baseline form 1 (pattern dict, Python-kind selector
+                # replaced by the YAML pair kind): executes when the
+                # selector is a valid YAML kind.
+                attempt = _p2_attempt_find(engine, roots[side], source,
+                                           pattern={"selector": selector, "context": context})
+                attempt["side"] = side
+                attempt["form"] = "pattern-dict"
+                attempt["selector"] = selector
+                y2_attempts.append(attempt)
+                # Baseline form 2 (rule= kwarg): preserved verbatim;
+                # the engine rejects the 'rule' field name.
+                attempt = _p2_attempt_find(engine, roots[side], source,
+                                           rule={"selector": selector, "context": context})
+                attempt["side"] = side
+                attempt["form"] = "rule-kwarg"
+                attempt["selector"] = selector
+                y2_attempts.append(attempt)
+                # Corrected form A: unpacked kind rule.
+                attempt = _p2_yaml_attempt_rule(engine, roots[side], source,
+                                                label="kwargs-kind", kind=selector, case_id=unit_id)
+                attempt["side"] = side
+                attempt["selector"] = selector
+                y2_attempts.append(attempt)
+                # Corrected form B: unpacked kind+pattern rule.
+                attempt = _p2_yaml_attempt_rule(engine, roots[side], source,
+                                                label="kwargs-kind-pattern",
+                                                kind=selector, pattern="$KEY: $VALUE", case_id=unit_id)
+                attempt["side"] = side
+                attempt["selector"] = selector
+                y2_attempts.append(attempt)
+                # Corrected form C: config dict form.
+                attempt = _p2_yaml_attempt_rule(engine, roots[side], source,
+                                                label="config-dict",
+                                                config={"rule": {"kind": selector}}, case_id=unit_id)
+                attempt["side"] = side
+                attempt["selector"] = selector
+                y2_attempts.append(attempt)
+            executed = [a for a in y2_attempts if a["status"] == "observed-pass"]
+            enumerated = sum(a["finding_count"] for a in executed)
+            y2_status = "unsupported"
+            y2_reason = (
+                "dict-rule forms execute with the YAML-native selector "
+                f"{selector!r} ({len(executed)}/{len(y2_attempts)} attempts observed-pass, "
+                f"{enumerated} enumerated findings) but selector/context semantics do not "
+                "attribute key-paths, so the frozen expectation is not reproduced by "
+                "rules alone; key-path attribution requires the Y3 derivation "
+                "(kind enumeration + field/ancestors), recorded as the narrowly "
+                "scoped alternative")
         rows.append({"phase": "yaml", "convention": "Y2", "fixture_id": unit_id,
                      "status": y2_status, "reason": y2_reason, "attempts": y2_attempts,
                      "pinned": unit["pinned"], "finding_count": sum(a["finding_count"] for a in y2_attempts),
@@ -3555,43 +4971,85 @@ def phase2_yaml(engine, blocked_reason, past_deadline, established: dict,
         junit_cases.append({"name": f"yaml2-Y2-{unit_id}", "status": y2_status,
                             "reason": y2_reason, "duration_ns": rows[-1]["duration_ns"]})
         # --- Y3: kind-based + harness-side ancestry (labelled harness-derived).
+        # Kind enumeration uses YAML-discovered kinds only. Attribution
+        # is the pair-fact derivation (_p2_yaml_pair_facts +
+        # _p2_yaml_derivation_check): exhaustive pair enumeration with
+        # key-paths from field()/ancestors(), checked against the
+        # frozen expectation. Enumeration alone asserts nothing.
         t0 = time.perf_counter_ns()
         y3_records: list[dict] = []
-        if not kinds_for_y2:
-            y3_status, y3_reason = "unobserved", "no kind strings established by introspection"
+        y3_derivation: dict | None = None
+        if not yaml_kinds:
+            y3_status, y3_reason = "unobserved", "no YAML kind strings established by introspection; Python kinds are not valid YAML selectors"
         else:
+            facts_by_side: dict = {}
             for side, source in sides:
                 if source is None or roots.get(side) is None:
                     continue
                 spans_by_kind: dict = {}
-                for kind in kinds_for_y2:
+                for kind in yaml_kinds:
                     attempt = _p2_attempt_find(engine, roots[side], source, kind=kind)
                     spans_by_kind[kind] = attempt
+                derivation = _p2_yaml_pair_facts(engine, roots[side], source, established, case_id=unit_id)
+                facts_by_side[side] = derivation
                 y3_records.append({"side": side, "kinds": {k: {"finding_count": a["finding_count"],
                                                                "status": a["status"],
                                                                "exception_repr": a.get("exception_repr"),
-                                                               "spans": a["findings"]} for k, a in spans_by_kind.items()}})
-            if unit["pinned"] and unit_id == "Y-P1":
-                # Narrow check: a kind node spanning exactly line 6 head.
-                head_spans = [s for rec in y3_records if rec["side"] == "after"
-                              for spans in rec["kinds"].values() for s in spans["spans"]]
-                y3_status = "observed-pass" if any((s["line_start"], s["line_end"]) == (6, 6) for s in head_spans) else "observed-fail"
-                y3_reason = None
+                                                               "spans": a["findings"]} for k, a in spans_by_kind.items()},
+                                   "pair_facts": derivation["facts"],
+                                   "pair_fact_attempts": derivation["attempts"],
+                                   "pair_fact_status": derivation["status"],
+                                   "pair_fact_partial": derivation["partial"],
+                                   "pair_fact_errors": derivation["errors"]})
+            derivation_ok = all(facts_by_side.get(side, {}).get("status") == "observed-pass"
+                                and not facts_by_side.get(side, {}).get("partial")
+                                for side, source in sides if source is not None)
+            if not derivation_ok:
+                y3_status, y3_reason = "unsupported", "pair-fact derivation unavailable or partial; no finding asserted"
+            elif unit["pinned"] and unit_id == "Y-P1":
+                # Narrow check via derivation: exactly one changed fact
+                # under top-level key aggregate_paths, on head line 6,
+                # and no other change. (The real snapshot source is not
+                # available in this harness run unless supplied via
+                # snapshot_cases; without it this branch is not reached
+                # with real data -- see FINDINGS-REPORT.)
+                before_facts = facts_by_side.get("before", {}).get("facts", [])
+                after_facts = facts_by_side.get("after", {}).get("facts", [])
+                before_map, _bd = _p2_yaml_fact_map(before_facts)
+                after_map, _ad = _p2_yaml_fact_map(after_facts)
+                diff = _p2_yaml_diff(before_map, after_map)
+                changed_line = unit.get("changed_line", 6)
+                head_fact = next((f for f in after_facts
+                                  if tuple(f["path"]) in [tuple(d["path"]) for d in diff]
+                                  and f["key_line"] == changed_line), None)
+                passed = (len(diff) == 1 and tuple(diff[0]["path"])[:1] == ("aggregate_paths",)
+                          and head_fact is not None)
+                y3_status = "observed-pass" if passed else "observed-fail"
+                y3_reason = None if passed else "P1 derivation diff is not exactly one aggregate_paths change on line 6"
+                y3_derivation = {"check_kind": "pinned-p1", "diff": diff,
+                                 "changed_line": changed_line,
+                                 "frozen_check": y3_status}
             elif unit["pinned"]:
-                y3_status, y3_reason = "unobserved", "pinned head-fact attribution requires ancestry derivation; raw kind inventory recorded, no finding asserted"
+                y3_status, y3_reason = "unobserved", "derived pair facts recorded; no frozen expectation table for this snapshot, no finding asserted"
+                y3_derivation = {"check_kind": "pinned-unasserted",
+                                 "facts": {side: facts_by_side[side]["facts"]
+                                           for side in facts_by_side}}
             else:
-                expected = unit["fixture"].get("expected_spans_after") or unit["fixture"].get("expected_spans_before") or {}
-                all_spans = [s for rec in y3_records for spans in rec["kinds"].values() for s in spans["spans"]]
-                if unit["fixture"]["check_kind"] == "exact-set":
-                    y3_status = "observed-pass" if all(
-                        any((s["line_start"], s["line_end"]) == (a, b) and s["span_sha256"].startswith(prefix)
-                            for s in all_spans) for (a, b), prefix in expected.items()) else "observed-fail"
-                    y3_reason = None
-                else:
-                    y3_status, y3_reason = "unobserved", "negative fixture: kind inventory recorded; no structural-finding assertion from enumeration alone"
+                fixture = unit["fixture"]
+                before_source = dict(sides).get("before")
+                after_source = dict(sides).get("after")
+                check = _p2_yaml_derivation_check(
+                    fixture,
+                    facts_by_side.get("before", {}).get("facts", []),
+                    facts_by_side.get("after", {}).get("facts", []),
+                    before_source, after_source)
+                y3_derivation = check
+                y3_status = check["frozen_check"]
+                y3_reason = check.get("reason")
         rows.append({"phase": "yaml", "convention": "Y3", "fixture_id": unit_id,
                      "status": y3_status, "reason": y3_reason, "records": y3_records,
                      "pinned": unit["pinned"], "derivation": "harness-derived",
+                     "derivation_check": y3_derivation,
                      "finding_count": sum(r["finding_count"] for rec in y3_records for r in rec["kinds"].values()),
                      "duration_ns": time.perf_counter_ns() - t0})
         junit_cases.append({"name": f"yaml2-Y3-{unit_id}", "status": y3_status,
@@ -3840,6 +5298,15 @@ def run(args: argparse.Namespace) -> int:
     failed_files = 0
 
     engine = Engine()
+    _ledger_checkpoints: list[dict] = []
+    _ledger_last_end = 0
+
+    def _close_ledger_phase(phase: str) -> None:
+        nonlocal _ledger_last_end
+        _ledger_checkpoints.append({"phase": phase, "start": _ledger_last_end,
+                                    "end": engine.invocations})
+        _ledger_last_end = engine.invocations
+
     engine_executed = False
     blocked_reason: str | None = None
     try:
@@ -3854,6 +5321,7 @@ def run(args: argparse.Namespace) -> int:
             ("python_parse", PYTHON_PROBE, "python"),
             ("yaml_parse", YAML_PROBE, "yaml"),
         ):
+            engine.set_ledger_context("phase1", f"engine-smoke-{label}")
             t0 = time.perf_counter_ns()
             try:
                 root = engine.parse(source, language)
@@ -3905,6 +5373,8 @@ def run(args: argparse.Namespace) -> int:
 
     # --- analyse each snapshot with the native engine + AST control ---
     for case in snapshot_cases:
+        engine.set_ledger_context(
+            "phase1", f"snapshot-{case.get('pr')}-{case.get('side')}-{case.get('path')}")
         if past_deadline():
             failures.append({"kind": "snapshot", "pr": case.get("pr"), "path": case.get("path"),
                              "side": case.get("side"), "status": "unobserved",
@@ -4014,6 +5484,7 @@ def run(args: argparse.Namespace) -> int:
     # --- benign controls (both backends, identical inputs) ---
     for control_id, (before, after, note) in CONTROL.items():
         for side, source in (("base", before), ("head", after)):
+            engine.set_ledger_context("phase1", f"control-{control_id}-{side}")
             if past_deadline():
                 junit_cases.append({"name": f"control-{control_id}-{side}", "status": "unobserved",
                                     "reason": "deadline-exceeded", "duration_ns": 0})
@@ -4080,6 +5551,7 @@ def run(args: argparse.Namespace) -> int:
     relational_results: list[dict] = []
     if blocked_reason is None:
         base_source = CONTROL["conditionally-reversed"][0]
+        engine.set_ledger_context("phase1", "relational-probes")
         try:
             root = engine.parse(base_source, "python")
             for probe in RELATIONAL_PROBES:
@@ -4103,6 +5575,8 @@ def run(args: argparse.Namespace) -> int:
             junit_cases.append({"name": probe["id"], "status": "blocked",
                                 "reason": blocked_reason, "duration_ns": 0})
 
+    _close_ledger_phase("phase1")
+
     # --- CLI outline ---
     cli_result = cli_outline_probe(args.cli_path, args.cli_sha256)
     cli_status = cli_result.pop("cli_outline_status")
@@ -4125,6 +5599,7 @@ def run(args: argparse.Namespace) -> int:
     api_record, yaml_record, established, _intro_durations = phase2_introspection(
         engine, blocked_reason, past_deadline, _yaml_snapshot_sources)
     phase2_durations.update(_intro_durations)
+    _close_ledger_phase("introspection")
     junit_cases.append({"name": "api-introspection-r-int", "status": api_record.get("status", "unobserved"),
                         "reason": api_record.get("reason"), "duration_ns": 0})
     for _dump in yaml_record.get("fixtures", []) + yaml_record.get("pinned_snapshots", []):
@@ -4134,14 +5609,17 @@ def run(args: argparse.Namespace) -> int:
     relational_rows, relational_junit, _rel_durations, rel_verification = phase2_relational(
         engine, blocked_reason, past_deadline, established, api_record)
     phase2_durations.update(_rel_durations)
+    _close_ledger_phase("relational")
     junit_cases.extend(relational_junit)
     defect_rows, defect_junit, _def_durations, defect_verification = phase2_defect(
         engine, blocked_reason, past_deadline, established)
     phase2_durations.update(_def_durations)
+    _close_ledger_phase("defect")
     junit_cases.extend(defect_junit)
     yaml_rows, yaml_junit, _yaml_durations, yaml_verification = phase2_yaml(
         engine, blocked_reason, past_deadline, established, yaml_record, snapshot_cases)
     phase2_durations.update(_yaml_durations)
+    _close_ledger_phase("yaml")
     junit_cases.extend(yaml_junit)
     # Span-verification registry: Phase-1 native + control findings plus
     # new-probe findings, all with span fields only (no matched text).
@@ -4205,12 +5683,42 @@ def run(args: argparse.Namespace) -> int:
         Path(args.snapshots_dir) if args.snapshots_dir else None, args.manifest,
         span_registry, _fixture_pairs, blocked_reason)
     junit_cases.extend(span_junit)
+    _close_ledger_phase("span-verification")
+    # --- invocation ledger (Workstream C): verify in memory, write the
+    # file, and verify the file, BEFORE any reporting reconciliation
+    # reads the output directory. A failed verification is a reporting
+    # failure: it is recorded in `failures` here and forced into the
+    # pre/post reconciliation below, so the run reports blocked and
+    # qualification_status can never be qualified/partial on a
+    # ledger that does not reconcile. The ledger file is written even
+    # when verification fails, for forensics, with complete=false.
+    # Span verification itself makes no engine calls (pure digest
+    # recomputation), so its checkpoint delta must be 0.
+    _ledger_verification = verify_invocation_ledger(
+        engine.ledger, engine.invocations, _ledger_checkpoints)
+    _ledger_file = out_dir / LEDGER_FILENAME
+    write_ledger_file(_ledger_file, engine.ledger, _ledger_verification)
+    _ledger_payload = engine.ledger.to_payload(verification=_ledger_verification)
+    _ledger_file_verification = verify_ledger_file(_ledger_file, claim=_ledger_payload)
+    _ledger_complete = (_ledger_verification["status"] == "observed-pass"
+                        and _ledger_file_verification["status"] == "observed-pass")
+    _ledger_payload["complete"] = _ledger_complete
+    _ledger_payload["file_verification"] = {
+        "status": _ledger_file_verification["status"],
+        "problems": _ledger_file_verification["problems"]}
+    if not _ledger_complete:
+        _ledger_problems = (_ledger_verification["problems"]
+                            + _ledger_file_verification["problems"])
+        failures.append({"kind": "invocation-ledger", "status": "blocked",
+                         "reason": "invocation-ledger verification failed: " + "; ".join(_ledger_problems),
+                         "native_engine_invocations": engine.invocations})
     # Payload leak check (DESIGN-SPEC 5.3): no output payload may contain
     # a snapshot's full bytes. Span-verification rows carry digests only.
     _payload_texts = [json.dumps(native_rows, sort_keys=True), json.dumps(span_rows, sort_keys=True),
                       json.dumps(relational_rows, sort_keys=True), json.dumps(defect_rows, sort_keys=True),
                       json.dumps(yaml_rows, sort_keys=True), json.dumps(api_record, sort_keys=True),
-                      json.dumps(yaml_record, sort_keys=True)]
+                      json.dumps(yaml_record, sort_keys=True),
+                      json.dumps(engine.ledger.rows(), sort_keys=True)]
     _leak_payload_ok = True
     for _case in snapshot_cases:
         _raw = _case["source"].encode("utf-8")
@@ -4332,6 +5840,7 @@ def run(args: argparse.Namespace) -> int:
 
     performance["phase2"] = {"durations_ns": phase2_durations,
                            "summary": phase2_summary}
+    performance["invocation_ledger"] = _ledger_payload
 
     # --- overall status ---
     comparison_statuses = [c["comparison"]["status"] for c in comparisons]
@@ -4380,6 +5889,7 @@ def run(args: argparse.Namespace) -> int:
         "blocked_reason": blocked_reason,
         "engine_executed": engine_executed,
         "native_engine_invocations": engine.invocations,
+        "invocation_ledger": _ledger_payload,
         "analyzer_version": engine.version,
         "pinned_version": PINNED_VERSION,
         "engine_smoke": smoke,
@@ -4503,7 +6013,8 @@ def run(args: argparse.Namespace) -> int:
     # manifest itself (which does not exist yet). Digests are recorded
     # only for files that passed verification.
     _pre = reconcile_artifacts(
-        out_dir, [name for name in REQUIRED_OUTPUTS if name != "qualification-manifest.json"],
+        out_dir, [name for name in REQUIRED_OUTPUTS if name != "qualification-manifest.json"]
+        + [LEDGER_FILENAME],
         expected_junit_cases=len(junit_cases))
     if _reporting_failed:
         # A reporting write failed even if a stale/partial file happens
@@ -4518,6 +6029,20 @@ def run(args: argparse.Namespace) -> int:
                                            "error": _failed_reason}
         _pre["reporting_status"] = "blocked"
         _pre["classification"] = "reporting-incomplete"
+    if not _ledger_complete:
+        # Ledger verification failure is a reporting failure, handled
+        # like a failed reporting write above: do not claim the ledger
+        # file, and block reporting so no success claim can stand.
+        _pre["problems"].append({"file": LEDGER_FILENAME,
+                                 "error": "invocation-ledger-verification-failed"})
+        if LEDGER_FILENAME in _pre["verified_outputs"]:
+            _pre["verified_outputs"].remove(LEDGER_FILENAME)
+        _pre["output_digests"].pop(LEDGER_FILENAME, None)
+        _pre["files"][LEDGER_FILENAME] = {**_pre["files"].get(LEDGER_FILENAME, {}),
+                                          "valid": False, "status": "blocked",
+                                          "error": "invocation-ledger-verification-failed"}
+        _pre["reporting_status"] = "blocked"
+        _pre["classification"] = "reporting-incomplete"
     summary["analysis_status"] = overall_status
     summary["reporting_status"] = _pre["reporting_status"]
     manifest = {
@@ -4528,6 +6053,7 @@ def run(args: argparse.Namespace) -> int:
         "reporting_status": "blocked",  # provisional: corrected below
         "engine_executed": engine_executed,
         "native_engine_invocations": engine.invocations,
+        "invocation_ledger": _ledger_payload,
         "analyzer_version": engine.version,
         "pinned_version": PINNED_VERSION,
         "environment": environment,
@@ -4536,7 +6062,7 @@ def run(args: argparse.Namespace) -> int:
         "control_count": len(CONTROL),
         "rule_count": len(TARGETS),
         "relational_probe_count": len(RELATIONAL_PROBES),
-        "outputs": [name for name in REQUIRED_OUTPUTS
+        "outputs": [name for name in list(REQUIRED_OUTPUTS) + [LEDGER_FILENAME]
                     if name in _pre["verified_outputs"] or name == "qualification-manifest.json"],
         "output_digests": dict(_pre["output_digests"]),
         "artifact_reconciliation": {
@@ -4577,6 +6103,14 @@ def run(args: argparse.Namespace) -> int:
             if _failed_name in _post["verified_outputs"]:
                 _post["verified_outputs"].remove(_failed_name)
             _post["output_digests"].pop(_failed_name, None)
+        _post["reporting_status"] = "blocked"
+        _post["classification"] = "reporting-incomplete"
+    if not _ledger_complete:
+        _post["problems"].append({"file": LEDGER_FILENAME,
+                                  "error": "invocation-ledger-verification-failed"})
+        if LEDGER_FILENAME in _post["verified_outputs"]:
+            _post["verified_outputs"].remove(LEDGER_FILENAME)
+        _post["output_digests"].pop(LEDGER_FILENAME, None)
         _post["reporting_status"] = "blocked"
         _post["classification"] = "reporting-incomplete"
     _post_digests = {name: digest for name, digest in _post["output_digests"].items()
@@ -4646,6 +6180,8 @@ def run(args: argparse.Namespace) -> int:
                       "blocked_reason": blocked_reason,
                       "engine_executed": engine_executed,
                       "native_engine_invocations": engine.invocations,
+                      "invocation_ledger_complete": _ledger_payload["complete"],
+                      "invocation_ledger_total": _ledger_payload["total_contribution"],
                       "exit_code": exit_code}, sort_keys=True))
     return exit_code
 
@@ -4664,12 +6200,14 @@ def _per_pr_perf(per_case_perf: list[dict]) -> list[dict]:
 
 
 def failure_report(summary: dict, environment: dict, performance: dict, phase2_sections: list[str] | None = None) -> str:
+    _inv_ledger = summary.get("invocation_ledger") or {}
     lines = [
         "# Failure report — ast-grep qualification (draft harness)",
         "",
         f"Status: `{summary['status']}`",
         f"Engine executed: `{summary['engine_executed']}`",
         f"Native engine invocations (counted from real engine calls only): `{summary['native_engine_invocations']}`",
+        f"Invocation ledger: complete `{_inv_ledger.get('complete', 'unrecorded')}`; ledger total `{_inv_ledger.get('total_contribution', 'unrecorded')}` (see invocation-ledger.jsonl; per-phase totals in the manifest invocation_ledger block).",
         f"Blocked reason: `{summary['blocked_reason'] or 'none'}`",
         f"Analyzer version: `{summary['analyzer_version']}` (pinned `{summary['pinned_version']}`)",
         f"Python: `{environment['python_version']}` on `{environment['platform']}`; glibc: `{environment['glibc_ldd']}`",
