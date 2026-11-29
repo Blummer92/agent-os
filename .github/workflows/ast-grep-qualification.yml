@@ -370,17 +370,22 @@ jobs:
                      "sanitization-scan.json", "install-timing.json",
                      "api-introspection.json", "yaml-introspection.json",
                      "relational-conventions.jsonl", "defect-probes.jsonl",
-                     "yaml-probes.jsonl", "span-verification.jsonl"}
+                     "yaml-probes.jsonl", "span-verification.jsonl",
+                     "invocation-ledger.jsonl"}
           patterns = [re.compile(p) for p in [
               r"ghp_[A-Za-z0-9]{20,}", r"github_pat_[A-Za-z0-9_]+",
               r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
               r"sk-[A-Za-z0-9]{20,}", r"xox[baprs]-[A-Za-z0-9-]{10,}",
               r"(?i)password\s*=\s*['\"][^'\"]+",
           ]]
-          unexpected = sorted(p.name for p in evidence.iterdir() if p.name not in allowed)
+          unexpected = sorted(
+              p.name for p in evidence.iterdir()
+              if p.name not in allowed or
+              (p.name == "invocation-ledger.jsonl" and (p.is_symlink() or not p.is_file()))
+          )
           hits = []
           for path in sorted(evidence.iterdir()):
-              if path.is_file() and path.name in allowed and path.name != "sanitization-scan.json":
+              if path.is_file() and path.name in allowed and path.name not in unexpected and path.name != "sanitization-scan.json":
                   text = path.read_bytes().decode("utf-8", errors="ignore")
                   if any(p.search(text) for p in patterns):
                       hits.append(path.name)
