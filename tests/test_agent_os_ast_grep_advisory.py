@@ -688,3 +688,108 @@ def test_pattern_coverage_guard_refusal_unit_probe():
             root_factory=GuardRoot,
             operation="sync-function-pattern",
         )
+
+
+@pytest.mark.parametrize(
+    "operation,blob,reason",
+    [("bogus", "a" * 40, "unsupported-operation"),
+     ("definitions", "not-hex", "invalid-blob")],
+)
+def test_direct_inspection_refuses_invalid_inputs(operation, blob, reason):
+    with pytest.raises(pilot.PilotBlocked, match=f"^{reason}$"):
+        pilot.inspect_python(
+            SOURCE, path=REL, blob=blob, operation=operation,
+            root_factory=lambda *_: pytest.fail("invalid inputs reached engine"),
+        )
+
+
+def test_mixed_definition_kinds_share_one_finding_budget():
+    source = "".join(f"def f{i}(): pass\nclass C{i}: pass\n" for i in range(51))
+    with pytest.raises(pilot.PilotBlocked, match="^finding-limit$"):
+        pilot.inspect_python(source, path=REL, blob="a" * 40, root_factory=FakeRoot)
+
+
+def test_multiple_files_share_one_finding_budget(repo):
+    root, _ = repo
+    second = str(Path(REL).with_name("other.py"))
+    for path in (REL, second):
+        (root / path).write_text("".join(f"def f{i}(): pass\n" for i in range(51)))
+    head = commit(root)
+    with (
+        patch.object(pilot, "version", return_value="0.51.3"),
+        patch.dict("sys.modules", ast_grep_py=SimpleNamespace(SgRoot=FakeRoot)),
+        pytest.raises(pilot.PilotBlocked, match="^finding-limit$"),
+    ):
+        pilot.run(root, head, [REL, second])
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_deleted_lines_only_attribute_interior_definition(repo, native):
+    root, _ = repo
+    path = root / REL
+    path.write_text("def f():\n    a = 1\n    b = 2\n    return a\n\n# remove me\ndef g(): pass\n")
+    base = commit(root)
+    path.write_text("def f():\n    a = 1\n    return a\n\ndef g(): pass\n")
+    head = commit(root)
+    if native:
+        if os.environ.get("AGENT_OS_RUN_NATIVE_AST_GREP") != "1":
+            pytest.skip("explicit pinned native verification not requested")
+        result = pilot.run(
+            root, head, [REL], operation="changed-definitions", base_revision=base
+        )
+    else:
+        with (
+            patch.object(pilot, "version", return_value="0.51.3"),
+            patch.dict("sys.modules", ast_grep_py=SimpleNamespace(SgRoot=FakeRoot)),
+        ):
+            result = pilot.run(
+                root, head, [REL], operation="changed-definitions", base_revision=base
+            )
+    (item,) = result["files"]
+    assert [row["name"] for row in item["findings"]] == ["f"]
+    assert item["head_changed_lines"] == []
+    assert item["deletion_gaps"] == [
+        {"base_lines": [3, 3], "head_after_line": 2},
+        {"base_lines": [6, 6], "head_after_line": 4},
+    ]
+
+
+def test_repetitive_diff_does_not_mark_unchanged_suffix(repo):
+    root, _ = repo
+    path = root / REL
+    source = ("def f():\n" + "    pass\n" * 100 + "    x = 4\n"
+              + "    pass\n" * 100 + "    return 1\ndef g(): pass\n")
+    path.write_text(source)
+    base = commit(root)
+    lines = source.splitlines(keepends=True)
+    lines[2] = "    y = 9\n"
+    lines[101] = "    x = 5\n"
+    path.write_text("".join(lines))
+    head = commit(root)
+    with (
+        patch.object(pilot, "version", return_value="0.51.3"),
+        patch.dict("sys.modules", ast_grep_py=SimpleNamespace(SgRoot=FakeRoot)),
+    ):
+        result = pilot.run(root, head, [REL], operation="changed-definitions", base_revision=base)
+    (item,) = result["files"]
+    assert item["head_changed_lines"] == [[2, 3], [102, 102]]
+    assert [row["name"] for row in item["findings"]] == ["f"]
+
+
+@pytest.mark.parametrize("source", [
+    "def f(): pass",
+    "def f(): return 7  # unchanged layout",
+    "def f(): ...",
+    "def f():\n\tpass",
+    "def f():\n  pass",
+    "# 😀\r\ndef café():\r\n    return 'é😀'\r\n",
+    "async def f(): pass",
+])
+def test_native_pattern_layout_matrix(source):
+    result = _native_pattern_result(source)
+    if "# unchanged layout" in source:
+        # Tree-sitter includes the trailing inline comment in the def span;
+        # the stdlib ast ends at the last expression token instead.
+        assert as_spans(result) == [(1, 0, 1, len(source), "function_definition")]
+    else:
+        _assert_pattern_functions(result, source)

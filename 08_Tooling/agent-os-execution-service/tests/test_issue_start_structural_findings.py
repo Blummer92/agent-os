@@ -9,7 +9,6 @@ unaffected.
 from types import SimpleNamespace
 
 import pytest
-
 from agent_memory_context_manager.coding_knowledge_selection import StructuralFinding
 from agent_memory_context_manager.lesson_preflight import LessonRetrievalStatus
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
@@ -250,19 +249,16 @@ def _lesson_row():
 
 
 def _call_preflight(**kwargs):
-    # End-to-end selection runs through the preflight function with a
-    # well-formed paginated reader (has_more is mandatory for the
-    # orchestrator). The MCP tool's lesson_rows diagnostic override omits
-    # has_more, so driving selection through the tool with lesson_rows
-    # fails closed with malformed-pagination; that pre-existing override
-    # shape is outside this contract's scope (see _lesson_route).
+    # Mirror the MCP diagnostic override's terminal pagination envelope.
     return activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os",
         issue_number=2781,
         task_reference="issue:#2781",
         capability_keywords=("deterministic lesson ranking",),
         specialized_knowledge_required=True,
-        execute_read=lambda query: {"results": [_lesson_row()], "has_more": False},
+        execute_read=lambda query: {
+            "results": [_lesson_row()], "has_more": False, "next_cursor": None
+        },
         **kwargs,
     )
 

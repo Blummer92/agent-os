@@ -58,14 +58,20 @@ Operations:
   patterns and never trigger that refusal.
 - `changed-definitions`: head definitions overlapping inserted/replaced lines
   in a bounded comparison of the same tracked path at the two exact commits.
-  Pure deletions, renamed/new files, decorator-only changes outside a definition,
-  cross-file relations, YAML, arbitrary query languages and semantic impact
-  are not covered. Head-only use without a configured base is not available.
+  `head_changed_lines` contains only lines present at head. Separate
+  `deletion_gaps` entries record inclusive `base_lines` and the head line
+  immediately before the deletion (0 at start of file). A deletion contributes
+  a finding only when both head neighbors are inside a surviving definition
+  with the same kind and name as the definition containing the removed base
+  lines. Boundary-only deletions, removed definitions, renamed/new files,
+  decorator-only changes outside a definition, cross-file relations, YAML,
+  arbitrary queries, and semantic impact are not covered. Use `definitions`
+  for newly added files. A configured base is required for this operation.
 
 The worker reads at most ten regular UTF-8 Python blobs (128 KiB each) under the
 host-selected directories (the two original directories by default), subject to the canonical source
 inventory policy. A diff is bounded to 5,000 lines per side. The subprocess
-has a 25-second deadline. A refusal carries no findings. Neither source nor
+has a 25-second deadline. A response is limited to 100 findings across all files and kinds. A refusal carries no findings. Neither source nor
 paths can configure the process, parser or rule. Findings include exact
 commit, Git tree, blob and SHA-256 source identities, plus validated
 one-based lines and zero-based Unicode columns (exclusive ends). No source

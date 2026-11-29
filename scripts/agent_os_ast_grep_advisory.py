@@ -37,7 +37,8 @@ MAX_ROOTS = 16
 _ROOT_SEGMENT = re.compile(r"[A-Za-z0-9_.-]+")
 MAX_FILES = 10
 MAX_BYTES = 128 * 1024
-MAX_FINDINGS_PER_KIND = 100
+MAX_FINDINGS = 100
+OPERATIONS = frozenset({"definitions", "sync-function-pattern", "changed-definitions"})
 HEX40 = re.compile(r"[a-f0-9]{40}\Z")
 
 
@@ -188,7 +189,11 @@ def inspect_python(
     operation: str = "definitions",
     allowed_roots: tuple[str, ...] = DEFAULT_ALLOWED_ROOTS,
 ) -> dict:
-    """Use only Python kind lookup: no YAML, patterns, relations, or execution."""
+    """Inspect Python definitions using the bounded native queries."""
+    if type(operation) is not str or operation not in OPERATIONS:
+        raise PilotBlocked("unsupported-operation")
+    if type(blob) is not str or not HEX40.fullmatch(blob):
+        raise PilotBlocked("invalid-blob")
     safe_path(path, allowed_roots=allowed_roots)
     root = root_factory(source, "python").root()
     if root.find(kind="ERROR") is not None:
@@ -200,7 +205,7 @@ def inspect_python(
     spans: dict[tuple[int, int, int, int, str], str] = {}
     for kind in KINDS:
         nodes = root.find_all(kind=kind)
-        if len(nodes) > MAX_FINDINGS_PER_KIND:
+        if len(nodes) > MAX_FINDINGS:
             raise PilotBlocked("finding-limit")
         for node in nodes:
             point = node.range()
@@ -235,6 +240,8 @@ def inspect_python(
                 or source[ni:nj] != name
             ):
                 raise PilotBlocked("native-name-span-mismatch")
+            if len(spans) >= MAX_FINDINGS:
+                raise PilotBlocked("finding-limit")
             spans[span] = name
     if operation == "sync-function-pattern":
         # Four pinned repository-owned AST-grep patterns; callers cannot
@@ -262,7 +269,7 @@ def inspect_python(
                 if span not in spans:
                     raise PilotBlocked("unbound-pattern-span")
                 if span not in matched:
-                    if len(matched) >= MAX_FINDINGS_PER_KIND:
+                    if len(matched) >= MAX_FINDINGS:
                         raise PilotBlocked("finding-limit")
                     matched.add(span)
         # Coverage guard (fail-closed): every function definition found
@@ -334,7 +341,7 @@ def run(
     base_revision: str | None = None,
     allowed_roots: tuple[str, ...] = DEFAULT_ALLOWED_ROOTS,
 ) -> dict:
-    if operation not in {"definitions", "sync-function-pattern", "changed-definitions"}:
+    if type(operation) is not str or operation not in OPERATIONS:
         raise PilotBlocked("unsupported-operation")
     if (operation == "changed-definitions") != (base_revision is not None):
         raise PilotBlocked("invalid-base-revision")
@@ -358,6 +365,7 @@ def run(
     except (ImportError, OSError) as exc:
         raise PilotBlocked("engine-import-failed") from exc
     records = []
+    total_findings = 0
     for path in sorted(paths):
         source, oid = committed_source(root, commit, path, allowed_roots=allowed_roots)
         try:
@@ -379,28 +387,54 @@ def run(
                 head_lines = source.split("\n")
                 if max(len(base_lines), len(head_lines)) > 5000:
                     raise PilotBlocked("diff-line-limit")
+                edits = SequenceMatcher(
+                    None, base_lines, head_lines, autojunk=False
+                ).get_opcodes()
                 affected = [
                     [j1 + 1, j2]
-                    for tag, _, _, j1, j2 in SequenceMatcher(
-                        None, base_lines, head_lines
-                    ).get_opcodes()
+                    for tag, _, _, j1, j2 in edits
                     if tag in {"replace", "insert"} and j1 < j2
+                ]
+                deletions = [
+                    {"base_lines": [i1 + 1, i2], "head_after_line": j1}
+                    for tag, i1, i2, j1, _ in edits if tag == "delete"
                 ]
                 record = records[-1]
                 record["base_git_blob_sha1"] = base_blob
-                record["base_source_sha256"] = sha256(
-                    previous.encode("utf-8")
-                ).hexdigest()
+                record["base_source_sha256"] = sha256(previous.encode("utf-8")).hexdigest()
                 record["head_changed_lines"] = affected
+                record["deletion_gaps"] = deletions
+                # A deletion has no head span. Attribute only when both head
+                # neighbors lie inside a surviving same-kind, same-name definition
+                # and the deleted base range lay inside that base definition.
+                base_definitions: dict[tuple[str, str], list[tuple[int, int]]] = {}
+                if deletions:
+                    previous_findings = inspect_python(
+                        previous, path=path, blob=base_blob, root_factory=SgRoot,
+                        allowed_roots=allowed_roots,
+                    )["findings"]
+                    for b in previous_findings:
+                        base_definitions.setdefault((b["kind"], b["name"]), []).append(
+                            (b["line_start"], b["line_end"])
+                        )
                 record["findings"] = [
-                    f
-                    for f in record["findings"]
+                    f for f in record["findings"]
                     if any(
                         start <= f["line_end"] and f["line_start"] <= end
                         for start, end in affected
+                    ) or any(
+                        f["line_start"] <= gap["head_after_line"] < f["line_end"]
+                        and any(
+                            start < gap["base_lines"][0] <= gap["base_lines"][1] < end
+                            for start, end in base_definitions.get((f["kind"], f["name"]), ())
+                        )
+                        for gap in deletions
                     )
                 ]
                 record["finding_count"] = len(record["findings"])
+            total_findings += records[-1]["finding_count"]
+            if total_findings > MAX_FINDINGS:
+                raise PilotBlocked("finding-limit")
         except PilotBlocked:
             raise
         except Exception as exc:
