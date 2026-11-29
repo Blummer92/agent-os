@@ -14,6 +14,7 @@ LL87_GUARDRAIL_REQUEST_ID = "ll-87-guardrail-refinement-2026-10-10"
 CONTINUATION_CONSUMER_REQUEST_ID = "continuation-live-consumer-2026-10-30"
 CKR6_SELECTION_SUFFICIENCY_REQUEST_ID = "ckr6-selection-sufficiency-2026-11-18"
 FIXTURE_RETIREMENT_PROOF_REQUEST_ID = "fixture-retirement-proof-2026-11-27"
+DEFAULT_CI_TOOL_LOOKUP_REQUEST_ID = "default-ci-tool-lookup-2026-11-29"
 
 # Narrative fields are required on every reviewed entry.
 NARRATIVE_TYPES = MappingProxyType({
@@ -688,6 +689,20 @@ LESSONS = MappingProxyType({
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4144",
             "What Happened": "A deletion test passed because one edit missed its target and PYTHONPATH could still supply omitted helpers. In isolation, all five verified removals failed. Diagnosis: The removal and import isolation were not verified.",
             "What To Do Next Time": "Read back the intended removal, run in disposable isolated imports without the original checkout on PYTHONPATH, compare exact collected test IDs and run a control that must fail.",
+            "Area": "Testing",
+        }),
+    }),
+    # PR #4176: reviewed default CI tool lookup candidate; Instinct checked the live
+    # catalog for duplicates; creation requires a separate owner command.
+    DEFAULT_CI_TOOL_LOOKUP_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Do not add skip exceptions for required native tests that CI can run. Prove the no-override path executes the real pinned tools.",
+            "Learning Type": "Mistake",
+            "Lesson Learned": "Test the default CI tool lookup without local overrides",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4176",
+            "What Happened": "Hosted aggregate failed completeness: the native Ruff and mypy tests skipped even though CI installed both pinned tools. Diagnosis: The test resolver relied on optional local environment overrides and never checked PATH.",
+            "What To Do Next Time": "When CI already installs a required test tool, resolve it from PATH when no explicit override is supplied, verify the pinned version, and test with overrides cleared.",
             "Area": "Testing",
         }),
     }),
