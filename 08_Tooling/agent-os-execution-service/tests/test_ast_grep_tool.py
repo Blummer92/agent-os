@@ -33,6 +33,7 @@ def invoke(monkeypatch, tmp_path):
     monkeypatch.setenv("AGENT_OS_AST_GREP_REPOSITORY_ROOT", str(tmp_path))
     monkeypatch.setenv("AGENT_OS_AST_GREP_HEAD", HEAD)
     monkeypatch.setenv("AGENT_OS_AST_GREP_BASE", BASE)
+    monkeypatch.delenv("AGENT_OS_AST_GREP_ALLOWED_ROOTS", raising=False)
     server = Registrar()
     tool.register_ast_grep_tool(server)
     return server.invoke
@@ -56,23 +57,35 @@ def success(**updates):
 
 
 @pytest.mark.parametrize(
-    ("paths", "operation", "reason"),
+    ("paths", "operation", "status", "reason"),
     [
-        ([PATH], "prove-semantic-impact", "unsupported-operation"),
-        (["workflow.yml"], "definitions", "unsupported-language"),
-        ([], "definitions", "invalid-path-inventory"),
-        ([PATH, PATH], "definitions", "invalid-path-inventory"),
-        ([PATH] * 11, "definitions", "invalid-path-inventory"),
+        ([PATH], "prove-semantic-impact", "unsupported", "unsupported-operation"),
+        (["workflow.yml"], "definitions", "unsupported", "unsupported-language"),
+        ([], "definitions", "blocked", "invalid-path-inventory"),
+        ([PATH, PATH], "definitions", "blocked", "invalid-path-inventory"),
+        ([PATH] * 11, "definitions", "blocked", "invalid-path-inventory"),
     ],
 )
 def test_refuses_unbounded_requests_before_dispatch(
-    invoke, monkeypatch, paths, operation, reason
+    invoke, monkeypatch, paths, operation, status, reason
 ):
     runner = Mock(side_effect=AssertionError("must not be called"))
     monkeypatch.setattr(tool.subprocess, "run", runner)
-    assert invoke(paths, operation)["reason_code"] == reason
+    assert_refusal(invoke(paths, operation), status, reason)
     runner.assert_not_called()
 
+
+
+def assert_refusal(result, status, reason):
+    # Exact shape also prohibits authority, findings or an action payload.
+    assert result == {
+        "schema": "agent-os-ast-grep-advisory/1",
+        "status": status,
+        "reason_code": reason,
+        "advisory_only": True,
+        "merge_authority": False,
+        "ckr_integration": False,
+    }
 
 def test_exact_host_binding_and_clean_child_environment(invoke, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "do-not-inherit")
@@ -104,7 +117,7 @@ def test_stale_mismatched_or_authoritative_child_output_refused(
     invoke, monkeypatch, mutation
 ):
     monkeypatch.setattr(tool.subprocess, "run", Mock(return_value=success(**mutation)))
-    assert invoke([PATH])["reason_code"] == "analysis-invalid-response"
+    assert_refusal(invoke([PATH]), "blocked", "analysis-invalid-response")
 
 
 def test_timeout_is_not_observed_success(invoke, monkeypatch):
@@ -113,7 +126,28 @@ def test_timeout_is_not_observed_success(invoke, monkeypatch):
         "run",
         Mock(side_effect=subprocess.TimeoutExpired("fixture", 25)),
     )
-    assert invoke([PATH])["reason_code"] == "analysis-timeout"
+    assert_refusal(invoke([PATH]), "blocked", "analysis-timeout")
+
+
+def test_unavailable_analysis_is_blocked(invoke, monkeypatch):
+    runner = Mock(side_effect=OSError("unavailable in fixture"))
+    monkeypatch.setattr(tool.subprocess, "run", runner)
+    assert_refusal(invoke([PATH]), "blocked", "analysis-unavailable")
+    runner.assert_called_once()
+
+
+def test_default_operator_roots_allow_local_registration(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENT_OS_AST_GREP_APPLICATION_ROOT", str(APP))
+    monkeypatch.setenv("AGENT_OS_AST_GREP_REPOSITORY_ROOT", str(tmp_path))
+    monkeypatch.setenv("AGENT_OS_AST_GREP_HEAD", HEAD)
+    monkeypatch.delenv("AGENT_OS_AST_GREP_BASE", raising=False)
+    monkeypatch.delenv("AGENT_OS_AST_GREP_ALLOWED_ROOTS", raising=False)
+    server = Registrar()
+    try:
+        tool.register_ast_grep_tool(server)
+    except (RuntimeError, TypeError):
+        pytest.fail("unset optional roots must allow local registration", pytrace=False)
+    assert callable(server.invoke)
 
 
 def test_existing_profile_surfaces_never_register_structural_tool():
