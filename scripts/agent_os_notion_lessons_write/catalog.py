@@ -14,6 +14,7 @@ LL87_GUARDRAIL_REQUEST_ID = "ll-87-guardrail-refinement-2026-10-10"
 CONTINUATION_CONSUMER_REQUEST_ID = "continuation-live-consumer-2026-10-30"
 CKR6_SELECTION_SUFFICIENCY_REQUEST_ID = "ckr6-selection-sufficiency-2026-11-18"
 FIXTURE_RETIREMENT_PROOF_REQUEST_ID = "fixture-retirement-proof-2026-11-27"
+SCANNER_EXIT_STATUS_REQUEST_ID = "scanner-exit-status-diagnostic-format-2026-11-29"
 
 # Narrative fields are required on every reviewed entry.
 NARRATIVE_TYPES = MappingProxyType({
@@ -688,6 +689,19 @@ LESSONS = MappingProxyType({
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4144",
             "What Happened": "A deletion test passed because one edit missed its target and PYTHONPATH could still supply omitted helpers. In isolation, all five verified removals failed. Diagnosis: The removal and import isolation were not verified.",
             "What To Do Next Time": "Read back the intended removal, run in disposable isolated imports without the original checkout on PYTHONPATH, compare exact collected test IDs and run a control that must fail.",
+            "Area": "Testing",
+        }),
+    }),
+    # #4175: reviewed CKR6 candidate; creation requires a separate owner command.
+    SCANNER_EXIT_STATUS_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Well-formed diagnostics never override an unexpected scanner exit. Keep that result a scanner error, not clean or findings.",
+            "Learning Type": "Testing lesson",
+            "Lesson Learned": "Test scanner exit status independently of diagnostic format",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4175",
+            "What Happened": "A mutation made Vulture exit 1 count as findings when the output looked valid. The old tests missed it. A new test held the output constant and changed only the exit code; it caught the mutation. Diagnosis: The prior exit-1 test also changed output to malformed text, so it did not independently prove the exit-code check.",
+            "What To Do Next Time": "Test a valid diagnostic payload under both the documented findings exit and an unexpected exit. Vary the exit independently of the message text and source path.",
             "Area": "Testing",
         }),
     }),
