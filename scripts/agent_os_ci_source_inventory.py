@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 
-_POLICY_VERSION = "agent-os-ci-source-policy/1"
+_RECEIPT_SCHEMA = "agent-os-ci-source-policy/1"
+_POLICY_VERSION = "agent-os-ci-source-policy/2"
 _HEX = re.compile(r"[0-9a-f]{40}")
 _LANG = {
     ".py": "python",
@@ -49,9 +52,8 @@ _LANG = {
     ".ipynb": "notebook",
 }
 _CONFIG = frozenset({"yaml", "json", "toml", "ini", "dockerfile", "xml"})
-_TEST_PARTS = frozenset(
-    {"test", "tests", "e2e", "07_Agent_Tests", "fixtures", "fixture"}
-)
+_TEST_PARTS = frozenset({"test", "tests", "e2e", "07_Agent_Tests"})
+_FIXTURE_PARTS = frozenset({"fixtures", "fixture"})
 _REVIEW_ROOTS = frozenset(
     {
         "00_Governance",
@@ -100,7 +102,18 @@ _ANALYZERS = {
         ".github/workflows/agent-os-validation.yml#python-quality-advisory",
         "advisory",
     ),
-    "black-local-pilot": ("scripts/ci-local.sh#black-formatting", "validation-gate"),
+    "black-local-pilot": (
+        ".github/workflows/agent-os-validation.yml#python-quality-advisory",
+        "advisory",
+    ),
+    "black-required-intake": (
+        "scripts/ci-local.sh#black-formatting",
+        "validation-gate",
+    ),
+    "black-advisory-baseline": (
+        "scripts/agent_os_ci_black_baseline.py#main",
+        "advisory",
+    ),
     "mypy": (
         ".github/workflows/agent-os-validation.yml#python-quality-advisory",
         "advisory",
@@ -111,6 +124,27 @@ _ANALYZERS = {
     ),
     "ruff": ("scripts/validate-all.sh#Ruff-lint", "validation-gate"),
 }
+
+
+def policy_sha256() -> str:
+    """Fingerprints rule inputs; bump policy version for rule-logic changes."""
+    payload = {
+        "version": _POLICY_VERSION,
+        "languages": _LANG,
+        "configuration": sorted(_CONFIG),
+        "test_parts": sorted(_TEST_PARTS),
+        "fixture_parts": sorted(_FIXTURE_PARTS),
+        "review_roots": sorted(_REVIEW_ROOTS),
+        "nonowned_parts": sorted(_NONOWNED_PARTS),
+        "lock_files": sorted(_LOCK_FILES),
+        "wrappers": sorted(_WRAPPERS),
+        "duplicate_pilot": _PILOT_DUPLICATE,
+        "quality_pilot": _PILOT_QUALITY,
+        "analyzers": _ANALYZERS,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -149,18 +183,37 @@ class Inventory:
         )
 
 
+class _GitInventoryError(ValueError):
+    def __init__(self, stderr: bytes):
+        super().__init__("git-source-inventory-unavailable")
+        self.diagnostic = (
+            "".join(
+                c if c.isprintable() or c in "\t\n" else " "
+                for c in stderr[:2048].decode(errors="replace")
+            )
+            .encode()[:2048]
+            .decode(errors="ignore")
+        )
+
+
 def _git(root: Path, *args: str) -> bytes:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0")
+    env.update(
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_TERMINAL_PROMPT="0",
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        LC_ALL="C",
+    )
     try:
         return subprocess.check_output(
             ["git", "-C", str(root), *args],
             env=env,
             timeout=20,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError("git-source-inventory-unavailable") from exc
+        raise _GitInventoryError(getattr(exc, "stderr", None) or b"") from exc
 
 
 def _profile(path: str, mode: str) -> tuple[str | None, str, str]:
@@ -208,7 +261,10 @@ def _profile(path: str, mode: str) -> tuple[str | None, str, str]:
     js_test_name = language in {"javascript", "typescript", "jsx", "tsx"} and bool(
         re.search(r"([._-](test|spec)|Test)$", p.stem)
     )
-    is_test = bool(parents & _TEST_PARTS) or code_test_name or js_test_name
+    fixture_scope = bool(parents & _FIXTURE_PARTS) and "src" not in parents
+    is_test = (
+        bool(parents & _TEST_PARTS) or fixture_scope or code_test_name or js_test_name
+    )
     if is_test:
         if (
             language in _CONFIG
@@ -218,6 +274,12 @@ def _profile(path: str, mode: str) -> tuple[str | None, str, str]:
             return language, "excluded", "static-test-fixture-or-synthetic-repository"
         return language, "test", "maintained-test-or-test-support"
     if language in _CONFIG:
+        if p.name == "pyproject.toml":
+            return (
+                language,
+                "configuration",
+                "package-metadata-data-schema-or-unqualified-configuration",
+            )
         if (
             path.startswith(
                 (".github/workflows/", ".github/actions/", ".github/labeler/")
@@ -333,6 +395,10 @@ def current_coverage(item: Source, analyzer: str) -> dict[str, str]:
     """Intended workflow selection only, not evidence the tool actually executed."""
     workflow, effect = _ANALYZERS[analyzer]
     p = item.path
+    eligible_python = item.language == "python" and item.profile in {
+        "production",
+        "test",
+    }
     if analyzer in {"jscpd", "pyan3"}:
         inside = p.startswith(_PILOT_DUPLICATE) and item.profile == "production"
         active = inside and (analyzer == "jscpd" or p.endswith(".py"))
@@ -341,15 +407,26 @@ def current_coverage(item: Source, analyzer: str) -> dict[str, str]:
             if active
             else "outside-pilot-path-or-format"
         )
-    elif analyzer in {"black", "black-local-pilot", "mypy", "vulture"}:
-        active = p.startswith(_PILOT_QUALITY) and p.endswith(".py")
+    elif analyzer == "black-advisory-baseline":
+        active = eligible_python
+        reason = (
+            "repository-black-baseline-eligible-execution-not-verified"
+            if active
+            else "outside-black-baseline-format-or-role"
+        )
+    elif analyzer in {
+        "black",
+        "black-local-pilot",
+        "black-required-intake",
+        "mypy",
+        "vulture",
+    }:
+        active = eligible_python and p.startswith(_PILOT_QUALITY) and p.endswith(".py")
         reason = (
             "tracked-intake-package-pilot" if active else "outside-intake-package-pilot"
         )
     else:
-        active = item.language == "python" and not p.startswith(
-            ("03_Templates/", "06_Archive/")
-        )
+        active = eligible_python and not p.startswith(("03_Templates/", "06_Archive/"))
         reason = (
             "repository-lint-policy-eligible-execution-not-verified"
             if active
@@ -357,7 +434,9 @@ def current_coverage(item: Source, analyzer: str) -> dict[str, str]:
         )
     if analyzer in {"jscpd", "pyan3"}:
         consumption = "advisory-guard-health-receipt-and-separate-shadow-consumer"
-    elif analyzer in {"black", "mypy", "vulture"}:
+    elif analyzer == "black-advisory-baseline":
+        consumption = "local-advisory-black-baseline-no-aggregate-dependency"
+    elif analyzer in {"black", "black-local-pilot", "mypy", "vulture"}:
         consumption = "python-quality-artifact-only-no-aggregate-dependency"
     else:
         consumption = "existing-aggregate-validation-no-coverage-expansion"
@@ -375,22 +454,72 @@ def main() -> int:
     p.add_argument("--root", type=Path, default=Path("."))
     p.add_argument("--revision", default="HEAD")
     p.add_argument("--output", type=Path, required=True)
-    args = p.parse_args()
-    inv = discover(args.root, args.revision)
-    receipt = dict(
-        schema=_POLICY_VERSION,
-        head_sha=inv.head_sha,
-        tree_sha=inv.tree_sha,
-        files=[
-            dict(asdict(x), current={a: current_coverage(x, a) for a in _ANALYZERS})
-            for x in inv.files
-        ],
+    p.add_argument(
+        "--omit-file-coverage",
+        action="store_true",
+        help="Keep source identities; omit the per-file current analyzer map.",
     )
-    with args.output.open("x", encoding="utf-8") as stream:
-        json.dump(
-            receipt, stream, ensure_ascii=True, sort_keys=True, separators=(",", ":")
+    args = p.parse_args()
+    receipt = {
+        "schema": _RECEIPT_SCHEMA,
+        "authority": "report-only",
+        "policy_version": _POLICY_VERSION,
+        "policy_sha256": policy_sha256(),
+        "requested_revision": args.revision,
+        "status": "error",
+        "head_sha": None,
+        "tree_sha": None,
+        "files": [],
+        "reason_code": None,
+        "diagnostic": None,
+        "file_coverage_included": not args.omit_file_coverage,
+    }
+    try:
+        with args.output.open("x", encoding="utf-8") as stream:
+            try:
+                inv = discover(args.root, args.revision)
+                receipt.update(
+                    status="ok",
+                    head_sha=inv.head_sha,
+                    tree_sha=inv.tree_sha,
+                    files=[
+                        (
+                            asdict(x)
+                            if args.omit_file_coverage
+                            else dict(
+                                asdict(x),
+                                current={a: current_coverage(x, a) for a in _ANALYZERS},
+                            )
+                        )
+                        for x in inv.files
+                    ],
+                )
+            except (ValueError, OSError) as exc:
+                receipt["reason_code"] = (
+                    str(exc) if isinstance(exc, ValueError) else "input-unverified"
+                )
+                receipt["diagnostic"] = getattr(exc, "diagnostic", None) or None
+            json.dump(
+                receipt,
+                stream,
+                ensure_ascii=True,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            stream.write("\n")
+    except FileExistsError:
+        receipt["reason_code"] = "output-exists"
+    except OSError:
+        receipt.update(
+            status="error",
+            reason_code="output-unwritable",
+            head_sha=None,
+            tree_sha=None,
+            files=[],
         )
-        stream.write("\n")
+    if receipt["status"] == "error":
+        print(json.dumps(receipt, sort_keys=True), file=sys.stderr)
+        return 2
     return 0
 
 
