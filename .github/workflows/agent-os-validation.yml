@@ -968,6 +968,12 @@ jobs:
           python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
+          if [[ -f tests/test_jscpd_advisory.py ]]; then
+            prefix="$RUNNER_TEMP/jscpd-contract"
+            npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund --no-save jscpd@4.0.5
+            test "$("$prefix/node_modules/.bin/jscpd" --version)" = "4.0.5"
+            printf '%s\n' "$prefix/node_modules/.bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Run aggregate validation
         id: aggregate
@@ -1118,6 +1124,22 @@ jobs:
         id: generate
         continue-on-error: true
         run: python -m scripts.jscpd_advisory --output tmp/jscpd-advisory --sha "${{ github.event.pull_request.head.sha }}"
+      - name: Compare strict jscpd on the same files (PR 4174 trial)
+        if: ${{ !cancelled() && github.event.pull_request.number == 4174 }}
+        timeout-minutes: 6
+        env:
+          TRIAL_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python -m scripts.jscpd_advisory --output tmp/jscpd-strict-trial --sha "$TRIAL_HEAD_SHA" --mode strict
+      - name: Upload isolated strict trial evidence
+        if: ${{ !cancelled() && github.event.pull_request.number == 4174 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: jscpd-strict-trial-4174-attempt-${{ github.run_attempt }}
+          path: tmp/jscpd-strict-trial/
+          if-no-files-found: error
+          retention-days: 7
       - name: Record advisory evidence health
         id: health
         if: always()

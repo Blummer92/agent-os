@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.jscpd_fake_cli import fake_jscpd_executable
+
 from scripts import pyan3_advisory
 from scripts.advisory_evidence_guard import PASSING, classify, main
 
@@ -131,47 +133,44 @@ def test_main_exit_codes(tmp_path, capsys):
     assert "advisory only" in capsys.readouterr().err.lower()
 
 
-def _run_jscpd_fixture(tmp_path, *, fail=False, clones=0, missing_statistics=False):
-    """Exercise the exact legacy pilot producer using a local package-runner fixture."""
-    from scripts import jscpd_advisory
+def _run_jscpd_fixture(tmp_path, *, fail=False):
+    """Run the actual producer CLI with exact committed input and a local scanner stub."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 
-    root = tmp_path / "repo"
-    root.mkdir()
-    paths = [f"{scope}/fixture.py" for scope in jscpd_advisory.SCOPE]
-    for path in paths:
-        source = root / path
-        source.parent.mkdir(parents=True)
-        source.write_text("value = 1\n" * 12)
-    env = {k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     def git(*args):
-        return subprocess.check_output(["git", "-c", f"core.hooksPath={os.devnull}", "-C", str(root), *args],
-                                       text=True, timeout=10, env=env).strip()
+        return subprocess.check_output(
+            ["git", "-C", str(repo), *args], text=True, env=env, timeout=15,
+        ).strip()
+
     git("init", "-q", "--initial-branch=fixture")
-    git("add", ".")
-    git("-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "commit", "-qm", "fixture")
+    source = repo / "scripts" / "agent_os_issue_acceptance" / "sample.py"
+    source.parent.mkdir(parents=True)
+    source_text = "def sample():\n" + "".join(f"    value = {i}\n" for i in range(10))
+    source.write_text(source_text, encoding="utf-8")
+    git("add", "--", str(source.relative_to(repo)))
+    git("-c", "core.hooksPath=/dev/null", "-c", "user.name=QA",
+        "-c", "user.email=qa@example.invalid", "commit", "-qm", "fixture")
     sha = git("rev-parse", "HEAD")
-    rows = [{"firstFile": {"name": paths[0]}, "secondFile": {"name": paths[1]}, "lines": 8}
-            for _ in range(clones)]
-    report = {"duplicates": rows}
-    if not missing_statistics:
-        report["statistics"] = {"formats": {"python": {"sources": {
-            p: {"lines": 12, "tokens": 60} for p in paths}}},
-            "total": {"sources": len(paths), "lines": 24, "tokens": 120, "clones": clones}}
-    executable = tmp_path / "scanner-fixture"
-    executable.write_text(
-        f"#!{sys.executable}\n"
-        "import json, sys\n"
-        "from pathlib import Path\n"
-        + ("raise SystemExit(9)\n" if fail else
-           "out = Path(sys.argv[sys.argv.index('--output')+1])\n"
-           "out.mkdir()\n"
-           f"(out/'jscpd-report.json').write_text(json.dumps({report!r}))\n")
+
+    observed = tmp_path / "scan-args.json"
+    executable = fake_jscpd_executable(
+        tmp_path, staged={"source-000000.py": (".py", source_text)}, observed_args=str(observed),
+        lines=11, tokens=70, scan_exit=9 if fail else 0,
     )
-    executable.chmod(0o700)
     output = tmp_path / "out"
-    receipt = jscpd_advisory.scan(root, output, sha=sha, command=str(executable))
-    return sha, output / "jscpd-advisory.json", receipt
+    result = subprocess.run(
+        [sys.executable, "-m", "scripts.jscpd_advisory", "--root", str(repo),
+         "--output", str(output), "--sha", sha, "--executable", str(executable)],
+        cwd=ROOT, capture_output=True, text=True, check=True, env=env, timeout=30,
+    )
+    assert json.loads(observed.read_text()) == [
+        "--min-lines", "8", "--min-tokens", "60", "--max-lines", "100001",
+        "--max-size", "1000000b", "--mode", "mild", "--absolute",
+        "--reporters", "json", "--output", "native", "--silent",
+    ]
+    return sha, output / "jscpd-advisory.json", json.loads(result.stdout)
 
 
 def test_real_jscpd_producer_scanner_error_now_fails_the_job(tmp_path):
@@ -186,7 +185,7 @@ def test_real_jscpd_producer_scanner_error_now_fails_the_job(tmp_path):
 def test_real_jscpd_producer_clean_report_passes_as_zero_findings(tmp_path):
     sha, path, producer = _run_jscpd_fixture(tmp_path)
     assert producer["scan_status"] == "complete"
-    assert producer["scanned_files"] == 2 and producer["candidate_count"] == 0
+    assert producer["scanned_files"] == 1 and producer["candidate_count"] == 0
     assert classify("jscpd", path, sha)[0] == "ok-zero-findings"
     assert main(["--kind", "jscpd", "--file", str(path), "--sha", sha]) == 0
 

@@ -1,0 +1,176 @@
+{
+  "profiles": {
+    "pilot": {
+      "sensitivity": "conservative",
+      "tracked_files_only": true,
+      "source_roles": [
+        "production",
+        "non-source"
+      ],
+      "include_globs": [
+        "scripts/agent_os_issue_acceptance/**",
+        "08_Tooling/agent-os-execution-service/src/**"
+      ],
+      "exclude_globs": [
+        "**/node_modules/**",
+        "node_modules/**",
+        "**/vendor/**",
+        "vendor/**"
+      ]
+    },
+    "production": {
+      "sensitivity": "conservative",
+      "tracked_files_only": true,
+      "source_roles": [
+        "production"
+      ],
+      "include_globs": [
+        "**"
+      ],
+      "exclude_globs": [
+        "**/node_modules/**",
+        "node_modules/**",
+        "**/vendor/**",
+        "vendor/**"
+      ]
+    },
+    "test": {
+      "sensitivity": "conservative",
+      "tracked_files_only": true,
+      "source_roles": [
+        "test"
+      ],
+      "include_globs": [
+        "**"
+      ],
+      "exclude_globs": [
+        "**/node_modules/**",
+        "node_modules/**",
+        "**/vendor/**",
+        "vendor/**",
+        "snapshots/**",
+        "**/snapshots/**",
+        "__snapshots__/**",
+        "**/__snapshots__/**",
+        "*.snap",
+        "**/*.snap"
+      ],
+      "fixture_policy": "inventory-classified-executable-test-support-only"
+    },
+    "configuration": {
+      "sensitivity": "conservative",
+      "tracked_files_only": true,
+      "source_roles": [
+        "configuration"
+      ],
+      "include_globs": [
+        "**"
+      ],
+      "exclude_globs": [
+        "**/node_modules/**",
+        "node_modules/**",
+        "**/vendor/**",
+        "vendor/**"
+      ]
+    }
+  },
+  "thresholds": {
+    "conservative": {
+      "min_lines": 8,
+      "min_tokens": 60
+    },
+    "balanced": {
+      "min_lines": 5,
+      "min_tokens": 40
+    },
+    "sensitive": {
+      "min_lines": 3,
+      "min_tokens": 25
+    }
+  },
+  "staging_extensions": {
+    "python": [
+      "py",
+      "pyi"
+    ],
+    "javascript": [
+      "js",
+      "mjs",
+      "cjs",
+      "gs"
+    ],
+    "typescript": [
+      "ts",
+      "mts",
+      "cts"
+    ],
+    "tsx": [
+      "tsx"
+    ],
+    "jsx": [
+      "jsx"
+    ],
+    "bash": [
+      "sh",
+      "bash",
+      "zsh"
+    ],
+    "html": [
+      "html"
+    ],
+    "css": [
+      "css"
+    ],
+    "yaml": [
+      "yml",
+      "yaml"
+    ]
+  },
+  "configuration_formats": [
+    "yaml"
+  ],
+  "unsupported_staging_suffixes": [
+    ".bundle.css",
+    ".bundle.js",
+    ".d.cts",
+    ".d.mts",
+    ".d.ts",
+    ".d.tsx",
+    ".gen.py",
+    ".gen.ts",
+    ".generated.js",
+    ".generated.jsx",
+    ".generated.py",
+    ".generated.ts",
+    ".generated.tsx",
+    ".min.css",
+    ".min.css.map",
+    ".min.js",
+    ".min.js.map",
+    ".min.map",
+    ".pb.go"
+  ],
+  "schema": "agent-os-jscpd-profiles/1",
+  "threshold_semantics": {
+    "operator": "and",
+    "mode": "mild",
+    "line_metric": "native-source-span",
+    "token_metric": "native-language-tokenizer"
+  },
+  "extension_match": "case-insensitive",
+  "unsupported_suffix_match": "basename-case-insensitive-ends-with",
+  "configuration_formats_scope": "configuration-profile-inputs-only",
+  "comparison": {
+    "within_selected_profile_only": true,
+    "expanded_precedence": [
+      "configuration",
+      "test",
+      "production"
+    ],
+    "pilot": "independent-explicit-selection"
+  },
+  "report_policy": {
+    "report_only": true,
+    "merge_authority": false
+  }
+}
