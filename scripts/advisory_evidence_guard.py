@@ -93,6 +93,14 @@ def classify_payload(kind: str, data: object, expected_sha: str) -> tuple[str, s
         return "scanner-error", "".join(c if c.isprintable() else " " for c in detail)[:200]
     if status != "ok":
         return "invalid-evidence", "status is not a recognized value"
+    completeness_field, completed_value = (
+        ("scan_status", "complete") if kind == "jscpd"
+        else ("analysis_completeness", "complete-scoped-input")
+    )
+    # Legacy v1 reports have no profile or marker. Profile-aware producers
+    # must declare completion; preview truncation is separate.
+    if ("profile" in data or completeness_field in data) and data.get(completeness_field) != completed_value:
+        return "invalid-evidence", f"{completeness_field} does not indicate completed analysis"
     count = data.get("candidate_count")
     if type(count) is not int or count < 0:
         return "invalid-evidence", "candidate_count is not a non-negative integer"

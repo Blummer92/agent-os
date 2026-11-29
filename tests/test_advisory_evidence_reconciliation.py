@@ -27,6 +27,22 @@ def archive(name, data):
     ("change", "guard_state", "verdict"),
     [
         ({}, "ok-zero-findings", "EVIDENCE_VALID"),
+        pytest.param(
+            {"profile": "production"},
+            "invalid-evidence", "REJECT_SCHEMA", id="profile-without-completeness",
+        ),
+        pytest.param(
+            {"scan_status": "complete", "analysis_completeness": "complete-scoped-input"},
+            "ok-zero-findings", "EVIDENCE_VALID", id="explicit-complete-analysis",
+        ),
+        pytest.param(
+            {"scan_status": "incomplete", "analysis_completeness": "unobserved-or-incomplete"},
+            "invalid-evidence", "REJECT_SCHEMA", id="explicit-incomplete-analysis",
+        ),
+        pytest.param(
+            {"scan_status": None, "analysis_completeness": None},
+            "invalid-evidence", "REJECT_SCHEMA", id="explicit-invalid-completeness",
+        ),
         ({"candidate_count": 2, "candidates": [{"id": "a"}, {"id": "b"}]}, "ok", "EVIDENCE_VALID"),
         ({"tool": "other"}, "invalid-evidence", "REJECT_SCHEMA"),
         ({"candidate_count": 1}, "invalid-evidence", "REJECT_SCHEMA"),
@@ -45,6 +61,7 @@ def test_report_identity_and_findings_agree_at_every_boundary(tmp_path, stream, 
         "candidate_count": 0,
         "candidates": [],
     } | change
+    report.pop("analysis_completeness" if tool == "jscpd" else "scan_status", None)
     name = f"{tool}-advisory.json"
     path = tmp_path / name
     path.write_text(json.dumps(report), encoding="utf-8")
