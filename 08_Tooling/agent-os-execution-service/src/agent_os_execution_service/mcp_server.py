@@ -601,8 +601,19 @@ def _verified_ckr6_lesson_handoff(
         raise ValueError("CKR6 lesson handoff exceeds selection bound")
     clean_provenance: list[dict[str, object]] = []
     for record in provenance:
-        if not isinstance(record, dict) or set(record) != _CKR6_SELECTED_PROVENANCE_FIELDS:
+        if (
+            not isinstance(record, dict)
+            or set(record).difference({"guidance_sha256"}) != _CKR6_SELECTED_PROVENANCE_FIELDS
+        ):
             raise ValueError("CKR6 lesson provenance fields invalid")
+        if "guidance_sha256" in record:
+            digest = record["guidance_sha256"]
+            if (
+                type(digest) is not str or len(digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in digest)
+            ):
+                raise ValueError("CKR6 lesson guidance digest invalid")
+        # This legacy handoff does not verify or forward runtime guidance.
         lesson_id = record.get("lesson_id")
         revision = record.get("source_revision")
         reasons = record.get("selection_reason_codes")
