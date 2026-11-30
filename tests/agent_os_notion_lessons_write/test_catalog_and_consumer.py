@@ -41,6 +41,26 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(target_for(LL93_METADATA_REQUEST_ID), 'LL-93')
         self.assertIsNone(target_for(REQUEST_ID))
 
+    def test_scanner_findings_candidate_is_create_only_and_keeps_version_context(self):
+        key = 'scanner-findings-exact-source-2026-11-29'
+        self.assertIn(key, LESSONS)
+        self.assertIsNone(LESSONS[key]['target_lesson_id'])
+        self.assertFalse(PROTECTED_FIELDS & set(LESSONS[key]['properties']))
+        command = '/agent-os notion-write ' + key
+        request = admit(event(command, number=3417, state='closed'), **CONTEXT)
+        self.assertEqual(request.request_id, key)
+        self.assertIsNone(request.expected_lesson_id)
+        self.assertIsNone(target_for(key))
+        lesson = lesson_for(key)
+        self.assertEqual(lesson['Source Link'], 'https://github.com/Blummer92/agent-os/pull/4174')
+        self.assertEqual((lesson['Area'], lesson['Learning Type']), ('Testing', 'QA feedback'))
+        self.assertIn('validator rejected 16 of 55 mild rows', lesson['What Happened'])
+        self.assertIn('25 of 111 strict rows', lesson['What Happened'])
+        self.assertIn('unequal in-range spans, not just impossible coordinates', lesson['What Happened'])
+        self.assertIn("version's convention", lesson['What To Do Next Time'])
+        self.assertIn('separately from unequal but in-range spans', lesson['What To Do Next Time'])
+        self.assertIn('never use a green aggregate as proof', lesson['Guardrail'])
+
     def test_unknown_or_unreviewed_payload_is_refused(self):
         for command in ('/agent-os notion-write unknown', '/agent-os notion-write https://other.example',
                         '/agent-os notion-write ' + REQUEST_ID + ' private student details'):
