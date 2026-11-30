@@ -151,6 +151,16 @@ def classify_payload(kind: str, data: object, expected_sha: str) -> tuple[str, s
     population = data.get("scanned_files" if kind == "jscpd" else "parsed_files")
     if count == 0 and (type(population) is not int or population <= 0):
         return "invalid-evidence", "zero findings require a nonempty scanned scope"
+    if kind == "jscpd" and "verified_token_match_count" in data:
+        tokens = data["verified_token_match_count"]
+        duplicates = data.get("duplicate_clone_count")
+        native = data.get("native_candidate_count")
+        if (data.get("mode") != "mild"
+            or type(tokens) is not int or not 0 < tokens <= MAX_CANDIDATE_COUNT
+            or type(duplicates) is not int or duplicates < 0
+            or type(native) is not int or native != count + tokens + duplicates):
+            return "invalid-evidence", "token-only counts do not reconcile with the native report"
+        return "ok", f"{count} line candidate(s), {tokens} verified token-only match(es)"
     return ("ok-zero-findings" if count == 0 else "ok"), f"{count} advisory candidate(s)"
 
 
