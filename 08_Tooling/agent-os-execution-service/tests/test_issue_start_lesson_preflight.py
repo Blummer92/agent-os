@@ -355,7 +355,14 @@ def test_requested_skip_found_beyond_row_25_on_snapshot_page():
     rejected = result["rejected_candidate_provenance"]
     assert "LL-42" in [item["lesson_id"] for item in rejected]
 
-def _hosted_selection(monkeypatch, row):
+
+
+def _hosted_selection(
+    monkeypatch, row, *,
+    task_reference="Review guidance before proposing a repair hypothesis.",
+    capability_keywords=("automation", "repair", "lessons"),
+    expected_status="sufficient", expected_ids=("LL-63",),
+):
     calls = []
 
     def read(query):
@@ -369,14 +376,14 @@ def _hosted_selection(monkeypatch, row):
         "operation": "issue-start",
         "repository": "Blummer92/agent-os",
         "issue_number": 2247,
-        "task_reference": "Review guidance before proposing a repair hypothesis.",
-        "capability_keywords": ["automation", "repair", "lessons"],
+        "task_reference": task_reference,
+        "capability_keywords": list(capability_keywords),
         "specialized_knowledge_required": True,
     })
     result = bridge.execute_envelope(envelope, retrieval_required=True)
     assert len(calls) == 1
-    assert result["status"] == "sufficient"
-    assert result["selected_lesson_ids"] == ["LL-63"]
+    assert result["status"] == expected_status
+    assert result["selected_lesson_ids"] == list(expected_ids)
     return result
 
 
@@ -461,22 +468,13 @@ def test_mcp_handoff_refuses_malformed_optional_digest(monkeypatch, value):
     with pytest.raises(ValueError, match="guidance digest invalid"):
         _verified_ckr6_lesson_handoff(result)
 
+
 def test_github_result_does_not_attest_an_unselected_lesson(monkeypatch):
-    row = _lesson()
-    monkeypatch.setattr(
-        bridge, "resolve_lesson_read_route",
-        lambda: SimpleNamespace(execute_read=lambda _: {"results": [row], "has_more": False}),
+    result = _hosted_selection(
+        monkeypatch, _lesson(), task_reference="Review Postgres query plan statistics.",
+        capability_keywords=("postgres", "database", "query optimizer"),
+        expected_status="insufficient", expected_ids=(),
     )
-    envelope = bridge.parse_envelope({
-        "operation": "issue-start",
-        "repository": "Blummer92/agent-os",
-        "issue_number": 2247,
-        "task_reference": "Review Postgres query plan statistics.",
-        "capability_keywords": ["postgres", "database", "query optimizer"],
-        "specialized_knowledge_required": True,
-    })
-    result = bridge.execute_envelope(envelope, retrieval_required=True)
     comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=1)
-    assert result["status"] == "insufficient"
     assert result["selected_lessons"] == []
     assert "guidance_sha256" not in comment
