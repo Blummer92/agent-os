@@ -7,6 +7,8 @@ or repository-write authority.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Callable, Mapping
 
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
@@ -39,23 +41,40 @@ _ADMISSIBLE = frozenset(
 )
 
 
-def selected_lesson_provenance(result: Any) -> list[dict[str, object]]:
-    """Exact identity + revision + selection reasons for each selected lesson.
+def guidance_digest(lesson_id: str, source_revision: str, what_to_do_next_time: str, guardrail: str) -> str:
+    """SHA-256 of canonical UTF-8 JSON of the normalized selected guidance."""
+    payload = {
+        "lesson_id": lesson_id,
+        "source_revision": source_revision,
+        "what_to_do_next_time": what_to_do_next_time,
+        "guardrail": guardrail,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
-    #3418: a later application receipt is valid only against these exact
-    (lesson_id, source_revision) pairs, so retrieval alone never proves use.
-    """
+
+def selected_lesson_provenance(result: Any) -> list[dict[str, object]]:
+    """Bind the same normalized lesson snapshot CKR selected, without a reread."""
     selection = getattr(result, "selection", None)
     if selection is None:
         return []
-    return [
-        {
-            "lesson_id": item.candidate.knowledge_id,
-            "source_revision": item.candidate.source_revision,
+    selected = []
+    for item in selection.selected:
+        candidate = item.candidate
+        record: dict[str, object] = {
+            "lesson_id": candidate.knowledge_id,
+            "source_revision": candidate.source_revision,
             "selection_reason_codes": list(item.reason_codes),
         }
-        for item in selection.selected
-    ]
+        # The canonical lesson projection puts recommendation and guardrail in
+        # use_when, in that order. Never attest an unknown projection.
+        if candidate.source_system == "notion-lessons-learned" and len(candidate.use_when) == 2:
+            record["guidance_sha256"] = guidance_digest(
+                candidate.knowledge_id, candidate.source_revision, *candidate.use_when
+            )
+        selected.append(record)
+    return selected
 
 
 def _eligibility_skip_reason(evidence: LessonRecordEvidence) -> str | None:

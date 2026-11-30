@@ -16,6 +16,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
+from agent_os_execution_service import ckr6_github_bridge as bridge
+from agent_os_execution_service.ckr6_model_gateway import GatewayConfig, InvocationRequest, ModelGateway
+
 
 def notion_row(n: int, *, title: str, area: str = "Testing", learning_type: str = "Testing lesson",
                applies_to: tuple[str, ...] = (), next_time: str = "Do the documented thing.",
@@ -209,3 +212,47 @@ class FakeGitHub:
         self._flush()
         return [{k: v for k, v in rec.items() if not k.startswith("_")}
                 for rec in self.comments if rec["_issue"] == issue_number]
+
+
+REPO = "Blummer92/agent-os"
+CFG = GatewayConfig(allowed_repositories=(REPO,), request_author_login="Blummer92")
+GUIDANCE = "Restore the patched scheduler clock in teardown."
+HOST = "Implement only the scoped change. Do not merge or push."
+
+
+def lesson(**kw):
+    base = dict(title="Restore patched clocks in scheduler fixture teardown", next_time=GUIDANCE,
+                guardrail="Never leak a patched clock across tests.")
+    base.update(kw)
+    return notion_row(1, **base)
+
+
+def env(rows, **gh_kw):
+    clock = FakeClock()
+    gh = FakeGitHub(bridge, clock, repository=REPO, request_login="Blummer92", notion=PagedNotion(rows),
+                    producer_delay_s=40, **gh_kw)
+    return clock, gh
+
+
+def issue_start(inv="inv-1", prompt="Write the patch now."):
+    return InvocationRequest(invocation_id=inv, operation="issue-start", repository=REPO, issue_number=4026,
+                             task_reference="Fix flaky pytest fixture teardown in the scheduler tests", prompt=prompt,
+                             ecosystem_hints=("python",), capability_keywords=("testing",), known_knowledge_refs=("LL-1",))
+
+
+def fetch_from(rows):
+    return lambda lesson_id: [r for r in rows if r["properties"]["Lesson ID"]["unique_id"]["number"] == int(lesson_id.split("-")[1])]
+
+
+def notion_page(*rows, **overrides):
+    return {"results": list(rows), "has_more": False, "next_cursor": None, **overrides}
+
+
+def guidance_gateway(rows, *, fetch, host=HOST):
+    clock, github = env(rows)
+    provider = RecordingProvider()
+    gateway = ModelGateway(
+        github, provider, config=CFG, clock=clock, sleep=clock.sleep,
+        guidance_read_rows=fetch, guidance_host_instructions=host,
+    )
+    return gateway, provider, github

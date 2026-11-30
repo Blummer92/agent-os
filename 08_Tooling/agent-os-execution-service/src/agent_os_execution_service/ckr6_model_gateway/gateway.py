@@ -140,7 +140,7 @@ class ModelGateway:
         except Exception:  # a failed read or provider adapter is never a fallback to plain prompt
             raise StopBoundary("guidance-read-failed") from None
         trace.record("advisory-guidance-composed", lesson_count=len(guidance),
-                     context_sha256=composed.sha256)
+                     context_sha256=composed.sha256, selection_provenance="verified")
         return composed.text
 
     # ---------------------------------------------------------------- receipts

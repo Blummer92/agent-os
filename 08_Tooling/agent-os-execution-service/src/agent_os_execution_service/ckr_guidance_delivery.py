@@ -15,8 +15,6 @@ Scope, stated honestly:
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import threading
 from dataclasses import dataclass
 from datetime import datetime
@@ -27,6 +25,7 @@ from agent_memory_context_manager.lesson_activation_bridge import normalize_less
 from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
 
 from .ckr6_model_gateway.contract import MAX_PROMPT_BYTES, AdmissionProof, InvocationRequest, canonical_json, sha256_text
+from .issue_start_lesson_preflight import guidance_digest
 
 DELIVERY_SCHEMA = "ckr-guidance-delivery/v1"
 _ALLOWED_STATUSES = frozenset({"New", "Applied", "Needs follow-up"})
@@ -44,6 +43,7 @@ class DeliveryRefused(RuntimeError):
 class SelectedLesson:
     lesson_id: str
     source_revision: str
+    guidance_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,11 +62,6 @@ class ComposedContext:
     guidance: tuple[ResolvedGuidance, ...]
 
 
-def guidance_digest(lesson_id: str, source_revision: str, what_to_do_next_time: str, guardrail: str) -> str:
-    return sha256_text(canonical_json({"lesson_id": lesson_id, "source_revision": source_revision,
-                                       "what_to_do_next_time": what_to_do_next_time, "guardrail": guardrail}))
-
-
 def selection_from_admitted_result(result: Mapping[str, Any], proof: AdmissionProof) -> tuple[SelectedLesson, ...]:
     """Selection evidence only from the exact result the admission rests on."""
     if sha256_text(canonical_json(dict(result))) != proof.result_sha256:
@@ -81,7 +76,10 @@ def selection_from_admitted_result(result: Mapping[str, Any], proof: AdmissionPr
         if (not isinstance(item, Mapping) or type(item.get("lesson_id")) is not str
                 or type(item.get("source_revision")) is not str or not item["source_revision"].strip()):
             raise DeliveryRefused("selection-lacks-revision-provenance")
-        out.append(SelectedLesson(item["lesson_id"], item["source_revision"]))
+        digest = item.get("guidance_sha256")
+        if not _is_digest(digest):
+            raise DeliveryRefused("selection-lacks-guidance-digest")
+        out.append(SelectedLesson(item["lesson_id"], item["source_revision"], digest))
     if tuple(s.lesson_id for s in out) != proof.selected_lesson_ids:
         raise DeliveryRefused("selection-incoherent-with-admission")
     if len({s.lesson_id for s in out}) != len(out):
@@ -95,7 +93,8 @@ def resolve_guidance(selection: Sequence[SelectedLesson], fetch_rows: Callable[[
 
     ``fetch_rows`` is the host's read-only lookup by lesson identity (a fake in tests). More than
     one distinct record for an identity is a conflict. ``expected_digests`` (when the producer
-    supplies per-lesson content hashes) closes the same-revision content race.
+    supplies per-lesson content hashes out of band) is an additional check. Selections
+    from admitted results always carry the producer's digest and must match it.
     """
     resolved = []
     for item in selection:
@@ -114,7 +113,8 @@ def resolve_guidance(selection: Sequence[SelectedLesson], fetch_rows: Callable[[
         if lesson.archived or lesson.status not in _ALLOWED_STATUSES or not lesson.surface_before_work:
             raise DeliveryRefused("lesson-not-eligible")
         digest = guidance_digest(lesson.lesson_id, lesson.source_revision, lesson.what_to_do_next_time, lesson.guardrail)
-        if expected_digests is not None and expected_digests.get(lesson.lesson_id) != digest:
+        if ((item.guidance_sha256 is not None and item.guidance_sha256 != digest)
+                or (expected_digests is not None and expected_digests.get(lesson.lesson_id) != digest)):
             raise DeliveryRefused("guidance-digest-mismatch")
         resolved.append(ResolvedGuidance(lesson.lesson_id, lesson.source_revision, lesson.what_to_do_next_time,
                                          lesson.guardrail, digest))
@@ -207,7 +207,8 @@ def verify_delivery_receipt(receipt: Mapping[str, Any], provider_received: Seque
                             guidance: Sequence[ResolvedGuidance]) -> str | None:
     """None when the provider log proves the receipt's exact context (and every guidance block,
     recommendation AND guardrail) was submitted once; otherwise one finite reason. Never raises
-    on malformed evidence. The provider log is independent of the receipt."""
+    on malformed evidence. The provider log is independent of the receipt. This verifies
+    delivery against the supplied guidance, not selection-time provenance by itself."""
     try:
         return _verify(receipt, provider_received, guidance)
     except (TypeError, ValueError, AttributeError, KeyError):  # defensive: malformed evidence is a refusal

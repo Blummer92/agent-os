@@ -10,43 +10,15 @@ import pytest
 
 from agent_os_execution_service.ckr6_model_gateway import ModelGateway, StopBoundary
 
-from test_ckr_v2_guidance_delivery import (
-    CFG,
-    GUIDANCE,
-    HOST,
-    env,
-    fetch_from,
-    issue_start,
-    lesson,
+from ckr_v2_fixtures import (
+    CFG, HOST, RecordingProvider, env, fetch_from, guidance_gateway, issue_start, lesson, notion_page, notion_row,
 )
-from ckr_v2_fixtures import RecordingProvider
 
 
-def _gateway(initial, *, current=None, host=HOST):
-    clock, github = env(initial)
-    provider = RecordingProvider()
+def _gateway(initial, *, current=None):
     read = fetch_from(initial if current is None else current)
-    gateway = ModelGateway(
-        github, provider, config=CFG, clock=clock, sleep=clock.sleep,
-        guidance_read_rows=read, guidance_host_instructions=host,
-    )
+    gateway, provider, _ = guidance_gateway(initial, fetch=read)
     return gateway, provider
-
-
-def test_opt_in_gateway_delivers_exact_selected_guidance_and_guardrail_before_model_call():
-    gateway, provider = _gateway([lesson()])
-    result = gateway.invoke(issue_start())
-    assert result.admitted is True and result.admission.selected_lesson_ids == ("LL-1",)
-    assert len(provider.prompts) == 1
-    prompt = provider.prompts[0]
-    assert prompt.startswith("HOST INSTRUCTIONS (authoritative):\n" + HOST)
-    assert GUIDANCE in prompt
-    assert "Guardrail: Never leak a patched clock across tests." in prompt
-    assert "id=LL-1 revision=2026-11-20T10:00:00.000Z" in prompt
-    assert prompt.endswith("TASK:\nWrite the patch now.")
-    assert prompt != "Write the patch now."
-    assert gateway.stats.backend_calls == 1
-    assert "advisory-guidance-composed" in [event["event"] for event in result.trace]
 
 
 def test_default_gateway_remains_unmodified_without_explicit_opt_in():
@@ -132,10 +104,95 @@ def test_lessons_must_not_override_authoritative_host_instruction_block():
 
 
 def test_no_relevant_lesson_still_stops_before_any_provider_call():
-    from ckr_v2_fixtures import notion_row
     gateway, provider = _gateway([notion_row(
         9, title="Unrelated deployment lesson", area="Automation", learning_type="Deployment lesson"
     )])
     outcome = gateway.invoke(issue_start())
     assert outcome.admitted is False
     assert provider.prompts == []
+
+
+def test_selection_snapshot_and_final_provider_prompt_are_bound():
+    import hashlib
+    import json
+
+    from agent_os_execution_service.lesson_reader_composition import bind_selected_lesson_row_reader
+
+    revision = "2026-11-20T10:00:00.431Z"
+    guidance = "Restore the scheduler’s clock in teardown."
+    guardrail = "Do not share the patched clock."
+    row = lesson(revision=revision, next_time=guidance, guardrail=guardrail)
+    reads = []
+
+    def reread(query):
+        reads.append(query)
+        return notion_page(row)
+
+    gateway, provider, github = guidance_gateway([row], fetch=bind_selected_lesson_row_reader(reread))
+    outcome = gateway.invoke(issue_start())
+    assert outcome.admitted is True and outcome.admission.selected_lesson_ids == ("LL-1",)
+    assert gateway.stats.backend_calls == 1
+    expected = {
+        "lesson_id": "LL-1", "source_revision": revision,
+        "what_to_do_next_time": guidance, "guardrail": guardrail,
+    }
+    canonical = json.dumps(expected, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    postback, = [
+        json.loads(comment["body"].split("\n", 1)[1])
+        for comment in github.comments if comment["user"]["login"] == "github-actions[bot]"
+    ]
+    selected, = postback["selected_lessons"]
+    assert selected["source_revision"] == revision
+    assert selected["guidance_sha256"] == digest
+    assert guidance not in str(postback) and guardrail not in str(postback)
+    assert len(reads) == 1
+    prompt, = provider.prompts
+    assert prompt.startswith("HOST INSTRUCTIONS (authoritative):\n" + HOST)
+    assert prompt.endswith("TASK:\nWrite the patch now.")
+    assert (
+        f"<<<ADVISORY-LESSON id=LL-1 revision={revision} digest={digest}\n"
+        f"What to do next time: {guidance}\nGuardrail: {guardrail}\nADVISORY-LESSON>>>"
+    ) in prompt
+    event, = [e for e in outcome.trace if e["event"] == "advisory-guidance-composed"]
+    assert event["selection_provenance"] == "verified"
+    assert event["context_sha256"] == hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+
+
+@pytest.mark.parametrize("modified", [
+    {"next_time": "Changed instruction with the revision left unchanged."},
+    {"guardrail": "Changed guardrail with the revision left unchanged."},
+])
+def test_same_revision_changed_content_refuses_without_out_of_band_digest(modified):
+    gateway, provider = _gateway([lesson()], current=[lesson(**modified)])
+    result = gateway.invoke(issue_start())
+    assert result.admitted is False and result.reason == "guidance-guidance-digest-mismatch"
+    assert provider.prompts == [] and gateway.stats.backend_calls == 0
+    assert not any(e["event"] == "advisory-guidance-composed" for e in result.trace)
+
+
+@pytest.mark.parametrize(("digest", "reason"), [
+    (None, "guidance-selection-lacks-guidance-digest"),
+    ("G" * 64, "guidance-selection-lacks-guidance-digest"),
+    ("0" * 64, "guidance-guidance-digest-mismatch"),
+])
+def test_postback_missing_malformed_or_wrong_digest_is_never_verified(monkeypatch, digest, reason):
+    from agent_os_execution_service import issue_start_lesson_preflight as preflight
+
+    original = preflight.selected_lesson_provenance
+
+    def vary_provenance(result):
+        records = original(result)
+        for row in records:
+            if digest is None:
+                row.pop("guidance_sha256", None)
+            else:
+                row["guidance_sha256"] = digest
+        return records
+
+    monkeypatch.setattr(preflight, "selected_lesson_provenance", vary_provenance)
+    gateway, provider = _gateway([lesson()])
+    outcome = gateway.invoke(issue_start())
+    assert outcome.admitted is False and outcome.reason == reason
+    assert provider.prompts == [] and gateway.stats.backend_calls == 0
+    assert not any(e["event"] == "advisory-guidance-composed" for e in outcome.trace)

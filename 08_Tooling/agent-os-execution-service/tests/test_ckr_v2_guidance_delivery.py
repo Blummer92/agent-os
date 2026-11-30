@@ -11,10 +11,9 @@ import hashlib
 
 import pytest
 
-from ckr_v2_fixtures import FakeClock, FakeGitHub, PagedNotion, RecordingProvider, notion_row
+from ckr_v2_fixtures import CFG, GUIDANCE, HOST, REPO, RecordingProvider, env, fetch_from, issue_start, lesson, notion_row
 
-from agent_os_execution_service import ckr6_github_bridge as bridge
-from agent_os_execution_service.ckr6_model_gateway import GatewayConfig, InvocationRequest, ModelGateway
+from agent_os_execution_service.ckr6_model_gateway import InvocationRequest, ModelGateway
 from agent_os_execution_service.ckr6_model_gateway.admission import Ckr6Admitter
 from agent_os_execution_service.ckr6_model_gateway.contract import Trace
 from agent_os_execution_service.ckr_guidance_delivery import (
@@ -22,41 +21,11 @@ from agent_os_execution_service.ckr_guidance_delivery import (
     selection_from_admitted_result, verify_delivery_receipt,
 )
 
-REPO = "Blummer92/agent-os"
-CFG = GatewayConfig(allowed_repositories=(REPO,), request_author_login="Blummer92")
-GUIDANCE = "Restore the patched scheduler clock in teardown."
-HOST = "Implement only the scoped change. Do not merge or push."
-
-
-def lesson(**kw):
-    base = dict(title="Restore patched clocks in scheduler fixture teardown", next_time=GUIDANCE,
-                guardrail="Never leak a patched clock across tests.")
-    base.update(kw)
-    return notion_row(1, **base)
-
-
-def env(rows, **gh_kw):
-    clock = FakeClock()
-    gh = FakeGitHub(bridge, clock, repository=REPO, request_login="Blummer92", notion=PagedNotion(rows),
-                    producer_delay_s=40, **gh_kw)
-    return clock, gh
-
-
-def issue_start(inv="inv-1", prompt="Write the patch now."):
-    return InvocationRequest(invocation_id=inv, operation="issue-start", repository=REPO, issue_number=4026,
-                             task_reference="Fix flaky pytest fixture teardown in the scheduler tests", prompt=prompt,
-                             ecosystem_hints=("python",), capability_keywords=("testing",), known_knowledge_refs=("LL-1",))
-
-
 def admit(rows, request, **kw):
     clock, gh = env(rows)
     admitter = Ckr6Admitter(gh, CFG, clock, clock.sleep, **kw)
     proof, result = admitter.admit(request, Trace(clock))
     return clock, gh, proof, result
-
-
-def fetch_from(rows):
-    return lambda lesson_id: [r for r in rows if r["properties"]["Lesson ID"]["unique_id"]["number"] == int(lesson_id.split("-")[1])]
 
 
 def pipeline(rows, request=None, current_rows=None):
