@@ -1,6 +1,7 @@
 """Explicit native lane; default test_*.py discovery does not collect it."""
 
 import json
+import os
 import subprocess
 import sys
 from hashlib import sha256
@@ -19,6 +20,10 @@ from .test_agent_os_ast_grep_advisory import (
     pilot,
     repo,
 )
+
+
+# Keep -P and bind imports to the application checkout, not the scanned repo.
+APP_ENV = {"PATH": os.defpath, "PYTHONPATH": str(SCRIPT.parents[1])}
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -43,6 +48,7 @@ def test_opt_in_real_pinned_engine(repo):
             "--path",
             REL,
         ],
+        env=APP_ENV,
         capture_output=True,
         check=True,
         timeout=30,
@@ -85,7 +91,7 @@ def test_opt_in_native_agent_os_sample():
 
     def invoke(paths):
         path_args = [arg for path in paths for arg in ("--path", path)]
-        return subprocess.check_output(cmd + path_args, timeout=30)
+        return subprocess.check_output(cmd + path_args, env=APP_ENV, timeout=30)
 
     raw = invoke(expected)
     assert raw == invoke(reversed(expected))
