@@ -64,3 +64,17 @@ def test_second_scan_late_unique_duplicate_blocks_both_external_operations():
     assert result["write_attempts"]==0
     client.reserve_create.assert_not_called()
     client.create.assert_not_called()
+
+
+@pytest.mark.parametrize("scan", [1, 2], ids=["initial-scan", "pre-reservation-rescan"])
+@pytest.mark.parametrize("cursor", ["remaining-page", ""], ids=["opaque-cursor", "empty-cursor"])
+def test_contradictory_duplicate_snapshot_never_publishes_a_review(scan, cursor):
+    incomplete = snap([row(82, MATCH, 82)], next_cursor=cursor)
+    client = client_for(*([snap()] * (scan - 1)), incomplete)
+    result = execute(REQUEST, client)
+    assert (result["status"], result["reason_code"]) == ("blocked", "incomplete-duplicate-scan")
+    assert result["write_attempts"] == 0
+    assert "duplicate_lesson_ids" not in result and "duplicate_evidence_reviews" not in result
+    assert client.find_create_candidates.call_count == scan
+    client.reserve_create.assert_not_called()
+    client.create.assert_not_called()
