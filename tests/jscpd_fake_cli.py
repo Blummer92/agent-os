@@ -43,11 +43,11 @@ def scan_inputs(args, cwd, thresholds, *, use_npx, verify_order=False):
     return sorted(stage.iterdir()), cwd / flags["--output"]
 
 
-def native_fixture_report(paths, endpoints, *, lines, tokens, span_lines, clone_tokens, coverage=True):
+def native_fixture_report(paths, endpoints, *, lines, tokens, span_lines, clone_tokens, coverage=True, clone_format="python"):
     row_pairs = []
     for (a, x), (b, y) in endpoints:
         row_pairs.append({
-            "format": "python", "lines": span_lines,
+            "format": clone_format, "lines": span_lines,
             "firstFile": {"name": str(a), "start": x, "end": x + span_lines - 1},
             "secondFile": {"name": str(b), "start": y, "end": y + span_lines - 1},
         })
@@ -56,7 +56,7 @@ def native_fixture_report(paths, endpoints, *, lines, tokens, span_lines, clone_
         formats = {}
         for path in paths:
             ext = path.suffix[1:]
-            fmt = {"py": "python", "yml": "yaml", "sh": "bash", "md": "markdown"}.get(ext, ext)
+            fmt = {"py": "python", "js": "javascript", "yml": "yaml", "sh": "bash", "md": "markdown"}.get(ext, ext)
             formats.setdefault(fmt, {"sources": {}})["sources"][str(path)] = {"lines": lines, "tokens": tokens}
         report["statistics"] = {"formats": formats, "total": {
             "sources": len(paths), "clones": len(row_pairs), "lines": lines * len(paths),

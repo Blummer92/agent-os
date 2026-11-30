@@ -1,9 +1,12 @@
 """Fail-closed an independently checkable subset of native v4 clone claims."""
 
 
+from pathlib import Path
+
 import pytest
 
 from scripts import jscpd_advisory as scanner
+from tests.jscpd_fake_cli import native_fixture_report
 
 
 def _report(stage, left, right, fmt="python", second_start=1, second_end=None,
@@ -11,7 +14,7 @@ def _report(stage, left, right, fmt="python", second_start=1, second_end=None,
     stage.mkdir()
     suffix = "py" if fmt == "python" else "js"
     names = [f"source-{i:06}.{suffix}" for i in range(2)]
-    files, covered = {}, {}
+    files = {}
     for name, lines in zip(names, (left, right), strict=True):
         data = b"\n".join(lines) + b"\n"
         (stage / name).write_bytes(data)
@@ -20,24 +23,20 @@ def _report(stage, left, right, fmt="python", second_start=1, second_end=None,
             "blob": scanner._blob(data),
             "physical_lines": len(lines),
         }
-        covered[name] = {"lines": len(lines), "tokens": 100}
-    row = {
-        "format": fmt,
-        "lines": len(left) if declared is None else declared,
-        "firstFile": {"name": names[0], "start": 1, "end": len(left)},
-        "secondFile": {"name": names[1], "start": second_start,
-                       "end": len(right) if second_end is None else second_end},
-        "fragment": "untrusted and not used to prove correspondence",
-    }
-    native = {
-        "duplicates": [row],
-        "statistics": {
-            "formats": {fmt: {"sources": covered}},
-            "total": {"sources": 2, "clones": 1, "lines": len(left)+len(right),
-                      "tokens": 200, "duplicatedLines": len(left),
-                      "duplicatedTokens": 75},
-        },
-    }
+    first, second = map(Path, names)
+    native = native_fixture_report(
+        (first, second), [((first, 1), (second, second_start))],
+        lines=len(left), tokens=100, span_lines=len(left), clone_tokens=75,
+        clone_format=fmt,
+    )
+    row = native["duplicates"][0]
+    if declared is not None:
+        row["lines"] = declared
+    row["secondFile"]["end"] = len(right) if second_end is None else second_end
+    row["fragment"] = "untrusted and not used to prove correspondence"
+    stats = native["statistics"]
+    stats["formats"][fmt]["sources"][names[1]]["lines"] = len(right)
+    stats["total"]["lines"] = len(left) + len(right)
     return native, files
 
 

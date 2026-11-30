@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts import jscpd_advisory as scanner
+from tests.jscpd_fake_cli import native_fixture_report
 
 @pytest.mark.parametrize("delta,reason", [
     (-1, "no-eligible-source-input"),
@@ -90,25 +91,15 @@ def test_source_physical_line_cap_is_inclusive(tmp_path, profile_config, delta):
 
 
 def _native_report(names, line_count, end):
-    first, second = names
-    tokens = 80
-    return {
-        "statistics": {
-            "formats": {"python": {"sources": {
-                name: {"lines": line_count, "tokens": tokens} for name in names
-            }}},
-            "total": {
-                "sources": len(names), "clones": 1, "lines": len(names) * line_count,
-                "tokens": len(names) * tokens, "duplicatedLines": 8,
-                "duplicatedTokens": 40,
-            },
-        },
-        "duplicates": [{
-            "format": "python", "lines": end - 2 + 1,
-            "firstFile": {"name": first, "start": 2, "end": end},
-            "secondFile": {"name": second, "start": 2, "end": end},
-        }],
-    }
+    first, second = map(Path, names)
+    report = native_fixture_report(
+        (first, second), [((first, 2), (second, 2))],
+        lines=line_count, tokens=80, span_lines=end - 1, clone_tokens=40,
+    )
+    # Keep the reported total stable to isolate the location boundary.
+    report["statistics"]["total"]["duplicatedLines"] = 8
+    return report
+
 
 
 @pytest.mark.parametrize("delta", [-1, 0, 1])
