@@ -19,7 +19,7 @@ def supporting(ref):
 
 class EvidenceReviewIndependentTests(unittest.TestCase):
     def duplicate(self, defect=None):
-        client, request_id = fixtures.DuplicateEvidenceReviewTests()._duplicate_client()
+        client, request_id = fixtures.duplicate_evidence_client()
         row = client.rows[0]
         if defect == "missing-url":
             del row["properties"]["Source Link"]["url"]

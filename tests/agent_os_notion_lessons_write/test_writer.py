@@ -437,7 +437,7 @@ class SemanticDuplicateCreateTests(unittest.TestCase):
         result = execute(AdmittedRequest(100, request_id=CONTINUATION_CONSUMER_REQUEST_ID), client)
         self.assertEqual((result["status"], result["reason_code"]),
                          ("blocked", "possible-semantic-duplicate"))
-        self.assertEqual(result["duplicate_lesson_ids"], ["LL-82"])
+        self.assertEqual(result.get("duplicate_lesson_ids"), ["LL-82"])
         self.assertEqual(result["write_attempts"], 0)
         self.assertNotIn("write", client.calls)
 
@@ -483,37 +483,41 @@ class SemanticDuplicateCreateTests(unittest.TestCase):
 
 
 
+def duplicate_evidence_client(*, supporting=()):
+    """Build the same in-memory candidate for source-review controls."""
+    from scripts.agent_os_notion_lessons_write.catalog import CONTINUATION_CONSUMER_REQUEST_ID
+    duplicate = page()
+    duplicate["properties"]["Lesson ID"]["unique_id"]["number"] = 82
+    duplicate["properties"]["Lesson Learned"] = _prop(
+        "Lesson Learned",
+        "Native execution hosts must enforce continuation; emitted continuation metadata alone is insufficient",
+    )
+    duplicate["properties"]["Source Link"] = _prop(
+        "Source Link", "https://github.com/Blummer92/agent-os/issues/3690"
+    )
+    duplicate["properties"]["Supporting Source Links"] = {
+        "type": "rich_text", "rich_text": [
+            {"type": "text", "plain_text": value, "text": {"content": value}}
+            for value in supporting
+        ],
+    }
+    client = Client()
+    client.rows = [duplicate]
+    client.find_exact = lambda _title: {"results": [], "has_more": False}
+    return client, CONTINUATION_CONSUMER_REQUEST_ID
+
+
 class DuplicateEvidenceReviewTests(unittest.TestCase):
     """A duplicate is a review handoff, never implicit permission to PATCH."""
 
-    def _duplicate_client(self, *, supporting=()):
-        from scripts.agent_os_notion_lessons_write.catalog import CONTINUATION_CONSUMER_REQUEST_ID
-        duplicate = page()
-        duplicate["properties"]["Lesson ID"]["unique_id"]["number"] = 82
-        duplicate["properties"]["Lesson Learned"] = _prop(
-            "Lesson Learned",
-            "Native execution hosts must enforce continuation; emitted continuation metadata alone is insufficient",
-        )
-        duplicate["properties"]["Source Link"] = _prop(
-            "Source Link", "https://github.com/Blummer92/agent-os/issues/3690"
-        )
-        duplicate["properties"]["Supporting Source Links"] = {
-            "type": "rich_text", "rich_text": [
-                {"type": "text", "plain_text": value, "text": {"content": value}}
-                for value in supporting
-            ],
-        }
-        client = Client()
-        client.rows = [duplicate]
-        client.find_exact = lambda _title: {"results": [], "has_more": False}
-        return client, CONTINUATION_CONSUMER_REQUEST_ID
-
     def test_duplicate_reports_only_reviewed_sources_and_changed_field_names(self):
-        client, request_id = self._duplicate_client()
+        client, request_id = duplicate_evidence_client()
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual(result["status"], "blocked")
-        self.assertEqual(result["duplicate_lesson_ids"], ["LL-82"])
-        review, = result["duplicate_evidence_reviews"]
+        self.assertEqual(result.get("duplicate_lesson_ids"), ["LL-82"])
+        reviews = result.get("duplicate_evidence_reviews", [])
+        self.assertEqual(len(reviews), 1)
+        review, = reviews
         self.assertEqual(review["lesson_id"], "LL-82")
         self.assertEqual(review["source_comparison"], "complete")
         self.assertEqual(review["new_source_refs_to_review"], [])
@@ -525,10 +529,12 @@ class DuplicateEvidenceReviewTests(unittest.TestCase):
         self.assertNotIn("Earlier context", str(review))
 
     def test_incomplete_source_metadata_does_not_infer_novel_evidence(self):
-        client, request_id = self._duplicate_client()
+        client, request_id = duplicate_evidence_client()
         del client.rows[0]["properties"]["Supporting Source Links"]
         result = execute(AdmittedRequest(100, request_id=request_id), client)
-        review, = result["duplicate_evidence_reviews"]
+        reviews = result.get("duplicate_evidence_reviews", [])
+        self.assertEqual(len(reviews), 1)
+        review, = reviews
         self.assertEqual(review["source_comparison"], "unavailable")
         self.assertEqual(review["new_source_refs_to_review"], [])
         self.assertNotIn("write", client.calls)
@@ -552,7 +558,7 @@ class DuplicateEvidenceReviewTests(unittest.TestCase):
         )}), ("https://github.com/Blummer92/agent-os/pull/3670",))
 
     def test_duplicate_with_source_limit_stays_review_only(self):
-        client, request_id = self._duplicate_client(supporting=tuple(
+        client, request_id = duplicate_evidence_client(supporting=tuple(
             f"https://github.com/Blummer92/agent-os/issues/{number}"
             for number in range(3485, 3490)
         ))
@@ -601,7 +607,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         self.assertEqual(result["lesson_id"], "LL-82")
         self.assertEqual(result["write_attempts"], 0)
         self.assertTrue(result["readback_verified"])
-        self.assertTrue(result["follow_existing_lesson"])
+        self.assertTrue(result.get("follow_existing_lesson"))
         self.assertFalse(result["reuse_log"]["counted_as_applied"])
         self.assertTrue(result["reuse_log"]["application_receipt_required"])
         self.assertNotIn("write", client.calls)
@@ -618,8 +624,8 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         client, request_id = self._candidate(extra_source=True)
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual(result["status"], "blocked")
-        self.assertEqual(result["duplicate_evidence_reviews"][0]["source_comparison"], "complete")
-        self.assertEqual(result["duplicate_evidence_reviews"][0]["new_source_refs_to_review"],
+        self.assertEqual((result.get("duplicate_evidence_reviews") or [{}])[0]["source_comparison"], "complete")
+        self.assertEqual((result.get("duplicate_evidence_reviews") or [{}])[0]["new_source_refs_to_review"],
                          ["https://github.com/Blummer92/agent-os/issues/3690"])
         self.assertNotIn("reuse_log", result)
         self.assertNotIn("write", client.calls)
@@ -693,7 +699,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual((result["status"], result["reason_code"]),
                          ("blocked", "possible-semantic-duplicate"))
-        self.assertEqual(result["duplicate_lesson_ids"], ["LL-82", "LL-83"])
+        self.assertEqual(result.get("duplicate_lesson_ids"), ["LL-82", "LL-83"])
         self.assertNotIn("reuse_log", result)
         self.assertNotIn("write", client.calls)
 
@@ -724,7 +730,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
                 self.assertNotIn("write", client.calls)
                 if not exact_title:
                     self.assertEqual(result["reason_code"], "possible-semantic-duplicate")
-                    self.assertEqual(result["duplicate_evidence_reviews"][0]["source_comparison"],
+                    self.assertEqual((result.get("duplicate_evidence_reviews") or [{}])[0].get("source_comparison"),
                                      "unavailable")
 
     def test_canonical_supporting_ref_preserves_read_only_reuse(self):
@@ -734,7 +740,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         client.rows = [deepcopy(client.page)]
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual(result["reason_code"], "direct-duplicate-reused")
-        self.assertTrue(result["follow_existing_lesson"])
+        self.assertTrue(result.get("follow_existing_lesson"))
         self.assertFalse(result["reuse_log"]["counted_as_applied"])
         self.assertEqual(result["write_attempts"], 0)
         self.assertNotIn("write", client.calls)

@@ -255,6 +255,7 @@ def _duplicate_evidence_review(row: Mapping, lesson: Mapping, lesson_id: str) ->
         "candidate_source_refs_to_verify": list(candidate_refs),
         "new_source_refs_to_review": [],
         "source_comparison": "unavailable",
+        "primary_source_comparison": "unavailable",
         "claim_fields_to_review": [],
         "claim_comparison": "unavailable",
         "review_action": "register-reviewed-lesson-id-update",
@@ -268,6 +269,10 @@ def _duplicate_evidence_review(row: Mapping, lesson: Mapping, lesson_id: str) ->
         proposed = supporting | set(additional)
         review.update(
             source_comparison="complete",
+            primary_source_comparison=(
+                "not-proposed" if "Source Link" not in lesson
+                else "same" if primary == lesson["Source Link"] else "different"
+            ),
             new_source_refs_to_review=additional,
             supporting_source_capacity=("available" if len(proposed) <= MAX_SUPPORTING_REFS
                                         else "limit-exceeded"),
@@ -329,6 +334,17 @@ def _direct_duplicate(row: Mapping, lesson: Mapping) -> bool:
         return False
 
 
+def _read_stable_duplicate(client, source_id: str, row: Mapping) -> tuple[str, Mapping, str] | None:
+    page_id = _page(row, source_id)
+    current = client.get_page(page_id)
+    _page(current, source_id, page_id)
+    lesson_id = _lesson_id(current)
+    if (_page_state(current) != _page_state(row)
+            or lesson_id is None or LESSON_ID.fullmatch(lesson_id) is None):
+        return None
+    return page_id, current, lesson_id
+
+
 def _reuse_duplicate(client, source_id: str, row: Mapping, lesson: Mapping,
                      result: dict) -> dict:
     """Read back a single canonical duplicate, log reuse but not fake usage.
@@ -337,15 +353,11 @@ def _reuse_duplicate(client, source_id: str, row: Mapping, lesson: Mapping,
     applied-lesson metrics are calculated separately from verified CKR6/CKR7
     GitHub application receipts, never from duplicate title encounters.
     """
-    page_id = _page(row, source_id)
-    current = client.get_page(page_id)
-    _page(current, source_id, page_id)
-    lesson_id = _lesson_id(current)
-    if (_page_state(current) != _page_state(row)
-            or lesson_id is None or LESSON_ID.fullmatch(lesson_id) is None
-            or not _direct_duplicate(current, lesson)):
+    snapshot = _read_stable_duplicate(client, source_id, row)
+    if snapshot is None or not _direct_duplicate(snapshot[1], lesson):
         result.update(status="conflict", reason_code="duplicate-changed-before-reuse")
         return result
+    page_id, current, lesson_id = snapshot
     revision = current["last_edited_time"]
     result.update(
         status="unchanged", reason_code="direct-duplicate-reused",
@@ -361,6 +373,34 @@ def _reuse_duplicate(client, source_id: str, row: Mapping, lesson: Mapping,
         },
         activation_prerequisites=activation_prerequisites(current),
     )
+    return result
+
+
+def _review_exact_duplicate(client, source_id: str, row: Mapping, lesson: Mapping,
+                            result: dict, *, appeared: bool = False) -> dict:
+    """Use the same bounded evidence projection for a stable exact-title conflict."""
+    result.update(status="conflict", reason_code=(
+        "lesson-appeared-before-create" if appeared else "existing-lesson-requires-reviewed-update-entry"
+    ))
+    try:
+        snapshot = _read_stable_duplicate(client, source_id, row)
+    except WriteBlocked:
+        return result
+    if snapshot is None:
+        return result
+    page_id, current, lesson_id = snapshot
+    result.update(page_id=page_id, lesson_id=lesson_id, revision=current["last_edited_time"])
+    if not appeared:
+        try:
+            identical = _values(current, lesson) == lesson
+        except WriteBlocked:
+            identical = False
+        if identical:
+            result.update(status="unchanged", reason_code="identical-canonical-content",
+                          readback_verified=True, activation_prerequisites=activation_prerequisites(current))
+            return result
+    result.update(duplicate_lesson_ids=[lesson_id],
+                  duplicate_evidence_reviews=[_duplicate_evidence_review(current, lesson, lesson_id)])
     return result
 
 
@@ -535,40 +575,36 @@ def execute(request: AdmittedRequest, client) -> dict:
                 raise WriteBlocked("update-target-missing")
         else:
             existing = _find_title(client, source_id, lesson)
-            # A title hit rules out create, but it is not sufficient proof
-            # that the complete bounded scan observed one stable duplicate.
-            if existing is None or _direct_duplicate(existing, lesson):
-                possible, reviews, direct_row = _find_semantic_duplicates(client, source_id, lesson)
-                if direct_row is not None:
-                    if existing is not None and _page_state(direct_row) != _page_state(existing):
-                        result.update(status="conflict", reason_code="duplicate-changed-before-reuse")
-                        return result
-                    return _reuse_duplicate(client, source_id, direct_row, lesson, result)
-                if possible:
-                    result.update(status="blocked", reason_code="possible-semantic-duplicate",
-                                  duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)
-                    return result
-                if existing is not None:
+            if existing is not None and not _direct_duplicate(existing, lesson):
+                return _review_exact_duplicate(client, source_id, existing, lesson, result)
+            # A possible direct duplicate still needs a unique, complete
+            # scan and a stable independent readback before reuse.
+            possible, reviews, direct_row = _find_semantic_duplicates(client, source_id, lesson)
+            if direct_row is not None:
+                if existing is not None and _page_state(direct_row) != _page_state(existing):
                     result.update(status="conflict", reason_code="duplicate-changed-before-reuse")
                     return result
+                return _reuse_duplicate(client, source_id, direct_row, lesson, result)
+            if possible:
+                result.update(status="blocked", reason_code="possible-semantic-duplicate",
+                              duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)
+                return result
+            if existing is not None:
+                result.update(status="conflict", reason_code="duplicate-changed-before-reuse")
+                return result
         page_id = None
         if existing is not None:
             page_id = _page(existing, source_id)
             existing = client.get_page(page_id)
             _page(existing, source_id, page_id)
-            if target is not None and _lesson_id(existing) != target:
+            if _lesson_id(existing) != target:
                 raise WriteBlocked("lesson-identity-changed")
             result.update(page_id=page_id, lesson_id=_lesson_id(existing),
                           revision=existing["last_edited_time"])
-            added_supporting_refs = _check_evidence_append(existing, lesson) if target is not None else None
+            added_supporting_refs = _check_evidence_append(existing, lesson)
             if _values(existing, lesson) == lesson:
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
                               activation_prerequisites=activation_prerequisites(existing))
-                return result
-            if target is None:
-                # A create entry never overwrites; refinement needs a reviewed
-                # update entry bound to the canonical Lesson ID.
-                result.update(status="conflict", reason_code="existing-lesson-requires-reviewed-update-entry")
                 return result
             if request.expected_revision != existing["last_edited_time"]:
                 result.update(status="conflict", reason_code="stale-revision-refused")
@@ -579,10 +615,10 @@ def execute(request: AdmittedRequest, client) -> dict:
             if _page_state(current) != _page_state(existing):
                 result.update(status="conflict", reason_code="page-changed-before-write")
                 return result
-        elif _find_title(client, source_id, lesson) is not None:
-            result.update(status="conflict", reason_code="lesson-appeared-before-create")
-            return result
-        elif target is None:
+        else:
+            late = _find_title(client, source_id, lesson)
+            if late is not None:
+                return _review_exact_duplicate(client, source_id, late, lesson, result, appeared=True)
             # Close the read-only pre-reservation window; an ambiguous page
             # must never be resolved by POST or a force-rearmed tag.
             possible, reviews, direct_row = _find_semantic_duplicates(client, source_id, lesson)

@@ -15,7 +15,7 @@ from tests.agent_os_notion_lessons_write import test_writer as fixtures
     ],
 )
 def test_duplicate_evidence_uses_canonical_supporting_ref_shape(supporting, comparison):
-    client, request_id = fixtures.DuplicateEvidenceReviewTests()._duplicate_client(supporting=supporting)
+    client, request_id = fixtures.duplicate_evidence_client(supporting=supporting)
     result = execute(AdmittedRequest(100, request_id=request_id), client)
     assert result["reason_code"] == "possible-semantic-duplicate"
     assert result["write_attempts"] == 0
