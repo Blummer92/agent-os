@@ -186,7 +186,7 @@ _DUPLICATE_WORDS = {
     "automatic": "automate", "automatically": "automate", "automated": "automate",
     "payload": "signal", "payloads": "signal", "metadata": "signal",
     "decision": "signal", "decisions": "signal", "emitted": "signal",
-    "emits": "signal", "emit": "signal", "signal": "signal", "signals": "signal",
+    "emits": "signal", "emit": "signal", "signals": "signal",
 }
 _DUPLICATE_STOPWORDS = frozenset({
     "a", "an", "and", "are", "as", "at", "be", "before", "by", "do",
@@ -345,16 +345,16 @@ def _read_stable_duplicate(client, source_id: str, row: Mapping) -> tuple[str, M
     return page_id, current, lesson_id
 
 
-def _reuse_duplicate(client, source_id: str, row: Mapping, lesson: Mapping,
-                     result: dict) -> dict:
-    """Read back a single canonical duplicate, log reuse but not fake usage.
+def _reuse_scanned_duplicate(client, source_id: str, row: Mapping, result: dict) -> dict:
+    """Read back a single qualified duplicate; log reuse but not fake usage.
 
     The outcome is an immutable, no-mutation writer receipt; the actual
     applied-lesson metrics are calculated separately from verified CKR6/CKR7
     GitHub application receipts, never from duplicate title encounters.
     """
     snapshot = _read_stable_duplicate(client, source_id, row)
-    if snapshot is None or not _direct_duplicate(snapshot[1], lesson):
+    # The scan already qualified the row, and the GET confirmed all properties.
+    if snapshot is None:
         result.update(status="conflict", reason_code="duplicate-changed-before-reuse")
         return result
     page_id, current, lesson_id = snapshot
@@ -415,9 +415,8 @@ def _find_semantic_duplicates(client, source_id: str, lesson: Mapping) -> tuple[
     rows = result.get("results")
     if type(rows) is not list or len(rows) > _MAX_DUPLICATE_ROWS:
         raise WriteBlocked("incomplete-duplicate-scan")
-    matches = set()
     reviews = {}
-    direct_matches = {}
+    direct_row = None
     seen_page_ids = set()
     seen_lesson_ids = set()
     for row in rows:
@@ -434,15 +433,13 @@ def _find_semantic_duplicates(client, source_id: str, lesson: Mapping) -> tuple[
         seen_page_ids.add(page_id)
         seen_lesson_ids.add(lesson_id)
         if _possible_same_lesson(lesson["Lesson Learned"], row_title):
-            matches.add(lesson_id)
             reviews[lesson_id] = _duplicate_evidence_review(row, lesson, lesson_id)
             if _direct_duplicate(row, lesson):
-                direct_matches[lesson_id] = row
-    if len(matches) > 10:
+                direct_row = row
+    if len(reviews) > 10:
         raise WriteBlocked("ambiguous-duplicate-scan")
-    ordered = tuple(sorted(matches, key=lambda value: int(value[3:])))
-    return (ordered, [reviews[lesson_id] for lesson_id in ordered],
-            direct_matches.get(ordered[0]) if len(ordered) == 1 else None)
+    ordered = tuple(sorted(reviews, key=lambda value: int(value[3:])))
+    return ordered, [reviews[lesson_id] for lesson_id in ordered], direct_row if len(ordered) == 1 else None
 
 
 def _find_lesson_id(client, source_id: str, lesson_id: str) -> Mapping | None:
@@ -563,8 +560,8 @@ def execute(request: AdmittedRequest, client) -> dict:
         "activation_prerequisites": None,
     }
     try:
-        lesson = dict(lesson_for(request.request_id))
-        target = entry_for(request.request_id)["target_lesson_id"]
+        entry = entry_for(request.request_id)
+        lesson, target = dict(entry["properties"]), entry["target_lesson_id"]
         if target != request.expected_lesson_id:
             raise WriteBlocked("reviewed-target-lesson-mismatch")
         source_id = notion_id(client.verify_binding())
@@ -584,7 +581,7 @@ def execute(request: AdmittedRequest, client) -> dict:
                 if existing is not None and _page_state(direct_row) != _page_state(existing):
                     result.update(status="conflict", reason_code="duplicate-changed-before-reuse")
                     return result
-                return _reuse_duplicate(client, source_id, direct_row, lesson, result)
+                return _reuse_scanned_duplicate(client, source_id, direct_row, result)
             if possible:
                 result.update(status="blocked", reason_code="possible-semantic-duplicate",
                               duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)
@@ -623,7 +620,7 @@ def execute(request: AdmittedRequest, client) -> dict:
             # must never be resolved by POST or a force-rearmed tag.
             possible, reviews, direct_row = _find_semantic_duplicates(client, source_id, lesson)
             if direct_row is not None:
-                return _reuse_duplicate(client, source_id, direct_row, lesson, result)
+                return _reuse_scanned_duplicate(client, source_id, direct_row, result)
             if possible:
                 result.update(status="blocked", reason_code="possible-semantic-duplicate",
                               duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)

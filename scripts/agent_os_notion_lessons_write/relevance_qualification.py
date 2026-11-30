@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from .catalog import entry_for, lesson_for
+from .catalog import entry_for
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ def qualify_reviewed_create(
     )
 
     entry = entry_for(request_id)
-    values = lesson_for(request_id)
+    values = entry["properties"]
     if entry["target_lesson_id"] is not None:
         return RelevanceReview(False, ("create-entry-required",), 0, 0, 0, 0)
     if (

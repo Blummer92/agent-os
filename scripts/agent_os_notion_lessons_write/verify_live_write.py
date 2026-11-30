@@ -44,9 +44,10 @@ def verify_persisted_write(
     if not isinstance(writer_result, Mapping):
         return _outcome("unverified", "invalid-writer-result")
     status = writer_result.get("status")
+    request_id = writer_result.get("request_id")
     # Apply admission-to-receipt identity binding to BOTH success-like results.
     if (status in ("persisted", "unchanged") and expected_request_id is not None
-            and writer_result.get("request_id") != expected_request_id):
+            and request_id != expected_request_id):
         return _outcome("unverified", "writer-request-binding-mismatch")
     if status == "unchanged":
         if type(writer_result.get("write_attempts")) is int and writer_result["write_attempts"] == 0 and writer_result.get("readback_verified") is True:
@@ -59,12 +60,9 @@ def verify_persisted_write(
             or writer_result.get("readback_verified") is not True):
         return _outcome("unverified", "writer-receipt-incomplete")
 
-    request_id = writer_result.get("request_id")
     page_id = writer_result.get("page_id")
     lesson_id = writer_result.get("lesson_id")
     revision = writer_result.get("revision")
-    if expected_request_id is not None and request_id != expected_request_id:
-        return _outcome("unverified", "writer-request-binding-mismatch")
     if (type(request_id) is not str or type(page_id) is not str
             or type(lesson_id) is not str or LESSON_ID.fullmatch(lesson_id) is None
             or type(revision) is not str or not revision):

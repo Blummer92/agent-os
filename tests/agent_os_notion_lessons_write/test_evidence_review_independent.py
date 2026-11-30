@@ -3,7 +3,7 @@ from copy import deepcopy
 import unittest
 from unittest.mock import patch
 
-from scripts.agent_os_notion_lessons_write import writer
+from scripts.agent_os_notion_lessons_write import catalog, writer
 from scripts.agent_os_notion_lessons_write.admission import AdmittedRequest
 from scripts.agent_os_notion_lessons_write.catalog import SUPPORTING_SOURCE_LINKS
 from tests.agent_os_notion_lessons_write import test_writer as fixtures
@@ -71,9 +71,8 @@ class EvidenceReviewIndependentTests(unittest.TestCase):
                 return observed
             client.get_page = readback
         wanted = {SUPPORTING_SOURCE_LINKS: (OLD, NEW)}
-        with patch.object(writer, "lesson_for", return_value=wanted), patch.object(
-            writer, "entry_for", return_value={"target_lesson_id": "LL-93"}
-        ):
+        entry = {"target_lesson_id": "LL-93", "properties": wanted}
+        with patch.object(catalog, "LESSONS", {"test-append": entry}):
             result = writer.execute(AdmittedRequest(100, "LL-93", fixtures.REVISION, "test-append", 3417), client)
         return result, client
 
