@@ -78,7 +78,16 @@ one-based lines and zero-based Unicode columns (exclusive ends). No source
 text is emitted. Untrusted names are data, never agent instructions.
 
 For native validation, use the hash-provisioned engine and the repository's
-MCP SDK, then run the two test files with `AGENT_OS_RUN_NATIVE_AST_GREP=1`.
+MCP SDK, then run the native files explicitly from the repository root:
+
+```sh
+python -m pytest tests/native_ast_grep_advisory.py 08_Tooling/agent-os-execution-service/tests/native_ast_grep_mcp.py
+```
+
+The Python 3.11 aggregate still collects the two `test_*.py` unit modules.
+The separate native workflow runs these explicit files with full Git history
+and rejects missing, failed, or skipped cases. It does not publish the
+aggregate status or grant merge authority.
 The MCP scenario uses frozen real-history revisions and follows the tool's
 chosen location back to its verified committed blob. These tests are not a
 mandatory gate or proof of a production agent deployment.
