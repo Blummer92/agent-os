@@ -313,6 +313,11 @@ def _profile(path: str, mode: str) -> tuple[str | None, str, str]:
     return language, "production", "maintained-implementation-or-automation"
 
 
+def classify_source_path(path: str, git_mode: str) -> tuple[str | None, str, str]:
+    """Classify a validated Git-relative path and its independently observed mode."""
+    return _profile(path, git_mode)
+
+
 def _component(path: str) -> str:
     p = PurePosixPath(path)
     if len(p.parts) == 1:
@@ -365,7 +370,7 @@ def discover(root: Path, revision: str = "HEAD") -> Inventory:
         ):
             raise ValueError("invalid-source-tree-entry")
         seen.add(path)
-        language, profile, reason = _profile(path, mode)
+        language, profile, reason = classify_source_path(path, mode)
         items.append(
             Source(
                 path,
