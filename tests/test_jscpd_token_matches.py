@@ -113,10 +113,11 @@ def test_report_lane_and_guard(tmp_path, monkeypatch, mode, add_bad, expected):
     assert guard.classify_payload("jscpd", summary, head)[0] == expected
     assert summary["candidate_count"] == 0
     if mode == "mild":
-        assert summary["verified_token_match_count"] == 1
+        assert summary.get("verified_token_match_count") == 1
         raw_name = "jscpd-report.json" if expected == "ok" else "quarantined-report.json"
         raw = json.loads((output/"raw"/raw_name).read_text())
         assert raw["duplicates"] == []
+        assert isinstance(raw.get("verified_token_matches"), list)
         assert len(raw["verified_token_matches"]) == 1
     else:
         assert "verified_token_match_count" not in summary
@@ -124,5 +125,34 @@ def test_report_lane_and_guard(tmp_path, monkeypatch, mode, add_bad, expected):
         assert summary["detail"] == "out-of-range-clone-location"
     if expected == "ok":
         assert summary["duplicate_clone_count"] == 0
-        forged = {**summary, "verified_token_match_count": 2}
-        assert guard.classify_payload("jscpd", forged, head)[0] == "invalid-evidence"
+        for changes in (
+            {"verified_token_match_count": 2},
+            {"verified_token_match_count": True},
+            {"mode": "strict"},
+            {"duplicate_clone_count": -1, "native_candidate_count": 0},
+        ):
+            forged = {**summary, **changes}
+            assert guard.classify_payload("jscpd", forged, head)[0] == "invalid-evidence"
+
+
+def test_token_floor_is_inclusive(tmp_path):
+    expected = 4 * len(ITEMS) + 4  # assignment, parens, and four tokens per item
+    clones, matches, invalid = classify(tmp_path, WRAPPED, UNWRAPPED, min_tokens=expected)
+    assert not clones and not invalid
+    assert [row["token_count"] for row in matches] == [expected]
+
+
+def test_comments_are_still_compared(tmp_path):
+    left = [*WRAPPED[:-1], WRAPPED[-1] + b"  # first"]
+    right = [UNWRAPPED[0] + b"  # second"]
+    clones, matches, invalid = classify(tmp_path, left, right)
+    assert not clones and not matches
+    assert [row["reason"] for row in invalid] == ["clone-span-length-mismatch"]
+
+
+def test_token_proof_stops_at_cumulative_byte_budget(tmp_path, monkeypatch):
+    cost = sum(len(b"\n".join(lines) + b"\n") for lines in (WRAPPED, UNWRAPPED))
+    monkeypatch.setattr(scanner, "MAX_UNEQUAL_PROOF_BYTES", cost - 1)
+    clones, matches, invalid = classify(tmp_path, WRAPPED, UNWRAPPED)
+    assert not clones and not matches
+    assert [row["reason"] for row in invalid] == ["clone-span-length-mismatch"]
