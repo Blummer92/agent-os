@@ -14,6 +14,7 @@ LL87_GUARDRAIL_REQUEST_ID = "ll-87-guardrail-refinement-2026-10-10"
 CONTINUATION_CONSUMER_REQUEST_ID = "continuation-live-consumer-2026-10-30"
 CKR6_SELECTION_SUFFICIENCY_REQUEST_ID = "ckr6-selection-sufficiency-2026-11-18"
 FIXTURE_RETIREMENT_PROOF_REQUEST_ID = "fixture-retirement-proof-2026-11-27"
+SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID = "scanner-findings-exact-source-2026-11-29"
 
 # Narrative fields are required on every reviewed entry.
 NARRATIVE_TYPES = MappingProxyType({
@@ -688,6 +689,19 @@ LESSONS = MappingProxyType({
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4144",
             "What Happened": "A deletion test passed because one edit missed its target and PYTHONPATH could still supply omitted helpers. In isolation, all five verified removals failed. Diagnosis: The removal and import isolation were not verified.",
             "What To Do Next Time": "Read back the intended removal, run in disposable isolated imports without the original checkout on PYTHONPATH, compare exact collected test IDs and run a control that must fail.",
+            "Area": "Testing",
+        }),
+    }),
+    # #4174: reviewed CKR6 candidate; creation requires a separate owner command.
+    SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Keep rejected rows with their reason and verified coordinates. Never treat an incomplete scanner report as clean, and never use a green aggregate as proof that an advisory report is valid.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Verify scanner findings against exact source, even when the tool completes",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4174",
+            "What Happened": "jscpd 4.0.5 scanned the same 165 committed files in mild and strict modes. The validator rejected 16 of 55 mild rows and 25 of 111 strict rows. Rejected rows included unequal in-range spans, not just impossible coordinates. Both advisory reports were incomplete despite a passing aggregate.",
+            "What To Do Next Time": "Compare scanner modes or versions on identical pinned inputs. Verify both spans against the exact source blobs, interpret reported lengths according to the scanner version's convention, and count impossible coordinates separately from unequal but in-range spans.",
             "Area": "Testing",
         }),
     }),
