@@ -10,6 +10,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
+from statistics import median_low
 from hashlib import sha256
 from importlib import metadata
 from pathlib import Path, PurePosixPath
@@ -64,12 +65,21 @@ class Capture:
             self.skips.append(report.nodeid)
 
 
-def partition(paths: Counter[str]) -> list[list[str]]:
+def partition(
+    paths: Counter[str], timings: dict[str, int] | None = None, *, count_only: bool = False,
+) -> list[list[str]]:
     require(len(paths) >= LANES, "insufficient-modules")
     lanes: list[list[str]] = [[] for _ in range(LANES)]
     loads = [0] * LANES
 
+    known = {p: ticks for p, ticks in (timings or {}).items() if p in paths}
+    rate = median_low([max(1, t // max(1, paths[p])) for p, t in known.items()]) if known else 0
+
     def weight(p: str) -> int:
+        if count_only:
+            return paths[p]
+        if known:
+            return max(1, known.get(p, rate * paths[p]))
         return SELECTED_SLOW_FILES.get(p, 0) * 250 + paths[p] * 2 + 1
 
     for path in sorted(paths, key=lambda p: (-weight(p), p)):
@@ -102,17 +112,31 @@ def read(path: Path) -> bytes:
     return raw
 
 
-def plan(output: Path, binding: dict[str, str]) -> None:
+def collect_paths() -> Counter[str]:
     import pytest
 
     tracked = tracked_python()
     capture = Capture()
-    start = monotonic()
     code = pytest.main(["tests", "--collect-only", "-q", "-p", "no:cacheprovider"], plugins=[capture])
     require(code == 0 and bool(capture.items), "collection-failed")
     require(len(set(capture.items)) == len(capture.items), "duplicate-collected-id")
-    paths = Counter(module_path(n, tracked) for n in capture.items + capture.skips)
-    write_json(output, dict(binding, lanes=partition(paths), seconds=round(monotonic() - start, 3)))
+    return Counter(module_path(n, tracked) for n in capture.items + capture.skips)
+
+
+def plan(
+    output: Path, binding: dict[str, str], timing_reference: tuple[Path, str] | None = None,
+) -> None:
+    start = monotonic()
+    paths = collect_paths()
+    payload = dict(binding)
+    timings = None
+    if timing_reference is not None:
+        reference, expected = timing_reference
+        timings = read_timing_reference(reference, expected, paths)
+        payload["timing_reference"] = dict(junit_sha256=expected, measured_modules=len(timings),
+                                            fallback_modules=len(paths) - len(timings))
+    payload.update(lanes=partition(paths, timings), seconds=round(monotonic() - start, 3))
+    write_json(output, payload)
 
 
 def read_plan(path: Path, binding: dict[str, str]) -> list[list[str]]:
@@ -131,7 +155,9 @@ def read_plan(path: Path, binding: dict[str, str]) -> list[list[str]]:
     return lanes
 
 
-def load_junit(raw: bytes) -> dict[tuple[str, str], tuple[str, str, str]]:
+def load_junit(
+    raw: bytes, durations: dict[tuple[str, str], int] | None = None,
+) -> dict[tuple[str, str], tuple[str, str, str]]:
     require(b"\x00" not in raw and b"<!DOCTYPE" not in raw.upper() and b"<!ENTITY" not in raw.upper(),
             "invalid-junit")
     suites = ET.fromstring(raw)
@@ -146,9 +172,35 @@ def load_junit(raw: bytes) -> dict[tuple[str, str], tuple[str, str, str]]:
         skips = row.findall("skipped")
         require(len(skips) <= 1, "invalid-junit")
         result[key] = ("skip", skips[0].get("type", ""), skips[0].get("message", "")) if skips else ("pass", "", "")
+        if durations is not None:
+            value = row.get("time", "")
+            match = re.fullmatch(r"([0-9]{1,7})(?:\.([0-9]{1,9}))?", value)
+            require(match is not None, "invalid-reference-testcase-time")
+            whole, fraction = match.groups()
+            durations[key] = int(whole) * 10**9 + int((fraction or "").ljust(9, "0"))
     require(bool(result) and len(result) == int(suite.attrib["tests"]), "junit-count-mismatch")
     require(sum(v[0] == "skip" for v in result.values()) == int(suite.attrib["skipped"]), "junit-count-mismatch")
     return result
+
+
+def read_timing_reference(path: Path, expected: str, paths: Counter[str]) -> dict[str, int]:
+    require(bool(re.fullmatch(r"[a-f0-9]{64}", expected)), "invalid-reference-junit-digest")
+    raw = read(path)
+    require(sha256(raw).hexdigest() == expected, "reference-junit-digest-mismatch")
+    durations: dict[tuple[str, str], int] = {}
+    load_junit(raw, durations)
+    modules = {p.removesuffix(".py").replace("/", "."): p for p in paths}
+    require(len(modules) == len(paths), "ambiguous-reference-module")
+    totals: Counter[str] = Counter()
+    for (classname, name), ticks in durations.items():
+        # Historical paths may have disappeared. Only the fresh collection owns the roster.
+        owner = classname or name
+        while owner and owner not in modules:
+            owner = owner.rpartition(".")[0]
+        if owner:
+            totals[modules[owner]] += ticks
+    require(bool(totals), "reference-junit-no-common-modules")
+    return dict(totals)
 
 
 def environment_sha256() -> str:
@@ -216,8 +268,27 @@ def compare(plan_file: Path, directory: Path, binding: dict[str, str]) -> dict:
     require(len({r["environment_sha256"] for r in receipts.values()}) == 1, "lane-environment-mismatch")
     serial = outcomes.pop("serial")
     complete = json.loads(read(directory / "serial" / "completeness.json"))
-    require(complete.get("verdict") == "COMPLETE" and complete.get("executed_count") == len(serial)
-            and complete.get("missing_count") == 0, "independent-completeness-mismatch")
+    require(isinstance(complete, dict), "independent-completeness-mismatch")
+    outcome = complete.get("outcome")
+    require(
+        complete.get("schema") == "agent-os-ci-test-completeness/1"
+        and complete.get("suite_name") == "root"
+        and complete.get("verdict") == "COMPLETE"
+        and type(complete.get("executed_count")) is int
+        and complete["executed_count"] == len(serial)
+        and all(type(complete.get(key)) is int and complete[key] == 0 for key in (
+            "missing_count", "reference_returncode", "reference_noconftest_returncode",
+        ))
+        and complete.get("skipped_mandatory") == []
+        and complete.get("skip_allowlist_missing") is False
+        and complete.get("skip_allowlist_stale") == []
+        and isinstance(outcome, dict)
+        and all(type(outcome.get(key)) is int for key in ("tests", "errors", "failures", "skipped"))
+        and outcome["tests"] == len(serial)
+        and outcome["errors"] == outcome["failures"] == 0
+        and outcome["skipped"] == sum(row[0] == "skip" for row in serial.values()),
+        "independent-completeness-mismatch",
+    )
     groups = {}
     for lane in outcomes.values():
         require(not groups.keys() & lane.keys(), "overlapping-test-id")
@@ -238,13 +309,19 @@ def main() -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--lane", choices=("serial", "0", "1", "2", "3"))
+    parser.add_argument("--timing-junit", type=Path)
+    parser.add_argument("--timing-junit-sha256")
     args = parser.parse_args()
     try:
+        timing_args = (args.timing_junit is not None, args.timing_junit_sha256 is not None)
+        require(timing_args == (False, False) or
+                (args.operation == "plan" and all(timing_args)), "arguments-invalid")
         os.environ.pop("PYTEST_ADDOPTS", None)
         os.environ["PYTHONPATH"] = str(Path.cwd() / "src")
         binding = identity()
         if args.operation == "plan":
-            plan(args.output, binding)
+            reference = (args.timing_junit, args.timing_junit_sha256) if all(timing_args) else None
+            plan(args.output, binding, reference)
         elif args.operation == "run":
             require(args.plan is not None and args.lane is not None, "arguments-invalid")
             run_lane(args.lane, args.plan, args.output, binding)
