@@ -517,7 +517,9 @@ def test_diagnostic_rows_do_not_depend_on_current_surface_binding(monkeypatch) -
     monkeypatch.delenv(LESSONS_LEARNED_DATA_SOURCE_ENV, raising=False)
     execute_read, status, reason, source_unavailable = mcp_server._lesson_route([{"id": "fixture"}])
     assert execute_read is not None
-    assert execute_read({}) == {"results": [{"id": "fixture"}]}
+    # Well-formed terminal page: the override must satisfy the orchestrator's
+    # pagination mandate (has_more + next_cursor), not just return raw rows.
+    assert execute_read({}) == {"results": [{"id": "fixture"}], "has_more": False, "next_cursor": None}
     assert status == "diagnostic-override"
     assert reason == "diagnostic-lesson-rows"
     assert source_unavailable is False

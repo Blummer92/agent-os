@@ -968,11 +968,18 @@ jobs:
           python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
+          if [[ -f tests/test_jscpd_advisory.py ]]; then
+            prefix="$RUNNER_TEMP/jscpd-contract"
+            npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund --no-save jscpd@4.0.5
+            test "$("$prefix/node_modules/.bin/jscpd" --version)" = "4.0.5"
+            printf '%s\n' "$prefix/node_modules/.bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Run aggregate validation
         id: aggregate
         env:
           CI_JUNIT_DIR: ${{ runner.temp }}/junit-aggregate
+          CI_COVERAGE_DIR: ${{ runner.temp }}/branch-coverage
           # Subtest receipt binding (JUnit counter repair): the producer
           # records the workflow run id, attempt and authoritative head
           # in each per-suite receipt, so the collector can verify the
@@ -982,7 +989,16 @@ jobs:
           CI_JUNIT_RUN_ID: ${{ github.run_id }}
           CI_JUNIT_RUN_ATTEMPT: ${{ github.run_attempt }}
           CI_JUNIT_HEAD_SHA: ${{ steps.authority.outputs.head_sha || github.sha }}
-        run: bash ./scripts/validate-all.sh
+        run: bash ./scripts/ci-local.sh --hosted
+
+      - name: Upload branch coverage evidence
+        if: ${{ always() && (steps.aggregate.outcome == 'success' || steps.aggregate.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: branch-coverage-aggregate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/branch-coverage/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Record not-executed infrastructure receipt
         # Only when a pre-aggregate step failed and the aggregate step
@@ -1108,6 +1124,22 @@ jobs:
         id: generate
         continue-on-error: true
         run: python -m scripts.jscpd_advisory --output tmp/jscpd-advisory --sha "${{ github.event.pull_request.head.sha }}"
+      - name: Compare strict jscpd on the same files (PR 4174 trial)
+        if: ${{ !cancelled() && github.event.pull_request.number == 4174 }}
+        timeout-minutes: 6
+        env:
+          TRIAL_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python -m scripts.jscpd_advisory --output tmp/jscpd-strict-trial --sha "$TRIAL_HEAD_SHA" --mode strict
+      - name: Upload isolated strict trial evidence
+        if: ${{ !cancelled() && github.event.pull_request.number == 4174 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: jscpd-strict-trial-4174-attempt-${{ github.run_attempt }}
+          path: tmp/jscpd-strict-trial/
+          if-no-files-found: error
+          retention-days: 7
       - name: Record advisory evidence health
         id: health
         if: always()
@@ -1194,6 +1226,53 @@ jobs:
       - name: Verify pyan3 advisory evidence
         if: always()
         run: python -m scripts.advisory_evidence_guard --kind pyan3 --file tmp/pyan3-advisory/pyan3-advisory.json --sha "${{ github.event.pull_request.head.sha }}"
+
+  python-quality-advisory:
+    name: Python quality pilot (advisory)
+    # Do not execute a fork's checkout. Start with protected main and
+    # owner-authored, owner-triggered branches in the same repository.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      QUALITY_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out the exact pilot revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.QUALITY_HEAD }}
+          persist-credentials: false
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install pinned quality scanners
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/python-quality-venv"
+          "$RUNNER_TEMP/python-quality-venv/bin/python" -m pip install --only-binary=:all: -r scripts/ci-python-quality-requirements.txt
+      - name: Run Black, mypy, and Vulture
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: |
+          py="$RUNNER_TEMP/python-quality-venv/bin/python"
+          if [ ! -x "$py" ]; then py=python; fi
+          "$py" -m scripts.agent_os_ci_python_quality --head "$QUALITY_HEAD" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --output "$RUNNER_TEMP/python-quality"
+      - name: Upload Python quality evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-quality-advisory-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-quality/python-quality.json
+          if-no-files-found: error
+          retention-days: 7
 
   aggregate-gate:
     # Terminal disposition only when authoritative aggregate validation is

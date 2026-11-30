@@ -13,6 +13,8 @@ LL93_METADATA_REQUEST_ID = "ll-93-descriptive-metadata-2026-10-08"
 LL87_GUARDRAIL_REQUEST_ID = "ll-87-guardrail-refinement-2026-10-10"
 CONTINUATION_CONSUMER_REQUEST_ID = "continuation-live-consumer-2026-10-30"
 CKR6_SELECTION_SUFFICIENCY_REQUEST_ID = "ckr6-selection-sufficiency-2026-11-18"
+FIXTURE_RETIREMENT_PROOF_REQUEST_ID = "fixture-retirement-proof-2026-11-27"
+SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID = "scanner-findings-exact-source-2026-11-29"
 
 # Narrative fields are required on every reviewed entry.
 NARRATIVE_TYPES = MappingProxyType({
@@ -644,6 +646,63 @@ LESSONS = MappingProxyType({
                 "https://github.com/Blummer92/agent-os/issues/520",
                 "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
             ),
+        }),
+    }),
+    # #4026: reviewed tie-coverage candidate; creation requires a separate owner command.
+    "ckr2-explicit-library-tie-coverage": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Never promote a lower relevance bucket or bypass provenance to gain coverage. Keep the existing candidate and selection limits. If reordering changes which lesson IDs make the cutoff, replay the original shortlist in its original order. Keep any prior refusal unless missing required-library coverage was the only reason.",
+            "Learning Type": "Testing lesson",
+            "Lesson Learned": "Preserve explicitly requested library coverage within lesson-ranking ties",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4026",
+            "What Happened": "Several tied lessons for one requested library can fill a bounded shortlist and displace the only equally relevant lesson for another requested library. Diagnosis: Selecting by tie order alone ignores distinct explicit-library coverage before the shortlist is cut.",
+            "What To Do Next Time": "Within the same relevance bucket, preserve the widest coverage of explicitly requested libraries before truncating. Keep the existing deterministic order when coverage is equal.",
+            "Area": "Governance",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/pull/4097",),
+        }),
+    }),
+    # #4026: reviewed reversed-instruction matcher-test candidate; creation requires a separate owner command.
+    "ckr2-reversed-instruction-lexical-match": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "A keyword hit is not evidence that guidance recommends the right action. Keep provenance, eligibility and write authority separate from relevance.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Test the opposite instruction when qualifying lexical lesson matches",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4114",
+            "What Happened": "The Notion executor matcher accepted guidance that marked dispatch complete despite an error, or handled the error after completion. Three native selector cases and one writer-qualification case failed with the old predicate. The repaired predicate passed focused CI. Diagnosis: Independent failure and completion keywords showed topic overlap but did not establish the direction or order of the recommended action.",
+            "What To Do Next Time": "Pair a real positive with hard negatives that keep the same topic words but reverse the action or ordering. Assert that the reversed advice does not earn a contextual match or pass writer qualification.",
+            "Area": "Governance",
+            "Supporting Source Links": (
+                "https://github.com/Blummer92/agent-os/issues/4026",
+                "https://github.com/Blummer92/agent-os/pull/4115",
+            ),
+        }),
+    }),
+    # Draft from PR #4144; Instinct checked the live catalog for duplicates.
+    FIXTURE_RETIREMENT_PROOF_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Never treat a green mutant as retirement evidence if the transform was not applied, the dependency remains importable, or the selected tests changed.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Prove fixture removal before counting a green deletion test",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4144",
+            "What Happened": "A deletion test passed because one edit missed its target and PYTHONPATH could still supply omitted helpers. In isolation, all five verified removals failed. Diagnosis: The removal and import isolation were not verified.",
+            "What To Do Next Time": "Read back the intended removal, run in disposable isolated imports without the original checkout on PYTHONPATH, compare exact collected test IDs and run a control that must fail.",
+            "Area": "Testing",
+        }),
+    }),
+    # #4174: reviewed CKR6 candidate; creation requires a separate owner command.
+    SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Keep rejected rows with their reason and verified coordinates. Never treat an incomplete scanner report as clean, and never use a green aggregate as proof that an advisory report is valid.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Verify scanner findings against exact source, even when the tool completes",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4174",
+            "What Happened": "jscpd 4.0.5 scanned the same 165 committed files in mild and strict modes. The validator rejected 16 of 55 mild rows and 25 of 111 strict rows. Rejected rows included unequal in-range spans, not just impossible coordinates. Both advisory reports were incomplete despite a passing aggregate.",
+            "What To Do Next Time": "Compare scanner modes or versions on identical pinned inputs. Verify both spans against the exact source blobs, interpret reported lengths according to the scanner version's convention, and count impossible coordinates separately from unequal but in-range spans.",
+            "Area": "Testing",
         }),
     }),
 })

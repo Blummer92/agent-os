@@ -143,7 +143,7 @@ def test_rank_once_production_snapshot_preserves_original_priority(kind, monkeyp
 
 
 def test_full_population_scores_are_not_recomputed_after_cut(monkeypatch):
-    original = bridge.contextual_tie_scores
+    original = cks.contextual_tie_scores
     observed = []
 
     def full_population(request, tied):
@@ -151,11 +151,7 @@ def test_full_population_scores_are_not_recomputed_after_cut(monkeypatch):
         observed.append(len(bound))
         return original(request, bound)
 
-    def forbidden_second_pass(_request, _tied):
-        raise AssertionError("Second CKR2 contextual rescore was called")
-
-    monkeypatch.setattr(bridge, "contextual_tie_scores", full_population)
-    monkeypatch.setattr(cks, "contextual_tie_scores", forbidden_second_pass)
+    monkeypatch.setattr(cks, "contextual_tie_scores", full_population)
     result, ranked = _replay_with_rank_receipt(monkeypatch, request(), _rows())
     assert ranked.selected_lesson_ids == ("LL-50", "LL-18", "LL-9")
     _assert_generic_abstention(result)
@@ -284,7 +280,8 @@ def test_production_filters_ineligible_before_selecting_without_rescoring(monkey
     assert ranked.selection_reason_codes == ("knowledge-sufficient",)
     assert ranked.selected_lesson_ids == ("LL-18", "LL-9", "LL-55")
     _assert_generic_abstention(result)
-    assert result.candidate_count == 4
+    # Backfill the disabled identity without recalculating full-pool weights.
+    assert result.candidate_count == 5
 
 
 @pytest.mark.parametrize("learning_type", [
@@ -436,3 +433,51 @@ def test_rank_once_orders_case_distinct_ids_independently_of_provider_order(cut,
         assert prepolicy.candidate_count == 5
         assert prepolicy.selected_lesson_ids == expected_plan[:3]
     _assert_generic_abstention(result)
+
+
+def test_rank_once_multi_library_coverage_survives_bridge_and_preflight():
+    source = _normalized()
+    req = request(
+        task_reference="zzzz qqqq",
+        capability_keywords=("testing",),
+        library_hints=("alpha", "beta"),
+    )
+    # All four records receive the same exact-library bucket. A three-item
+    # lexical prefix would omit beta; coverage-aware ordering must retain it
+    # before the CKR11 five-identity cut, with no CKR2 contextual rescore.
+    records = tuple(
+        replace(
+            source[index],
+            lesson_id=ident,
+            library_name=library,
+            title="synthetic lesson",
+            what_to_do_next_time="synthetic guidance",
+            guardrail="synthetic guardrail",
+        )
+        for index, (ident, library) in enumerate((
+            ("a", "alpha"), ("b", "alpha"), ("c", "alpha"), ("z", "beta")
+        ))
+    )
+    bounded, order = bridge._bound_relevant_lessons_with_order(req, records)
+    assert order == ("a", "b", "z", "c")
+    result = consume_lesson_preflight(req, bounded, _ranked_order=order)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("a", "b", "z")
+
+
+class _StringSubclass(str):
+    """Equal to a trusted ID by value, but not its serialized input type."""
+
+
+@pytest.mark.parametrize("order", [
+    ["high", "low"],
+    (_StringSubclass("high"), "low"),
+], ids=["list-plan", "non-exact-identity-type"])
+def test_ckr2_rejects_type_lookalikes_for_frozen_ranking(order):
+    outcome = cks._select_coding_knowledge(
+        request(library_hints=("pinned-lib",)), _direct_candidates(), _ranked_order=order
+    )
+    assert outcome.sufficiency_status is cks.SufficiencyStatus.MANUAL_REVIEW
+    assert outcome.reason_codes == ("upstream-ranking-order-mismatch",)
+    assert outcome.selected == ()
+    assert outcome.authority_created is False
