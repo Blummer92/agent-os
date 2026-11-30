@@ -14,20 +14,12 @@ from scripts.agent_os_notion_lessons_write.catalog import (
 )
 from tests.agent_os_notion_lessons_write import test_semantic_snapshot as scan
 from tests.agent_os_notion_lessons_write import test_writer as fixtures
+from tests.agent_os_notion_lessons_write.test_duplicate_scan_limits import TITLE_BOUNDARY_CASES
 
 
 @pytest.mark.parametrize(
     "left,right,expected",
-    [
-        ("Cache", "cache", True),
-        ("Ｃａｃｈｅ setup", "cache setup", True),
-        ("cache Python inventory", "cache Python benchmark", False),
-        (
-            "cache Python inventory package schema source branch proposal",
-            "cache Python inventory output title report entry dependency",
-            False,
-        ),
-    ],
+    TITLE_BOUNDARY_CASES,
 )
 def test_title_matching_boundary(left, right, expected):
     assert writer._possible_same_lesson(left, right) is expected

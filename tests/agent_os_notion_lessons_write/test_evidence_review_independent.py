@@ -12,11 +12,6 @@ OLD = "https://github.com/Blummer92/agent-os/issues/3485"
 NEW = "https://github.com/Blummer92/agent-os/pull/3670"
 PRIMARY = "https://github.com/Blummer92/agent-os/issues/3690"
 
-def supporting(ref):
-    return {"type": "rich_text", "rich_text": [
-        {"type": "text", "plain_text": ref, "text": {"content": ref}},
-    ]}
-
 class EvidenceReviewIndependentTests(unittest.TestCase):
     def duplicate(self, defect=None):
         client, request_id = fixtures.duplicate_evidence_client()
@@ -30,11 +25,11 @@ class EvidenceReviewIndependentTests(unittest.TestCase):
                 {"type": "text", "text": None},
             ]
         elif defect == "duplicate-support":
-            entry = supporting(OLD)
+            entry = fixtures._prop(SUPPORTING_SOURCE_LINKS, OLD)
             row["properties"][SUPPORTING_SOURCE_LINKS] = entry
             entry["rich_text"].append(deepcopy(entry["rich_text"][0]))
         elif defect == "link-divergence":
-            row["properties"][SUPPORTING_SOURCE_LINKS] = supporting(OLD)
+            row["properties"][SUPPORTING_SOURCE_LINKS] = fixtures._prop(SUPPORTING_SOURCE_LINKS, OLD)
             row["properties"][SUPPORTING_SOURCE_LINKS]["rich_text"][0]["href"] = PRIMARY
         return writer.execute(AdmittedRequest(100, request_id=request_id), client), client
 
@@ -52,7 +47,7 @@ class EvidenceReviewIndependentTests(unittest.TestCase):
 
     def run_append(self, mutation=None):
         existing = fixtures.page()
-        existing["properties"][SUPPORTING_SOURCE_LINKS] = supporting(OLD)
+        existing["properties"][SUPPORTING_SOURCE_LINKS] = fixtures._prop(SUPPORTING_SOURCE_LINKS, OLD)
         existing["properties"]["Source Link"] = {"type": "url", "url": PRIMARY}
         if mutation == "no-primary":
             del existing["properties"]["Source Link"]
