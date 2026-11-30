@@ -146,7 +146,7 @@ def _function_shape(source, span):
         first = len(lines[s - 1].encode()[: n.col_offset].decode())
         last = len(lines[e - 1].encode()[: n.end_col_offset].decode())
         if (s, first, e, last, "function_definition") == span:
-            return (bool(n.type_params), n.returns is not None)
+            return (bool(getattr(n, "type_params", ())), n.returns is not None)
     return None
 
 
