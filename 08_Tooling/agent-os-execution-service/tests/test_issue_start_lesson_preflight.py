@@ -6,6 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent_memory_context_manager.coding_knowledge_selection import (
+    CodingKnowledgeCandidate,
+    KnowledgeCurrentness,
+    SelectedKnowledge,
+)
+
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
@@ -478,3 +484,31 @@ def test_github_result_does_not_attest_an_unselected_lesson(monkeypatch):
     comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=1)
     assert result["selected_lessons"] == []
     assert "guidance_sha256" not in comment
+
+
+@pytest.mark.parametrize(("source_system", "guidance"), [
+    ("other-catalog", ("Recommendation.", "Guardrail.")),
+    ("notion-lessons-learned", ()),
+    ("notion-lessons-learned", ("Recommendation.",)),
+    ("notion-lessons-learned", ("Recommendation.", "Guardrail.", "Unexpected third field.")),
+])
+def test_selected_provenance_never_attests_an_unsupported_guidance_shape(source_system, guidance):
+    candidate = CodingKnowledgeCandidate(
+        knowledge_id="LL-63",
+        source_system=source_system,
+        source_revision="2026-09-09T20:09:14.067Z",
+        currentness=KnowledgeCurrentness.CURRENT,
+        name="Fixture guidance",
+        ecosystem="agent-os",
+        library_name=None,
+        capability_kind="testing",
+        use_when=guidance,
+    )
+    selected = SelectedKnowledge(candidate, ("fixture-selection",))
+    result = SimpleNamespace(selection=SimpleNamespace(selected=(selected,)))
+
+    assert preflight.selected_lesson_provenance(result, include_guidance_digest=True) == [{
+        "lesson_id": "LL-63",
+        "source_revision": "2026-09-09T20:09:14.067Z",
+        "selection_reason_codes": ["fixture-selection"],
+    }]
