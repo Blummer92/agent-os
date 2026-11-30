@@ -31,6 +31,8 @@ from instructional_workflow_contracts.material_requirement import (
     validate_material_requirement,
 )
 
+from tests.fixtures.instructional_workflow_contracts import material_requirement_with_local_handoff
+
 
 def _ref(stable_id: str, owner: str) -> dict[str, object]:
     return {
@@ -43,94 +45,7 @@ def _ref(stable_id: str, owner: str) -> dict[str, object]:
 
 
 def valid_requirement() -> dict[str, object]:
-    value: dict[str, object] = {
-        "identity": {
-            "contract_version": "curriculum-material-requirement-v1",
-            "requirement_id": "requirement-1",
-            "record_revision": 1,
-            "course_ref": "course-1",
-            "unit_ref": "unit-1",
-            "lesson_ref": "lesson-1",
-            "created_at": "2026-07-30T00:00:00Z",
-            "created_by": "instructional-materials-coach",
-            "source_fingerprint": "0" * 64,
-        },
-        "artifact": {"artifact_type": "worksheet", "subject_metadata": "neutral"},
-        "instructional": {
-            "purpose": "Provide guided practice.",
-            "audience": "students",
-            "required_sections": ["directions", "practice"],
-        },
-        "handoff_reference": {
-            "handoff_id": "handoff-1",
-            "contract_version": "curriculum-workflow-handoff-v1",
-            "record_revision": 1,
-            "fingerprint": "b" * 64,
-        },
-        "learning_evidence": {
-            "learning_objective_ref": _ref("objective-1", "unit-alignment-agent"),
-            "success_criteria_ref": _ref("criteria-1", "unit-alignment-agent"),
-            "evidence_target_ref": _ref("evidence-1", "unit-alignment-agent"),
-            "alignment_owner": "unit-alignment-agent",
-        },
-        "modeling": {
-            "modeling_readiness_ref": _ref("modeling-1", "teacher-modeling-coach"),
-            "materials_extract_ref": _ref("extract-1", "teacher-modeling-coach"),
-            "modeling_owner": "teacher-modeling-coach",
-        },
-        "requirements": {
-            "vocabulary_references": [_ref("vocabulary-1", "unit-alignment-agent")],
-            "accessibility_requirements": ["keyboard-readable", "plain-language"],
-            "content_requirements": ["cite-supplied-sources"],
-            "classroom_use_requirements": ["teacher-review-before-use"],
-        },
-        "assets": [{
-            "asset_id": "asset-1",
-            "stable_ref": "asset-ref-1",
-            "access_state": "verified",
-            "permission_state": "permission-documented",
-            "provenance_state": "confirmed",
-        }],
-        "templates": [{
-            "template_id": "template-1",
-            "stable_ref": "template-ref-1",
-            "access_state": "verified",
-            "permission_state": "cleared-internal",
-        }],
-        "destination": {
-            "destination_id": "destination-1",
-            "destination_class": "approved-google-drive-folder",
-            "verification_state": "verified",
-            "exact_reference": "approved-folder-reference-evidence",
-        },
-        "ai_review": {
-            "ai_assisted_generation_permitted": True,
-            "human_review_owner": "instructional-materials-coach",
-            "accessibility_review_required": True,
-            "nondiscrimination_review_required": True,
-        },
-        "provenance": {
-            "citation_expectations": "Cite supplied sources.",
-            "provenance_state": "confirmed",
-            "copyright_state": "permission-documented",
-            "license_state": "licensed",
-            "asset_permission_state": "permission-documented",
-        },
-        "prohibited_data": {
-            "student_identifying_data": False,
-            "protected_attributes": False,
-            "raw_student_work": False,
-            "permanent_learner_profile": False,
-        },
-        "completeness": {"state": "ready-for-planning", "blockers": [], "reason_codes": []},
-        "authority": {
-            "execution_authorized": False,
-            "external_write_authorized": False,
-            "production_authorized": False,
-            "publication_authorized": False,
-            "side_effects_performed": False,
-        },
-    }
+    value = material_requirement_with_local_handoff()
     _refresh(value)
     return value
 
