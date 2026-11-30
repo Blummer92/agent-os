@@ -335,7 +335,8 @@ def _quarantine_coordinates(clone: object, files: dict, staging: Path) -> dict:
     return details
 
 
-def _python_span_tokens(source: bytes, start: int, end: int) -> tuple | None:
+def _python_span_tokens(source: bytes, start: int, end: int, *,
+                        ignore_continuation_newlines: bool = False) -> tuple | None:
     """Use full-source token context; never reinterpret text inside a multiline token."""
     try:
         text = source.decode("utf-8")
@@ -347,7 +348,9 @@ def _python_span_tokens(source: bytes, start: int, end: int) -> tuple | None:
                 continue
             if token.start[0] < start or token.end[0] > end or token.type == tokenize.ERRORTOKEN:
                 return None
-            if token.type == tokenize.NL and not token.line.strip(" \t\r\n"):
+            if token.type == tokenize.NL and (
+                ignore_continuation_newlines or not token.line.strip(" \t\r\n")
+            ):
                 continue
             result.append((token.type, token.string))
     except (UnicodeError, SyntaxError, tokenize.TokenError):
@@ -366,7 +369,31 @@ def _verified_unequal_python_spans(left: tuple, right: tuple) -> bool:
     return tokens is not None and tokens == _python_span_tokens(right_bytes, *right_range)
 
 
-def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = False
+def _token_match_proof(left: tuple, right: tuple, min_tokens: int) -> dict | None:
+    """Prove a complete bounded Python token match, not equal physical lines."""
+    def tokens(side: tuple) -> tuple | None:
+        source, coordinates, _ = side
+        return _python_span_tokens(source, *coordinates, ignore_continuation_newlines=True)
+
+    observed = tokens(left)
+    if observed is None or observed != tokens(right):
+        return None
+    # Do not let whitespace, indentation events or comments satisfy the token
+    # floor. Still compare comments and Python-significant layout above.
+    count = sum(kind in {tokenize.NAME, tokenize.NUMBER, tokenize.STRING, tokenize.OP}
+                for kind, _ in observed)
+    if count < min_tokens:
+        return None
+    return {
+        "token_count": count,
+        "token_sha256": hashlib.sha256(
+            json.dumps(observed, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+        ).hexdigest(),
+    }
+
+
+def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = False,
+                token_matches: list | None = None, min_tokens: int = 60
                 ) -> tuple[list, dict, dict, list]:
     if not isinstance(report, dict) or not isinstance(report.get("duplicates"), list):
         raise ScanError("invalid-native-report")
@@ -412,6 +439,7 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
             row={"format":d["format"],"lines":d["lines"]}
             fragments = []
             locations = []
+            token_proof = None
             for name in ("firstFile","secondFile"):
                 loc=d.get(name)
                 if not isinstance(loc,dict):
@@ -455,7 +483,10 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
                     for (key, start, end), fragment in zip(locations, fragments, strict=True)
                 ]
                 if not _verified_unequal_python_spans(*proof):
-                    raise ScanError("clone-span-length-mismatch")
+                    if token_matches is not None:
+                        token_proof = _token_match_proof(*proof, min_tokens)
+                    if token_proof is None:
+                        raise ScanError("clone-span-length-mismatch")
             if _span(row["firstFile"])==_span(row["secondFile"]):
                 raise ScanError("self-clone-location")
         except ScanError as e:
@@ -469,7 +500,11 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
             signature = tuple(sorted(_span(row[k]) for k in ("firstFile","secondFile")))
             if signature not in seen_spans:
                 seen_spans.add(signature)
-                normalized.append(row)
+                if token_proof is None:
+                    normalized.append(row)
+                else:
+                    row["reported_first_lines"] = row.pop("lines")
+                    token_matches.append({**row, **token_proof})
     return normalized,total,sources,invalid
 
 
@@ -669,7 +704,12 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
             if raw.stat().st_size>MAX_RAW:
                 raise ScanError("native-report-budget-exceeded")
             native=json.loads(raw.read_bytes(),parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite")))
-            clones,total,sources,invalid=_normalized(native,files,stage,quarantine=True)
+            token_matches = []
+            clones,total,sources,invalid=_normalized(
+                native, files, stage, quarantine=True,
+                token_matches=token_matches if active_mode == "mild" else None,
+                min_tokens=bounds["min_tokens"],
+            )
             clones,components,groups,cross=_review(clones,files)
             full={"head_sha":head,"profile":profile,"version":VERSION,"thresholds":bounds,"mode":active_mode,
                   "profile_sha256":evidence["profile_sha256"],
@@ -678,6 +718,9 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
                                 "covered_sources":[{"path":files[key]["path"],"format":fmt,"native_lines":lines}
                                                    for (fmt,key),lines in sorted(sources.items())]},
                   "duplicates":clones}
+            if token_matches:
+                full["verified_token_matches"] = token_matches
+                evidence["verified_token_match_count"] = len(token_matches)
             if invalid:
                 evidence.update(scan_status="incomplete", scanned_files=len(files),
                                 native_report_sha256=hashlib.sha256(raw.read_bytes()).hexdigest(),
@@ -695,7 +738,7 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
                 raw_destination.unlink()
                 raise ScanError("normalized-report-budget-exceeded")
             evidence.update(status="ok",scan_status="complete",scanned_files=len(files),native_token_maps=len(sources),
-                            native_candidate_count=total["clones"], duplicate_clone_count=total["clones"]-len(clones),
+                            native_candidate_count=total["clones"], duplicate_clone_count=total["clones"]-len(clones)-len(token_matches),
                             candidate_count=len(clones),candidates=clones[:SUMMARY_LIMIT],
                             truncated=len(clones)>SUMMARY_LIMIT,raw_full=True,linked_span_groups=groups,
                             cross_component_pairs=cross,statistics=total,
@@ -720,6 +763,7 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
         f"- Status: {evidence['scan_status']} ({evidence.get('detail','verified file coverage')})\n"
         f"- Included / scanned: {evidence.get('eligible_files','unknown')} / {evidence.get('scanned_files','unknown')}\n"
         f"- Observed pair findings: {evidence['candidate_count'] if evidence['raw_full'] else 'unknown'}\n"
+        f"- Verified token-only pairs: {evidence.get('verified_token_match_count', 0)}\n"
         f"- Cross-component pairs: {evidence.get('cross_component_pairs','unknown')}\n"
         f"- Complete machine-readable report: {'yes' if evidence['raw_full'] else 'no'}\n\n"
         "Findings require human review under #1729 and #2502; no code deletion is authorized.\n"

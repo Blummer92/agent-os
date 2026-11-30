@@ -51,3 +51,19 @@ last-minus-first, so a legitimate singleton or single-line map can have zero
 extent. Negative, missing, duplicate, or inconsistent coverage is still
 refused; zero-extent maps do not substantiate clone claims. This distinction
 does not change the policy for incomplete scans.
+
+### Verified token-only matches (Python, mild)
+
+An unequal in-range row that cannot be verified under the line-span rule may
+be recorded separately as a token-only match. Both complete reported excerpts
+must agree when tokenized in their original source context, excluding only
+non-significant newlines. Significant indentation, logical newlines, comments,
+and token values must still agree. A match must meet the configured token floor
+without counting comments or layout markers. The existing proof budgets apply.
+
+The raw report records these rows under `verified_token_matches`, with the
+original ranges, source and span digests, and a token-sequence digest. They
+are not added to `duplicates`, the line-candidate count, or line-pair baseline
+comparisons. Reversed, out-of-file, unbound, or unproven claims still fail
+the advisory evidence check and are retained in quarantine. Strict mode
+does not use this token-only path.
