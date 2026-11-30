@@ -22,6 +22,15 @@ WORKFLOW_PATH = ".github/workflows/agent-os-notion-lessons-write.yml"
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class RecordingNotionOpener:
+    def __init__(self):
+        self.requests = []
+
+    def open(self, request, timeout):
+        self.requests.append(request)
+        return io.BytesIO(json.dumps({"id": PAGE_ID}).encode())
+
+
 class LiveTests(unittest.TestCase):
     def test_missing_existing_credential_refuses_without_network(self):
         with patch.dict("os.environ", {}, clear=True), patch("urllib.request.build_opener", side_effect=AssertionError):
@@ -46,16 +55,8 @@ class LiveTests(unittest.TestCase):
         return client
 
     def test_only_fixed_create_and_update_rest_shapes_are_possible(self):
-        class Response(io.BytesIO):
-            pass
-        class Opener:
-            def __init__(self):
-                self.requests = []
-            def open(self, request, timeout):
-                self.requests.append(request)
-                return Response(json.dumps({"id": PAGE_ID}).encode())
         client = self.client()
-        client._opener = Opener()
+        client._opener = RecordingNotionOpener()
         intended = properties()
         client.create(intended)
         client.update(PAGE_ID, intended)
@@ -77,17 +78,9 @@ class LiveTests(unittest.TestCase):
                 client.create(intended)
 
     def test_direct_create_requires_reservation_and_consumes_it_before_post(self):
-        class Response(io.BytesIO):
-            status = 201
-        class Opener:
-            def __init__(self):
-                self.requests = []
-            def open(self, request, timeout):
-                self.requests.append(request)
-                return Response(json.dumps({"id": PAGE_ID}).encode())
         client = self.client()
         client._create_reserved = False
-        client._opener = Opener()
+        client._opener = RecordingNotionOpener()
         with self.assertRaisesRegex(WriteBlocked, "create-reservation-required"):
             client.create(properties())
         self.assertEqual(client._opener.requests, [])

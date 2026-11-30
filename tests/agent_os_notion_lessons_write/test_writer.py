@@ -11,7 +11,8 @@ from scripts.agent_os_notion_lessons_write.admission import (
     AdmittedRequest, WriteBlocked, admit,
 )
 from scripts.agent_os_notion_lessons_write.catalog import (
-    LL93_METADATA_REQUEST_ID, NARRATIVE_TYPES, REQUEST_ID, WRITABLE_TYPES, lesson_for,
+    LL93_METADATA_REQUEST_ID, NARRATIVE_TYPES, REQUEST_ID, SUPPORTING_SOURCE_LINKS,
+    WRITABLE_TYPES, lesson_for,
 )
 from scripts.agent_os_notion_lessons_write.runner import main
 from scripts.agent_os_notion_lessons_write.writer import execute, properties
@@ -436,7 +437,7 @@ class SemanticDuplicateCreateTests(unittest.TestCase):
         result = execute(AdmittedRequest(100, request_id=CONTINUATION_CONSUMER_REQUEST_ID), client)
         self.assertEqual((result["status"], result["reason_code"]),
                          ("blocked", "possible-semantic-duplicate"))
-        self.assertEqual(result["duplicate_lesson_ids"], ["LL-82"])
+        self.assertEqual(result.get("duplicate_lesson_ids"), ["LL-82"])
         self.assertEqual(result["write_attempts"], 0)
         self.assertNotIn("write", client.calls)
 
@@ -482,37 +483,41 @@ class SemanticDuplicateCreateTests(unittest.TestCase):
 
 
 
+def duplicate_evidence_client(*, supporting=()):
+    """Build the same in-memory candidate for source-review controls."""
+    from scripts.agent_os_notion_lessons_write.catalog import CONTINUATION_CONSUMER_REQUEST_ID
+    duplicate = page()
+    duplicate["properties"]["Lesson ID"]["unique_id"]["number"] = 82
+    duplicate["properties"]["Lesson Learned"] = _prop(
+        "Lesson Learned",
+        "Native execution hosts must enforce continuation; emitted continuation metadata alone is insufficient",
+    )
+    duplicate["properties"]["Source Link"] = _prop(
+        "Source Link", "https://github.com/Blummer92/agent-os/issues/3690"
+    )
+    duplicate["properties"]["Supporting Source Links"] = {
+        "type": "rich_text", "rich_text": [
+            {"type": "text", "plain_text": value, "text": {"content": value}}
+            for value in supporting
+        ],
+    }
+    client = Client()
+    client.rows = [duplicate]
+    client.find_exact = lambda _title: {"results": [], "has_more": False}
+    return client, CONTINUATION_CONSUMER_REQUEST_ID
+
+
 class DuplicateEvidenceReviewTests(unittest.TestCase):
     """A duplicate is a review handoff, never implicit permission to PATCH."""
 
-    def _duplicate_client(self, *, supporting=()):
-        from scripts.agent_os_notion_lessons_write.catalog import CONTINUATION_CONSUMER_REQUEST_ID
-        duplicate = page()
-        duplicate["properties"]["Lesson ID"]["unique_id"]["number"] = 82
-        duplicate["properties"]["Lesson Learned"] = _prop(
-            "Lesson Learned",
-            "Native execution hosts must enforce continuation; emitted continuation metadata alone is insufficient",
-        )
-        duplicate["properties"]["Source Link"] = _prop(
-            "Source Link", "https://github.com/Blummer92/agent-os/issues/3690"
-        )
-        duplicate["properties"]["Supporting Source Links"] = {
-            "type": "rich_text", "rich_text": [
-                {"type": "text", "plain_text": value, "text": {"content": value}}
-                for value in supporting
-            ],
-        }
-        client = Client()
-        client.rows = [duplicate]
-        client.find_exact = lambda _title: {"results": [], "has_more": False}
-        return client, CONTINUATION_CONSUMER_REQUEST_ID
-
     def test_duplicate_reports_only_reviewed_sources_and_changed_field_names(self):
-        client, request_id = self._duplicate_client()
+        client, request_id = duplicate_evidence_client()
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual(result["status"], "blocked")
-        self.assertEqual(result["duplicate_lesson_ids"], ["LL-82"])
-        review, = result["duplicate_evidence_reviews"]
+        self.assertEqual(result.get("duplicate_lesson_ids"), ["LL-82"])
+        reviews = result.get("duplicate_evidence_reviews", [])
+        self.assertEqual(len(reviews), 1)
+        review, = reviews
         self.assertEqual(review["lesson_id"], "LL-82")
         self.assertEqual(review["source_comparison"], "complete")
         self.assertEqual(review["new_source_refs_to_review"], [])
@@ -524,10 +529,12 @@ class DuplicateEvidenceReviewTests(unittest.TestCase):
         self.assertNotIn("Earlier context", str(review))
 
     def test_incomplete_source_metadata_does_not_infer_novel_evidence(self):
-        client, request_id = self._duplicate_client()
+        client, request_id = duplicate_evidence_client()
         del client.rows[0]["properties"]["Supporting Source Links"]
         result = execute(AdmittedRequest(100, request_id=request_id), client)
-        review, = result["duplicate_evidence_reviews"]
+        reviews = result.get("duplicate_evidence_reviews", [])
+        self.assertEqual(len(reviews), 1)
+        review, = reviews
         self.assertEqual(review["source_comparison"], "unavailable")
         self.assertEqual(review["new_source_refs_to_review"], [])
         self.assertNotIn("write", client.calls)
@@ -551,7 +558,7 @@ class DuplicateEvidenceReviewTests(unittest.TestCase):
         )}), ("https://github.com/Blummer92/agent-os/pull/3670",))
 
     def test_duplicate_with_source_limit_stays_review_only(self):
-        client, request_id = self._duplicate_client(supporting=tuple(
+        client, request_id = duplicate_evidence_client(supporting=tuple(
             f"https://github.com/Blummer92/agent-os/issues/{number}"
             for number in range(3485, 3490)
         ))
@@ -560,6 +567,199 @@ class DuplicateEvidenceReviewTests(unittest.TestCase):
         self.assertEqual(result["write_attempts"], 0)
         self.assertNotIn("write", client.calls)
 
+
+
+class DirectDuplicateReuseTests(unittest.TestCase):
+    """Identical lesson => follow canonical ID, no Notion mutation or fake use."""
+
+    def _candidate(self, *, changed_guidance=False, extra_source=False):
+        from scripts.agent_os_notion_lessons_write.catalog import CONTINUATION_CONSUMER_REQUEST_ID
+        reviewed = dict(lesson_for(CONTINUATION_CONSUMER_REQUEST_ID))
+        existing = page(metadata={
+            "Area": reviewed["Area"],
+            "Learning Type": reviewed["Learning Type"],
+            "Source Link": reviewed["Source Link"],
+        })
+        existing["properties"]["Lesson ID"]["unique_id"]["number"] = 82
+        for field in NARRATIVE_TYPES:
+            value = reviewed[field]
+            if field == "Lesson Learned":
+                value = "Native execution hosts must enforce continuation; emitted continuation metadata alone is insufficient"
+            if field == "Guardrail" and changed_guidance:
+                value = "Opposite guardrail requiring review"
+            existing["properties"][field] = _prop(field, value)
+        if extra_source:
+            existing["properties"]["Source Link"] = _prop(
+                "Source Link", "https://github.com/Blummer92/agent-os/issues/3485"
+            )
+        existing["properties"]["Supporting Source Links"] = {
+            "type": "rich_text", "rich_text": [],
+        }
+        client = Client(existing)
+        client.find_exact = lambda _title: {"results": [], "has_more": False}
+        return client, CONTINUATION_CONSUMER_REQUEST_ID
+
+    def test_exact_substance_and_evidence_reuses_ll82_without_write(self):
+        client, request_id = self._candidate()
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("unchanged", "direct-duplicate-reused"))
+        self.assertEqual(result["lesson_id"], "LL-82")
+        self.assertEqual(result["write_attempts"], 0)
+        self.assertTrue(result["readback_verified"])
+        self.assertTrue(result.get("follow_existing_lesson"))
+        self.assertFalse(result["reuse_log"]["counted_as_applied"])
+        self.assertTrue(result["reuse_log"]["application_receipt_required"])
+        self.assertNotIn("write", client.calls)
+
+    def test_changed_guardrail_cannot_be_auto_reused(self):
+        client, request_id = self._candidate(changed_guidance=True)
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("blocked", "possible-semantic-duplicate"))
+        self.assertNotIn("reuse_log", result)
+        self.assertNotIn("write", client.calls)
+
+    def test_new_source_cannot_be_mistaken_for_direct_duplicate(self):
+        client, request_id = self._candidate(extra_source=True)
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual((result.get("duplicate_evidence_reviews") or [{}])[0]["source_comparison"], "complete")
+        self.assertEqual((result.get("duplicate_evidence_reviews") or [{}])[0]["new_source_refs_to_review"],
+                         ["https://github.com/Blummer92/agent-os/issues/3690"])
+        self.assertNotIn("reuse_log", result)
+        self.assertNotIn("write", client.calls)
+
+    def test_reuse_refuses_changed_revision_between_scan_and_readback(self):
+        client, request_id = self._candidate()
+        client.stale = True
+        client.reads = 1
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("conflict", "duplicate-changed-before-reuse"))
+        self.assertNotIn("reuse_log", result)
+        self.assertNotIn("write", client.calls)
+
+
+    def _exact_candidate(self):
+        client, request_id = self._candidate()
+        reviewed = lesson_for(request_id)
+        client.page["properties"]["Lesson Learned"] = _prop(
+            "Lesson Learned", reviewed["Lesson Learned"])
+        client.rows = [deepcopy(client.page)]
+        client.find_exact = Client.find_exact.__get__(client)
+        return client, request_id
+
+    def test_exact_title_refuses_revision_drift_before_reuse(self):
+        client, request_id = self._exact_candidate()
+        client.stale = True
+        client.reads = 1
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("conflict", "duplicate-changed-before-reuse"))
+        self.assertNotIn("reuse_log", result)
+        self.assertNotIn("write", client.calls)
+
+    def test_exact_title_refuses_disagreement_between_query_and_scan(self):
+        client, request_id = self._exact_candidate()
+        exact_row = deepcopy(client.page)
+        client.page["last_edited_time"] = "2026-10-06T21:00:00.000Z"
+        client.rows = [deepcopy(client.page)]
+        client.find_exact = lambda _title: {"results": [exact_row], "has_more": False}
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("conflict", "duplicate-changed-before-reuse"))
+        self.assertNotIn("reuse_log", result)
+        self.assertNotIn("get", client.calls)
+        self.assertNotIn("write", client.calls)
+
+    def test_exact_title_refuses_missing_or_noncanonical_lesson_id(self):
+        for number in (None, 0, -1, 10**9):
+            with self.subTest(number=number):
+                client, request_id = self._exact_candidate()
+                identity = client.page["properties"]["Lesson ID"]["unique_id"]
+                identity["number"] = number
+                client.rows = [deepcopy(client.page)]
+                result = execute(AdmittedRequest(100, request_id=request_id), client)
+                self.assertNotIn("follow_existing_lesson", result)
+                self.assertNotIn("reuse_log", result)
+                self.assertNotIn("write", client.calls)
+
+    def test_exact_title_does_not_hide_second_potential_duplicate(self):
+        client, request_id = self._exact_candidate()
+        second, _ = self._candidate()
+        sibling = second.page
+        sibling["id"] = "00000000-0000-0000-0000-000000000003"
+        sibling["properties"]["Lesson ID"]["unique_id"]["number"] = 83
+        exact_query = client.find_exact
+        client.find_exact = lambda title: {
+            **exact_query(title), "results": [deepcopy(client.page)],
+        }
+        client.rows.append(sibling)
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("blocked", "possible-semantic-duplicate"))
+        self.assertEqual(result.get("duplicate_lesson_ids"), ["LL-82", "LL-83"])
+        self.assertNotIn("reuse_log", result)
+        self.assertNotIn("write", client.calls)
+
+    def test_reviewed_primary_evidence_must_not_be_confused_with_support(self):
+        client, request_id = self._candidate(extra_source=True)
+        approved_primary = lesson_for(request_id)["Source Link"]
+        client.page["properties"]["Supporting Source Links"] = _prop(
+            "Supporting Source Links", approved_primary)
+        client.rows = [deepcopy(client.page)]
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("blocked", "possible-semantic-duplicate"))
+        self.assertNotIn("reuse_log", result)
+        self.assertNotIn("write", client.calls)
+
+    def test_noncanonical_supporting_ref_does_not_authorize_direct_reuse(self):
+        for exact_title in (False, True):
+            with self.subTest(exact_title=exact_title):
+                fixture = self._exact_candidate if exact_title else self._candidate
+                client, request_id = fixture()
+                client.page["properties"][SUPPORTING_SOURCE_LINKS] = _prop(
+                    SUPPORTING_SOURCE_LINKS, "unreviewed placeholder")
+                client.rows = [deepcopy(client.page)]
+                result = execute(AdmittedRequest(100, request_id=request_id), client)
+                self.assertNotIn("follow_existing_lesson", result)
+                self.assertNotIn("reuse_log", result)
+                self.assertEqual(result["write_attempts"], 0)
+                self.assertNotIn("write", client.calls)
+                if not exact_title:
+                    self.assertEqual(result["reason_code"], "possible-semantic-duplicate")
+                    self.assertEqual((result.get("duplicate_evidence_reviews") or [{}])[0].get("source_comparison"),
+                                     "unavailable")
+
+    def test_canonical_supporting_ref_preserves_read_only_reuse(self):
+        client, request_id = self._candidate()
+        client.page["properties"][SUPPORTING_SOURCE_LINKS] = _prop(
+            SUPPORTING_SOURCE_LINKS, "https://github.com/Blummer92/agent-os/issues/3485")
+        client.rows = [deepcopy(client.page)]
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual(result["reason_code"], "direct-duplicate-reused")
+        self.assertTrue(result.get("follow_existing_lesson"))
+        self.assertFalse(result["reuse_log"]["counted_as_applied"])
+        self.assertEqual(result["write_attempts"], 0)
+        self.assertNotIn("write", client.calls)
+
+    def test_stable_exact_title_has_one_readback_and_no_application_or_reservation(self):
+        client, request_id = self._exact_candidate()
+        client.reserve_create = lambda _request_id: client.calls.append("reservation")
+        result = execute(AdmittedRequest(100, request_id=request_id), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("unchanged", "direct-duplicate-reused"))
+        self.assertEqual(result["reuse_log"], {
+            "event": "direct-duplicate-encountered", "lesson_id": "LL-82",
+            "source_revision": REVISION, "counted_as_applied": False,
+            "application_receipt_required": True,
+        })
+        self.assertEqual(result["write_attempts"], 0)
+        self.assertEqual(client.calls.count("get"), 1)
+        self.assertNotIn("reservation", client.calls)
+        self.assertNotIn("write", client.calls)
 
 class RunnerTests(unittest.TestCase):
     def test_admission_has_no_provider_import_or_construction(self):

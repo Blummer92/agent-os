@@ -32,11 +32,11 @@ def text_item(value="x", *, fallback=None):
     }
 
 
-def canonical_page():
+def canonical_page(*, revision="2026-10-06T20:00:00.000Z"):
     return {
         "id": PAGE_ID,
         "parent": {"type": "data_source_id", "data_source_id": SOURCE_ID},
-        "last_edited_time": "2026-10-06T20:00:00.000Z",
+        "last_edited_time": revision,
         "archived": False,
         "is_archived": False,
         "in_trash": False,
