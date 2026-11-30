@@ -903,30 +903,24 @@ def test_p1_early_unbound_route_issue_start_result_has_no_attempt_id(monkeypatch
 
 def test_result_boundary_counts_encoded_bytes():
     result = _result()
-    facts = [""] * 20
-    result["handoff_projection"]["known_facts"] = facts
+    facts = result["handoff_projection"]["known_facts"] = [""] * 20
     payload = {**result, "request_comment_id": REQUEST_ID}
 
     def wire():
-        return (bridge.CKR6_RESULT_MARKER + "\n" + json.dumps(
-            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
-        )).encode("utf-8")
+        return _raw_comment(payload)["body"].encode()
 
-    # The public limit is 16 KiB, not a derived constant from the implementation.
     fill, remainder = divmod(16 * 1024 - len(wire()), 2)
-    quotient, extra = divmod(fill, len(facts))
-    for i in range(len(facts)):
-        facts[i] = "é" * (quotient + (i < extra))
+    share, extra = divmod(fill, len(facts))
+    facts[:] = ["é" * (share + (i < extra)) for i in range(len(facts))]
     facts[-1] += "x" * remainder
     assert len(wire()) == 16 * 1024
-    assert bridge.serialize_ckr6_result_comment(result, request_comment_id=REQUEST_ID).encode() == wire()
+    assert _comment(result)["body"].encode() == wire()
 
     facts[-1] += "x"
-    assert len(wire()) == 16 * 1024 + 1
-    assert len(wire().decode()) < 16 * 1024
+    assert len(wire()) == 16 * 1024 + 1 and len(wire().decode()) < 16 * 1024
     refusal = None
     try:
-        bridge.serialize_ckr6_result_comment(result, request_comment_id=REQUEST_ID)
+        _comment(result)
     except ValueError as exc:
         refusal = str(exc)
     assert refusal == "serialized CKR6 result exceeds the bounded comment size"
