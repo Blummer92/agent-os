@@ -8,7 +8,7 @@ from importlib.metadata import version
 
 import pytest
 
-from test_agent_os_ast_grep_advisory import (
+from .test_agent_os_ast_grep_advisory import (
     REL,
     SCRIPT,
     SOURCE,
