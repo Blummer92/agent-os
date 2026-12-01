@@ -7,8 +7,6 @@ or repository-write authority.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from typing import Any, Callable, Mapping
 
 from agent_memory_context_manager.coding_knowledge_selection import (
@@ -46,15 +44,16 @@ _ADMISSIBLE = frozenset(
 
 def guidance_digest(lesson_id: str, source_revision: str, what_to_do_next_time: str, guardrail: str) -> str:
     """SHA-256 of canonical UTF-8 JSON of the normalized selected guidance."""
+    # Import here because gateway admission loads the bridge that imports this module.
+    from .ckr6_model_gateway.contract import canonical_json, sha256_text
+
     payload = {
         "lesson_id": lesson_id,
         "source_revision": source_revision,
         "what_to_do_next_time": what_to_do_next_time,
         "guardrail": guardrail,
     }
-    return hashlib.sha256(
-        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    return sha256_text(canonical_json(payload))
 
 
 def selected_lesson_provenance(

@@ -21,7 +21,7 @@ import secrets
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Callable, Iterator, Mapping, Protocol
+from typing import Any, Callable, Iterator, Mapping, Protocol, Sequence
 
 from .admission import Ckr6Admitter, GitHubTransport
 from .contract import (
@@ -134,14 +134,14 @@ class ModelGateway:
         try:
             selected = selection_from_admitted_result(result, proof)
             guidance = resolve_guidance(selected, self._guidance_read_rows)
-            composed = compose_context(self._guidance_host_instructions, request.prompt, guidance)
+            prompt = compose_context(self._guidance_host_instructions, request.prompt, guidance)
         except DeliveryRefused as exc:
             raise StopBoundary("guidance-" + exc.reason) from None
         except Exception:  # a failed read or provider adapter is never a fallback to plain prompt
             raise StopBoundary("guidance-read-failed") from None
         trace.record("advisory-guidance-composed", lesson_count=len(guidance),
-                     context_sha256=composed.sha256, selection_provenance="verified")
-        return composed.text
+                     context_sha256=sha256_text(prompt), selection_provenance="verified")
+        return prompt
 
     # ---------------------------------------------------------------- receipts
     def _issue_receipt(self, trace: Trace, request: InvocationRequest, proof: AdmissionProof, *,
@@ -265,8 +265,13 @@ class ModelGateway:
         try:
             output = self._call_backend(trace, prompt)
         except Exception as exc:  # noqa: BLE001 - failure AFTER admission is not a gate rejection; never retried
-            trace.record("model-call-failed", exception_type=type(exc).__name__)
-            return self._finish(trace, dict(admitted=True, reason="admitted-model-failed:" + type(exc).__name__,
+            reason = "admitted-model-failed"
+            if self._guidance_read_rows is None:
+                reason += ":" + type(exc).__name__
+                trace.record("model-call-failed", exception_type=type(exc).__name__)
+            else:
+                trace.record("model-call-failed", reason="provider-call-failed")
+            return self._finish(trace, dict(admitted=True, reason=reason,
                                             output=None, admission=proof, session=session))
         return self._finish(trace, dict(admitted=True, reason="admitted", output=output, admission=proof,
                                         session=session))

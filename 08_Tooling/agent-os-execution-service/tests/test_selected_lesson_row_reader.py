@@ -8,6 +8,7 @@ from agent_os_execution_service.ckr_guidance_delivery import (
     SelectedLesson,
     resolve_guidance,
 )
+from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
 from agent_os_execution_service.lesson_reader_composition import (
     LessonReadUnavailableError,
     bind_selected_lesson_row_reader,
@@ -34,7 +35,9 @@ def test_selected_row_uses_exact_query_through_canonical_notion_adapter():
         data_source_id="pinned-source", adapter=adapter
     ).execute_read
     fetch_rows = bind_selected_lesson_row_reader(execute)
-    got, = resolve_guidance((SelectedLesson("LL-1", selected["last_edited_time"]),), fetch_rows)
+    revision = selected["last_edited_time"]
+    digest = guidance_digest("LL-1", revision, GUIDANCE, "Never leak a patched clock across tests.")
+    got, = resolve_guidance((SelectedLesson("LL-1", revision, digest),), fetch_rows)
     assert got.source_revision == selected["last_edited_time"]
     assert got.what_to_do_next_time == GUIDANCE
     http_post.assert_called_once()
@@ -104,7 +107,7 @@ def test_complete_empty_page_returns_no_guidance():
 def test_minute_only_selection_does_not_match_a_full_precision_reread():
     fetch, _ = reader(notion_page(lesson(revision="2026-11-30T08:26:44.062Z")))
     with pytest.raises(DeliveryRefused, match="^stale-lesson-revision$"):
-        resolve_guidance((SelectedLesson("LL-1", "2026-11-30T08:26:00.000Z"),), fetch)
+        resolve_guidance((SelectedLesson("LL-1", "2026-11-30T08:26:00.000Z", "0" * 64),), fetch)
 
 
 @pytest.mark.parametrize("response,expected_reason", [
