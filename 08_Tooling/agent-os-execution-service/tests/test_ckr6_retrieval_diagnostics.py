@@ -481,6 +481,9 @@ def test_issue_start_library_tie_match_reaches_bounded_artifact(monkeypatch, tmp
     assert result["selected_lessons"] == [{
         "lesson_id": "LL-95", "source_revision": REVISION,
         "selection_reason_codes": ["library-tie-coverage-text-match"],
+        # Golden digest of this fixture's literal revision and both guidance
+        # fields, calculated independently of the production digest helper.
+        "guidance_sha256": "689c423e017c451cfd956e47443099a9a2dfedda59bce2e89d27c783a1889662",
     }]
     _assert_issue_start_governance(result)
 

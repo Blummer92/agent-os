@@ -899,3 +899,28 @@ def test_p1_early_unbound_route_issue_start_result_has_no_attempt_id(monkeypatch
          "task_reference": "issue:#2425", "specialized_knowledge_required": True}
     )
     assert "attempt_id" not in bridge.execute_envelope(envelope, retrieval_required=True)
+
+
+def test_result_boundary_counts_encoded_bytes():
+    result = _result()
+    facts = result["handoff_projection"]["known_facts"] = [""] * 20
+    payload = {**result, "request_comment_id": REQUEST_ID}
+
+    def wire():
+        return _raw_comment(payload)["body"].encode()
+
+    fill, remainder = divmod(16 * 1024 - len(wire()), 2)
+    share, extra = divmod(fill, len(facts))
+    facts[:] = ["é" * (share + (i < extra)) for i in range(len(facts))]
+    facts[-1] += "x" * remainder
+    assert len(wire()) == 16 * 1024
+    assert _comment(result)["body"].encode() == wire()
+
+    facts[-1] += "x"
+    assert len(wire()) == 16 * 1024 + 1 and len(wire().decode()) < 16 * 1024
+    refusal = None
+    try:
+        _comment(result)
+    except ValueError as exc:
+        refusal = str(exc)
+    assert refusal == "serialized CKR6 result exceeds the bounded comment size"

@@ -726,7 +726,9 @@ def execute_envelope(
         "specialized_knowledge_required": envelope.specialized_knowledge_required,
     }
     if envelope.operation == "issue-start":
-        raw = activate_issue_start_lesson_preflight(**common, execute_read=reader)
+        raw = activate_issue_start_lesson_preflight(
+            **common, execute_read=reader, include_guidance_digest=True,
+        )
         _record_diagnostics(diagnostics_sink, raw)
         # The handoff_projection is the host-consumable unit: the overlay
         # instructs the host to put exactly this projection into its governed
