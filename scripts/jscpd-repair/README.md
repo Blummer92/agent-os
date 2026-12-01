@@ -1,0 +1,50 @@
+# jscpd coordinate repair candidate
+
+The existing advisory remains report-only and the current pin, workflows and
+evidence guard are unchanged. This is a draft for native qualification, not a
+green CI claim.
+
+The repair preserves independent source verification. It fixes the token
+window endpoint, extends a clone only across contiguous frames from the same
+source, flushes the final valid window, and reports a terminal newline on its
+occupied physical line instead of the following exclusive cursor line. The
+candidate uses strict mode so different physical layouts do not become
+whole-line clones just because non-whitespace tokens look alike.
+
+## Evidence
+
+[Failing hosted job](https://github.com/Blummer92/agent-os/actions/runs/46727637626/job/142929924885)
+and [artifact](https://github.com/Blummer92/agent-os/actions/runs/46727637626/artifacts/15532325451),
+at Agent OS head `0d2c14a65d76016f07f359c357384281a380eaf7`. The archive checksum
+was verified. All 167 eligible files were restored and matched their exact Git
+blob IDs and byte lengths. Source-derived v4 replay plus Agent OS's existing
+normalizer produced:
+
+| Arm | Files | Native-shaped records | Accepted | Rejected |
+| --- | ---: | ---: | ---: | ---: |
+| Current endpoints, mild | 167 | 56 | 39 | 17 |
+| Window and continuity repair, mild | 167 | 55 | 46 | 9 |
+| Window and continuity repair, strict | 167 | 108 | 107 | 1 |
+| All repairs, strict | 167 | 106 | 106 | 0 |
+
+The numbers are from a source-derived replay, not the installed jscpd CLI.
+Strict and mild counts are not comparable trends, and the 106 accepted
+findings are not deletion recommendations.
+
+## Native qualification
+
+On an approved disposable runner with Git, Node and Python, run
+`bash scripts/jscpd-repair/qualify.sh CHECKOUT EXACT_HEAD NEW_OUTPUT_DIR`.
+The script fetches the pinned upstream v4 source, applies the repair, builds
+with the frozen dependency lock, and uses Agent OS's existing scanner runner
+and unchanged evidence guard. Output must be outside the checkout.
+Keep the output even if the guard rejects it.
+
+Run on the failing exact head, then on current main. Require full scan
+coverage, zero invalid records, at least one verified positive clone, and
+negative controls for broken coordinates and different layouts before
+proposing a scanner pin or workflow change. Report strict mode as its own
+baseline. No production cutover is included here.
+
+Patch base: [upstream source commit](https://github.com/kucherenko/jscpd/tree/e8381ad59d3b0b8d8699b3c3e63df8f5ba56161e).
+Upstream MIT license is included alongside the patch.

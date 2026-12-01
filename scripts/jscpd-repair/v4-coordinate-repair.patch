@@ -1,0 +1,200 @@
+--- a/packages/core/src/interfaces/map-frame.interface.ts
++++ b/packages/core/src/interfaces/map-frame.interface.ts
+@@ -3,6 +3,8 @@
+ export interface IMapFrame {
+ 	id: string;
+ 	sourceId: string;
++	/** Zero-based index in the filtered token map. */
++	frameIndex?: number;
+ 	start: IToken;
+ 	end: IToken;
+ 	isClone?: boolean;
+--- a/packages/tokenizer/src/token-map.ts
++++ b/packages/tokenizer/src/token-map.ts
+@@ -59,32 +59,24 @@
+ 	}
+ 
+ 	public next(): IteratorResult<IMapFrame | boolean> {
+-		const hashFunction: (value: string) => string = this.options.hashFunction ? this.options.hashFunction : hash;
+-		const mapFrame: string = hashFunction(
+-			this.hashMap.substring(
+-				this.position * TOKEN_HASH_LENGTH,
+-				this.position * TOKEN_HASH_LENGTH + this.options.minTokens * TOKEN_HASH_LENGTH,
+-			),
+-		).substring(0, TOKEN_HASH_LENGTH);
+-
+-		if (this.position < this.tokens.length - this.options.minTokens) {
+-			this.position++;
+-			return {
+-				done: false,
+-				value: {
+-					id: mapFrame,
+-					sourceId: this.getId(),
+-					start: this.tokens[this.position - 1],
+-					end: this.tokens[this.position + this.options.minTokens - 1],
+-				},
+-			};
+-
+-		} else {
+-			return {
+-				done: true,
+-				value: false,
+-			};
++		if (this.position + this.options.minTokens > this.tokens.length) {
++			return {done: true, value: false};
+ 		}
++		const frameIndex = this.position++;
++		const hashFunction = this.options.hashFunction || hash;
++		const start = frameIndex * TOKEN_HASH_LENGTH;
++		const end = (frameIndex + this.options.minTokens) * TOKEN_HASH_LENGTH;
++		const id = hashFunction(this.hashMap.substring(start, end)).substring(0, TOKEN_HASH_LENGTH);
++		return {
++			done: false,
++			value: {
++				id,
++				sourceId: this.getId(),
++				frameIndex,
++				start: this.tokens[frameIndex],
++				end: this.tokens[frameIndex + this.options.minTokens - 1],
++			},
++		};
+ 	}
+ }
+ 
+--- a/packages/core/src/rabin-karp.ts
++++ b/packages/core/src/rabin-karp.ts
+@@ -1,4 +1,4 @@
+-import {IClone, ICloneValidator, IMapFrame, IOptions, IStore, ITokenLocation, IValidationResult} from './interfaces';
++import {IClone, ICloneValidator, IMapFrame, IOptions, IStore, IToken, ITokenLocation, IValidationResult} from './interfaces';
+ import {runCloneValidators} from './validators';
+ import {ITokensMap} from '.';
+ import EventEmitter from "eventemitter3";
+@@ -12,49 +12,44 @@
+   }
+ 
+   public async run(tokenMap: ITokensMap, store: IStore<IMapFrame>): Promise<IClone[]> {
+-    return new Promise((resolve => {
+-      let mapFrameInStore: any;
+-      let clone: IClone | null = null;
++    const clones: IClone[] = [];
++    let clone: IClone | null = null;
++    let previous: IMapFrame | undefined;
++    const flush = (): void => {
++      if (clone && this.validate(clone)) {
++        clones.push(clone);
++      }
++      clone = null;
++      previous = undefined;
++    };
+ 
+-      const clones: IClone[] = [];
++    for (let next = tokenMap.next(); !next.done; next = tokenMap.next()) {
++      const current = next.value;
++      if (typeof current === 'boolean') {
++        throw new Error('Unexpected token map frame');
++      }
++      let matched: IMapFrame;
++      try {
++        matched = await store.get(current.id);
++      } catch {
++        flush();
++        await store.set(current.id, current);
++        continue;
++      }
+ 
+-      // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+-      const loop = () => {
+-        const iteration = tokenMap.next();
++      if (clone && previous && previous.sourceId === matched.sourceId &&
++          typeof previous.frameIndex === 'number' && Number.isSafeInteger(previous.frameIndex) &&
++          matched.frameIndex === previous.frameIndex + 1) {
++        clone = RabinKarp.enlargeClone(clone, current, matched);
++      } else {
++        flush();
++        clone = RabinKarp.createClone(tokenMap.getFormat(), current, matched);
++      }
++      previous = matched;
++    }
+ 
+-				store
+-					.get(iteration.value.id)
+-					.then(
+-						(mapFrameFromStore: IMapFrame) => {
+-							mapFrameInStore = mapFrameFromStore;
+-							if (!clone) {
+-                clone = RabinKarp.createClone(tokenMap.getFormat(), iteration.value, mapFrameInStore);
+-              }
+-						},
+-						() => {
+-							if (clone && this.validate(clone)) {
+-								clones.push(clone);
+-							}
+-							clone = null;
+-							if (iteration.value.id) {
+-								return store.set(iteration.value.id, iteration.value);
+-							}
+-						},
+-          )
+-          .finally(() => {
+-            if (!iteration.done) {
+-              if (clone) {
+-                // @ts-ignore
+-                clone = RabinKarp.enlargeClone(clone, iteration.value, mapFrameInStore);
+-              }
+-              loop();
+-            } else {
+-              resolve(clones);
+-            }
+-          });
+-      }
+-      loop();
+-    }));
++    flush();
++    return clones;
+   }
+ 
+   private validate(clone: IClone): boolean {
+@@ -69,6 +64,15 @@
+     return validation.status;
+   }
+ 
++  private static inclusiveEnd(token: IToken): ITokenLocation {
++    // A terminal newline occupies the preceding physical line; its exclusive
++    // cursor is on the next line. Preserve the original byte interval.
++    const end = token.loc.end;
++    return typeof token.value === 'string' && token.value.endsWith('\n')
++      ? {...end, line: end.line - 1}
++      : end;
++  }
++
+   private static createClone(format: string, mapFrameA: IMapFrame, mapFrameB: IMapFrame): IClone {
+     return {
+       format,
+@@ -76,13 +80,13 @@
+       duplicationA: {
+         sourceId: mapFrameA.sourceId,
+         start: mapFrameA?.start?.loc?.start as ITokenLocation,
+-        end: mapFrameA?.end?.loc?.end as ITokenLocation,
++        end: RabinKarp.inclusiveEnd(mapFrameA.end),
+         range: [mapFrameA.start.range[0], mapFrameA.end.range[1]],
+       },
+       duplicationB: {
+         sourceId: mapFrameB.sourceId,
+         start: mapFrameB?.start?.loc?.start as ITokenLocation,
+-        end: mapFrameB?.end?.loc?.end as ITokenLocation,
++        end: RabinKarp.inclusiveEnd(mapFrameB.end),
+         range: [mapFrameB.start.range[0], mapFrameB.end.range[1]],
+       },
+     }
+@@ -90,9 +94,9 @@
+ 
+   private static enlargeClone(clone: IClone, mapFrameA: IMapFrame, mapFrameB: IMapFrame): IClone {
+     clone.duplicationA.range[1] = mapFrameA.end.range[1];
+-    clone.duplicationA.end = mapFrameA?.end?.loc?.end as ITokenLocation;
++    clone.duplicationA.end = RabinKarp.inclusiveEnd(mapFrameA.end);
+     clone.duplicationB.range[1] = mapFrameB.end.range[1];
+-    clone.duplicationB.end = mapFrameB?.end?.loc?.end as ITokenLocation;
++    clone.duplicationB.end = RabinKarp.inclusiveEnd(mapFrameB.end);
+     return clone;
+   }
+ 
