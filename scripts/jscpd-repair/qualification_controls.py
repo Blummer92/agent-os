@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 def _program(*, wrapped: bool) -> str:
     formulas = []
-    for index in range(24):
+    for index in range(12):
         name = f"score_{index:02}"
         first = f"{index + 1000} * 3"
         second = f"{index + 2000} * 5"

@@ -12,7 +12,7 @@ index 0741885..3b37598 100644
  	end: IToken;
  	isClone?: boolean;
 diff --git a/packages/core/src/rabin-karp.ts b/packages/core/src/rabin-karp.ts
-index cc84065..df2ff48 100644
+index cc84065..bd1beee 100644
 --- a/packages/core/src/rabin-karp.ts
 +++ b/packages/core/src/rabin-karp.ts
 @@ -1,4 +1,4 @@
@@ -21,7 +21,7 @@ index cc84065..df2ff48 100644
  import {runCloneValidators} from './validators';
  import {ITokensMap} from '.';
  import EventEmitter from "eventemitter3";
-@@ -12,49 +12,44 @@ export class RabinKarp {
+@@ -12,49 +12,56 @@ export class RabinKarp {
    }
  
    public async run(tokenMap: ITokensMap, store: IStore<IMapFrame>): Promise<IClone[]> {
@@ -32,13 +32,18 @@ index cc84065..df2ff48 100644
 -      const clones: IClone[] = [];
 +    const clones: IClone[] = [];
 +    let clone: IClone | null = null;
-+    let previous: IMapFrame | undefined;
++    let previousA: IMapFrame | undefined;
++    let previousB: IMapFrame | undefined;
++    const advances = (before: IMapFrame | undefined, after: IMapFrame): boolean =>
++      before !== undefined && before.sourceId === after.sourceId &&
++      typeof before.frameIndex === 'number' && Number.isSafeInteger(before.frameIndex) &&
++      Number.isSafeInteger(after.frameIndex) && after.frameIndex === before.frameIndex + 1;
 +    const flush = (): void => {
 +      if (clone && this.validate(clone)) {
 +        clones.push(clone);
 +      }
 +      clone = null;
-+      previous = undefined;
++      previousA = previousB = undefined;
 +    };
  
 -      // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
@@ -52,9 +57,17 @@ index cc84065..df2ff48 100644
 +      let matched: IMapFrame;
 +      try {
 +        matched = await store.get(current.id);
-+      } catch {
++      } catch (cause) {
++        // Match the pinned CLI's MemoryStore miss contract, not every exception.
++        if (!(cause instanceof Error) || cause.message !== 'not found') {
++          throw Object.assign(new Error('jscpd store read failed'), {cause});
++        }
 +        flush();
-+        await store.set(current.id, current);
++        try {
++          await store.set(current.id, current);
++        } catch (cause) {
++          throw Object.assign(new Error('jscpd store write failed'), {cause});
++        }
 +        continue;
 +      }
  
@@ -88,9 +101,7 @@ index cc84065..df2ff48 100644
 -              resolve(clones);
 -            }
 -          });
-+      if (clone && previous && previous.sourceId === matched.sourceId &&
-+          typeof previous.frameIndex === 'number' && Number.isSafeInteger(previous.frameIndex) &&
-+          matched.frameIndex === previous.frameIndex + 1) {
++      if (clone && advances(previousA, current) && advances(previousB, matched)) {
 +        clone = RabinKarp.enlargeClone(clone, current, matched);
 +      } else {
 +        flush();
@@ -98,7 +109,8 @@ index cc84065..df2ff48 100644
        }
 -      loop();
 -    }));
-+      previous = matched;
++      previousA = current;
++      previousB = matched;
 +    }
 +
 +    flush();
@@ -106,7 +118,7 @@ index cc84065..df2ff48 100644
    }
  
    private validate(clone: IClone): boolean {
-@@ -69,6 +64,18 @@ export class RabinKarp {
+@@ -69,6 +76,19 @@ export class RabinKarp {
      return validation.status;
    }
  
@@ -117,7 +129,8 @@ index cc84065..df2ff48 100644
 +    if (end === undefined) {
 +      throw new Error('Clone end token has no source location');
 +    }
-+    return typeof token.value === 'string' && token.value.endsWith('\n')
++    return end.column === 1 && Number.isSafeInteger(end.line) && end.line > 1 &&
++      typeof token.value === 'string' && token.value.endsWith('\n')
 +      ? {...end, line: end.line - 1}
 +      : end;
 +  }
@@ -125,7 +138,7 @@ index cc84065..df2ff48 100644
    private static createClone(format: string, mapFrameA: IMapFrame, mapFrameB: IMapFrame): IClone {
      return {
        format,
-@@ -76,13 +83,13 @@ export class RabinKarp {
+@@ -76,13 +96,13 @@ export class RabinKarp {
        duplicationA: {
          sourceId: mapFrameA.sourceId,
          start: mapFrameA?.start?.loc?.start as ITokenLocation,
@@ -141,7 +154,7 @@ index cc84065..df2ff48 100644
          range: [mapFrameB.start.range[0], mapFrameB.end.range[1]],
        },
      }
-@@ -90,9 +97,9 @@ export class RabinKarp {
+@@ -90,9 +110,9 @@ export class RabinKarp {
  
    private static enlargeClone(clone: IClone, mapFrameA: IMapFrame, mapFrameB: IMapFrame): IClone {
      clone.duplicationA.range[1] = mapFrameA.end.range[1];
