@@ -1,0 +1,89 @@
+name: Loop 0 baseline for PR 4188
+on:
+  push:
+    branches: ['qa/loop0-4188-*']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PIN: ce0966e2533e2dfd7db49cb5bb228824a40af717
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.PIN }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install pinned validation dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test "$(git rev-parse --is-shallow-repository)" = false
+          test "$(git config --bool --get core.sparseCheckout || echo false)" = false
+          test -z "$(git status --porcelain)"
+          python -m venv "$RUNNER_TEMP/loop0-venv"
+          py="$RUNNER_TEMP/loop0-venv/bin/python"
+          "$py" -m pip install -r requirements-dev.txt
+          "$py" -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
+          "$py" -m pip install -e './08_Tooling/instructional-materials-coach[test]'
+          "$py" -m pip install -e './08_Tooling/notion-navigation-client[test]'
+          npm install --prefix "$RUNNER_TEMP/loop0-node" --ignore-scripts --no-audit --no-fund --no-save jscpd@4.0.5
+          test "$("$RUNNER_TEMP/loop0-node/node_modules/.bin/jscpd" --version)" = 4.0.5
+      - name: Run exact baseline and five MCP cases offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/loop0-evidence"
+          mkdir -p "$out" "$RUNNER_TEMP/loop0-home"
+          nodir=$(dirname "$(command -v node)")
+          path="$RUNNER_TEMP/loop0-venv/bin:$RUNNER_TEMP/loop0-node/node_modules/.bin:$nodir:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+          cat > "$RUNNER_TEMP/loop0-tests.sh" <<'SH'
+          set -euo pipefail
+          cd "$REPO"
+          test "$(id -u)" -ne 0
+          command -v useradd
+          test "$(sudo -n -u nobody -- id -u)" = 65534
+          test "$(ip -o link show | cut -d: -f2 | xargs)" = lo
+          test -z "$(ip route show default)$(ip -6 route show default)"
+          d=$(mktemp -d /tmp/ckr-loop0-check.XXXXXX)
+          trap 'rm -rf -- "$d"' EXIT
+          git -C "$d" init -q
+          git -C "$d" config --local core.hooksPath .githooks
+          test "$(git -C "$d" config --local --get core.hooksPath)" = .githooks
+          (umask 077; mkdir "$d/mode")
+          test "$(stat -c '%a' "$d/mode")" = 700
+          python --version
+          python -m pip check
+          python -m pip freeze > "$OUT/versions.txt"
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test -z "$(git status --porcelain)"
+          importpath="$PWD/08_Tooling/agent-os-execution-service/src:$PWD/08_Tooling/workflow-scheduler/src:$PWD/src:$PWD"
+          PYTHONPATH="$importpath" python -c 'from agent_os_execution_service import mcp_server; print(mcp_server.__file__)'
+          set +e
+          python -m pytest -q --junitxml="$OUT/root.xml" 2>&1 | tee "$OUT/root.log"
+          root_rc=$?
+          PYTHONPATH="$importpath" python -m pytest -q 08_Tooling/agent-os-execution-service/tests/test_issue_start_lesson_preflight.py -k 'github_result_digest_preserves_legacy_mcp_handoff or mcp_handoff_refuses_malformed_optional_digest' --junitxml="$OUT/mcp-five.xml" 2>&1 | tee "$OUT/mcp-five.log"
+          mcp_rc=$?
+          set -e
+          printf 'root=%s\nmcp=%s\n' "$root_rc" "$mcp_rc" | tee "$OUT/exit-codes.txt"
+          git rev-parse HEAD
+          git status --porcelain
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test -z "$(git status --porcelain)"
+          test "$root_rc" -eq 0 && test "$mcp_rc" -eq 0
+          SH
+          sudo -n unshare --net -- bash -c 'ip link set lo up && exec runuser -u "$1" -- env -i "PATH=$2" "HOME=$3" "REPO=$4" "OUT=$5" "PIN=$6" PYTHONDONTWRITEBYTECODE=1 bash "$7"' _ "$(id -un)" "$path" "$RUNNER_TEMP/loop0-home" "$PWD" "$out" "$PIN" "$RUNNER_TEMP/loop0-tests.sh" 2>&1 | tee "$out/runner.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: loop0-4188-evidence
+          path: ${{ runner.temp }}/loop0-evidence
+          if-no-files-found: ignore
