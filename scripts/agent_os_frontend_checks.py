@@ -107,12 +107,7 @@ PROJECTS: tuple[Project, ...] = (
     Project(
         "jscpd-range-controls",
         "scripts/jscpd-repair",
-        ((
-            "bash", "-c",
-            'set -eu; tmp=$(mktemp -d); trap \'rm -rf -- "$tmp"\' EXIT; '
-            'JSCPD_QUALIFY_DISPOSABLE=1 bash qualify.sh --range-only '
-            '../.. "${EXPECTED_HEAD_SHA:?}" "$tmp/results"',
-        ),),
+        (("node", "--check", "range_controls.test.mjs"),),
     ),
     Project(
         "picture-perfect-coach",

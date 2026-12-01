@@ -1,8 +1,8 @@
 # jscpd coordinate repair candidate
 
-The existing advisory remains report-only and the current pin, workflows and
-evidence guard are unchanged. This is a draft for native qualification, not a
-green CI claim.
+The existing advisory, scanner pin, and evidence guard are unchanged.
+Required CI only checks this regression file's JavaScript syntax; it does not
+download, build, or run the candidate scanner.
 
 The repair preserves independent source verification. It fixes the token
 window endpoint, extends a clone only across contiguous frames from the same
@@ -34,10 +34,10 @@ findings are not deletion recommendations.
 ## Native qualification
 
 On an approved disposable runner with Git, Node and Python, run
-`bash scripts/jscpd-repair/qualify.sh CHECKOUT EXACT_HEAD NEW_OUTPUT_DIR`.
+`JSCPD_QUALIFY_DISPOSABLE=1 bash scripts/jscpd-repair/qualify.sh CHECKOUT EXACT_HEAD NEW_OUTPUT_DIR`.
 The script fetches the pinned upstream v4 source, applies the repair, builds
 with the frozen dependency lock, and uses Agent OS's existing scanner runner
-and unchanged evidence guard. It first checks a verified clone across two
+and unchanged evidence guard. It runs all 19 range regressions, then checks a verified clone across two
 identical files, a span past EOF refused by the unchanged normalizer, and
 a strict-mode negative whose same expressions use different line layouts.
 Both files must be covered in each run; a green empty scan does not pass.
