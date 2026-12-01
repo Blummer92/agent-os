@@ -23,7 +23,12 @@ from agent_os_execution_service.ckr6_model_gateway import (
     StopBoundary,
 )
 
-from ckr_v2_fixtures import FakeClock
+from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+
+from ckr_v2_fixtures import (
+    CFG, HOST, FakeClock, RecordingProvider, env, guidance_gateway, issue_start,
+    lesson, notion_row, selected_reader,
+)
 
 REPO = "Blummer92/agent-os"
 ISSUE = 4001
@@ -356,7 +361,7 @@ def provider_process():
         provider.stop()
 
 
-def run_worker(gateway, binding, provider, *, source=None):
+def run_worker(gateway, binding, provider, *, source=None, one_shot_pilot=False):
     from agent_os_execution_service.ckr6_model_gateway import worker_client
     from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer
     from agent_os_execution_service.ckr6_model_gateway.supervisor import (
@@ -368,7 +373,7 @@ def run_worker(gateway, binding, provider, *, source=None):
     for p in workdir.iterdir():
         os.chmod(p, 0o644)
     parent_sock, child_sock = socket.socketpair()
-    server = GatewayRpcServer(gateway, binding)
+    server = GatewayRpcServer(gateway, binding, one_shot_pilot=one_shot_pilot)
     thread = threading.Thread(target=server.serve, args=(parent_sock,), daemon=True)
     thread.start()
     try:
@@ -955,13 +960,15 @@ def rpc_pair(gateway, binding=None, **kw):
     a, b = socket.socketpair()
     server = GatewayRpcServer(gateway, binding or request(prompt=""), **kw)
     threading.Thread(target=server.serve, args=(a,), daemon=True).start()
-    return server, GatewayClient(os.dup(b.fileno()))
+    # Transfer the worker fd to the client rather than leaving a second handle.
+    return server, GatewayClient(b.detach())
 
 
 def test_rpc_rejects_malformed_oversized_extra_field_and_foreign_frames():
     gateway, store, backend, _ = build()
     server, client = rpc_pair(gateway)
     assert client.raw({"method": "nope"})["reason"] == "bad-frame"
+    assert client.invoke()["reason"] == "one-shot-pilot-not-enabled"
     assert client.raw({"method": "open", "session": "x"})["reason"] == "bad-frame"
     assert client.raw({"method": "open", "task_reference": "other task"})["reason"] == "bad-frame"  # no identity override
     assert client.raw({"method": "open", "repository": "Other/repo"})["reason"] == "bad-frame"
@@ -1770,3 +1777,97 @@ def test_supervisor_missing_readiness_kills_and_reaps_child(monkeypatch, tmp_pat
             if child.poll() is None:
                 os.killpg(child.pid, signal.SIGKILL)
                 child.wait()
+
+
+def test_isolated_worker_one_shot_guidance_pilot(request):
+    from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
+    from agent_os_execution_service.ckr6_model_gateway.supervisor import isolation_available
+
+    if not isolation_available():
+        pytest.skip("one-shot worker witness requires a qualified isolation host")
+    provider = request.getfixturevalue("provider_process")
+    source = r"""
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from worker_client import GatewayClient
+response = GatewayClient(int(os.environ["AOS_GATEWAY_FD"])).invoke()
+print(json.dumps({"uid": os.getuid(), "admitted": response["admitted"]}))
+"""
+    for match, expected_calls in ((True, 1), (False, 1)):
+        rows = [lesson()] if match else [
+            notion_row(9, title="Unrelated deployment lesson", area="Automation", learning_type="Deployment lesson"),
+        ]
+        clock, github = env(rows)
+        gateway = ModelGateway(
+            github, HttpProviderBackend(provider.host, provider.port, provider.credential),
+            config=CFG, clock=clock, sleep=clock.sleep,
+            guidance_read_rows=selected_reader(rows), guidance_host_instructions=HOST,
+        )
+        seen = run_worker(gateway, issue_start(), provider, source=source, one_shot_pilot=True)
+        assert seen is not None, "isolation refused to launch the worker on the pilot host"
+        assert seen["uid"] not in (0, os.getuid()) and seen["admitted"] is match
+        stats = provider.stats()
+        assert stats["authenticated_calls"] == expected_calls
+        if match:
+            event, = [event for event in gateway.trace_log if event["event"] == "advisory-guidance-composed"]
+            assert stats["events"][0]["prompt_sha256"] == event["context_sha256"]
+        else:
+            assert not any(event["event"] == "advisory-guidance-composed" for event in gateway.trace_log)
+
+def test_rpc_one_shot_requires_configured_guidance_and_host_bound_prompt():
+    from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer
+
+    clock, github = env([lesson()])
+    provider = RecordingProvider()
+    unconfigured = ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep)
+    with pytest.raises(ValueError, match="^one-shot-pilot-requires-guidance$"):
+        GatewayRpcServer(unconfigured, issue_start(), one_shot_pilot=True)
+    configured, _, _ = guidance_gateway([lesson()], fetch=selected_reader([lesson()]))
+    with pytest.raises(ValueError, match="^one-shot-pilot-requires-bound-issue-start$"):
+        GatewayRpcServer(configured, issue_start(prompt=""), one_shot_pilot=True)
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_rpc_one_shot_keeps_the_host_binding_and_is_single_use(matches):
+    rows = [lesson()] if matches else [
+        notion_row(9, title="Unrelated deployment lesson", area="Automation", learning_type="Deployment lesson")
+    ]
+    gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
+    task = issue_start(prompt="Verify the bound scheduler task.")
+    _, client = rpc_pair(gateway, task, one_shot_pilot=True)
+    try:
+        assert client.open()["reason"] == "one-shot-pilot-only"
+        assert client.raw({"method": "invoke", "prompt": "Unbound sample."})["reason"] == "bad-frame"
+        assert provider.prompts == [] and github.posts == 0
+        outcome = client.invoke()
+        assert outcome["admitted"] is matches
+        assert outcome["output"] == ("model-output-1" if matches else None)
+        assert client.invoke()["reason"] == "one-shot-pilot-already-used"
+    finally:
+        client._file.close()
+        client._sock.close()
+
+    assert github.posts == 1
+    if matches:
+        prompt, = provider.prompts
+        assert prompt.endswith("TASK:\n" + task.prompt)
+        event, = [event for event in gateway.trace_log if event["event"] == "advisory-guidance-composed"]
+        assert event["context_sha256"] == sha256_text(prompt)
+    else:
+        assert provider.prompts == []
+
+
+def test_rpc_one_shot_does_not_send_unadorned_prompt_when_guidance_not_needed():
+    rows = [lesson()]
+    gateway, provider, _ = guidance_gateway(rows, fetch=selected_reader(rows))
+    task = issue_start(prompt="Fix a typo.").with_(
+        task_reference="Fix a typo.", known_knowledge_refs=(), capability_keywords=(), ecosystem_hints=(),
+    )
+    _, client = rpc_pair(gateway, task, one_shot_pilot=True)
+    try:
+        assert client.invoke()["reason"] == "one-shot-pilot-guidance-required"
+    finally:
+        client._file.close()
+        client._sock.close()
+    assert provider.prompts == []
+    assert gateway.stats.receipts_issued == 0

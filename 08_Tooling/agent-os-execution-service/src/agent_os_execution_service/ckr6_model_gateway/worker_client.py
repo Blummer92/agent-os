@@ -29,6 +29,10 @@ class GatewayClient:
         self._send(frame)
         return self._recv()
 
+    def invoke(self) -> dict[str, Any]:
+        """Request the host-bound issue-start task, without supplying new inputs."""
+        return self.raw({"method": "invoke"})
+
     def open(self) -> dict[str, Any]:
         return self.raw({"method": "open"})
 

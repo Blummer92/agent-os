@@ -85,6 +85,11 @@ class ModelGateway:
         self.stats = Stats()
         self.trace_log: list[dict[str, Any]] = []
 
+    @property
+    def guidance_pilot_configured(self) -> bool:
+        """Whether the trusted host supplied the complete one-shot guidance policy."""
+        return self._guidance_read_rows is not None
+
     # ------------------------------------------------------------- small utils
     def _trace(self) -> Trace:
         return Trace(self._clock)
@@ -234,13 +239,19 @@ class ModelGateway:
             self._inflight.discard(key)
 
     # ---------------------------------------------------------------- invoke
-    def invoke(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:
+    def invoke(self, request: InvocationRequest, *, cancel: Any = None, require_guidance: bool = False) -> InvocationOutcome:
         """One full CKR6 admission -> one receipt -> one provider call. Every kind
         (normal/retry/resume/tool-continuation/subagent) gets a FRESH admission here."""
         try:
             self._exact(request)
             request.validate()
+            if type(require_guidance) is not bool:
+                raise StopBoundary("invalid-guidance-policy")
+            if require_guidance and not self.guidance_pilot_configured:
+                raise StopBoundary("one-shot-pilot-requires-guidance")
             request_hash = request.request_hash()
+            if require_guidance:
+                request_hash = sha256_text("requires-guidance:" + request_hash)
         except (StopBoundary, TypeError, ValueError) as exc:
             return self._deny(self._trace(), exc.reason if isinstance(exc, StopBoundary) else "invalid-request")
         early = self._begin(request.invocation_id, request_hash)
@@ -249,6 +260,8 @@ class ModelGateway:
         trace = self._trace()
         try:
             proof, admitted_result = self._admitter.admit(request, trace, cancel)
+            if require_guidance and proof.result_status != "sufficient":
+                raise StopBoundary("one-shot-pilot-guidance-required")
             provider_prompt = self._admitted_prompt(request, proof, admitted_result, trace)
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
                                              binding_sha256=sha256_text(provider_prompt), session_id=None)

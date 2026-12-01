@@ -1,4 +1,6 @@
-"""Gateway-side worker RPC. A frame carries a prompt, never a decision.
+"""Gateway-side worker RPC. A frame never carries an admission decision.
+
+The opt-in one-shot pilot also takes its prompt entirely from the host binding.
 
 The task binding (repository, issue, task, attempt, hints) is fixed by the
 trusted supervisor when the connection is created, so a worker cannot change
@@ -19,6 +21,7 @@ from .gateway import ModelGateway
 MAX_FRAME_BYTES = 1024 * 1024
 _ALLOWED = {
     "open": frozenset({"method"}),
+    "invoke": frozenset({"method"}),
     "turn": frozenset({"method", "session", "kind", "prompt", "key"}),
     "stream": frozenset({"method", "session", "prompt", "key"}),
     "child": frozenset({"method", "session"}),
@@ -27,11 +30,26 @@ _ALLOWED = {
 
 
 class GatewayRpcServer:
-    def __init__(self, gateway: ModelGateway, binding: InvocationRequest, *, max_opens: int = 2) -> None:
+    def __init__(
+        self, gateway: ModelGateway, binding: InvocationRequest, *,
+        max_opens: int = 2, one_shot_pilot: bool = False,
+    ) -> None:
+        if type(one_shot_pilot) is not bool:
+            raise TypeError("one-shot-pilot-requires-boolean")
+        if one_shot_pilot:
+            if not gateway.guidance_pilot_configured:
+                raise ValueError("one-shot-pilot-requires-guidance")
+            if type(binding) is not InvocationRequest:
+                raise ValueError("one-shot-pilot-requires-trusted-binding")
+            binding.validate()
+            if binding.operation != "issue-start" or binding.kind != "normal" or not binding.prompt.strip():
+                raise ValueError("one-shot-pilot-requires-bound-issue-start")
+        self._one_shot_pilot = one_shot_pilot
         self._gateway = gateway
         self._binding = binding
         self._max_opens = max_opens
-        self._opens = 0
+        self._entries = 0
+        self._entry_lock = threading.Lock()
         self.cancel = threading.Event()  # set by the TRUSTED side to cancel in-flight admission
 
     @staticmethod
@@ -85,13 +103,35 @@ class GatewayRpcServer:
         token = frame.get("session")
         return token if isinstance(token, str) and token in owned else None
 
+    def _reserve_entry(self, limit: int) -> int | None:
+        with self._entry_lock:
+            if self._entries >= limit:
+                return None
+            self._entries += 1
+            return self._entries
+
     def _handle(self, frame: dict[str, Any], method: str, owned: set[str], send, conn_id: str) -> None:
         gw = self._gateway
+        if method == "invoke":
+            if not self._one_shot_pilot:
+                send(self._bad("one-shot-pilot-not-enabled"))
+                return
+            # Spend the trusted launch's budget even if admission is refused.
+            if self._reserve_entry(1) is None:
+                send(self._bad("one-shot-pilot-already-used"))
+                return
+            bound = self._binding.with_(invocation_id=f"{self._binding.invocation_id}:{conn_id}:invoke")
+            out = gw.invoke(bound, cancel=self.cancel, require_guidance=True)
+            send({"admitted": out.admitted, "reason": out.reason, "output": out.output})
+            return
+        if self._one_shot_pilot:
+            send(self._bad("one-shot-pilot-only"))
+            return
         if method == "open":
-            if self._opens >= self._max_opens:
+            entry = self._reserve_entry(self._max_opens)
+            if entry is None:
                 send(self._bad("open-limit-reached")); return
-            self._opens += 1
-            outcome = gw.open_session(self._binding.with_(invocation_id=f"{self._binding.invocation_id}:{conn_id}:open:{self._opens}"),
+            outcome = gw.open_session(self._binding.with_(invocation_id=f"{self._binding.invocation_id}:{conn_id}:open:{entry}"),
                                       cancel=self.cancel)
             if outcome.session:
                 owned.add(outcome.session)
