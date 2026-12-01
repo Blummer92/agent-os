@@ -282,16 +282,19 @@ def _vendor_offline(names: set[str], site_packages: Path) -> None:
                 pending.append((dependency, dependency_extras, False))
 
 
-@pytest.fixture(scope="module")
-def built_wheels(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+def build_runtime_wheels(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """Build the runtime wheels; ``conftest.built_wheels`` is the only caller."""
     return _build_wheels(tmp_path_factory.mktemp("governed-resume-wheels"))
 
 
-@pytest.fixture(scope="module")
-def installed_runtime(
+def install_runtime(
     built_wheels: dict[str, Path], tmp_path_factory: pytest.TempPathFactory
 ) -> tuple[Path, Path]:
-    """Install the supported governed-resume runtime into a clean environment."""
+    """Install the supported governed-resume runtime into a clean environment.
+
+    ``conftest.installed_runtime`` is the only caller, so every module in this
+    suite shares one build and one installation instead of one per module.
+    """
     environment = tmp_path_factory.mktemp("governed-resume-install") / "runtime"
     venv.EnvBuilder(with_pip=True, system_site_packages=False).create(environment)
     python = _venv_python(environment)

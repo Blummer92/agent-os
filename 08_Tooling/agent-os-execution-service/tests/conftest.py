@@ -80,6 +80,22 @@ def pytest_configure(config):
     _prefer_paths(repository / "src", package)
 
 
+@pytest.fixture(scope="session")
+def built_wheels(tmp_path_factory):
+    """Runtime wheels built once per suite run (read-only for every consumer)."""
+    from test_host_packaging import build_runtime_wheels
+
+    return build_runtime_wheels(tmp_path_factory)
+
+
+@pytest.fixture(scope="session")
+def installed_runtime(built_wheels, tmp_path_factory):
+    """One clean governed-resume installation shared by the packaging modules."""
+    from test_host_packaging import install_runtime
+
+    return install_runtime(built_wheels, tmp_path_factory)
+
+
 def pytest_pycollect_makemodule(module_path, parent):
     if getattr(parent.config, "_execution_service_runtime_skip", None):
         return _MissingRuntimeModule.from_parent(parent, path=module_path)
