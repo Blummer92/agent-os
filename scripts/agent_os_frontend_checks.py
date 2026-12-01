@@ -61,6 +61,8 @@ class Project(NamedTuple):
     # Other repo paths this project's tests read from outside ``directory``. A change
     # there must run the project too, or the lane would call it "not applicable".
     also_triggered_by: tuple[str, ...] = ()
+    # Standalone plans may own only their explicitly checked Node source files.
+    node_files: tuple[str, ...] | None = None
 
 
 # The pinned Picture Perfect tests run as their own command (the same six files
@@ -103,11 +105,14 @@ _TEST_EVIDENCE_FAILED = 78
 # Install commands mirror each project's existing plan: the reference UI project has
 # no committed lockfile, so it keeps ``npm install``; the workspace-automation-builder
 # fixture validator needs no install (Node built-ins only).
+_JSCPD_RANGE_FIXTURE = "range_controls.test.mjs"
+
 PROJECTS: tuple[Project, ...] = (
     Project(
         "jscpd-range-controls",
         "scripts/jscpd-repair",
-        (("node", "--check", "range_controls.test.mjs"),),
+        (("node", "--check", _JSCPD_RANGE_FIXTURE),),
+        node_files=(_JSCPD_RANGE_FIXTURE,),
     ),
     Project(
         "picture-perfect-coach",
@@ -184,7 +189,12 @@ def find_package_roots(
     """
     changed = tuple(_normalize(path) for path in changed_files if path)
     present = tuple(_normalize(path) for path in present_files if path)
-    registered = {project.directory for project in projects}
+    registered = {project.directory for project in projects if project.node_files is None}
+    exact_files = {
+        f"{project.directory}/{file}"
+        for project in projects
+        for file in (project.node_files or ())
+    }
     known = registered.union(
         extra for project in projects for extra in project.also_triggered_by
     )
@@ -205,7 +215,7 @@ def find_package_roots(
                 unowned.add("package.json (repository root)")
             elif directory not in registered:
                 unowned.add(directory)
-        if path.endswith(_NODE_SOURCE_SUFFIXES) and not any(
+        if path.endswith(_NODE_SOURCE_SUFFIXES) and path not in exact_files and not any(
             _under(path, root) for root in known
         ):
             unowned.add(path)
