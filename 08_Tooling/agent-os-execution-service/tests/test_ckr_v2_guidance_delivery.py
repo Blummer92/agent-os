@@ -9,7 +9,6 @@ from __future__ import annotations
 import copy
 import hashlib
 from dataclasses import replace
-from unittest.mock import Mock
 
 import pytest
 
@@ -30,26 +29,31 @@ def admit(rows, request, **kw):
     return clock, gh, proof, result
 
 
-def pipeline(rows, request=None, current_rows=None):
+def pipeline(rows, request=None, current_rows=None, *, response=None):
     request = request or issue_start()
     clock, gh, proof, result = admit(rows, request)
     selection = selection_from_admitted_result(result, proof)
     guidance = resolve_guidance(selection, fetch_from(current_rows if current_rows is not None else rows))
     context = compose_context(HOST, request.prompt, guidance)
-    provider = RecordingProvider()
+    provider = RecordingProvider(response=response)
     receipt = ObserveOnlyDeliverer(provider, clock).deliver(request, proof, context)
     return provider, receipt, guidance, context, proof, result, clock
 
 
 # ---------------------------------------------------------------- positive (Scenario 1)
 def test_selected_verified_guidance_reaches_the_provider_and_receipt_binds_the_context():
-    rows = [lesson()]
-    provider, receipt, guidance, context, proof, *_ = pipeline(rows)
-    assert len(provider.prompts) == 1 and GUIDANCE in provider.prompts[0]
+    request = issue_start(prompt="Preserve the input. \n")
+    response = "provider observation \n"
+    provider, receipt, guidance, context, proof, *_ = pipeline([lesson()], request, response=response)
+    assert provider.prompts == [context.text] and GUIDANCE in provider.prompts[0]
     assert provider.prompts[0].index("HOST INSTRUCTIONS") < provider.prompts[0].index("ADVISORY LESSONS") \
         < provider.prompts[0].index("TASK:")
     assert receipt["lessons"] == [{"lesson_id": "LL-1", "source_revision": "2026-11-20T10:00:00.000Z",
                                    "digest": guidance[0].digest}]
+    assert provider.prompts[0].endswith("TASK:\n" + request.prompt)
+    assert receipt["invocation_id"] == request.invocation_id
+    assert receipt["request_comment_id"] == proof.request_comment_id
+    assert receipt["provider_output_sha256"] == hashlib.sha256(response.encode("utf-8")).hexdigest()
     assert receipt["result_sha256"] == proof.result_sha256
     assert verify_delivery_receipt(receipt, provider.prompts, guidance) is None
     assert receipt["claims"] == {"delivered": True, "applied": None, "outcome_improved": None}
@@ -262,19 +266,20 @@ def test_malformed_lesson_fields_are_finite_refusals(lessons):
     assert verify_delivery_receipt({**receipt, "lessons": lessons}, provider.prompts, guidance) == "receipt-malformed"
 
 
-@pytest.mark.parametrize("mutate", [
-    lambda r: {k: v for k, v in r.items() if k != "context_sha256"},
-    lambda r: {**r, "context_sha256": None},
-    lambda r: {**r, "claims": "delivered"},
-    lambda r: {**r, "claims": {"delivered": False, "applied": None, "outcome_improved": None}},
-    lambda r: {**r, "extra": 1},
-    lambda r: None,
-    lambda r: ["not", "a", "mapping"],
+@pytest.mark.parametrize("mutate, reason", [
+    (lambda r: {k: v for k, v in r.items() if k != "context_sha256"}, "receipt-malformed"),
+    (lambda r: {**r, "context_sha256": None}, "receipt-malformed"),
+    (lambda r: {**r, "claims": "delivered"}, "receipt-malformed"),
+    (lambda r: {**r, "claims": {"delivered": False, "applied": None, "outcome_improved": None}}, "receipt-malformed"),
+    (lambda r: {**r, "extra": 1}, "receipt-malformed"),
+    (lambda r: None, "receipt-malformed"),
+    (lambda r: ["not", "a", "mapping"], "receipt-malformed"),
+    (lambda r: {**r, "schema": "other-schema"}, "receipt-schema-invalid"),
+    (lambda r: {**r, "lessons": [{**r["lessons"][0], "lesson_id": "LL-2"}]}, "receipt-lessons-mismatch"),
 ])
-def test_missing_or_malformed_receipt_fields_are_finite_refusals(mutate):
+def test_missing_or_malformed_receipt_fields_are_finite_refusals(mutate, reason):
     provider, receipt, guidance = _verified_case()
-    assert verify_delivery_receipt(mutate(receipt), provider.prompts, guidance) in ("receipt-malformed",
-                                                                                   "receipt-schema-invalid")
+    assert verify_delivery_receipt(mutate(receipt), provider.prompts, guidance) == reason
 
 
 def test_malformed_provider_log_is_a_finite_refusal():
@@ -312,25 +317,6 @@ def test_receipt_claiming_improvement_is_refused():
 def test_non_iterable_provider_log_is_a_finite_refusal_not_an_exception():
     provider, receipt, guidance = _verified_case()
     assert verify_delivery_receipt(receipt, None, guidance) == "receipt-malformed"
-
-
-def test_context_preserves_exact_task_suffix():
-    _, _, guidance, *_ = pipeline([lesson()])
-    task = "Preserve the input. \n"
-    assert compose_context(HOST, task, guidance).text.endswith("TASK:\n" + task)
-
-
-def test_receipt_binds_request_comment_and_exact_provider_output():
-    _, _, _, context, proof, _, clock = pipeline([lesson()])
-    response = "provider observation \n"
-    provider = Mock(spec=RecordingProvider)
-    provider.complete.return_value = response
-
-    receipt = ObserveOnlyDeliverer(provider, clock).deliver(issue_start(), proof, context)
-
-    provider.complete.assert_called_once_with(context.text)
-    assert receipt["request_comment_id"] == proof.request_comment_id
-    assert receipt["provider_output_sha256"] == hashlib.sha256(response.encode("utf-8")).hexdigest()
 
 
 def test_advisory_size_limit_counts_utf8_bytes():

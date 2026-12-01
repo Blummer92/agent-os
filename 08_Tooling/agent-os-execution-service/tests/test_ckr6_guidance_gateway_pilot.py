@@ -156,6 +156,7 @@ def test_selection_snapshot_and_final_provider_prompt_are_bound():
     ) in prompt
     event, = [e for e in outcome.trace if e["event"] == "advisory-guidance-composed"]
     assert event["selection_provenance"] == "verified"
+    assert event["lesson_count"] == len(outcome.admission.selected_lesson_ids) == 1
     assert event["context_sha256"] == hashlib.sha256(prompt.encode("utf-8")).hexdigest()
 
 
@@ -196,12 +197,3 @@ def test_postback_missing_malformed_or_wrong_digest_is_never_verified(monkeypatc
     assert outcome.admitted is False and outcome.reason == reason
     assert provider.prompts == [] and gateway.stats.backend_calls == 0
     assert not any(e["event"] == "advisory-guidance-composed" for e in outcome.trace)
-
-
-def test_trace_counts_composed_lessons():
-    gateway, _ = _gateway([lesson()])
-    result = gateway.invoke(issue_start())
-
-    assert result.admitted
-    event, = [event for event in result.trace if event["event"] == "advisory-guidance-composed"]
-    assert event["lesson_count"] == len(result.admission.selected_lesson_ids) == 1

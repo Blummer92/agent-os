@@ -70,8 +70,6 @@ class PagedNotion:
     def __call__(self, query: Mapping[str, Any]) -> dict:
         self.queries.append(dict(query))
         page_index = len(self.queries) - 1
-        if "filter" in query and isinstance(query["filter"], dict):
-            pass  # relevance OR-clauses are ignored: the snapshot query has none (broad request)
         start = int(query.get("start_cursor", "0") or 0)
         size = min(int(query.get("page_size", self.page_size)), self.page_size)
         visible = self._visible()
@@ -103,12 +101,13 @@ def iso(dt: datetime) -> str:
 
 
 class RecordingProvider:
-    def __init__(self) -> None:
+    def __init__(self, *, response: str | None = None) -> None:
         self.prompts: list[str] = []
+        self.response = response
 
     def complete(self, prompt: str) -> str:
         self.prompts.append(prompt)
-        return f"model-output-{len(self.prompts)}"
+        return self.response if self.response is not None else f"model-output-{len(self.prompts)}"
 
     def stream(self, prompt: str):
         self.prompts.append(prompt)

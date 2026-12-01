@@ -113,20 +113,19 @@ def test_missing_local_binding_resolves_governed_github_route_before_fallback(mo
     assert route.side_effects_performed is False
 
 
-def test_provider_http_failure_is_projected_as_finite_sanitized_reason():
-    adapter = SpyNotionAdapter(
-        result={
-            "status": "failure",
-            "message": "Notion API returned HTTP 400: Bad Request secret=must-not-leak",
-        }
-    )
+@pytest.mark.parametrize("message, reason", [
+    ("Notion API returned HTTP 400: Bad Request", "notion-http-400"),
+    ("Notion API request timed out: deadline exceeded", "notion-timeout"),
+])
+def test_provider_failure_is_projected_as_finite_sanitized_reason(message, reason):
+    adapter = SpyNotionAdapter(result={"status": "failure", "message": f"{message} secret=must-not-leak"})
     reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
     assert reader is not None
 
     with pytest.raises(LessonReadUnavailableError) as exc_info:
         reader({"page_size": 5, "filter": {"and": []}})
 
-    assert str(exc_info.value) == "notion-http-400"
+    assert str(exc_info.value) == reason
     assert "secret" not in str(exc_info.value)
 
 
