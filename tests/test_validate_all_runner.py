@@ -547,6 +547,13 @@ def _install_schedule_trace(repo: Path) -> None:
         "        trace_path = pathlib.Path(trace)\n"
         "        trace_path.mkdir(parents=True, exist_ok=True)\n"
         "        (trace_path / (cwd_name + '.start')).write_text(str(time.monotonic_ns()))\n"
+        "        for item in os.environ.get('PYTEST_SCHEDULE_AWAIT', '').split(','):\n"
+        "            if '=' in item:\n"
+        "                suite, marker = item.split('=', 1)\n"
+        "                if suite == cwd_name:\n"
+        "                    deadline = time.monotonic() + 10\n"
+        "                    while not (trace_path / marker).exists() and time.monotonic() < deadline:\n"
+        "                        time.sleep(0.01)\n"
         "        for item in os.environ.get('PYTEST_SCHEDULE_DELAYS', '').split(','):\n"
         "            if '=' in item:\n"
         "                suite, delay = item.split('=', 1)\n"
@@ -565,7 +572,14 @@ def _trace_ns(directory: Path, name: str, event: str) -> int:
 def test_scheduler_refills_worker_slots_without_waiting_for_long_suite(
     repo: Path, tmp_path: Path
 ) -> None:
-    """A third suite starts while the long first suite still runs."""
+    """A third suite starts while the long first suite still runs.
+
+    The long suite stays running until the third suite has started (bounded at
+    10 s) instead of for a fixed 0.9 s, so the proof no longer depends on
+    process-startup latency under load. A scheduler that waited for the long
+    suite would never start the third one in that window, and the ordering
+    assertion below still fails.
+    """
     for name in ("pkg-a", "pkg-b", "pkg-c", "pkg-d"):
         _write_test(repo / name / "tests" / "test_ok.py")
     _install_schedule_trace(repo)
@@ -573,7 +587,8 @@ def test_scheduler_refills_worker_slots_without_waiting_for_long_suite(
     result = run(repo, env={
         "VALIDATE_ALL_MAX_PARALLEL": "2",
         "PYTEST_SCHEDULE_TRACE_DIR": str(trace),
-        "PYTEST_SCHEDULE_DELAYS": "pkg-a=0.9,pkg-b=0.1,pkg-c=0.1,pkg-d=0.1",
+        "PYTEST_SCHEDULE_AWAIT": "pkg-a=pkg-c.start",
+        "PYTEST_SCHEDULE_DELAYS": "pkg-a=0.1,pkg-b=0.1,pkg-c=0.1,pkg-d=0.1",
     })
     assert result.returncode == 0, result.stdout + result.stderr
     assert _trace_ns(trace, "pkg-c", "start") < _trace_ns(trace, "pkg-a", "end")
