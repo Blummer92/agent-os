@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      PIN: ce0966e2533e2dfd7db49cb5bb228824a40af717
+      PIN: 45ce4e75c13aaa1768ff9bcfc8b2e34ce16dada8
     steps:
       - uses: actions/checkout@v7
         with:
