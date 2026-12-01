@@ -58,8 +58,8 @@ covered: plugins loaded in both collection paths (e.g. installed entry-point
 plugins or plugins loaded by test modules), or a candidate that edits this
 check (or its runner) itself; the check is not CI trust certification. Focused runs are explicit selections and are not checked.
 
-Cost: the reference collection runs twice per suite (root ~+15s measured;
-all other suites add <=3s each).
+Cost: the reference collection runs twice per suite; the two collections run
+concurrently, so the wall cost is roughly the slower of the two.
 
 NC09: failed or errored executed JUnit outcomes veto a pass, even when pytest's
 exit status was swallowed. This check uses the same XML bytes as NC07.
@@ -177,6 +177,40 @@ def reference_argv(python_bin: str, suite_name: str) -> list[str]:
     return argv
 
 
+def _start_collection(
+    argv: list[str], cwd: Path, env: dict[str, str]
+) -> subprocess.Popen[str] | OSError:
+    """Launch one reference collection; a launch failure is returned, not raised."""
+    try:
+        return subprocess.Popen(
+            argv, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+    except OSError as exc:
+        return exc
+
+
+def _finish_collection(
+    started: subprocess.Popen[str] | OSError, argv: list[str], timeout: int
+) -> subprocess.CompletedProcess[str]:
+    """Wait like ``subprocess.run(timeout=...)``: kill on timeout, re-raise errors."""
+    if isinstance(started, OSError):
+        raise started
+    try:
+        stdout, stderr = started.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        started.kill()
+        started.communicate()
+        raise subprocess.TimeoutExpired(argv, timeout) from None
+    return subprocess.CompletedProcess(argv, started.returncode, stdout, stderr)
+
+
+def _abandon_collection(started: subprocess.Popen[str] | OSError) -> None:
+    """Stop a collection whose result can no longer change the verdict."""
+    if isinstance(started, subprocess.Popen):
+        started.kill()
+        started.communicate()
+
+
 def check_suite(
     python_bin: str,
     suite_dir: Path,
@@ -224,21 +258,6 @@ def check_suite(
     except ValueError as exc:
         result["error"] = str(exc)
         return result
-    try:
-        proc = subprocess.run(
-            argv, cwd=suite_dir, env=env, text=True, capture_output=True, timeout=timeout, check=False
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        result["error"] = f"reference collection did not run: {exc}"
-        return result
-    result["reference_returncode"] = proc.returncode
-    if proc.returncode != 0:
-        tail = (proc.stdout + proc.stderr)[-500:].strip()
-        result["error"] = (
-            f"reference collection exited {proc.returncode} (collection error, hidden broken "
-            f"module, or unreadable config); completeness cannot be established: {tail}"
-        )
-        return result
     # Independent reference (NC08): the same collection with no conftest
     # loaded. A hook that narrows collection identically for both runs shows
     # up here as a disagreement between the two reference sets.
@@ -249,17 +268,29 @@ def check_suite(
         noconftest_paths.append(noconftest_env["PYTHONPATH"])
     noconftest_env["PYTHONPATH"] = os.pathsep.join(noconftest_paths)
     noconftest_argv = argv + ["--noconftest"]
+    # Both collections are independent read-only subprocesses with their own
+    # environment, so they run concurrently; each keeps its own timeout, and
+    # results are still judged in the original order (reference first).
+    started = _start_collection(argv, suite_dir, env)
+    independent = _start_collection(noconftest_argv, suite_dir, noconftest_env)
+    try:
+        proc = _finish_collection(started, argv, timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _abandon_collection(independent)
+        result["error"] = f"reference collection did not run: {exc}"
+        return result
+    result["reference_returncode"] = proc.returncode
+    if proc.returncode != 0:
+        _abandon_collection(independent)
+        tail = (proc.stdout + proc.stderr)[-500:].strip()
+        result["error"] = (
+            f"reference collection exited {proc.returncode} (collection error, hidden broken "
+            f"module, or unreadable config); completeness cannot be established: {tail}"
+        )
+        return result
     result["reference_noconftest_command"] = " ".join(noconftest_argv)
     try:
-        noconftest_proc = subprocess.run(
-            noconftest_argv,
-            cwd=suite_dir,
-            env=noconftest_env,
-            text=True,
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-        )
+        noconftest_proc = _finish_collection(independent, noconftest_argv, timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         result["error"] = f"independent reference collection did not run: {exc}"
         return result
