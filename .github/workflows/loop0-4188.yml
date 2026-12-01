@@ -1,7 +1,7 @@
-name: Loop 0 baseline for PR 4188
+name: Loop 2 independent replay for PR 4188
 on:
   push:
-    branches: ['qa/loop0-4188-*']
+    branches: ['qa/loop2-4188-*']
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      PIN: 45ce4e75c13aaa1768ff9bcfc8b2e34ce16dada8
+      PIN: 6f47512cc52a27a83e62b05db1fbd3645ae8a04b
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,11 +37,11 @@ jobs:
           "$py" -m pip install -e './08_Tooling/notion-navigation-client[test]'
           npm install --prefix "$RUNNER_TEMP/loop0-node" --ignore-scripts --no-audit --no-fund --no-save jscpd@4.0.5
           test "$("$RUNNER_TEMP/loop0-node/node_modules/.bin/jscpd" --version)" = 4.0.5
-      - name: Run exact baseline and five MCP cases offline
+      - name: Run root, MCP, and gateway suites offline
         shell: bash
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/loop0-evidence"
+          out="$RUNNER_TEMP/loop2-evidence"
           mkdir -p "$out" "$RUNNER_TEMP/loop0-home"
           nodir=$(dirname "$(command -v node)")
           path="$RUNNER_TEMP/loop0-venv/bin:$RUNNER_TEMP/loop0-node/node_modules/.bin:$nodir:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
@@ -72,18 +72,43 @@ jobs:
           root_rc=$?
           PYTHONPATH="$importpath" python -m pytest -q 08_Tooling/agent-os-execution-service/tests/test_issue_start_lesson_preflight.py -k 'github_result_digest_preserves_legacy_mcp_handoff or mcp_handoff_refuses_malformed_optional_digest' --junitxml="$OUT/mcp-five.xml" 2>&1 | tee "$OUT/mcp-five.log"
           mcp_rc=$?
+          gw="08_Tooling/agent-os-execution-service/tests"
+          gwpath="$importpath"
+          for source in "$PWD"/08_Tooling/*/src; do
+            if [ -d "$source" ]; then gwpath="$gwpath:$source"; fi
+          done
+          export COVERAGE_FILE="$OUT/gateway.coverage"
+          PYTHONPATH="$gwpath:$PWD/$gw" python -m coverage run --include='*/test_ckr6_model_gateway.py' -m pytest -q \
+            "$gw/test_ckr6_model_gateway.py" "$gw/test_ckr6_guidance_gateway_pilot.py" \
+            "$gw/test_ckr_v2_guidance_delivery.py" "$gw/test_selected_lesson_row_reader.py" \
+            --junitxml="$OUT/gateway.xml" 2>&1 | tee "$OUT/gateway.log"
+          gateway_rc=$?
+          python -m coverage json -o "$OUT/gateway-coverage.json"
+          coverage_rc=$?
           set -e
-          printf 'root=%s\nmcp=%s\n' "$root_rc" "$mcp_rc" | tee "$OUT/exit-codes.txt"
+          printf 'root=%s\nmcp=%s\ngateway=%s\ncoverage=%s\n' "$root_rc" "$mcp_rc" "$gateway_rc" "$coverage_rc" | tee "$OUT/exit-codes.txt"
+          if [ "$coverage_rc" -eq 0 ]; then
+            python - "$OUT/gateway-coverage.json" <<'PY' | tee "$OUT/worker-witnesses.txt"
+          import json
+          import sys
+
+          files = json.load(open(sys.argv[1], encoding="utf-8"))["files"]
+          matches = [data for name, data in files.items() if name.endswith("test_ckr6_model_gateway.py")]
+          observed = set(matches[0]["executed_lines"]) if len(matches) == 1 else set()
+          for label, line in (("worker UID", 403), ("admitted turn", 427), ("continuation calls", 495)):
+              print(f"{label} (line {line}): {'executed' if line in observed else 'not-observed'}")
+          PY
+          fi
           git rev-parse HEAD
           git status --porcelain
           test "$(git rev-parse HEAD)" = "$PIN"
           test -z "$(git status --porcelain)"
-          test "$root_rc" -eq 0 && test "$mcp_rc" -eq 0
+          test "$root_rc" -eq 0 && test "$mcp_rc" -eq 0 && test "$gateway_rc" -eq 0 && test "$coverage_rc" -eq 0
           SH
           sudo -n unshare --net -- bash -c 'ip link set lo up && exec runuser -u "$1" -- env -i "PATH=$2" "HOME=$3" "REPO=$4" "OUT=$5" "PIN=$6" PYTHONDONTWRITEBYTECODE=1 bash "$7"' _ "$(id -un)" "$path" "$RUNNER_TEMP/loop0-home" "$PWD" "$out" "$PIN" "$RUNNER_TEMP/loop0-tests.sh" 2>&1 | tee "$out/runner.log"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: loop0-4188-evidence
-          path: ${{ runner.temp }}/loop0-evidence
+          name: loop2-4188-evidence
+          path: ${{ runner.temp }}/loop2-evidence
           if-no-files-found: ignore
