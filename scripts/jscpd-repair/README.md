@@ -37,8 +37,13 @@ On an approved disposable runner with Git, Node and Python, run
 `bash scripts/jscpd-repair/qualify.sh CHECKOUT EXACT_HEAD NEW_OUTPUT_DIR`.
 The script fetches the pinned upstream v4 source, applies the repair, builds
 with the frozen dependency lock, and uses Agent OS's existing scanner runner
-and unchanged evidence guard. Output must be outside the checkout.
-Keep the output even if the guard rejects it.
+and unchanged evidence guard. It first checks a verified clone across two
+identical files, a span past EOF refused by the unchanged normalizer, and
+a strict-mode negative whose same expressions use different line layouts.
+Both files must be covered in each run; a green empty scan does not pass.
+The output path is resolved before enforcing that it is outside the
+checkout, including when an ancestor is a symlink. Keep the output even
+if the guard rejects it.
 
 Run on the failing exact head, then on current main. Require full scan
 coverage, zero invalid records, at least one verified positive clone, and
