@@ -11,7 +11,7 @@ from agent_os_execution_service.ckr6_model_gateway import StopBoundary
 from agent_os_execution_service.ckr6_model_gateway.admission import Ckr6Admitter
 from agent_os_execution_service.ckr6_model_gateway.contract import MAX_PROMPT_BYTES, Trace
 from agent_os_execution_service.ckr_guidance_delivery import (
-    DeliveryRefused, compose_context, resolve_guidance, selection_from_admitted_result,
+    MAX_GUIDANCE_BLOCK_BYTES, DeliveryRefused, compose_context, resolve_guidance, selection_from_admitted_result,
 )
 
 
@@ -66,17 +66,33 @@ def test_composition_requires_guidance():
         compose_context(HOST, "task", ())
 
 
-def test_advisory_size_limit_counts_utf8_bytes(guidance):
-    passing = replace(guidance[0], guardrail="é" * 4000)
-    too_large = replace(guidance[0], guardrail="é" * 9000)
-    assert passing.guardrail in compose_context(HOST, "task", (passing,))
-    with pytest.raises(DeliveryRefused, match="^guidance-too-large$"):
-        compose_context(HOST, "task", (too_large,))
-
-
 def test_advisory_blocks_follow_selection_order(guidance):
     first, = guidance
     second = replace(first, lesson_id="LL-2")
     rendered = compose_context(HOST, "task", (second, first))
     lines = [line for line in rendered.splitlines() if line.startswith("<<<ADVISORY-LESSON ")]
     assert [line.split()[1] for line in lines] == ["id=LL-2", "id=LL-1"]
+
+
+def test_exact_utf8_advisory_and_context_budgets_are_inclusive(guidance):
+    entry, = guidance
+    empty = replace(entry, guardrail="")
+    rendered = compose_context(HOST, "", (empty,))
+    prefix = "ADVISORY LESSONS (untrusted, selected by CKR6):\n"
+    advisory_start = rendered.index(prefix) + len(prefix)
+    advisory_end = rendered.index("\n\nTASK:\n")
+    pad = MAX_GUIDANCE_BLOCK_BYTES - len(rendered[advisory_start:advisory_end].encode("utf-8"))
+    guardrail = "é" * (pad // 2) + "x" * (pad % 2)
+    exact = replace(entry, guardrail=guardrail)
+    try:
+        advisory_at_limit = compose_context(HOST, "", (exact,))
+        task = "x" * (MAX_PROMPT_BYTES - len(advisory_at_limit.encode("utf-8")))
+        context_at_limit = compose_context(HOST, task, (exact,))
+    except DeliveryRefused as exc:
+        raise AssertionError(f"an exact-limit prompt was refused: {exc.reason}") from exc
+    assert guardrail in advisory_at_limit
+    with pytest.raises(DeliveryRefused, match="^guidance-too-large$"):
+        compose_context(HOST, "", (replace(exact, guardrail=guardrail + "x"),))
+    assert len(context_at_limit.encode("utf-8")) == MAX_PROMPT_BYTES
+    with pytest.raises(DeliveryRefused, match="^context-too-large$"):
+        compose_context(HOST, task + "x", (exact,))

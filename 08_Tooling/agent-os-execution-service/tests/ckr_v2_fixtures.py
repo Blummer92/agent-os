@@ -2,7 +2,7 @@
 
 Nothing here talks to a network. Every fake sits at an I/O seam only:
   * notion_row(...)          -> one Notion-API-shaped page dict for normalize_lesson_row
-  * PagedNotion              -> a read executor (query -> page) with optional mid-read mutation
+  * PagedNotion              -> a read executor (query -> page) with query-aware pagination
   * FakeGitHub               -> GitHubTransport; its CKR6 "producer" runs the REAL bridge
                                 (parse_envelope, classify_envelope, execute_envelope,
                                 serialize_ckr6_result_comment) with an injected Notion reader
@@ -27,21 +27,25 @@ from agent_os_execution_service.lesson_reader_composition import (
 from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
 
 
-def notion_row(n: int, *, title: str, area: str = "Testing", learning_type: str = "Testing lesson",
+def rich_text_property(text: str) -> dict:
+    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
+
+
+def notion_row(n: int, *, title: str, area: str | None = "Testing", learning_type: str = "Testing lesson",
                applies_to: tuple[str, ...] = (), next_time: str = "Do the documented thing.",
-               guardrail: str = "Keep the documented guard.", status: str = "Applied",
+               guardrail: str = "Keep the documented guard.", status: str | None = "Applied",
                surface: bool = True, source_link: str | None = "https://github.com/Blummer92/agent-os/pull/1",
                revision: str = "2026-11-20T10:00:00.000Z", lesson_id_prefix: str = "LL") -> dict:
     props: dict[str, Any] = {
         "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": lesson_id_prefix, "number": n}},
         "Lesson Learned": {"type": "title", "title": [{"plain_text": title}]},
-        "Status": {"type": "select", "select": {"name": status}},
+        "Status": {"type": "select", "select": None if status is None else {"name": status}},
         "Surface Before Work?": {"type": "checkbox", "checkbox": surface},
-        "Area": {"type": "select", "select": {"name": area}},
+        "Area": {"type": "select", "select": None if area is None else {"name": area}},
         "Learning Type": {"type": "select", "select": {"name": learning_type}},
         "Applies To": {"type": "multi_select", "multi_select": [{"name": a} for a in applies_to]},
-        "What To Do Next Time": {"type": "rich_text", "rich_text": [{"plain_text": next_time}]},
-        "Guardrail": {"type": "rich_text", "rich_text": [{"plain_text": guardrail}]},
+        "What To Do Next Time": rich_text_property(next_time),
+        "Guardrail": rich_text_property(guardrail),
     }
     if source_link is not None:
         props["Source Link"] = {"type": "url", "url": source_link}
@@ -50,14 +54,43 @@ def notion_row(n: int, *, title: str, area: str = "Testing", learning_type: str 
             "last_edited_time": revision, "url": f"https://www.notion.so/lesson-{identity}", "properties": props}
 
 
+DIAGNOSTIC_REVISION = "2026-10-08T12:00:00.000Z"
+
+
+def diagnostic_lesson_row(
+    number=999, *, status="New", area="Governance", revision=DIAGNOSTIC_REVISION,
+    title="Verify labels after creation",
+):
+    page = notion_row(
+        number, title=title, status=status, area=area, revision=revision,
+        learning_type="Mistake", applies_to=("Notion",),
+        source_link="https://github.com/Blummer92/agent-os/issues/3305",
+        next_time="Use canonical evidence before repair.",
+        guardrail="Verify the exact result and do not bypass checks.",
+    )
+    # Retain the original diagnostic fixture shape: normalization has no page ID.
+    del page["id"]
+    return {**page, "url": f"https://www.notion.so/{number}"}
+
+
+def currentness_lesson_row(
+    number, *, title="Recheck currentness before routing", revision, applies_to,
+):
+    page = notion_row(
+        number, title=title, revision=revision, applies_to=applies_to,
+        source_link="https://github.com/Blummer92/agent-os/issues/520",
+        guardrail="Never reuse stale evidence.", next_time="Reacquire evidence after head advances.",
+    )
+    del page["id"]
+    return {**page, "url": f"https://www.notion.so/lesson-{number}"}
+
+
 class PagedNotion:
     """In-memory Notion pages, filtered before the offset is applied."""
 
-    def __init__(self, rows: list[dict], *, page_size: int = 100,
-                 on_page: Callable[["PagedNotion", int], None] | None = None) -> None:
+    def __init__(self, rows: list[dict], *, page_size: int = 100) -> None:
         self.rows = deepcopy(rows)
         self.page_size = page_size
-        self.on_page = on_page
         self.queries: list[dict] = []
 
     @classmethod
@@ -87,18 +120,13 @@ class PagedNotion:
 
     def __call__(self, query: Mapping[str, Any]) -> dict:
         self.queries.append(deepcopy(dict(query)))
-        page_index = len(self.queries) - 1
         start = int(query.get("start_cursor", "0") or 0)
         size = min(int(query.get("page_size", self.page_size)), self.page_size)
         predicate = query.get("filter")
         visible = [row for row in self.rows if predicate is None or self._matches(row, predicate)]
         page = deepcopy(visible[start:start + size])
         more = start + size < len(visible)
-        result = {"object": "list", "results": page, "has_more": more,
-                  "next_cursor": str(start + size) if more else None}
-        if self.on_page is not None:
-            self.on_page(self, page_index)
-        return result
+        return notion_page(*page, object="list", has_more=more, next_cursor=str(start + size) if more else None)
 
 
 class FakeClock:
@@ -121,13 +149,12 @@ def iso(dt: datetime) -> str:
 
 
 class RecordingProvider:
-    def __init__(self, *, response: str | None = None) -> None:
+    def __init__(self) -> None:
         self.prompts: list[str] = []
-        self.response = response
 
     def complete(self, prompt: str) -> str:
         self.prompts.append(prompt)
-        return self.response if self.response is not None else f"model-output-{len(self.prompts)}"
+        return f"model-output-{len(self.prompts)}"
 
     def stream(self, prompt: str):
         self.prompts.append(prompt)

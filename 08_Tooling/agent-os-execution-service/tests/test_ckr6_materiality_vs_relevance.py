@@ -9,9 +9,13 @@ becomes "not material", and the gate consumes exactly the producer decision.
 """
 from __future__ import annotations
 
+from functools import partial
+
 import json
 
 import pytest
+
+from ckr_v2_fixtures import currentness_lesson_row
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_mutation_gate import evaluate_mutation_boundary
@@ -44,29 +48,7 @@ LIVE_4105_REQUEST = {
 }
 
 
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def _unrelated_row(number):
-    # Eligible, current, canonically sourced, and unrelated to the writer task.
-    return {
-        "object": "page",
-        "url": f"https://www.notion.so/lesson-{number}",
-        "last_edited_time": REVISION,
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": "Recheck currentness before routing"}]},
-            "Status": {"type": "select", "select": {"name": "Applied"}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": {"name": "Testing"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Python"}]},
-            "Learning Type": {"type": "select", "select": {"name": "Testing lesson"}},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/520"},
-            "Guardrail": _rt("Never reuse stale evidence."),
-            "What To Do Next Time": _rt("Reacquire evidence after head advances."),
-        },
-    }
+_unrelated_row = partial(currentness_lesson_row, revision=REVISION, applies_to=("Python",))
 
 
 def _reader(rows):

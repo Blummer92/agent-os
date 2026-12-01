@@ -25,7 +25,7 @@ def reader(response):
 
 
 def test_selected_row_uses_exact_query_through_canonical_notion_adapter():
-    selected = lesson(revision="2026-11-30T08:26:44.062Z")
+    selected = lesson(100, revision="2026-11-30T08:26:44.062123Z")
     http_post = Mock(return_value=notion_page(selected))
     http_get = Mock(side_effect=AssertionError("exact lookup must only query its pinned data source"))
     adapter = NotionReadOnlyAdapter(
@@ -36,8 +36,11 @@ def test_selected_row_uses_exact_query_through_canonical_notion_adapter():
     ).execute_read
     fetch_rows = bind_selected_lesson_row_reader(execute)
     revision = selected["last_edited_time"]
-    digest = guidance_digest("LL-1", revision, GUIDANCE, "Never leak a patched clock across tests.")
-    got, = resolve_guidance((SelectedLesson("LL-1", revision, digest),), fetch_rows)
+    digest = guidance_digest("LL-100", revision, GUIDANCE, "Never leak a patched clock across tests.")
+    try:
+        got, = resolve_guidance((SelectedLesson("LL-100", revision, digest),), fetch_rows)
+    except LessonReadUnavailableError as exc:
+        raise AssertionError("a valid full-precision revision was refused") from exc
     assert got.source_revision == selected["last_edited_time"]
     assert got.what_to_do_next_time == GUIDANCE
     http_post.assert_called_once()
@@ -45,7 +48,7 @@ def test_selected_row_uses_exact_query_through_canonical_notion_adapter():
     assert url.endswith("/data_sources/pinned-source/query")
     assert body == {
         "page_size": 2,
-        "filter": {"or": [{"property": "Lesson ID", "unique_id": {"equals": 1}}]},
+        "filter": {"or": [{"property": "Lesson ID", "unique_id": {"equals": 100}}]},
     }
     http_get.assert_not_called()
 
@@ -73,6 +76,7 @@ def test_invalid_id_never_queries_provider(invalid_id):
     (notion_page({**lesson(), "archived": True}), "inactive"),
     (notion_page({**lesson(), "object": "page", "last_edited_time": "2026-02-30T08:26:00Z"}), "revision-invalid"),
     (notion_page(lesson(revision="not-a-date")), "revision-invalid"),
+    (notion_page(lesson(revision="2026-11-30T08:26:44.1234567Z")), "revision-invalid"),
     (notion_page(lesson(lesson_id_prefix="OTHER")), "identity-mismatch"),
 ])
 def test_incomplete_ambiguous_or_wrong_rows_fail_closed(response, reason):

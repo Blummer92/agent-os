@@ -13,30 +13,9 @@ from agent_os_execution_service.issue_start_lesson_preflight import (
 )
 from agent_memory_context_manager.lesson_preflight import MAX_LESSON_RECORDS
 
-REVISION = "2026-10-08T12:00:00.000Z"
-
-
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def row(number=999, *, status="New", area="Governance", revision=REVISION):
-    return {
-        "object": "page", "last_edited_time": revision,
-        "url": f"https://www.notion.so/{number}",
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": "Verify labels after creation"}]},
-            "Status": {"type": "select", "select": None if status is None else {"name": status}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": None if area is None else {"name": area}},
-            "Learning Type": {"type": "select", "select": {"name": "Mistake"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Notion"}]},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/3305"},
-            "Guardrail": _rt("Verify the exact result and do not bypass checks."),
-            "What To Do Next Time": _rt("Use canonical evidence before repair."),
-        },
-    }
+from ckr_v2_fixtures import DIAGNOSTIC_REVISION as REVISION
+from ckr_v2_fixtures import diagnostic_lesson_row as row
+from ckr_v2_fixtures import rich_text_property as _rt
 
 
 def reader(rows):
@@ -350,3 +329,29 @@ def test_eligible_requested_row_not_selected_gets_no_skip_record():
     assert result["lesson_retrieval_status"] == "sufficient"
     assert set(result["selected_lesson_ids"]) == {"LL-999", "LL-998"}
     assert result["rejected_candidate_provenance"] == []
+
+
+def test_requested_rejection_at_end_of_complete_snapshot_is_diagnosed():
+    requested = row(999, area=None)
+    snapshot = [row(n, area=None) for n in range(1, 100)] + [requested]
+    page_sizes = []
+
+    def execute_read(query):
+        page_sizes.append(query["page_size"])
+        # The known-reference read gets no evidence. The complete snapshot
+        # then sees the requested row at the very end of a full provider page.
+        results = snapshot if query["page_size"] == 100 else []
+        return {"results": results, "has_more": False, "next_cursor": None}
+
+    result = activate_issue_start_lesson_preflight(
+        repository="Blummer92/agent-os", issue_number=3418,
+        task_reference="issue:#3418", specialized_knowledge_required=True,
+        known_knowledge_refs=("LL-999",), execute_read=execute_read,
+    )
+    assert page_sizes == [MAX_LESSON_RECORDS, 100]
+    assert result["selected_lesson_ids"] == []
+    assert result["rejected_candidate_provenance"] == [{
+        "lesson_id": "LL-999", "source_revision": REVISION,
+        "currentness": "not-activatable",
+        "provenance": "normalization-skip:ambiguous-area-vocabulary",
+    }]

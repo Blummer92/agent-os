@@ -3,10 +3,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from agent_memory_context_manager.lesson_activation_bridge import build_known_reference_query
-
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
-from agent_memory_context_manager.lesson_activation_bridge import build_filtered_query
+from agent_memory_context_manager.lesson_activation_bridge import build_filtered_query, build_known_reference_query
 
 from ckr_v2_fixtures import (
     REPO, AdditionalComment, FakeClock, PagedNotion, env, iso, lesson, notion_row, read_route, selected_reader,
@@ -28,7 +26,9 @@ def test_fixture_reads_and_returned_comments_cannot_mutate_stored_state():
     row = lesson()
     query = build_known_reference_query(("LL-1",))
     fake = PagedNotion([row])
+    row["properties"]["Guardrail"]["rich_text"][0]["plain_text"] = "Changed input after construction"
     result = fake(query)
+    assert result["results"] == [lesson()]
     result["results"][0]["properties"]["Guardrail"]["rich_text"][0]["plain_text"] = "Mutated copy"
     query["filter"]["or"][0]["unique_id"]["equals"] = 2
     assert fake.queries[0]["filter"]["or"][0]["unique_id"]["equals"] == 1
@@ -106,3 +106,52 @@ def test_producer_exception_does_not_make_github_listing_unavailable():
     listed, = github.list_issue_comments(REPO, 4026)
     assert listed["id"] == cid and github.producer_failures == [cid]
     assert github.producer_runs == []
+
+
+def test_paged_notion_combines_provider_filter_clauses():
+    first = lesson(1, applies_to=("Notion",))
+    first["properties"]["Lesson Learned"]["title"] = [
+        {"plain_text": "Restore cl"},
+        {"plain_text": "ock after a test"},
+    ]
+    second = lesson(2, area="Governance", title="Check clock before review", applies_to=("Notion",))
+    decoys = [
+        lesson(3, area="Automation", title="Restore clock after a job", applies_to=("Notion",)),
+        lesson(4, title="Restore clock after a test", applies_to=("Notion API",)),
+        lesson(5, title="Record another verification", applies_to=("Notion",)),
+    ]
+    pager = PagedNotion([*decoys, first, second])
+    route = read_route(pager)
+    assert route.execute_read is not None
+    result = route.execute_read({
+        "filter": {"and": [
+            {"or": [
+                {"property": "Area", "select": {"equals": "Testing"}},
+                {"property": "Area", "select": {"equals": "Governance"}},
+            ]},
+            {"property": "Applies To", "multi_select": {"contains": "Notion"}},
+            {"property": "Lesson Learned", "title": {"contains": "clock"}},
+        ]},
+    })
+    assert result["results"] == [first, second]
+    assert result["has_more"] is False and result["next_cursor"] is None
+
+
+def test_paged_notion_honors_requested_page_size_and_resumes_once():
+    rows = [lesson(n) for n in range(1, 4)]
+    hidden = lesson(4, surface=False)
+    pager = PagedNotion([rows[0], hidden, *rows[1:]], page_size=3)
+    route = read_route(pager)
+    assert route.execute_read is not None
+    predicate = {"property": "Surface Before Work?", "checkbox": {"equals": True}}
+    query = {"page_size": 2, "max_pages": 1, "max_results": 2, "filter": predicate}
+    first = route.execute_read(query)
+    assert first["results"] == rows[:2]
+    assert first["has_more"] is True and first["next_cursor"] == "2"
+    last = route.execute_read({**query, "start_cursor": first["next_cursor"]})
+    assert last["results"] == rows[2:]
+    assert last["has_more"] is False and last["next_cursor"] is None
+    assert pager.queries == [
+        {"page_size": 2, "filter": predicate},
+        {"page_size": 2, "start_cursor": "2", "filter": predicate},
+    ]
