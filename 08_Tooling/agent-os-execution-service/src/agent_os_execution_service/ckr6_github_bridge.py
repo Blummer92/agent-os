@@ -26,7 +26,7 @@ from .ckr6_github_reader import (
 )
 from .issue_start_lesson_preflight import activate_issue_start_lesson_preflight
 from .lesson_learning_loop import capture_lesson_candidate, propose_lesson_refinement
-from .lesson_reader_composition import resolve_lesson_read_route
+from .lesson_reader_composition import LessonReadRouteResolution, resolve_lesson_read_route
 from .mcp_facade import activate_agent_os_failed_repair
 
 COMMAND_PREFIX = "/agent-os ckr6 "
@@ -678,6 +678,19 @@ def execute_envelope(
     diagnostics_sink: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     route = resolve_lesson_read_route() if retrieval_required else None
+    return _execute_with_read_route(
+        envelope, retrieval_required=retrieval_required, route=route, diagnostics_sink=diagnostics_sink,
+    )
+
+
+def _execute_with_read_route(
+    envelope: Ckr6Envelope,
+    *,
+    retrieval_required: bool,
+    route: LessonReadRouteResolution | None,
+    diagnostics_sink: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
         route_reason = route.reason_code if route is not None else "lesson-read-route-unavailable"
         unbound = {

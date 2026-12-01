@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from ckr_v2_fixtures import CFG, HOST, env, fetch_from, issue_start, lesson
+from ckr_v2_fixtures import CFG, HOST, env, issue_start, lesson, selected_reader
 
 from agent_os_execution_service.ckr6_model_gateway import StopBoundary
 from agent_os_execution_service.ckr6_model_gateway.admission import Ckr6Admitter
@@ -24,7 +24,7 @@ def admitted():
 @pytest.fixture
 def guidance(admitted):
     proof, result = admitted
-    return resolve_guidance(selection_from_admitted_result(result, proof), fetch_from([lesson()]))
+    return resolve_guidance(selection_from_admitted_result(result, proof), selected_reader([lesson()]))
 
 
 def test_result_not_bound_to_admission_refuses(admitted):
@@ -39,7 +39,9 @@ def test_conflicting_records_refuse(admitted):
     selection = selection_from_admitted_result(result, proof)
     conflict = [lesson(), lesson(next_time="A different copy with the same revision.")]
     with pytest.raises(DeliveryRefused, match="^conflicting-lesson-records$"):
-        resolve_guidance(selection, fetch_from(conflict))
+        # Deliberate binder bypass: the binder rejects duplicates before they
+        # reach this separate resolver guard, which this test exercises directly.
+        resolve_guidance(selection, lambda _lesson_id: conflict)
 
 
 def test_multiline_guidance_is_refused_at_admission():

@@ -16,12 +16,13 @@ from agent_os_execution_service.issue_start_lesson_preflight import guidance_dig
 from agent_os_execution_service.lesson_reader_composition import bind_selected_lesson_row_reader
 
 from ckr_v2_fixtures import (
-    CFG, HOST, REPO, RecordingProvider, env, fetch_from, guidance_gateway, issue_start, lesson, notion_page, notion_row,
+    CFG, HOST, REPO, PagedNotion, RecordingProvider, env, guidance_gateway,
+    issue_start, lesson, notion_row, read_route, selected_reader,
 )
 
 
 def _gateway(initial, *, current=None):
-    read = fetch_from(initial if current is None else current)
+    read = selected_reader(initial if current is None else current)
     gateway, provider, _ = guidance_gateway(initial, fetch=read)
     return gateway, provider
 
@@ -81,7 +82,7 @@ def test_gateway_policy_must_be_configured_as_one_complete_unit():
     provider = RecordingProvider()
     with pytest.raises(ValueError, match="guidance-policy-incomplete"):
         ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep,
-                     guidance_read_rows=fetch_from([lesson()]))
+                     guidance_read_rows=selected_reader([lesson()]))
     with pytest.raises(ValueError, match="guidance-policy-incomplete"):
         ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep,
                      guidance_host_instructions=HOST)
@@ -120,12 +121,14 @@ def test_reserved_advisory_field_labels_are_rendered_as_data():
 
 
 def test_no_relevant_lesson_still_stops_before_any_provider_call():
-    gateway, provider = _gateway([notion_row(
+    rows = [notion_row(
         9, title="Unrelated deployment lesson", area="Automation", learning_type="Deployment lesson"
-    )])
+    )]
+    gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
     outcome = gateway.invoke(issue_start())
     assert outcome.admitted is False
-    assert provider.prompts == []
+    assert provider.prompts == [] and github.producer_failures == []
+    assert github.producer_runs[-1]["selected"] == []
 
 
 def test_selection_snapshot_and_final_provider_prompt_are_bound(monkeypatch):
@@ -133,14 +136,12 @@ def test_selection_snapshot_and_final_provider_prompt_are_bound(monkeypatch):
     guidance = "Restore the scheduler’s clock in teardown."
     guardrail = "Do not share the patched clock."
     row = lesson(revision=revision, next_time=guidance, guardrail=guardrail)
-    reads = []
+    decoy = lesson(2, next_time="A different eligible lesson.")
+    reread = PagedNotion([decoy, row])
     consumed = []
-
-    def reread(query):
-        reads.append(query)
-        return notion_page(row)
-
-    gateway, provider, github = guidance_gateway([row], fetch=bind_selected_lesson_row_reader(reread))
+    gateway, provider, github = guidance_gateway(
+        [row], fetch=bind_selected_lesson_row_reader(read_route(reread).execute_read),
+    )
     consume = gateway._consume
 
     def record_consumed(*args, **kwargs):
@@ -164,7 +165,9 @@ def test_selection_snapshot_and_final_provider_prompt_are_bound(monkeypatch):
     assert selected["source_revision"] == revision
     assert selected["guidance_sha256"] == digest
     assert guidance not in str(postback) and guardrail not in str(postback)
-    assert len(reads) == 1
+    assert reread.queries == [{
+        "page_size": 2, "filter": {"or": [{"property": "Lesson ID", "unique_id": {"equals": 1}}]},
+    }]
     prompt, = provider.prompts
     assert prompt == (
         f"HOST INSTRUCTIONS (authoritative):\n{HOST}\n"
@@ -252,7 +255,7 @@ def test_failed_repair_without_selection_digest_cannot_claim_delivery():
     gateway = ModelGateway(
         github, provider, config=CFG, clock=clock, sleep=clock.sleep,
         verify_failed_attempt=lambda _request: True,
-        guidance_read_rows=fetch_from([lesson()]), guidance_host_instructions=HOST,
+        guidance_read_rows=selected_reader([lesson()]), guidance_host_instructions=HOST,
     )
     request = InvocationRequest(
         invocation_id="inv-repair-1", operation="failed-repair", repository=REPO, issue_number=4026,
