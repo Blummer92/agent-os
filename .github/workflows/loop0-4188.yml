@@ -1,7 +1,7 @@
-name: Loop 2 independent replay for PR 4188
+name: Loop 3 independent replay for PR 4188
 on:
   push:
-    branches: ['qa/loop2-4188-*']
+    branches: ['qa/loop3-4188-*']
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      PIN: 6f47512cc52a27a83e62b05db1fbd3645ae8a04b
+      PIN: cd9c072a9826265825ca5902f3b50a8b108a432e
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/loop2-evidence"
+          out="$RUNNER_TEMP/loop3-evidence"
           mkdir -p "$out" "$RUNNER_TEMP/loop0-home"
           nodir=$(dirname "$(command -v node)")
           path="$RUNNER_TEMP/loop0-venv/bin:$RUNNER_TEMP/loop0-node/node_modules/.bin:$nodir:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
@@ -81,6 +81,7 @@ jobs:
           PYTHONPATH="$gwpath:$PWD/$gw" python -m coverage run --include='*/test_ckr6_model_gateway.py' -m pytest -q \
             "$gw/test_ckr6_model_gateway.py" "$gw/test_ckr6_guidance_gateway_pilot.py" \
             "$gw/test_ckr_v2_guidance_delivery.py" "$gw/test_selected_lesson_row_reader.py" \
+            "$gw/test_ckr_v2_fixtures.py" \
             --junitxml="$OUT/gateway.xml" 2>&1 | tee "$OUT/gateway.log"
           gateway_rc=$?
           python -m coverage json -o "$OUT/gateway-coverage.json"
@@ -109,6 +110,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: loop2-4188-evidence
-          path: ${{ runner.temp }}/loop2-evidence
+          name: loop3-4188-evidence
+          path: ${{ runner.temp }}/loop3-evidence
           if-no-files-found: ignore
