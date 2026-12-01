@@ -105,6 +105,16 @@ _TEST_EVIDENCE_FAILED = 78
 # fixture validator needs no install (Node built-ins only).
 PROJECTS: tuple[Project, ...] = (
     Project(
+        "jscpd-range-controls",
+        "scripts/jscpd-repair",
+        ((
+            "bash", "-c",
+            'set -eu; tmp=$(mktemp -d); trap \'rm -rf -- "$tmp"\' EXIT; '
+            'JSCPD_QUALIFY_DISPOSABLE=1 bash qualify.sh --range-only '
+            '../.. "${EXPECTED_HEAD_SHA:?}" "$tmp/results"',
+        ),),
+    ),
+    Project(
         "picture-perfect-coach",
         "08_Tooling/instructional-materials-coach/picture-perfect-coach",
         (

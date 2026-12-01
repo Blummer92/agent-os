@@ -37,6 +37,21 @@ def test_changed_path_under_project_selects_only_that_project():
     assert names([f"{WAB}/schemas/x.json"]) == ["workspace-automation-builder"]
 
 
+def test_jscpd_controls_have_a_narrow_ci_owner():
+    folder = "scripts/jscpd-repair"
+    control = f"{folder}/range_controls.test.mjs"
+    repair = f"{folder}/v4-coordinate-repair.patch"
+    sibling = f"{folder}-other/unowned.mjs"
+    roots = fe.find_package_roots([control, repair, sibling], [control, repair, sibling], ())
+    assert [project.name for project in roots.applicable] == ["jscpd-range-controls"]
+    assert roots.unowned == (sibling,)
+    assert names([repair]) == ["jscpd-range-controls"]
+    (command,) = roots.applicable[0].commands
+    assert command[:2] == ("bash", "-c")
+    assert "qualify.sh --range-only" in command[2]
+    assert "EXPECTED_HEAD_SHA" in command[2]
+
+
 def test_sibling_directory_prefix_does_not_select_project():
     assert names([f"{PP}-other/src/a.ts", f"{TEACHER}x/a.ts"]) == []
 
@@ -558,6 +573,10 @@ def test_registered_project_has_install_when_packaged_then_real_checks(project):
     if (directory / "package.json").is_file():
         assert project.commands[0][:2] in {("npm", "ci"), ("npm", "install")}
         assert len(project.commands) >= 2
+    elif project.name == "jscpd-range-controls":
+        assert project.commands[0][:2] == ("bash", "-c")
+        assert (directory / "qualify.sh").is_file()
+        assert (directory / "range_controls.test.mjs").is_file()
     else:
         assert project.commands and project.commands[0][0] == "node"
         assert (directory / project.commands[0][1]).is_file()

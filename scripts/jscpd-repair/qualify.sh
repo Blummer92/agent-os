@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Explicit, read-only qualification; no production pin or workflow is changed.
+# Read-only qualification; --range-only stops after the pinned build and regression tests.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 die() { printf 'jscpd qualification: %s\n' "$*" >&2; exit 1; }
@@ -17,8 +17,13 @@ done < <(compgen -e)
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
 node -e 'if(+process.versions.node.split(".")[0]<22) process.exit(1)' || die "Node 22 or newer is required"
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11 or newer is required"
+scope=full
+if [[ "${1:-}" == --range-only ]]; then
+    scope=range-only
+    shift
+fi
 if [[ $# != 3 ]]; then
-    echo "usage: bash qualify.sh AGENT_OS_CHECKOUT EXACT_HEAD NEW_OUTPUT_DIR" >&2
+    echo "usage: bash qualify.sh [--range-only] AGENT_OS_CHECKOUT EXACT_HEAD NEW_OUTPUT_DIR" >&2
     exit 2
 fi
 root=$(cd "$1" && pwd -P)
@@ -58,8 +63,12 @@ patch_hash=$(hash_file "$patch")
     node --version
     python3 --version
     npx --version
-    printf 'mode=strict\ncommand='
-    printf '%q ' bash "$patch_dir/qualify.sh" "$root" "$head" "$output"
+    printf 'scope=%s\n' "$scope"
+    if [[ "$scope" == full ]]; then printf 'mode=strict\n'; fi
+    printf 'command='
+    printf '%q ' bash "$patch_dir/qualify.sh"
+    if [[ "$scope" == range-only ]]; then printf '%s ' --range-only; fi
+    printf '%q ' "$root" "$head" "$output"
     printf '\n'
 } > "$output/provenance.txt"
 tmp=$(mktemp -d)
@@ -113,6 +122,7 @@ cp "$patch_dir/range_controls.test.mjs" "$tmp/packages/core/range_controls.test.
     cd "$tmp/packages/core"
     npx --yes pnpm@9.15.9 exec vitest run range_controls.test.mjs
 ) 2>&1 | tee "$output/range-controls.log"
+if [[ "$scope" == range-only ]]; then exit 0; fi
 python3 "$patch_dir/qualification_controls.py" "$root" "$scanner" 2>&1 | tee "$output/scanner-controls.log"
 python3 "$root/scripts/jscpd_advisory.py" --root "$root" --sha "$head" \
     --mode strict --executable "$scanner" --output "$output" 2>&1 | tee "$output/advisory.log"
