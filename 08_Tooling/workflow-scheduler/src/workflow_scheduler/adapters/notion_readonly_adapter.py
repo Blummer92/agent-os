@@ -13,7 +13,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.models import Task
@@ -43,6 +43,29 @@ class NotionReadOnlyAdapterError(Exception):
         super().__init__(message)
         self.is_transient = is_transient
         self.retry_after = retry_after
+
+
+def _bounded_int(
+    payload: Mapping[str, Any], field: str, default: int, minimum: int, maximum: int
+) -> int:
+    value = payload.get(field, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise NotionReadOnlyAdapterError(f"{field!r} must be an integer")
+    if value < minimum or value > maximum:
+        raise NotionReadOnlyAdapterError(
+            f"{field!r} must be between {minimum} and {maximum}"
+        )
+    return value
+
+
+def data_source_query_bounds(payload: Mapping[str, Any]) -> tuple[int, int, int]:
+    """Validate the canonical query's page size, page count, and row budget."""
+    page_size = _bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
+    max_pages = _bounded_int(payload, "max_pages", 1, 1, _MAX_PAGES)
+    max_results = _bounded_int(
+        payload, "max_results", page_size * max_pages, 1, _MAX_RESULTS
+    )
+    return page_size, max_pages, max_results
 
 
 def _retry_after_seconds(headers: Any) -> Optional[float]:
@@ -279,18 +302,6 @@ class NotionReadOnlyAdapter(TaskAdapter):
             )
         return data["results"]
 
-    def _bounded_int(
-        self, payload: Dict[str, Any], field: str, default: int, minimum: int, maximum: int
-    ) -> int:
-        value = payload.get(field, default)
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise NotionReadOnlyAdapterError(f"{field!r} must be an integer")
-        if value < minimum or value > maximum:
-            raise NotionReadOnlyAdapterError(
-                f"{field!r} must be between {minimum} and {maximum}"
-            )
-        return value
-
     def _filter_properties(self, payload: Dict[str, Any]) -> List[str]:
         value = payload.get("filter_properties")
         if value is None:
@@ -394,7 +405,7 @@ class NotionReadOnlyAdapter(TaskAdapter):
 
     def _action_get_block_children(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         block_id = self._require(payload, "block_id")
-        page_size = self._bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
+        page_size = _bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
         params = {"page_size": page_size}
         if "start_cursor" in payload and payload["start_cursor"] is not None:
             start_cursor = payload["start_cursor"]
@@ -464,11 +475,7 @@ class NotionReadOnlyAdapter(TaskAdapter):
 
     def _action_query_data_source(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         data_source_id = self._require(payload, "data_source_id")
-        page_size = self._bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
-        max_pages = self._bounded_int(payload, "max_pages", 1, 1, _MAX_PAGES)
-        max_results = self._bounded_int(
-            payload, "max_results", page_size * max_pages, 1, _MAX_RESULTS
-        )
+        page_size, max_pages, max_results = data_source_query_bounds(payload)
         body = self._query_body(payload, page_size)
         if payload.get("start_cursor") is not None:
             body["start_cursor"] = str(payload["start_cursor"])
@@ -483,7 +490,7 @@ class NotionReadOnlyAdapter(TaskAdapter):
     def _action_get_page_property(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         page_id = self._require(payload, "page_id")
         property_id = self._require(payload, "property_id")
-        page_size = self._bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
+        page_size = _bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
         params = {"page_size": page_size}
         if payload.get("start_cursor") is not None:
             params["start_cursor"] = str(payload["start_cursor"])

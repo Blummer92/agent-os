@@ -11,7 +11,7 @@ from agent_os_execution_service.ckr_guidance_delivery import (
 from agent_os_execution_service.lesson_reader_composition import (
     LessonReadUnavailableError,
     bind_selected_lesson_row_reader,
-    build_lesson_read_executor,
+    resolve_lesson_read_route,
 )
 from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
 
@@ -30,7 +30,9 @@ def test_selected_row_uses_exact_query_through_canonical_notion_adapter():
     adapter = NotionReadOnlyAdapter(
         token="offline-fixture", http_get=http_get, http_post_query_data_source=http_post,
     )
-    execute = build_lesson_read_executor(data_source_id="pinned-source", adapter=adapter)
+    execute = resolve_lesson_read_route(
+        data_source_id="pinned-source", adapter=adapter
+    ).execute_read
     fetch_rows = bind_selected_lesson_row_reader(execute)
     got, = resolve_guidance((SelectedLesson("LL-1", selected["last_edited_time"]),), fetch_rows)
     assert got.source_revision == selected["last_edited_time"]

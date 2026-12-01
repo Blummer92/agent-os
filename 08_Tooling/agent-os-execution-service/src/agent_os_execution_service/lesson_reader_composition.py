@@ -21,13 +21,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Mapping
+from uuid import uuid4
 
 from agent_memory_context_manager.lesson_activation_bridge import (
     build_known_reference_query,
     normalize_lesson_row,
 )
 from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
-from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+from workflow_scheduler.adapters.notion_readonly_adapter import (
+    NotionReadOnlyAdapter,
+    NotionReadOnlyAdapterError,
+    data_source_query_bounds,
+)
 from workflow_scheduler.models import Task
 
 LESSONS_LEARNED_DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
@@ -50,17 +55,10 @@ class LessonReadUnavailableError(RuntimeError):
     """
 
 
-def _notion_provider_failure_code(message: object) -> str | None:
-    """Project one raw provider message into a bounded non-secret reason code.
-
-    Returns ``None`` when the message carries no recognizable provider failure
-    signature, so callers keep their existing handling for non-provider
-    failures instead of collapsing them into a generic code. The returned
-    code never embeds raw provider text.
-    """
-
+def _notion_failure_code(message: object, fallback: str) -> str:
+    """Map provider messages to stable reason codes without exposing the text."""
     if not isinstance(message, str):
-        return None
+        return fallback
     match = _HTTP_FAILURE_RE.match(message)
     if match:
         return f"notion-http-{match.group(1)}"
@@ -88,13 +86,34 @@ def _notion_provider_failure_code(message: object) -> str | None:
         or "must be an integer" in message
     ):
         return "notion-adapter-contract-error"
-    return None
+    return fallback
 
 
-def _sanitized_notion_failure_reason(result: Mapping[str, Any]) -> str:
-    """Project one adapter failure into a bounded non-secret reason code."""
+def _read_notion_output(notion: NotionReadOnlyAdapter, task: Task) -> Mapping[str, Any]:
+    status = message = output = None
+    try:
+        result = notion.execute(task)
+        if isinstance(result, Mapping):
+            status = result.get("status")
+            message = result.get("message")
+            output = result.get("output")
+    except TimeoutError:
+        # Keep the preflight orchestrator's established typed classification.
+        raise TimeoutError("request timed out") from None
+    except ConnectionError:
+        raise ConnectionError("connection failed") from None
+    except Exception as exc:
+        detail = exc.args[0] if len(exc.args) == 1 else None
+        code = _notion_failure_code(detail, "lesson-read-runtime-error")
+        raise LessonReadUnavailableError(code) from None
 
-    return _notion_provider_failure_code(result.get("message")) or "notion-read-failure"
+    if not isinstance(result, Mapping):
+        raise LessonReadUnavailableError("notion-malformed-response")
+    if type(status) is not str or status != "success":
+        raise LessonReadUnavailableError(_notion_failure_code(message, "notion-read-failure"))
+    if not isinstance(output, Mapping):
+        raise LessonReadUnavailableError("notion-malformed-output")
+    return output
 
 
 class LessonReadRouteStatus(str, Enum):
@@ -149,6 +168,11 @@ def resolve_lesson_read_route(
 ) -> LessonReadRouteResolution:
     """Resolve the canonical reader without conflating local binding and source state."""
 
+    if data_source_id is not None and type(data_source_id) is not str:
+        raise TypeError("data_source_id must be a string or None")
+    if type(governed_route_available) is not bool:
+        raise TypeError("governed_route_available must be a boolean")
+
     resolved_data_source_id = (
         data_source_id
         if data_source_id is not None
@@ -167,51 +191,36 @@ def resolve_lesson_read_route(
             reason_code="connector-surface-unavailable",
         )
 
-    notion = adapter or NotionReadOnlyAdapter()
+    notion = adapter if adapter is not None else NotionReadOnlyAdapter()
     source_id = resolved_data_source_id.strip()
 
     def execute_read(query: Mapping[str, Any]) -> Mapping[str, Any]:
         if not isinstance(query, Mapping):
             raise TypeError("lesson query must be a mapping")
 
-        payload = {"action": "query_data_source", "data_source_id": source_id}
-        payload.update(dict(query))
-        page_size = payload.get("page_size", 5)
-        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size < 1:
-            raise ValueError("lesson query page_size must be a positive integer")
+        action = "query_data_source"
+        payload = dict(query)
+        payload.update(action=action, data_source_id=source_id)
+        payload.setdefault("page_size", 5)
         payload.setdefault("max_pages", 1)
-        payload.setdefault("max_results", page_size)
+        payload.setdefault("max_results", payload["page_size"])
+        try:
+            data_source_query_bounds(payload)
+        except NotionReadOnlyAdapterError:
+            raise LessonReadUnavailableError("notion-adapter-contract-error") from None
 
+        # These synchronous reads are separate requests, not one queued task.
+        identity = f"agent-os-lessons-learned-read-{uuid4().hex}"
         task = Task(
-            id="agent-os-lessons-learned-read",
+            id=identity,
             workflow_id="agent-os-lessons-learned",
             type="read",
             owner="agent-os-execution-service",
-            action="query_data_source",
-            idempotency_key="agent-os-lessons-learned-read",
+            action=action,
+            idempotency_key=identity,
             payload=payload,
         )
-        try:
-            result = notion.execute(task)
-        except LessonReadUnavailableError:
-            raise
-        except Exception as exc:
-            # #3032: the adapter contract returns controlled result dicts, but a
-            # raised provider failure still speaks the same bounded provider
-            # vocabulary. Project it into the same finite reason code instead of
-            # letting the orchestrator collapse it to a generic runtime error.
-            # Non-provider failures re-raise unchanged, preserving the existing
-            # timeout/connection handling and fail-closed behavior.
-            code = _notion_provider_failure_code(str(exc))
-            if code is not None:
-                raise LessonReadUnavailableError(code) from exc
-            raise
-        if result.get("status") != "success":
-            raise LessonReadUnavailableError(_sanitized_notion_failure_reason(result))
-        output = result.get("output")
-        if not isinstance(output, Mapping):
-            raise LessonReadUnavailableError("notion-malformed-output")
-        return output
+        return _read_notion_output(notion, task)
 
     return LessonReadRouteResolution(
         status=LessonReadRouteStatus.CONFIGURED_CANONICAL_READER,
