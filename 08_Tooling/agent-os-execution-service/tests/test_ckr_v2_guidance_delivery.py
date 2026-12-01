@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import copy
 import hashlib
+from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
@@ -310,3 +312,35 @@ def test_receipt_claiming_improvement_is_refused():
 def test_non_iterable_provider_log_is_a_finite_refusal_not_an_exception():
     provider, receipt, guidance = _verified_case()
     assert verify_delivery_receipt(receipt, None, guidance) == "receipt-malformed"
+
+
+def test_context_preserves_exact_task_suffix():
+    _, _, guidance, *_ = pipeline([lesson()])
+    task = "Preserve the input. \n"
+    assert compose_context(HOST, task, guidance).text.endswith("TASK:\n" + task)
+
+
+def test_receipt_binds_request_comment_and_exact_provider_output():
+    _, _, _, context, proof, _, clock = pipeline([lesson()])
+    response = "provider observation \n"
+    provider = Mock(spec=RecordingProvider)
+    provider.complete.return_value = response
+
+    receipt = ObserveOnlyDeliverer(provider, clock).deliver(issue_start(), proof, context)
+
+    provider.complete.assert_called_once_with(context.text)
+    assert receipt["request_comment_id"] == proof.request_comment_id
+    assert receipt["provider_output_sha256"] == hashlib.sha256(response.encode("utf-8")).hexdigest()
+
+
+def test_advisory_size_limit_counts_utf8_bytes():
+    _, _, guidance, *_ = pipeline([lesson()])
+    passing = replace(guidance[0], guardrail="é" * 4000)
+    too_large = replace(guidance[0], guardrail="é" * 9000)
+    try:
+        composed = compose_context(HOST, "task", (passing,))
+    except DeliveryRefused as exc:
+        raise AssertionError(f"Well-below-limit guidance was refused: {exc.reason}") from exc
+    assert composed.guidance == (passing,)
+    with pytest.raises(DeliveryRefused, match="^guidance-too-large$"):
+        compose_context(HOST, "task", (too_large,))
