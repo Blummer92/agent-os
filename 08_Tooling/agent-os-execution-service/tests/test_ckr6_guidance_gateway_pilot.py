@@ -266,3 +266,29 @@ def test_failed_repair_without_selection_digest_cannot_claim_delivery():
     outcome = gateway.invoke(request)
     assert not outcome.admitted and outcome.reason == "guidance-selection-lacks-guidance-digest"
     assert github.posts == 1 and provider.prompts == [] and gateway.stats.receipts_issued == 0
+
+
+def test_configured_guidance_refuses_not_needed_without_provider_or_receipt():
+    rows = [lesson()]
+    gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
+    binding = issue_start(prompt="Fix a typo.").with_(
+        task_reference="Fix a typo.", known_knowledge_refs=(), capability_keywords=(), ecosystem_hints=(),
+    )
+    outcome = gateway.invoke(binding)
+    assert outcome.admitted is False and outcome.reason == "guidance-selection-not-sufficient"
+    assert github.producer_runs[-1]["status"] == "not-needed"
+    assert provider.prompts == [] and gateway.stats.receipts_issued == 0
+
+
+def test_configured_guidance_refuses_direct_launch_before_admission():
+    rows = [lesson()]
+    gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
+    launches = []
+
+    outcome = gateway.gate_launch(
+        issue_start(), binding_sha256=sha256_text("local test launch"),
+        launcher=lambda: launches.append("called"),
+    )
+    assert outcome.admitted is False and outcome.reason == "guidance-launch-not-enabled"
+    assert launches == [] and provider.prompts == [] and github.posts == 0
+    assert gateway.stats.receipts_issued == 0 and gateway.stats.launches == 0

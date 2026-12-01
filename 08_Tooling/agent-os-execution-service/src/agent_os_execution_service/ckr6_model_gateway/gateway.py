@@ -123,8 +123,6 @@ class ModelGateway:
         """
         if self._guidance_read_rows is None:
             return request.prompt
-        if proof.result_status == "not-needed":
-            return request.prompt
         if proof.result_status != "sufficient":
             raise StopBoundary("guidance-selection-not-sufficient")
         from ..ckr_guidance_delivery import (
@@ -512,6 +510,8 @@ class ModelGateway:
                     launcher: Callable[[], Any], cancel: Any = None) -> InvocationOutcome:
         """Admit a model-capable PROCESS LAUNCH. Scope is ``session-start-only``: nothing here
         mediates the launched process's own later provider requests."""
+        if self._guidance_read_rows is not None:
+            return self._deny(self._trace(), "guidance-launch-not-enabled", scope="session-start-only")
         try:
             self._exact(request)
             request.validate()
