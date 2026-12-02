@@ -218,3 +218,16 @@ def test_real_tls_loopback_transport_round_trip():
         t = GitHubRestTransport(http, repository=REPO, token_source=lambda: TOKEN)
         proof, _ = admitter(clock, t).admit(issue_start(), Trace(clock))
     assert proof.result_status == "sufficient" and sim.posts == 1
+
+
+@pytest.mark.parametrize("flag", sorted(bridge._AUTHORITY_FLAGS))
+def test_decision_backstop_refuses_authority_even_when_r07_would_admit(flag):
+    """ckr6_result_admits_boundary does not inspect authority flags; the admitter's own
+    decision step must, independently of the upstream selector that normally rejects first."""
+    clock, sim, t = make()
+    a = admitter(clock, t)
+    proof, result = a.admit(issue_start(), Trace(clock))
+    forged = {**result, flag: True}
+    assert bridge.ckr6_result_admits_boundary(forged)  # the shared predicate alone would admit
+    with pytest.raises(StopBoundary, match="authority-flag-missing-or-nonfalse"):
+        a._decide(issue_start(), forged, True, Trace(clock))
