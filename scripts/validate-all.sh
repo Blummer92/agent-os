@@ -43,6 +43,18 @@ if [ "$VALIDATE_ALL_MAX_PARALLEL" -lt 1 ] || [ "$VALIDATE_ALL_MAX_PARALLEL" -gt 
   runner_error "VALIDATE_ALL_MAX_PARALLEL must be between 1 and 8."
 fi
 
+# Root suite lanes (scripts/agent_os_ci_root_lanes.py). The root suite is one
+# single-threaded pytest process and dominates the critical path; "auto" runs it as
+# up to four concurrent plain-pytest processes over disjoint whole test modules when
+# the machine has the CPUs, memory and modules for it. 1 forces the single process.
+# Lanes are merged back into the one root JUnit file and one root output, so every
+# downstream check (completeness, outcome, subtest receipt, manifest) is unchanged.
+VALIDATE_ALL_ROOT_LANES="${VALIDATE_ALL_ROOT_LANES:-auto}"
+case "$VALIDATE_ALL_ROOT_LANES" in
+  auto|[1-4]) ;;
+  *) runner_error "VALIDATE_ALL_ROOT_LANES must be auto or an integer from 1 to 4." ;;
+esac
+
 focused_targets=()
 focused_maxfail=""
 
@@ -481,6 +493,66 @@ prepare_suite_pytest() {
   display+=" ${PYTEST_EXECUTION_GUARD[*]}"
 }
 
+# Kill a process and everything below it (children first), so a cancelled lane
+# cannot leave nested pytest, validate-all or git processes behind.
+kill_process_tree() {
+  local pid="$1" child
+  for child in $(pgrep -P "$pid" 2>/dev/null); do
+    kill_process_tree "$child"
+  done
+  kill "$pid" 2>/dev/null || true
+}
+
+# Run the root suite as N concurrent pytest processes over the disjoint module
+# lists written by "agent_os_ci_root_lanes.py plan", then publish ONE root JUnit
+# file and ONE combined session summary. Pass/fail is not decided here: the exit
+# status is the worst lane status (or 2 when lane evidence cannot be merged), and
+# the unchanged completeness check still compares the merged JUnit with the
+# reference collection of the whole tests tree.
+run_root_lanes() {
+  local lanes_dir="$1" lane_count="$2" junit_path="$3"
+  [ -z "$4" ] || export PYTHONPATH="$4"
+  local lane_pids=() lane_args line k status worst=0 merge_summary
+  echo "ROOT LANES: $lane_count concurrent pytest processes over disjoint whole test modules (scripts/agent_os_ci_root_lanes.py)"
+  trap 'for pid in ${lane_pids[@]+"${lane_pids[@]}"}; do kill_process_tree "$pid"; done; wait; exit 143' TERM INT HUP
+  for ((k = 0; k < lane_count; k++)); do
+    lane_args=()
+    while IFS= read -r line; do lane_args+=("$line"); done <"$lanes_dir/lane-$k.paths"
+    rm -f "$lanes_dir/lane-$k.xml" "$lanes_dir/lane-$k.status"
+    (
+      "$PYTHON_BIN" -m pytest "${lane_args[@]}" --junitxml="$lanes_dir/lane-$k.xml" \
+        "${PYTEST_EXECUTION_GUARD[@]}" -p no:cacheprovider >"$lanes_dir/lane-$k.out" 2>&1
+      printf '%s\n' "$?" >"$lanes_dir/lane-$k.status"
+    ) &
+    lane_pids+=("$!")
+  done
+  for k in "${!lane_pids[@]}"; do
+    wait "${lane_pids[$k]}" || true
+  done
+  trap - TERM INT HUP
+  for ((k = 0; k < lane_count; k++)); do
+    status=""
+    [ ! -f "$lanes_dir/lane-$k.status" ] || status="$(cat "$lanes_dir/lane-$k.status")"
+    if ! [[ "$status" =~ ^[0-9]{1,3}$ ]]; then
+      echo "root lane $k ended without a status receipt" >>"$lanes_dir/lane-$k.out"
+      status=2
+    fi
+    echo "--- root lane $k/$lane_count: $(grep -c . "$lanes_dir/lane-$k.paths") modules, pytest exit $status ---"
+    cat "$lanes_dir/lane-$k.out"
+    [ "$status" -le "$worst" ] || worst="$status"
+  done
+  if merge_summary="$("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" merge \
+      --dir "$lanes_dir" --lanes "$lane_count" --junit-out "$junit_path")"; then
+    echo "--- root lanes merged: one JUnit file, combined session summary ---"
+    echo "$merge_summary"
+  else
+    echo "root lanes: lane evidence could not be merged; no root JUnit is published" >&2
+    rm -f "$junit_path"
+    [ "$worst" -ne 0 ] || worst=2
+  fi
+  return "$worst"
+}
+
 run_pytest_suite() {
   local suite_dir="$1" suite_name="$2"
   local command=() display coverage_target
@@ -494,6 +566,27 @@ run_pytest_suite() {
       local coverage_file="$parallel_tmp/coverage/$suite_name/.coverage"
       mkdir -p "$(dirname "$coverage_file")" || runner_error "cannot prepare isolated coverage path for $suite_name"
       command_env+=("COVERAGE_FILE=$coverage_file")
+    fi
+  fi
+  if [ "$suite_name" = "root" ] && [ "$VALIDATE_ALL_ROOT_LANES" != 1 ] \
+      && [ -f "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" ]; then
+    local lanes_dir="$parallel_tmp/root-lanes" lane_plan lane_count
+    rm -rf -- "${lanes_dir:?}"
+    if lane_plan="$("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" plan \
+        --repo-root "$suite_dir" --lanes "$VALIDATE_ALL_ROOT_LANES" --out "$lanes_dir")" \
+        && [[ "$lane_plan" =~ ^lanes=([1-4])$ ]]; then
+      lane_count="${BASH_REMATCH[1]}"
+    else
+      # Unusable plan: run the ordinary single process, never a partial suite.
+      echo "root lanes: planner unavailable; running the root suite as one process" >&2
+      lane_count=1
+    fi
+    if [ "$lane_count" -gt 1 ]; then
+      local lane_pythonpath=""
+      [ ! -d "$suite_dir/src" ] || lane_pythonpath="$(python_path_with_src "$(cd "$suite_dir" && pwd)/src")"
+      run_check "$suite_name" "$suite_dir" "$display" run_root_lanes "$lanes_dir" "$lane_count" \
+        "$(suite_junit_path_for "$suite_name")" "$lane_pythonpath"
+      return
     fi
   fi
   run_check "$suite_name" "$suite_dir" "$display" ${command_env[@]+"${command_env[@]}"} "${command[@]}"
@@ -550,6 +643,28 @@ run_captured_suite() {
   return 0
 }
 
+# Reference collections do not depend on the suite's results, so they are recorded
+# while the suite runs instead of in a serial tail after every suite has finished.
+# Judging (check_test_completeness) is unchanged: it applies the same verdict code to
+# the recorded results, and falls back to collecting afresh if a record is missing,
+# unreadable or not for this exact suite, command and directory.
+reference_pids=()
+reference_records=()
+start_reference_collection() {
+  local index="$1" suite_name="$2" suite_dir="$ROOT_DIR" record
+  [ "$suite_name" = "root" ] || suite_dir="$ROOT_DIR/$suite_name"
+  mkdir -p "$parallel_tmp/reference" || return 0
+  record="$parallel_tmp/reference/$(junit_key "$suite_name").json"
+  rm -f "$record"
+  local args=("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_test_completeness.py" --suite-dir "$suite_dir" --suite-name "$suite_name" --python-bin "$PYTHON_BIN" --record-reference "$record")
+  if [ -d "$suite_dir/src" ]; then
+    args=(env "PYTHONPATH=$(python_path_with_src "$suite_dir/src")" "${args[@]}")
+  fi
+  "${args[@]}" >"$record.log" 2>&1 &
+  reference_pids[$index]="$!"
+  reference_records[$index]="$record"
+}
+
 # Test-selection completeness (false-green repair, PR #3816). A suite that
 # passed must also have executed every test of the runner-owned reference
 # collection; the executed set is the suite's own JUnit, not a prediction.
@@ -572,8 +687,16 @@ check_test_completeness() {
     args+=(--receipt "$receipt")
     display+=" --receipt $receipt"
   fi
-  local started_us ended_us code
+  local started_us ended_us code i
   started_us="$(timer_now_us)"
+  for i in "${!suite_names[@]}"; do
+    [ "${suite_names[$i]}" = "$suite_name" ] || continue
+    [ -z "${reference_pids[$i]:-}" ] || wait "${reference_pids[$i]}" 2>/dev/null || true
+    if [ -n "${reference_records[$i]:-}" ] && [ -f "${reference_records[$i]}" ]; then
+      args+=(--recorded-reference "${reference_records[$i]}")
+      echo "completeness reference for $suite_name: collections recorded while the suite ran"
+    fi
+  done
   if [ -d "$suite_dir/src" ]; then
     env PYTHONPATH="$(python_path_with_src "$suite_dir/src")" "${args[@]}"
   else
@@ -804,6 +927,8 @@ for index in "${schedule_indices[@]}"; do
     # Foreground, exclusive pytest execution. Capture stdout/stderr so the
     # report and subtest receipt retain canonical discovery order.
     (run_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file")
+    # Coach runs alone, so its reference collections start only after it finished.
+    start_reference_collection "$index" "$suite_name"
     continue
   fi
 
@@ -815,6 +940,7 @@ for index in "${schedule_indices[@]}"; do
   pending_pids+=("$!")
   pending_statuses+=("$status_file")
   pending_outputs+=("$output_file")
+  start_reference_collection "$index" "$suite_name"
 done
 flush_parallel_batch
 

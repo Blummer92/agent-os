@@ -211,6 +211,93 @@ def _abandon_collection(started: subprocess.Popen[str] | OSError) -> None:
         started.communicate()
 
 
+def _reference_environments() -> tuple[dict[str, str], dict[str, str]]:
+    """Environments of the ordinary and the --noconftest reference collections."""
+    env = {key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"}
+    # Independent reference (NC08): the same collection with no conftest
+    # loaded. A hook that narrows collection identically for both runs shows
+    # up here as a disagreement between the two reference sets.
+    repo_root = Path(__file__).resolve().parents[1]
+    noconftest_env = dict(env)
+    noconftest_paths = [str(repo_root / rel) for rel in _NOCONFTEST_PATHS]
+    if noconftest_env.get("PYTHONPATH"):
+        noconftest_paths.append(noconftest_env["PYTHONPATH"])
+    noconftest_env["PYTHONPATH"] = os.pathsep.join(noconftest_paths)
+    return env, noconftest_env
+
+
+RECORD_SCHEMA = "agent-os-ci-reference-collections/1"
+
+
+def record_references(
+    python_bin: str, suite_dir: Path, suite_name: str, destination: Path, *, timeout: int = 300
+) -> None:
+    """Run both reference collections now and save their raw results.
+
+    Lets ``validate-all.sh`` collect while the suite itself is still executing, so
+    the completeness verdict is not a serial tail after every suite. Nothing is
+    judged here. ``check_suite(..., recorded_reference=destination)`` later applies
+    the identical verdict code to these exact results; a record that does not match
+    the command, directory and suite it is judged for is ignored and the collections
+    are run afresh, so a stale or foreign record can never stand in for a collection.
+    """
+    argv = reference_argv(python_bin, suite_name)
+    noconftest_argv = argv + ["--noconftest"]
+    env, noconftest_env = _reference_environments()
+    started = {
+        "ordinary": (_start_collection(argv, suite_dir, env), argv),
+        "noconftest": (_start_collection(noconftest_argv, suite_dir, noconftest_env), noconftest_argv),
+    }
+    record: dict = {
+        "schema": RECORD_SCHEMA, "suite_name": suite_name, "cwd": str(suite_dir),
+        "argv": argv, "noconftest_argv": noconftest_argv,
+    }
+    for label, (handle, command) in started.items():
+        try:
+            done = _finish_collection(handle, command, timeout)
+            record[label] = {"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr}
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            record[label] = {"error": str(exc)}
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    temporary.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(temporary, destination)
+
+
+def _load_recorded(
+    path: Path | None, suite_dir: Path, suite_name: str, argv: list[str], noconftest_argv: list[str]
+) -> dict | None:
+    if path is None:
+        return None
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        valid = (
+            record["schema"] == RECORD_SCHEMA and record["suite_name"] == suite_name
+            and record["cwd"] == str(suite_dir) and record["argv"] == argv
+            and record["noconftest_argv"] == noconftest_argv
+        )
+        for label in ("ordinary", "noconftest"):
+            entry = record[label]
+            valid = valid and (
+                type(entry.get("error")) is str
+                or (type(entry.get("returncode")) is int
+                    and type(entry.get("stdout")) is str and type(entry.get("stderr")) is str)
+            )
+        return record if valid else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+class _RecordedFailure(Exception):
+    """A recorded collection that did not run (launch failure or timeout)."""
+
+
+def _recorded_result(entry: dict, argv: list[str]) -> subprocess.CompletedProcess[str]:
+    if "error" in entry:
+        raise _RecordedFailure(entry["error"])
+    return subprocess.CompletedProcess(argv, entry["returncode"], entry["stdout"], entry["stderr"])
+
+
 def check_suite(
     python_bin: str,
     suite_dir: Path,
@@ -219,6 +306,7 @@ def check_suite(
     *,
     timeout: int = 300,
     skip_allowlist: Path | None = None,
+    recorded_reference: Path | None = None,
 ) -> dict:
     argv = reference_argv(python_bin, suite_name)
     result: dict = {
@@ -245,7 +333,6 @@ def check_suite(
         "reference_only": [],
         "reference_noconftest_only": [],
     }
-    env = {key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"}
     if skip_allowlist is None:
         skip_allowlist = Path(__file__).resolve().parent / SKIP_ALLOWLIST_FILENAME
     try:
@@ -258,27 +345,29 @@ def check_suite(
     except ValueError as exc:
         result["error"] = str(exc)
         return result
-    # Independent reference (NC08): the same collection with no conftest
-    # loaded. A hook that narrows collection identically for both runs shows
-    # up here as a disagreement between the two reference sets.
-    repo_root = Path(__file__).resolve().parents[1]
-    noconftest_env = dict(env)
-    noconftest_paths = [str(repo_root / rel) for rel in _NOCONFTEST_PATHS]
-    if noconftest_env.get("PYTHONPATH"):
-        noconftest_paths.append(noconftest_env["PYTHONPATH"])
-    noconftest_env["PYTHONPATH"] = os.pathsep.join(noconftest_paths)
+    env, noconftest_env = _reference_environments()
     noconftest_argv = argv + ["--noconftest"]
-    # Both collections are independent read-only subprocesses with their own
-    # environment, so they run concurrently; each keeps its own timeout, and
-    # results are still judged in the original order (reference first).
-    started = _start_collection(argv, suite_dir, env)
-    independent = _start_collection(noconftest_argv, suite_dir, noconftest_env)
-    try:
-        proc = _finish_collection(started, argv, timeout)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        _abandon_collection(independent)
-        result["error"] = f"reference collection did not run: {exc}"
-        return result
+    recorded = _load_recorded(recorded_reference, suite_dir, suite_name, argv, noconftest_argv)
+    if recorded is not None:
+        # Collected earlier by record_references(): same commands, same verdict code below.
+        try:
+            proc = _recorded_result(recorded["ordinary"], argv)
+        except _RecordedFailure as exc:
+            result["error"] = f"reference collection did not run: {exc}"
+            return result
+        independent = None
+    else:
+        # Both collections are independent read-only subprocesses with their own
+        # environment, so they run concurrently; each keeps its own timeout, and
+        # results are still judged in the original order (reference first).
+        started = _start_collection(argv, suite_dir, env)
+        independent = _start_collection(noconftest_argv, suite_dir, noconftest_env)
+        try:
+            proc = _finish_collection(started, argv, timeout)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            _abandon_collection(independent)
+            result["error"] = f"reference collection did not run: {exc}"
+            return result
     result["reference_returncode"] = proc.returncode
     if proc.returncode != 0:
         _abandon_collection(independent)
@@ -290,8 +379,11 @@ def check_suite(
         return result
     result["reference_noconftest_command"] = " ".join(noconftest_argv)
     try:
-        noconftest_proc = _finish_collection(independent, noconftest_argv, timeout)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        if recorded is not None:
+            noconftest_proc = _recorded_result(recorded["noconftest"], noconftest_argv)
+        else:
+            noconftest_proc = _finish_collection(independent, noconftest_argv, timeout)
+    except (OSError, subprocess.TimeoutExpired, _RecordedFailure) as exc:
         result["error"] = f"independent reference collection did not run: {exc}"
         return result
     result["reference_noconftest_returncode"] = noconftest_proc.returncode
@@ -401,12 +493,27 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite-dir", required=True, type=Path)
     parser.add_argument("--suite-name", required=True)
-    parser.add_argument("--junit", required=True, type=Path)
+    parser.add_argument("--junit", type=Path, default=None)
     parser.add_argument("--python-bin", default="python3")
     parser.add_argument("--receipt", type=Path, default=None)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--skip-allowlist", type=Path, default=None)
+    parser.add_argument(
+        "--record-reference", type=Path, default=None,
+        help="only run both reference collections now and save their raw results here; no verdict",
+    )
+    parser.add_argument(
+        "--recorded-reference", type=Path, default=None,
+        help="judge using reference collections saved earlier by --record-reference",
+    )
     args = parser.parse_args(argv)
+    if args.record_reference is not None:
+        if args.junit is not None or args.receipt is not None or args.recorded_reference is not None:
+            parser.error("--record-reference runs collections only; it takes no --junit, --receipt or --recorded-reference")
+        record_references(args.python_bin, args.suite_dir, args.suite_name, args.record_reference, timeout=args.timeout)
+        return 0
+    if args.junit is None:
+        parser.error("--junit is required unless --record-reference is given")
     result = check_suite(
         args.python_bin,
         args.suite_dir,
@@ -414,6 +521,7 @@ def main(argv: list[str] | None = None) -> int:
         args.junit,
         timeout=args.timeout,
         skip_allowlist=args.skip_allowlist,
+        recorded_reference=args.recorded_reference,
     )
     text = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.receipt is not None:

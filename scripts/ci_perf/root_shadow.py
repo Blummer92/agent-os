@@ -67,10 +67,12 @@ class Capture:
 
 def partition(
     paths: Counter[str], timings: dict[str, int] | None = None, *, count_only: bool = False,
+    lanes: int = LANES,
 ) -> list[list[str]]:
-    require(len(paths) >= LANES, "insufficient-modules")
-    lanes: list[list[str]] = [[] for _ in range(LANES)]
-    loads = [0] * LANES
+    count = lanes
+    require(len(paths) >= count, "insufficient-modules")
+    lanes = [[] for _ in range(count)]
+    loads = [0] * count
 
     known = {p: ticks for p, ticks in (timings or {}).items() if p in paths}
     rate = median_low([max(1, t // max(1, paths[p])) for p, t in known.items()]) if known else 0
@@ -83,7 +85,7 @@ def partition(
         return SELECTED_SLOW_FILES.get(p, 0) * 250 + paths[p] * 2 + 1
 
     for path in sorted(paths, key=lambda p: (-weight(p), p)):
-        lane = min(range(LANES), key=lambda i: (loads[i], len(lanes[i]), i))
+        lane = min(range(count), key=lambda i: (loads[i], len(lanes[i]), i))
         lanes[lane].append(path)
         loads[lane] += weight(path)
     return [sorted(lane) for lane in lanes]
