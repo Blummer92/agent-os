@@ -429,8 +429,10 @@ def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
     }
 
 
-# Observational-only retrieval diagnostics. They never enter the trusted result
-# comment (RESULT_FIELDS is unchanged) and never influence admission. Only a
+# Retrieval diagnostics (exported by the producer workflow as the bounded
+# retrieval-diagnostics.json artifact; see docs/CKR6_PRODUCTION.md). They never
+# enter the trusted result comment (RESULT_FIELDS is unchanged) and never
+# influence admission. Only a
 # finite reason vocabulary and bounded integer counters are ever emitted; raw
 # rows, cursors, provider text and unknown exception text cannot pass the filter.
 _RETRIEVAL_FINITE_REASONS = frozenset({

@@ -186,31 +186,39 @@ top-level PR Conversation comment and reads the result back:
    missing, ambiguous, or timed-out result is a STOP — resume the
    original mission only on an explicit admit, never on a pasted body.
 
-This route does not create mandatory native ChatGPT pre-model
-enforcement: CKR6 runs when the host posts the command and honors the
-result; nothing in this repository forces the host to do so. The
-opt-in MCP profile (`chatgpt-ckr6-opt-in`) remains optional and is not
-required for this route.
+This ChatGPT route is a separate host outside #4190 and is unchanged:
+CKR6 runs there when that host posts the command and honors the result.
+The `chatgpt-ckr6-opt-in` MCP profile belongs to that host. Enforcement
+for the Coder host is the production policy below.
 
-### Observe-only task startup
+### Coder task startup (production policy)
 
-The trusted Coder host can call `ckr6_task_start.observe_task_start` once
-during normal task initialization, before the first edit. The helper is
-disabled by default. Enable it only for an approved host and use its
-existing GitHub connector for all four calls: fresh issue read, one owner
-comment, independent comment readback, and bounded comment pages. Resolve
-the linked issue from trusted task metadata before calling. Never derive
-it from task prose. Send only task signals approved for the GitHub thread,
-never private lesson text. An unauthorized or uncertain write is not
-retried, including on resume; retain the observation or escalate for review.
+Decision: for the Coder host, CKR6 is an enforced production policy with
+an explicit kill-switch, not an optional helper. It is composed only by
+`ckr6_production.factory.build_production_ckr6_service()` and documented in
+`docs/CKR6_PRODUCTION.md`. It stays `off` unless the production config sets
+`"enabled": true`.
 
-This path records a CKR observation only. A consumed result is not
-automatically a confirmed no-match, verified guidance, or fulfillment.
-The existing provider admission and PR landing gates remain unchanged.
-The native host must register this callback at its actual task-init seam
-and retain request state across restarts. Importing this helper, reading
-these instructions, or replaying its connector contract is not proof of
-native host registration, provider delivery, or production activation.
+- `TrustedCoderHost.start_task` runs `observe_task_start` exactly once per
+  task, in the trusted host, before any edit or worker is allowed (`edit`
+  and `spawn_worker` raise `TaskNotStarted` until then).
+- All four GitHub calls (fresh issue read, one owner comment, independent
+  comment readback, bounded comment pages) use the single production
+  `GitHubRestTransport`; the request is claimed in the durable
+  `FileTaskRequestJournal` first, so a task never posts a duplicate
+  command and an uncertain write is never retried or expired into a new
+  one (crash recovery only adopts an existing trusted request).
+- The linked issue comes only from `TrustedTaskMetadata`, never from task
+  prose; only host-approved public task signals are sent, never lesson text.
+- In `enforce` mode every model call additionally goes through the
+  guidance-enforcing `ModelGateway`; landing is decided by the CI
+  lesson-fulfillment check (`agent-os-ckr6-lesson-fulfillment.yml`).
+- The kill-switch mode file returns the system to `observe` (task start
+  only observes; the gateway refuses) or `off` without a code deploy.
+
+A consumed observation is still not a confirmed no-match, verified
+guidance, or fulfillment by itself; those are decided by the gateway and
+the CI check respectively.
 
 ### Named CKR6 relevance hint
 

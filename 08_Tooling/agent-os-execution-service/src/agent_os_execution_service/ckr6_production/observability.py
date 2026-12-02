@@ -241,14 +241,3 @@ class Ckr6Observer:
                         "request_comment_id": _bounded_int(request_comment_id), "polls": max(0, min(int(polls), 1000)),
                         "journal_state": finite_code(journal_state)})
         self._safe(run)
-
-    def retrieval_diagnostics(self, diagnostics: Mapping[str, Any]) -> None:
-        """Export finite codes and bounded ints from bridge retrieval diagnostics only."""
-        def run() -> None:
-            for key, value in diagnostics.items():
-                name = finite_code(str(key).replace("_", "-"))
-                if _bounded_int(value) is not None:
-                    self.metrics.inc("ckr6_retrieval_" + name, by=min(int(value), 10_000))
-                elif type(value) is str and _REASON.fullmatch(value):
-                    self.metrics.inc("ckr6_retrieval_" + name, value)
-        self._safe(run)
