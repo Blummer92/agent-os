@@ -216,6 +216,23 @@ def test_configuration_narrowing_cannot_pass(
     assert (receipt["missing_count"] > 0) == (expected == "INCOMPLETE")
 
 
+def test_collect_only_with_one_expected_test_stays_incomplete(tmp_path: Path) -> None:
+    junit_dir = tmp_path / "junit"
+    repo = _repo(
+        tmp_path,
+        {"pytest.ini": "[pytest]\naddopts = --collect-only\n",
+         "tests/test_a.py": PASSING.format("one")},
+        drop=("tests/sub/test_guard.py", "tests/test_ut.py"),
+    )
+    result = _run(repo, junit_dir)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert _completeness(junit_dir)[2:5] == ("FAIL", "1", "TEST_SELECTION_INCOMPLETE")
+    receipt = json.loads((junit_dir / "test-completeness-root.json").read_text(encoding="utf-8"))
+    assert (receipt["verdict"], receipt["expected_count"], receipt["executed_count"], receipt["missing_count"]) == (
+        "INCOMPLETE", 1, 0, 1,
+    )
+
+
 @pytest.mark.parametrize(
     ("extra", "allowlist"), [({}, {}), (LEGIT, LEGIT_ALLOWLIST)]
 )

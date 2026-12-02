@@ -707,7 +707,11 @@ def verdict(path, suite):
         if any(type(value) is not int or value < 0 for value in counts):
             return "INVALID"
         ordinary, independent, expected, executed, missing = counts
-        if ordinary or independent or not executed or missing > expected:
+        if ordinary or independent or missing > expected:
+            return "INVALID"
+        # Collect-only may prove all expected tests are missing, never that
+        # a suite executed or completed. Keep the verdict fail-closed.
+        if not executed and not (label == "INCOMPLETE" and expected == missing > 0):
             return "INVALID"
         mandatory, stale = receipt["skipped_mandatory"], receipt["skip_allowlist_stale"]
         if type(mandatory) is not list or type(stale) is not list or stale:

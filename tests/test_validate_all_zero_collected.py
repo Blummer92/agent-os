@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 SOURCE_SCRIPT = Path(__file__).parents[1] / "scripts" / "validate-all.sh"
-RUNNER_HELPERS = ("agent_os_ci_test_completeness.py", "agent_os_ci_junit_diff.py", "agent_os_ci_junit_validate.py", "agent_os_ci_junit_subtest_receipt.py", "agent_os_ci_evidence_health.py")
+RUNNER_HELPERS = ("agent_os_ci_test_completeness.py", "agent_os_ci_junit_diff.py", "agent_os_ci_junit_validate.py", "agent_os_ci_junit_subtest_receipt.py", "agent_os_ci_evidence_health.py", "advisory_evidence_guard.py")
 
 
 def _write_test(path: Path) -> None:
@@ -41,6 +41,10 @@ def repo(tmp_path: Path) -> Path:
         "#!" + sys._base_executable + "\n"
         "import os, pathlib, sys\n"
         "args = sys.argv[1:]\n"
+        "if args and args[0] == '-':\n"
+        "    sys.argv = args\n"
+        "    exec(compile(sys.stdin.read(), '<stdin>', 'exec'))\n"
+        "    raise SystemExit(0)\n"
         "if args and args[0].endswith('.py') and pathlib.Path(args[0]).is_file():\n"
         "    import runpy\n"
         "    sys.path.insert(0, str(pathlib.Path(args[0]).resolve().parent))  # like `python script.py`\n"
@@ -86,6 +90,7 @@ def test_zero_collected_suite_is_not_green(repo: Path, tmp_path: Path) -> None:
     env["CI_JUNIT_DIR"] = str(junit_dir)
     result = subprocess.run([str(repo / "scripts" / "validate-all.sh")], cwd=repo, env=env, text=True, capture_output=True, check=False, timeout=30)
     assert result.returncode != 0
+    assert "subtest receipt unavailable" not in result.stderr, result.stderr
     manifest = (junit_dir / "manifest.tsv").read_text(encoding="utf-8")
     assert any("pkg-zero" in line and "ZERO_COLLECTED" in line for line in manifest.splitlines())
     assert any("root" in line and "EXECUTED_PASS" in line for line in manifest.splitlines())

@@ -799,7 +799,7 @@ def test_entrypoint_writes_bound_subtest_receipt_without_exporting_output_path(r
     assert receipt["junit_sha256"] == hashlib.sha256((junit / "root.xml").read_bytes()).hexdigest()
 
 
-@pytest.mark.parametrize("tamper", ["wrong-suite", "nonzero-reference", "truncated"])
+@pytest.mark.parametrize("tamper", ["wrong-suite", "nonzero-reference", "zero-executed", "truncated"])
 def test_runner_rejects_invalid_complete_receipt(repo: Path, tmp_path: Path, tamper: str) -> None:
     helper = repo / "scripts" / "agent_os_ci_test_completeness.py"
     original = helper.read_text(encoding="utf-8")
@@ -809,6 +809,7 @@ def test_runner_rejects_invalid_complete_receipt(repo: Path, tmp_path: Path, tam
     changes = {
         "wrong-suite": 'result["suite_name"] = "different-suite"',
         "nonzero-reference": 'result["reference_returncode"] = 2',
+        "zero-executed": 'result["executed_count"] = 0',
         "truncated": "",
     }
     if tamper == "truncated":
