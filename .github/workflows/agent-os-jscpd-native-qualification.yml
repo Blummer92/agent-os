@@ -1,0 +1,104 @@
+name: Agent OS jscpd native qualification
+
+# A disposable diagnostic only. Does not replace the active advisory.
+on:
+  push:
+    branches: [qa/jscpd-native-qualification-20261202]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Native qualification (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: main
+            sha: f41595dbe45bdbbf7ddc5894fbe67e53a29d417f
+          - target: pr-4194
+            sha: a4748be210dd6774e583dafb06fbc939fe4231dd
+    env:
+      TARGET_SHA: ${{ matrix.sha }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out exact scan target
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Measure unchanged scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          stock="$RUNNER_TEMP/jscpd-stock"
+          python -m scripts.jscpd_advisory --sha "$TARGET_SHA" --output "$stock"
+          rc=0
+          python -m scripts.advisory_evidence_guard --kind jscpd \
+            --file "$stock/jscpd-advisory.json" --sha "$TARGET_SHA" >"$stock/guard.log" 2>&1 || rc=$?
+          cat "$stock/guard.log"
+          printf '%s\n' "$rc" >"$stock/guard-exit.txt"
+      - name: Build and qualify repaired scanner
+        shell: bash
+        env:
+          JSCPD_QUALIFY_DISPOSABLE: '1'
+        run: |
+          bash scripts/jscpd-repair/qualify.sh "$GITHUB_WORKSPACE" "$TARGET_SHA" "$RUNNER_TEMP/jscpd-repaired"
+      - name: Verify exact input parity and complete repaired report
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          sha = os.environ["TARGET_SHA"]
+          def read(lane, path):
+              return json.loads((root / lane / path).read_bytes())
+          def eligible(lane):
+              inv = read(lane, "raw/source-inventory.json")
+              if inv["head_sha"] != sha:
+                  raise SystemExit("Inventory SHA drift")
+              return {r["path"]: r["blob"] for r in inv["entries"] if r["reason"] == "eligible"}
+          before = read("jscpd-stock", "jscpd-advisory.json")
+          after = read("jscpd-repaired", "jscpd-advisory.json")
+          stock = eligible("jscpd-stock")
+          if not stock or stock != eligible("jscpd-repaired"):
+              raise SystemExit("Scanner input inventory changed")
+          if before["mode"] != "mild" or before["head_sha"] != sha or before["scanner_returncode"] != 0 or before["scanned_files"] != len(stock):
+              raise SystemExit("Stock run did not produce usable comparison evidence")
+          if any(before[k] != after[k] for k in ("thresholds", "profile_sha256", "source_policy_sha256", "observed_version")):
+              raise SystemExit("Threshold, version or source policy drift")
+          native_path = root / "jscpd-repaired/raw/jscpd-report.json"
+          native = native_path.read_bytes()
+          if (after["head_sha"] != sha or after["mode"] != "strict" or after["scan_status"] != "complete"
+              or after.get("invalid_candidate_count", 0) != 0 or after["raw_full"] is not True
+              or not after["candidate_count"] or after["scanned_files"] != len(stock)
+              or hashlib.sha256(native).hexdigest() != after["full_report_sha256"]):
+              raise SystemExit("Repaired scanner did not produce complete strict-mode evidence")
+          report = json.loads(native)
+          if report["head_sha"] != sha or len(report["duplicates"]) != after["candidate_count"]:
+              raise SystemExit("Full repaired report did not match its summary")
+          print(json.dumps({"head_sha": sha, "eligible": len(stock), "stock_mode": before["mode"],
+                            "stock_rejected": before.get("invalid_candidate_count", 0), "repair_mode": after["mode"],
+                            "repair_rejected": 0, "repair_accepted": after["candidate_count"]}))
+          PY
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jscpd-native-qualification-${{ matrix.target }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/jscpd-stock/
+            ${{ runner.temp }}/jscpd-repaired/
+          if-no-files-found: warn
+          retention-days: 7
