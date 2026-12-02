@@ -198,7 +198,7 @@ class Ckr6Admitter:
         try:
             comments_after_reread = self._transport.list_issue_comments(request.repository, request.issue_number)
             second = self._select(comments_after_reread, comment_id, created_at, request)
-        except (ValueError, TypeError, LookupError, OSError):
+        except Exception:  # noqa: BLE001 - ANY failed reread (incl. transport errors) is a STOP
             raise StopBoundary("result-reread-mismatch") from None
         if sha256_text(canonical_json(second)) != result_sha:
             raise StopBoundary("result-reread-mismatch")

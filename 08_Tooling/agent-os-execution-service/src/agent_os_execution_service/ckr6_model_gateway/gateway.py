@@ -62,9 +62,16 @@ class ModelGateway:
                  verify_binding_current: Callable[[InvocationRequest], bool] | None = None,
                  lookup_staged_issue_start: Callable[[str], int | None] | None = None,
                  guidance_read_rows: SelectedLessonRowReader | None = None,
-                 guidance_host_instructions: str | None = None) -> None:
-        # This is an explicitly enabled one-shot pilot, NOT a default production policy.
-        # A partially configured policy must never silently fall back to the raw prompt.
+                 guidance_host_instructions: str | None = None,
+                 mode_gate: Callable[[], bool] | None = None,
+                 observer: Callable[..., None] | None = None) -> None:
+        # Guidance policy is all-or-nothing. Production composition
+        # (``ckr6_production.factory``) always configures it and treats any error
+        # here as a startup failure; a partial policy never falls back to the raw prompt.
+        # ``mode_gate`` is the runtime kill-switch: when it is not exactly True,
+        # every entry point and every dispatch refuses with no GitHub post,
+        # receipt, or backend call. ``observer`` receives finite outcome data
+        # after each decision and can never change one.
         if (guidance_read_rows is None) != (guidance_host_instructions is None):
             raise ValueError("guidance-policy-incomplete")
         if guidance_read_rows is not None and type(guidance_read_rows) is not SelectedLessonRowReader:
@@ -88,6 +95,12 @@ class ModelGateway:
                                       verify_failed_attempt=verify_failed_attempt,
                                       verify_canonical_unavailability=verify_canonical_unavailability)
         self._verify_binding_current = verify_binding_current
+        if mode_gate is not None and not callable(mode_gate):
+            raise ValueError("mode-gate-invalid")
+        if observer is not None and not callable(observer):
+            raise ValueError("observer-invalid")
+        self._mode_gate = mode_gate
+        self._observer = observer
         self._lock = threading.RLock()
         self._receipts: dict[str, tuple[AdmissionReceipt, InvocationRequest]] = {}
         self._outcomes: dict[str, tuple[str, InvocationOutcome]] = {}
@@ -103,7 +116,36 @@ class ModelGateway:
     def _finish(self, trace: Trace, outcome_kwargs: dict[str, Any]) -> InvocationOutcome:
         with self._lock:
             self.trace_log.extend(trace.events)
-        return InvocationOutcome(trace=tuple(trace.events), **outcome_kwargs)
+        outcome = InvocationOutcome(trace=tuple(trace.events), **outcome_kwargs)
+        self._notify(outcome.admitted, outcome.reason, trace.events, outcome.admission)
+        return outcome
+
+    def _notify(self, admitted: bool, reason: str, events: list[dict[str, Any]],
+                proof: AdmissionProof | None) -> None:
+        """Post-decision, failure-isolated observation. Never influences an outcome."""
+        if self._observer is None:
+            return
+        try:
+            self._observer(admitted=bool(admitted), reason=reason, events=[dict(e) for e in events],
+                           request_comment_id=proof.request_comment_id if proof else None,
+                           result_sha256=proof.result_sha256 if proof else None,
+                           attempt_id=proof.attempt_id if proof else None)
+        except Exception:  # noqa: BLE001 - diagnostics must never admit, deny, or raise
+            pass
+
+    def _enforcing(self) -> bool:
+        if self._mode_gate is None:
+            return True
+        try:
+            return self._mode_gate() is True
+        except Exception:  # noqa: BLE001 - an unreadable switch is OFF
+            return False
+
+    def _gate(self, **extra: Any) -> InvocationOutcome | None:
+        """Kill-switch pre-check: refuse before any idempotency state, post, or receipt."""
+        if self._enforcing():
+            return None
+        return self._deny(self._trace(), "ckr6-not-enforcing", **extra)
 
     def _deny(self, trace: Trace, reason: str, **extra: Any) -> InvocationOutcome:
         with self._lock:
@@ -180,6 +222,8 @@ class ModelGateway:
             self.stats.receipts_consumed += 1  # burned even if a later check refuses it
         receipt, request = held
         trace.record("receipt-consumed", receipt_id=receipt_id[:8])
+        if not self._enforcing():
+            raise StopBoundary("ckr6-not-enforcing")
         if receipt.scope != scope:
             raise StopBoundary("receipt-scope-mismatch")
         if self._clock() >= receipt.expires_at:
@@ -202,6 +246,7 @@ class ModelGateway:
             trace.record("boundary-stopped", reason="dispatch-refused")
             with self._lock:
                 self.trace_log.extend(trace.events)
+            self._notify(False, "dispatch-refused", trace.events, None)
             raise
         return self._call_backend(trace, prompt)
 
@@ -246,6 +291,9 @@ class ModelGateway:
     def invoke(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:
         """One full CKR6 admission -> one receipt -> one provider call. Every kind
         (normal/retry/resume/tool-continuation/subagent) gets a FRESH admission here."""
+        gated = self._gate()
+        if gated is not None:
+            return gated
         try:
             self._exact(request)
             request.validate()
@@ -289,6 +337,8 @@ class ModelGateway:
         """Full admission, then stream. Admission completes BEFORE the first provider byte; a
         denial raises ``StopBoundary`` at the first ``next()``. No retry after a partial stream."""
         def generate() -> Iterator[str]:
+            if not self._enforcing():
+                raise StopBoundary("ckr6-not-enforcing")
             if self._guidance_read_rows is not None:
                 raise StopBoundary("guidance-stream-not-enabled")
             try:
@@ -345,11 +395,15 @@ class ModelGateway:
                 close()
             with self._lock:
                 self.trace_log.extend(trace.events)
+            self._notify(True, "stream-finished", trace.events, None)
         trace.record("model-stream-completed", chunks_delivered=delivered)
 
     # --------------------------------------------------------------- sessions
     def open_session(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:
         """One CKR6 admission amortised over a bounded, expiring session of receipted turns."""
+        gated = self._gate()
+        if gated is not None:
+            return gated
         if self._guidance_read_rows is not None:
             return self._deny(self._trace(), "guidance-session-not-enabled")
         try:
@@ -436,6 +490,9 @@ class ModelGateway:
 
     def session_turn(self, token: str, kind: str, prompt: str, *, idempotency_key: str,
                      cancel: Any = None) -> InvocationOutcome:
+        gated = self._gate()
+        if gated is not None:
+            return gated
         trace = self._trace()
         try:
             session, prompt_sha, cached = self._reserve_turn(token, kind, prompt, idempotency_key)
@@ -461,6 +518,8 @@ class ModelGateway:
     def session_stream(self, token: str, prompt: str, *, idempotency_key: str, cancel: Any = None) -> Iterator[str]:
         """Admission and receipt consumption happen at the first ``next()``, before any provider byte."""
         def generate() -> Iterator[str]:
+            if not self._enforcing():
+                raise StopBoundary("ckr6-not-enforcing")
             trace = self._trace()
             kind = "subagent" if self._depth(token) > 0 else "normal"
             session, prompt_sha, cached = self._reserve_turn(token, kind, prompt, idempotency_key)
@@ -491,6 +550,9 @@ class ModelGateway:
     def session_child(self, token: str) -> InvocationOutcome:
         """Derive a bounded subagent session. It inherits the parent's admission, expiry and
         request binding, takes its turn budget from the parent, and can never outlive it."""
+        gated = self._gate()
+        if gated is not None:
+            return gated
         trace = self._trace()
         with self._lock:
             parent = self._sessions.get(token) if isinstance(token, str) else None
@@ -521,6 +583,9 @@ class ModelGateway:
                     launcher: Callable[[], Any], cancel: Any = None) -> InvocationOutcome:
         """Admit a model-capable PROCESS LAUNCH. Scope is ``session-start-only``: nothing here
         mediates the launched process's own later provider requests."""
+        gated = self._gate(scope="session-start-only")
+        if gated is not None:
+            return gated
         if self._guidance_read_rows is not None:
             return self._deny(self._trace(), "guidance-launch-not-enabled", scope="session-start-only")
         try:
