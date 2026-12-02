@@ -223,14 +223,20 @@ def test_terminating_the_lane_runner_stops_every_lane_and_nested_process(
     pids = tmp_path / "pids"
     pids.mkdir()
     sleeper = (
-        "import os, subprocess, sys, time\n"
-        "child = subprocess.Popen(['sleep', '120'])\n"
-        f"open({str(pids)!r} + '/' + __name__.split('.')[-1], 'w').write(f'{{os.getpid()}} {{child.pid}}')\n"
-        "time.sleep(120)\n"
+        "import os, subprocess, time\n"
+        "from pathlib import Path\n"
+        "def test_never_finishes():\n"
+        "    child = subprocess.Popen(['sleep', '120'])\n"
+        f"    marker = Path({str(pids)!r}) / __name__.split('.')[-1]\n"
+        "    temporary = marker.with_suffix('.tmp')\n"
+        "    temporary.write_text(f'{os.getpid()} {child.pid}')\n"
+        "    temporary.replace(marker)\n"
+        "    time.sleep(120)\n"
     )
+    # Independent collection imports these modules too. Block only in the
+    # test body, so marker PIDs always describe execution rather than collection.
     for number in range(3):
-        (lane_repo / "tests" / f"test_m{number}.py").write_text(
-            sleeper + "\ndef test_never_finishes():\n    pass\n", encoding="utf-8")
+        (lane_repo / "tests" / f"test_m{number}.py").write_text(sleeper, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in {"CI_JUNIT_DIR", "PYTEST_ADDOPTS", "PYTHONPATH"}}
     env.update(PYTHON_BIN=sys.executable, VALIDATE_ALL_ROOT_LANES="3", TMPDIR=str(tmp_path))
     runner = subprocess.Popen(
@@ -239,9 +245,9 @@ def test_terminating_the_lane_runner_stops_every_lane_and_nested_process(
     )
     try:
         deadline = time.monotonic() + 90
-        while len(list(pids.iterdir())) < 3 and time.monotonic() < deadline:
+        while len(list(pids.glob("test_m[0-2]"))) < 3 and time.monotonic() < deadline:
             time.sleep(0.2)
-        recorded = [tuple(map(int, path.read_text().split())) for path in pids.iterdir()]
+        recorded = [tuple(map(int, path.read_text().split())) for path in pids.glob("test_m[0-2]")]
         assert len(recorded) == 3, "every lane should be running its blocking test"
         # pytest -> lane subshell -> the subshell executing run_root_lanes (its TERM trap).
         lane_runner = {_parent(_parent(pytest_pid)) for pytest_pid, _ in recorded}
@@ -254,8 +260,9 @@ def test_terminating_the_lane_runner_stops_every_lane_and_nested_process(
         survivors = [pid for pid in everything if _alive(pid)]
         assert survivors == [], f"processes left behind: {survivors}"
     finally:
-        os.killpg(runner.pid, signal.SIGKILL)
-        runner.communicate()
+        if runner.poll() is None:
+            runner.terminate()
+        runner.communicate(timeout=15)
 
 
 # --- the helper itself --------------------------------------------------------------
@@ -365,3 +372,25 @@ def test_merge_fails_closed_and_publishes_nothing(tmp_path: Path, problem: str) 
         lanes.merge(tmp_path, 2, output)
     assert not output.exists() and not list(tmp_path.glob("*.merge-tmp"))
     assert lanes.main(["merge", "--dir", str(tmp_path), "--lanes", "2", "--junit-out", str(output)]) == 2
+
+
+def test_root_lane_timeout_does_not_publish_partial_junit(lane_repo: Path, tmp_path: Path) -> None:
+    marker = tmp_path / "lane.pid"
+    (lane_repo / "tests" / "test_hanging_lane.py").write_text(
+        "import os, signal, time\nfrom pathlib import Path\n"
+        "def test_hang():\n"
+        "    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"    Path({str(marker)!r}).write_text(str(os.getpid()))\n"
+        "    time.sleep(60)\n", encoding="utf-8",
+    )
+    result = run_aggregate(
+        lane_repo, tmp_path, lanes_setting="3", junit="junit",
+        extra={"VALIDATE_ALL_SUITE_TIMEOUT": "5"},
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "suite timed out" in result.stdout
+    junit_dir = tmp_path / "junit"
+    assert manifest_rows(junit_dir)["root"] == ["FAIL", "124", "NOT_EXECUTED_SETUP_FAILURE"]
+    assert not (junit_dir / "root.xml").exists()
+    pid = marker.read_text(encoding="utf-8").strip()
+    assert not _alive(int(pid))

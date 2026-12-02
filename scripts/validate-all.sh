@@ -55,6 +55,15 @@ case "$VALIDATE_ALL_ROOT_LANES" in
   *) runner_error "VALIDATE_ALL_ROOT_LANES must be auto or an integer from 1 to 4." ;;
 esac
 
+# Bound a single suite including its root lanes and packaging descendants.
+VALIDATE_ALL_SUITE_TIMEOUT="${VALIDATE_ALL_SUITE_TIMEOUT:-1200}"
+case "$VALIDATE_ALL_SUITE_TIMEOUT" in
+  ''|*[!0-9]*|0*) runner_error "VALIDATE_ALL_SUITE_TIMEOUT must be between 1 and 3600 seconds." ;;
+esac
+if [ "${#VALIDATE_ALL_SUITE_TIMEOUT}" -gt 4 ] || [ "$VALIDATE_ALL_SUITE_TIMEOUT" -gt 3600 ]; then
+  runner_error "VALIDATE_ALL_SUITE_TIMEOUT must be between 1 and 3600 seconds."
+fi
+
 focused_targets=()
 focused_maxfail=""
 
@@ -665,6 +674,63 @@ start_reference_collection() {
   reference_records[$index]="$record"
 }
 
+# Check the producer's structured receipt, not a verdict line in arbitrary text.
+completeness_receipt_verdict() {
+  "$PYTHON_BIN" - "$1" "$2" <<'PY_RECEIPT'
+import json
+import sys
+from pathlib import Path
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate receipt property")
+        result[key] = value
+    return result
+
+def verdict(path, suite):
+    try:
+        with Path(path).open("rb") as source:
+            raw = source.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            return "INVALID"
+        receipt = json.loads(raw, object_pairs_hook=unique_object)
+        if (receipt["schema"] != "agent-os-ci-test-completeness/1"
+                or receipt["suite_name"] != suite):
+            return "INVALID"
+        label = receipt["verdict"]
+        counts = [receipt[key] for key in (
+            "reference_returncode", "reference_noconftest_returncode",
+            "expected_count", "executed_count", "missing_count",
+        )]
+        if any(type(value) is not int or value < 0 for value in counts):
+            return "INVALID"
+        ordinary, independent, expected, executed, missing = counts
+        if ordinary or independent or not executed or missing > expected:
+            return "INVALID"
+        mandatory, stale = receipt["skipped_mandatory"], receipt["skip_allowlist_stale"]
+        if type(mandatory) is not list or type(stale) is not list or stale:
+            return "INVALID"
+        failures, errors = (receipt["outcome"][key] for key in ("failures", "errors"))
+        if any(type(value) is not int or value < 0 for value in (failures, errors)):
+            return "INVALID"
+        error = receipt["error"]
+        if label == "COMPLETE" and not (missing or mandatory or failures or errors) and error is None:
+            return label
+        if type(error) is str and error:
+            if label == "OUTCOME_FAILED" and (failures or errors):
+                return label
+            if label == "INCOMPLETE" and not (failures or errors) and (missing or mandatory):
+                return label
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        pass
+    return "INVALID"
+
+print(verdict(*sys.argv[1:]))
+PY_RECEIPT
+}
+
 # Test-selection completeness (false-green repair, PR #3816). A suite that
 # passed must also have executed every test of the runner-owned reference
 # collection; the executed set is the suite's own JUnit, not a prediction.
@@ -691,7 +757,10 @@ check_test_completeness() {
   started_us="$(timer_now_us)"
   for i in "${!suite_names[@]}"; do
     [ "${suite_names[$i]}" = "$suite_name" ] || continue
-    [ -z "${reference_pids[$i]:-}" ] || wait "${reference_pids[$i]}" 2>/dev/null || true
+    if [ -n "${reference_pids[$i]:-}" ]; then
+      wait "${reference_pids[$i]}" 2>/dev/null || true
+      unset "reference_pids[$i]"
+    fi
     if [ -n "${reference_records[$i]:-}" ] && [ -f "${reference_records[$i]}" ]; then
       args+=(--recorded-reference "${reference_records[$i]}" --reference-run-id "$reference_run_id")
       echo "completeness reference for $suite_name: collections recorded while the suite ran"
@@ -705,8 +774,8 @@ check_test_completeness() {
   code=$?
   # A successful helper exit is not enough when its evidence is missing.
   if [ "$code" -eq 0 ] && [ -n "$receipt" ]; then
-    if [ ! -f "$receipt" ] || ! grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"COMPLETE"' "$receipt"; then
-      echo "completeness helper succeeded without a COMPLETE receipt: $suite_name" >&2
+    if [ "$(completeness_receipt_verdict "$receipt" "$suite_name")" != COMPLETE ]; then
+      echo "completeness helper succeeded without a valid COMPLETE receipt: $suite_name" >&2
       code=2
     fi
   fi
@@ -805,7 +874,32 @@ run_check "Ruff lint" "$ROOT_DIR" "$PYTHON_BIN -m ruff check ." "$PYTHON_BIN" -m
 run_check "structural validation" "$ROOT_DIR" "PYTHON_BIN=$PYTHON_BIN bash $STRUCTURAL_SCRIPT" env PYTHON_BIN="$PYTHON_BIN" bash "$STRUCTURAL_SCRIPT"
 
 parallel_tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-os-validate.XXXXXX")" || runner_error "unable to create validation capture directory."
-trap 'rm -rf "$parallel_tmp"' EXIT
+# Top-level background jobs get their own process groups; workers disable
+# monitor mode so their lanes and child processes stay inside that group.
+set -m
+pending_pids=()
+cleanup_validation() {
+  local status="$?" pid
+  trap - EXIT
+  trap '' INT TERM HUP
+  for pid in ${pending_pids[@]+"${pending_pids[@]}"} ${reference_pids[@]+"${reference_pids[@]}"}; do
+    stop_validation_group "$pid"
+  done
+  rm -rf "$parallel_tmp"
+  exit "$status"
+}
+stop_validation_group() {
+  local pid="$1"
+  if kill -TERM -- "-$pid" 2>/dev/null; then
+    sleep 1
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+trap cleanup_validation EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 # The private mktemp name gives both phases a fresh identity without extra processes.
 reference_run_id="${parallel_tmp##*/}"
 mkdir -p "$parallel_tmp/junit" || runner_error "unable to create private JUnit directory."
@@ -875,6 +969,18 @@ captured_statuses=()
 pending_pids=()
 pending_statuses=()
 pending_outputs=()
+pending_deadlines=()
+pending_suites=()
+
+launch_captured_suite() {
+  (set +m; run_captured_suite "$1" "$2" "$3" "$4") &
+  pending_pids+=("$!")
+  pending_statuses+=("$4")
+  pending_outputs+=("$3")
+  pending_suites+=("$2")
+  # SECONDS has whole-second resolution; allow one second for rounding.
+  pending_deadlines+=("$((SECONDS + VALIDATE_ALL_SUITE_TIMEOUT + 1))")
+}
 
 # Bash 3.2 on local macOS does not have wait -n. Status files are written by
 # run_captured_suite immediately before it exits, so they work as portable
@@ -886,17 +992,25 @@ reap_one_completed_suite() {
       pid="${pending_pids[$i]}"
       status_file="${pending_statuses[$i]}"
       output_file="${pending_outputs[$i]}"
+      if [ ! -f "$status_file" ] && kill -0 "$pid" 2>/dev/null           && [ "$SECONDS" -ge "${pending_deadlines[$i]}" ]; then
+        stop_validation_group "$pid"
+        echo "suite timed out after $VALIDATE_ALL_SUITE_TIMEOUT seconds: ${pending_suites[$i]}" >>"$output_file"
+        rm -f "$(suite_junit_path_for "${pending_suites[$i]}")"
+        printf '124|unavailable|unavailable\n' >"$status_file"
+      fi
       if [ -f "$status_file" ] || ! kill -0 "$pid" 2>/dev/null; then
         wait "$pid" || true
         # A crashed wrapper must never become an apparent passing suite.
         if [ ! -f "$status_file" ]; then
-          echo "suite subprocess ended without a status receipt" >>"$output_file"
+          echo "suite subprocess ended without a valid status receipt: ${pending_suites[$i]}" >&2
           printf '2|unavailable|unavailable\n' >"$status_file"
         fi
-        unset "pending_pids[$i]" "pending_statuses[$i]" "pending_outputs[$i]"
+        unset "pending_pids[$i]" "pending_statuses[$i]" "pending_outputs[$i]"           "pending_deadlines[$i]" "pending_suites[$i]"
         pending_pids=("${pending_pids[@]}")
         pending_statuses=("${pending_statuses[@]}")
         pending_outputs=("${pending_outputs[@]}")
+        pending_deadlines=("${pending_deadlines[@]}")
+        pending_suites=("${pending_suites[@]}")
         return 0
       fi
     done
@@ -926,9 +1040,9 @@ for index in "${schedule_indices[@]}"; do
 
   if [ "$suite_name" = "08_Tooling/instructional-materials-coach" ]; then
     flush_parallel_batch
-    # Foreground, exclusive pytest execution. Capture stdout/stderr so the
-    # report and subtest receipt retain canonical discovery order.
-    (run_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file")
+    # Run the coach alone, but under the same deadline as every other suite.
+    launch_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file"
+    flush_parallel_batch
     # Coach runs alone, so its reference collections start only after it finished.
     start_reference_collection "$index" "$suite_name"
     continue
@@ -938,10 +1052,7 @@ for index in "${schedule_indices[@]}"; do
     reap_one_completed_suite
   done
 
-  run_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file" &
-  pending_pids+=("$!")
-  pending_statuses+=("$status_file")
-  pending_outputs+=("$output_file")
+  launch_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file"
   start_reference_collection "$index" "$suite_name"
 done
 flush_parallel_batch
@@ -982,11 +1093,12 @@ if [ -n "${junit_dir:-}" ]; then
       completeness_suite="${name#test selection completeness: }"
       junit_file="test-completeness-$(junit_key "$completeness_suite").json"
       if [ -f "$junit_dir/$junit_file" ]; then junit_exists="yes"; else junit_exists="no"; fi
-      if [ "$status" = "PASS" ] && [ "$code" = "0" ] && [ "$junit_exists" = "yes" ]; then
+      receipt_verdict="$(completeness_receipt_verdict "$junit_dir/$junit_file" "$completeness_suite")"
+      if [ "$status" = "PASS" ] && [ "$code" = "0" ] && [ "$receipt_verdict" = "COMPLETE" ]; then
         classification="COMPLETE"
-      elif [ "$code" = "1" ] && [ "$junit_exists" = "yes" ] && grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"OUTCOME_FAILED"' "$junit_dir/$junit_file"; then
+      elif [ "$code" = "1" ] && [ "$receipt_verdict" = "OUTCOME_FAILED" ]; then
         classification="TEST_OUTCOME_FAILED"
-      elif [ "$code" = "1" ] && [ "$junit_exists" = "yes" ] && grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"INCOMPLETE"' "$junit_dir/$junit_file"; then
+      elif [ "$code" = "1" ] && [ "$receipt_verdict" = "INCOMPLETE" ]; then
         classification="TEST_SELECTION_INCOMPLETE"
       else
         classification="TEST_COLLECTION_ERROR"
@@ -1018,16 +1130,11 @@ if [ -n "${junit_dir:-}" ]; then
           "focused: "*) ;; # Explicit focused selections have no completeness receipt.
           *)
             outcome_receipt="$junit_dir/test-completeness-$(junit_key "$name").json"
-            if [ ! -f "$outcome_receipt" ]; then
-              status="FAIL"
-              classification="TEST_COLLECTION_ERROR"
-            elif grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"OUTCOME_FAILED"' "$outcome_receipt"; then
-              status="FAIL"
-              classification="TEST_OUTCOME_FAILED"
-            elif grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"ERROR"' "$outcome_receipt"; then
-              status="FAIL"
-              classification="TEST_COLLECTION_ERROR"
-            fi
+            case "$(completeness_receipt_verdict "$outcome_receipt" "$name")" in
+              COMPLETE|INCOMPLETE) ;;
+              OUTCOME_FAILED) status="FAIL"; classification="TEST_OUTCOME_FAILED" ;;
+              *) status="FAIL"; classification="TEST_COLLECTION_ERROR" ;;
+            esac
             ;;
         esac
       fi

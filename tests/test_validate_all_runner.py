@@ -797,3 +797,75 @@ def test_entrypoint_writes_bound_subtest_receipt_without_exporting_output_path(r
     assert receipt["source_head_sha"] == "a" * 40
     assert receipt["subtests_passed"] == 1
     assert receipt["junit_sha256"] == hashlib.sha256((junit / "root.xml").read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize("tamper", ["wrong-suite", "nonzero-reference", "truncated"])
+def test_runner_rejects_invalid_complete_receipt(repo: Path, tmp_path: Path, tamper: str) -> None:
+    helper = repo / "scripts" / "agent_os_ci_test_completeness.py"
+    original = helper.read_text(encoding="utf-8")
+    # Test the runner's receipt boundary independently of the normal producer.
+    receipt_line = '        args.receipt.write_text(text, encoding="utf-8")'
+    assert original.count(receipt_line) == 1
+    changes = {
+        "wrong-suite": 'result["suite_name"] = "different-suite"',
+        "nonzero-reference": 'result["reference_returncode"] = 2',
+        "truncated": "",
+    }
+    if tamper == "truncated":
+        updated = '        args.receipt.write_text(\'{\\n  "verdict": "COMPLETE"\\n\', encoding="utf-8")'
+    else:
+        updated = f"        {changes[tamper]}\n        text = json.dumps(result, indent=2, sort_keys=True)\n{receipt_line}"
+    helper.write_text(original.replace(receipt_line, updated), encoding="utf-8")
+    junit = tmp_path / "junit"
+    result = run(repo, env={"CI_JUNIT_DIR": str(junit)})
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "without a valid COMPLETE receipt" in result.stderr
+    manifest = (junit / "manifest.tsv").read_text(encoding="utf-8")
+    rows = {row[0]: row for row in csv.reader(manifest.splitlines()[1:], delimiter="\t")}
+    assert rows["test selection completeness: root"][3:6] == ["FAIL", "2", "TEST_COLLECTION_ERROR"]
+    assert rows["root"][3] == "FAIL"
+    assert rows["root"][5] == "TEST_COLLECTION_ERROR"
+
+
+@pytest.mark.parametrize("suite", ["pkg-hang", "08_Tooling/instructional-materials-coach"])
+def test_suite_timeout_reaps_descendants_and_keeps_sibling_results(
+    repo: Path, tmp_path: Path, suite: str,
+) -> None:
+    _write_test(repo / suite / "tests" / "test_ok.py")
+    _write_test(repo / "pkg-pass" / "tests" / "test_ok.py")
+    shim = repo / "fake-python"
+    text = shim.read_text(encoding="utf-8")
+    anchor = "    target = args[2]\n"
+    assert text.count(anchor) == 1
+    marker = tmp_path / "child.pid"
+    child_code = (
+        "import os, pathlib, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        f"pathlib.Path({str(marker)!r}).write_text(str(os.getpid())); time.sleep(60)"
+    )
+    shim.write_text(text.replace(anchor, anchor + (
+        f"    if pathlib.Path.cwd().name == {Path(suite).name!r}:\n"
+        "        import subprocess\n"
+        "        for arg in args:\n"
+        "            if arg.startswith('--junitxml='):\n"
+        "                pathlib.Path(arg.split('=', 1)[1]).write_text('<partial')\n"
+        f"        subprocess.run([sys.executable, '-c', {child_code!r}])\n"
+    )), encoding="utf-8")
+    junit = tmp_path / "junit"
+    result = run(repo, env={"VALIDATE_ALL_SUITE_TIMEOUT": "2", "CI_JUNIT_DIR": str(junit)})
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"FAIL | {suite} | exit 124" in result.stdout
+    assert "PASS | pkg-pass | exit 0" in result.stdout
+    with (junit / "manifest.tsv").open(encoding="utf-8") as manifest:
+        rows = {row[0]: row for row in list(csv.reader(manifest, delimiter="\t"))[1:]}
+    assert rows[suite][3:6] == ["FAIL", "124", "NOT_EXECUTED_SETUP_FAILURE"]
+    pid = marker.read_text(encoding="utf-8").strip()
+    state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True)
+    assert not state.stdout.strip() or state.stdout.strip().startswith("Z")
+
+
+@pytest.mark.parametrize("value", ["0", "3601", "99999999999", "bad"])
+def test_invalid_suite_timeout_is_refused(repo: Path, value: str) -> None:
+    result = run(repo, env={"VALIDATE_ALL_SUITE_TIMEOUT": value})
+    assert result.returncode == 2
+    assert "VALIDATE_ALL_SUITE_TIMEOUT" in result.stderr
+    assert "PYTEST_MARKER" not in result.stdout
