@@ -29,6 +29,10 @@ class GatewayClient:
         self._send(frame)
         return self._recv()
 
+    def invoke(self, kind: str, prompt: str, key: str) -> dict[str, Any]:
+        """One prompt -> one fresh gateway admission. The worker cannot name its identity."""
+        return self.raw({"method": "invoke", "kind": kind, "prompt": prompt, "key": key})
+
     def open(self) -> dict[str, Any]:
         return self.raw({"method": "open"})
 

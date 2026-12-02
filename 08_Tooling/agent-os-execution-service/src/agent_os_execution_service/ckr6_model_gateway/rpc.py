@@ -17,7 +17,12 @@ from .contract import InvocationRequest, StopBoundary
 from .gateway import ModelGateway
 
 MAX_FRAME_BYTES = 1024 * 1024
+MAX_INVOKE_KEY_CHARS = 128
+# Kinds a worker may request through ``invoke``. Each frame is a FRESH full CKR6
+# admission (gateway.invoke); no admission is shared across kinds or frames.
+INVOKE_KINDS = frozenset({"normal", "retry", "resume", "tool-continuation", "subagent"})
 _ALLOWED = {
+    "invoke": frozenset({"method", "kind", "prompt", "key"}),
     "open": frozenset({"method"}),
     "turn": frozenset({"method", "session", "kind", "prompt", "key"}),
     "stream": frozenset({"method", "session", "prompt", "key"}),
@@ -27,11 +32,17 @@ _ALLOWED = {
 
 
 class GatewayRpcServer:
-    def __init__(self, gateway: ModelGateway, binding: InvocationRequest, *, max_opens: int = 2) -> None:
+    def __init__(self, gateway: ModelGateway, binding: InvocationRequest, *, max_opens: int = 2,
+                 max_invokes: int = 32) -> None:
+        if type(max_invokes) is not int or isinstance(max_invokes, bool) or max_invokes < 0:
+            raise ValueError("max_invokes must be a non-negative int")
         self._gateway = gateway
         self._binding = binding
         self._max_opens = max_opens
         self._opens = 0
+        self._max_invokes = max_invokes
+        self._invokes = 0
+        self._invoke_lock = threading.Lock()
         self.cancel = threading.Event()  # set by the TRUSTED side to cancel in-flight admission
 
     @staticmethod
@@ -81,12 +92,32 @@ class GatewayRpcServer:
             for token in owned:
                 self._gateway.session_close(token)
 
+    def _invoke(self, frame: dict[str, Any], send, conn_id: str) -> None:
+        """One worker frame -> one fresh full admission. The identity (repository, issue, task,
+        attempt, hints) comes ONLY from the supervisor-fixed binding; the worker supplies a
+        prompt, a kind from the allow-list and an idempotency key, nothing else."""
+        kind, prompt, key = frame.get("kind"), frame.get("prompt"), frame.get("key")
+        if (type(kind) is not str or kind not in INVOKE_KINDS or type(prompt) is not str
+                or type(key) is not str or not key.strip() or len(key) > MAX_INVOKE_KEY_CHARS):
+            send(self._bad()); return
+        with self._invoke_lock:
+            if self._invokes >= self._max_invokes:
+                send(self._bad("invoke-limit-reached")); return
+            self._invokes += 1
+        request = self._binding.with_(invocation_id=f"{self._binding.invocation_id}:{conn_id}:invoke:{key}",
+                                      kind=kind, prompt=prompt)
+        out = self._gateway.invoke(request, cancel=self.cancel)
+        send({"admitted": out.admitted, "reason": out.reason, "output": out.output, "replayed": out.replayed})
+
     def _owned(self, frame: dict[str, Any], owned: set[str]) -> str | None:
         token = frame.get("session")
         return token if isinstance(token, str) and token in owned else None
 
     def _handle(self, frame: dict[str, Any], method: str, owned: set[str], send, conn_id: str) -> None:
         gw = self._gateway
+        if method == "invoke":
+            self._invoke(frame, send, conn_id)
+            return
         if method == "open":
             if self._opens >= self._max_opens:
                 send(self._bad("open-limit-reached")); return
