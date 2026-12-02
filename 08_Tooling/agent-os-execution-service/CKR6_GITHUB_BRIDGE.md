@@ -192,6 +192,26 @@ result; nothing in this repository forces the host to do so. The
 opt-in MCP profile (`chatgpt-ckr6-opt-in`) remains optional and is not
 required for this route.
 
+### Observe-only task startup
+
+The trusted Coder host can call `ckr6_task_start.observe_task_start` once
+during normal task initialization, before the first edit. The helper is
+disabled by default. Enable it only for an approved host and use its
+existing GitHub connector for all four calls: fresh issue read, one owner
+comment, independent comment readback, and bounded comment pages. Resolve
+the linked issue from trusted task metadata before calling. Never derive
+it from task prose. Send only task signals approved for the GitHub thread,
+never private lesson text. An unauthorized or uncertain write is not
+retried, including on resume; retain the observation or escalate for review.
+
+This path records a CKR observation only. A consumed result is not
+automatically a confirmed no-match, verified guidance, or fulfillment.
+The existing provider admission and PR landing gates remain unchanged.
+The native host must register this callback at its actual task-init seam
+and retain request state across restarts. Importing this helper, reading
+these instructions, or replaying its connector contract is not proof of
+native host registration, provider delivery, or production activation.
+
 ### Named CKR6 relevance hint
 
 For a task genuinely about the CKR6 mutation boundary, send
