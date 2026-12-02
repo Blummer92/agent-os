@@ -1105,6 +1105,7 @@ jobs:
     name: jscpd duplicate-code advisory
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -1112,6 +1113,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -1123,7 +1125,10 @@ jobs:
       - name: Generate report-only jscpd evidence
         id: generate
         continue-on-error: true
-        run: python -m scripts.jscpd_advisory --output tmp/jscpd-advisory --sha "${{ github.event.pull_request.head.sha }}"
+        env:
+          JSCPD_QUALIFY_DISPOSABLE: "1"
+          SCAN_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/jscpd-repair/qualify.sh "$GITHUB_WORKSPACE" "$SCAN_HEAD_SHA" "$RUNNER_TEMP/jscpd-advisory"
       - name: Compare strict jscpd on the same files (PR 4174 trial)
         if: ${{ !cancelled() && github.event.pull_request.number == 4174 }}
         timeout-minutes: 6
@@ -1146,7 +1151,7 @@ jobs:
         run: |
           python -m scripts.agent_os_ci_evidence_health \
             --tool jscpd \
-            --output-dir tmp/jscpd-advisory \
+            --output-dir "$RUNNER_TEMP/jscpd-advisory" \
             --report jscpd-advisory.json \
             --head "${{ github.event.pull_request.head.sha }}" \
             --generate-outcome "${{ steps.generate.outcome }}" \
@@ -1158,7 +1163,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: jscpd-advisory-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
-          path: tmp/jscpd-advisory/
+          path: ${{ runner.temp }}/jscpd-advisory/
           if-no-files-found: error
           retention-days: 7
       - name: Upload advisory health receipt
@@ -1171,7 +1176,13 @@ jobs:
           retention-days: 7
       - name: Verify jscpd advisory evidence
         if: always()
-        run: python -m scripts.advisory_evidence_guard --kind jscpd --file tmp/jscpd-advisory/jscpd-advisory.json --sha "${{ github.event.pull_request.head.sha }}"
+        env:
+          GENERATE_OUTCOME: ${{ steps.generate.outcome }}
+          SCAN_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python -m scripts.advisory_evidence_guard --kind jscpd --file "$RUNNER_TEMP/jscpd-advisory/jscpd-advisory.json" --sha "$SCAN_HEAD_SHA"
+          test "$GENERATE_OUTCOME" = success
 
   pyan3-advisory:
     name: pyan3 call-graph advisory
