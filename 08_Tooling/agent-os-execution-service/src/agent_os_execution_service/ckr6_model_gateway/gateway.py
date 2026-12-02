@@ -60,6 +60,7 @@ class ModelGateway:
                  verify_failed_attempt: Callable[[InvocationRequest], bool] | None = None,
                  verify_canonical_unavailability: Callable[[InvocationRequest, Mapping[str, Any]], bool] | None = None,
                  verify_binding_current: Callable[[InvocationRequest], bool] | None = None,
+                 lookup_staged_issue_start: Callable[[str], int | None] | None = None,
                  guidance_read_rows: SelectedLessonRowReader | None = None,
                  guidance_host_instructions: str | None = None) -> None:
         # This is an explicitly enabled one-shot pilot, NOT a default production policy.
@@ -71,12 +72,19 @@ class ModelGateway:
         if guidance_host_instructions is not None and (
                 type(guidance_host_instructions) is not str or not guidance_host_instructions.strip()):
             raise ValueError("guidance-host-instructions-invalid")
+        if lookup_staged_issue_start is not None and (
+            not callable(lookup_staged_issue_start)
+            or guidance_read_rows is None
+            or not callable(verify_binding_current)
+        ):
+            raise ValueError("staged-request-requires-verified-guidance-and-current-binding")
         self._guidance_read_rows = guidance_read_rows
         self._guidance_host_instructions = guidance_host_instructions
         self._config = config
         self._clock = clock
         self._backend = backend
         self._admitter = Ckr6Admitter(transport, config, clock, sleep,
+                                      lookup_staged_issue_start=lookup_staged_issue_start,
                                       verify_failed_attempt=verify_failed_attempt,
                                       verify_canonical_unavailability=verify_canonical_unavailability)
         self._verify_binding_current = verify_binding_current

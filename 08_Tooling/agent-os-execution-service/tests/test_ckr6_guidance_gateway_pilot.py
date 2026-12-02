@@ -301,3 +301,107 @@ def test_gateway_refuses_a_raw_guidance_callback():
                      guidance_read_rows=lambda _lesson_id: [lesson()],
                      guidance_host_instructions=HOST)
     assert github.posts == 0
+
+
+def _staged_case(rows, *, journal_value=True, current=True, related=True):
+    from agent_os_execution_service.ckr6_task_start import observe_task_start
+
+    clock, github = env(rows)
+    request = issue_start().with_(known_knowledge_refs=(), library_hints=("pytest",),
+                                  target_path_hints=("tests/scheduler/test_clock.py",),
+                                  capability_keywords=("scheduler fixture teardown" if related else "documentation spelling",))
+    origin = clock()
+    repo, issue = request.repository, request.issue_number
+    html = f"https://github.com/{repo}/issues/{issue}"
+    api = f"https://api.github.com/repos/{repo}/issues/{issue}"
+
+    def post(number, body):
+        comment_id = github.post_issue_comment(repo, number, body)
+        github.comments[-1]["user"]["id"] = 32861845
+        return comment_id
+
+    def read_issue(number):
+        comments = github.list_issue_comments(repo, number)
+        return dict(number=number, html_url=html, url=api, state="open",
+                    comments=len(comments), updated_at=origin.isoformat())
+
+    def read_page(number, page):
+        comments = github.list_issue_comments(repo, number)
+        return comments[(page - 1) * 100:page * 100]
+
+    outcome = observe_task_start(
+        enabled=True, verified_linked_issues=(issue,), request=request.envelope_payload(),
+        read_issue=read_issue, post_comment=post,
+        read_comment=lambda ident: github.get_issue_comment(repo, ident),
+        read_comment_page=read_page, now=lambda: (clock() - origin).total_seconds(),
+        wait=clock.sleep,
+    )
+    ledger = {request.request_hash(): outcome.request_comment_id} if journal_value else {}
+    provider = RecordingProvider()
+    gateway = ModelGateway(
+        github, provider, config=CFG, clock=clock, sleep=clock.sleep,
+        verify_binding_current=lambda _request: current,
+        lookup_staged_issue_start=ledger.get,
+        guidance_read_rows=selected_reader(rows), guidance_host_instructions=HOST,
+    )
+    return request, outcome, gateway, provider, github
+
+
+def _staged_lesson():
+    row = lesson(title="pytest")
+    path = "tests/scheduler/test_clock.py; Review scheduler fixture teardown"
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [{"type": "text", "plain_text": path, "text": {"content": path}}],
+    }
+    return row
+
+
+def test_staged_bootstrap_reuses_request_and_binds_provider_context():
+    row = _staged_lesson()
+    request, observed, gateway, provider, github = _staged_case([row])
+    assert observed.reason == "result-consumed"
+    assert request.known_knowledge_refs == ()
+    result = gateway.invoke(request)
+    assert result.admitted
+    assert result.admission.request_comment_id == observed.request_comment_id
+    assert github.posts == 1
+    assert len(provider.prompts) == 1
+    assert HOST in provider.prompts[0] and request.prompt in provider.prompts[0]
+    assert "Restore the patched scheduler clock" in provider.prompts[0]
+    composition = next(event for event in result.trace if event["event"] == "advisory-guidance-composed")
+    assert composition["context_sha256"] == sha256_text(provider.prompts[0])
+    assert gateway.invoke(request).replayed
+    assert len(provider.prompts) == 1 and github.posts == 1
+
+
+def test_staged_complete_no_match_is_not_used_as_plain_prompt_permission():
+    request, observed, gateway, provider, github = _staged_case([_staged_lesson()], related=False)
+    assert observed.completed_no_match
+    assert gateway.invoke(request).reason == "repository-r07-boundary-not-admitted"
+    assert github.posts == 1
+    assert provider.prompts == []
+
+
+def test_staged_missing_journal_binding_never_falls_back_to_a_new_post():
+    request, observed, gateway, provider, github = _staged_case([], journal_value=False)
+    assert observed.request_comment_id is not None
+    assert gateway.invoke(request).reason == "staged-request-not-bound"
+    assert github.posts == 1
+    assert provider.prompts == []
+
+
+def test_staged_changed_host_binding_never_dispatches():
+    row = _staged_lesson()
+    request, _, gateway, provider, github = _staged_case([row], current=False)
+    assert gateway.invoke(request).reason == "stale-binding"
+    assert github.posts == 1
+    assert provider.prompts == []
+
+
+def test_staged_other_task_cannot_inherit_the_existing_request():
+    request, _, gateway, provider, github = _staged_case([_staged_lesson()])
+    different = request.with_(invocation_id="other-task")
+    assert gateway.invoke(different).reason == "staged-request-not-bound"
+    assert github.posts == 1
+    assert provider.prompts == []
