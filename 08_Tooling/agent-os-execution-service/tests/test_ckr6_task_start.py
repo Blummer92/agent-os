@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import unittest
 
+import pytest
+
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_task_start import observe_task_start
 
@@ -97,18 +99,6 @@ class TaskStartTests(unittest.TestCase):
             ("read-issue", ISSUE), ("post-comment", ISSUE), ("read-comment", 51),
             ("list-comments", ISSUE),
         ])
-
-    def test_never_post_without_bound_issue(self):
-        for updates, reason in [
-            ({"enabled": False}, "disabled"),
-            ({"verified_linked_issues": ()}, "issue-link-missing"),
-            ({"verified_linked_issues": (ISSUE, ISSUE + 1)}, "issue-link-ambiguous"),
-            ({"verified_linked_issues": (True,)}, "issue-link-invalid"),
-            ({"request": {**REQUEST, "issue_number": ISSUE + 1}}, "request-link-mismatch"),
-        ]:
-            with self.subTest(reason=reason):
-                self.assertEqual(self.connector.start(**updates).reason, reason)
-                self.assertEqual(self.connector.events, [])
 
     def test_pr_record_is_not_a_verified_issue(self):
         self.connector.issue["pull_request"] = {}
@@ -217,15 +207,6 @@ class TaskStartTests(unittest.TestCase):
         self.assertIsNone(outcome.result)
         self.assertEqual(self.connector.events, [("read-issue", ISSUE), ("post-comment", ISSUE)])
 
-    def test_post_without_exact_id_stays_unconfirmed(self):
-        for bad_id in (None, False, "51", 0):
-            with self.subTest(bad_id=bad_id):
-                connector = FakeConnector()
-                outcome = connector.start(post_comment=lambda *_: bad_id)
-                self.assertEqual(outcome.reason, "request-post-unconfirmed")
-                self.assertIsNone(outcome.request_comment_id)
-                self.assertEqual(connector.events, [("read-issue", ISSUE)])
-
     def test_deadline_between_pages_stops_further_reads(self):
         calls = []
         def read_comments(_issue, page):
@@ -242,19 +223,50 @@ class TaskStartTests(unittest.TestCase):
         self.assertEqual(calls, [1])
 
 
-    def test_interrupted_poll_wait_retains_id_and_does_not_repost(self):
-        for time, reason in ((12, "result-wait-unavailable"), (360, "result-timeout")):
-            with self.subTest(reason=reason):
-                connector = FakeConnector()
-                connector.comments = []
+@pytest.mark.parametrize(
+    ("updates", "reason"),
+    [
+        ({"enabled": False}, "disabled"),
+        ({"verified_linked_issues": ()}, "issue-link-missing"),
+        ({"verified_linked_issues": (ISSUE, ISSUE + 1)}, "issue-link-ambiguous"),
+        ({"verified_linked_issues": (True,)}, "issue-link-invalid"),
+        ({"request": {**REQUEST, "issue_number": ISSUE + 1}}, "request-link-mismatch"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else None,
+)
+def test_never_post_without_bound_issue(updates, reason):
+    connector = FakeConnector()
+    assert connector.start(**updates).reason == reason
+    assert connector.events == []
 
-                def fail_wait(_delay):
-                    connector.clock = time
-                    raise TimeoutError("simulated wait interruption")
 
-                outcome = connector.start(wait=fail_wait)
-                self.assertEqual(outcome.reason, reason)
-                self.assertEqual(outcome.request_comment_id, 51)
-                self.assertIsNone(outcome.result)
-                self.assertEqual(connector.events.count(("post-comment", ISSUE)), 1)
-                self.assertEqual(connector.events.count(("list-comments", ISSUE)), 1)
+@pytest.mark.parametrize("bad_id", [None, False, "51", 0], ids=[
+    "missing", "boolean", "string", "zero",
+])
+def test_post_without_exact_id_stays_unconfirmed(bad_id):
+    connector = FakeConnector()
+    outcome = connector.start(post_comment=lambda *_: bad_id)
+    assert outcome.reason == "request-post-unconfirmed"
+    assert outcome.request_comment_id is None
+    assert connector.events == [("read-issue", ISSUE)]
+
+
+@pytest.mark.parametrize(
+    ("time", "reason"),
+    [(12, "result-wait-unavailable"), (360, "result-timeout")],
+    ids=["before-deadline", "at-deadline"],
+)
+def test_interrupted_poll_wait_retains_id_and_does_not_repost(time, reason):
+    connector = FakeConnector()
+    connector.comments = []
+
+    def fail_wait(_delay):
+        connector.clock = time
+        raise TimeoutError("simulated wait interruption")
+
+    outcome = connector.start(wait=fail_wait)
+    assert outcome.reason == reason
+    assert outcome.request_comment_id == 51
+    assert outcome.result is None
+    assert connector.events.count(("post-comment", ISSUE)) == 1
+    assert connector.events.count(("list-comments", ISSUE)) == 1
