@@ -294,8 +294,9 @@ def test_f_proof_from_old_head_run_does_not_carry_over(tmp_path):
     old = _runs(OLD_HEAD)["workflow_runs"][1] | {"id": RUN_ID + 50}
     routes[f"{API}/repos/{REPOSITORY}/actions/runs?head_sha={HEAD}&event=pull_request&per_page=100&page=1"] = \
         _r(200, {"total_count": 2, "workflow_runs": [_runs()["workflow_runs"][0], old]})
-    check, _, _ = run(tmp_path, routes)
+    check, _, seam = run(tmp_path, routes)
     assert (check.passed, check.reason) == (False, "criterion-not-independently-verified")
+    assert all(f"/actions/runs/{old['id']}/" not in url for _, url, _ in seam.calls)
 
 
 # ------------------------------------------------------------- adversarial
