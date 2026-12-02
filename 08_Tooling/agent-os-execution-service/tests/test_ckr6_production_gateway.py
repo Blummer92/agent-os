@@ -294,3 +294,31 @@ def test_observer_receives_only_outcome_fields():
     assert set(record) == {"admitted", "reason", "events", "request_comment_id", "result_sha256", "attempt_id"}
     assert record["request_comment_id"] == out.admission.request_comment_id and record["admitted"] is True
     assert "Write the patch now." not in json.dumps(record, default=str)
+
+
+def test_revision_differing_only_in_seconds_is_stale(tmp_path):
+    with production(tmp_path) as (service, sim, provider, clock, pager, _):
+        produce = sim._produce
+
+        def produce_then_touch(req):
+            body = produce(req)
+            for row in pager.rows:  # same date and minute; only the seconds move
+                row["last_edited_time"] = row["last_edited_time"].replace(":00.000Z", ":01.000Z")
+            return body
+        sim._produce = produce_then_touch
+        outcome = service.gateway.invoke(issue_start())
+    assert outcome.reason == "guidance-stale-lesson-revision" and provider.prompts == []
+
+
+def test_result_claiming_any_authority_never_admits(tmp_path):
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    for flag in bridge._AUTHORITY_FLAGS:
+        (tmp_path / flag).mkdir()
+        with production(tmp_path / flag) as (service, sim, provider, *_):
+            def tamper(kind, rec, flag=flag):
+                if rec["user"]["login"] == bridge.CKR6_PRODUCER_LOGIN:
+                    rec["body"] = rec["body"].replace(f'"{flag}":false', f'"{flag}":true')
+                return rec
+            sim.tamper = tamper
+            outcome = service.gateway.invoke(issue_start())
+        assert not outcome.admitted and provider.prompts == [], flag

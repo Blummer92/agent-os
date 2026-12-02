@@ -200,3 +200,20 @@ def test_factory_refuses_to_start_with_an_untrusted_journal_directory(tmp_path):
     os.chmod(journal, 0o777)
     with pytest.raises(JournalUnavailable, match="journal-dir-untrusted"):
         build(tmp_path)
+
+
+def test_worker_is_refused_when_switched_out_of_enforce_even_with_a_gateway(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="observe")
+    assert service.gateway is not None
+    host = service.host(spawn_worker=lambda *a, **k: pytest.fail("spawned"))
+    host.start_task(meta())
+    with pytest.raises(WorkerRefused, match="ckr6-not-enforcing"):
+        host.spawn_worker("task-1", ["/bin/true"])
+
+
+def test_worker_is_refused_for_an_ambiguous_issue_link_in_enforce(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(spawn_worker=lambda *a, **k: pytest.fail("spawned"))
+    host.start_task(meta(task_id="t2", issues=(4026, 4027)))
+    with pytest.raises(WorkerRefused, match="issue-link-not-unique"):
+        host.spawn_worker("t2", ["/bin/true"])
