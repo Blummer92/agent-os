@@ -225,7 +225,11 @@ record_failure() {
 
 timer_now_us() {
   local now
-  now="$("$PYTHON_BIN" - <<'PY' 2>/dev/null
+  # Only the stdlib ``time`` module is needed. Skip site initialization:
+  # spawning a fully initialized interpreter for every timing sample causes
+  # significant CPU overhead during the aggregate run. This does not change
+  # the monotonic clock, fallback, or timing evidence format.
+  now="$("$PYTHON_BIN" -S - <<'PY' 2>/dev/null
 import time
 print(time.monotonic_ns() // 1000)
 PY

@@ -47,6 +47,10 @@ def repo(tmp_path: Path) -> Path:
         "#!" + sys._base_executable + "\n"
         "import os, pathlib, sys, time\n"
         "args = sys.argv[1:]\n"
+        "if args and args[0] == '-S':\n"
+        "    trace = os.environ.get('FAKE_PYTHON_SITE_FREE_TRACE')\n"
+        "    if trace: pathlib.Path(trace).open('a').write('timer\\n')\n"
+        "    args = args[1:]\n"
         "if args and args[0] == '-':\n"
         "    sys.argv = args\n"
         "    exec(compile(sys.stdin.read(), '<stdin>', 'exec'))\n"
@@ -147,6 +151,17 @@ def test_runner_does_not_leak_into_inherited_ci_junit_dir(
     result = run(repo)
     assert result.returncode == 0, result.stderr + result.stdout
     assert list(junit_dir.iterdir()) == []
+
+
+def test_timer_uses_site_free_python_without_losing_timing_receipts(
+    repo: Path, tmp_path: Path
+) -> None:
+    trace = tmp_path / "site-free-launches.log"
+    result = run(repo, env={"FAKE_PYTHON_SITE_FREE_TRACE": str(trace)})
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert trace.is_file(), "runner did not invoke Python with -S"
+    assert len(trace.read_text().splitlines()) >= 2
+    assert "unavailable" not in result.stdout
 
 
 def test_no_argument_behavior_runs_structure_and_root_once(repo: Path) -> None:
