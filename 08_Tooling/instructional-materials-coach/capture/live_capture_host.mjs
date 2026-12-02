@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import { resolve } from 'node:path';
-import puppeteer from 'puppeteer';
 
+import { CANVA_ORIGIN, probeCanvaPage } from './canva_page_readiness.mjs';
 import { captureFlow } from './replay_capture.mjs';
 import { validateFileInputArtifacts } from './file_input_bindings.mjs';
 import {
@@ -45,7 +46,7 @@ const HOST_SESSION_CONFIG = Object.freeze({
     username: 'agent-os-canva-capture',
     profile: '/var/lib/agent-os/canva-capture-home/.agent-os/browser-profiles/canva',
     authProbeUrl: 'https://www.canva.com/projects/',
-    expectedOrigin: 'https://www.canva.com',
+    expectedOrigin: CANVA_ORIGIN,
   }),
   [SCHOOLOGY_BROWSER_SESSION_REF]: Object.freeze({
     username: 'agent-os-schoology-capture',
@@ -91,12 +92,18 @@ function canonicalCapturedAt(date = new Date()) {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-async function collectScreenshots(screenshotDir) {
-  const names = (await readdir(screenshotDir)).filter((name) => /^[0-9]{3}-(?:before|after)\.png$/.test(name)).sort();
+async function collectScreenshots(screenshotDir, partialEvidence) {
+  const hashes = partialEvidence ? new Map(partialEvidence.screenshots.map((item) => [item.filename, item.sha256])) : null;
+  const names = (await readdir(screenshotDir)).filter((name) =>
+    /^[0-9]{3}-(?:before|after)\.png$/.test(name) && (!hashes || hashes.has(name))).sort();
+  if (hashes && hashes.size !== names.length) throw new Error('partial screenshot evidence missing');
   if (names.length > CAPTURE_HOST_MAX_SCREENSHOTS) throw new Error('capture screenshot count exceeds bound');
   const screenshots = [];
   for (const filename of names) {
     const bytes = await readFile(resolve(screenshotDir, filename));
+    if (hashes && createHash('sha256').update(bytes).digest('hex') !== hashes.get(filename)) {
+      throw new Error('partial screenshot digest mismatch');
+    }
     if (bytes.length > CAPTURE_HOST_MAX_SCREENSHOT_BYTES) throw new Error('capture screenshot exceeds byte bound');
     screenshots.push(Object.freeze({ filename, content_base64: bytes.toString('base64') }));
   }
@@ -104,11 +111,13 @@ async function collectScreenshots(screenshotDir) {
 }
 
 export async function probeHostAuthentication(config, {
-  puppeteerImpl = puppeteer,
+  puppeteerImpl,
+  includeReason = false,
 } = {}) {
   let browser = null;
   try {
-    browser = await puppeteerImpl.launch({
+    const launcher = puppeteerImpl ?? (await import('puppeteer')).default;
+    browser = await launcher.launch({
       executablePath: '/usr/bin/chromium',
       userDataDir: config.profile,
       headless: true,
@@ -116,6 +125,11 @@ export async function probeHostAuthentication(config, {
     });
     const pages = await browser.pages();
     const page = pages[0] ?? await browser.newPage();
+    if (config.expectedOrigin === CANVA_ORIGIN) {
+      const reason = await probeCanvaPage(page);
+      const status = reason === 'auth-required' ? 'AUTH_REQUIRED' : reason ? 'AUTH_BLOCKED' : 'AUTH_READY';
+      return includeReason && reason ? { status, reason } : status;
+    }
     await page.goto(config.authProbeUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
     const observed = new URL(page.url());
     const route = `${observed.pathname}${observed.search}`.toLowerCase();
@@ -130,7 +144,7 @@ export async function probeHostAuthentication(config, {
   }
 }
 
-function authBlockedResult(status) {
+function authBlockedResult(status, observedReason) {
   const reason = status === 'AUTH_REQUIRED' ? 'auth-required'
     : status === 'AUTH_EXPIRED' ? 'auth-expired'
       : 'auth-blocked';
@@ -141,7 +155,7 @@ function authBlockedResult(status) {
       status: 'blocked',
       capture: null,
       authentication_status: status,
-      failure: Object.freeze({ reason_code: reason }),
+      failure: Object.freeze({ reason_code: observedReason ?? reason, failed_action_index: null, phase: 'session-readiness' }),
     }),
     screenshots: Object.freeze([]),
     evidence_persisted: false,
@@ -168,8 +182,9 @@ export async function runHostCapture(value, {
     });
   }
 
-  const currentAuth = await authenticationProbeImpl(config);
-  if (currentAuth !== 'AUTH_READY') return authBlockedResult(currentAuth);
+  const observation = await authenticationProbeImpl(config, { includeReason: true });
+  const currentAuth = typeof observation === 'string' ? observation : observation?.status ?? 'AUTH_BLOCKED';
+  if (currentAuth !== 'AUTH_READY') return authBlockedResult(currentAuth, observation?.reason);
 
   const runtimeRoot = await mkdtemp('/dev/shm/agent-os-software-tutorial-capture-');
   const screenshotDir = resolve(runtimeRoot, 'screenshots');
@@ -205,7 +220,7 @@ export async function runHostCapture(value, {
       captureTargetStyle: false,
       fileInputBindings,
     });
-    screenshots = await collectScreenshots(screenshotDir);
+    screenshots = await collectScreenshots(screenshotDir, captureResult.partial_evidence);
   } finally {
     await rm(runtimeRoot, { recursive: true, force: true });
   }

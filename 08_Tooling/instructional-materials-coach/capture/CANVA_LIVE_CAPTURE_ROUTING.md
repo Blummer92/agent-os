@@ -50,3 +50,34 @@ Recorder JSON
 ```
 
 Repository implementation does not itself authorize live-host activation or replay.
+
+## Local qualification and blocked evidence
+
+The local replay entry point does not accept an authentication assertion. With a
+manually authenticated **dedicated** browser profile and an existing private
+output directory, run this from the capture package. Use a disposable Canva
+workspace and a reviewed recording: recorded actions may edit content after
+readiness passes.
+
+```bash
+node canva_local_replay.mjs /absolute/recording.json /absolute/dedicated-profile /absolute/browser /absolute/private-output
+```
+
+The governed route still requires the canonical `AUTH_READY` capability. Both
+routes also check the actual replay browser on the fixed Canva Projects URL
+before constructing the runner. The runner checks the resolved page before
+each action and immediately afterward. Missing positive app controls, a
+sign-in screen, the wrong origin, or an access challenge stops replay. Selector
+or screenshot errors are reported separately; a screenshot failure does not
+prove a graphics-driver defect.
+
+A blocked local replay writes `failure.json`, not `capture.json`. The failure
+records a zero-based action index (`null` before any action) and the phase:
+`session-readiness`, `startup`, `before-action`, `action`, or `after-action`.
+For a challenge caused by navigation, the index points to that navigation,
+not the unexecuted next click. Any already-saved screenshots are identified by
+filename, action index, before/after phase and SHA-256 under
+`partial_evidence_not_approved`. These private diagnostics are not carousel
+inputs. The governed request exposes bounded failure metadata, not the images
+or screenshot paths. The successful capture schema and human approval boundary
+are unchanged.

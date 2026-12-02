@@ -48,6 +48,13 @@ const CAPABILITY_FIELDS = new Set(['browser_session_ref', 'authentication_status
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const SAFE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const CONTENT_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
+const CANVA_CAPTURE_FAILURE_CODES = new Set([
+  'auth-required', 'auth-expired', 'auth-blocked',
+  'quality-canva-access-challenge', 'quality-canva-unexpected-origin', 'quality-canva-readiness-unverified',
+  'quality-target-ambiguous', 'quality-target-unresolved', 'quality-screenshot-failed',
+  'quality-replay-startup-failed', 'quality-replay-failed',
+]);
+const FAILURE_PHASES = new Set(['startup', 'session-readiness', 'before-action', 'action', 'after-action']);
 const BROWSER_SESSION_REF_SET = new Set(BROWSER_SESSION_REFS);
 
 function canonicalize(value) {
@@ -238,6 +245,20 @@ export async function runLiveCaptureRequest({
   const capture = captureResult?.capture ?? null;
   const captureStatus = typeof captureResult?.status === 'string' ? captureResult.status : 'blocked';
   if (captureStatus !== 'valid') {
+    const canva = normalized.browser_session_ref === CANVA_BROWSER_SESSION_REF;
+    const observedFailure = captureResult?.failure;
+    const reason = canva && CANVA_CAPTURE_FAILURE_CODES.has(observedFailure?.reason_code)
+      ? observedFailure.reason_code : null;
+    const index = observedFailure?.failed_action_index;
+    const phase = observedFailure?.phase;
+    const observedAuth = captureResult?.authentication_status;
+    const authStatus = reason && ['AUTH_REQUIRED', 'AUTH_EXPIRED', 'AUTH_BLOCKED'].includes(observedAuth)
+      ? observedAuth : capability.authentication_status;
+    const diagnostics = reason ? Object.freeze({
+      reason_code: reason,
+      failed_action_index: Number.isSafeInteger(index) && index >= 0 ? index : null,
+      phase: FAILURE_PHASES.has(phase) ? phase : null,
+    }) : null;
     return Object.freeze({
       format_version: LIVE_CAPTURE_RESULT_VERSION,
       capture_request_id: normalized.capture_request_id,
@@ -247,9 +268,10 @@ export async function runLiveCaptureRequest({
       capture_status: captureStatus,
       capture_ref: null,
       recording_sha256: normalized.recording_source.sha256,
-      authentication_status: capability.authentication_status,
+      authentication_status: authStatus,
       privacy_state: PRIVACY_MODE,
-      reason_codes: Object.freeze(['capture-failed']),
+      reason_codes: Object.freeze(['capture-failed', ...(reason ? [reason] : [])]),
+      ...(diagnostics ? { failure: diagnostics } : {}),
       side_effects_performed: Boolean(transport.side_effects_performed),
     });
   }

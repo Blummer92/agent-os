@@ -135,3 +135,52 @@ test('Canva request rejects arbitrary browser and credential fields', async () =
     assert.equal(result.reason_codes[0], 'request-invalid');
   }
 });
+
+test('Canva blocked receipt carries bounded failure metadata, never the diagnostic screenshot bytes', async () => {
+  const result = await runLiveCaptureRequest({
+    request: canvaRequest(),
+    rawRecording,
+    browserSessionCapability: capability(),
+    executionSurface: EXECUTION_SURFACE,
+    invokeCapture: async () => ({
+      ...successTransport(),
+      screenshots: [{ filename: '001-before.png', content_base64: 'not-for-the-receipt' }],
+      capture_result: {
+        status: 'blocked',
+        capture: null,
+        authentication_status: 'AUTH_BLOCKED',
+        failure: {
+          reason_code: 'quality-canva-access-challenge',
+          failed_action_index: 1,
+          phase: 'after-action',
+          error: 'private diagnostic',
+        },
+        partial_evidence: { disposition: 'partial_evidence_not_approved' },
+      },
+    }),
+  });
+  assert.equal(result.capture_ref, null);
+  assert.equal(result.authentication_status, 'AUTH_BLOCKED');
+  assert.deepEqual(result.reason_codes, ['capture-failed', 'quality-canva-access-challenge']);
+  assert.deepEqual(result.failure, {
+    reason_code: 'quality-canva-access-challenge', failed_action_index: 1, phase: 'after-action',
+  });
+  assert.equal(result.screenshots, undefined);
+  assert.equal(result.partial_evidence, undefined);
+  assert.ok(!JSON.stringify(result).includes('private diagnostic'));
+});
+
+test('unknown transport failure diagnostics do not pass through to the Canva receipt', async () => {
+  const result = await runLiveCaptureRequest({
+    request: canvaRequest(),
+    rawRecording,
+    browserSessionCapability: capability(),
+    executionSurface: EXECUTION_SURFACE,
+    invokeCapture: async () => ({
+      ...successTransport(),
+      capture_result: { status: 'blocked', capture: null, failure: { reason_code: 'private unrecognized reason' } },
+    }),
+  });
+  assert.deepEqual(result.reason_codes, ['capture-failed']);
+  assert.equal(result.failure, undefined);
+});
