@@ -9,11 +9,11 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
 from agent_memory_context_manager.coding_knowledge_selection import KnowledgeCurrentness
-from agent_memory_context_manager.lesson_activation_bridge import normalize_lesson_row
-from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence, _lesson_is_eligible
+from agent_memory_context_manager.lesson_preflight import _lesson_is_eligible
 
 from .ckr6_model_gateway.contract import MAX_PROMPT_BYTES, AdmissionProof, canonical_json, sha256_text
 from .issue_start_lesson_preflight import guidance_digest
+from .lesson_reader_composition import LessonReadUnavailableError, validate_selected_lesson_rows
 
 _OPEN, _CLOSE = "<<<ADVISORY-LESSON", "ADVISORY-LESSON>>>"
 MAX_GUIDANCE_BLOCK_BYTES = 16 * 1024
@@ -73,14 +73,16 @@ def resolve_guidance(
     """Re-read by exact identity and require the revision and digest from selection."""
     resolved = []
     for item in selection:
-        rows = list(fetch_rows(item.lesson_id) or [])
-        records = [normalize_lesson_row(row) for row in rows]
-        evidence = [r for r in records if isinstance(r, LessonRecordEvidence) and r.lesson_id == item.lesson_id]
-        if not evidence:
+        rows = fetch_rows(item.lesson_id)
+        try:
+            lesson = validate_selected_lesson_rows(item.lesson_id, rows)
+        except LessonReadUnavailableError as exc:
+            reason = str(exc)
+            if reason == "selected-lesson-nonunique":
+                reason = "conflicting-lesson-records"
+            raise DeliveryRefused(reason) from None
+        if lesson is None:
             raise DeliveryRefused("guidance-missing")
-        if any(record != evidence[0] for record in evidence[1:]):
-            raise DeliveryRefused("conflicting-lesson-records")
-        lesson = evidence[0]
         if lesson.source_revision != item.source_revision:
             raise DeliveryRefused("stale-lesson-revision")
         if lesson.currentness is not KnowledgeCurrentness.CURRENT or lesson.authority_conflict:

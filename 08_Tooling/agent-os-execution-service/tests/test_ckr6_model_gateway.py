@@ -353,7 +353,7 @@ print(json.dumps(out))
 
 @pytest.fixture()
 def provider_process():
-    from agent_os_execution_service.ckr6_model_gateway.fake_provider import FakeProviderProcess
+    from ckr6_fake_provider_process import FakeProviderProcess
     provider = FakeProviderProcess.start()
     try:
         yield provider
@@ -395,7 +395,7 @@ def run_worker(gateway, binding, provider, *, source=None, one_shot_pilot=False)
 
 def test_direct_provider_access_is_impossible_for_an_isolated_worker(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=lambda env, rid: None, backend=backend)
     binding = request(prompt="")
     seen = run_worker(gateway, binding, provider_process)
@@ -421,7 +421,7 @@ def test_direct_provider_access_is_impossible_for_an_isolated_worker(provider_pr
 
 def test_admitted_scenario_reaches_the_provider_only_through_the_gateway(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=sufficient_result, backend=backend)
     seen = run_worker(gateway, request(prompt=""), provider_process)
     stats = provider_process.stats()
@@ -482,7 +482,7 @@ print(json.dumps(out))
 
 def test_continuation_stream_and_subagent_reach_the_provider_only_through_receipted_gateway_calls(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=sufficient_result, backend=backend)
     seen = run_worker(gateway, request(prompt=""), provider_process, source=FULL_WORKER_SOURCE)
     stats = provider_process.stats()
@@ -1799,7 +1799,7 @@ print(json.dumps({"uid": os.getuid(), "admitted": response["admitted"]}))
         ]
         clock, github = env(rows)
         gateway = ModelGateway(
-            github, HttpProviderBackend(provider.host, provider.port, provider.credential),
+            github, HttpProviderBackend(provider.host, provider.port, provider.credential, scheme="http"),
             config=CFG, clock=clock, sleep=clock.sleep,
             guidance_read_rows=selected_reader(rows), guidance_host_instructions=HOST,
         )

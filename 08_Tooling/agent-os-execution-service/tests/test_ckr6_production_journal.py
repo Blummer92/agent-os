@@ -1,0 +1,189 @@
+"""Durable TaskRequestJournal: atomic claims, persistence, concurrency, crash safety."""
+from __future__ import annotations
+
+import json
+import multiprocessing
+import os
+import subprocess
+import sys
+import textwrap
+import threading
+from pathlib import Path
+
+import pytest
+
+from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
+
+BODY = '/agent-os ckr6 {"issue_number":4026,"operation":"issue-start"}'
+
+
+def journal(tmp_path: Path, task: str = "task-1") -> FileTaskRequestJournal:
+    return FileTaskRequestJournal(str(tmp_path / "j"), task_id=task)
+
+
+def test_claim_winner_then_known_id_after_record_and_restart(tmp_path):
+    j = journal(tmp_path)
+    assert j.claim(4026, BODY) == 0
+    assert j.claim(4026, BODY) is None  # pending: in flight, uncertain
+    j.record(4026, BODY, 77)
+    j.record(4026, BODY, 77)  # idempotent
+    restarted = journal(tmp_path, "task-1")  # a new process/instance sees durable state
+    assert restarted.claim(4026, BODY) == 77
+    assert restarted.state(4026, BODY) == "recorded"
+
+
+def test_record_refuses_conflicting_id_and_record_without_claim(tmp_path):
+    j = journal(tmp_path)
+    with pytest.raises(JournalUnavailable, match="journal-record-without-claim"):
+        j.record(4026, BODY, 1)
+    assert j.claim(4026, BODY) == 0
+    j.record(4026, BODY, 5)
+    with pytest.raises(JournalUnavailable, match="journal-record-conflict"):
+        j.record(4026, BODY, 6)
+
+
+def test_pending_claim_never_expires_into_a_new_write(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    t = [datetime(2026, 1, 1, tzinfo=timezone.utc)]
+    j = FileTaskRequestJournal(str(tmp_path / "j"), task_id="t", clock=lambda: t[0])
+    assert j.claim(4026, BODY) == 0
+    t[0] += timedelta(days=365)
+    assert j.claim(4026, BODY) is None
+    assert FileTaskRequestJournal(str(tmp_path / "j"), task_id="other", clock=lambda: t[0]).claim(4026, BODY) is None
+
+
+def test_distinct_bodies_and_issues_are_independent(tmp_path):
+    j = journal(tmp_path)
+    assert j.claim(4026, BODY) == 0
+    assert j.claim(4026, BODY + " ") == 0
+    assert j.claim(4027, BODY) == 0
+
+
+def test_journal_never_stores_request_text(tmp_path):
+    j = journal(tmp_path)
+    j.claim(4026, BODY)
+    for path in (tmp_path / "j").iterdir():
+        assert "agent-os ckr6" not in path.read_text(errors="ignore")
+
+
+def test_corrupt_or_tampered_entry_is_uncertain_stop(tmp_path):
+    j = journal(tmp_path)
+    j.claim(4026, BODY)
+    j.record(4026, BODY, 9)
+    (entry,) = [p for p in (tmp_path / "j").iterdir() if p.suffix == ".json"]
+    entry.write_text("{not json")
+    assert j.claim(4026, BODY) is None
+    entry.write_text(json.dumps({"version": 1, "key": entry.stem, "state": "recorded", "comment_id": True}))
+    assert j.claim(4026, BODY) is None
+    assert j.state(4026, BODY) == "corrupt"
+
+
+def test_untrusted_directory_is_refused(tmp_path):
+    loose = tmp_path / "loose"
+    loose.mkdir(mode=0o755)
+    os.chmod(loose, 0o755)
+    with pytest.raises(JournalUnavailable, match="journal-dir-untrusted"):
+        FileTaskRequestJournal(str(loose), task_id="t")
+    target = tmp_path / "real"
+    target.mkdir(mode=0o700)
+    (tmp_path / "link").symlink_to(target)
+    with pytest.raises(JournalUnavailable, match="journal-dir-untrusted"):
+        FileTaskRequestJournal(str(tmp_path / "link"), task_id="t")
+
+
+def test_concurrent_threads_produce_exactly_one_winner(tmp_path):
+    results, barrier = [], threading.Barrier(16)
+
+    def worker(i):
+        j = journal(tmp_path, f"task-{i}")
+        barrier.wait()
+        results.append(j.claim(4026, BODY))
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results, key=lambda r: (r is None, r)) == [0] + [None] * 15
+
+
+def _claim_in_process(directory: str, queue) -> None:
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal as J
+    queue.put(J(directory, task_id=f"p{os.getpid()}").claim(4026, BODY))
+
+
+def test_concurrent_processes_produce_exactly_one_winner(tmp_path):
+    ctx = multiprocessing.get_context("spawn")
+    queue = ctx.Queue()
+    directory = str(tmp_path / "j")
+    FileTaskRequestJournal(directory, task_id="init")
+    procs = [ctx.Process(target=_claim_in_process, args=(directory, queue)) for _ in range(6)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(60)
+        assert p.exitcode == 0
+    got = [queue.get(timeout=10) for _ in procs]
+    assert got.count(0) == 1 and got.count(None) == 5
+
+
+CRASH_SCRIPT = textwrap.dedent("""
+    import os, sys
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+    directory, stage, posts = sys.argv[1], sys.argv[2], sys.argv[3]
+    j = FileTaskRequestJournal(directory, task_id="crash")
+    won = j.claim(4026, sys.argv[4])
+    if won != 0:
+        print("claim", won); sys.exit(3)
+    if stage == "after-claim":
+        os._exit(9)                        # killed before posting
+    with open(posts, "a") as fh:           # the one GitHub POST
+        fh.write("post\\n"); fh.flush(); os.fsync(fh.fileno())
+    if stage == "after-post":
+        os._exit(9)                        # killed between post and record
+    j.record(4026, sys.argv[4], 4242)
+    if stage == "after-record":
+        os._exit(9)
+""")
+
+
+@pytest.mark.parametrize("stage", ["after-claim", "after-post", "after-record"])
+def test_kill_between_claim_post_record_then_restart_never_duplicates_a_post(tmp_path, stage):
+    directory, posts = str(tmp_path / "j"), tmp_path / "posts.log"
+    script = tmp_path / "crash.py"
+    script.write_text(CRASH_SCRIPT)
+    proc = subprocess.run([sys.executable, str(script), directory, stage, str(posts), BODY],
+                          capture_output=True, text=True, env={**os.environ})
+    assert proc.returncode == 9, proc.stderr
+    before = posts.read_text().count("post") if posts.exists() else 0
+    restarted = FileTaskRequestJournal(directory, task_id="crash")  # restart
+    outcome = restarted.claim(4026, BODY)
+    if stage == "after-record":
+        assert outcome == 4242      # known request: resume, never post
+    else:
+        assert outcome is None      # uncertain: STOP, never a new write
+    after = posts.read_text().count("post") if posts.exists() else 0
+    assert after == before and before == (0 if stage == "after-claim" else 1)
+
+
+def _trusted(comment):
+    return comment.get("user", {}).get("id") == 32861845
+
+
+def test_reconcile_adopts_exactly_one_existing_request_and_never_posts(tmp_path):
+    j = journal(tmp_path)
+    assert j.claim(4026, BODY) == 0
+    created = "2099-01-01T00:00:00Z"
+    owner = {"login": "Blummer92", "id": 32861845}
+    comments = [{"id": 11, "body": "other", "user": owner, "created_at": created},
+                {"id": 12, "body": BODY, "user": {"login": "x", "id": 1}, "created_at": created}]
+    assert j.reconcile(4026, BODY, comments, is_trusted_request=_trusted, max_clock_skew_seconds=120) is None
+    assert j.claim(4026, BODY) is None
+    dup = comments + [{"id": 13, "body": BODY, "user": owner, "created_at": created},
+                      {"id": 14, "body": BODY, "user": owner, "created_at": created}]
+    assert j.reconcile(4026, BODY, dup, is_trusted_request=_trusted, max_clock_skew_seconds=120) is None
+    old = comments + [{"id": 15, "body": BODY, "user": owner, "created_at": "2000-01-01T00:00:00Z"}]
+    assert j.reconcile(4026, BODY, old, is_trusted_request=_trusted, max_clock_skew_seconds=120) is None
+    one = comments + [{"id": 13, "body": BODY, "user": owner, "created_at": created}]
+    assert j.reconcile(4026, BODY, one, is_trusted_request=_trusted, max_clock_skew_seconds=120) == 13
+    assert j.claim(4026, BODY) == 13

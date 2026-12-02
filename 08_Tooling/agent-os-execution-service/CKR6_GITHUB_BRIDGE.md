@@ -186,11 +186,39 @@ top-level PR Conversation comment and reads the result back:
    missing, ambiguous, or timed-out result is a STOP — resume the
    original mission only on an explicit admit, never on a pasted body.
 
-This route does not create mandatory native ChatGPT pre-model
-enforcement: CKR6 runs when the host posts the command and honors the
-result; nothing in this repository forces the host to do so. The
-opt-in MCP profile (`chatgpt-ckr6-opt-in`) remains optional and is not
-required for this route.
+This ChatGPT route is a separate host outside #4190 and is unchanged:
+CKR6 runs there when that host posts the command and honors the result.
+The `chatgpt-ckr6-opt-in` MCP profile belongs to that host. Enforcement
+for the Coder host is the production policy below.
+
+### Coder task startup (production policy)
+
+Decision: for the Coder host, CKR6 is an enforced production policy with
+an explicit kill-switch, not an optional helper. It is composed only by
+`ckr6_production.factory.build_production_ckr6_service()` and documented in
+`docs/CKR6_PRODUCTION.md`. It stays `off` unless the production config sets
+`"enabled": true`.
+
+- `TrustedCoderHost.start_task` runs `observe_task_start` exactly once per
+  task, in the trusted host, before any edit or worker is allowed (`edit`
+  and `spawn_worker` raise `TaskNotStarted` until then).
+- All four GitHub calls (fresh issue read, one owner comment, independent
+  comment readback, bounded comment pages) use the single production
+  `GitHubRestTransport`; the request is claimed in the durable
+  `FileTaskRequestJournal` first, so a task never posts a duplicate
+  command and an uncertain write is never retried or expired into a new
+  one (crash recovery only adopts an existing trusted request).
+- The linked issue comes only from `TrustedTaskMetadata`, never from task
+  prose; only host-approved public task signals are sent, never lesson text.
+- In `enforce` mode every model call additionally goes through the
+  guidance-enforcing `ModelGateway`; landing is decided by the CI
+  lesson-fulfillment check (`agent-os-ckr6-lesson-fulfillment.yml`).
+- The kill-switch mode file returns the system to `observe` (task start
+  only observes; the gateway refuses) or `off` without a code deploy.
+
+A consumed observation is still not a confirmed no-match, verified
+guidance, or fulfillment by itself; those are decided by the gateway and
+the CI check respectively.
 
 ### Named CKR6 relevance hint
 

@@ -164,18 +164,23 @@ def _repair_context(value: object) -> str:
     return parsed.value
 
 
-def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
-    key = LEARNING_OPERATIONS[operation]
-    allowed = {"operation", "repository", "issue_number", "task_reference", key}
-    unknown = set(payload) - allowed
-    if unknown:
-        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+def _envelope_target(payload: Mapping[str, object]) -> tuple[str, int]:
     repository = _text(payload.get("repository"), "repository")
     if repository.count("/") != 1:
         raise ValueError("repository must use owner/name syntax")
     issue_number = payload.get("issue_number")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive integer")
+    return repository, issue_number
+
+
+def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
+    key = LEARNING_OPERATIONS[operation]
+    allowed = {"operation", "repository", "issue_number", "task_reference", key}
+    unknown = set(payload) - allowed
+    if unknown:
+        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+    repository, issue_number = _envelope_target(payload)
     detail = payload.get(key)
     if not isinstance(detail, Mapping):
         raise ValueError(f"{key} must be a mapping")
@@ -204,12 +209,7 @@ def parse_envelope(payload: Mapping[str, object]) -> Ckr6Envelope:
     unknown = set(payload) - allowed
     if unknown:
         raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
-    repository = _text(payload.get("repository"), "repository")
-    if repository.count("/") != 1:
-        raise ValueError("repository must use owner/name syntax")
-    issue_number = payload.get("issue_number")
-    if type(issue_number) is not int or issue_number < 1:
-        raise ValueError("issue_number must be a positive integer")
+    repository, issue_number = _envelope_target(payload)
     # Hints are validated before the remaining fields, in this order, so a
     # multi-field rejection keeps reporting the same first error.
     ecosystem_hints = _hints(payload.get("ecosystem_hints", []), "ecosystem_hints")
@@ -429,8 +429,10 @@ def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
     }
 
 
-# Observational-only retrieval diagnostics. They never enter the trusted result
-# comment (RESULT_FIELDS is unchanged) and never influence admission. Only a
+# Retrieval diagnostics (exported by the producer workflow as the bounded
+# retrieval-diagnostics.json artifact; see docs/CKR6_PRODUCTION.md). They never
+# enter the trusted result comment (RESULT_FIELDS is unchanged) and never
+# influence admission. Only a
 # finite reason vocabulary and bounded integer counters are ever emitted; raw
 # rows, cursors, provider text and unknown exception text cannot pass the filter.
 _RETRIEVAL_FINITE_REASONS = frozenset({

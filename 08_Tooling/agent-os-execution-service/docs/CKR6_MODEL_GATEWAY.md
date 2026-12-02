@@ -104,8 +104,9 @@ A is applied only to the existing Claude launch seam and labelled
   PID/mount visibility: only the network namespace and uid are isolated.
 * Selector semantics (Q1 R-01: id/payload coherence beyond the defensive check
   here) and failed-attempt record custody (PR #3772) are unchanged and owned elsewhere.
-* No real transport (GitHub I/O) is shipped; `GitHubTransport` is a protocol.
-  `fake_provider.py` is a fixture only.
+* The production GitHub transport is `ckr6_production.github_transport.GitHubRestTransport`
+  and the gateway is composed only by `ckr6_production.factory` (see `CKR6_PRODUCTION.md`).
+  The fake provider process lives in `tests/ckr6_fake_provider_process.py`.
 
 ## Tests
 

@@ -38,7 +38,6 @@ from workflow_scheduler.models import Task
 LESSONS_LEARNED_DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
-SelectedLessonRowReader = Callable[[str], tuple[Mapping[str, Any], ...]]
 _SELECTED_LESSON_ID = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}-[1-9][0-9]{0,8}")
 _UTC_REVISION = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z"
@@ -242,26 +241,49 @@ def build_lesson_read_executor(
     ).execute_read
 
 
-def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLessonRowReader:
-    """Bind the trusted host's existing canonical read executor for guidance.
+def validate_selected_lesson_rows(lesson_id: str, rows: object) -> LessonRecordEvidence | None:
+    """Accept an empty result or exactly one active page for this selected ID."""
+    if type(rows) not in (list, tuple):
+        raise LessonReadUnavailableError("selected-lesson-output-invalid")
+    if not rows:
+        return None
+    if len(rows) != 1:
+        raise LessonReadUnavailableError("selected-lesson-nonunique")
+    row = rows[0]
+    if not isinstance(row, Mapping) or row.get("object") != "page":
+        raise LessonReadUnavailableError("selected-lesson-row-invalid")
+    if row.get("archived", False) is not False or row.get("in_trash", False) is not False:
+        raise LessonReadUnavailableError("selected-lesson-inactive")
+    lesson = normalize_lesson_row(row)
+    if not isinstance(lesson, LessonRecordEvidence):
+        raise LessonReadUnavailableError("selected-lesson-row-invalid")
+    if lesson.lesson_id != lesson_id:
+        raise LessonReadUnavailableError("selected-lesson-identity-mismatch")
+    if not _UTC_REVISION.fullmatch(lesson.source_revision):
+        raise LessonReadUnavailableError("selected-lesson-revision-invalid")
+    try:
+        datetime.fromisoformat(lesson.source_revision)
+    except ValueError:
+        raise LessonReadUnavailableError("selected-lesson-revision-invalid") from None
+    return lesson
 
-    The resolver looks up one selected ID, accepts only a complete single-row
-    query, and preserves Notion's full revision. The existing guidance consumer
-    still compares that revision to the admitted selection. This helper does
-    not configure a host, obtain credentials, or confer any authority.
-    """
-    if not callable(execute_read):
-        raise TypeError("selected lesson reader requires a bound read executor")
 
-    def fetch_rows(lesson_id: str) -> tuple[Mapping[str, Any], ...]:
+@dataclass(frozen=True, slots=True)
+class SelectedLessonRowReader:
+    """Canonical bounded readback, constructed by the trusted host."""
+
+    _execute_read: ReadExecutor
+
+    def __post_init__(self) -> None:
+        if not callable(self._execute_read):
+            raise TypeError("selected lesson reader requires a bound read executor")
+
+    def __call__(self, lesson_id: str) -> tuple[Mapping[str, Any], ...]:
         if type(lesson_id) is not str or not _SELECTED_LESSON_ID.fullmatch(lesson_id):
             raise LessonReadUnavailableError("selected-lesson-id-invalid")
-
-        # Two rows are sufficient to detect duplicates. A nonterminal page is
-        # not proof of uniqueness and is never followed for an exact lookup.
         query = build_known_reference_query((lesson_id,))
         query.update(page_size=2, max_pages=1, max_results=2)
-        raw = execute_read(query)
+        raw = self._execute_read(query)
         if not isinstance(raw, Mapping):
             raise LessonReadUnavailableError("selected-lesson-output-invalid")
         if raw.get("has_more") is not False or "next_cursor" not in raw or raw["next_cursor"] is not None:
@@ -269,29 +291,13 @@ def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLesso
         rows = raw.get("results")
         if not isinstance(rows, list):
             raise LessonReadUnavailableError("selected-lesson-output-invalid")
-        if not rows:
-            return ()
-        if len(rows) != 1:
-            raise LessonReadUnavailableError("selected-lesson-nonunique")
-        row = rows[0]
-        if not isinstance(row, Mapping) or row.get("object") != "page":
-            raise LessonReadUnavailableError("selected-lesson-row-invalid")
-        if row.get("archived", False) is not False or row.get("in_trash", False) is not False:
-            raise LessonReadUnavailableError("selected-lesson-inactive")
-        lesson = normalize_lesson_row(row)
-        if not isinstance(lesson, LessonRecordEvidence):
-            raise LessonReadUnavailableError("selected-lesson-row-invalid")
-        if lesson.lesson_id != lesson_id:
-            raise LessonReadUnavailableError("selected-lesson-identity-mismatch")
-        if not _UTC_REVISION.fullmatch(lesson.source_revision):
-            raise LessonReadUnavailableError("selected-lesson-revision-invalid")
-        try:
-            datetime.fromisoformat(lesson.source_revision)
-        except ValueError:
-            raise LessonReadUnavailableError("selected-lesson-revision-invalid") from None
-        return (row,)
+        validate_selected_lesson_rows(lesson_id, rows)
+        return tuple(rows)
 
-    return fetch_rows
+
+def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLessonRowReader:
+    """Bind the trusted host's existing canonical read executor for guidance."""
+    return SelectedLessonRowReader(execute_read)
 
 
 __all__ = [
@@ -299,7 +305,9 @@ __all__ = [
     "LessonReadRouteResolution",
     "LessonReadRouteStatus",
     "LessonReadUnavailableError",
+    "SelectedLessonRowReader",
     "bind_selected_lesson_row_reader",
     "build_lesson_read_executor",
     "resolve_lesson_read_route",
+    "validate_selected_lesson_rows",
 ]

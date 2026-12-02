@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from .. import ckr6_github_bridge as bridge
+from ..ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _trusted_boundary_requests
 from .contract import (
     AdmissionProof, GatewayConfig, InvocationRequest, StopBoundary, Trace, canonical_json, sha256_text,
 )
@@ -36,6 +37,7 @@ def _utc(value: object) -> datetime:
 class Ckr6Admitter:
     def __init__(self, transport: GitHubTransport, config: GatewayConfig,
                  clock: Callable[[], datetime], sleep: Callable[[float], None], *,
+                 lookup_staged_issue_start: Callable[[str], int | None] | None = None,
                  verify_failed_attempt: Callable[[InvocationRequest], bool] | None = None,
                  verify_canonical_unavailability: Callable[[InvocationRequest, Mapping[str, Any]], bool] | None = None) -> None:
         self._transport = transport
@@ -44,6 +46,7 @@ class Ckr6Admitter:
         self._sleep = sleep
         self.verify_failed_attempt = verify_failed_attempt
         self._verify_unavailability = verify_canonical_unavailability
+        self._lookup_staged_issue_start = lookup_staged_issue_start
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -115,18 +118,44 @@ class Ckr6Admitter:
             raise StopBoundary("envelope-roundtrip-mismatch") from None
         trace.record("request-prepared", body_sha256=sha256_text(body))
         self._check_cancel(cancel, "cancelled-before-post")
-        try:
-            comment_id = self._transport.post_issue_comment(request.repository, request.issue_number, body)
-        except Exception:  # noqa: BLE001 - ambiguity after a failed POST is terminal, never retried
-            raise StopBoundary("ingress-post-failed") from None
-        if type(comment_id) is not int or isinstance(comment_id, bool) or comment_id < 1:
-            raise StopBoundary("invalid-posted-receipt")
-        trace.record("request-posted", comment_id=comment_id)
+        reuse = self._lookup_staged_issue_start is not None
+        if reuse:
+            if request.operation != "issue-start" or request.kind != "normal":
+                raise StopBoundary("staged-issue-start-only")
+            try:
+                # This resolver is owned by the trusted host and keyed to the
+                # full invocation identity, not a worker-supplied comment ID.
+                comment_id = self._lookup_staged_issue_start(request.request_hash())
+            except Exception:
+                raise StopBoundary("staged-request-read-unavailable") from None
+            if type(comment_id) is not int or comment_id < 1:
+                raise StopBoundary("staged-request-not-bound")
+            trace.record("staged-request-reused", comment_id=comment_id)
+        else:
+            try:
+                comment_id = self._transport.post_issue_comment(request.repository, request.issue_number, body)
+            except Exception:  # Uncertain POST is terminal, never retried.
+                raise StopBoundary("ingress-post-failed") from None
+            if type(comment_id) is not int or comment_id < 1:
+                raise StopBoundary("invalid-posted-receipt")
+            trace.record("request-posted", comment_id=comment_id)
         try:
             record = self._transport.get_issue_comment(request.repository, comment_id)  # independent GET
         except Exception:  # noqa: BLE001
             raise StopBoundary("request-readback-failed") from None
         created = self._verify_request_record(record, comment_id, body, request)
+        if reuse and (
+            not _trusted_boundary_requests(
+                [record], repository=request.repository, thread_number=request.issue_number,
+                target_kind="issue", allowed_actor=DEFAULT_ALLOWED_ACTOR,
+                allowed_actor_id=DEFAULT_ALLOWED_ACTOR_ID,
+            )
+            or record.get("issue_url") != f"https://api.github.com/repos/{request.repository}/issues/{request.issue_number}"
+            or record.get("html_url") != (
+                f"https://github.com/{request.repository}/issues/{request.issue_number}#issuecomment-{comment_id}"
+            )
+        ):
+            raise StopBoundary("staged-request-provenance-invalid")
         created_at = str(record["created_at"])
         trace.record("request-readback-verified", comment_id=comment_id, created_at=created_at)
 
@@ -169,7 +198,7 @@ class Ckr6Admitter:
         try:
             comments_after_reread = self._transport.list_issue_comments(request.repository, request.issue_number)
             second = self._select(comments_after_reread, comment_id, created_at, request)
-        except (ValueError, TypeError, LookupError, OSError):
+        except Exception:  # noqa: BLE001 - ANY failed reread (incl. transport errors) is a STOP
             raise StopBoundary("result-reread-mismatch") from None
         if sha256_text(canonical_json(second)) != result_sha:
             raise StopBoundary("result-reread-mismatch")
