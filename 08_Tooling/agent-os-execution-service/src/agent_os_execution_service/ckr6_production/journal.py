@@ -53,11 +53,13 @@ class FileTaskRequestJournal:
     """File-backed journal. Construct once per trusted host process."""
 
     def __init__(self, directory: str, *, task_id: str,
-                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+                 key_by_task: bool = False) -> None:
         if type(task_id) is not str or not task_id or len(task_id) > 128:
             raise ValueError("journal-task-id-invalid")
         self._dir = os.path.abspath(directory)
         self._task_id = task_id
+        self._key_by_task = key_by_task
         self._clock = clock
         self._thread_lock = _process_lock(self._dir)
         try:
@@ -83,6 +85,13 @@ class FileTaskRequestJournal:
                 yield
             finally:
                 os.close(fd)  # releases the flock
+
+    def _key(self, issue: int, body: str) -> str:
+        if self._key_by_task:
+            # Reserve one slot per host-owned PR/head identity. The entry
+            # still checks issue and body digest before reusing a receipt.
+            return hashlib.sha256(f"ckr6-pr-head\x00{self._task_id}".encode("utf-8")).hexdigest()
+        return _entry_key(issue, body)
 
     def _path(self, key: str) -> str:
         return os.path.join(self._dir, key + ".json")
@@ -133,7 +142,7 @@ class FileTaskRequestJournal:
     def claim(self, issue: int, body: str) -> int | None:
         if type(issue) is not int or issue < 1 or type(body) is not str or not body:
             return None
-        key = _entry_key(issue, body)
+        key = self._key(issue, body)
         with self._locked():
             try:
                 entry = self._read(key)
@@ -157,7 +166,7 @@ class FileTaskRequestJournal:
             raise JournalUnavailable("journal-record-invalid")
         if type(comment_id) is not int or comment_id < 1:
             raise JournalUnavailable("journal-record-invalid")
-        key = _entry_key(issue, body)
+        key = self._key(issue, body)
         with self._locked():
             entry = self._read(key)
             if entry is None:
@@ -176,10 +185,14 @@ class FileTaskRequestJournal:
         """Finite state for observability: absent | pending | recorded | corrupt."""
         try:
             with self._locked():
-                entry = self._read(_entry_key(issue, body))
+                entry = self._read(self._key(issue, body))
         except JournalUnavailable:
             return "corrupt"
-        return "absent" if entry is None else str(entry["state"])
+        if entry is None:
+            return "absent"
+        if entry.get("issue") != issue or entry.get("body_sha256") != _body_sha256(body):
+            return "corrupt"
+        return str(entry["state"])
 
     def reconcile(self, issue: int, body: str, comments: Sequence[Mapping[str, Any]], *,
                   is_trusted_request: Callable[[Mapping[str, Any]], bool],
@@ -193,7 +206,7 @@ class FileTaskRequestJournal:
         """
         if type(max_clock_skew_seconds) is not int or not 0 <= max_clock_skew_seconds <= 300:
             raise JournalUnavailable("journal-reconcile-invalid")
-        key = _entry_key(issue, body)
+        key = self._key(issue, body)
         with self._locked():
             entry = self._read(key)
             if entry is None or entry.get("body_sha256") != _body_sha256(body) or entry.get("issue") != issue:

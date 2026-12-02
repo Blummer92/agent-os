@@ -30,7 +30,10 @@ import json
 import os
 from typing import Any, Callable, Mapping
 
-from ..ckr6_mutation_gate import _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES, read_bounded_comment_pages
+from ..ckr6_mutation_gate import (
+    DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES,
+    PaginatedIssueCommentReader, read_bounded_comment_pages,
+)
 from .http import HttpClient, HttpTransportError
 
 GITHUB_API_BASE_URL = "https://api.github.com"
@@ -71,18 +74,18 @@ class GitHubRestTransport:
         return f"GitHubRestTransport(repository={self._repository!r})"
 
     # ------------------------------------------------------------------ core
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, token: str | None = None) -> dict[str, str]:
         return {
             "Accept": "application/vnd.github+json",
-            "Authorization": "Bearer " + self._token_source(),
+            "Authorization": "Bearer " + (self._token_source() if token is None else token),
             "User-Agent": _USER_AGENT,
             "X-GitHub-Api-Version": "2022-11-28",
         }
 
     def _call(self, method: str, path: str, payload: Mapping[str, Any] | None = None,
-              expect: int = 200) -> Any:
+              expect: int = 200, *, token: str | None = None) -> Any:
         body = None
-        headers = self._headers()
+        headers = self._headers(token)
         if payload is not None:
             body = json.dumps(dict(payload), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             headers["Content-Type"] = "application/json"
@@ -133,14 +136,46 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-response-invalid")
         return record
 
+    def read_pull(self, pr_number: int) -> dict[str, Any]:
+        return self._record(self._call("GET", f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"))
+
+    def read_pr_head_observed_at(self, pr_number: int, ref: str, sha: str) -> str | None:
+        """Use the same Actions observation as the mutation gate, not push metadata."""
+        def get(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
+            if not url.startswith(GITHUB_API_BASE_URL + "/"):
+                raise GitHubTransportError("github-repository-not-allowed")
+            response = self._http.request("GET", self._base + url[len(GITHUB_API_BASE_URL):], headers=headers)
+            return response.status, response.body
+
+        token_source = self._token_source
+
+        class TokenProvider:
+            def get_installation_token(self) -> str:
+                return token_source()
+
+        reader = PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
+        return reader.read_head_observed_at(self._repository, ref, sha, pr_number)
+
+    def post_pr_request(self, issue: int, body: str, *, verify_current: Callable[[], None]) -> int:
+        """Post only with the same credential whose owner was independently read."""
+        token = self._token_source()
+        actor = self._record(self._call("GET", "/user", token=token))
+        if actor["id"] != DEFAULT_ALLOWED_ACTOR_ID or actor.get("login") != DEFAULT_ALLOWED_ACTOR:
+            raise GitHubTransportError("github-request-actor-untrusted")
+        verify_current()
+        return self._post_comment(issue, body, token=token)
+
     def post_comment(self, issue: int, body: str) -> int:
+        return self._post_comment(issue, body)
+
+    def _post_comment(self, issue: int, body: str, *, token: str | None = None) -> int:
         """Exactly one POST. Any failure is an uncertain write (never retried)."""
         if type(body) is not str or not body:
             raise GitHubTransportError("github-comment-body-invalid")
         self.calls["post"] += 1
         record = self._record(self._call(
             "POST", f"/repos/{self._repository}/issues/{self._positive(issue)}/comments",
-            {"body": body}, expect=201))
+            {"body": body}, expect=201, token=token))
         return self._positive(record["id"])
 
     def read_comment(self, comment_id: int) -> dict[str, Any]:

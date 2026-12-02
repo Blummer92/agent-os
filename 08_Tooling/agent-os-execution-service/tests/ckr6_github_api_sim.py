@@ -42,6 +42,9 @@ class GitHubApiSim:
         self.posts = 0
         self.fail_next: dict[str, int] = {}  # route-name -> HTTP status for the next call
         self.tamper: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None
+        self.authenticated_actor = {"id": OWNER_ID, "login": OWNER_LOGIN}
+        self.pulls: dict[int, dict[str, Any]] = {}
+        self.workflow_runs: list[dict[str, Any]] = []
         self.producer_runs: list[dict[str, Any]] = []
 
     # ---------------------------------------------------------------- records
@@ -102,6 +105,8 @@ class GitHubApiSim:
             lower = {k.lower(): v for k, v in headers.items()}
             if lower.get("authorization") != "Bearer " + self.token:
                 return self._json(401, {"message": "Bad credentials"})
+            if method == "GET" and path == "/user":
+                return self._json(200, self.authenticated_actor)
             segs = path.strip("/").split("/")
             if segs[:3] != ["repos", *REPO.split("/")]:
                 return self._json(404, {"message": "Not Found"})
@@ -113,11 +118,27 @@ class GitHubApiSim:
                 name = "post" if method == "POST" else "list"
             elif len(rest) == 3 and rest[:2] == ["issues", "comments"] and method == "GET":
                 name = "get_comment"
+            elif len(rest) == 2 and rest[0] == "pulls" and rest[1].isdigit() and method == "GET":
+                name = "read_pull"
+            elif rest == ["actions", "runs"] and method == "GET":
+                name = "read_actions"
             if name is None:
                 return self._json(404, {"message": "Not Found"})
             forced = self.fail_next.pop(name, None)
             if forced is not None:
                 return self._json(forced, {"message": "forced"}, {"x-ratelimit-remaining": "0"} if forced == 403 else None)
+            if name == "read_pull":
+                pull = self.pulls.get(int(rest[1]))
+                return self._json(200, pull) if pull is not None else self._json(404, {})
+            if name == "read_actions":
+                rows = [
+                    run for run in self.workflow_runs
+                    if run["head_sha"] == query.get("head_sha", [None])[0]
+                    and run["event"] == query.get("event", [None])[0]
+                ]
+                page = int(query.get("page", ["1"])[0])
+                size = int(query.get("per_page", ["30"])[0])
+                return self._json(200, {"total_count": len(rows), "workflow_runs": rows[(page - 1) * size:page * size]})
             if name == "read_issue":
                 self.flush()
                 issue = int(rest[1])

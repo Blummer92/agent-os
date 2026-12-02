@@ -141,3 +141,25 @@ blocked:
 5. **Provider and model.** Endpoint, wire format and model id for live use.
 6. **Linux isolation host.** Worker isolation needs a privileged Linux host;
    it has not been verified in this change.
+
+## PR lifecycle integration
+
+At PR creation, the trusted host may use `link_pr_description` with the
+verified task assignment. It adds the canonical non-closing link to an
+unlinked body, preserves an already linked body byte-for-byte, and
+refuses conflicting links. It does not guess or update existing PRs.
+
+For opened or synchronized PRs, the authorized host dispatcher can call
+`TrustedCoderHost.refresh_pr_request` with the trusted assignment, PR
+number, and event SHA. Schedule the call after the existing mutation gate
+has observed that head, or retry the read on a bounded schedule when
+`pr-head-not-observed` is returned. The event SHA is independently checked
+against GitHub; the PR link must agree with the assignment. The durable
+journal separates task-start requests from each PR head, and the PR is
+reread immediately before posting and again before returning a result.
+This specific route leaves gate permissions and pass criteria unchanged.
+
+This adapter does not register a production Coder or GitHub event
+subscriber. Registration and the existing approved request identity must be
+qualified in staging. Do not copy owner credentials into a worker or
+workflow to use the adapter.

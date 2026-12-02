@@ -28,16 +28,22 @@ import re
 import socket
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Sequence
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationRequest
 from ..ckr6_model_gateway.rpc import GatewayRpcServer
 from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
-from ..ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _trusted_boundary_requests
+from ..ckr6_github_reader import GitHubIssueCommentReadUnavailable
+from ..ckr6_mutation_gate import (
+    DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, ISSUE_LINK_AMBIGUOUS, ISSUE_LINK_MISSING, _HEAD_REFERENCE_RE, _HEAD_SHA_RE,
+    _linked_issue_from_pr_body, _parse_github_ts, _target_pr_numbers, _trusted_boundary_requests,
+)
 from ..ckr6_task_start import TaskStartObservation, observe_task_start
 from .config import Ckr6Mode
+from .github_transport import GitHubTransportError
+from .http import HttpTransportError
 from .journal import FileTaskRequestJournal, JournalUnavailable
 
 _TASK_ID = re.compile(r"[A-Za-z0-9_.:\-]{1,128}")
@@ -88,6 +94,40 @@ class TrustedTaskMetadata:
             if values:
                 request[name] = list(values)
         return request
+
+
+_PR_BINDING_FAILURES = frozenset({
+    ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS, "pr-head-not-current", "pr-identity-invalid", "pr-issue-mismatch",
+})
+
+
+def _task_issue(metadata: TrustedTaskMetadata) -> int:
+    if len(metadata.linked_issue_numbers) != 1:
+        raise ValueError("task-issue-link-not-unique")
+    issue = metadata.linked_issue_numbers[0]
+    if type(issue) is not int or issue < 1:
+        raise ValueError("task-issue-link-invalid")
+    return issue
+
+
+def link_pr_description(metadata: TrustedTaskMetadata, body: str) -> str:
+    """Compose a PR body using the already-verified, trusted task assignment."""
+    metadata.validate()
+    issue = _task_issue(metadata)
+    if type(body) is not str:
+        raise ValueError("pr-body-invalid")
+    try:
+        linked = _linked_issue_from_pr_body(body)
+    except ValueError as exc:
+        if str(exc) != ISSUE_LINK_MISSING:
+            raise
+        candidate = f"Part of #{issue}\n\n{body}" if body else f"Part of #{issue}"
+        if _linked_issue_from_pr_body(candidate) == issue:
+            return candidate
+        raise ValueError("pr-issue-mismatch") from None
+    if linked != issue:
+        raise ValueError("pr-issue-mismatch")
+    return body
 
 
 @dataclass
@@ -144,7 +184,84 @@ class TrustedCoderHost:
                 self._starting.pop(task_id, None)
             waiter.set()
 
-    def _run_task_start(self, metadata: TrustedTaskMetadata) -> TaskSession:
+    def refresh_pr_request(
+        self, metadata: TrustedTaskMetadata, *, pr_number: int, event_head_sha: str,
+    ) -> TaskStartObservation:
+        """Run from the trusted PR lifecycle after Actions sees the new head.
+
+        The event is only a wake-up: independently read the live PR, require
+        agreement with the trusted task's issue, and scope the durable journal
+        to this PR and head without creating a worker session.
+        """
+        metadata.validate()
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            return TaskStartObservation("disabled")
+        issue = _task_issue(metadata)
+        if type(pr_number) is not int or pr_number < 1 or (
+            type(event_head_sha) is not str or not _HEAD_SHA_RE.fullmatch(event_head_sha)
+        ):
+            raise ValueError("pr-event-invalid")
+        sha = event_head_sha.lower()
+        transport = self._service.transport
+
+        def current_ref() -> str:
+            pull = transport.read_pull(pr_number)
+            head, base = pull.get("head"), pull.get("base")
+            if not isinstance(head, Mapping) or not isinstance(base, Mapping):
+                raise ValueError("pr-identity-invalid")
+            if pull.get("number") != pr_number or pull.get("state") != "open" or any(
+                not isinstance(side.get("repo"), Mapping) or side["repo"].get("full_name") != metadata.repository
+                for side in (head, base)
+            ):
+                raise ValueError("pr-identity-invalid")
+            if head.get("sha") != sha:
+                raise ValueError("pr-head-not-current")
+            if _linked_issue_from_pr_body(pull.get("body")) != issue:
+                raise ValueError("pr-issue-mismatch")
+            ref = head.get("ref")
+            if type(ref) is not str or not ref.strip():
+                raise ValueError("pr-identity-invalid")
+            return ref
+
+        try:
+            ref = current_ref()
+            observed_at = transport.read_pr_head_observed_at(pr_number, ref, sha)
+            # GitHub timestamps have second precision and the gate is strict.
+            if observed_at is None or int(self._service.clock().timestamp()) <= _parse_github_ts(observed_at).timestamp():
+                return TaskStartObservation("pr-head-not-observed")
+        except (GitHubTransportError, GitHubIssueCommentReadUnavailable, HttpTransportError, OverflowError, OSError):
+            return TaskStartObservation("pr-read-unavailable")
+        except ValueError as exc:
+            # Only locally defined identity/link codes may cross this boundary.
+            code = str(exc)
+            return TaskStartObservation(code if code in _PR_BINDING_FAILURES else "pr-read-unavailable")
+
+        task_reference = f"PR #{pr_number}, exact head {sha}. {metadata.task_reference}"
+        if _target_pr_numbers(task_reference) != {pr_number} or {
+            match.group(0).lower() for match in _HEAD_REFERENCE_RE.finditer(task_reference)
+        } != {sha}:
+            return TaskStartObservation("pr-request-context-conflict")
+        bound = replace(metadata, task_id=f"pr:{pr_number}:{sha}", task_reference=task_reference)
+
+        def verify_current() -> None:
+            if self._service.mode.current() is Ckr6Mode.OFF or current_ref() != ref:
+                raise ValueError("pr-write-no-longer-eligible")
+
+        def guarded_post(issue_number: int, body: str) -> int:
+            return transport.post_pr_request(issue_number, body, verify_current=verify_current)
+
+        observation = self._run_task_start(bound, post_comment=guarded_post, key_by_task=True).observation
+        try:
+            if current_ref() != ref:
+                return TaskStartObservation("pr-head-not-current")
+        except (GitHubTransportError, ValueError):
+            return TaskStartObservation("pr-binding-changed")
+        return observation
+
+    def _run_task_start(
+        self, metadata: TrustedTaskMetadata, *, post_comment: Callable[[int, str], int] | None = None,
+        key_by_task: bool = False,
+    ) -> TaskSession:
         service = self._service
         started = time.monotonic()
         mode = service.mode.current()
@@ -156,7 +273,7 @@ class TrustedCoderHost:
         transport = service.transport
         try:
             journal = FileTaskRequestJournal(service.config.journal_dir, task_id=metadata.task_id,
-                                             clock=service.clock)
+                                             clock=service.clock, key_by_task=key_by_task)
         except JournalUnavailable:
             observation = TaskStartObservation("request-state-unavailable")
             service.observer.task_start(task_id=metadata.task_id, reason=observation.reason, request_comment_id=None,
@@ -168,7 +285,7 @@ class TrustedCoderHost:
         def observe() -> TaskStartObservation:
             return observe_task_start(
                 enabled=True, verified_linked_issues=metadata.linked_issue_numbers, request=request,
-                read_issue=transport.read_issue, post_comment=transport.post_comment,
+                read_issue=transport.read_issue, post_comment=post_comment or transport.post_comment,
                 read_comment=transport.read_comment, read_comment_page=transport.read_comment_page,
                 request_journal=journal, now=service.monotonic, wait=service.wait)
 
