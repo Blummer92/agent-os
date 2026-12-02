@@ -647,7 +647,7 @@ run_captured_suite() {
 # while the suite runs instead of in a serial tail after every suite has finished.
 # Judging (check_test_completeness) is unchanged: it applies the same verdict code to
 # the recorded results, and falls back to collecting afresh if a record is missing,
-# unreadable or not for this exact suite, command and directory.
+# unreadable, consumed or not for this invocation, suite, command and directory.
 reference_pids=()
 reference_records=()
 start_reference_collection() {
@@ -656,7 +656,7 @@ start_reference_collection() {
   mkdir -p "$parallel_tmp/reference" || return 0
   record="$parallel_tmp/reference/$(junit_key "$suite_name").json"
   rm -f "$record"
-  local args=("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_test_completeness.py" --suite-dir "$suite_dir" --suite-name "$suite_name" --python-bin "$PYTHON_BIN" --record-reference "$record")
+  local args=("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_test_completeness.py" --suite-dir "$suite_dir" --suite-name "$suite_name" --python-bin "$PYTHON_BIN" --record-reference "$record" --reference-run-id "$reference_run_id")
   if [ -d "$suite_dir/src" ]; then
     args=(env "PYTHONPATH=$(python_path_with_src "$suite_dir/src")" "${args[@]}")
   fi
@@ -693,7 +693,7 @@ check_test_completeness() {
     [ "${suite_names[$i]}" = "$suite_name" ] || continue
     [ -z "${reference_pids[$i]:-}" ] || wait "${reference_pids[$i]}" 2>/dev/null || true
     if [ -n "${reference_records[$i]:-}" ] && [ -f "${reference_records[$i]}" ]; then
-      args+=(--recorded-reference "${reference_records[$i]}")
+      args+=(--recorded-reference "${reference_records[$i]}" --reference-run-id "$reference_run_id")
       echo "completeness reference for $suite_name: collections recorded while the suite ran"
     fi
   done
@@ -806,6 +806,8 @@ run_check "structural validation" "$ROOT_DIR" "PYTHON_BIN=$PYTHON_BIN bash $STRU
 
 parallel_tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-os-validate.XXXXXX")" || runner_error "unable to create validation capture directory."
 trap 'rm -rf "$parallel_tmp"' EXIT
+# The private mktemp name gives both phases a fresh identity without extra processes.
+reference_run_id="${parallel_tmp##*/}"
 mkdir -p "$parallel_tmp/junit" || runner_error "unable to create private JUnit directory."
 
 # Bash 3.2-compatible discovery. Check find/sort separately: process

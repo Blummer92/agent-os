@@ -38,6 +38,7 @@ def _load_completeness():
 
 
 completeness = _load_completeness()
+RUN_ID = "fixture-run"
 
 TESTS = (
     "def test_one():\n    assert True\n\n"
@@ -69,7 +70,7 @@ def execute(suite: Path, junit: Path, *selection: str) -> None:
 
 def verdicts(suite: Path, junit: Path, record: Path | None) -> tuple[dict, dict]:
     fresh = completeness.check_suite(sys.executable, suite, "fixture", junit)
-    recorded = completeness.check_suite(sys.executable, suite, "fixture", junit, recorded_reference=record)
+    recorded = completeness.check_suite(sys.executable, suite, "fixture", junit, recorded_reference=record, reference_run_id=RUN_ID)
     return fresh, recorded
 
 
@@ -78,7 +79,7 @@ def test_recorded_reference_gives_the_identical_receipt(tmp_path: Path) -> None:
     junit = tmp_path / "junit.xml"
     execute(suite, junit)
     record = tmp_path / "reference.json"
-    completeness.record_references(sys.executable, suite, "fixture", record)
+    completeness.record_references(sys.executable, suite, "fixture", record, run_id=RUN_ID)
     fresh, recorded = verdicts(suite, junit, record)
     assert fresh["verdict"] == "COMPLETE" and fresh["expected_count"] == fresh["executed_count"] == 3
     assert recorded == fresh
@@ -89,7 +90,7 @@ def test_recorded_reference_still_detects_an_omitted_test(tmp_path: Path) -> Non
     junit = tmp_path / "junit.xml"
     execute(suite, junit, "-k", "not three")
     record = tmp_path / "reference.json"
-    completeness.record_references(sys.executable, suite, "fixture", record)
+    completeness.record_references(sys.executable, suite, "fixture", record, run_id=RUN_ID)
     fresh, recorded = verdicts(suite, junit, record)
     assert fresh["verdict"] == "INCOMPLETE" and fresh["missing_count"] == 1
     assert recorded == fresh
@@ -101,7 +102,7 @@ def test_recorded_collection_failure_is_the_same_error_as_a_fresh_one(tmp_path: 
     execute(suite, junit)
     (suite / "tests" / "test_broken.py").write_text("raise RuntimeError('collection boom')\n", encoding="utf-8")
     record = tmp_path / "reference.json"
-    completeness.record_references(sys.executable, suite, "fixture", record)
+    completeness.record_references(sys.executable, suite, "fixture", record, run_id=RUN_ID)
     fresh, recorded = verdicts(suite, junit, record)
     assert fresh["verdict"] == "ERROR" and "reference collection exited" in fresh["error"]
     # The error quotes pytest's own elapsed time ("in 0.14s"), which differs run to run.
@@ -120,21 +121,21 @@ def test_recorded_collection_that_did_not_run_is_an_error(tmp_path: Path, which:
     junit = tmp_path / "junit.xml"
     execute(suite, junit)
     record = tmp_path / "reference.json"
-    completeness.record_references(sys.executable, suite, "fixture", record)
+    completeness.record_references(sys.executable, suite, "fixture", record, run_id=RUN_ID)
     document = json.loads(record.read_text(encoding="utf-8"))
     document[which] = {"error": "boom"}
     record.write_text(json.dumps(document), encoding="utf-8")
-    result = completeness.check_suite(sys.executable, suite, "fixture", junit, recorded_reference=record)
+    result = completeness.check_suite(sys.executable, suite, "fixture", junit, recorded_reference=record, reference_run_id=RUN_ID)
     assert result["verdict"] == "ERROR" and result["error"] == message
 
 
-@pytest.mark.parametrize("tamper", ["suite_name", "cwd", "argv", "noconftest_argv", "schema", "garbage", "shape"])
+@pytest.mark.parametrize("tamper", ["suite_name", "cwd", "argv", "noconftest_argv", "schema", "run_id", "garbage", "shape"])
 def test_a_record_for_something_else_is_ignored_and_collected_afresh(tmp_path: Path, tamper: str) -> None:
     suite = make_suite(tmp_path)
     junit = tmp_path / "junit.xml"
     execute(suite, junit)
     record = tmp_path / "reference.json"
-    completeness.record_references(sys.executable, suite, "fixture", record)
+    completeness.record_references(sys.executable, suite, "fixture", record, run_id=RUN_ID)
     document = json.loads(record.read_text(encoding="utf-8"))
     # Every tampered record would, if trusted, certify an empty reference (no test missing)
     # or fail the check; a correct verdict can only come from a fresh collection.
@@ -148,7 +149,7 @@ def test_a_record_for_something_else_is_ignored_and_collected_afresh(tmp_path: P
     else:
         document[tamper] = "elsewhere" if tamper != "argv" and tamper != "noconftest_argv" else ["x"]
         record.write_text(json.dumps(document), encoding="utf-8")
-    result = completeness.check_suite(sys.executable, suite, "fixture", junit, recorded_reference=record)
+    result = completeness.check_suite(sys.executable, suite, "fixture", junit, recorded_reference=record, reference_run_id=RUN_ID)
     assert result["verdict"] == "COMPLETE" and result["expected_count"] == 3
 
 
@@ -166,7 +167,8 @@ def test_command_line_records_then_judges(tmp_path: Path) -> None:
     junit = tmp_path / "junit.xml"
     execute(suite, junit)
     record, receipt = tmp_path / "reference.json", tmp_path / "receipt.json"
-    base = ["--suite-dir", str(suite), "--suite-name", "fixture", "--python-bin", sys.executable]
+    base = ["--suite-dir", str(suite), "--suite-name", "fixture", "--python-bin", sys.executable,
+            "--reference-run-id", RUN_ID]
     assert completeness.main([*base, "--record-reference", str(record)]) == 0
     assert record.is_file() and not list(tmp_path.glob("*.tmp"))
     assert completeness.main(
@@ -176,3 +178,35 @@ def test_command_line_records_then_judges(tmp_path: Path) -> None:
         completeness.main([*base, "--record-reference", str(record), "--junit", str(junit)])
     with pytest.raises(SystemExit):
         completeness.main(base)
+
+
+@pytest.mark.parametrize("previous_run_id", [None, "earlier-invocation"])
+def test_prior_collection_cannot_hide_a_new_test(tmp_path: Path, previous_run_id: str | None) -> None:
+    suite = make_suite(tmp_path)
+    junit = tmp_path / "junit.xml"
+    execute(suite, junit)
+    record = tmp_path / "reference.json"
+    completeness.record_references(
+        sys.executable, suite, "fixture", record, run_id=previous_run_id or RUN_ID,
+    )
+    case_file = suite / "tests" / "test_cases.py"
+    case_file.write_text(TESTS + "\ndef test_added():\n    assert True\n", encoding="utf-8")
+    result = completeness.check_suite(
+        sys.executable, suite, "fixture", junit, recorded_reference=record,
+        reference_run_id=RUN_ID if previous_run_id else None,
+    )
+    assert result["verdict"] == "INCOMPLETE"
+    assert result["expected_count"] == 4 and result["missing_count"] == 1
+
+
+def test_matching_record_is_consumed_once(tmp_path: Path) -> None:
+    suite = make_suite(tmp_path)
+    junit = tmp_path / "junit.xml"
+    execute(suite, junit)
+    record = tmp_path / "reference.json"
+    completeness.record_references(sys.executable, suite, "fixture", record, run_id=RUN_ID)
+    result = completeness.check_suite(
+        sys.executable, suite, "fixture", junit, recorded_reference=record, reference_run_id=RUN_ID,
+    )
+    assert result["verdict"] == "COMPLETE"
+    assert not record.exists()

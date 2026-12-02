@@ -226,11 +226,12 @@ def _reference_environments() -> tuple[dict[str, str], dict[str, str]]:
     return env, noconftest_env
 
 
-RECORD_SCHEMA = "agent-os-ci-reference-collections/1"
+RECORD_SCHEMA = "agent-os-ci-reference-collections/2"
 
 
 def record_references(
-    python_bin: str, suite_dir: Path, suite_name: str, destination: Path, *, timeout: int = 300
+    python_bin: str, suite_dir: Path, suite_name: str, destination: Path, *,
+    run_id: str, timeout: int = 300
 ) -> None:
     """Run both reference collections now and save their raw results.
 
@@ -238,8 +239,8 @@ def record_references(
     the completeness verdict is not a serial tail after every suite. Nothing is
     judged here. ``check_suite(..., recorded_reference=destination)`` later applies
     the identical verdict code to these exact results; a record that does not match
-    the command, directory and suite it is judged for is ignored and the collections
-    are run afresh, so a stale or foreign record can never stand in for a collection.
+    the current runner invocation, command, directory and suite is ignored and the
+    collections are run afresh. A matching record is consumed once.
     """
     argv = reference_argv(python_bin, suite_name)
     noconftest_argv = argv + ["--noconftest"]
@@ -249,7 +250,7 @@ def record_references(
         "noconftest": (_start_collection(noconftest_argv, suite_dir, noconftest_env), noconftest_argv),
     }
     record: dict = {
-        "schema": RECORD_SCHEMA, "suite_name": suite_name, "cwd": str(suite_dir),
+        "schema": RECORD_SCHEMA, "run_id": run_id, "suite_name": suite_name, "cwd": str(suite_dir),
         "argv": argv, "noconftest_argv": noconftest_argv,
     }
     for label, (handle, command) in started.items():
@@ -265,14 +266,16 @@ def record_references(
 
 
 def _load_recorded(
-    path: Path | None, suite_dir: Path, suite_name: str, argv: list[str], noconftest_argv: list[str]
+    path: Path | None, suite_dir: Path, suite_name: str, argv: list[str],
+    noconftest_argv: list[str], run_id: str | None,
 ) -> dict | None:
-    if path is None:
+    if path is None or not run_id:
         return None
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
         valid = (
-            record["schema"] == RECORD_SCHEMA and record["suite_name"] == suite_name
+            record["schema"] == RECORD_SCHEMA and record.get("run_id") == run_id
+            and record["suite_name"] == suite_name
             and record["cwd"] == str(suite_dir) and record["argv"] == argv
             and record["noconftest_argv"] == noconftest_argv
         )
@@ -283,7 +286,12 @@ def _load_recorded(
                 or (type(entry.get("returncode")) is int
                     and type(entry.get("stdout")) is str and type(entry.get("stderr")) is str)
             )
-        return record if valid else None
+        if not valid:
+            return None
+        # A matching record belongs to one check in the private run directory.
+        # If already consumed (or removal fails), use a fresh collection.
+        path.unlink()
+        return record
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -307,6 +315,7 @@ def check_suite(
     timeout: int = 300,
     skip_allowlist: Path | None = None,
     recorded_reference: Path | None = None,
+    reference_run_id: str | None = None,
 ) -> dict:
     argv = reference_argv(python_bin, suite_name)
     result: dict = {
@@ -347,7 +356,9 @@ def check_suite(
         return result
     env, noconftest_env = _reference_environments()
     noconftest_argv = argv + ["--noconftest"]
-    recorded = _load_recorded(recorded_reference, suite_dir, suite_name, argv, noconftest_argv)
+    recorded = _load_recorded(
+        recorded_reference, suite_dir, suite_name, argv, noconftest_argv, reference_run_id
+    )
     if recorded is not None:
         # Collected earlier by record_references(): same commands, same verdict code below.
         try:
@@ -506,11 +517,17 @@ def main(argv: list[str] | None = None) -> int:
         "--recorded-reference", type=Path, default=None,
         help="judge using reference collections saved earlier by --record-reference",
     )
+    parser.add_argument("--reference-run-id", help="id of the current validate-all invocation")
     args = parser.parse_args(argv)
     if args.record_reference is not None:
         if args.junit is not None or args.receipt is not None or args.recorded_reference is not None:
             parser.error("--record-reference runs collections only; it takes no --junit, --receipt or --recorded-reference")
-        record_references(args.python_bin, args.suite_dir, args.suite_name, args.record_reference, timeout=args.timeout)
+        if not args.reference_run_id:
+            parser.error("--record-reference requires --reference-run-id")
+        record_references(
+            args.python_bin, args.suite_dir, args.suite_name, args.record_reference,
+            run_id=args.reference_run_id, timeout=args.timeout,
+        )
         return 0
     if args.junit is None:
         parser.error("--junit is required unless --record-reference is given")
@@ -522,6 +539,7 @@ def main(argv: list[str] | None = None) -> int:
         timeout=args.timeout,
         skip_allowlist=args.skip_allowlist,
         recorded_reference=args.recorded_reference,
+        reference_run_id=args.reference_run_id,
     )
     text = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.receipt is not None:
