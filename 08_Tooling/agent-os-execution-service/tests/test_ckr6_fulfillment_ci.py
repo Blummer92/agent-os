@@ -583,3 +583,18 @@ def test_upstream_consumer_already_rejects_authority_flags_and_foreign_issue(tmp
     """Defense in depth: the bridge consumer refuses these before our own re-check."""
     assert run(tmp_path, build_routes(result=_selected_result(merge_authorized=True)))[0].reason == "lookup-unavailable"
     assert run(tmp_path, build_routes(result=_selected_result(issue_number=ISSUE + 1)))[0].reason == "lookup-unavailable"
+
+
+@pytest.mark.parametrize("change", [
+    {"execution_authorized": True}, {"merge_authorized": True}, {"side_effects_performed": True},
+    {"issue_number": ISSUE + 1}, {"repository": "evil/agent-os"},
+])
+def test_lookup_backstops_refuse_results_the_selector_would_normally_reject(tmp_path, monkeypatch, change):
+    """Pin the adapter's own authority and binding re-checks independently of the bridge selector."""
+    real = ci._Lookup._select
+
+    def tampered(self, reader, subject, request_comment_id):
+        return {**real(self, reader, subject, request_comment_id), **change}
+    monkeypatch.setattr(ci._Lookup, "_select", tampered)
+    check, _, _ = run(tmp_path, build_routes())
+    assert not check.passed and check.reason == "lookup-unavailable"
