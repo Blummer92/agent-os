@@ -95,8 +95,42 @@ def _run(
     return completed
 
 
+def _copy_worktree(destination: Path) -> None:
+    """Copy the checkout's files (tracked, or untracked and not ignored)."""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT, capture_output=True, check=True, timeout=60,
+    ).stdout
+    for name in filter(None, listing.decode("utf-8").split("\0")):
+        source = ROOT / name
+        if source.is_file() or source.is_symlink():
+            target = destination / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target, follow_symlinks=False)
+
+
+def stage_project(project: Path, staging: Path) -> Path:
+    """Return ``project`` inside a private copy of the checkout, for out-of-tree builds.
+
+    ``pip wheel <dir>`` builds in place: it creates ``build/`` and ``*.egg-info``
+    inside the source tree. Those copies of production modules are visible to any
+    test (or concurrent root lane) that scans the repository, and they survive the
+    run on a reused checkout. Building from a copy leaves the checkout exactly as it
+    was. The whole checkout is copied (not just the project) because a project's
+    ``pyproject.toml`` may package directories outside itself, e.g. ``../../scripts``.
+    Gitignored files (``build/``, ``dist/``, ``*.egg-info``) are not copied, so a
+    stale artifact in the checkout cannot leak into the build either.
+    """
+    repository = staging / "repository"
+    if not repository.exists():
+        _copy_worktree(repository)
+    return repository / project.relative_to(ROOT)
+
+
 def _build_wheels(output: Path) -> dict[str, Path]:
     output.mkdir(parents=True, exist_ok=True)
+    staging = output.parent / (output.name + "-sources")
+    staged = [stage_project(project, staging) for project in RUNTIME_PROJECTS]
     _run(
         [
             sys.executable,
@@ -107,7 +141,7 @@ def _build_wheels(output: Path) -> dict[str, Path]:
             "--no-build-isolation",
             "--wheel-dir",
             str(output),
-            *(str(project) for project in RUNTIME_PROJECTS),
+            *(str(project) for project in staged),
         ],
         cwd=output,
     )
@@ -316,6 +350,42 @@ def install_runtime(
     outside_repository = wheel_dir.parent / "outside-repository"
     outside_repository.mkdir(exist_ok=True)
     return python, outside_repository
+
+
+def _tree_snapshot(*roots: Path) -> dict[str, tuple[int, int]]:
+    return {
+        str(path): (path.stat().st_mtime_ns, path.stat().st_size)
+        for root in roots
+        for path in root.rglob("*")
+        if "__pycache__" not in path.parts
+    }
+
+
+def test_building_a_wheel_leaves_the_checkout_untouched(tmp_path: Path) -> None:
+    """Packaging tests must not leave ``build/`` or ``*.egg-info`` in the checkout.
+
+    Those directories hold copies of production modules. They are visible to every
+    other test that scans the repository (and to parallel root lanes), and they
+    persist on a reused checkout. Both an installed project and the repository
+    root (the Navigation Registry project) are built here.
+    """
+    projects = (WORKFLOW_SCHEDULER_PROJECT, NAVIGATION_REGISTRY_PROJECT)
+    watched = (WORKFLOW_SCHEDULER_PROJECT, ROOT / "src")
+    before = _tree_snapshot(*watched)
+    root_entries = {path.name for path in ROOT.iterdir()}
+    wheel_dir = tmp_path / "wheels"
+    wheel_dir.mkdir()
+    staging = tmp_path / "sources"
+    _run(
+        [sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+         "--wheel-dir", str(wheel_dir), *(str(stage_project(p, staging)) for p in projects)],
+        cwd=wheel_dir,
+    )
+    assert {wheel.name.split("-")[0] for wheel in wheel_dir.glob("*.whl")} == {
+        "workflow_scheduler", "agent_os_navigation_registry",
+    }
+    assert _tree_snapshot(*watched) == before
+    assert {path.name for path in ROOT.iterdir()} == root_entries
 
 
 def test_distributions_carry_one_canonical_copy_of_every_runtime_module(
