@@ -6,17 +6,55 @@ service. Nothing here is importable from production code.
 """
 from __future__ import annotations
 
+import atexit
 import http.server
 import json
+import os
+import shutil
 import ssl
+import subprocess
+import tempfile
 import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator
 
-TLS_DIR = Path(__file__).with_name("fixtures") / "ckr6_tls"
-CA_FILE = str(TLS_DIR / "test-only-localhost.crt")
-KEY_FILE = str(TLS_DIR / "test-only-localhost.key")
+_OPENSSL_CONFIG = """[req]
+distinguished_name=dn
+x509_extensions=ext
+prompt=no
+[dn]
+CN=127.0.0.1
+[ext]
+subjectAltName=IP:127.0.0.1,DNS:localhost
+basicConstraints=critical,CA:TRUE
+keyUsage=critical,digitalSignature,keyCertSign,keyEncipherment
+extendedKeyUsage=serverAuth
+"""
+
+
+def _generate_test_only_certificate() -> tuple[str, str]:
+    """Create a throwaway self-signed loopback certificate per test process.
+
+    No key material is ever committed: the repository is public and ``*.key``
+    is ignored by policy. Requires the ``openssl`` CLI (present on CI runners).
+    """
+    if shutil.which("openssl") is None:
+        import pytest
+        pytest.skip("openssl CLI unavailable: loopback TLS fixtures cannot be generated", allow_module_level=True)
+    directory = Path(tempfile.mkdtemp(prefix="ckr6-tls-"))
+    atexit.register(shutil.rmtree, directory, True)
+    config = directory / "san.cnf"
+    config.write_text(_OPENSSL_CONFIG)
+    cert, key = directory / "test-only-localhost.crt", directory / "test-only-localhost.key"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key),
+                    "-out", str(cert), "-days", "2", "-config", str(config)],
+                   check=True, capture_output=True)
+    os.chmod(key, 0o600)
+    return str(cert), str(key)
+
+
+CA_FILE, KEY_FILE = _generate_test_only_certificate()
 
 # handler(method, path, headers(lower-cased dict), body bytes) -> (status, headers dict, body bytes)
 Route = Callable[[str, str, dict, bytes], tuple[int, dict, bytes]]
