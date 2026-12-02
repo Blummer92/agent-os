@@ -1,0 +1,202 @@
+"""Trusted Coder host: CKR6 task start is registered before any edit or worker."""
+from __future__ import annotations
+
+import threading
+
+import pytest
+
+from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+from agent_os_execution_service.ckr6_production.host import (
+    TaskNotStarted, TrustedCoderHost, TrustedTaskMetadata, WorkerRefused,
+)
+
+from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
+from ckr6_production_env import notion_adapter, write_config
+from ckr_v2_fixtures import FakeClock, PagedNotion, lesson
+
+TASK_REF = "Fix flaky pytest fixture teardown in the scheduler tests"
+
+
+def meta(task_id="task-1", issues=(4026,), **kw):
+    return TrustedTaskMetadata(task_id=task_id, repository="Blummer92/agent-os", linked_issue_numbers=issues,
+                               task_reference=TASK_REF,
+                               hints=kw.pop("hints", {"ecosystem_hints": ("python",), "capability_keywords": ("testing",),
+                                                      "known_knowledge_refs": ("LL-1",)}), **kw)
+
+
+def build(tmp_path, *, ceiling="observe", mode="observe", sim=None, clock=None, enabled=True):
+    clock = clock or FakeClock()
+    pager = PagedNotion([lesson()])
+    sim = sim or GitHubApiSim(clock, notion=pager)
+    env = write_config(tmp_path, enabled=enabled, ceiling=ceiling, mode=mode,
+                       provider_base=None if ceiling != "enforce" else "https://127.0.0.1:9/")
+    epoch = clock()
+    service = build_production_ckr6_service(
+        env, github_http=SimHttpClient(sim), notion_adapter=notion_adapter(pager), clock=clock, sleep=clock.sleep,
+        monotonic=lambda: (clock() - epoch).total_seconds(), wait=clock.sleep)
+    return service, sim, clock
+
+
+def test_edit_and_worker_are_refused_before_task_start(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host(write_file=lambda p, d: None)
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-1", str(tmp_path / "f"), b"x")
+    with pytest.raises(TaskNotStarted):
+        host.spawn_worker("task-1", ["/bin/true"])
+    assert sim.posts == 0 and host.events == []
+
+
+def test_normal_task_init_runs_ckr6_once_before_first_edit(tmp_path):
+    service, sim, _ = build(tmp_path)
+    written = []
+    host = service.host(write_file=lambda p, d: written.append(p))
+
+    def work(h, session):
+        assert session.observation.reason == "result-consumed"
+        h.edit("task-1", "a.py", b"x")
+        h.edit("task-1", "b.py", b"y")
+        return session
+
+    session = host.run(meta(), work)
+    assert host.events == [("task-start-completed", "task-1"), ("edit", "task-1"), ("edit", "task-1")]
+    assert sim.posts == 1 and service.transport.calls["post"] == 1
+    assert service.transport.calls["get_comment"] == 1          # exactly one independent readback
+    assert 1 <= session.polls <= 12
+    assert session.observation.result["selected_lesson_ids"] == ["LL-1"]
+    assert session.journal_state == "recorded"
+    assert written == ["a.py", "b.py"]
+
+
+def test_start_task_twice_is_one_observation_and_one_post(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    first = host.start_task(meta())
+    second = host.start_task(meta())
+    assert first is second and sim.posts == 1
+
+
+def test_concurrent_start_for_one_task_posts_once(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    barrier, sessions = threading.Barrier(6), []
+
+    def go():
+        barrier.wait()
+        sessions.append(host.start_task(meta()))
+
+    threads = [threading.Thread(target=go) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sim.posts == 1 and len({id(s) for s in sessions}) == 1
+
+
+def test_host_restart_resumes_the_journaled_request_without_reposting(tmp_path):
+    service, sim, clock = build(tmp_path)
+    service.host().start_task(meta())
+    assert sim.posts == 1
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)   # new process, same durable journal
+    session = restarted.host().start_task(meta(task_id="task-1"))
+    assert sim.posts == 1 and session.observation.reason == "result-consumed"
+    assert restarted.transport.calls["post"] == 0
+
+
+def test_two_tasks_with_identical_request_body_share_one_post(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    host.start_task(meta(task_id="task-a"))
+    host.start_task(meta(task_id="task-b"))
+    assert sim.posts == 1
+
+
+def test_crash_between_post_and_record_recovers_by_adoption_not_repost(tmp_path):
+    service, sim, clock = build(tmp_path)
+    original = service.transport.post_comment
+
+    def post_then_crash(issue, body):
+        original(issue, body)
+        raise RuntimeError("host died after the POST, before the journal record")
+    service.transport.post_comment = post_then_crash
+    crashed = service.host().start_task(meta())
+    assert crashed.observation.reason == "request-post-unconfirmed" and sim.posts == 1
+    clock.advance(60)  # restart takes time; the producer answers meanwhile
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    session = restarted.host().start_task(meta())
+    assert sim.posts == 1 and restarted.transport.calls["post"] == 0
+    assert session.observation.reason == "result-consumed" and session.journal_state == "recorded"
+
+
+def test_uncertain_claim_without_a_visible_request_stays_stopped(tmp_path):
+    service, sim, clock = build(tmp_path)
+
+    def failed_post(issue, body):
+        raise RuntimeError("connection reset before any response")
+    service.transport.post_comment = failed_post
+    assert service.host().start_task(meta()).observation.reason == "request-post-unconfirmed"
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    session = restarted.host().start_task(meta())
+    assert session.observation.reason == "request-state-unconfirmed"
+    assert sim.posts == 0 and restarted.transport.calls["post"] == 0
+
+
+def test_linked_issue_comes_only_from_trusted_metadata(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    prose_issue = meta(task_id="t-prose", issues=())
+    object.__setattr__(prose_issue, "task_reference", "Fix #4026 please (issue named only in prose)")
+    assert host.start_task(prose_issue).observation.reason == "issue-link-missing"
+    assert host.start_task(meta(task_id="t-two", issues=(4026, 4027))).observation.reason == "issue-link-ambiguous"
+    assert sim.posts == 0
+    with pytest.raises(ValueError, match="task-linked-issues-invalid"):
+        host.start_task(meta(task_id="t-list", issues=[4026]))
+    with pytest.raises(ValueError, match="task-repository-not-allowed"):
+        host.start_task(TrustedTaskMetadata("t", "evil/agent-os", (4026,), TASK_REF))
+    with pytest.raises(ValueError, match="task-hints-invalid"):
+        host.start_task(meta(task_id="t-h", hints={"private_lesson_text": ("x",)}))
+
+
+def test_off_mode_records_disabled_without_io_and_still_allows_work(tmp_path):
+    service, sim, _ = build(tmp_path, mode="off")
+    host = service.host(write_file=lambda p, d: None)
+    session = host.start_task(meta())
+    assert session.observation.reason == "disabled" and sim.requests == []
+    host.edit("task-1", "x", b"")
+    with pytest.raises(WorkerRefused, match="ckr6-not-enforcing"):
+        host.spawn_worker("task-1", ["/bin/true"])
+
+
+def test_default_disabled_config_builds_with_no_io_objects(tmp_path):
+    service, sim, _ = build(tmp_path, enabled=False)
+    assert service.transport is None and service.gateway is None
+    assert service.host().start_task(meta()).observation.reason == "disabled"
+    assert sim.requests == []
+
+
+def test_task_start_observation_is_audited_without_text(tmp_path):
+    service, sim, _ = build(tmp_path)
+    service.host().start_task(meta())
+    audit = (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text()
+    assert '"kind":"ckr6-task-start"' in audit and '"reason":"result-consumed"' in audit
+    for forbidden in (TASK_REF, "ghs_test_token", "Restore the patched", "task-1"):
+        assert forbidden not in audit
+    assert service.metrics.get("ckr6_task_start_total", "result-consumed") == 1
+
+
+def test_untrusted_journal_directory_is_a_stop_observation_not_a_post(tmp_path):
+    import os
+    service, sim, _ = build(tmp_path)
+    os.chmod(service.config.journal_dir, 0o755)
+    session = service.host().start_task(meta())
+    assert session.observation.reason == "request-state-unavailable" and sim.posts == 0
+
+
+def test_factory_refuses_to_start_with_an_untrusted_journal_directory(tmp_path):
+    import os
+    from agent_os_execution_service.ckr6_production.journal import JournalUnavailable
+    journal = tmp_path / "ckr6" / "journal"
+    journal.mkdir(parents=True)
+    os.chmod(journal, 0o777)
+    with pytest.raises(JournalUnavailable, match="journal-dir-untrusted"):
+        build(tmp_path)
