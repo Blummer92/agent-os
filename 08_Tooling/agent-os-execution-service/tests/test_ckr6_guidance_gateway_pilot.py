@@ -71,7 +71,7 @@ def test_guidance_read_adapter_failure_never_falls_back_to_plain_prompt():
         raise OSError("read unavailable")
 
     gateway = ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep,
-                           guidance_read_rows=unavailable, guidance_host_instructions=HOST)
+                           guidance_read_rows=bind_selected_lesson_row_reader(unavailable), guidance_host_instructions=HOST)
     result = gateway.invoke(issue_start())
     assert result.admitted is False and result.reason == "guidance-read-failed"
     assert provider.prompts == []
@@ -292,3 +292,12 @@ def test_configured_guidance_refuses_direct_launch_before_admission():
     assert outcome.admitted is False and outcome.reason == "guidance-launch-not-enabled"
     assert launches == [] and provider.prompts == [] and github.posts == 0
     assert gateway.stats.receipts_issued == 0 and gateway.stats.launches == 0
+
+
+def test_gateway_refuses_a_raw_guidance_callback():
+    clock, github = env([lesson()])
+    with pytest.raises(ValueError, match="^guidance-reader-not-bound$"):
+        ModelGateway(github, RecordingProvider(), config=CFG, clock=clock, sleep=clock.sleep,
+                     guidance_read_rows=lambda _lesson_id: [lesson()],
+                     guidance_host_instructions=HOST)
+    assert github.posts == 0

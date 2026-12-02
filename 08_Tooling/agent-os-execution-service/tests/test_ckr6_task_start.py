@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
+from types import SimpleNamespace
 
 import pytest
 
@@ -51,7 +54,7 @@ class FakeConnector:
 
     def read_issue(self, issue):
         self.events.append(("read-issue", issue))
-        return self.issue
+        return {"comments": len(self.comments), "updated_at": SENT_AT, **self.issue}
 
     def post_comment(self, issue, body):
         self.events.append(("post-comment", issue))
@@ -97,7 +100,7 @@ class TaskStartTests(unittest.TestCase):
         self.assertIs(outcome.result["mutation_admissible"], False)
         self.assertEqual(self.connector.events, [
             ("read-issue", ISSUE), ("post-comment", ISSUE), ("read-comment", 51),
-            ("list-comments", ISSUE),
+            ("read-issue", ISSUE), ("list-comments", ISSUE), ("read-issue", ISSUE),
         ])
 
     def test_pr_record_is_not_a_verified_issue(self):
@@ -163,9 +166,15 @@ class TaskStartTests(unittest.TestCase):
         calls = []
         def read_comments(issue, page):
             calls.append((issue, page))
-            return [] if len(calls) == 1 else self.connector.read_comments(issue, page)
+            return self.connector.read_comments(issue, page)
 
-        outcome = self.connector.start(read_comment_page=read_comments)
+        self.connector.comments = []
+
+        def wait(delay):
+            self.connector.wait(delay)
+            self.connector.comments = [result_comment()]
+
+        outcome = self.connector.start(read_comment_page=read_comments, wait=wait)
         self.assertEqual(outcome.reason, "result-consumed")
         self.assertEqual(outcome.request_comment_id, 51)
         self.assertEqual(calls, [(ISSUE, 1), (ISSUE, 1)])
@@ -270,3 +279,328 @@ def test_interrupted_poll_wait_retains_id_and_does_not_repost(time, reason):
     assert outcome.result is None
     assert connector.events.count(("post-comment", ISSUE)) == 1
     assert connector.events.count(("list-comments", ISSUE)) == 1
+
+
+def test_resume_observes_existing_request_without_post_or_wait():
+    connector = FakeConnector()
+    connector.comments = []
+    first = connector.start()
+    assert first.reason == "result-timeout"
+    assert first.request_comment_id == 51
+
+    connector.events.clear()
+    connector.comments = [result_comment()]
+    resumed = connector.start(resume_request_comment_id=first.request_comment_id)
+    assert resumed.reason == "result-consumed"
+    assert resumed.request_comment_id == first.request_comment_id
+    assert resumed.result["selected_lesson_ids"] == ["LL-111"]
+    assert connector.events == [
+        ("read-issue", ISSUE), ("read-comment", 51), ("read-issue", ISSUE),
+        ("list-comments", ISSUE), ("read-issue", ISSUE),
+    ]
+
+
+def test_resume_with_pending_result_only_reads_once():
+    connector = FakeConnector()
+    connector.start()
+    connector.events.clear()
+    connector.comments = []
+    resumed = connector.start(resume_request_comment_id=51)
+    assert resumed.reason == "result-pending"
+    assert resumed.request_comment_id == 51
+    assert resumed.result is None
+    assert connector.events == [
+        ("read-issue", ISSUE), ("read-comment", 51), ("read-issue", ISSUE),
+        ("list-comments", ISSUE), ("read-issue", ISSUE),
+    ]
+
+
+def test_resume_rejects_a_different_request_body_without_posting():
+    connector = FakeConnector()
+    connector.start()
+    connector.events.clear()
+    resumed = connector.start(
+        resume_request_comment_id=51,
+        request={**REQUEST, "task_reference": "A distinct task on the same issue."},
+    )
+    assert resumed.reason == "request-readback-inconsistent"
+    assert resumed.request_comment_id == 51
+    assert resumed.result is None
+    assert connector.events == [("read-issue", ISSUE), ("read-comment", 51)]
+
+
+@pytest.mark.parametrize("bad_id", [False, 0, "51"])
+def test_resume_refuses_invalid_id_before_any_io(bad_id):
+    connector = FakeConnector()
+    assert connector.start(resume_request_comment_id=bad_id).reason == "resume-request-id-invalid"
+    assert connector.events == []
+
+
+def test_resume_rechecks_that_the_issue_is_open():
+    connector = FakeConnector()
+    connector.start()
+    connector.events.clear()
+    connector.issue["state"] = "closed"
+    assert connector.start(resume_request_comment_id=51).reason == "issue-link-inconsistent"
+    assert connector.events == [("read-issue", ISSUE)]
+
+
+@pytest.mark.parametrize(
+    ("status", "reasons", "facts", "selected", "expected"),
+    [
+        ("insufficient", ["no-relevant-candidate"], ["no-relevant-signal"], [], True),
+        ("manual-review", ["lesson-read-incomplete"], ["not-evaluated"], [], False),
+        ("not-needed", ["no-relevant-candidate"], ["no-relevant-signal"], [], False),
+        ("insufficient", ["no-relevant-candidate"], [], [], False),
+        ("insufficient", ["no-relevant-candidate"],
+         ["no-relevant-signal", "not-evaluated"], [], False),
+        ("insufficient", ["no-relevant-candidate"], ["no-relevant-signal"],
+         [{"lesson_id": "LL-111"}], False),
+    ],
+    ids=["complete", "incomplete", "not-needed", "missing-basis",
+         "conflicting-basis", "unexpected-selection"],
+)
+def test_completed_no_match_requires_consistent_result(status, reasons, facts, selected, expected):
+    connector = FakeConnector()
+    connector.comments = [result_comment(
+        status=status, reason_codes=reasons, selected_lesson_ids=[],
+        selected_lessons=selected, substantial_hypothesis_admissible=status == "not-needed",
+        handoff_projection={"known_facts": [
+            "coding-knowledge-selection-basis:" + fact for fact in facts
+        ]},
+    )]
+    observation = connector.start()
+    assert observation.completed_no_match is expected
+
+
+def test_unavailable_read_is_not_completed_no_match():
+    connector = FakeConnector()
+
+    def fail(*_args):
+        raise ConnectionError("simulated outage")
+
+    observation = connector.start(read_comment_page=fail)
+    assert observation.reason == "result-read-unavailable"
+    assert observation.completed_no_match is False
+
+
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        ({"results": [], "has_more": False, "next_cursor": None}, True),
+        ({"results": []}, False),
+    ],
+    ids=["complete", "incomplete"],
+)
+def test_completion_through_existing_retrieval_producer(page, expected):
+    request = {**REQUEST, "specialized_knowledge_required": True}
+    result = bridge._execute_with_read_route(
+        bridge.parse_envelope(request),
+        retrieval_required=True,
+        route=SimpleNamespace(execute_read=lambda _query: page),
+    )
+    connector = FakeConnector()
+    connector.comments = [result_comment(**result)]
+    observation = connector.start(request=request)
+    assert observation.reason == "result-consumed"
+    assert observation.completed_no_match is expected
+
+
+def test_resume_readback_outage_preserves_request_id_without_posting():
+    connector = FakeConnector()
+
+    def fail(_comment_id):
+        raise ConnectionError("simulated readback outage")
+
+    observation = connector.start(resume_request_comment_id=51, read_comment=fail)
+    assert observation.reason == "request-readback-unavailable"
+    assert observation.request_comment_id == 51
+    assert observation.completed_no_match is False
+    assert connector.events == [("read-issue", ISSUE)]
+
+
+@pytest.mark.parametrize("field", ["body", "issue_url", "html_url"])
+def test_request_readback_must_match_body_and_location(field):
+    connector = FakeConnector()
+    from agent_os_execution_service.ckr6_request_composer import compose_request_comment
+
+    def readback(comment_id):
+        altered = {
+            "body": compose_request_comment({**REQUEST, "task_reference": "Different task."}),
+            "issue_url": ISSUE_URL + "0",
+            "html_url": HTML_URL + "#issuecomment-52",
+        }
+        return {**connector.read_comment(comment_id), field: altered[field]}
+
+    result = connector.start(read_comment=readback)
+    assert result.reason == "request-readback-inconsistent"
+    assert result.request_comment_id == 51
+    assert result.result is None
+    assert connector.events == [
+        ("read-issue", ISSUE), ("post-comment", ISSUE), ("read-comment", 51),
+    ]
+
+
+def test_request_repository_mismatch_refuses_before_any_connector_operation():
+    connector = FakeConnector()
+    result = connector.start(request={**REQUEST, "repository": "example/other"})
+    assert result.reason == "request-link-mismatch"
+    assert connector.events == []
+
+
+def test_closed_issue_refuses_before_any_post():
+    connector = FakeConnector()
+    connector.issue["state"] = "closed"
+    assert connector.start().reason == "issue-link-inconsistent"
+    assert connector.events == [("read-issue", ISSUE)]
+
+
+@pytest.mark.parametrize(
+    ("counts", "expected"),
+    [
+        ((2, 2), "result-snapshot-incomplete"),
+        ((1, 2), "result-snapshot-incomplete"),
+        ((2, 1), "result-snapshot-incomplete"),
+        ((1, 1), "result-consumed"),
+    ],
+    ids=["short-page", "growing", "shrinking", "complete"],
+)
+def test_comment_snapshot_requires_stable_canonical_count(counts, expected):
+    connector = FakeConnector()
+    sizes = iter((0, *counts))
+
+    def read_issue(issue):
+        return {**connector.read_issue(issue), "comments": next(sizes)}
+
+    observation = connector.start(read_issue=read_issue)
+    assert observation.reason == expected
+    assert observation.request_comment_id == 51
+    assert (observation.result is not None) is (expected == "result-consumed")
+    assert connector.events.count(("post-comment", ISSUE)) == 1
+
+
+def test_complete_multipage_snapshot_preserves_ambiguity():
+    connector = FakeConnector()
+    connector.issue["comments"] = 101
+    first = [{"id": i} for i in range(100, 199)] + [result_comment()]
+    seen = []
+
+    def read_page(_issue, page):
+        seen.append(page)
+        return first if page == 1 else [result_comment(comment_id=53, selected_lesson_ids=["LL-9"])]
+
+    observation = connector.start(read_comment_page=read_page)
+    assert observation.reason == "result-refused"
+    assert observation.result is None
+    assert seen == [1, 2]
+
+
+def test_unknown_github_comment_count_prevents_request():
+    connector = FakeConnector()
+    connector.issue["comments"] = None
+    assert connector.start().reason == "issue-link-inconsistent"
+    assert connector.events == [("read-issue", ISSUE)]
+
+
+def test_clock_outage_after_post_preserves_id_and_reports_failure():
+    connector = FakeConnector()
+
+    def clock():
+        if connector.posted:
+            raise RuntimeError("simulated clock outage")
+        return 0
+
+    observation = connector.start(now=clock)
+    assert observation.reason == "result-clock-unavailable"
+    assert observation.request_comment_id == 51
+    assert observation.result is None
+    assert connector.events.count(("post-comment", ISSUE)) == 1
+    assert ("list-comments", ISSUE) not in connector.events
+
+
+class InMemoryJournal:
+    """Simulation of the host atomic claim interface, not a durable store."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.key = None
+        self.comment_id = None
+
+    def claim(self, issue, body):
+        with self.lock:
+            key = (issue, body)
+            if self.key is None:
+                self.key = key
+                return 0
+            return self.comment_id if self.key == key else None
+
+    def record(self, issue, body, comment_id):
+        with self.lock:
+            assert self.key == (issue, body)
+            self.comment_id = comment_id
+
+
+def test_atomic_journal_winner_posts_once_even_with_concurrent_start():
+    connector = FakeConnector()
+    journal = InMemoryJournal()
+
+    def post(issue, body):
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            concurrent = executor.submit(connector.start, request_journal=journal).result(timeout=5)
+        assert concurrent.reason == "request-state-unconfirmed"
+        return connector.post_comment(issue, body)
+
+    first = connector.start(post_comment=post, request_journal=journal)
+    replay = connector.start(request_journal=journal)
+    changed = connector.start(
+        request_journal=journal,
+        request={**REQUEST, "task_reference": "Not the same task payload."},
+    )
+    assert first.reason == replay.reason == "result-consumed"
+    assert first.request_comment_id == replay.request_comment_id == 51
+    assert changed.reason == "request-state-unconfirmed"
+    assert connector.events.count(("post-comment", ISSUE)) == 1
+
+
+def test_uncertain_post_is_quarantined_by_journal():
+    connector = FakeConnector()
+    journal = InMemoryJournal()
+
+    def post(issue, body):
+        connector.post_comment(issue, body)
+        raise TimeoutError
+
+    first = connector.start(post_comment=post, request_journal=journal)
+    replay = connector.start(request_journal=journal)
+    assert first.reason == "request-post-unconfirmed"
+    assert replay.reason == "request-state-unconfirmed"
+    assert connector.events.count(("post-comment", ISSUE)) == 1
+
+
+def test_persistence_failure_keeps_known_request_id_without_a_second_post():
+    connector = FakeConnector()
+    journal = InMemoryJournal()
+
+    def fail(*_args):
+        raise OSError("simulated storage outage")
+
+    journal.record = fail
+    first = connector.start(request_journal=journal)
+    replay = connector.start(request_journal=journal)
+    assert first.reason == "request-state-unavailable"
+    assert first.request_comment_id == 51
+    assert replay.reason == "request-state-unconfirmed"
+    assert connector.events.count(("post-comment", ISSUE)) == 1
+
+
+def test_changed_issue_revision_at_same_count_refuses_snapshot():
+    connector = FakeConnector()
+
+    def read_page(issue, page):
+        comments = connector.read_comments(issue, page)
+        connector.issue["updated_at"] = RESULT_AT
+        return comments
+
+    observation = connector.start(read_comment_page=read_page)
+    assert observation.reason == "result-snapshot-incomplete"
+    assert observation.result is None

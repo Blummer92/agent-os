@@ -96,3 +96,31 @@ def test_exact_utf8_advisory_and_context_budgets_are_inclusive(guidance):
     assert len(context_at_limit.encode("utf-8")) == MAX_PROMPT_BYTES
     with pytest.raises(DeliveryRefused, match="^context-too-large$"):
         compose_context(HOST, task + "x", (exact,))
+
+
+@pytest.mark.parametrize(("rows", "reason"), [
+    (lambda: [lesson(), None], "conflicting-lesson-records"),
+    (lambda: [lesson(), lesson(2)], "conflicting-lesson-records"),
+    (lambda: [lesson(), lesson()], "conflicting-lesson-records"),
+    (lambda: [lesson(2)], "selected-lesson-identity-mismatch"),
+    (lambda: [None], "selected-lesson-row-invalid"),
+    (lambda: [lesson(revision="2026-02-30T12:00:00Z")], "selected-lesson-revision-invalid"),
+    (lambda: [{**lesson(), "archived": True}], "selected-lesson-inactive"),
+    (lambda: None, "selected-lesson-output-invalid"),
+], ids=[
+    "matching-plus-malformed", "matching-plus-unrelated", "identical-duplicate",
+    "wrong-id", "malformed", "invalid-revision", "inactive", "invalid-output",
+])
+def test_raw_reader_cannot_drop_records_or_claim_a_missing_result(admitted, rows, reason):
+    proof, result = admitted
+    selection = selection_from_admitted_result(result, proof)
+    with pytest.raises(DeliveryRefused, match=f"^{reason}$"):
+        resolve_guidance(selection, lambda _lesson_id: rows())
+
+
+def test_bound_reader_filters_unrelated_catalog_rows_before_exact_validation(admitted):
+    proof, result = admitted
+    selection = selection_from_admitted_result(result, proof)
+    resolved, = resolve_guidance(selection, selected_reader([lesson(2), lesson()]))
+    assert resolved.lesson_id == "LL-1"
+    assert resolved.digest == selection[0].guidance_sha256

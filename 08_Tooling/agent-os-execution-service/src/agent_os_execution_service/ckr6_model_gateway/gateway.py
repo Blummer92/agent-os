@@ -21,8 +21,9 @@ import secrets
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Callable, Iterator, Mapping, Protocol, Sequence
+from typing import Any, Callable, Iterator, Mapping, Protocol
 
+from ..lesson_reader_composition import SelectedLessonRowReader
 from .admission import Ckr6Admitter, GitHubTransport
 from .contract import (
     MAX_PROMPT_BYTES, AdmissionProof, AdmissionReceipt, GatewayConfig, InvocationOutcome, InvocationRequest,
@@ -59,12 +60,14 @@ class ModelGateway:
                  verify_failed_attempt: Callable[[InvocationRequest], bool] | None = None,
                  verify_canonical_unavailability: Callable[[InvocationRequest, Mapping[str, Any]], bool] | None = None,
                  verify_binding_current: Callable[[InvocationRequest], bool] | None = None,
-                 guidance_read_rows: Callable[[str], Sequence[Mapping[str, Any]]] | None = None,
+                 guidance_read_rows: SelectedLessonRowReader | None = None,
                  guidance_host_instructions: str | None = None) -> None:
         # This is an explicitly enabled one-shot pilot, NOT a default production policy.
         # A partially configured policy must never silently fall back to the raw prompt.
         if (guidance_read_rows is None) != (guidance_host_instructions is None):
             raise ValueError("guidance-policy-incomplete")
+        if guidance_read_rows is not None and type(guidance_read_rows) is not SelectedLessonRowReader:
+            raise ValueError("guidance-reader-not-bound")
         if guidance_host_instructions is not None and (
                 type(guidance_host_instructions) is not str or not guidance_host_instructions.strip()):
             raise ValueError("guidance-host-instructions-invalid")
