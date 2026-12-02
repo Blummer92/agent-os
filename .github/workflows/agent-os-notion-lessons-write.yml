@@ -3,23 +3,23 @@ name: Agent OS Bounded Lessons Learned Write
 on:
   issue_comment:
     types: [created]
+  workflow_run:
+    workflows: ["Agent OS Validation Gate"]
+    types: [completed]
 
-# Only the trusted, owner-admitted main-workflow execution can create
-# permanent one-shot Git refs. Needed for durable atomic deduplication.
-permissions:
-  contents: write
-
-# Serialize this one destination across all admitted comments. Do not cancel a
-# secret-bearing write. Reruns are refused by admission before credential use.
-concurrency:
-  group: agent-os-lessons-write-${{ github.repository_id }}
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
   lessons_write:
     # #3417: any ordinary (non-PR) issue is a durable request surface. The
     # reviewed catalog entry authorizes content; the owner comment the write.
-    if: ${{ github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os notion-write ') }}
+    if: ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os notion-write ') }}
+    permissions:
+      contents: write
+    # The read-only probe must never occupy a writer's pending slot.
+    concurrency:
+      group: agent-os-lessons-write-${{ github.repository_id }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -109,3 +109,26 @@ jobs:
                       names = [name for name in value if name in known][:5] if isinstance(value, list) else []
                       summary.write(f'{key}: `{names}`\n\n')
           PY
+
+  qa_draft_readiness:
+    # Read-only by construction, even if the opt-in is set. Validation is
+    # not an independent lesson-finding producer and cannot admit a write.
+    if: ${{ github.event_name == 'workflow_run' && github.repository_id == '1289370915' && vars.AGENT_OS_QA_DRAFT_READINESS == 'true' && github.event.workflow_run.workflow_id == 314047915 && github.event.workflow_run.event == 'pull_request' }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out only the trusted workflow revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Check QA evidence eligibility without write authority
+        run: python -m scripts.agent_os_notion_lessons_write.qa_readiness
