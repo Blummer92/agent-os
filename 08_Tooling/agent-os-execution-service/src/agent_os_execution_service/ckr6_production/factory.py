@@ -35,7 +35,7 @@ from .config import (
 )
 from .github_transport import GitHubRestTransport, env_token_source
 from .http import HttpClient, UrllibHttpClient
-from .journal import FileTaskRequestJournal
+from .journal import FileTaskRequestJournal, write_atomic
 from .observability import AlertEvaluator, AuditLog, Ckr6Observer, Metrics
 
 
@@ -62,15 +62,7 @@ class ProductionCkr6Service:
         path = self.config.metrics_path
         if path is None:
             return
-        data = json.dumps(self.metrics.snapshot(), sort_keys=True).encode()
-        tmp = f"{path}.{os.getpid()}.tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(tmp, path)
+        write_atomic(path, json.dumps(self.metrics.snapshot(), sort_keys=True).encode())
 
 
 def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpProviderBackend:

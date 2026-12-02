@@ -49,6 +49,24 @@ def _body_sha256(body: str) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+def write_atomic(path: str, data: bytes) -> None:
+    """Crash-safe replace of ``path``: 0600 O_EXCL|O_NOFOLLOW temp file, fsync, rename, directory fsync."""
+    directory, name = os.path.split(path)
+    tmp = os.path.join(directory, f".{name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+    dfd = os.open(directory, os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
+
+
 class FileTaskRequestJournal:
     """File-backed journal. Construct once per trusted host process."""
 
@@ -114,20 +132,7 @@ class FileTaskRequestJournal:
         return entry
 
     def _write(self, key: str, entry: Mapping[str, Any]) -> None:
-        data = json.dumps(dict(entry), sort_keys=True, separators=(",", ":")).encode("utf-8")
-        tmp = os.path.join(self._dir, f".{key}.{os.getpid()}.{threading.get_ident()}.tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(tmp, self._path(key))
-        dfd = os.open(self._dir, os.O_RDONLY | os.O_CLOEXEC)
-        try:
-            os.fsync(dfd)
-        finally:
-            os.close(dfd)
+        write_atomic(self._path(key), json.dumps(dict(entry), sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
     # -------------------------------------------------------- journal protocol
     def claim(self, issue: int, body: str) -> int | None:

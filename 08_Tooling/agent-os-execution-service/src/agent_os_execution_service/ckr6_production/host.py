@@ -265,19 +265,12 @@ class TrustedCoderHost:
             raise
         finally:
             child.close()
-        thread = threading.Thread(target=self._serve, args=(server, parent), daemon=True)
+        thread = threading.Thread(target=server.serve, args=(parent,), daemon=True)
         thread.start()
         with self._lock:
             session.workers.append(proc)
             self.events.append(("worker-spawned", task_id))
         return proc, server
-
-    @staticmethod
-    def _serve(server: GatewayRpcServer, sock: socket.socket) -> None:
-        try:
-            server.serve(sock)
-        finally:
-            sock.close()
 
 
 def _write_file(path: str, data: bytes) -> None:

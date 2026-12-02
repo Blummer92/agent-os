@@ -67,8 +67,6 @@ class GatewayRpcServer:
 
     def serve(self, sock: socket.socket) -> None:
         owned: set[str] = set()
-        reader = sock.makefile("rb")
-        writer = sock.makefile("wb")
 
         def send(frame: dict[str, Any]) -> None:
             writer.write(json.dumps(frame).encode() + b"\n")
@@ -76,6 +74,7 @@ class GatewayRpcServer:
 
         conn_id = secrets.token_hex(8)  # unique per connection: two workers can never share an admission id
         try:
+            reader, writer = sock.makefile("rb"), sock.makefile("wb")
             while True:
                 line = reader.readline(MAX_FRAME_BYTES + 1)
                 if not line:
@@ -105,8 +104,11 @@ class GatewayRpcServer:
         except (OSError, ValueError):
             return
         finally:
-            for token in owned:
-                self._gateway.session_close(token)
+            try:
+                for token in owned:
+                    self._gateway.session_close(token)
+            finally:
+                sock.close()  # serve owns the connection: closed on every exit path, after its sessions are released
 
     def _invoke(self, frame: dict[str, Any], send, conn_id: str) -> None:
         """One worker frame -> one fresh full admission. The identity (repository, issue, task,
