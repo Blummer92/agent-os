@@ -246,3 +246,51 @@ def test_provider_credential_never_reaches_trace_audit_or_repr(tmp_path):
         blob = repr(service.gateway._backend) + json.dumps(service.gateway.trace_log, default=str)
     blob += (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text()
     assert PROVIDER_CREDENTIAL not in blob
+
+
+def test_a_raising_or_non_true_mode_gate_is_off(tmp_path):
+    from ckr_v2_fixtures import env as fixture_env, CFG, RecordingProvider, selected_reader, HOST
+    from agent_os_execution_service.ckr6_model_gateway import ModelGateway
+
+    def boom():
+        raise OSError("mode file unreadable")
+    for gate in (boom, lambda: 1, lambda: "enforce"):
+        clock, github = fixture_env([lesson()])
+        provider = RecordingProvider()
+        gw = ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep,
+                          guidance_read_rows=selected_reader([lesson()]), guidance_host_instructions=HOST,
+                          mode_gate=gate)
+        assert gw.invoke(issue_start()).reason == "ckr6-not-enforcing"
+        assert github.posts == 0 and provider.prompts == []
+
+
+def test_a_raising_observer_inside_the_gateway_never_changes_an_outcome():
+    from ckr_v2_fixtures import env as fixture_env, CFG, RecordingProvider, selected_reader, HOST
+    from agent_os_execution_service.ckr6_model_gateway import ModelGateway
+
+    def observer(**_kw):
+        raise RuntimeError("metrics backend down")
+    clock, github = fixture_env([lesson()])
+    provider = RecordingProvider()
+    gw = ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep,
+                      guidance_read_rows=selected_reader([lesson()]), guidance_host_instructions=HOST,
+                      mode_gate=lambda: True, observer=observer)
+    assert gw.invoke(issue_start()).admitted and len(provider.prompts) == 1
+    assert gw.invoke(issue_start(inv="x", prompt="")).admitted  # second decision also unaffected
+    with pytest.raises(StopBoundary):
+        gw.dispatch("forged", "p")  # the dispatch-denial path notifies too and still raises StopBoundary
+
+
+def test_observer_receives_only_outcome_fields():
+    from ckr_v2_fixtures import env as fixture_env, CFG, RecordingProvider, selected_reader, HOST
+    from agent_os_execution_service.ckr6_model_gateway import ModelGateway
+    seen = []
+    clock, github = fixture_env([lesson()])
+    gw = ModelGateway(github, RecordingProvider(), config=CFG, clock=clock, sleep=clock.sleep,
+                      guidance_read_rows=selected_reader([lesson()]), guidance_host_instructions=HOST,
+                      mode_gate=lambda: True, observer=lambda **kw: seen.append(kw))
+    out = gw.invoke(issue_start())
+    (record,) = seen
+    assert set(record) == {"admitted", "reason", "events", "request_comment_id", "result_sha256", "attempt_id"}
+    assert record["request_comment_id"] == out.admission.request_comment_id and record["admitted"] is True
+    assert "Write the patch now." not in json.dumps(record, default=str)
