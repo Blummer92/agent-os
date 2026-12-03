@@ -31,6 +31,7 @@ NARRATIVE_TYPES = MappingProxyType({
 # exact-revision binding; it never activates a lesson, never substitutes
 # for the primary Source Link, and never changes Status / Surface Before
 # Work? (both stay in PROTECTED_FIELDS).
+SUPPORTING_CASES = "Supporting Cases"
 SUPPORTING_SOURCE_LINKS = "Supporting Source Links"
 MAX_SUPPORTING_REFS = 5
 DESCRIPTIVE_TYPES = MappingProxyType({
@@ -39,6 +40,7 @@ DESCRIPTIVE_TYPES = MappingProxyType({
     "Applies To": "multi_select",
     "Source Link": "url",
     SUPPORTING_SOURCE_LINKS: "rich_text",
+    SUPPORTING_CASES: "rich_text",
 })
 WRITABLE_TYPES = MappingProxyType({**NARRATIVE_TYPES, **DESCRIPTIVE_TYPES})
 # Activation/readiness fields stay separately governed, per-action approved.
@@ -717,14 +719,34 @@ LESSONS = MappingProxyType({
             "Area": "Testing",
             "Learning Type": "QA feedback",
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4202",
+            SUPPORTING_CASES: "Compare provider copy and rename rows with Git changed paths; Do not apply to display-only file history",
             SUPPORTING_SOURCE_LINKS: ("https://github.com/Blummer92/agent-os/issues/4056",),
         }),
     }),
 })
 
 
+_CASE_EXCLUSION = re.compile(
+    r"^(?:(?:do|must|should|shall) not|don't|never|not applicable|does not apply|excludes)\b",
+    re.IGNORECASE,
+)
+
+
+def valid_supporting_cases(value: object) -> bool:
+    """Bounded authored clauses, not links, notes, or property instructions."""
+    if (type(value) is not str or not value or len(value) > MAX_TEXT
+            or any(not ch.isprintable() for ch in value) or "://" in value):
+        return False
+    cases = tuple(case.strip() for case in value.split(";"))
+    return (1 <= len(cases) <= 8 and all(re.search(r"[A-Za-z]", case) for case in cases)
+            and len(set(map(str.casefold, cases))) == len(cases)
+            and any(not _CASE_EXCLUSION.match(case) and ":" not in case for case in cases))
+
+
 def _valid_value(name: str, value: object) -> bool:
     kind = WRITABLE_TYPES[name]
+    if name == SUPPORTING_CASES:
+        return valid_supporting_cases(value)
     if kind == "multi_select":
         # Validate element types before hashing to make even unhashable values
         # a finite reviewed-entry refusal rather than an unexpected TypeError.

@@ -19,7 +19,7 @@ from scripts.agent_os_notion_lessons_write.writer import (
     activation_prerequisites, properties,
 )
 from tests.agent_os_notion_lessons_write.test_auto_publish import (
-    DraftClient, KEY, POLICY, REF, manifest,
+    DraftClient, KEY, POLICY, REF, digest, manifest,
 )
 from tests.agent_os_notion_lessons_write.test_writer import PAGE_ID, SOURCE_ID, page
 
@@ -271,7 +271,7 @@ def test_two_writers_share_one_committed_claim(monkeypatch, repo):
     def contender():
         client = LiveLessonsClient(KEY)
         start.wait(timeout=3)
-        return auto.publish_reviewed_create(KEY, head=head, policy=POLICY,
+        return auto.publish_reviewed_create(KEY, expected_digest=digest(), head=head, policy=POLICY,
                                             client=client, current_main=lambda: head)
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: contender(), range(2)))

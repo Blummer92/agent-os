@@ -14,7 +14,7 @@ from collections.abc import Mapping
 import re
 import unicodedata
 from .admission import AdmittedRequest, WriteBlocked, notion_id
-from .catalog import LESSON_ID, MAX_SUPPORTING_REFS, NARRATIVE_TYPES, PROTECTED_FIELDS, REQUEST_ID, SOURCE_LINK, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, _valid_supporting_ref, entry_for, lesson_for, validate_entry
+from .catalog import LESSON_ID, MAX_SUPPORTING_REFS, NARRATIVE_TYPES, PROTECTED_FIELDS, REQUEST_ID, SOURCE_LINK, SUPPORTING_CASES, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, _valid_supporting_ref, entry_for, lesson_for, valid_supporting_cases, validate_entry
 
 
 def properties(request_id: str = REQUEST_ID) -> dict:
@@ -85,6 +85,26 @@ def _values(page: Mapping, names) -> dict:
         prop = raw.get(name)
         if not isinstance(prop, Mapping) or prop.get("type") != kind:
             raise WriteBlocked("page-property-type-mismatch")
+        if name == SUPPORTING_CASES:
+            items = prop.get("rich_text")
+            if (type(items) is not list or not 1 <= len(items) <= 20
+                    or prop.get("has_more", False) is not False or prop.get("next_cursor") is not None):
+                raise WriteBlocked("malformed-supporting-cases")
+            parts = []
+            for segment in items:
+                if not isinstance(segment, Mapping) or segment.get("type") != "text":
+                    raise WriteBlocked("malformed-supporting-cases")
+                text = segment.get("text")
+                if (not isinstance(text, Mapping) or type(text.get("content")) is not str
+                        or text.get("link") is not None or segment.get("href") is not None
+                        or segment.get("plain_text", text["content"]) != text["content"]):
+                    raise WriteBlocked("malformed-supporting-cases")
+                parts.append(text["content"])
+            value = "".join(parts)
+            if not valid_supporting_cases(value):
+                raise WriteBlocked("malformed-supporting-cases")
+            values[name] = value
+            continue
         if name == SUPPORTING_SOURCE_LINKS:
             # Read back one ref per rich_text item, in order; joining them
             # into one string would destroy the per-ref boundary the
@@ -563,8 +583,7 @@ def execute(request: AdmittedRequest, client) -> dict:
 
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
-                   expected_revision=None, draft_lesson=None, reserve_draft=None,
-                   reserve_update=None) -> dict:
+                   expected_revision=None, draft_lesson=None, reserve_draft=None) -> dict:
     """Shared guarded writer; the optional protected QA route is create-only."""
     result = {
         "request_id": request_id, "comment_id": comment_id,
@@ -581,8 +600,6 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                 raise WriteBlocked("qa-draft-create-only")
             entry = validate_entry({"target_lesson_id": None, "properties": draft_lesson})
         lesson, target = dict(entry["properties"]), entry["target_lesson_id"]
-        if reserve_update is not None and (target is None or draft_lesson is not None):
-            raise WriteBlocked("auto-update-binding-invalid")
         if target != expected_lesson_id:
             raise WriteBlocked("reviewed-target-lesson-mismatch")
         source_id = notion_id(client.verify_binding())
@@ -619,8 +636,6 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                 raise WriteBlocked("lesson-identity-changed")
             result.update(page_id=page_id, lesson_id=_lesson_id(existing),
                           revision=existing["last_edited_time"])
-            if reserve_update is not None and not _create_protected_fields_safe(existing, require_new=True):
-                raise WriteBlocked("auto-update-non-dormant")
             added_supporting_refs = _check_evidence_append(existing, lesson)
             if _values(existing, lesson) == lesson:
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
@@ -629,8 +644,6 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             if expected_revision != existing["last_edited_time"]:
                 result.update(status="conflict", reason_code="stale-revision-refused")
                 return result
-            if reserve_update is not None:
-                reserve_update(source_id)
             # Reacquire at the mutation boundary. Never overwrite a newer page.
             current = client.get_page(page_id)
             _page(current, source_id, page_id)
@@ -706,10 +719,6 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
         result["page_id"] = page_id
         readback = client.get_page(page_id)
         _page(readback, source_id, page_id)
-        if reserve_update is not None and (
-                _lesson_id(readback) != target or not _create_protected_fields_safe(readback, require_new=True)):
-            result.update(reason_code="auto-update-readback-mismatch")
-            return result
         if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None):
             result.update(reason_code="protected-field-present-after-create")
             return result

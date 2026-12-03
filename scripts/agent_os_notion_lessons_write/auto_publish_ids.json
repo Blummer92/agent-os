@@ -1,6 +1,9 @@
 {
-  "version": 1,
+  "version": 2,
   "request_ids": [
     "ckr-4202-copy-versus-rename-scope"
-  ]
+  ],
+  "entry_sha256": {
+    "ckr-4202-copy-versus-rename-scope": "5ec682d07be87117852ccf6d4cf8a663d9f58384de33107265478b9e80120df0"
+  }
 }

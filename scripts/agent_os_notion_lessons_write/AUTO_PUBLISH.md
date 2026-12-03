@@ -1,6 +1,6 @@
 # Comment-free publication of reviewed lessons (#4203)
 
-This route ends the second, manual publish-comment step. Enrolling one new reviewed create or exact-revision update request on protected main triggers the existing Notion writer. A CKR acceptance or PR comment alone is not an enrollment. The repository catalog review remains the content authority until an independent QA producer is qualified to supply it. Existing owner-comment commands still work for manual operations.
+This route ends the second, manual publish-comment step. Enrolling one new reviewed **create** request on protected main triggers the existing Notion writer. A CKR acceptance or PR comment alone is not an enrollment. The repository catalog review remains the content authority until an independent QA producer is qualified to supply it. Existing owner-comment commands still work for manual operations and exact-revision updates.
 
 ## One-time enablement (not done by this change)
 
@@ -10,33 +10,28 @@ This route ends the second, manual publish-comment step. Enrolling one new revie
 
 The #4202 draft has one reviewed-entry candidate in this PR. If it lands before enablement, the owner can use **Run workflow** with that already-enrolled request ID (no issue comment) after qualification. Do not use recovery to blindly repeat an uncertain write. A retained reservation or possible duplicate requires reconciliation, not releasing the reservation or reposting. To disable the route, clear the opt-in variable. No secrets or live Notion changes are part of validation.
 
-## Reviewed updates to existing dormant lessons
+## Reviewed content and retrieval metadata
 
-The same workflow can also apply one reviewed update without a second comment.
-To keep enrollment immutable, use manifest version 2: retain the sorted
-`request_ids` list and add `reviewed_updates`, an object keyed by new update
-request ID, with exactly `revision` and `entry_sha256` per binding. A version
-1 manifest continues to mean creates only. Existing bindings and operation
-types cannot change during enrollment. The hash is the SHA-256 of the exact
-catalog target ID and reviewed properties serialized as canonical JSON
-(`auto_publish._entry_sha256(entry_for(request_id))`). Review the target,
-the exact Notion `last_edited_time`, the requested fields and the digest
-together. No live update entry is enrolled by this patch.
+The protected-main workflow is **create-only**. Automatic updates are out of
+scope for #4203 and have no executable route here. The separate owner-comment
+flow for exact-revision manual updates is unchanged.
 
-Updates additionally require the one-time opt-in
-`AGENT_OS_REVIEWED_LESSON_AUTO_UPDATE=true` and
-`AGENT_OS_AUTO_UPDATE_SOURCE_POLICY=<canonical UUID>:reviewed-dormant-updates-v1`.
-Neither is configured by this patch. Only existing **New / Surface off**
-records can be updated through this route. No activation or protected fields
-are sent. A permanent claim keyed by canonical destination, lesson ID and
-revision prevents retries and competing reviewed requests from writing the
-same observed revision twice. The writer rereads the row after the claim
-and refuses a changed revision or content. Already-identical rows are
-no-ops. Operator recovery reconciles results rather than freeing claims.
-The read-before-write is not an atomic Notion compare-and-set; qualify
-destination ownership and concurrent edit behavior before turning it on.
+Use a version 2 manifest: retain the sorted `request_ids` and add an
+`entry_sha256` object containing exactly one digest per ID. Compute each digest
+with `reviewed_entry_digest(entry_for(request_id))` in the proposed checkout.
+It covers the exact target and all properties, including valid Supporting
+Cases. Compare the reviewed catalog change and its pin in the same review.
+An older ID-only record cannot run, including through owner recovery. A
+migration that only pins previously enrolled IDs is not a new enrollment
+and does not publish. Keep it separate from any new enrollment; previously
+pinned values are immutable. A recovered create must use the newly reviewed
+pinned content and remains subject to the permanent reservation.
 
-Publication and update receipts establish the current reviewed record state,
-not lesson use. Do not write them into a usage ledger or a lesson’s source
-links as if a PR applied the lesson. Verified use requires trusted, exact-PR
-evidence from the independent fulfillment system.
+Supporting Cases is optional reviewed rich text, distinct from Supporting
+Source Links. Use bounded, semicolon-separated applicability clauses, with
+a concrete positive and a separate exclusion where applicable. Test actual
+no-ID retrieval with both relevant and adjacent task descriptions before
+considering surfacing. Catalog publication and eligibility remain separate:
+the automatic writer never sends activation fields and requires a dormant
+readback. Neither a matching offline row nor a persisted draft proves that
+live Coder saw the lesson.

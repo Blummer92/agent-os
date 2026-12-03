@@ -253,6 +253,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(auto["concurrency"], jobs["lessons_write"]["concurrency"])
         self.assertEqual(auto["permissions"], {"contents": "write"})
         self.assertEqual(auto["steps"][0]["with"]["ref"], "${{ github.sha }}")
+        self.assertEqual(auto["steps"][0]["with"]["fetch-depth"], 0)
         self.assertFalse(auto["steps"][0]["with"]["persist-credentials"])
         secrets = [index for index, step in enumerate(auto["steps"])
                    if "NOTION_TOKEN" in step.get("env", {})]
