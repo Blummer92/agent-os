@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from dataclasses import dataclass
+import hashlib
 import json
 import os
 import re
@@ -24,6 +26,7 @@ from typing import Iterable, Mapping
 from urllib.parse import quote
 
 from .ckr6_github_bridge import parse_ckr6_result_comment
+from .ckr6_task_start import TaskStartObservation
 from .lesson_learning_loop import (
     LESSON_ID,
     REFINEMENT_SIGNAL_REASONS,
@@ -349,6 +352,198 @@ def derive_lesson_metrics(comments_by_issue: Mapping[int, Iterable[Mapping[str, 
         "refinement_signals": refinement_signals,
         "malformed_markers": dict(sorted(malformed.items())),
         "causality_inferred": False,
+        "authority_created": False,
+    }
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Independently verified outcomes, kept apart from selection, delivery and self-reported use (CKR PR-7 candidate).
+#
+# Pure projection over records a trusted reader has ALREADY acquired: no I/O, no store, no Notion or GitHub write.
+# Selection, delivery and owner receipts never count as outcomes; only an independent verdict bound to the same
+# repository, pull request, exact head, attempt and invariant does. Unknown states stay explicit and stay in the
+# denominator. A verified failure on an attempt whose lookup completed with zero selection becomes a CKR5 manual-review
+# candidate that carries evidence only: no lesson text, no reusable-rule claim, no authority.
+
+OUTCOME_PROJECTION_SCHEMA_VERSION = "1.0"
+OUTCOME_STATES = ("verified-pass", "verified-fail", "conflicted", "stale", "wrong-identity", "incomplete",
+                  "not-observed")
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_BINDING = ("repository", "pr_number", "head_sha", "attempt_id")
+_PROVENANCE_INTS = ("workflow_run_id", "run_attempt", "job_id")
+_PROVENANCE_HASHES = ("artifact_sha256", "verifier_sha256")
+
+
+@dataclass(frozen=True, slots=True)
+class AttemptKey:
+    """One invariant observed on one exact head of one attempt of one pull request."""
+
+    repository: str
+    pr_number: int
+    head_sha: str
+    attempt_id: str
+    invariant_id: str
+
+    def __post_init__(self) -> None:
+        if (type(self.repository) is not str or not self.repository or type(self.pr_number) is not int
+                or self.pr_number < 1 or type(self.head_sha) is not str or not _HEX40.fullmatch(self.head_sha)
+                or type(self.attempt_id) is not str or not self.attempt_id
+                or type(self.invariant_id) is not str or not self.invariant_id):
+            raise ValueError("invalid attempt key")
+
+    def bind(self, record: Mapping[str, object], *, with_invariant: bool = False) -> str:
+        """``same``; ``stale`` (same attempt, another head); or ``wrong-identity``."""
+        fields = _BINDING + (("invariant_id",) if with_invariant else ())
+        if all(record.get(name) == getattr(self, name) for name in fields):
+            return "same"
+        if all(record.get(name) == getattr(self, name) for name in fields if name != "head_sha"):
+            return "stale"
+        return "wrong-identity"
+
+
+def guidance_identity_digest(selected: Iterable[Mapping[str, object]]) -> str:
+    """Digest of ``(lesson_id, source_revision, guidance_sha256)`` in selection order (same form as PR-6's audit)."""
+    return hashlib.sha256(json.dumps(
+        [{"lesson_id": s["lesson_id"], "source_revision": s["source_revision"], "guidance_sha256": s["guidance_sha256"]}
+         for s in selected], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _unmatched_state(bindings: list[str], *, empty: str) -> str:
+    if "stale" in bindings:
+        return "stale"
+    return "wrong-identity" if bindings else empty
+
+
+def _selection(key: AttemptKey, selections: Iterable[Mapping[str, object]]) -> tuple[dict[str, object], list]:
+    bindings = [(key.bind(s), s) for s in selections]
+    same = [s for binding, s in bindings if binding == "same"]
+    if not same:
+        return {"state": _unmatched_state([b for b, _ in bindings], empty="missing")}, []
+    observations = [s.get("observation") for s in same]
+    if not all(isinstance(o, TaskStartObservation) for o in observations):
+        return {"state": "incomplete"}, []
+    distinct = {json.dumps(o.result, sort_keys=True, default=str) for o in observations}
+    if len(distinct) > 1:
+        return {"state": "conflicted"}, []
+    observation = observations[0]
+    if observation.completed_no_match:
+        return {"state": "complete-zero-selection", "request_comment_id": observation.request_comment_id}, []
+    result = observation.result or {}
+    selected = result.get("selected_lessons")
+    if (observation.reason == "result-consumed" and result.get("status") == "sufficient"
+            and isinstance(selected, list) and selected
+            and all(isinstance(s, Mapping) and type(s.get("guidance_sha256")) is str for s in selected)):
+        return {"state": "selected", "lesson_ids": [s["lesson_id"] for s in selected],
+                "request_comment_id": observation.request_comment_id}, selected
+    return {"state": "incomplete", "reason": observation.reason}, []
+
+
+def _delivery(key: AttemptKey, selection_state: str, selected: list,
+              deliveries: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    same = [d for d in deliveries if key.bind(d) == "same"]
+    if selection_state != "selected":
+        return {"state": "unexpected-delivery" if same else "not-applicable"}
+    if not same:
+        return {"state": "not-observed"}
+    expected = guidance_identity_digest(selected)
+    if all(d.get("guidance_identity_sha256") == expected for d in same):
+        return {"state": "delivered", "guidance_identity_sha256": expected}
+    return {"state": "identity-mismatch"}
+
+
+def _reported_use(key: AttemptKey, receipts: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    dispositions = {str(r.get("disposition")) for r in receipts if key.bind(r) == "same"}
+    if not dispositions:
+        state = "none"
+    elif len(dispositions) > 1:
+        state = "conflicted"  # order-insensitive: unlike first-valid receipt counting, neither claim wins
+    else:
+        state = "reported-" + dispositions.pop()
+    return {"state": state, "self_reported": True, "counts_as_outcome": False}
+
+
+def _verdict_complete(verdict: Mapping[str, object]) -> bool:
+    provenance = verdict.get("provenance")
+    return (verdict.get("verdict") in ("passed", "failed") and isinstance(provenance, Mapping)
+            and all(type(provenance.get(n)) is int and provenance[n] > 0 for n in _PROVENANCE_INTS)
+            and all(type(provenance.get(n)) is str and _HEX64.fullmatch(provenance[n]) for n in _PROVENANCE_HASHES))
+
+
+def _outcome(key: AttemptKey, verdicts: Iterable[Mapping[str, object]]) -> tuple[dict[str, object], dict | None]:
+    trusted, untrusted = [], 0
+    for verdict in verdicts:
+        provenance = verdict.get("provenance")
+        # ``trusted`` is set by the acquiring trusted reader (exact-head Actions evidence), never by the coder.
+        if isinstance(provenance, Mapping) and provenance.get("trusted") is True:
+            trusted.append(verdict)
+        else:
+            untrusted += 1
+    bindings = [(key.bind(v, with_invariant=True), v) for v in trusted]
+    same = [v for binding, v in bindings if binding == "same"]
+    base = {"untrusted_ignored": untrusted}
+    if not same:
+        return {**base, "state": _unmatched_state([b for b, _ in bindings], empty="not-observed")}, None
+    complete = [v for v in same if _verdict_complete(v)]
+    values = {v["verdict"] for v in complete}
+    base["incomplete_ignored"] = len(same) - len(complete)
+    if not complete:
+        return {**base, "state": "incomplete"}, None
+    if len(values) > 1:
+        return {**base, "state": "conflicted"}, None
+    verdict = complete[0]
+    return {**base, "state": "verified-" + ("pass" if verdict["verdict"] == "passed" else "fail"),
+            "provenance": {n: verdict["provenance"][n] for n in _PROVENANCE_INTS + _PROVENANCE_HASHES}}, verdict
+
+
+def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str, object]] = (),
+                            deliveries: Iterable[Mapping[str, object]] = (),
+                            receipts: Iterable[Mapping[str, object]] = (),
+                            verdicts: Iterable[Mapping[str, object]] = ()) -> dict[str, object]:
+    """Project one attempt's selection, delivery, reported use and independent outcome as separate facts."""
+    selection, selected = _selection(key, selections)
+    outcome, verdict = _outcome(key, verdicts)
+    gap = None
+    if outcome["state"] == "verified-fail" and selection["state"] == "complete-zero-selection":
+        gap = {
+            "route": "ckr5-manual-review", "disposition": "manual-review",
+            "reason_codes": ["verified-invariant-failure-with-complete-zero-selection"],
+            "evidence": {**{n: getattr(key, n) for n in _BINDING + ("invariant_id",)},
+                         "selection_request_comment_id": selection.get("request_comment_id"),
+                         **outcome["provenance"]},
+            "lesson_text": None, "reusable_rule_proven": False, "authority_created": False,
+        }
+    return {
+        "schema_version": OUTCOME_PROJECTION_SCHEMA_VERSION,
+        "key": {n: getattr(key, n) for n in _BINDING + ("invariant_id",)},
+        "selection": selection,
+        "delivery": _delivery(key, selection["state"], selected, deliveries),
+        "reported_use": _reported_use(key, receipts),
+        "independent_outcome": outcome,
+        "gap_review_candidate": gap,
+        "causality_inferred": False,
+        "learning_effectiveness_claimed": False,
+        "authority_created": False,
+    }
+
+
+def aggregate_attempt_outcomes(records: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    """Counts only; unknown outcomes stay in the denominator and are never folded into pass or fail."""
+    records = list(records)
+    states = Counter(r["independent_outcome"]["state"] for r in records)
+    verified = states["verified-pass"] + states["verified-fail"]
+    return {
+        "schema_version": OUTCOME_PROJECTION_SCHEMA_VERSION,
+        "attempts": len(records),
+        "independent_outcomes": {state: states[state] for state in OUTCOME_STATES},
+        "verified": verified,
+        "unknown": len(records) - verified,
+        "selection": dict(sorted(Counter(r["selection"]["state"] for r in records).items())),
+        "delivery": dict(sorted(Counter(r["delivery"]["state"] for r in records).items())),
+        "reported_use_self_reported": dict(sorted(Counter(r["reported_use"]["state"] for r in records).items())),
+        "gap_review_candidates": sum(1 for r in records if r["gap_review_candidate"] is not None),
+        "causality_inferred": False,
+        "learning_effectiveness_claimed": False,
         "authority_created": False,
     }
 
