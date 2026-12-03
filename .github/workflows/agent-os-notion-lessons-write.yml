@@ -1,6 +1,15 @@
 name: Agent OS Bounded Lessons Learned Write
 
 on:
+  push:
+    branches: [main]
+    paths: [scripts/agent_os_notion_lessons_write/auto_publish_ids.json]
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Reviewed create ID already enrolled on main (recovery only)
+        type: string
+        required: true
   issue_comment:
     types: [created]
   workflow_run:
@@ -136,3 +145,67 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python -m scripts.agent_os_notion_lessons_write.qa_readiness
+
+  reviewed_draft_auto_publish:
+    if: ${{ github.repository_id == '1289370915' && github.ref == 'refs/heads/main' && github.ref_protected && vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.sender.id == 32861845)) }}
+    permissions:
+      contents: write
+    concurrency:
+      group: agent-os-lessons-write-${{ github.repository_id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PYTHONPATH: src:08_Tooling/workflow-scheduler/src:.
+      AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH: ${{ vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH }}
+    steps:
+      - name: Check out only the exact protected main revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 32
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Verify the reviewed enrollment without credentials
+        run: |
+          python -m scripts.agent_os_notion_lessons_write.auto_publish \
+            --phase admit --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/agent-os-auto-admission.json"
+      - name: Create at most one dormant lesson and verify readback
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+          AGENT_OS_AUTO_DRAFT_SOURCE_POLICY: ${{ vars.AGENT_OS_AUTO_DRAFT_SOURCE_POLICY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python -m scripts.agent_os_notion_lessons_write.auto_publish \
+            --phase execute --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/agent-os-auto-result.json"
+      - name: Summarize the bounded publication result
+        if: ${{ always() }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          base = Path(os.environ["RUNNER_TEMP"])
+          result = base / "agent-os-auto-result.json"
+          try:
+              parsed = json.loads(result.read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              parsed = {}
+          if type(parsed) is not dict:
+              parsed = {}
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("## Reviewed lesson automatic publication\n\n")
+              for key in ("status", "reason_code", "verification", "lesson_id"):
+                  val = parsed.get(key)
+                  if type(val) is str and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", val):
+                      out.write(f"- {key}: `{val}`\n")
+              if not parsed:
+                  out.write("No execution receipt. Do not infer a completed write.\n")
+          PY

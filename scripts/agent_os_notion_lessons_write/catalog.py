@@ -705,6 +705,21 @@ LESSONS = MappingProxyType({
             "Area": "Testing",
         }),
     }),
+    # CKR result https://github.com/Blummer92/agent-os/pull/4202#issuecomment-7369127101.
+    # Catalog review covers these exact fields. The writer checks live duplicates.
+    "ckr-4202-copy-versus-rename-scope": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Test copies separately from renames when comparing changed-file scope",
+            "What Happened": "Review on PR #4202 found that projecting both paths for a copied file counted an unchanged source. Git without rename detection counts only the copy destination. The pinned copy and rename tests distinguish the cases.",
+            "What To Do Next Time": "When comparing provider file rows with Git’s changed-path set, test a rename and a copy whose source is unchanged. Include both rename endpoints, but only the copy destination. Reuse the existing rename-only rule.",
+            "Guardrail": "Keep exact-set comparison; never widen approved scope to hide a projection mismatch. This does not apply to display-only file history.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4202",
+            SUPPORTING_SOURCE_LINKS: ("https://github.com/Blummer92/agent-os/issues/4056",),
+        }),
+    }),
 })
 
 
