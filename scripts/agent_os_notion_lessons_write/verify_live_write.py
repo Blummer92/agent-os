@@ -12,7 +12,7 @@ from typing import Any
 
 from .admission import notion_id
 from .catalog import LESSON_ID, lesson_for
-from .writer import _lesson_id, _page, _values
+from .writer import _create_protected_fields_safe, _direct_duplicate, _lesson_id, _page, _values
 
 def _outcome(status: str, reason_code: str, *, read_performed: bool = False) -> dict[str, object]:
     return {
@@ -34,10 +34,13 @@ def verify_persisted_write(
     client_factory: Callable[[str], Any],
     *,
     expected_request_id: str | None = None,
+    require_dormant: bool = False,
+    require_reader_compatible: bool = False,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
 
-    No client is created for invalid or unchanged receipts. Only finite codes
+    No client is created for invalid receipts, or for unchanged receipts unless
+    the caller demands a dormant or reader-compatible state. Only finite codes
     are returned, never raw Notion properties, credentials or provider errors.
     A matching page does NOT prove this execution caused the data to change.
     """
@@ -49,13 +52,16 @@ def verify_persisted_write(
     if (status in ("persisted", "unchanged") and expected_request_id is not None
             and request_id != expected_request_id):
         return _outcome("unverified", "writer-request-binding-mismatch")
-    if status == "unchanged":
-        if type(writer_result.get("write_attempts")) is int and writer_result["write_attempts"] == 0 and writer_result.get("readback_verified") is True:
+    reused = status == "unchanged"
+    if reused:
+        if not (type(writer_result.get("write_attempts")) is int and writer_result["write_attempts"] == 0
+                and writer_result.get("readback_verified") is True):
+            return _outcome("unverified", "invalid-unchanged-receipt")
+        if not (require_dormant or require_reader_compatible):
             return _outcome("no-new-write", "writer-confirmed-unchanged")
-        return _outcome("unverified", "invalid-unchanged-receipt")
-    if status != "persisted":
+    elif status != "persisted":
         return _outcome("unverified", "writer-did-not-confirm-persistence")
-    if (type(writer_result.get("write_attempts")) is not int
+    elif (type(writer_result.get("write_attempts")) is not int
             or writer_result["write_attempts"] != 1
             or writer_result.get("readback_verified") is not True):
         return _outcome("unverified", "writer-receipt-incomplete")
@@ -86,14 +92,27 @@ def verify_persisted_write(
         _page(current, source_id, exact_page_id)
     except Exception:
         return _outcome("unverified", "independent-page-identity-invalid", read_performed=True)
+    if require_dormant and not _create_protected_fields_safe(current, require_new=True):
+        return _outcome("unverified", "independent-draft-state-invalid", read_performed=True)
     if current.get("last_edited_time") != revision:
         return _outcome("unverified", "independent-revision-mismatch", read_performed=True)
     if _lesson_id(current) != lesson_id:
         return _outcome("unverified", "independent-lesson-id-mismatch", read_performed=True)
     try:
-        if _values(current, expected) != expected:
+        # Reuse may carry a paraphrased title, so it keeps the writer's own
+        # direct-duplicate rule; a reported write must match exactly.
+        matches = (_direct_duplicate(current, expected) if reused
+                   else _values(current, expected) == expected)
+        if not matches:
             return _outcome("unverified", "independent-content-mismatch", read_performed=True)
     except Exception:
         return _outcome("unverified", "independent-content-invalid", read_performed=True)
+    if require_reader_compatible:
+        from .relevance_qualification import reader_contract_accepts
+
+        if not reader_contract_accepts(current):
+            return _outcome("unverified", "independent-reader-contract-invalid", read_performed=True)
+    if reused:
+        return _outcome("no-new-write", "independent-reused-state-confirmed", read_performed=True)
     return _outcome("verified-current-state", "independent-exact-canonical-state-confirmed", read_performed=True)
 
