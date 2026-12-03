@@ -324,6 +324,7 @@ def test_structural_fixture_accepts_exact_descriptive_types_without_narrative_pa
         "Supporting Source Links": (
             "https://github.com/Blummer92/agent-os/issues/3417",
         ),
+        "Supporting Cases": "Run the registered continuation consumer; Do not apply to static documentation",
     })
     assert catalog.validate_entry(entry) is entry
     assert set(entry["properties"]) == set(catalog.WRITABLE_TYPES)

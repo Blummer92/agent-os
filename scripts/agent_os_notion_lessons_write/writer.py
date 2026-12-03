@@ -68,6 +68,9 @@ def _text(items: object) -> str:
         if not isinstance(text, Mapping):
             raise WriteBlocked("malformed-page-properties")
         value = item.get("plain_text", text.get("content"))
+        if ("plain_text" in item and "content" in text
+                and item["plain_text"] != text["content"]):
+            raise WriteBlocked("inconsistent-page-text")
         if type(value) is not str or len(value) > 2000:
             raise WriteBlocked("malformed-page-properties")
         texts.append(value)
@@ -85,10 +88,12 @@ def _values(page: Mapping, names) -> dict:
         prop = raw.get(name)
         if not isinstance(prop, Mapping) or prop.get("type") != kind:
             raise WriteBlocked("page-property-type-mismatch")
+        if kind in ("title", "rich_text", "multi_select") and (
+                prop.get("has_more", False) is not False or prop.get("next_cursor") is not None):
+            raise WriteBlocked("incomplete-page-property")
         if name == SUPPORTING_CASES:
             items = prop.get("rich_text")
-            if (type(items) is not list or not 1 <= len(items) <= 20
-                    or prop.get("has_more", False) is not False or prop.get("next_cursor") is not None):
+            if type(items) is not list or not 1 <= len(items) <= 20:
                 raise WriteBlocked("malformed-supporting-cases")
             parts = []
             for segment in items:

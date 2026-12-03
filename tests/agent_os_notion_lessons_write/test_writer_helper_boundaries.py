@@ -64,10 +64,17 @@ def test_text_non_text_items_fail_with_finite_code(invalid):
     assert_blocked_exact(lambda: _text([invalid]), "non-text-lesson-content")
 
 
-def test_text_prefers_plain_text_and_preserves_chunk_boundaries():
-    items = [text_item("authoritative", fallback="incorrect"),
-             text_item(" source", fallback="wrong")]
+def test_text_agreeing_representations_preserve_chunk_boundaries():
+    items = [text_item("authoritative", fallback="authoritative"),
+             text_item(" source", fallback=" source")]
     assert _text(items) == "authoritative source"
+
+
+def test_text_conflicting_representations_fail_closed():
+    assert_blocked_exact(
+        lambda: _text([text_item("authoritative", fallback="different")]),
+        "inconsistent-page-text",
+    )
 
 
 def test_text_plain_text_without_nested_text_is_valid():
