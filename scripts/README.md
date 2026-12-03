@@ -148,6 +148,37 @@ Plugins loaded in both paths, edits to the checker/runner itself, and
 intentionally focused test selections remain outside this boundary. This is
 not independent CI trust certification.
 
+A reference test matches only an executed testcase with the same full node id,
+parameter id included (PR #4194 hosted campaign): another parameter case of the
+same test function never stands in for a missing one. A test whose parameter
+value is regenerated per process keeps a stable case identity with an explicit
+`pytest.param(..., id=...)`; without one it reads as missing (fail closed). The
+receipt's `substituted_param_count` counts missing cases whose test function ran
+under other parameter ids.
+
+### Source provenance (PR #4194)
+
+`ci-local.sh` (local and `--hosted`) asks `validate-all.sh` to certify the clean
+checkout's `HEAD` (`AGENT_OS_SOURCE_GUARD=1`; a plain `./scripts/validate-all.sh`
+developer run is unchanged). `scripts/agent_os_ci_source_guard.py prepare` records
+`HEAD`'s blob ids and the files already untracked (ignored included) before any check
+runs, and every suite run, root lane and reference collection loads `HEAD`'s copy of
+the guard plugin (`-p agent_os_ci_source_guard`). Inside each process the guard fails
+the session when a repository module is compiled from bytes that are not its `HEAD`
+blob (the hashed bytes are the compiled bytes; `__pycache__` bytecode is never used for
+repository files, and code compiled from verified bytes is shared between the run's
+processes through a runner-private cache keyed by the `HEAD` blob id), when a test reads
+a file that was untracked before the run started (tool state such as `__pycache__`,
+`.pytest_cache`, `*.egg-info` is exempt; files the run creates are runtime artifacts), or
+when a collected test file is not tracked. Each testcase carries an `agent_os_source_tree`
+JUnit property naming the `HEAD` tree, which the completeness check requires. The guard
+never raises into the code it observes (a test may monkeypatch `os.path`). The final `source provenance` check fails on any
+recorded violation, on an untracked test module or `conftest.py` present in a
+discoverable place when validation ends, and on a moved `HEAD`. Not covered: processes
+a test starts itself, `runpy`/`exec` of a file, transient changes to tracked non-Python
+data, Ruff and the structural script, the installed environment outside the checkout,
+and edits to the guard or runner themselves.
+
 `08_Tooling/instructional-materials-coach` remains sequential because its
 shared-working-tree sentinel is not proven safe for concurrent execution.
 

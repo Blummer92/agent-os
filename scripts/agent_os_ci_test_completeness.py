@@ -13,8 +13,28 @@ and require each reference test to appear as a ``<testcase>`` in the suite's
 real JUnit report (read with ``agent_os_ci_junit_diff.node_ids``). The
 reference collection must exit 0: a collection error that the candidate
 hides (``--ignore``, ``norecursedirs``) fails it, so hidden broken modules
-are caught too. Tests whose parameters are regenerated on every collection
-(``secrets.token_urlsafe``) are paired by base id.
+are caught too.
+
+Case identity (PR #4194 hosted campaign): a reference test is matched only by
+its full node id, parameter id included. Earlier versions paired a missing
+parameter case with any executed case of the same test function ("regenerated
+parameters"), which accepted ``[1, 2]`` being replaced by ``[3, 4]`` and an
+explicit ``id="required-fail"`` being replaced by ``id="replacement-pass"``.
+Equal base names and counts do not make cases equivalent, so a missing case is
+missing. pytest derives a generated id from a primitive parameter value, so for
+those values an equal id means an equal value rendering; an explicit
+``pytest.param(..., id=...)`` is the author's declared identity and is how a
+test whose value is regenerated per process (``secrets.token_urlsafe``) keeps
+a stable case identity. ``substituted_param_count`` reports how many missing
+cases had their test function executed under other parameter ids. Not
+covered: a different value behind the same explicit id, or behind a generated
+positional id (``value0``) of an object pytest cannot render.
+
+Source provenance: when ``validate-all.sh`` runs under
+``agent_os_ci_source_guard`` (``AGENT_OS_SOURCE_GUARD_DIR`` set), both reference
+collections load the guard too, and every executed reference test must carry
+the guard's ``agent_os_source_tree`` JUnit property naming the certified
+``HEAD`` tree; a test without it was not executed under the guard (ERROR).
 
 ``validate-all.sh`` also runs suites with ``-p no:setuponly -p no:setupplan``
 so pytest itself rejects ``--setup-only`` / ``--setup-plan`` (which write
@@ -26,8 +46,8 @@ Skipped bodies (NC07, hosted 2026-11-08): a ``<testcase>`` with a
 passes even though the body never ran. A skipped identity therefore vetoes
 ``COMPLETE`` unless it is on the committed per-suite skip allowlist
 (``agent_os_ci_skipped_allowlist.json`` next to this script), seeded from the
-trusted baseline. Identities are compared by base id (parameters stripped),
-the same pairing the regenerated-parameter reconciliation uses. A missing
+trusted baseline. Allowlist identities are compared by base id (parameters
+stripped): an entry approves skipping any case of that test function. A missing
 allowlist file means no skip is allowed (any skip vetoes); a malformed file
 or an allowlist entry that appears in neither the reference collection nor
 the executed report is stale and fails closed with ERROR. A candidate that
@@ -76,7 +96,7 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
-from agent_os_ci_junit_diff import junit_outcomes, node_ids, skipped_node_ids
+from agent_os_ci_junit_diff import junit_outcomes, node_ids, skipped_node_ids, testcase_property
 
 SCHEMA = "agent-os-ci-test-completeness/1"
 SKIP_ALLOWLIST_SCHEMA = "agent-os-ci-skipped-allowlist/1"
@@ -110,6 +130,20 @@ _NOCONFTEST_PATHS = (
     "08_Tooling/visual-asset-notion-writer/src",
 )
 _MISSING_CAP = 100
+SOURCE_GUARD_ENV = "AGENT_OS_SOURCE_GUARD_DIR"
+SOURCE_GUARD_PLUGIN = "agent_os_ci_source_guard"
+SOURCE_GUARD_PROPERTY = "agent_os_source_tree"
+
+
+def _source_guard_tree() -> str | None:
+    """The certified HEAD tree when the run is under the source guard, else None."""
+    directory = os.environ.get(SOURCE_GUARD_ENV)
+    if not directory:
+        return None
+    tree = json.loads((Path(directory) / "prepared.json").read_text(encoding="utf-8"))["tree"]
+    if not isinstance(tree, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", tree):
+        raise ValueError("source guard record names no tree")
+    return tree
 
 
 def _identity(nodeid: str) -> str:
@@ -172,6 +206,8 @@ def reference_argv(python_bin: str, suite_name: str) -> list[str]:
         "norecursedirs=" + " ".join(norecurse),
     ]
     argv = [python_bin, "-m", "pytest", "tests", "--collect-only", "-q", "-p", "no:cacheprovider"]
+    if os.environ.get(SOURCE_GUARD_ENV):
+        argv += ["-p", SOURCE_GUARD_PLUGIN]
     for reset in resets:
         argv += ["-o", reset]
     return argv
@@ -329,7 +365,9 @@ def check_suite(
         "executed_count": None,
         "missing_count": 0,
         "missing": [],
-        "regenerated_param_count": 0,
+        "substituted_param_count": 0,
+        "source_tree": None,
+        "unattested": [],
         "skipped_count": 0,
         "skipped_allowlisted": [],
         "skipped_mandatory": [],
@@ -354,6 +392,12 @@ def check_suite(
     except ValueError as exc:
         result["error"] = str(exc)
         return result
+    try:
+        tree = _source_guard_tree()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result["error"] = f"source guard record unusable: {exc}"
+        return result
+    result["source_tree"] = tree
     env, noconftest_env = _reference_environments()
     noconftest_argv = argv + ["--noconftest"]
     recorded = _load_recorded(
@@ -433,25 +477,32 @@ def check_suite(
         executed = node_ids(junit_bytes)
         skipped = skipped_node_ids(junit_bytes)
         outcome = junit_outcomes(junit_bytes)
+        attested = testcase_property(junit_bytes, SOURCE_GUARD_PROPERTY) if tree else {}
     except ValueError as exc:
         result["error"] = f"executed JUnit report rejected: {exc}"
         return result
     result["outcome"] = outcome
     expected = {_identity(line) for line in proc.stdout.splitlines() if _NODE_LINE.match(line)}
-    missing, extra = sorted(expected - executed), sorted(executed - expected)
-    # A reference test missing from the report is only explained by an executed test
-    # on the same base id (regenerated parameter), counted one for one.
-    gone = Counter(node.split("[", 1)[0] for node in missing)
-    new = Counter(node.split("[", 1)[0] for node in extra)
-    unpaired = {base: count - new[base] for base, count in gone.items() if count > new[base]}
-    omitted = [node for node in missing if node.split("[", 1)[0] in unpaired]
+    # Exact case identity: an executed case with another parameter id of the same
+    # test function does not stand in for a missing one (see module docstring).
+    missing = sorted(expected - executed)
+    executed_bases = {_base_id(node) for node in executed - expected}
     result.update(
         expected_count=len(expected),
         executed_count=len(executed),
-        missing_count=sum(unpaired.values()),
-        missing=omitted[:_MISSING_CAP],
-        regenerated_param_count=len(missing) - sum(unpaired.values()),
+        missing_count=len(missing),
+        missing=missing[:_MISSING_CAP],
+        substituted_param_count=sum(_base_id(node) in executed_bases for node in missing),
     )
+    if tree:
+        unattested = sorted(node for node in expected & executed if attested.get(node) != tree)
+        result["unattested"] = unattested[:_MISSING_CAP]
+        if unattested:
+            result["error"] = (
+                f"{len(unattested)} executed test(s) carry no source-provenance attestation for "
+                f"tree {tree}; they were not executed under the source guard: {', '.join(unattested[:5])}"
+            )
+            return result
     # NC07 skip veto, by base id: a skipped body never ran, so it is an
     # omission unless the committed allowlist names it. An allowlist entry
     # in neither the reference collection nor the executed report is stale
@@ -482,10 +533,12 @@ def check_suite(
             f"{outcome['errors']} error(s); outcome vetoes runner exit 0"
         )
         return result
-    if unpaired:
+    if missing:
+        substituted = result["substituted_param_count"]
         errors.append(
-            f"{result['missing_count']} test(s) in the reference collection were not "
+            f"{len(missing)} test(s) in the reference collection were not "
             "executed by the suite run; test selection is narrowed or execution suppressed"
+            + (f" ({substituted} parameter case(s) replaced by other parameter ids)" if substituted else "")
         )
     if mandatory:
         errors.append(

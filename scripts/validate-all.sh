@@ -23,6 +23,11 @@ fi
 # Keep nested test-runner fixtures out of the outer hosted artifact directory.
 coverage_dir="${CI_COVERAGE_DIR:-}"
 unset CI_COVERAGE_DIR COVERAGE_FILE COVERAGE_RCFILE COVERAGE_PROCESS_START
+
+# Source provenance (scripts/agent_os_ci_source_guard.py). ci-local.sh certifies one
+# commit and requests it; a plain developer run of this script is unchanged.
+source_guard="${AGENT_OS_SOURCE_GUARD:-}"
+unset AGENT_OS_SOURCE_GUARD AGENT_OS_SOURCE_GUARD_DIR
 case "$coverage_dir" in
   ''|/*) ;;
   *) coverage_dir="$ROOT_DIR/$coverage_dir" ;;
@@ -868,19 +873,7 @@ echo "AGGREGATE VALIDATION START"
 echo "Repository: $ROOT_DIR"
 echo "Python: $PYTHON_BIN"
 
-for target in "${normalized_focused_targets[@]}"; do
-  require_unique_junit_key "focused__$target"
-  run_focused_target "$target"
-done
-
-run_check "Ruff lint" "$ROOT_DIR" "$PYTHON_BIN -m ruff check ." "$PYTHON_BIN" -m ruff check .
-
-run_check "structural validation" "$ROOT_DIR" "PYTHON_BIN=$PYTHON_BIN bash $STRUCTURAL_SCRIPT" env PYTHON_BIN="$PYTHON_BIN" bash "$STRUCTURAL_SCRIPT"
-
 parallel_tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-os-validate.XXXXXX")" || runner_error "unable to create validation capture directory."
-# Top-level background jobs get their own process groups; workers disable
-# monitor mode so their lanes and child processes stay inside that group.
-set -m
 pending_pids=()
 cleanup_validation() {
   local status="$?" pid
@@ -904,6 +897,40 @@ trap cleanup_validation EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+
+# Bind every authoritative pytest process to HEAD before anything else runs: the
+# guard records HEAD's tree and the files already untracked now, and each suite,
+# root lane and reference collection loads HEAD's copy of the plugin (-p).
+source_guard_dir=""
+case "$source_guard" in
+  '') ;;
+  1)
+    source_guard_dir="$parallel_tmp/source-guard"
+    guard_args=(--repo "$ROOT_DIR" --out "$source_guard_dir")
+    [ -z "${CI_JUNIT_HEAD_SHA:-}" ] || guard_args+=(--head "$CI_JUNIT_HEAD_SHA")
+    "$PYTHON_BIN" scripts/agent_os_ci_source_guard.py prepare "${guard_args[@]}" \
+      || runner_error "cannot bind validation to the committed source tree."
+    export AGENT_OS_SOURCE_GUARD_DIR="$source_guard_dir"
+    guard_path="$(python_path_entry "$source_guard_dir/plugin")"
+    # First on the path, so a nested run (a test running this script) loads its own copy.
+    export PYTHONPATH="$guard_path${PYTHONPATH:+$(python_path_separator)$PYTHONPATH}"
+    PYTEST_EXECUTION_GUARD+=(-p agent_os_ci_source_guard)
+    ;;
+  *) runner_error "AGENT_OS_SOURCE_GUARD must be unset or 1." ;;
+esac
+
+for target in "${normalized_focused_targets[@]}"; do
+  require_unique_junit_key "focused__$target"
+  run_focused_target "$target"
+done
+
+run_check "Ruff lint" "$ROOT_DIR" "$PYTHON_BIN -m ruff check ." "$PYTHON_BIN" -m ruff check .
+
+run_check "structural validation" "$ROOT_DIR" "PYTHON_BIN=$PYTHON_BIN bash $STRUCTURAL_SCRIPT" env PYTHON_BIN="$PYTHON_BIN" bash "$STRUCTURAL_SCRIPT"
+
+# Top-level background jobs get their own process groups; workers disable
+# monitor mode so their lanes and child processes stay inside that group.
+set -m
 # The private mktemp name gives both phases a fresh identity without extra processes.
 reference_run_id="${parallel_tmp##*/}"
 mkdir -p "$parallel_tmp/junit" || runner_error "unable to create private JUnit directory."
@@ -1067,6 +1094,14 @@ flush_parallel_batch
 for index in "${!suite_names[@]}"; do
   consume_captured_suite "${suite_names[$index]}" "${captured_commands[$index]}" "${captured_outputs[$index]}" "${captured_statuses[$index]}"
 done
+# Violations recorded by any guarded process, an untracked test module or conftest
+# created after collection, or a moved HEAD fail the aggregate here. HEAD's own
+# guard copy judges, not the checkout file.
+if [ -n "$source_guard_dir" ]; then
+  run_check "source provenance" "$ROOT_DIR" \
+    "$PYTHON_BIN agent_os_ci_source_guard.py verify --dir <private source-guard dir>" \
+    "$PYTHON_BIN" "$source_guard_dir/plugin/agent_os_ci_source_guard.py" verify --dir "$source_guard_dir"
+fi
 if [ -n "${junit_dir:-}" ]; then
   mkdir -p "$junit_dir" || runner_error "cannot prepare junit_dir: $junit_dir"
   manifest_file="$junit_dir/manifest.tsv"
@@ -1076,7 +1111,7 @@ if [ -n "${junit_dir:-}" ]; then
   for result in "${check_results[@]}"; do
     IFS='|' read -r status name command_text code <<< "$result"
     case "$name" in
-      "Ruff lint"|"structural validation") continue ;;
+      "Ruff lint"|"structural validation"|"source provenance") continue ;;
     esac
     case "$name" in
       "focused: "*)
