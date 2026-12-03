@@ -1779,12 +1779,87 @@ def test_supervisor_missing_readiness_kills_and_reaps_child(monkeypatch, tmp_pat
                 child.wait()
 
 
+def _run_one_shot_on_hosted_privileged_runner() -> None:
+    """Run the REAL isolated worker test, never downgrade a hosted skip to a pass.
+
+    GitHub-hosted Linux has passwordless sudo, but the aggregate suite runs as
+    an ordinary user. Isolate the single root test in a sanitized subprocess
+    and validate its independent JUnit result. No GitHub/provider credentials
+    are inherited by that child. Other environments retain the fail-closed
+    skip; the CI completeness gate decides whether a skip is permitted.
+    """
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
+    if (os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"):
+        pytest.skip("one-shot worker witness requires a qualified isolation host")
+    if shutil.which("sudo") is None:
+        pytest.fail("github-hosted-privileged-witness-sudo-missing")
+
+    service = Path(__file__).resolve().parents[1]
+    repo = service.parents[1]
+    python = Path(sys.executable).resolve()
+    libdir = python.parents[1] / "lib"
+    with tempfile.TemporaryDirectory(prefix="ckr6-privileged-junit-") as tmp:
+        junit = Path(tmp) / "one-shot-privileged.xml"
+        env_args = [
+            "PATH=/usr/bin:/bin",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1",
+            f"PYTHONPATH={service / 'src'}:{repo / 'src'}",
+            "AOS_CKR6_CI_PRIVILEGED_WITNESS=1",
+        ]
+        if libdir.is_dir():
+            env_args.append(f"LD_LIBRARY_PATH={libdir}")
+        command = [
+            "sudo", "-n", "-H", "/usr/bin/env", "-i", *env_args,
+            str(python), "-m", "pytest", "-q", "-rs",
+            "-p", "no:cacheprovider", "-o", "addopts=",
+            str(Path(__file__).resolve()) + "::test_isolated_worker_one_shot_guidance_pilot",
+            f"--junitxml={junit}",
+        ]
+        try:
+            result = subprocess.run(
+                command, cwd=service, text=True, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, timeout=120, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            pytest.fail(f"privileged-witness-not-executed:{type(exc).__name__}")
+        assert result.returncode == 0, result.stdout[-6000:]
+        assert junit.is_file(), "privileged witness did not produce JUnit"
+        root = ET.parse(junit).getroot()
+        suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+        assert len(suites) == 1, "privileged witness JUnit shape invalid"
+        counts = suites[0].attrib
+        assert (int(counts.get("tests", -1)) == 1
+                and int(counts.get("failures", -1)) == 0
+                and int(counts.get("errors", -1)) == 0
+                and int(counts.get("skipped", -1)) == 0), (
+                    "privileged witness must execute exactly one passing test: "
+                    + str(counts)
+        )
+
+
 def test_isolated_worker_one_shot_guidance_pilot(request):
+    import os
+    import sys
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
     from agent_os_execution_service.ckr6_model_gateway.supervisor import isolation_available
 
+    if os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
+        assert os.geteuid() == 0, "privileged child marker without root"
+        # Dropped worker UIDs must be able to traverse the Python interpreter.
+        # The test interpreter remains the installed hosted Python environment.
+        assert os.path.isfile("/usr/bin/python3")
+        sys.executable = "/usr/bin/python3"
     if not isolation_available():
-        pytest.skip("one-shot worker witness requires a qualified isolation host")
+        return _run_one_shot_on_hosted_privileged_runner()
     provider = request.getfixturevalue("provider_process")
     source = r"""
 import json, os, sys
