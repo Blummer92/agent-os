@@ -2,8 +2,11 @@
 
 No existing CKR6 admission, guide delivery, or Coder application receipt is
 accepted here. The adapters must be owned by trusted CI, not exposed to a
-worker or assembled from comment/PR artifact assertions. No production
-adapter or call site is registered by this module.
+worker or assembled from comment/PR artifact assertions. The registered
+production call site is ``ckr6_fulfillment_ci`` (run by the trusted
+``agent-os-ckr6-lesson-fulfillment`` workflow from default-branch code); it
+supplies authenticated GitHub/Actions adapters and the protected policy in
+``ckr6_policy/``. Any adapter failure, of any exception type, is a failed check.
 """
 from __future__ import annotations
 
@@ -137,7 +140,7 @@ def check_lesson_fulfillment(
         return LessonCheck(False, "invalid-subject")
     try:
         lookup = read_complete_lookup(subject)
-    except (OSError, ValueError):
+    except Exception:  # noqa: BLE001 - any adapter failure is a red check
         return LessonCheck(False, "lookup-unavailable")
     if type(lookup) is not LookupEvidence:
         return LessonCheck(False, "lookup-unavailable")
@@ -160,7 +163,7 @@ def check_lesson_fulfillment(
     for lesson in selected:
         try:
             plan = read_approved_requirements(lesson)
-        except (OSError, ValueError):
+        except Exception:  # noqa: BLE001 - any adapter failure is a red check
             return LessonCheck(False, "requirements-unavailable")
         if type(plan) is not RequirementPlan or plan.lesson != lesson:
             return LessonCheck(False, "requirements-unavailable")
@@ -180,7 +183,7 @@ def check_lesson_fulfillment(
         for criterion in criteria:
             try:
                 proof = verify_criterion(lookup, lesson, criterion)
-            except (OSError, ValueError):
+            except Exception:  # noqa: BLE001 - any adapter failure is a red check
                 return LessonCheck(False, "criterion-not-independently-verified")
             if (
                 type(proof) is not CriterionProof

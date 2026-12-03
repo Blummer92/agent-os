@@ -1,8 +1,12 @@
-"""Finite host-side Stage A CKR6 handoff using the existing GitHub connector.
+"""Finite host-side CKR6 task-start handoff over the host's GitHub connector.
 
-Install this at the trusted task start, not inside a worker or tool callable by
-the worker. Adapters must use the host's existing authorized GitHub connector.
-An observation carries neither launch admission nor PR landing authority.
+Registered by ``ckr6_production.host.TrustedCoderHost.start_task``, which runs it
+exactly once per task in the trusted host process, through the durable
+``FileTaskRequestJournal`` and the production ``GitHubRestTransport``, before
+any edit or worker is allowed. It is never callable from a worker. CKR6 stays
+off unless the production config enables it. An observation carries neither
+launch admission nor PR landing authority: provider access is decided by the
+gateway and landing by the CI lesson-fulfillment check.
 """
 from __future__ import annotations
 
