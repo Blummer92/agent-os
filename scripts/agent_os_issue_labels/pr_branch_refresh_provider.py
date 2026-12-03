@@ -104,7 +104,9 @@ class GitHubPullRequestBranchRefreshBackingProvider(PullRequestBranchRefreshBack
                 branch_state = "behind"
             else:
                 branch_state = "unknown"
-            changed_paths = tuple(sorted({str(item.filename) for item in pr.get_files() if getattr(item, "filename", None)}))
+            changed_paths = project_github_changed_paths(
+                pr.get_files(), expected_row_count=getattr(pr, "changed_files", None)
+            )
             return PullRequestBranchSnapshot(
                 repository=repository,
                 pr_number=pr_number,
@@ -511,6 +513,74 @@ def _require_sha40(value: str, name: str) -> str:
     if _SHA40_RE.fullmatch(normalized) is None:
         raise ValueError(f"{name} must be a full lowercase commit SHA")
     return normalized
+
+
+def _github_file_field(row: object, name: str) -> object:
+    """Read one field from a GitHub file row, whether mapping or attribute."""
+    if isinstance(row, Mapping):
+        return row.get(name)
+    return getattr(row, name, None)
+
+
+def project_github_changed_paths(
+    file_rows: object, *, expected_row_count: int | None = None
+) -> tuple[str, ...]:
+    """Project raw GitHub PR file rows to the exact ``git diff --no-renames`` path set.
+
+    GitHub reports one row per changed file, named by its new path. Git with
+    ``--no-renames`` reports a rename as two paths: the deleted previous path
+    and the added new path. The governed refresh compares Git output against
+    the GitHub-derived scope exactly, so a rename-only difference (45 GitHub
+    rows, 47 Git paths on PR #4189) must not read as a scope mismatch, and
+    must not silently widen the admitted scope either.
+
+    Completeness is counted in raw rows, before expansion: when
+    ``expected_row_count`` (the PR's ``changed_files``) is known, the number
+    of rows must equal it exactly, so a truncated file list fails closed
+    instead of projecting a partial scope. Each rename row must carry its
+    previous path; a rename without a source fails closed. Non-rename rows
+    contribute only their filename. The result is the sorted, deduplicated
+    union of new paths and rename sources, matching ``--no-renames`` output
+    for ordinary adds, modifications, deletions, and renames (including a
+    rename whose source is also another row's new path, as in a swap).
+
+    This is the one shared projection for the Actions runner and this
+    provider: both must derive the same scope from the same rows, or the
+    refresh blocks. It grants no authority; callers keep the exact head,
+    main, and scope comparisons that consume its result.
+    """
+    if expected_row_count is not None and type(expected_row_count) is not int:
+        raise TypeError("expected_row_count must be an exact integer when present")
+    if expected_row_count is not None and expected_row_count < 0:
+        raise ValueError("expected_row_count must not be negative")
+    try:
+        rows = list(file_rows)  # type: ignore[arg-type]
+    except TypeError:
+        raise TypeError("file_rows must be an iterable of GitHub file rows") from None
+    if expected_row_count is not None and len(rows) != expected_row_count:
+        raise ValueError("github file list is incomplete")
+    filenames: list[str] = []
+    expanded: set[str] = set()
+    for row in rows:
+        filename = _github_file_field(row, "filename")
+        if type(filename) is not str or not filename or "\x00" in filename:
+            raise ValueError("github file row is missing its filename")
+        filenames.append(filename)
+        expanded.add(filename)
+        status = _github_file_field(row, "status")
+        previous = _github_file_field(row, "previous_filename")
+        if status == "renamed":
+            if type(previous) is not str or not previous or "\x00" in previous or previous == filename:
+                raise ValueError("renamed github file row is missing its previous path")
+            expanded.add(previous)
+        elif previous is not None:
+            if type(previous) is not str or not previous or "\x00" in previous:
+                raise ValueError("github file row carries a malformed previous path")
+            if previous != filename:
+                expanded.add(previous)
+    if len(set(filenames)) != len(filenames):
+        raise ValueError("github file list contains a duplicate filename")
+    return tuple(sorted(expanded))
 
 
 def _exact_head(observation: object) -> str | None:
