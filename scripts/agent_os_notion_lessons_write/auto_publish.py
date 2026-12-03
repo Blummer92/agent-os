@@ -10,6 +10,7 @@ import subprocess
 
 from .admission import MAX_EVENT_BYTES, OWNER_ID, REPOSITORY, REPOSITORY_ID, WORKFLOW_REF, WriteBlocked, _get, notion_id
 from .catalog import entry_for
+from .runner import _save_receipt
 
 MANIFEST = "scripts/agent_os_notion_lessons_write/auto_publish_ids.json"
 MAIN_REF = "refs/heads/main"
@@ -24,10 +25,17 @@ _LOCAL_REASON_CODES = frozenset({
 })
 
 
+def _unique_manifest_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise WriteBlocked("auto-enrollment-invalid")
+    return fields
+
+
 def _manifest(raw: bytes) -> tuple[str, ...]:
     if type(raw) is not bytes or len(raw) > MAX_MANIFEST_BYTES:
         raise WriteBlocked("auto-enrollment-invalid")
-    data = json.loads(raw)
+    data = json.loads(raw, object_pairs_hook=_unique_manifest_fields)
     if type(data) is not dict or set(data) != {"version", "request_ids"} or type(data["version"]) is not int or data["version"] != 1:
         raise WriteBlocked("auto-enrollment-invalid")
     ids = data["request_ids"]
@@ -176,16 +184,22 @@ def main(argv: list[str] | None = None) -> int:
             if policy != client.source_id + _POLICY_SUFFIX:
                 raise WriteBlocked("auto-draft-defaults-unverified")
             receipt = {"status": "uncertain", "reason_code": "execution-incomplete", "write_attempts": 1}
-            args.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+            if not _save_receipt(args.receipt, receipt):
+                return 1
             result = publish_reviewed_create(key, head=head, policy=policy, client=client, current_main=_main_sha)
-            verification = verify_persisted_write(result, LiveLessonsClient, expected_request_id=key)
+            verification = verify_persisted_write(
+                result, LiveLessonsClient, expected_request_id=key, require_dormant=True,
+            )
             receipt = {name: result.get(name) for name in ("status", "reason_code", "write_attempts", "lesson_id")}
             receipt["verification"] = verification["status"]
+            if receipt["status"] == "persisted" and receipt["verification"] != "verified-current-state":
+                receipt.update(status="uncertain", reason_code="independent-readback-unconfirmed")
     except Exception as exc:
         if receipt["status"] != "uncertain":
             reason = str(exc) if isinstance(exc, WriteBlocked) and str(exc) in _LOCAL_REASON_CODES else "auto-repository-unverified"
             receipt = {"status": "blocked", "reason_code": reason, "write_attempts": 0}
-    args.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+    if not _save_receipt(args.receipt, receipt):
+        return 1
     if args.phase == "admit":
         return 0 if receipt["status"] == "admitted" else 1
     return 0 if (receipt.get("status"), receipt.get("verification")) in {

@@ -12,7 +12,7 @@ from typing import Any
 
 from .admission import notion_id
 from .catalog import LESSON_ID, lesson_for
-from .writer import _lesson_id, _page, _values
+from .writer import _create_protected_fields_safe, _lesson_id, _page, _values
 
 def _outcome(status: str, reason_code: str, *, read_performed: bool = False) -> dict[str, object]:
     return {
@@ -34,6 +34,7 @@ def verify_persisted_write(
     client_factory: Callable[[str], Any],
     *,
     expected_request_id: str | None = None,
+    require_dormant: bool = False,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
 
@@ -86,6 +87,8 @@ def verify_persisted_write(
         _page(current, source_id, exact_page_id)
     except Exception:
         return _outcome("unverified", "independent-page-identity-invalid", read_performed=True)
+    if require_dormant and not _create_protected_fields_safe(current, require_new=True):
+        return _outcome("unverified", "independent-draft-state-invalid", read_performed=True)
     if current.get("last_edited_time") != revision:
         return _outcome("unverified", "independent-revision-mismatch", read_performed=True)
     if _lesson_id(current) != lesson_id:
