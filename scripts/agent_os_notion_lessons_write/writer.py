@@ -14,13 +14,17 @@ from collections.abc import Mapping
 import re
 import unicodedata
 from .admission import AdmittedRequest, WriteBlocked, notion_id
-from .catalog import LESSON_ID, MAX_SUPPORTING_REFS, NARRATIVE_TYPES, PROTECTED_FIELDS, REQUEST_ID, SOURCE_LINK, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, _valid_supporting_ref, entry_for, lesson_for
+from .catalog import LESSON_ID, MAX_SUPPORTING_REFS, NARRATIVE_TYPES, PROTECTED_FIELDS, REQUEST_ID, SOURCE_LINK, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, _valid_supporting_ref, entry_for, lesson_for, validate_entry
 
 
 def properties(request_id: str = REQUEST_ID) -> dict:
     """Notion property payload for exactly the reviewed fields of one entry."""
+    return _lesson_properties(lesson_for(request_id))
+
+
+def _lesson_properties(lesson: Mapping) -> dict:
     payload = {}
-    for name, value in lesson_for(request_id).items():
+    for name, value in lesson.items():
         kind = WRITABLE_TYPES[name]
         if name == SUPPORTING_SOURCE_LINKS:
             # One canonical ref per rich_text item; the catalog already
@@ -520,7 +524,7 @@ def activation_prerequisites(page: Mapping) -> dict:
     }
 
 
-def _create_protected_fields_safe(page: Mapping) -> bool:
+def _create_protected_fields_safe(page: Mapping, *, require_new: bool = False) -> bool:
     """A newly created lesson cannot acquire owner-only activation by accident.
 
     The live database may default Status to New; Surface remains false. An
@@ -537,7 +541,7 @@ def _create_protected_fields_safe(page: Mapping) -> bool:
             or surface.get("checkbox") is not False):
         return False
     selection = status.get("select")
-    return selection is None or (
+    return (not require_new and selection is None) or (
         isinstance(selection, Mapping) and selection.get("name") == "New"
     )
 
@@ -552,17 +556,31 @@ def _page_state(page: Mapping) -> tuple:
 
 def execute(request: AdmittedRequest, client) -> dict:
     """Consume owner admission under the existing policy, never infer authority."""
+    return _execute_entry(
+        client, request_id=request.request_id, comment_id=request.comment_id,
+        expected_lesson_id=request.expected_lesson_id, expected_revision=request.expected_revision,
+    )
+
+
+def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
+                   expected_revision=None, draft_lesson=None, reserve_draft=None) -> dict:
+    """Shared guarded writer; the optional protected QA route is create-only."""
     result = {
-        "request_id": request.request_id, "comment_id": request.comment_id,
+        "request_id": request_id, "comment_id": comment_id,
         "status": "blocked", "reason_code": "precheck-incomplete",
         "write_attempts": 0, "readback_verified": False,
         "page_id": None, "lesson_id": None, "revision": None,
         "activation_prerequisites": None,
     }
     try:
-        entry = entry_for(request.request_id)
+        if draft_lesson is None:
+            entry = entry_for(request_id)
+        else:
+            if expected_lesson_id is not None or expected_revision is not None or reserve_draft is None:
+                raise WriteBlocked("qa-draft-create-only")
+            entry = validate_entry({"target_lesson_id": None, "properties": draft_lesson})
         lesson, target = dict(entry["properties"]), entry["target_lesson_id"]
-        if target != request.expected_lesson_id:
+        if target != expected_lesson_id:
             raise WriteBlocked("reviewed-target-lesson-mismatch")
         source_id = notion_id(client.verify_binding())
         _check_schema(client.schema(), source_id, lesson)
@@ -603,7 +621,7 @@ def execute(request: AdmittedRequest, client) -> dict:
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
                               activation_prerequisites=activation_prerequisites(existing))
                 return result
-            if request.expected_revision != existing["last_edited_time"]:
+            if expected_revision != existing["last_edited_time"]:
                 result.update(status="conflict", reason_code="stale-revision-refused")
                 return result
             # Reacquire at the mutation boundary. Never overwrite a newer page.
@@ -625,14 +643,17 @@ def execute(request: AdmittedRequest, client) -> dict:
                 result.update(status="blocked", reason_code="possible-semantic-duplicate",
                               duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)
                 return result
-        intended = properties(request.request_id)
+        intended = _lesson_properties(lesson)
         if page_id is None:
             # Durable, atomic create-once reservation BEFORE any Notion POST.
             # GitHub's fixed ref namespace is keyed by normalized reviewed
             # title, so another authorized request cannot race a lagging
             # Notion title index. A failed/previously held reservation refuses
             # with ZERO Notion attempts; never reuse or automatically release.
-            client.reserve_create(request.request_id)
+            if draft_lesson is None:
+                client.reserve_create(request_id)
+            else:
+                reserve_draft(source_id)
             result["create_reservation_acquired"] = True
         # No automatic retry, including timeout/429/provider errors. Once a
         # write is attempted, uncertainty must never be reported as zero writes.
@@ -678,7 +699,7 @@ def execute(request: AdmittedRequest, client) -> dict:
         result["page_id"] = page_id
         readback = client.get_page(page_id)
         _page(readback, source_id, page_id)
-        if existing is None and not _create_protected_fields_safe(readback):
+        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None):
             result.update(reason_code="protected-field-present-after-create")
             return result
         if receipt_mismatch:
