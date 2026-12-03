@@ -49,8 +49,8 @@ WORKER = textwrap.dedent("""
     sys.path.insert(0, sys.argv[1])
     from agent_os_execution_service.ckr6_model_gateway.worker_client import GatewayClient
     client = GatewayClient(int(os.environ["AOS_GATEWAY_FD"]))
-    out = {"env_keys": sorted(os.environ), "first": client.invoke("normal", "Write the patch now.", "k1"),
-           "replay": client.invoke("normal", "Write the patch now.", "k1"),
+    out = {"env_keys": sorted(os.environ), "first": client.invoke(),
+           "replay": client.invoke(),
            "spoof": client.raw({"method": "invoke", "kind": "normal", "prompt": "x", "key": "k2",
                                 "repository": "evil/agent-os"})}
     print(json.dumps(out))
@@ -175,7 +175,11 @@ def test_full_production_path_host_to_fulfillment(stack):
     src = os.path.dirname(os.path.dirname(bridge.__file__))
     script = tmp_path / "worker.py"
     script.write_text(WORKER)
-    proc, _server = host.spawn_worker("task-e2e", [sys.executable, "-I", str(script), src])
+    # The prompt originates from the trusted host, never from a worker RPC frame.
+    proc, _server = host.spawn_worker(
+        "task-e2e", [sys.executable, "-I", str(script), src],
+        prompt_binding="Write the patch now.",
+    )
     out, err = proc.communicate(timeout=120)
     assert proc.returncode == 0, err
     report = json.loads(out)
@@ -184,11 +188,14 @@ def test_full_production_path_host_to_fulfillment(stack):
     assert not {"GITHUB_TOKEN", "NOTION_TOKEN", "AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "AGENT_OS_CKR6_CONFIG",
                 "ANTHROPIC_API_KEY"} & set(report["env_keys"])
     assert report["first"]["admitted"] is True and report["first"]["output"] == "model-output-1"
-    assert report["replay"]["replayed"] is True
+    assert report["replay"]["admitted"] is False
+    assert report["replay"]["reason"] == "one-shot-pilot-already-used"
     assert report["spoof"]["admitted"] is False
+    assert report["spoof"]["reason"] == "bad-frame"
 
     # 3. provider received exactly one TLS call with the composed, receipt-bound context
     assert len(provider.prompts) == 1 and GUIDANCE in provider.prompts[0]
+    assert provider.prompts[0].endswith("TASK:\nWrite the patch now.")
     assert provider.auth == ["Bearer " + PROVIDER_CREDENTIAL]
     stats = service.gateway.stats.snapshot()
     assert stats["receipts_issued"] == stats["receipts_consumed"] == stats["backend_calls"] == 1
