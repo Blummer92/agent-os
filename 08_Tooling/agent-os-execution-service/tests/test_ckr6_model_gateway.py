@@ -1871,3 +1871,28 @@ def test_rpc_one_shot_does_not_send_unadorned_prompt_when_guidance_not_needed():
         client._sock.close()
     assert provider.prompts == []
     assert gateway.stats.receipts_issued == 0
+
+
+def test_stream_observer_reports_success_after_completion_event():
+    gateway, store, backend, _ = build()
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    assert list(gateway.invoke_stream(request())) == ["a", "b", "c"]
+    assert seen[-1]["reason"] == "stream-finished" and seen[-1]["admitted"] is True
+    assert seen[-1]["invocation_id"] == request().invocation_id
+    assert any(item["event"] == "model-stream-completed" for item in seen[-1]["events"])
+
+
+def test_stream_observer_reports_failure_after_partial_provider_exception():
+    class Flaky(CountingBackend):
+        def stream(self, prompt):
+            self.calls.append(prompt)
+            yield "partial"
+            raise ConnectionError("failed")
+    gateway, store, backend, _ = build(backend=Flaky())
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    with pytest.raises(StopBoundary, match="stream-aborted-no-retry"):
+        list(gateway.invoke_stream(request()))
+    assert seen[-1]["reason"] == "stream-aborted-no-retry" and seen[-1]["admitted"] is False
+    assert not any(item["event"] == "model-stream-completed" for item in seen[-1]["events"])

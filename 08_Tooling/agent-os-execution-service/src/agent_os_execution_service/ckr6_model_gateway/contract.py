@@ -190,6 +190,8 @@ class Trace:
     clock: Callable[[], datetime]
     events: list[dict[str, Any]] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # Trusted diagnostic correlation only. Never included in emitted trace events.
+    invocation_id: str | None = field(default=None, repr=False)
 
     def record(self, event: str, **meta: Any) -> None:
         with self._lock:

@@ -115,18 +115,18 @@ class ModelGateway:
         return self._guidance_read_rows is not None
 
     # ------------------------------------------------------------- small utils
-    def _trace(self) -> Trace:
-        return Trace(self._clock)
+    def _trace(self, invocation_id: str | None = None) -> Trace:
+        return Trace(self._clock, invocation_id=invocation_id)
 
     def _finish(self, trace: Trace, outcome_kwargs: dict[str, Any]) -> InvocationOutcome:
         with self._lock:
             self.trace_log.extend(trace.events)
         outcome = InvocationOutcome(trace=tuple(trace.events), **outcome_kwargs)
-        self._notify(outcome.admitted, outcome.reason, trace.events, outcome.admission)
+        self._notify(outcome.admitted, outcome.reason, trace.events, outcome.admission, trace.invocation_id)
         return outcome
 
     def _notify(self, admitted: bool, reason: str, events: list[dict[str, Any]],
-                proof: AdmissionProof | None) -> None:
+                proof: AdmissionProof | None, invocation_id: str | None = None) -> None:
         """Post-decision, failure-isolated observation. Never influences an outcome."""
         if self._observer is None:
             return
@@ -134,7 +134,8 @@ class ModelGateway:
             self._observer(admitted=bool(admitted), reason=reason, events=[dict(e) for e in events],
                            request_comment_id=proof.request_comment_id if proof else None,
                            result_sha256=proof.result_sha256 if proof else None,
-                           attempt_id=proof.attempt_id if proof else None)
+                           attempt_id=proof.attempt_id if proof else None,
+                           invocation_id=invocation_id)
         except Exception:  # noqa: BLE001 - diagnostics must never admit, deny, or raise
             pass
 
@@ -276,14 +277,14 @@ class ModelGateway:
             prior = self._outcomes.get(key)
             if prior is not None:
                 if prior[0] != request_hash:
-                    trace = self._trace()
+                    trace = self._trace(key)
                     return self._deny(trace, "invocation-id-reuse-mismatch")
                 cached = prior[1]
                 return InvocationOutcome(admitted=cached.admitted, reason=cached.reason, output=cached.output,
                                          trace=cached.trace, admission=cached.admission, replayed=True,
                                          session=cached.session, scope=cached.scope)
             if key in self._inflight:
-                return self._deny(self._trace(), "invocation-in-flight")
+                return self._deny(self._trace(key), "invocation-in-flight")
             self._inflight.add(key)
         return None
 
@@ -314,7 +315,7 @@ class ModelGateway:
         early = self._begin(request.invocation_id, request_hash)
         if early is not None:
             return early
-        trace = self._trace()
+        trace = self._trace(request.invocation_id)
         try:
             proof, admitted_result = self._admitter.admit(request, trace, cancel)
             if require_guidance and proof.result_status != "sufficient":
@@ -365,7 +366,7 @@ class ModelGateway:
                 raise StopBoundary("stream-invocation-id-already-used")
             outcome = InvocationOutcome(admitted=False, reason="stream-not-started", output=None, trace=())
             try:
-                trace = self._trace()
+                trace = self._trace(request.invocation_id)
                 prompt = request.prompt
                 proof, _ = self._admitter.admit(request, trace, cancel)
                 rid = self._issue_receipt(trace, request, proof, kind="stream",
@@ -420,7 +421,7 @@ class ModelGateway:
                 with self._lock:
                     self.trace_log.extend(trace.events)
                 self._notify(completed, "stream-finished" if completed else terminal_reason,
-                             trace.events, None)
+                             trace.events, None, trace.invocation_id)
 
     # --------------------------------------------------------------- sessions
     def open_session(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:
@@ -440,7 +441,7 @@ class ModelGateway:
         if early is not None:
             # A session token is a capability: it is never replayed to a second caller.
             return early if not early.admitted else self._deny(self._trace(), "session-open-id-already-used")
-        trace = self._trace()
+        trace = self._trace(request.invocation_id)
         try:
             proof, _ = self._admitter.admit(request, trace, cancel)
         except StopBoundary as exc:
@@ -520,6 +521,7 @@ class ModelGateway:
         trace = self._trace()
         try:
             session, prompt_sha, cached = self._reserve_turn(token, kind, prompt, idempotency_key)
+            trace.invocation_id = session.request.invocation_id
         except StopBoundary as exc:
             return self._deny(trace, exc.reason)
         if cached is not None:
@@ -547,6 +549,7 @@ class ModelGateway:
             trace = self._trace()
             kind = "subagent" if self._depth(token) > 0 else "normal"
             session, prompt_sha, cached = self._reserve_turn(token, kind, prompt, idempotency_key)
+            trace.invocation_id = session.request.invocation_id
             if cached is not None:
                 raise StopBoundary("stream-idempotency-key-already-used")
             outcome = InvocationOutcome(admitted=False, reason="stream-not-started", output=None, trace=())
@@ -582,6 +585,7 @@ class ModelGateway:
             parent = self._sessions.get(token) if isinstance(token, str) else None
             if parent is None or parent.closed:
                 return self._deny(trace, "unknown-session")
+            trace.invocation_id = parent.request.invocation_id
             if self._clock() >= parent.expires_at:
                 self._close(parent)
                 return self._deny(trace, "session-expired-needs-new-admission")
@@ -622,7 +626,7 @@ class ModelGateway:
         early = self._begin(request.invocation_id, request_hash)
         if early is not None:
             return early
-        trace = self._trace()
+        trace = self._trace(request.invocation_id)
         try:
             proof, _ = self._admitter.admit(request, trace, cancel)
             rid = self._issue_receipt(trace, request, proof, kind="normal", binding_sha256=binding_sha256,

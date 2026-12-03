@@ -200,6 +200,8 @@ def test_audit_trail_records_admission_chain_without_text_or_secrets(tmp_path):
     for required in ("materiality-classified", "result-reread-verified", "repository-r07-boundary-admitted",
                      "receipt-issued", "receipt-consumed", "model-call-started"):
         assert required in events
+    from agent_os_execution_service.ckr6_production.observability import opaque_id
+    assert rec["invocation"] == opaque_id("inv-1")
     assert rec["request_comment_id"] == outcome.admission.request_comment_id
     assert rec["result_sha256"] == outcome.admission.result_sha256
     raw = (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text() + "".join(logs)
@@ -291,7 +293,8 @@ def test_observer_receives_only_outcome_fields():
                       mode_gate=lambda: True, observer=lambda **kw: seen.append(kw))
     out = gw.invoke(issue_start())
     (record,) = seen
-    assert set(record) == {"admitted", "reason", "events", "request_comment_id", "result_sha256", "attempt_id"}
+    assert set(record) == {"admitted", "reason", "events", "request_comment_id", "result_sha256", "attempt_id", "invocation_id"}
+    assert record["invocation_id"] == "inv-1"
     assert record["request_comment_id"] == out.admission.request_comment_id and record["admitted"] is True
     assert "Write the patch now." not in json.dumps(record, default=str)
 
