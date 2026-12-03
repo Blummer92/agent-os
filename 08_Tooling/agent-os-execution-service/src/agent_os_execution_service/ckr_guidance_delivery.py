@@ -122,6 +122,19 @@ def _escape(text: str) -> str:
     return text
 
 
+def guidance_identity_sha256(identities: Sequence[tuple[str, str, str]]) -> str:
+    """Text-free digest of the delivered guidance identity, in delivery order.
+
+    Each item is ``(lesson_id, source_revision, guidance_sha256)``. An independent witness recomputes it from the
+    public CKR6 result's ``selected_lessons`` and compares it with the receiving-boundary audit record, which never
+    carries lesson text.
+    """
+    return sha256_text(canonical_json([
+        {"lesson_id": lesson_id, "source_revision": revision, "guidance_sha256": digest}
+        for lesson_id, revision, digest in identities
+    ]))
+
+
 def compose_context(host_instructions: str, task_prompt: str, guidance: Sequence[ResolvedGuidance]) -> str:
     """Render only the resolved selection; the gateway binds this text to its receipt."""
     if type(host_instructions) is not str or not host_instructions.strip():

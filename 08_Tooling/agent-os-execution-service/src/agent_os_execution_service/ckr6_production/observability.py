@@ -37,7 +37,7 @@ AUDIT_EVENTS = frozenset({
 })
 _SAFE_INT_FIELDS = frozenset({"comment_id", "request_comment_id", "lesson_count", "chunks_delivered",
                               "turns", "depth", "seq"})
-_SAFE_HASH_FIELDS = frozenset({"result_sha256", "body_sha256", "context_sha256"})
+_SAFE_HASH_FIELDS = frozenset({"result_sha256", "body_sha256", "context_sha256", "guidance_identity_sha256"})
 _SAFE_CODE_FIELDS = frozenset({"reason", "status", "scope", "kind", "source", "selection_provenance"})
 _MAX_INT = 2**63 - 1
 LATENCY_BUCKETS_MS = (50, 100, 250, 500, 1000, 5000, 30_000, 120_000, 400_000)

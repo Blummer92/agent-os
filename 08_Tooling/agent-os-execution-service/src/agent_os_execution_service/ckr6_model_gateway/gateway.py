@@ -185,7 +185,8 @@ class ModelGateway:
         if proof.result_status != "sufficient":
             raise StopBoundary("guidance-selection-not-sufficient")
         from ..ckr_guidance_delivery import (
-            DeliveryRefused, compose_context, resolve_guidance, selection_from_admitted_result,
+            DeliveryRefused, compose_context, guidance_identity_sha256, resolve_guidance,
+            selection_from_admitted_result,
         )
 
         try:
@@ -196,8 +197,10 @@ class ModelGateway:
             raise StopBoundary("guidance-" + exc.reason) from None
         except Exception:  # a failed read or provider adapter is never a fallback to plain prompt
             raise StopBoundary("guidance-read-failed") from None
+        identity = guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest) for g in guidance])
         trace.record("advisory-guidance-composed", lesson_count=len(guidance),
-                     context_sha256=sha256_text(prompt), selection_provenance="verified")
+                     context_sha256=sha256_text(prompt), guidance_identity_sha256=identity,
+                     selection_provenance="verified")
         return prompt
 
     # ---------------------------------------------------------------- receipts
