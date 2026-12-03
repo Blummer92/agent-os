@@ -386,14 +386,20 @@ class ModelGateway:
             self.stats.backend_calls += 1
         trace.record("model-stream-started")
         delivered = 0
-        stream = self._backend.stream(prompt)
+        stream = None
+        completed = False
+        terminal_reason = "stream-aborted-no-retry"
         try:
+            stream = self._backend.stream(prompt)
             for chunk in stream:
                 if cancel is not None and cancel.is_set():
                     raise StopBoundary("cancelled-during-stream")
                 delivered += 1
                 yield chunk
-        except StopBoundary:
+            trace.record("model-stream-completed", chunks_delivered=delivered)
+            completed = True
+        except StopBoundary as exc:
+            terminal_reason = exc.reason
             trace.record("model-stream-cancelled", chunks_delivered=delivered)
             raise
         except Exception as exc:  # noqa: BLE001
@@ -402,14 +408,19 @@ class ModelGateway:
             if session is not None:
                 self._close(session)
             raise StopBoundary("stream-aborted-no-retry") from None
+        except BaseException:
+            trace.record("model-stream-cancelled", chunks_delivered=delivered)
+            raise
         finally:
-            close = getattr(stream, "close", None)
-            if close is not None:
-                close()
-            with self._lock:
-                self.trace_log.extend(trace.events)
-            self._notify(True, "stream-finished", trace.events, None)
-        trace.record("model-stream-completed", chunks_delivered=delivered)
+            try:
+                close = getattr(stream, "close", None) if stream is not None else None
+                if close is not None:
+                    close()
+            finally:
+                with self._lock:
+                    self.trace_log.extend(trace.events)
+                self._notify(completed, "stream-finished" if completed else terminal_reason,
+                             trace.events, None)
 
     # --------------------------------------------------------------- sessions
     def open_session(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:

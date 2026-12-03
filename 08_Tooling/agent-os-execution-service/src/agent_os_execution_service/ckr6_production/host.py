@@ -299,7 +299,9 @@ class TrustedCoderHost:
                 enabled=True, verified_linked_issues=metadata.linked_issue_numbers, request=request,
                 read_issue=transport.read_issue, post_comment=post_comment or transport.post_comment,
                 read_comment=transport.read_comment, read_comment_page=transport.read_comment_page,
-                request_journal=journal, now=service.monotonic, wait=service.wait)
+                request_journal=journal, now=service.monotonic, wait=service.wait,
+                max_polls=service.config.max_polls, poll_spacing_seconds=service.config.poll_spacing_seconds,
+                deadline_seconds=service.config.deadline_seconds)
 
         observation = observe()
         if observation.reason == "request-state-unconfirmed":
@@ -379,12 +381,16 @@ class TrustedCoderHost:
         meta = session.metadata
         if len(meta.linked_issue_numbers) != 1:
             raise WorkerRefused("issue-link-not-unique")
+        if type(prompt_binding) is not str or not prompt_binding.strip():
+            raise WorkerRefused("one-shot-pilot-prompt-unbound")
+        if not service.gateway.guidance_pilot_configured:
+            raise WorkerRefused("one-shot-pilot-requires-guidance")
         binding = InvocationRequest(
             invocation_id=f"task:{task_id}", operation="issue-start", repository=meta.repository,
             issue_number=meta.linked_issue_numbers[0], task_reference=meta.task_reference, prompt=prompt_binding,
             **{name: tuple(meta.hints.get(name, ())) for name in HINT_FIELDS})
         binding.validate()
-        server = GatewayRpcServer(service.gateway, binding)
+        server = GatewayRpcServer(service.gateway, binding, one_shot_pilot=True)
         parent, child = socket.socketpair()
         try:
             child_fd = child.fileno()

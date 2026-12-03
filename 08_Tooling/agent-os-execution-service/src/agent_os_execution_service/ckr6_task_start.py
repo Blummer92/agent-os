@@ -93,6 +93,9 @@ def observe_task_start(
     request_journal: TaskRequestJournal | None = None,
     now: Callable[[], float] = monotonic,
     wait: Callable[[float], None] = sleep,
+    max_polls: int = _MAX_POLLS,
+    poll_spacing_seconds: int = _POLL_INTERVAL,
+    deadline_seconds: int = _DEADLINE,
 ) -> TaskStartObservation:
     """Run once per trusted task initialization, before Coder's first edit.
 
@@ -115,6 +118,9 @@ def observe_task_start(
     """
     if enabled is not True:
         return TaskStartObservation("disabled")
+    if any(type(value) is not int or value < 1
+           for value in (max_polls, poll_spacing_seconds, deadline_seconds)):
+        return TaskStartObservation("task-start-bounds-invalid")
     if request_journal is not None and resume_request_comment_id is not None:
         return TaskStartObservation("request-state-conflict")
     if resume_request_comment_id is not None and (
@@ -178,7 +184,7 @@ def observe_task_start(
     if issue_snapshot(record) is None:
         return TaskStartObservation("issue-link-inconsistent")
     try:
-        deadline = clock() + _DEADLINE
+        deadline = clock() + deadline_seconds
     except _ClockUnavailable:
         return TaskStartObservation("request-clock-unavailable")
     comment_id = resume_request_comment_id
@@ -230,7 +236,7 @@ def observe_task_start(
         return read_comment_page(issue, page)
 
     try:
-        polls = 1 if resuming else _MAX_POLLS
+        polls = 1 if resuming else max_polls
         for attempt in range(polls):
             if clock() >= deadline:
                 break
@@ -266,9 +272,9 @@ def observe_task_start(
                 return outcome("result-consumed", result)
             if resuming:
                 return outcome("result-pending")
-            if attempt + 1 < polls and clock() + _POLL_INTERVAL < deadline:
+            if attempt + 1 < polls and clock() + poll_spacing_seconds < deadline:
                 try:
-                    wait(_POLL_INTERVAL)
+                    wait(poll_spacing_seconds)
                 except Exception:
                     return outcome("result-timeout" if clock() >= deadline else "result-wait-unavailable")
             else:

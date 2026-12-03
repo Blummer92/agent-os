@@ -95,6 +95,9 @@ def build_production_ckr6_service(
     wait: Callable[[float], None] | None = None,
     log: Callable[[str], None] | None = None,
 ) -> ProductionCkr6Service:
+    # Production reads GITHUB_TOKEN live; explicit injected environments retain
+    # only that token in the GitHub transport, never other environment secrets.
+    github_token_env = None if env is None else {"GITHUB_TOKEN": env.get("GITHUB_TOKEN", "")}
     env = dict(os.environ if env is None else env)
     config = load_config(env)
     clock = clock or (lambda: datetime.now(timezone.utc))
@@ -118,7 +121,7 @@ def build_production_ckr6_service(
     http = github_http or UrllibHttpClient(timeout=config.github_timeout_seconds,
                                            max_response_bytes=config.github_max_response_bytes)
     service.transport = GitHubRestTransport(http, repository=config.allowed_repositories[0],
-                                            token_source=env_token_source(env))
+                                            token_source=env_token_source(github_token_env))
     route = resolve_lesson_read_route(data_source_id=config.data_source_id,
                                       adapter=notion_adapter or NotionReadOnlyAdapter(token=env.get("NOTION_TOKEN")))
     if route.status is not LessonReadRouteStatus.CONFIGURED_CANONICAL_READER or route.execute_read is None:

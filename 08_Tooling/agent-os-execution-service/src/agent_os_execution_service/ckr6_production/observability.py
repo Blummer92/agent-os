@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import threading
 from collections import deque
 from dataclasses import dataclass
@@ -103,7 +104,7 @@ DEFAULT_ALERT_RULES = (
     AlertRule("ckr6-reread-mismatch", frozenset({"result-reread-mismatch", "request-readback-inconsistent"}),
               threshold=1, window_seconds=3600),
     AlertRule("ckr6-stale-binding", frozenset({"stale-binding", "stale-lesson-revision", "guidance-stale-lesson-revision",
-                                               "guidance-guidance-digest-mismatch"}), threshold=1, window_seconds=3600),
+                                               "guidance-digest-mismatch"}), threshold=1, window_seconds=3600),
 )
 
 
@@ -136,19 +137,31 @@ class AlertEvaluator:
 class AuditLog:
     """Append-only JSON-lines audit trail with fsync per record (0600)."""
 
+    @staticmethod
+    def _verify_fd(fd: int) -> None:
+        """Reject replaced, hard-linked, or insufficiently private audit files."""
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+            raise PermissionError("audit-file-untrusted")
+
     def __init__(self, path: str) -> None:
         self._path = path
         self._lock = threading.Lock()
         directory = os.path.dirname(path)
         os.makedirs(directory, mode=0o700, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-        os.close(fd)
+        try:
+            self._verify_fd(fd)
+        finally:
+            os.close(fd)
 
     def write(self, record: Mapping[str, Any]) -> None:
         line = (json.dumps(dict(record), sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
         with self._lock:
             fd = os.open(self._path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
             try:
+                self._verify_fd(fd)
                 os.write(fd, line)
                 os.fsync(fd)
             finally:
