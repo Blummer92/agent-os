@@ -964,8 +964,11 @@ jobs:
             08_Tooling/instructional-materials-coach/pyproject.toml
             08_Tooling/notion-navigation-client/pyproject.toml
 
-      - name: Verify aggregate Python exposes Linux worker isolation
+      - name: Install validation dependencies
         run: |
+          set -euo pipefail
+          # Keep the existing named-step contract; fail before test collection
+          # when the hosted Python cannot support the real isolated worker.
           python - <<'PY'
           import os
           import sys
@@ -975,10 +978,9 @@ jobs:
               )
           print(f"aggregate-isolation-python-capable: {sys.version.split()[0]}")
           PY
-
-      - name: Install validation dependencies
-        run: |
-          set -euo pipefail
+          # Package contract tests use pip wheel --no-build-isolation. Python
+          # 3.12 does not bundle setuptools; install pinned build backends.
+          python -m pip install --only-binary=:all: "setuptools==80.9.0" "wheel==0.45.1"
           python -m pip install -r requirements-dev.txt
           python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"

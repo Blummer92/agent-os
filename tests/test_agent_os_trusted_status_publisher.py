@@ -128,6 +128,23 @@ def test_malformed_job_entries_fail_closed_instead_of_raising():
         assert pub.evaluate(source(), replaced, set())["state"] == "error", bad_job
 
 
+def test_aggregate_python_isolation_and_packaging_prerequisites_preserve_steps():
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/agent-os-validation.yml").read_text())
+    steps = workflow["jobs"]["validate"]["steps"]
+    setup = next(step for step in steps if step.get("name") == "Set up Python")
+    install = next(step for step in steps if step.get("name") == "Install validation dependencies")
+    commands = install["run"]
+    assert setup["with"]["python-version"] == "3.12"
+    assert 'hasattr(os, "unshare")' in commands
+    assert "aggregate-isolation-python-unsupported" in commands
+    assert 'setuptools==80.9.0' in commands and 'wheel==0.45.1' in commands
+    assert commands.index("setuptools==80.9.0") < commands.index(
+        "python -m pip install -r requirements-dev.txt"
+    )
+
+
 def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse():
     import yaml
 
