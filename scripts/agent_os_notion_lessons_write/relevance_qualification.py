@@ -164,9 +164,19 @@ _AUTOMATIC_CASES = {
     "ckr-4202-copy-versus-rename-scope": (
         "https://github.com/Blummer92/agent-os/pull/4202",
         "python",
-        ("Review changed-file projection in Git",
-         ("qa feedback", "compare the Git changed paths to provider copy and rename rows")),
-        ("Review read-only file history", ("qa feedback", "display-only file history")),
+        (
+            ("Review changed-file projection in Git",
+             ("qa feedback", "compare the Git changed paths to provider copy and rename rows")),
+            # The independent task wording is not itself match evidence. The
+            # second hint names the observed path-projection mechanism.
+            ("A status C diff has an unchanged origin and a new destination. "
+             "Validation counted both paths and refused the refresh as out of scope.",
+             ("qa feedback", "git changed paths for a copied file with an unchanged source")),
+        ),
+        (
+            ("Review read-only file history", ("qa feedback", "display-only file history")),
+            ("Review unconditional style checks", ("qa feedback", "unconditional lint and formatting checks")),
+        ),
     ),
 }
 
@@ -178,7 +188,7 @@ def qualify_automatic_enrollment(request_id: str) -> bool:
     cases = _AUTOMATIC_CASES.get(request_id)
     if cases is None:
         return False
-    ref, ecosystem, positive, negative = cases
+    ref, ecosystem, positives, negatives = cases
 
     def request(case):
         description, hints = case
@@ -191,6 +201,6 @@ def qualify_automatic_enrollment(request_id: str) -> bool:
         )
 
     return qualify_reviewed_create(
-        request_id, positive_requests=(request(positive),),
-        hard_negative_requests=(request(negative),),
+        request_id, positive_requests=tuple(map(request, positives)),
+        hard_negative_requests=tuple(map(request, negatives)),
     ).qualified

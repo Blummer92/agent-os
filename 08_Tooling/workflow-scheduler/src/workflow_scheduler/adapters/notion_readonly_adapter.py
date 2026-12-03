@@ -16,6 +16,7 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
+from workflow_scheduler.adapters.notion_response import NotionResponseError, read_notion_json_object
 from workflow_scheduler.models import Task
 
 NOTION_API_BASE = "https://api.notion.com/v1"
@@ -25,6 +26,10 @@ _TRANSIENT_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
 _MAX_PAGE_SIZE = 100
 _MAX_PAGES = 20
 _MAX_RESULTS = 2000
+# A result count is not a byte bound. Keep room for complete upstream pages
+# without allowing one provider response to consume unbounded memory.
+_MAX_READ_RESPONSE_BYTES = 8 * 1024 * 1024
+_MAX_ERROR_RESPONSE_BYTES = 16 * 1024
 _QUERY_BODY_FIELDS = ("filter", "sorts")
 
 # Sanitized Notion error-body fields: the body is provider-generated diagnostics
@@ -103,14 +108,8 @@ def _notion_http_error_detail(exc: urllib.error.HTTPError) -> str:
     downstream consumers match on.
     """
     try:
-        raw = exc.read()
+        payload = read_notion_json_object(exc, max_bytes=_MAX_ERROR_RESPONSE_BYTES)
     except Exception:
-        return ""
-    try:
-        payload = json.loads(raw)
-    except (ValueError, TypeError):
-        return ""
-    if not isinstance(payload, dict):
         return ""
     parts: list[str] = []
     code = payload.get("code")
@@ -140,14 +139,14 @@ def _raise_for_http_error(exc: urllib.error.HTTPError, api_name: str) -> None:
 
 def _decode_json_response(response: Any) -> Dict[str, Any]:
     try:
-        payload = json.loads(response.read())
-    except json.JSONDecodeError as exc:
-        raise NotionReadOnlyAdapterError(
-            f"Notion API returned invalid JSON: {exc}", is_transient=False
-        ) from exc
-    if not isinstance(payload, dict):
-        raise NotionReadOnlyAdapterError("Notion API returned a non-object JSON payload")
-    return payload
+        return read_notion_json_object(response, max_bytes=_MAX_READ_RESPONSE_BYTES)
+    except NotionResponseError as exc:
+        message = {
+            "invalid-json": "Notion API returned invalid JSON",
+            "non-object-json": "Notion API returned a non-object JSON payload",
+            "body-limit-exceeded": "Notion API response exceeded byte budget",
+        }[str(exc)]
+        raise NotionReadOnlyAdapterError(message, is_transient=False) from None
 
 
 def _default_http_get(url: str, headers: Dict[str, str], timeout: float) -> Any:
