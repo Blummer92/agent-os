@@ -26,7 +26,7 @@ from .ckr6_github_reader import (
 )
 from .issue_start_lesson_preflight import activate_issue_start_lesson_preflight
 from .lesson_learning_loop import capture_lesson_candidate, propose_lesson_refinement
-from .lesson_reader_composition import resolve_lesson_read_route
+from .lesson_reader_composition import LessonReadRouteResolution, resolve_lesson_read_route
 from .mcp_facade import activate_agent_os_failed_repair
 
 COMMAND_PREFIX = "/agent-os ckr6 "
@@ -164,18 +164,23 @@ def _repair_context(value: object) -> str:
     return parsed.value
 
 
-def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
-    key = LEARNING_OPERATIONS[operation]
-    allowed = {"operation", "repository", "issue_number", "task_reference", key}
-    unknown = set(payload) - allowed
-    if unknown:
-        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+def _envelope_target(payload: Mapping[str, object]) -> tuple[str, int]:
     repository = _text(payload.get("repository"), "repository")
     if repository.count("/") != 1:
         raise ValueError("repository must use owner/name syntax")
     issue_number = payload.get("issue_number")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive integer")
+    return repository, issue_number
+
+
+def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
+    key = LEARNING_OPERATIONS[operation]
+    allowed = {"operation", "repository", "issue_number", "task_reference", key}
+    unknown = set(payload) - allowed
+    if unknown:
+        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+    repository, issue_number = _envelope_target(payload)
     detail = payload.get(key)
     if not isinstance(detail, Mapping):
         raise ValueError(f"{key} must be a mapping")
@@ -204,12 +209,7 @@ def parse_envelope(payload: Mapping[str, object]) -> Ckr6Envelope:
     unknown = set(payload) - allowed
     if unknown:
         raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
-    repository = _text(payload.get("repository"), "repository")
-    if repository.count("/") != 1:
-        raise ValueError("repository must use owner/name syntax")
-    issue_number = payload.get("issue_number")
-    if type(issue_number) is not int or issue_number < 1:
-        raise ValueError("issue_number must be a positive integer")
+    repository, issue_number = _envelope_target(payload)
     # Hints are validated before the remaining fields, in this order, so a
     # multi-field rejection keeps reporting the same first error.
     ecosystem_hints = _hints(payload.get("ecosystem_hints", []), "ecosystem_hints")
@@ -678,6 +678,19 @@ def execute_envelope(
     diagnostics_sink: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     route = resolve_lesson_read_route() if retrieval_required else None
+    return _execute_with_read_route(
+        envelope, retrieval_required=retrieval_required, route=route, diagnostics_sink=diagnostics_sink,
+    )
+
+
+def _execute_with_read_route(
+    envelope: Ckr6Envelope,
+    *,
+    retrieval_required: bool,
+    route: LessonReadRouteResolution | None,
+    diagnostics_sink: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
         route_reason = route.reason_code if route is not None else "lesson-read-route-unavailable"
         unbound = {
