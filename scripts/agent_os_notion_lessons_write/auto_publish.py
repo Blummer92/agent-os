@@ -1,7 +1,10 @@
-"""Comment-free create-only publication of entries reviewed on protected main."""
+"""Comment-free publication and exact-revision updates of entries reviewed on protected main."""
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
+from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,9 +21,13 @@ MAX_MANIFEST_BYTES = 16 * 1024
 MAX_ENTRIES = 128
 _SHA = re.compile(r"[0-9a-f]{40}")
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
+UPDATE_OPT_IN = "AGENT_OS_REVIEWED_LESSON_AUTO_UPDATE"
+_UPDATE_POLICY_SUFFIX = ":reviewed-dormant-updates-v1"
+_REVISION = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{3})?Z")
 _POLICY_SUFFIX = ":new-surface-off-v1"
 _LOCAL_REASON_CODES = frozenset({
     "auto-context-untrusted", "auto-enrollment-invalid", "auto-entry-not-create",
+    "auto-update-disabled", "auto-update-binding-invalid", "auto-update-destination-unverified",
     "auto-main-moved", "auto-draft-defaults-unverified", "auto-repository-unverified",
 })
 
@@ -32,22 +39,67 @@ def _unique_manifest_fields(pairs):
     return fields
 
 
-def _manifest(raw: bytes) -> tuple[str, ...]:
+@dataclass(frozen=True)
+class ReviewedUpdate:
+    key: str
+    revision: str
+    entry_sha256: str
+
+
+def _valid_revision(revision):
+    if type(revision) is not str or _REVISION.fullmatch(revision) is None:
+        return False
+    try:
+        datetime.fromisoformat(revision.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def _entry_sha256(entry):
+    raw = json.dumps({"target_lesson_id": entry["target_lesson_id"],
+                      "properties": dict(entry["properties"])},
+                     sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _enrollments(raw: bytes) -> dict[str, ReviewedUpdate | None]:
     if type(raw) is not bytes or len(raw) > MAX_MANIFEST_BYTES:
         raise WriteBlocked("auto-enrollment-invalid")
     data = json.loads(raw, object_pairs_hook=_unique_manifest_fields)
-    if type(data) is not dict or set(data) != {"version", "request_ids"} or type(data["version"]) is not int or data["version"] != 1:
+    if type(data) is not dict or type(data.get("version")) is not int:
+        raise WriteBlocked("auto-enrollment-invalid")
+    version = data["version"]
+    required = {"version", "request_ids"}
+    if version == 2:
+        required.add("reviewed_updates")
+    if version not in (1, 2) or set(data) != required:
         raise WriteBlocked("auto-enrollment-invalid")
     ids = data["request_ids"]
     if (type(ids) is not list or len(ids) > MAX_ENTRIES
             or any(type(key) is not str or _KEY.fullmatch(key) is None for key in ids)
             or ids != sorted(set(ids))):
         raise WriteBlocked("auto-enrollment-invalid")
-    return tuple(ids)
+    records = dict.fromkeys(ids)
+    updates = data.get("reviewed_updates", {})
+    if type(updates) is not dict or not updates.keys() <= records.keys():
+        raise WriteBlocked("auto-enrollment-invalid")
+    for key, binding in updates.items():
+        if (type(binding) is not dict or set(binding) != {"revision", "entry_sha256"}
+                or not _valid_revision(binding["revision"])
+                or type(binding["entry_sha256"]) is not str
+                or re.fullmatch(r"[0-9a-f]{64}", binding["entry_sha256"]) is None):
+            raise WriteBlocked("auto-update-binding-invalid")
+        records[key] = ReviewedUpdate(key, binding["revision"], binding["entry_sha256"])
+    return records
+
+
+def _manifest(raw: bytes) -> tuple[str, ...]:
+    return tuple(_enrollments(raw))
 
 
 def select_request(event: dict, env, *, checkout_sha: str, read_manifest, is_ancestor,
-                   load_entry=entry_for) -> str:
+                   load_entry=entry_for) -> str | ReviewedUpdate:
     """Use only a protected push/owner recovery and enrollment from trusted Git."""
     repository = event.get("repository")
     head = env.get("GITHUB_SHA", "")
@@ -71,11 +123,13 @@ def select_request(event: dict, env, *, checkout_sha: str, read_manifest, is_anc
                 or _SHA.fullmatch(before) is None or before in {head, "0" * 40}
                 or not is_ancestor(before, head)):
             raise WriteBlocked("auto-context-untrusted")
-        previous = set(_manifest(read_manifest(before)))
-        current = set(_manifest(read_manifest(head)))
-        if not previous < current or len(current - previous) != 1:
+        previous = _enrollments(read_manifest(before))
+        current = _enrollments(read_manifest(head))
+        if (not previous.keys() < current.keys()
+                or len(current.keys() - previous.keys()) != 1
+                or any(current[key] != value for key, value in previous.items())):
             raise WriteBlocked("auto-enrollment-invalid")
-        key, = current - previous
+        key, = current.keys() - previous.keys()
     elif event_name == "workflow_dispatch":
         sender, inputs = event.get("sender"), event.get("inputs")
         if (type(sender) is not dict or sender.get("id") != OWNER_ID
@@ -83,17 +137,26 @@ def select_request(event: dict, env, *, checkout_sha: str, read_manifest, is_anc
                 or set(inputs) != {"request_id"}):
             raise WriteBlocked("auto-context-untrusted")
         key = inputs["request_id"]
-        if type(key) is not str or key not in _manifest(read_manifest(head)):
+        current = _enrollments(read_manifest(head))
+        if type(key) is not str or key not in current:
             raise WriteBlocked("auto-enrollment-invalid")
     else:
         raise WriteBlocked("auto-context-untrusted")
     try:
         entry = load_entry(key)
-        if entry["target_lesson_id"] is not None:
-            raise WriteBlocked("auto-entry-not-create")
+        target = entry["target_lesson_id"]
     except (KeyError, TypeError, ValueError):
         raise WriteBlocked("auto-entry-not-create") from None
-    return key
+    binding = current[key]
+    if binding is None:
+        if target is not None:
+            raise WriteBlocked("auto-entry-not-create")
+        return key
+    if target is None or _entry_sha256(entry) != binding.entry_sha256:
+        raise WriteBlocked("auto-update-binding-invalid")
+    if env.get(UPDATE_OPT_IN) != "true":
+        raise WriteBlocked("auto-update-disabled")
+    return binding
 
 
 def _git(*args: str) -> subprocess.CompletedProcess:
@@ -144,6 +207,32 @@ def publish_reviewed_create(key, *, head, policy, client, current_main, execute_
     )
 
 
+def publish_reviewed_update(binding, *, head, policy, client, current_main):
+    """A reviewed update of a dormant row, with a durable per-revision claim."""
+    from .create_reservation import reserve_update_once
+    from .writer import _execute_entry
+
+    entry = entry_for(binding.key)
+    lesson_id = entry["target_lesson_id"]
+    if lesson_id is None or not _valid_revision(binding.revision) or _entry_sha256(entry) != binding.entry_sha256:
+        raise WriteBlocked("auto-update-binding-invalid")
+    approved_source = notion_id(client.source_id)
+    if policy != approved_source + _UPDATE_POLICY_SUFFIX:
+        raise WriteBlocked("auto-update-destination-unverified")
+
+    def reserve(source_id):
+        if source_id != approved_source:
+            raise WriteBlocked("auto-update-destination-unverified")
+        if current_main() != head:
+            raise WriteBlocked("auto-main-moved")
+        reserve_update_once(lesson_id, approved_source, binding.revision, commit_sha=head)
+        if current_main() != head:
+            raise WriteBlocked("auto-main-moved")
+
+    return _execute_entry(client, request_id=binding.key, expected_lesson_id=lesson_id,
+                          expected_revision=binding.revision, reserve_update=reserve)
+
+
 def _main_sha() -> str | None:
     try:
         return _get("/branches/main").get("commit", {}).get("sha")
@@ -169,9 +258,11 @@ def main(argv: list[str] | None = None) -> int:
         checkout = _git("rev-parse", "--verify", "HEAD")
         if type(event) is not dict or checkout.returncode != 0:
             raise WriteBlocked("auto-context-untrusted")
-        key = select_request(event, os.environ, checkout_sha=checkout.stdout.decode("ascii").strip(),
+        selection = select_request(event, os.environ, checkout_sha=checkout.stdout.decode("ascii").strip(),
                              read_manifest=_read_manifest, is_ancestor=lambda before, after:
                              _git("merge-base", "--is-ancestor", before, after).returncode == 0)
+        update = isinstance(selection, ReviewedUpdate)
+        key = selection.key if update else selection
         receipt = {"status": "admitted", "reason_code": "reviewed-main-enrollment", "write_attempts": 0}
         if args.phase == "execute":
             from .live import LiveLessonsClient
@@ -180,13 +271,23 @@ def main(argv: list[str] | None = None) -> int:
             if _main_sha() != head:
                 raise WriteBlocked("auto-main-moved")
             client = LiveLessonsClient(key)
-            policy = os.environ.get("AGENT_OS_AUTO_DRAFT_SOURCE_POLICY", "")
-            if policy != client.source_id + _POLICY_SUFFIX:
-                raise WriteBlocked("auto-draft-defaults-unverified")
+            if update:
+                policy = os.environ.get("AGENT_OS_AUTO_UPDATE_SOURCE_POLICY", "")
+                if policy != client.source_id + _UPDATE_POLICY_SUFFIX:
+                    raise WriteBlocked("auto-update-destination-unverified")
+            else:
+                policy = os.environ.get("AGENT_OS_AUTO_DRAFT_SOURCE_POLICY", "")
+                if policy != client.source_id + _POLICY_SUFFIX:
+                    raise WriteBlocked("auto-draft-defaults-unverified")
             receipt = {"status": "uncertain", "reason_code": "execution-incomplete", "write_attempts": 1}
             if not _save_receipt(args.receipt, receipt):
                 return 1
-            result = publish_reviewed_create(key, head=head, policy=policy, client=client, current_main=_main_sha)
+            if update:
+                result = publish_reviewed_update(selection, head=head, policy=policy,
+                                                 client=client, current_main=_main_sha)
+            else:
+                result = publish_reviewed_create(key, head=head, policy=policy,
+                                                 client=client, current_main=_main_sha)
             verification = verify_persisted_write(
                 result, LiveLessonsClient, expected_request_id=key, require_dormant=True,
             )

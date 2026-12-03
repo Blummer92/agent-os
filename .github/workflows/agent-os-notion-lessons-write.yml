@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       request_id:
-        description: Reviewed create ID already enrolled on main (recovery only)
+        description: Reviewed request ID already enrolled on main (recovery only)
         type: string
         required: true
   issue_comment:
@@ -158,6 +158,7 @@ jobs:
     env:
       PYTHONPATH: src:08_Tooling/workflow-scheduler/src:.
       AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH: ${{ vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH }}
+      AGENT_OS_REVIEWED_LESSON_AUTO_UPDATE: ${{ vars.AGENT_OS_REVIEWED_LESSON_AUTO_UPDATE }}
     steps:
       - name: Check out only the exact protected main revision
         uses: actions/checkout@v7
@@ -174,11 +175,12 @@ jobs:
           python -m scripts.agent_os_notion_lessons_write.auto_publish \
             --phase admit --event "$GITHUB_EVENT_PATH" \
             --receipt "$RUNNER_TEMP/agent-os-auto-admission.json"
-      - name: Create at most one dormant lesson and verify readback
+      - name: Apply at most one reviewed dormant lesson change and verify readback
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
           AGENT_OS_AUTO_DRAFT_SOURCE_POLICY: ${{ vars.AGENT_OS_AUTO_DRAFT_SOURCE_POLICY }}
+          AGENT_OS_AUTO_UPDATE_SOURCE_POLICY: ${{ vars.AGENT_OS_AUTO_UPDATE_SOURCE_POLICY }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           python -m scripts.agent_os_notion_lessons_write.auto_publish \
@@ -201,7 +203,7 @@ jobs:
           if type(parsed) is not dict:
               parsed = {}
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-              out.write("## Reviewed lesson automatic publication\n\n")
+              out.write("## Reviewed lesson automatic publication or update\n\n")
               for key in ("status", "reason_code", "verification", "lesson_id"):
                   val = parsed.get(key)
                   if type(val) is str and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", val):

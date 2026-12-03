@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 
 from .admission import REPOSITORY, WriteBlocked
-from .catalog import entry_for, lesson_for
+from .catalog import LESSON_ID, entry_for, lesson_for
 
 REF_PREFIX = "refs/tags/agent-os-notion-create-once-v1/"
 MAX_REPLY_BYTES = 4096
@@ -48,7 +48,27 @@ def reserve_once(request_id: str, *, token: str | None = None,
     Other network/permission failures also refuse the Notion mutation.
     Never query-then-create the ref: that would reintroduce a race.
     """
-    ref = reservation_ref(request_id)
+    _reserve_ref(reservation_ref(request_id), token=token, commit_sha=commit_sha, opener=opener)
+
+
+def reserve_update_once(lesson_id: str, source_id: str, revision: str, *, commit_sha: str) -> None:
+    """Claim one observed revision across all reviewed requests for the row."""
+    from datetime import datetime
+    from .admission import notion_id
+
+    if type(lesson_id) is not str or LESSON_ID.fullmatch(lesson_id) is None:
+        raise WriteBlocked("update-reservation-invalid")
+    try:
+        stamp = datetime.fromisoformat(revision.replace("Z", "+00:00")).isoformat()
+    except (AttributeError, ValueError):
+        raise WriteBlocked("update-reservation-invalid") from None
+    identity = (notion_id(source_id), lesson_id, stamp)
+    digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+    _reserve_ref("refs/tags/agent-os-notion-update-once-v1/" + digest, commit_sha=commit_sha)
+
+
+def _reserve_ref(ref: str, *, token: str | None = None,
+                 commit_sha: str | None = None, opener=None) -> None:
     token = os.environ.get("GITHUB_TOKEN", "") if token is None else token
     commit_sha = os.environ.get("GITHUB_SHA", "") if commit_sha is None else commit_sha
     if type(token) is not str or not token.strip():
