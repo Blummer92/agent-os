@@ -26,6 +26,7 @@ from .pr_branch_refresh_operator import (
     build_branch_refresh_github_client,
     refresh_pr,
 )
+from .pr_branch_refresh_provider import project_github_changed_paths
 
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 # Bounded terminal marker (#3463): one line in ordinary Actions job logs.
@@ -141,7 +142,12 @@ def _current_pr_evidence(github_client: object, repository: str, pr_number: int)
     pr = repo.get_pull(pr_number)
     head_sha = _sha40(pr.head.sha, "head_sha")
     main_sha = _sha40(repo.get_branch("main").commit.sha, "main_sha")
-    changed_paths = tuple(sorted({str(item.filename) for item in pr.get_files() if isinstance(getattr(item, "filename", None), str) and item.filename}))
+    # One shared projection with the provider: raw GitHub rows are counted
+    # for completeness, then rename sources are included so this scope is
+    # the exact ``git diff --no-renames`` path set the refresh compares.
+    changed_paths = project_github_changed_paths(
+        pr.get_files(), expected_row_count=getattr(pr, "changed_files", None)
+    )
     return head_sha, main_sha, changed_paths
 
 
@@ -156,9 +162,18 @@ def _draft_owner_approval(
         return None
     repo = github_client.get_repo(trigger.repository)
     pr = repo.get_pull(trigger.pr_number)
-    count = getattr(pr, "changed_files", None)
+    try:
+        # Re-project the freshly read rows with the same shared projection:
+        # completeness is counted in raw rows (``changed_files``), so a
+        # rename PR's expanded path count is not mistaken for an incomplete
+        # list, and the draft is issued only for the stable projected scope.
+        projected = project_github_changed_paths(
+            pr.get_files(), expected_row_count=getattr(pr, "changed_files", None)
+        )
+    except (TypeError, ValueError):
+        return None
     if (
-        type(count) is not int or count != len(changed_paths)
+        projected != changed_paths
         or pr.state != "open" or pr.base.ref != "main"
         or pr.head.repo.full_name != trigger.repository
         or pr.head.sha != head_sha

@@ -448,5 +448,94 @@ def test_missing_authorization_omits_draft_without_stable_verified_scope(case):
         trigger=replace(trigger(), trigger_comment_id=100), github_client=github, repository_root="/repo",
         invocation_id="actions:1:1", environment={}, refresh_callable=converged_refresh(authorization(), calls),
     )
-    assert result.status == "blocked" and result.reason_codes == ("authorization.absent",)
+    # An incomplete GitHub file list is rejected at evidence acquisition, before
+    # any authorization is considered; every other unstable-scope shape still
+    # blocks as authorization-absent with no draft. Either way no draft is made.
+    expected = (
+        ("actions.current-evidence-unavailable",)
+        if case == "incomplete-scope"
+        else ("authorization.absent",)
+    )
+    assert result.status == "blocked" and result.reason_codes == expected
     assert result.owner_approval_draft is None and not calls and not github.repo.issue.created
+
+
+# --- Rename-aware scope projection (PR #4189: 45 rows, 47 Git paths) ---
+
+def _rename_pr(github):
+    github.repo.pr.changed_files = 2
+    github.repo.pr.get_files = lambda: [
+        SimpleNamespace(filename="new.py", status="renamed", previous_filename="old.py"),
+        SimpleNamespace(filename="kept.py", status="modified"),
+    ]
+
+
+def test_actions_runner_converges_only_with_expanded_rename_scope():
+    auth = authorization(allowed_changed_paths=("kept.py", "new.py", "old.py"))
+    github = FakeGithub([FakeComment(10, serialize_refresh_authorization_comment(auth))])
+    _rename_pr(github)
+    calls = []
+    result = run_branch_refresh_actions(
+        trigger=trigger(), github_client=github, repository_root="/repo",
+        invocation_id="actions:1:1", environment={"GITHUB_TOKEN": "secret"},
+        refresh_callable=converged_refresh(auth, calls),
+    )
+    assert result.status == "converged"
+    assert len(calls) == 1
+
+
+def test_actions_runner_does_not_widen_raw_scope_to_cover_rename_source():
+    auth = authorization(allowed_changed_paths=("kept.py", "new.py"))
+    github = FakeGithub([FakeComment(10, serialize_refresh_authorization_comment(auth))])
+    _rename_pr(github)
+    calls = []
+    result = run_branch_refresh_actions(
+        trigger=trigger(), github_client=github, repository_root="/repo",
+        invocation_id="actions:1:1", environment={"GITHUB_TOKEN": "secret"},
+        refresh_callable=converged_refresh(auth, calls),
+    )
+    assert result.status == "blocked"
+    assert "scope.expanded" in result.reason_codes
+    assert not calls
+
+
+def test_missing_authorization_draft_lists_expanded_rename_scope():
+    github = FakeGithub([])
+    _rename_pr(github)
+    calls = []
+    result = run_branch_refresh_actions(
+        trigger=replace(trigger(), trigger_comment_id=100), github_client=github,
+        repository_root="/repo", invocation_id="actions:1:1", environment={},
+        refresh_callable=converged_refresh(authorization(), calls),
+    )
+    assert result.status == "blocked" and result.reason_codes == ("authorization.absent",)
+    assert not calls
+    marker, payload = result.owner_approval_draft.split("\n")
+    assert marker == AUTHORIZATION_MARKER
+    assert json.loads(payload)["allowed_changed_paths"] == ["kept.py", "new.py", "old.py"]
+
+
+def test_actions_runner_blocks_incomplete_file_list_and_missing_rename_source():
+    for mutate in ("incomplete", "missing-source"):
+        github = FakeGithub([])
+        if mutate == "incomplete":
+            github.repo.pr.changed_files = 3
+            github.repo.pr.get_files = lambda: [
+                SimpleNamespace(filename="new.py", status="renamed", previous_filename="old.py"),
+                SimpleNamespace(filename="kept.py", status="modified"),
+            ]
+        else:
+            github.repo.pr.changed_files = 1
+            github.repo.pr.get_files = lambda: [
+                SimpleNamespace(filename="new.py", status="renamed"),
+            ]
+        calls = []
+        result = run_branch_refresh_actions(
+            trigger=trigger(), github_client=github, repository_root="/repo",
+            invocation_id="actions:1:1", environment={},
+            refresh_callable=lambda **kwargs: calls.append(kwargs),
+        )
+        assert result.status == "blocked"
+        assert result.reason_codes == ("actions.current-evidence-unavailable",)
+        assert result.owner_approval_draft is None
+        assert not calls
