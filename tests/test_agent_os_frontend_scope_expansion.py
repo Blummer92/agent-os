@@ -198,3 +198,20 @@ def test_find_package_roots_keeps_deletions_and_trigger_ownership_separate():
     assert {project.name for project in roots.applicable} == {"teacher-os-web", "software-tutorial-capture"}
     assert roots.unowned == (trigger,)
     assert checks.find_package_roots([deleted], [], []).unowned == ()
+
+
+def test_standalone_scanner_check_rejects_unchecked_node_sibling(monkeypatch, tmp_path, capsys):
+    directory = "scripts/jscpd-repair"
+    fixture = f"{directory}/range_controls.test.mjs"
+    sibling = f"{directory}/unchecked.mjs"
+    _, _, diff, run, _ = _teacher_main(monkeypatch, tmp_path, changed=[fixture])
+    assert checks.main() == 0
+    (project,) = run.call_args.args[0]
+    assert project.commands == (("node", "--check", "range_controls.test.mjs"),)
+    capsys.readouterr()
+
+    diff.return_value = (BASE, [fixture, sibling], [fixture, sibling])
+    run.reset_mock()
+    assert checks.main() == 1
+    run.assert_not_called()
+    assert f"not owned by a registered project in scripts/agent_os_frontend_checks.py: {sibling}" in capsys.readouterr().out
