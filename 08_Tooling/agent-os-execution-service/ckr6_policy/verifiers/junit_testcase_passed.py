@@ -1,0 +1,46 @@
+"""Pinned CKR6 criterion verifier: one named JUnit testcase passed.
+
+Trusted default-branch code, executed by ckr6_fulfillment_ci only after its
+sha256 matches the protected policy. Input is the exact artifact zip bytes.
+Returns True only when the policy-named JUnit member exists exactly once,
+parses without any DOCTYPE/ENTITY declaration, and contains exactly one
+testcase whose ``classname::name`` equals the policy-named testcase with no
+failure, error or skipped child. Anything else is False (never an exception
+the caller could mistake for success).
+
+Arguments: ``junit_member`` (path inside the zip), ``testcase``
+(``classname::name``). Stdlib only.
+"""
+import io
+import xml.etree.ElementTree as ET
+import zipfile
+
+MAX_MEMBER_BYTES = 4 * 1024 * 1024
+MAX_MEMBERS = 256
+
+
+def verify(artifact_zip, criterion_id, arguments):
+    try:
+        member, testcase = arguments["junit_member"], arguments["testcase"]
+        if set(arguments) != {"junit_member", "testcase"} or "::" not in testcase:
+            return False
+        with zipfile.ZipFile(io.BytesIO(artifact_zip)) as archive:
+            infos = archive.infolist()
+            if len(infos) > MAX_MEMBERS:
+                return False
+            named = [info for info in infos if info.filename == member]
+            if len(named) != 1 or named[0].file_size > MAX_MEMBER_BYTES or named[0].is_dir():
+                return False
+            with archive.open(named[0]) as handle:
+                data = handle.read(MAX_MEMBER_BYTES + 1)
+        if len(data) > MAX_MEMBER_BYTES or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+            return False
+        root = ET.fromstring(data)
+        classname, name = testcase.split("::", 1)
+        matches = [case for case in root.iter("testcase")
+                   if case.get("classname") == classname and case.get("name") == name]
+        if len(matches) != 1:
+            return False
+        return not any(child.tag in ("failure", "error", "skipped") for child in matches[0])
+    except Exception:  # noqa: BLE001 - malformed evidence is never a pass
+        return False
