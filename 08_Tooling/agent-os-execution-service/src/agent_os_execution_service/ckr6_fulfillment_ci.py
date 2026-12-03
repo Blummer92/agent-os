@@ -350,7 +350,8 @@ class _Policy:
         if len(data) > _MAX_POLICY_BYTES:
             raise FulfillmentUnavailable("policy-too-large")
         policy = json.loads(data.decode("utf-8"))
-        if not isinstance(policy, dict) or set(policy) != {"version", "lessons"} or policy["version"] != 1:
+        if (not isinstance(policy, dict) or set(policy) != {"version", "lessons"}
+                or type(policy["version"]) is not int or policy["version"] != 1):
             raise FulfillmentUnavailable("policy-invalid")
         if not isinstance(policy["lessons"], dict) or len(policy["lessons"]) > _MAX_LESSONS:
             raise FulfillmentUnavailable("policy-invalid")

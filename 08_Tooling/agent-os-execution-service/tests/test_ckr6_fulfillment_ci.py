@@ -247,6 +247,17 @@ def test_e_selected_lesson_without_proof_is_red(tmp_path, case):
     assert (check.passed, check.reason) == (False, "criterion-not-independently-verified")
 
 
+def test_junit_utf16_dtd_entity_never_satisfies_criterion(tmp_path):
+    # An encoded DTD was invisible to the original ASCII byte guard.
+    xml = (
+        '<?xml version="1.0" encoding="utf-16"?>\n'
+        '<!DOCTYPE testsuite [<!ENTITY case "test_restores_clock">]>\n'
+        '<testsuite><testcase classname="tests.test_clock" name="&case;"/></testsuite>'
+    ).encode("utf-16")
+    check, _, _ = run(tmp_path, build_routes(zip_bytes=_zip(xml)))
+    assert (check.passed, check.reason) == (False, "criterion-not-independently-verified")
+
+
 def test_e_selection_without_digest_is_red(tmp_path):
     check, _, _ = run(tmp_path, _no_proof_routes("selection-without-digest"))
     assert (check.passed, check.reason) == (False, "lookup-unavailable")
@@ -254,6 +265,17 @@ def test_e_selection_without_digest_is_red(tmp_path):
 
 def test_e_policy_missing_lesson_is_red(tmp_path):
     check, _, _ = run(tmp_path, build_routes(), policy=write_policy(tmp_path / "p", lessons={}))
+    assert (check.passed, check.reason) == (False, "requirements-unavailable")
+
+
+@pytest.mark.parametrize("version", [True, 1.0, "1"])
+def test_policy_schema_version_requires_exact_integer_one(tmp_path, version):
+    policy = write_policy(tmp_path / "p")
+    path = policy / "lesson_requirements.json"
+    doc = json.loads(path.read_text())
+    doc["version"] = version
+    path.write_text(json.dumps(doc))
+    check, _, _ = run(tmp_path, build_routes(), policy=policy)
     assert (check.passed, check.reason) == (False, "requirements-unavailable")
 
 
