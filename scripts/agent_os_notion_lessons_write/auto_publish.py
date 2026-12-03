@@ -172,18 +172,27 @@ def publish_reviewed_create(key, *, expected_digest, head, policy, client, curre
     if policy != approved_source + _POLICY_SUFFIX:
         raise WriteBlocked("auto-draft-defaults-unverified")
 
+    reservation_acquired = False
+
     def reserve(source_id):
+        nonlocal reservation_acquired
         if source_id != approved_source:
             raise WriteBlocked("auto-draft-defaults-unverified")
         if current_main() != head:
             raise WriteBlocked("auto-main-moved")
         _verify_create_entry(entry_for(key), expected_digest)
         client.reserve_create(key)
+        reservation_acquired = True
         if current_main() != head:
             raise WriteBlocked("auto-main-moved")  # permanent reservation; no post
         _verify_create_entry(entry_for(key), expected_digest)
 
-    return _execute_entry(client, request_id=key, draft_lesson=draft, reserve_draft=reserve)
+    result = _execute_entry(client, request_id=key, draft_lesson=draft, reserve_draft=reserve,
+                            require_reader_contract=True)
+    if reservation_acquired:
+        # The permanent claim outlives a post-reservation refusal; report it.
+        result["create_reservation_acquired"] = True
+    return result
 
 
 def _main_sha() -> str | None:
@@ -241,6 +250,13 @@ def main(argv: list[str] | None = None) -> int:
             receipt["verification"] = verification["status"]
             if receipt["status"] == "persisted" and receipt["verification"] != "verified-current-state":
                 receipt.update(status="uncertain", reason_code="independent-readback-unconfirmed")
+            elif receipt["status"] == "unchanged" and receipt["verification"] != "no-new-write":
+                # A replay cannot certify a row this route may not report as a draft.
+                receipt.update(status="blocked", reason_code=verification["reason_code"])
+            if result.get("create_receipt_recovered") is True:
+                receipt["create_receipt_recovered"] = True
+            if result.get("create_reservation_acquired") is True and receipt["status"] != "persisted":
+                receipt["create_reservation_acquired"] = True
     except Exception as exc:
         if receipt["status"] != "uncertain":
             reason = str(exc) if isinstance(exc, WriteBlocked) and str(exc) in _LOCAL_REASON_CODES else "auto-repository-unverified"

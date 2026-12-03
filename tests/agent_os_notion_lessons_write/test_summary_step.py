@@ -104,3 +104,29 @@ class SummaryStepTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_automatic_summary_reports_only_strict_boolean_receipt_evidence(tmp_path):
+    document = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = next(
+        step for step in document["jobs"]["reviewed_draft_auto_publish"]["steps"]
+        if step.get("name") == "Summarize the bounded publication result"
+    )
+    assert step["if"] == "${{ always() }}" and "env" not in step
+    body = step["run"].split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    evidence = tmp_path / "agent-os-auto-result.json"
+    summary = tmp_path / "summary.md"
+    fields = ("create_reservation_acquired", "create_receipt_recovered")
+    for value in (True, 1, "private-diagnostic", False):
+        evidence.write_text(json.dumps({"status": "blocked", **dict.fromkeys(fields, value)}))
+        summary.write_text("")
+        subprocess.run(
+            [sys.executable, "-I", "-c", body],
+            env={"RUNNER_TEMP": str(tmp_path), "GITHUB_STEP_SUMMARY": str(summary)},
+            check=True,
+            timeout=10,
+        )
+        text = summary.read_text()
+        assert "- status: `blocked`" in text
+        assert "private-diagnostic" not in text
+        assert all((f"- {field}: `true`" in text) is (value is True) for field in fields)

@@ -598,8 +598,13 @@ def execute(request: AdmittedRequest, client) -> dict:
 
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
-                   expected_revision=None, draft_lesson=None, reserve_draft=None) -> dict:
-    """Shared guarded writer; the optional protected QA route is create-only."""
+                   expected_revision=None, draft_lesson=None, reserve_draft=None,
+                   require_reader_contract=False) -> dict:
+    """Shared guarded writer; the optional protected draft routes are create-only.
+
+    ``require_reader_contract`` is the caller's policy: only a route whose
+    reviewed payload carries explicit applicability may demand it.
+    """
     result = {
         "request_id": request_id, "comment_id": comment_id,
         "status": "blocked", "reason_code": "precheck-incomplete",
@@ -743,7 +748,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
         if _values(readback, lesson) != lesson:
             result.update(reason_code="canonical-readback-mismatch")
             return result
-        if draft_lesson is not None:
+        if require_reader_contract:
             from .relevance_qualification import reader_contract_accepts
 
             if not reader_contract_accepts(readback):

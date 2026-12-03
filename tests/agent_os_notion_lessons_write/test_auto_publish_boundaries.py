@@ -322,3 +322,47 @@ def test_failed_final_receipt_replace_keeps_conservative_provisional(monkeypatch
     assert code == 1
     assert receipt == {"status": "uncertain", "reason_code": "execution-incomplete", "write_attempts": 1}
     assert len(replaces) == 2 and len(transport.posts) == refs == 1
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_replay_rechecks_dormancy_at_the_independent_reader(monkeypatch, repo, active):
+    class VisiblePriorCreate(OfflineTransport):
+        def read(self, client, action, **payload):
+            if action == "query_data_source":
+                if self.row is None:
+                    self.row = self.canonical_row()
+                    self.row["properties"]["Surface Before Work?"] = {
+                        "type": "checkbox", "checkbox": active,
+                    }
+                return {"results": [deepcopy(self.row)], "has_more": False}
+            return super().read(client, action, **payload)
+
+    monkeypatch.setattr(f"{__name__}.OfflineTransport", VisiblePriorCreate)
+    code, receipt, transport, refs = invoke(monkeypatch, repo, None)
+    assert refs == 0 and transport.posts == [] and receipt["write_attempts"] == 0
+    assert (code, receipt["status"], receipt["reason_code"]) == (
+        (1, "blocked", "independent-draft-state-invalid") if active else
+        (0, "unchanged", "direct-duplicate-reused")
+    )
+    assert len({id(client) for client in transport.gets}) == 2
+
+
+def test_receipt_reports_a_held_claim_when_main_changes(monkeypatch, repo):
+    code, receipt, transport, refs = invoke(monkeypatch, repo, "main-moves")
+    assert (code, receipt["status"], receipt["reason_code"]) == (1, "blocked", "auto-main-moved")
+    assert receipt["create_reservation_acquired"] is True
+    assert receipt["write_attempts"] == 0 and refs == 1 and not transport.posts
+
+
+def test_receipt_distinguishes_recovered_identity_from_normal_creation(monkeypatch, repo):
+    class VisibleAfterLostResponse(OfflineTransport):
+        def read(self, client, action, **payload):
+            if action == "query_data_source" and self.posts and "filter" in payload:
+                return {"results": [deepcopy(self.row)], "has_more": False}
+            return super().read(client, action, **payload)
+
+    monkeypatch.setattr(f"{__name__}.OfflineTransport", VisibleAfterLostResponse)
+    code, receipt, transport, refs = invoke(monkeypatch, repo, "notion-interrupted")
+    assert (code, receipt["status"], receipt["verification"]) == (0, "persisted", "verified-current-state")
+    assert receipt["create_receipt_recovered"] is True
+    assert len(transport.posts) == refs == receipt["write_attempts"] == 1

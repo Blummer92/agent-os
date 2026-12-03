@@ -200,6 +200,9 @@ jobs:
                   val = parsed.get(key)
                   if type(val) is str and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", val):
                       out.write(f"- {key}: `{val}`\n")
+              for key in ("create_reservation_acquired", "create_receipt_recovered"):
+                  if parsed.get(key) is True:
+                      out.write(f"- {key}: `true`\n")
               if not parsed:
                   out.write("No execution receipt. Do not infer a completed write.\n")
           PY

@@ -10,6 +10,17 @@ This route ends the second, manual publish-comment step. Enrolling one new revie
 
 The #4202 draft has one reviewed-entry candidate in this PR. There is no snapshot-only **Run workflow** route: membership at the current tip does not prove an eligible original push. After enablement and qualification, an eligible original protected-main push can be re-run with its original event, but only while its exact SHA is still current and without rearming any permanent claim. A draft that landed while disabled, a missing original event, or an advanced main needs separately reviewed reconciliation through the existing owner-governed procedure, not synthetic push metadata. Do not use recovery to blindly repeat an uncertain write. A retained reservation or possible duplicate requires reconciliation, not releasing the reservation or reposting. To disable the route, clear the opt-in variable. No secrets or live Notion changes are part of validation.
 
+## Replays and receipts
+
+A replay that finds the row already present writes nothing, then rereads that
+exact page. It succeeds only while the row still matches, is reader-compatible
+and is dormant. A non-dormant row exits nonzero, whether a destination default
+or an owner activation made it so: page state cannot tell those apart. Review
+it; do not release the reservation. The receipt and run summary also report
+`create_reservation_acquired` on any outcome short of `persisted` (a permanent
+claim is held, even with zero Notion writes) and `create_receipt_recovered` (identity was recovered by title after a
+lost create reply, so causality is not established).
+
 ## Reviewed content and retrieval metadata
 
 The protected-main workflow is **create-only**. Automatic updates are out of
