@@ -115,7 +115,9 @@ jobs:
     # not an independent lesson-finding producer and cannot admit a write.
     if: ${{ github.event_name == 'workflow_run' && github.repository_id == '1289370915' && vars.AGENT_OS_QA_DRAFT_READINESS == 'true' && github.event.workflow_run.workflow_id == 314047915 && github.event.workflow_run.event == 'pull_request' }}
     permissions:
+      actions: read
       contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -131,4 +133,6 @@ jobs:
           python-version: '3.11'
 
       - name: Check QA evidence eligibility without write authority
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python -m scripts.agent_os_notion_lessons_write.qa_readiness

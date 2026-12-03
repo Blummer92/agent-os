@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from functools import partial
 
 from .admission import REPOSITORY_ID, WORKFLOW_REF, _get
 
@@ -18,7 +19,7 @@ def _repo_id(record: dict, key: str) -> object:
     return value.get("id") if type(value) is dict else None
 
 
-def inspect_completed_run(event, *, event_name, workflow_ref, read=_get) -> str:
+def inspect_completed_run(event, *, event_name, workflow_ref, read) -> str:
     if (event_name, workflow_ref) != ("workflow_run", WORKFLOW_REF):
         return "untrusted-workflow-context"
     if (
@@ -81,6 +82,7 @@ def main() -> None:
     reason = inspect_completed_run(
         event, event_name=os.environ.get("GITHUB_EVENT_NAME"),
         workflow_ref=os.environ.get("GITHUB_WORKFLOW_REF"),
+        read=partial(_get, qa_read_token=os.environ.get("GITHUB_TOKEN", "")),
     )
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
         summary.write(f"### Automatic lesson draft: no write\n\nDisposition: `{reason}`\n")

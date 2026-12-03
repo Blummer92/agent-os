@@ -1,10 +1,12 @@
 from copy import deepcopy
+from io import BytesIO
+import json
 from pathlib import Path
 
 import pytest
 import yaml
 
-from scripts.agent_os_notion_lessons_write.admission import REPOSITORY_ID, WORKFLOW_REF
+from scripts.agent_os_notion_lessons_write.admission import REPOSITORY_ID, WORKFLOW_REF, _get
 from scripts.agent_os_notion_lessons_write.qa_readiness import inspect_completed_run, main
 
 REPO = {"id": REPOSITORY_ID}
@@ -79,8 +81,56 @@ def test_workflow_separates_probe_from_manual_writer():
     assert "concurrency" in writer and "concurrency" not in probe and "concurrency" not in workflow
     assert "github.event_name == 'workflow_run'" in probe["if"]
     assert "vars.AGENT_OS_QA_DRAFT_READINESS == 'true'" in probe["if"]
-    assert probe["permissions"] == {"contents": "read"}
+    assert probe["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
+    assert [s["env"] for s in probe["steps"] if "env" in s] == [{"GITHUB_TOKEN": "${{ github.token }}"}]
+    assert "env" not in probe
     assert probe["steps"][0]["with"] == {"ref": "${{ github.workflow_sha }}", "persist-credentials": "false"}
     assert "secrets." not in str(probe)
     assert [s["run"] for s in probe["steps"] if "run" in s] == [
         "python -m scripts.agent_os_notion_lessons_write.qa_readiness"]
+
+
+@pytest.mark.parametrize("mode", ["present", "absent", "denied"])
+def test_probe_main_uses_only_authenticated_github_reads(tmp_path, monkeypatch, mode):
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps(EVENT))
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setenv("GITHUB_WORKFLOW_REF", WORKFLOW_REF)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    token = "fixture-read-token"
+    if mode != "absent":
+        monkeypatch.setenv("GITHUB_TOKEN", token)
+    root = "https://api.github.com/repos/Blummer92/agent-os"
+    run_url, pr_url = f"{root}/actions/runs/1001", f"{root}/pulls/4192"
+    calls = []
+
+    class Opener:
+        def open(self, request, timeout):
+            calls.append((request.full_url, request.get_method(), request.get_header("Authorization")))
+            if mode == "denied":
+                raise OSError(token)
+            return BytesIO(json.dumps({run_url: RUN, pr_url: PR}[request.full_url]).encode())
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda _: Opener())
+    main()
+    urls = {"present": [run_url, pr_url], "denied": [run_url], "absent": []}[mode]
+    assert calls == [(url, "GET", f"Bearer {token}") for url in urls]
+    reason = "independent-lesson-finding-unavailable" if mode == "present" else "github-evidence-unavailable"
+    assert summary.read_text() == f"### Automatic lesson draft: no write\n\nDisposition: `{reason}`\n"
+
+
+def test_owner_read_never_inherits_the_probe_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-read-token")
+    calls = []
+
+    class Opener:
+        def open(self, request, timeout):
+            calls.append(request.get_header("Authorization"))
+            return BytesIO(b"{}")
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda _: Opener())
+    assert _get("/issues/3417") == {}
+    assert calls == [None]
