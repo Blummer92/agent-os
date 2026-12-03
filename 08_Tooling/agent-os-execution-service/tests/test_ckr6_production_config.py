@@ -95,11 +95,36 @@ def test_config_file_must_not_be_group_or_world_writable(tmp_path):
         load_config(env)
 
 
-def test_missing_config_path_refuses(tmp_path):
-    with pytest.raises(ConfigError, match="config-path-missing"):
-        load_config({})
+def test_absent_config_defaults_off():
+    config = load_config({})
+    assert config.enabled is False
+    assert ModeSwitch(config).current() is Ckr6Mode.OFF
+
+
+@pytest.mark.parametrize("path", ["", "relative.json"])
+def test_explicit_invalid_path_refuses(path):
     with pytest.raises(ConfigError, match="config-path-invalid"):
-        load_config({"AGENT_OS_CKR6_CONFIG": "relative.json"})
+        load_config({"AGENT_OS_CKR6_CONFIG": path})
+
+
+@pytest.mark.parametrize("host", ["provider.invalid:0", "provider.invalid:65536",
+                                  "provider.invalid:bad", "provider.invalid:", "[bad"])
+def test_invalid_provider_ports_fail_at_config_load(tmp_path, host):
+    env = write_config(tmp_path, provider_base="https://" + host)
+    with pytest.raises(ConfigError, match="config-provider-base-url-invalid"):
+        load_config(env)
+
+
+def test_disabled_factory_does_not_open_audit_or_metrics(tmp_path):
+    from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+
+    env = write_config(tmp_path, enabled=False)
+    service = build_production_ckr6_service(env)
+    service.flush_metrics()
+    assert service.observer.audit is None
+    assert service.transport is service.lesson_reader is service.gateway is None
+    assert not (tmp_path / "ckr6" / "audit").exists()
+    assert not (tmp_path / "ckr6" / "metrics.json").exists()
 
 
 @pytest.mark.parametrize("content, expected", [

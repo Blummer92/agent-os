@@ -60,7 +60,7 @@ class ProductionCkr6Service:
     def flush_metrics(self) -> None:
         """Atomically export the metrics snapshot (finite labels, bounded ints only)."""
         path = self.config.metrics_path
-        if path is None:
+        if not self.config.enabled or path is None:
             return
         data = json.dumps(self.metrics.snapshot(), sort_keys=True).encode()
         tmp = f"{path}.{os.getpid()}.tmp"
@@ -77,8 +77,9 @@ def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpP
     settings = config.provider
     assert settings is not None
     parts = urlsplit(settings.base_url)
+    port = parts.port
     return HttpProviderBackend(
-        parts.hostname, parts.port or 443, env[PROVIDER_CREDENTIAL_ENV],
+        parts.hostname, 443 if port is None else port, env[PROVIDER_CREDENTIAL_ENV],
         timeout=settings.timeout_seconds, scheme="https", wire=settings.wire, model=settings.model,
         max_tokens=settings.max_tokens, max_response_bytes=settings.max_response_bytes,
         ca_file=settings.ca_file, base_path=parts.path.rstrip("/"))
@@ -104,7 +105,7 @@ def build_production_ckr6_service(
         raise ConfigError("notion-adapter-not-canonical")
 
     metrics = Metrics()
-    audit = AuditLog(config.audit_log_path)
+    audit = AuditLog(config.audit_log_path) if config.enabled else None
     observer = Ckr6Observer(metrics=metrics, audit=audit, alerts=AlertEvaluator(clock=clock), log=log, clock=clock)
     mode = ModeSwitch(config)
     service = ProductionCkr6Service(config=config, mode=mode, observer=observer, metrics=metrics, transport=None,

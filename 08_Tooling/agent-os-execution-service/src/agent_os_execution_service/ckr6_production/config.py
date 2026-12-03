@@ -140,9 +140,13 @@ def _provider(raw: object) -> ProviderSettings:
     if set(raw) - _PROVIDER_KEYS:
         raise ConfigError("config-provider-unknown-key")
     url = raw.get("base_url")
-    parts = urlsplit(url) if type(url) is str else None
+    try:
+        parts = urlsplit(url) if type(url) is str else None
+        port = parts.port if parts is not None else None
+    except ValueError:
+        raise ConfigError("config-provider-base-url-invalid") from None
     if (parts is None or parts.scheme != "https" or not parts.hostname or parts.username or parts.password
-            or parts.query or parts.fragment):
+            or parts.query or parts.fragment or port == 0 or parts.netloc.endswith(":")):
         raise ConfigError("config-provider-base-url-invalid")
     wire = raw.get("wire")
     if wire not in ("agent-os-v1", "anthropic-messages"):
@@ -233,10 +237,14 @@ def parse_config(raw: object, env: Mapping[str, str]) -> ProductionConfig:
 def load_config(env: Mapping[str, str] | None = None) -> ProductionConfig:
     """Read ``AGENT_OS_CKR6_CONFIG``. Absent variable = OFF with no other settings required."""
     env = os.environ if env is None else env
-    path = env.get(CONFIG_ENV)
-    if not path:
-        raise ConfigError("config-path-missing")
-    if not os.path.isabs(path):
+    if CONFIG_ENV not in env:
+        return parse_config({
+            "enabled": False, "allowed_repositories": [GITHUB_REPOSITORY],
+            "request_author_login": DEFAULT_ALLOWED_ACTOR, "host_instructions": "CKR6 disabled",
+            "mode_file": os.devnull, "journal_dir": os.devnull, "audit_log_path": os.devnull,
+        }, {})
+    path = env[CONFIG_ENV]
+    if type(path) is not str or not os.path.isabs(path) or "\x00" in path:
         raise ConfigError("config-path-invalid")
     try:
         st = os.stat(path)
