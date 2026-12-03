@@ -132,8 +132,9 @@ def test_values_multi_select_rejects_non_list_with_finite_diagnostic(bad):
 
 @pytest.mark.parametrize("count", [0, 1, 99, 100])
 def test_values_multi_select_accepts_up_to_one_hundred_options(count):
-    row = property_page("Applies To", "multi_select", [{"name": "lesson"}] * count)
-    assert _values(row, ("Applies To",)) == {"Applies To": ("lesson",) * count}
+    names = tuple(f"lesson {n}" for n in range(count))
+    row = property_page("Applies To", "multi_select", [{"name": name} for name in names])
+    assert _values(row, ("Applies To",)) == {"Applies To": names}
 
 
 @pytest.mark.parametrize("count", [101, 102])

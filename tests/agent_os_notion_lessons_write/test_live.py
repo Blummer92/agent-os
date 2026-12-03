@@ -217,7 +217,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(writer["concurrency"]["cancel-in-progress"])
         self.assertIn("github.event_name == 'issue_comment'", writer["if"])
         triggers = value.get("on", value.get(True))
-        self.assertEqual(set(triggers), {"issue_comment", "workflow_run", "push", "workflow_dispatch"})
+        self.assertEqual(set(triggers), {"issue_comment", "workflow_run", "push"})
         self.assertEqual(triggers["issue_comment"]["types"], ["created"])
         steps = writer["steps"]
         secrets = [step for step in steps if "NOTION_TOKEN" in step.get("env", {})]

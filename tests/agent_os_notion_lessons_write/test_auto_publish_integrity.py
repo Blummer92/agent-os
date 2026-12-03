@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from scripts.agent_os_notion_lessons_write import auto_publish as auto, catalog, writer
-from scripts.agent_os_notion_lessons_write.admission import WriteBlocked
+from scripts.agent_os_notion_lessons_write.admission import OWNER_ID, WriteBlocked
 from scripts.agent_os_notion_lessons_write.verify_live_write import verify_persisted_write
 from tests.agent_os_notion_lessons_write.test_auto_publish import (
     BASE, HEAD, KEY, POLICY, REF, DraftClient, digest, manifest,
@@ -29,8 +29,8 @@ def context(before=BASE, head=HEAD):
 def select_bytes(before, after, *, recovery=False, loader=catalog.entry_for):
     event, env = context()
     if recovery:
-        env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR_ID=str(auto.OWNER_ID))
-        event.update(sender={"id": auto.OWNER_ID}, inputs={"request_id": KEY})
+        env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR_ID=str(OWNER_ID))
+        event.update(sender={"id": OWNER_ID}, inputs={"request_id": KEY})
     return auto.select_request(event, env, checkout_sha=HEAD, is_ancestor=lambda *_: True,
                                read_manifest={BASE: before, HEAD: after}.__getitem__, load_entry=loader)
 
@@ -44,7 +44,8 @@ def changed_entry():
 def test_repository_manifest_pins_complete_catalog_entry():
     head = Path(auto.MANIFEST).read_bytes()
     assert select_bytes(manifest(), head) == (KEY, digest())
-    assert select_bytes(manifest(), head, recovery=True) == (KEY, digest())
+    with pytest.raises(WriteBlocked, match="auto-context-untrusted"):
+        select_bytes(manifest(), head, recovery=True)
     assert auto.reviewed_entry_digest(changed_entry()) != digest()
     assert auto.reviewed_entry_digest({"target_lesson_id": "LL-42",
                                        "properties": catalog.lesson_for(KEY)}) != digest()
@@ -55,10 +56,11 @@ def test_repository_manifest_pins_complete_catalog_entry():
 
 @pytest.mark.parametrize("recovery", [False, True])
 def test_same_id_content_drift_and_legacy_pin_refuse(recovery):
-    with pytest.raises(WriteBlocked, match="auto-create-digest-unverified"):
+    refusal = "auto-context-untrusted" if recovery else "auto-create-digest-unverified"
+    with pytest.raises(WriteBlocked, match=refusal):
         select_bytes(manifest(), manifest(KEY), recovery=recovery, loader=lambda _: changed_entry())
     legacy = json.dumps({"version": 1, "request_ids": [KEY]}).encode()
-    with pytest.raises(WriteBlocked, match="auto-create-digest-unverified"):
+    with pytest.raises(WriteBlocked, match=refusal):
         select_bytes(manifest(), legacy, recovery=recovery)
 
 
@@ -68,8 +70,9 @@ def test_metadata_migration_is_not_an_enrollment():
         select_bytes(legacy, manifest(KEY))
     with pytest.raises(WriteBlocked, match="auto-enrollment-invalid"):
         select_bytes(legacy, manifest(KEY, "another-request"))
-    # Explicit recovery is possible only AFTER the exact pinned migration is reviewed.
-    assert select_bytes(legacy, manifest(KEY), recovery=True) == (KEY, digest())
+    # A newly pinned snapshot alone does not create or recover authority.
+    with pytest.raises(WriteBlocked, match="auto-context-untrusted"):
+        select_bytes(legacy, manifest(KEY), recovery=True)
 
 
 @pytest.mark.parametrize("bad", [None, "", "g"*64, "1"*63, 42])

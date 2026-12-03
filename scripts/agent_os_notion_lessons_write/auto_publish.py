@@ -9,8 +9,10 @@ from pathlib import Path
 import re
 import subprocess
 
-from .admission import MAX_EVENT_BYTES, OWNER_ID, REPOSITORY, REPOSITORY_ID, WORKFLOW_REF, WriteBlocked, _get, notion_id
+from .admission import MAX_EVENT_BYTES, REPOSITORY, REPOSITORY_ID, WORKFLOW_REF, WriteBlocked, _get, notion_id
+from . import catalog
 from .catalog import entry_for
+from .relevance_qualification import qualify_automatic_enrollment, reviewed_reader_contract
 from .runner import _save_receipt
 
 MANIFEST = "scripts/agent_os_notion_lessons_write/auto_publish_ids.json"
@@ -23,7 +25,7 @@ _KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
 _POLICY_SUFFIX = ":new-surface-off-v1"
 _LOCAL_REASON_CODES = frozenset({
     "auto-context-untrusted", "auto-enrollment-invalid", "auto-entry-not-create",
-    "auto-create-digest-unverified",
+    "auto-create-digest-unverified", "auto-reader-contract-invalid", "auto-reviewed-content-duplicate",
     "auto-main-moved", "auto-draft-defaults-unverified", "auto-repository-unverified",
 })
 
@@ -80,7 +82,7 @@ def _verify_create_entry(entry, expected_digest):
 
 def select_request(event: dict, env, *, checkout_sha: str, read_manifest, is_ancestor,
                    load_entry=entry_for) -> tuple[str, str]:
-    """Use only a protected push/owner recovery and enrollment from trusted Git."""
+    """Admit only the original trusted push event (including an exact replay)."""
     repository = event.get("repository")
     head = env.get("GITHUB_SHA", "")
     if (
@@ -94,34 +96,22 @@ def select_request(event: dict, env, *, checkout_sha: str, read_manifest, is_anc
         or repository.get("full_name") != REPOSITORY or repository.get("default_branch") != "main"
     ):
         raise WriteBlocked("auto-context-untrusted")
-    event_name = env.get("GITHUB_EVENT_NAME")
-    if event_name == "push":
-        before = event.get("before")
-        if (event.get("ref") != MAIN_REF or event.get("after") != head
-                or event.get("forced") is not False or event.get("deleted") is not False
-                or event.get("created") is not False or type(before) is not str
-                or _SHA.fullmatch(before) is None or before in {head, "0" * 40}
-                or not is_ancestor(before, head)):
-            raise WriteBlocked("auto-context-untrusted")
-        previous = _manifest(read_manifest(before))
-        current = _manifest(read_manifest(head))
-        if (not previous.keys() < current.keys()
-                or len(current.keys() - previous.keys()) != 1
-                or any(current[key] != digest for key, digest in previous.items())):
-            raise WriteBlocked("auto-enrollment-invalid")
-        key, = current.keys() - previous.keys()
-    elif event_name == "workflow_dispatch":
-        sender, inputs = event.get("sender"), event.get("inputs")
-        if (type(sender) is not dict or sender.get("id") != OWNER_ID
-                or env.get("GITHUB_ACTOR_ID") != str(OWNER_ID) or type(inputs) is not dict
-                or set(inputs) != {"request_id"}):
-            raise WriteBlocked("auto-context-untrusted")
-        key = inputs["request_id"]
-        current = _manifest(read_manifest(head))
-        if type(key) is not str or key not in current:
-            raise WriteBlocked("auto-enrollment-invalid")
-    else:
+    if env.get("GITHUB_EVENT_NAME") != "push":
         raise WriteBlocked("auto-context-untrusted")
+    before = event.get("before")
+    if (event.get("ref") != MAIN_REF or event.get("after") != head
+            or event.get("forced") is not False or event.get("deleted") is not False
+            or event.get("created") is not False or type(before) is not str
+            or _SHA.fullmatch(before) is None or before in {head, "0" * 40}
+            or not is_ancestor(before, head)):
+        raise WriteBlocked("auto-context-untrusted")
+    previous = _manifest(read_manifest(before))
+    current = _manifest(read_manifest(head))
+    if (not previous.keys() < current.keys()
+            or len(current.keys() - previous.keys()) != 1
+            or any(current[key] != digest for key, digest in previous.items())):
+        raise WriteBlocked("auto-enrollment-invalid")
+    key, = current.keys() - previous.keys()
     try:
         entry = load_entry(key)
     except (KeyError, TypeError, ValueError):
@@ -153,10 +143,28 @@ def _read_manifest(sha: str) -> bytes:
     return blob.stdout
 
 
+def _verify_publishable_create(key, expected_digest):
+    entry = _verify_create_entry(entry_for(key), expected_digest)
+    values = entry["properties"]
+    if not reviewed_reader_contract(values):
+        raise WriteBlocked("auto-reader-contract-invalid")
+    # The permanent claim covers a title. Refuse title-only duplicates in the
+    # reviewed catalog before trusting an external index to see the first row.
+    authored = {k: v for k, v in values.items() if k != "Lesson Learned"}
+    if any(other_key != key and other["target_lesson_id"] is None
+           and other["properties"].get("Lesson Learned") != values["Lesson Learned"]
+           and {k: v for k, v in other["properties"].items() if k != "Lesson Learned"} == authored
+           for other_key, other in catalog.LESSONS.items()):
+        raise WriteBlocked("auto-reviewed-content-duplicate")
+    if not qualify_automatic_enrollment(key):
+        raise WriteBlocked("auto-reader-contract-invalid")
+    return entry
+
+
 def publish_reviewed_create(key, *, expected_digest, head, policy, client, current_main):
     """Use the existing duplicate scan, shared reservation, and strict draft readback."""
     from .writer import _execute_entry
-    entry = _verify_create_entry(entry_for(key), expected_digest)
+    entry = _verify_publishable_create(key, expected_digest)
     draft = dict(entry["properties"])
     # The owner-attested defaults are destination-bound and checked before any
     # mutation. Activation fields still never appear in the Notion payload.
@@ -206,6 +214,8 @@ def main(argv: list[str] | None = None) -> int:
         key, digest = select_request(event, os.environ, checkout_sha=checkout.stdout.decode("ascii").strip(),
                              read_manifest=_read_manifest, is_ancestor=lambda before, after:
                              _git("merge-base", "--is-ancestor", before, after).returncode == 0)
+        if args.phase == "admit":
+            _verify_publishable_create(key, digest)
         receipt = {"status": "admitted", "reason_code": "reviewed-main-enrollment", "write_attempts": 0}
         if args.phase == "execute":
             from .live import LiveLessonsClient
@@ -225,6 +235,7 @@ def main(argv: list[str] | None = None) -> int:
             _verify_create_entry(entry_for(key), digest)
             verification = verify_persisted_write(
                 result, LiveLessonsClient, expected_request_id=key, require_dormant=True,
+                require_reader_compatible=True,
             )
             receipt = {name: result.get(name) for name in ("status", "reason_code", "write_attempts", "lesson_id")}
             receipt["verification"] = verification["status"]

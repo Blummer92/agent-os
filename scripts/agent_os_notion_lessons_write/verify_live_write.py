@@ -35,6 +35,7 @@ def verify_persisted_write(
     *,
     expected_request_id: str | None = None,
     require_dormant: bool = False,
+    require_reader_compatible: bool = False,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
 
@@ -98,5 +99,10 @@ def verify_persisted_write(
             return _outcome("unverified", "independent-content-mismatch", read_performed=True)
     except Exception:
         return _outcome("unverified", "independent-content-invalid", read_performed=True)
+    if require_reader_compatible:
+        from .relevance_qualification import reader_contract_accepts
+
+        if not reader_contract_accepts(current):
+            return _outcome("unverified", "independent-reader-contract-invalid", read_performed=True)
     return _outcome("verified-current-state", "independent-exact-canonical-state-confirmed", read_performed=True)
 

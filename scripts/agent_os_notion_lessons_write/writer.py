@@ -77,7 +77,7 @@ def _text(items: object) -> str:
     return "".join(texts)
 
 
-def _values(page: Mapping, names) -> dict:
+def _values(page: Mapping, names, *, allow_empty_old_cases: bool = False) -> dict:
     """Comparable values for the named reviewed fields only."""
     raw = page.get("properties")
     if not isinstance(raw, Mapping):
@@ -93,6 +93,9 @@ def _values(page: Mapping, names) -> dict:
             raise WriteBlocked("incomplete-page-property")
         if name == SUPPORTING_CASES:
             items = prop.get("rich_text")
+            if allow_empty_old_cases and type(items) is list and not items:
+                values[name] = ""
+                continue
             if type(items) is not list or not 1 <= len(items) <= 20:
                 raise WriteBlocked("malformed-supporting-cases")
             parts = []
@@ -140,7 +143,14 @@ def _values(page: Mapping, names) -> dict:
         elif kind == "multi_select":
             if type(item) is not list or len(item) > 100:
                 raise WriteBlocked("malformed-page-properties")
-            values[name] = tuple(option.get("name") for option in item if isinstance(option, Mapping))
+            options = []
+            for option in item:
+                name_value = option.get("name") if isinstance(option, Mapping) else None
+                if (type(name_value) is not str or not 1 <= len(name_value) <= 100
+                        or name_value.strip() != name_value or name_value in options):
+                    raise WriteBlocked("malformed-page-properties")
+                options.append(name_value)
+            values[name] = tuple(options)
         else:
             values[name] = item
     return values
@@ -642,7 +652,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             result.update(page_id=page_id, lesson_id=_lesson_id(existing),
                           revision=existing["last_edited_time"])
             added_supporting_refs = _check_evidence_append(existing, lesson)
-            if _values(existing, lesson) == lesson:
+            if _values(existing, lesson, allow_empty_old_cases=True) == lesson:
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
                               activation_prerequisites=activation_prerequisites(existing))
                 return result
@@ -733,6 +743,12 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
         if _values(readback, lesson) != lesson:
             result.update(reason_code="canonical-readback-mismatch")
             return result
+        if draft_lesson is not None:
+            from .relevance_qualification import reader_contract_accepts
+
+            if not reader_contract_accepts(readback):
+                result.update(reason_code="canonical-reader-contract-invalid")
+                return result
         if existing is not None:
             before = {key: value for key, value in existing["properties"].items() if key not in lesson}
             after = {key: value for key, value in readback["properties"].items() if key not in lesson}

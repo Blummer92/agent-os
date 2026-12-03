@@ -55,6 +55,12 @@ class DraftClient(Client):
     def create(self, intended):
         result = super().create(intended)
         self.page["properties"]["Status"]["select"] = {"name": self.default}
+        for prop in self.page["properties"].values():
+            kind = prop.get("type")
+            if kind in ("title", "rich_text"):
+                for item in prop[kind]:
+                    if "text" in item:
+                        item["plain_text"] = item["text"]["content"]
         self.rows = [self.page]
         return result
 
@@ -91,14 +97,12 @@ class AutoPublishTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(WriteBlocked, "auto-entry-not-create"):
                 select(current=(key,))
 
-    def test_recovery_requires_exact_owner_and_an_enrolled_id(self):
+    def test_recovery_requires_original_push_not_owner_snapshot(self):
         event = {"sender": {"id": OWNER_ID}, "inputs": {"request_id": KEY}}
         dispatch = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR_ID": str(OWNER_ID)}
-        self.assertEqual(select(event_changes=event, env_changes=dispatch), KEY)
         with self.assertRaisesRegex(WriteBlocked, "auto-context-untrusted"):
-            select(event_changes={**event, "sender": {"id": OWNER_ID + 1}}, env_changes=dispatch)
-        with self.assertRaisesRegex(WriteBlocked, "auto-enrollment-invalid"):
-            select(event_changes={**event, "inputs": {"request_id": "unregistered"}}, env_changes=dispatch)
+            select(event_changes=event, env_changes=dispatch)
+        self.assertEqual(select(env_changes={"GITHUB_RUN_ATTEMPT": "2"}), KEY)
 
     def test_create_uses_real_writer_and_never_sends_activation_fields(self):
         client = DraftClient()

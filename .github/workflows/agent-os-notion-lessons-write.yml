@@ -4,12 +4,6 @@ on:
   push:
     branches: [main]
     paths: [scripts/agent_os_notion_lessons_write/auto_publish_ids.json]
-  workflow_dispatch:
-    inputs:
-      request_id:
-        description: Reviewed create ID already enrolled on main (recovery only)
-        type: string
-        required: true
   issue_comment:
     types: [created]
   workflow_run:
@@ -147,7 +141,7 @@ jobs:
         run: python -m scripts.agent_os_notion_lessons_write.qa_readiness
 
   reviewed_draft_auto_publish:
-    if: ${{ github.repository_id == '1289370915' && github.ref == 'refs/heads/main' && github.ref_protected && vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.sender.id == 32861845)) }}
+    if: ${{ github.repository_id == '1289370915' && github.ref == 'refs/heads/main' && github.ref_protected && vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH == 'true' && github.event_name == 'push' }}
     permissions:
       contents: write
     concurrency:
@@ -156,7 +150,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      PYTHONPATH: src:08_Tooling/workflow-scheduler/src:.
+      PYTHONPATH: src:08_Tooling/workflow-scheduler/src:08_Tooling/agent-memory-context-manager/src:.
       AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH: ${{ vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH }}
     steps:
       - name: Check out only the exact protected main revision

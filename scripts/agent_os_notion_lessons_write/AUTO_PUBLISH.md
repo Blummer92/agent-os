@@ -8,7 +8,7 @@ This route ends the second, manual publish-comment step. Enrolling one new revie
 2. Set repository variable `AGENT_OS_AUTO_DRAFT_SOURCE_POLICY` to the canonical hyphenated data-source UUID followed by `:new-surface-off-v1` only after verifying those defaults. Clear the opt-in if the destination or defaults change. Then set `AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH` to `true` once approved. Without both, no automatic create can occur. Never change repository protections for this job.
 3. Review an accepted lesson's exact descriptive fields in `catalog.py` and enroll its create request ID in `auto_publish_ids.json`. The protected main push must add exactly one ID and remove none. The workflow independently rereads the exact commit, serializes with the manual writer, uses the full bounded live duplicate scan and shared durable reservation, never writes Status or Surface Before Work, and requires canonical dormant readback.
 
-The #4202 draft has one reviewed-entry candidate in this PR. If it lands before enablement, the owner can use **Run workflow** with that already-enrolled request ID (no issue comment) after qualification. Do not use recovery to blindly repeat an uncertain write. A retained reservation or possible duplicate requires reconciliation, not releasing the reservation or reposting. To disable the route, clear the opt-in variable. No secrets or live Notion changes are part of validation.
+The #4202 draft has one reviewed-entry candidate in this PR. There is no snapshot-only **Run workflow** route: membership at the current tip does not prove an eligible original push. After enablement and qualification, an eligible original protected-main push can be re-run with its original event, but only while its exact SHA is still current and without rearming any permanent claim. A draft that landed while disabled, a missing original event, or an advanced main needs separately reviewed reconciliation through the existing owner-governed procedure, not synthetic push metadata. Do not use recovery to blindly repeat an uncertain write. A retained reservation or possible duplicate requires reconciliation, not releasing the reservation or reposting. To disable the route, clear the opt-in variable. No secrets or live Notion changes are part of validation.
 
 ## Reviewed content and retrieval metadata
 
@@ -24,14 +24,29 @@ Cases. Compare the reviewed catalog change and its pin in the same review.
 An older ID-only record cannot run, including through owner recovery. A
 migration that only pins previously enrolled IDs is not a new enrollment
 and does not publish. Keep it separate from any new enrollment; previously
-pinned values are immutable. A recovered create must use the newly reviewed
-pinned content and remains subject to the permanent reservation.
+pinned values are immutable. A rerun replays the authoritative originating push,
+including the same before and after snapshots; a migration-only snapshot is
+not standalone publication authorization.
 
-Supporting Cases is optional reviewed rich text, distinct from Supporting
-Source Links. Use bounded, semicolon-separated applicability clauses, with
-a concrete positive and a separate exclusion where applicable. Test actual
-no-ID retrieval with both relevant and adjacent task descriptions before
-considering surfacing. Catalog publication and eligibility remain separate:
+Supporting Cases is reviewed rich text, distinct from Supporting Source Links.
+The automatic route requires explicit applicability and reviewed positive
+and close-negative scenarios in `qualify_automatic_enrollment`. A new
+enrollment without those scenarios fails closed. Manual writer behavior
+and owner activation are separate. The workflow runs the existing CKR
+selector against the authored, serialized payload before publication and
+requires parser-compatible content in both canonical write readbacks.
+This is bounded qualification, not evidence of live retrieval. Catalog publication and eligibility remain separate:
 the automatic writer never sends activation fields and requires a dormant
 readback. Neither a matching offline row nor a persisted draft proves that
 live Coder saw the lesson.
+
+
+`contents:write`, the protected-main policy, the shared permanent title
+reservation and both write-readback steps retain their previous scope.
+Reviewed creates with identical non-title payload but different titles
+refuse automatic enrollment instead of trusting a possibly stale index.
+This does not guarantee semantic uniqueness for rewritten content or for
+other authorized writers. The exact-head fence can strand queued work; the
+automatic route intentionally does not relax it. Keep the policy off until
+exact review governance, durable dormant defaults, and authorized isolated
+publication/readback evidence are independently established.

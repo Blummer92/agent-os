@@ -11,6 +11,8 @@ import urllib.error
 
 import pytest
 
+from scripts.agent_os_notion_lessons_write.admission import OWNER_ID
+
 from scripts.agent_os_notion_lessons_write import auto_publish as auto
 from scripts.agent_os_notion_lessons_write import catalog
 from scripts.agent_os_notion_lessons_write.create_reservation import reservation_ref
@@ -81,7 +83,12 @@ class OfflineTransport:
     def canonical_row():
         row = page()
         for name, payload in properties(KEY).items():
-            row["properties"][name] = {"type": catalog.WRITABLE_TYPES[name], **payload}
+            kind = catalog.WRITABLE_TYPES[name]
+            if kind in ("title", "rich_text"):
+                payload[kind] = [
+                    {**item, "plain_text": item["text"]["content"]} for item in payload[kind]
+                ]
+            row["properties"][name] = {"type": kind, **payload}
         row["properties"]["Status"]["select"] = {"name": "New"}
         return row
 
@@ -178,12 +185,14 @@ def invoke(monkeypatch, repo, fault, suffix="", phase="execute"):
         event["after"] = base
     elif fault == "policy-destination":
         env["AGENT_OS_AUTO_DRAFT_SOURCE_POLICY"] = PAGE_ID + ":new-surface-off-v1"
-    elif fault in {"recovery", "recovery-unenrolled", "recovery-wrong-actor"}:
-        env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR_ID=str(auto.OWNER_ID))
-        event.update(sender={"id": auto.OWNER_ID},
+    elif fault == "recovery":
+        env["GITHUB_RUN_ATTEMPT"] = "2"  # GitHub reuses the original push payload.
+    elif fault in {"snapshot-dispatch", "recovery-unenrolled", "recovery-wrong-actor"}:
+        env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR_ID=str(OWNER_ID))
+        event.update(sender={"id": OWNER_ID},
                      inputs={"request_id": "not-enrolled" if fault == "recovery-unenrolled" else KEY})
         if fault == "recovery-wrong-actor":
-            env["GITHUB_ACTOR_ID"] = str(auto.OWNER_ID + 1)
+            env["GITHUB_ACTOR_ID"] = str(OWNER_ID + 1)
     elif fault in {"manifest-duplicate-field", "catalog-update-entry"}:
         path = Path(auto.MANIFEST)
         path.write_bytes(b'{"version":1,"version":1,"request_ids":["' + KEY.encode() + b'"]}'
@@ -239,7 +248,8 @@ def test_protected_push_runs_full_chain_and_keeps_draft_dormant(monkeypatch, rep
     ("independent-surface", "independent-readback-unconfirmed", "uncertain", 1, 1, 2),
     ("independent-parent", "independent-readback-unconfirmed", "uncertain", 1, 1, 2),
     ("independent-timeout", "independent-readback-unconfirmed", "uncertain", 1, 1, 2),
-    ("recovery-unenrolled", "auto-enrollment-invalid", "blocked", 0, 0, 0),
+    ("snapshot-dispatch", "auto-context-untrusted", "blocked", 0, 0, 0),
+    ("recovery-unenrolled", "auto-context-untrusted", "blocked", 0, 0, 0),
     ("recovery-wrong-actor", "auto-context-untrusted", "blocked", 0, 0, 0),
 ])
 def test_boundary_faults(monkeypatch, repo, fault, reason, status, refs, posts, gets):
@@ -290,7 +300,7 @@ def test_second_complete_scan_reuses_late_visible_canonical_duplicate(monkeypatc
     assert transport.scan_count == 2 and transport.posts == [] and refs == 0
 
 
-def test_owner_recovery_uses_already_enrolled_request_without_manual_comment(monkeypatch, repo):
+def test_replay_of_original_push_needs_no_new_comment_or_authority(monkeypatch, repo):
     code, receipt, transport, refs = invoke(monkeypatch, repo, "recovery")
     assert code == 0 and receipt["status"] == "persisted"
     assert len(transport.posts) == refs == 1
