@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import json
-
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from scripts.agent_os_issue_labels.pr_branch_refresh_actions import BranchRefreshActionsTrigger
-from scripts.agent_os_issue_labels.pr_branch_refresh_actions_runner import run_branch_refresh_actions
+from scripts.agent_os_issue_labels.pr_branch_refresh_actions_runner import (
+    _append_owner_approval_summary,
+    format_refresh_result_line,
+    run_branch_refresh_actions,
+)
 from scripts.agent_os_issue_labels.pr_branch_refresh_authorization import (
     RefreshAuthorization,
     RefreshAuthorizationState,
@@ -80,7 +85,10 @@ class FakeRepo:
         self.owner = SimpleNamespace(login="Blummer92", type="User")
         self.issue = FakeIssue(comments)
         self.pr = SimpleNamespace(
-            head=SimpleNamespace(sha=HEAD),
+            head=SimpleNamespace(sha=HEAD, repo=SimpleNamespace(full_name=REPO)),
+            base=SimpleNamespace(ref="main"),
+            state="open",
+            changed_files=1,
             get_files=lambda: [SimpleNamespace(filename="a.py")],
         )
 
@@ -365,3 +373,80 @@ def test_receipt_publication_failure_preserves_refresh_result_and_http_status():
     assert "authorization.receipt-publication-failed" in result.reason_codes
     assert "authorization.receipt-publication-http-403" in result.reason_codes
     assert result.authorization_receipt_published is False
+
+
+def test_missing_authorization_prepares_copyable_exact_owner_draft(tmp_path):
+    github = FakeGithub([])
+    calls = []
+    request = replace(trigger(), trigger_comment_id=100)
+    result = run_branch_refresh_actions(
+        trigger=request, github_client=github, repository_root="/repo",
+        invocation_id="actions:1:1", environment={"GITHUB_TOKEN": "do-not-print"},
+        refresh_callable=converged_refresh(authorization(), calls),
+    )
+    assert result.status == "blocked" and result.reason_codes == ("authorization.absent",)
+    assert result.mutation_count == 0 and not result.side_effects_performed
+    assert not calls and not github.repo.issue.created and result.authorization_id is None
+    draft = result.owner_approval_draft
+    assert draft is not None
+    marker, payload = draft.split("\n")
+    body = json.loads(payload)
+    assert marker == AUTHORIZATION_MARKER
+    assert body["expected_head_sha"] == HEAD and body["expected_main_sha"] == MAIN
+    assert body["allowed_changed_paths"] == ["a.py"]
+    assert body["branch_refresh_authorized"] is True and body["label_write_authorized"] is False
+    assert "do-not-print" not in draft
+    assert draft not in format_refresh_result_line(result)
+    summary = tmp_path / "summary.md"
+    _append_owner_approval_summary(str(summary), result)
+    assert draft in summary.read_text()
+    assert "not a GitHub approval" in summary.read_text()
+
+    # Exposing the text does not admit it. Only the existing owner-source reader can.
+    github.repo.issue.comments = [FakeComment(11, draft, login="github-actions[bot]")]
+    bot = run_branch_refresh_actions(
+        trigger=request, github_client=github, repository_root="/repo",
+        invocation_id="actions:2:1", environment={}, refresh_callable=converged_refresh(authorization(), calls),
+    )
+    assert bot.status == "blocked" and not calls and not github.repo.issue.created
+
+    github.repo.issue.comments = [FakeComment(12, draft)]
+    grant = authorization(
+        forbidden_paths=(), label_write_authorized=False,
+        required_validation_command_ids=tuple(body["required_validation_command_ids"]),
+        owner_decision_reference=body["owner_decision_reference"],
+    )
+    assert body["authorization_id"] == grant.authorization_id
+    owner = run_branch_refresh_actions(
+        trigger=request, github_client=github, repository_root="/repo",
+        invocation_id="actions:3:1", environment={}, refresh_callable=converged_refresh(grant, calls),
+    )
+    assert owner.status == "converged" and len(calls) == 1
+    assert owner.owner_approval_draft is None and len(github.repo.issue.created) == 1
+
+
+@pytest.mark.parametrize("case", ["incomplete-scope", "fork", "closed", "wrong-base", "moved-head", "moved-main"])
+def test_missing_authorization_omits_draft_without_stable_verified_scope(case):
+    github = FakeGithub([])
+    pr = github.repo.pr
+    if case == "incomplete-scope":
+        pr.changed_files = 2
+    elif case == "fork":
+        pr.head.repo.full_name = "other/agent-os"
+    elif case == "closed":
+        pr.state = "closed"
+    elif case == "wrong-base":
+        pr.base.ref = "stack-parent"
+    elif case == "moved-head":
+        reads = iter((pr, SimpleNamespace(**(vars(pr) | {"head": SimpleNamespace(sha="3" * 40, repo=pr.head.repo)}))))
+        github.repo.get_pull = lambda number: next(reads)
+    else:
+        reads = iter((MAIN, "3" * 40))
+        github.repo.get_branch = lambda name: SimpleNamespace(commit=SimpleNamespace(sha=next(reads)))
+    calls = []
+    result = run_branch_refresh_actions(
+        trigger=replace(trigger(), trigger_comment_id=100), github_client=github, repository_root="/repo",
+        invocation_id="actions:1:1", environment={}, refresh_callable=converged_refresh(authorization(), calls),
+    )
+    assert result.status == "blocked" and result.reason_codes == ("authorization.absent",)
+    assert result.owner_approval_draft is None and not calls and not github.repo.issue.created
