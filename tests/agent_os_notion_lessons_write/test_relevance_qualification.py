@@ -324,6 +324,7 @@ def test_structural_fixture_accepts_exact_descriptive_types_without_narrative_pa
         "Supporting Source Links": (
             "https://github.com/Blummer92/agent-os/issues/3417",
         ),
+        "Supporting Cases": "Run the registered continuation consumer; Do not apply to static documentation",
     })
     assert catalog.validate_entry(entry) is entry
     assert set(entry["properties"]) == set(catalog.WRITABLE_TYPES)
@@ -474,3 +475,23 @@ def test_executor_outcome_review_refuses_wrong_or_misplaced_guidance(overrides):
     )
     assert not outcome.qualified
     assert not outcome.publication_authorized and not outcome.activation_authorized
+
+
+def test_automatic_relevance_has_an_independently_worded_positive_and_two_negatives(monkeypatch):
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    original = relevance.qualify_reviewed_create
+    observed = []
+
+    def check(request_id, *, positive_requests, hard_negative_requests):
+        assert len(positive_requests) == len(hard_negative_requests) == 2
+        assert all(not r.known_knowledge_refs for r in (*positive_requests, *hard_negative_requests))
+        assert "status C" in positive_requests[1].task_reference
+        report = original(request_id, positive_requests=positive_requests,
+                          hard_negative_requests=hard_negative_requests)
+        observed.append((report.positive_hits, report.hard_negative_false_positives))
+        return report
+
+    monkeypatch.setattr(relevance, "qualify_reviewed_create", check)
+    assert relevance.qualify_automatic_enrollment("ckr-4202-copy-versus-rename-scope")
+    assert observed == [(2, 0)]
