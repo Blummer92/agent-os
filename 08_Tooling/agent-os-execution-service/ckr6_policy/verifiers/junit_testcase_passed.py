@@ -33,9 +33,15 @@ def verify(artifact_zip, criterion_id, arguments):
                 return False
             with archive.open(named[0]) as handle:
                 data = handle.read(MAX_MEMBER_BYTES + 1)
-        if len(data) > MAX_MEMBER_BYTES or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+        # XML parsers also accept UTF-16 and other encodings. A byte scan for
+        # ASCII <!DOCTYPE can miss encoded entity declarations, so parse only
+        # bounded UTF-8 text after checking for DTD/ENTITY declarations.
+        if len(data) > MAX_MEMBER_BYTES or b"\x00" in data:
             return False
-        root = ET.fromstring(data)
+        text = data.decode("utf-8-sig")
+        if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
+            return False
+        root = ET.fromstring(text)
         classname, name = testcase.split("::", 1)
         matches = [case for case in root.iter("testcase")
                    if case.get("classname") == classname and case.get("name") == name]
