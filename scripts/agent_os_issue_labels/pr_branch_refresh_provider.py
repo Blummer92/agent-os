@@ -573,11 +573,6 @@ def project_github_changed_paths(
             if type(previous) is not str or not previous or "\x00" in previous or previous == filename:
                 raise ValueError("renamed github file row is missing its previous path")
             expanded.add(previous)
-        elif previous is not None:
-            if type(previous) is not str or not previous or "\x00" in previous:
-                raise ValueError("github file row carries a malformed previous path")
-            if previous != filename:
-                expanded.add(previous)
     if len(set(filenames)) != len(filenames):
         raise ValueError("github file list contains a duplicate filename")
     return tuple(sorted(expanded))

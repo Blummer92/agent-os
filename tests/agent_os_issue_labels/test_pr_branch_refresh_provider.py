@@ -1387,6 +1387,17 @@ def test_projection_accepts_mapping_rows_and_swap_renames():
     assert project_github_changed_paths(rows, expected_row_count=2) == ("a.py", "b.py")
 
 
+def test_projection_copy_does_not_admit_unchanged_source_path():
+    rows = [
+        {"filename": "new.py", "status": "copied", "previous_filename": "old.py"},
+        {"filename": "kept.py", "status": "modified"},
+    ]
+    assert project_github_changed_paths(rows, expected_row_count=2) == (
+        "kept.py",
+        "new.py",
+    )
+
+
 def test_projection_rejects_incomplete_file_list_and_missing_rename_source():
     import pytest
 
@@ -1468,3 +1479,32 @@ def test_lineage_integrity_accepts_rename_when_projection_includes_both_paths(tm
     assert subject._lineage_integrity_blocker(
         merge_base_sha=base, expected_head_sha=head, admitted_paths=("new_name.py",)
     ) == "lineage-integrity.admitted-scope-mismatch"
+def test_lineage_integrity_copy_agrees_with_git_no_renames(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.name", "Agent OS Test")
+    _git(repo, "config", "user.email", "agent-os-test@example.invalid")
+    base = _commit_file(repo, "old_name.py", "old\n", "base")
+    _git(repo, "switch", "-qc", "feature", base)
+    head = _commit_file(repo, "new_name.py", "old\n", "copy file")
+
+    git_paths = tuple(sorted(_git_out(
+        repo, "diff", "--name-only", "--no-renames", base, head
+    ).splitlines()))
+    assert git_paths == ("new_name.py",)
+    projected = project_github_changed_paths(
+        [_file_row("new_name.py", status="copied", previous_filename="old_name.py")],
+        expected_row_count=1,
+    )
+    assert projected == git_paths
+
+    subject = _local_integrity_provider(repo)
+    assert subject._lineage_integrity_blocker(
+        merge_base_sha=base, expected_head_sha=head, admitted_paths=projected
+    ) is None
+    assert subject._lineage_integrity_blocker(
+        merge_base_sha=base, expected_head_sha=head,
+        admitted_paths=("new_name.py", "old_name.py"),
+    ) == "lineage-integrity.admitted-scope-mismatch"
+
