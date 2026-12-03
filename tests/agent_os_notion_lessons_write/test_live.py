@@ -211,12 +211,15 @@ class WorkflowTests(unittest.TestCase):
         # Create-once protection requires an atomic, permanent GitHub ref.
         # Only the trusted main workflow with owner admission can use this
         # contents:write scope, and the token is passed only to execute.
-        self.assertEqual(value["permissions"], {"contents": "write"})
-        self.assertFalse(value["concurrency"]["cancel-in-progress"])
+        writer = value["jobs"]["lessons_write"]
+        self.assertEqual(value["permissions"], {})
+        self.assertEqual(writer["permissions"], {"contents": "write"})
+        self.assertFalse(writer["concurrency"]["cancel-in-progress"])
+        self.assertIn("github.event_name == 'issue_comment'", writer["if"])
         triggers = value.get("on", value.get(True))
-        self.assertEqual(set(triggers), {"issue_comment"})
+        self.assertEqual(set(triggers), {"issue_comment", "workflow_run"})
         self.assertEqual(triggers["issue_comment"]["types"], ["created"])
-        steps = value["jobs"]["lessons_write"]["steps"]
+        steps = writer["steps"]
         secrets = [step for step in steps if "NOTION_TOKEN" in step.get("env", {})]
         self.assertEqual(len(secrets), 1)
         names = [step.get("name") for step in steps]
