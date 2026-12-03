@@ -1779,6 +1779,27 @@ def test_supervisor_missing_readiness_kills_and_reaps_child(monkeypatch, tmp_pat
                 child.wait()
 
 
+def _hosted_privileged_pythonpath(service: Path) -> str:
+    """Pin only checkout import roots; never inherit a caller's PYTHONPATH.
+
+    The repo root is needed for 'scripts.agent_os_candidate_packet', imported
+    transitively while collecting the one-shot isolation test.
+    """
+    repository = service.parents[1]
+    return os.pathsep.join((str(repository), str(service / "src"),
+                            str(repository / "src")))
+
+
+def test_hosted_privileged_pythonpath_includes_repo_without_inheriting_loader_hooks(monkeypatch):
+    service = Path(__file__).resolve().parents[1]
+    repository = service.parents[1]
+    monkeypatch.setenv("PYTHONPATH", "/tmp/unsafe-inherited-import-hook")
+    assert _hosted_privileged_pythonpath(service).split(os.pathsep) == [
+        str(repository), str(service / "src"), str(repository / "src"),
+    ]
+    assert "/tmp/unsafe-inherited-import-hook" not in _hosted_privileged_pythonpath(service)
+
+
 def _run_one_shot_on_hosted_privileged_runner() -> None:
     """Run the REAL isolated worker test, never downgrade a hosted skip to a pass.
 
@@ -1812,7 +1833,7 @@ def _run_one_shot_on_hosted_privileged_runner() -> None:
             "PATH=/usr/bin:/bin",
             "PYTHONDONTWRITEBYTECODE=1",
             "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1",
-            f"PYTHONPATH={service / 'src'}:{repo / 'src'}",
+            f"PYTHONPATH={_hosted_privileged_pythonpath(service)}",
             "AOS_CKR6_CI_PRIVILEGED_WITNESS=1",
         ]
         if libdir.is_dir():
