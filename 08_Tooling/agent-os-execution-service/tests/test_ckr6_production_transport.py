@@ -53,7 +53,7 @@ def test_post_is_one_request_with_auth_and_independent_readback():
     cid = t.post_comment(4026, "hello")
     record = t.read_comment(cid)
     assert record["body"] == "hello" and sim.posts == 1
-    assert sim.requests == [("POST", f"/repos/{REPO}/issues/4026/comments"),
+    assert sim.requests == [("GET", "/user"), ("POST", f"/repos/{REPO}/issues/4026/comments"),
                             ("GET", f"/repos/{REPO}/issues/comments/{cid}")]
 
 
@@ -65,10 +65,35 @@ def test_post_is_one_request_with_auth_and_independent_readback():
     (404, {}, "github-not-found"), (422, {}, "github-unexpected-status"),
 ])
 def test_failed_post_is_bounded_and_never_retried(status, headers, code):
-    http, t = scripted_transport(HttpResponse(status, headers, b"{}"))
+    http, t = scripted_transport(
+        HttpResponse(200, {}, b'{"id":32861845,"login":"Blummer92"}'), HttpResponse(status, headers, b"{}"),
+    )
     with pytest.raises(GitHubTransportError, match=code):
         t.post_comment(4026, "body")
-    assert len(http.calls) == 1
+    assert [call[0] for call in http.calls] == ["GET", "POST"]
+
+
+@pytest.mark.parametrize("field,value", [("id", 7), ("login", "not-the-owner")])
+def test_task_start_transport_refuses_an_unverified_actor_before_post(field, value):
+    _, sim, transport = make()
+    sim.authenticated_actor[field] = value
+    with pytest.raises(GitHubTransportError, match="github-request-actor-untrusted"):
+        transport.post_issue_comment(REPO, 4026, "body")
+    assert sim.requests == [("GET", "/user")]
+    assert sim.posts == 0
+
+
+def test_task_start_post_reuses_the_credential_it_verified():
+    http = Scripted(
+        HttpResponse(200, {}, b'{"id":32861845,"login":"Blummer92"}'),
+        HttpResponse(201, {}, b'{"id":99}'),
+    )
+    tokens = iter((TOKEN, "unverified-rotated-token"))
+    transport = GitHubRestTransport(http, repository=REPO, token_source=lambda: next(tokens))
+    assert transport.post_comment(4026, "body") == 99
+    assert [(method, headers["Authorization"]) for method, _, headers, _ in http.calls] == [
+        ("GET", "Bearer " + TOKEN), ("POST", "Bearer " + TOKEN),
+    ]
 
 
 def test_transport_errors_carry_finite_codes_and_never_the_token():

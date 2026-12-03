@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import pytest
 
@@ -76,6 +78,57 @@ def test_start_task_twice_is_one_observation_and_one_post(tmp_path):
     first = host.start_task(meta())
     second = host.start_task(meta())
     assert first is second and sim.posts == 1
+
+
+@pytest.mark.parametrize("change", [
+    {"linked_issue_numbers": (4197,)}, {"task_reference": "A different task"}, {"hints": {}},
+])
+def test_reused_task_id_refuses_changed_binding(tmp_path, change):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    metadata = meta()
+    session = host.start_task(metadata)
+    with pytest.raises(TaskNotStarted, match="task-id-binding-mismatch"):
+        host.start_task(replace(metadata, **change))
+    assert host.start_task(metadata) is session and sim.posts == 1
+
+
+def test_start_task_keeps_a_snapshot_of_caller_hints(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    hints = {"ecosystem_hints": ("python",)}
+    metadata = meta(hints=hints)
+    session = host.start_task(metadata)
+    hints["ecosystem_hints"] = ("typescript",)
+    assert session.metadata.hints["ecosystem_hints"] == ("python",)
+    with pytest.raises(TaskNotStarted, match="task-id-binding-mismatch"):
+        host.start_task(metadata)
+    assert sim.posts == 1
+
+
+def test_inflight_task_id_refuses_changed_binding(tmp_path, monkeypatch):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    entered, release = threading.Event(), threading.Event()
+    start = host._run_task_start
+
+    def paused(metadata):
+        entered.set()
+        assert release.wait(5)
+        return start(metadata)
+
+    monkeypatch.setattr(host, "_run_task_start", paused)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        owner = pool.submit(host.start_task, meta())
+        try:
+            assert entered.wait(5)
+            conflict = pool.submit(host.start_task, meta(issues=(4197,)))
+            with pytest.raises(TaskNotStarted, match="task-id-binding-mismatch"):
+                conflict.result(timeout=2)
+        finally:
+            release.set()
+        assert owner.result(timeout=5).metadata.linked_issue_numbers == (4026,)
+    assert sim.posts == 1
 
 
 def test_concurrent_start_for_one_task_posts_once(tmp_path):

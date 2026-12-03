@@ -29,6 +29,7 @@ import socket
 import threading
 import time
 from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
@@ -151,27 +152,38 @@ class TrustedCoderHost:
         self._write_file = write_file or _write_file
         self._lock = threading.Lock()
         self._sessions: dict[str, TaskSession] = {}
-        self._starting: dict[str, threading.Event] = {}
+        self._starting: dict[str, tuple[TrustedTaskMetadata, threading.Event]] = {}
         self.events: list[tuple[str, str]] = []  # (event, task_id) ordering evidence
 
     # ------------------------------------------------------------- task start
     def start_task(self, metadata: TrustedTaskMetadata) -> TaskSession:
+        # Freeze caller-owned hints so a later mutation cannot change the binding.
         metadata.validate()
+        metadata = replace(metadata, hints=MappingProxyType(dict(metadata.hints)))
         task_id = metadata.task_id
         with self._lock:
             existing = self._sessions.get(task_id)
             if existing is not None:
+                if existing.metadata != metadata:
+                    raise TaskNotStarted("task-id-binding-mismatch")
                 return existing
-            waiter = self._starting.get(task_id)
-            owner = waiter is None
-            if owner:
-                waiter = self._starting[task_id] = threading.Event()
+            starting = self._starting.get(task_id)
+            owner = starting is None
+            if starting is None:
+                waiter = threading.Event()
+                self._starting[task_id] = (metadata, waiter)
+            else:
+                bound, waiter = starting
+                if bound != metadata:
+                    raise TaskNotStarted("task-id-binding-mismatch")
         if not owner:
             waiter.wait()
             with self._lock:
                 session = self._sessions.get(task_id)
             if session is None:
                 raise TaskNotStarted("task-start-failed")
+            if session.metadata != metadata:
+                raise TaskNotStarted("task-id-binding-mismatch")
             return session
         try:
             session = self._run_task_start(metadata)

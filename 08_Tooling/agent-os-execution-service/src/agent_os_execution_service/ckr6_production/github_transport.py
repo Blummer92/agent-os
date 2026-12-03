@@ -156,19 +156,24 @@ class GitHubRestTransport:
         reader = PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
         return reader.read_head_observed_at(self._repository, ref, sha, pr_number)
 
-    def post_pr_request(self, issue: int, body: str, *, verify_current: Callable[[], None]) -> int:
-        """Post only with the same credential whose owner was independently read."""
+    def _verified_owner_token(self) -> str:
+        """Check the actor before any write; return the exact token checked."""
         token = self._token_source()
         actor = self._record(self._call("GET", "/user", token=token))
         if actor["id"] != DEFAULT_ALLOWED_ACTOR_ID or actor.get("login") != DEFAULT_ALLOWED_ACTOR:
             raise GitHubTransportError("github-request-actor-untrusted")
+        return token
+
+    def post_pr_request(self, issue: int, body: str, *, verify_current: Callable[[], None]) -> int:
+        """Post only with the same credential whose owner was independently read."""
+        token = self._verified_owner_token()
         verify_current()
         return self._post_comment(issue, body, token=token)
 
     def post_comment(self, issue: int, body: str) -> int:
-        return self._post_comment(issue, body)
+        return self._post_comment(issue, body, token=self._verified_owner_token())
 
-    def _post_comment(self, issue: int, body: str, *, token: str | None = None) -> int:
+    def _post_comment(self, issue: int, body: str, *, token: str) -> int:
         """Exactly one POST. Any failure is an uncertain write (never retried)."""
         if type(body) is not str or not body:
             raise GitHubTransportError("github-comment-body-invalid")
