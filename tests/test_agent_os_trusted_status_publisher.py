@@ -149,6 +149,9 @@ def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse()
         "Stop candidate while exact-current main recovery runs",
     }
     assert obsolete_recovery <= set(pub.REUSE_STEP_CONCLUSIONS)
+    # Historical reused-job shape remains exact and non-certifying; the
+    # retired steps must never reappear in today's live validation job.
+    assert all(pub.REUSE_STEP_CONCLUSIONS[name] == "skipped" for name in obsolete_recovery)
     assert obsolete_recovery.isdisjoint(names)
     assert set(names) | synthetic_steps == (
         (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse} - obsolete_recovery)
