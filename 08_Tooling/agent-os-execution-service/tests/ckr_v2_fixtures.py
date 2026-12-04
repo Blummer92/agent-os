@@ -149,17 +149,20 @@ def iso(dt: datetime) -> str:
 
 
 class RecordingProvider:
-    def __init__(self) -> None:
+    def __init__(self, *, reply: Callable[[str], str] | None = None,
+                 chunks: tuple[str, ...] = ("chunk-1", "chunk-2")) -> None:
         self.prompts: list[str] = []
+        self.calls = self.prompts  # Gateway assertions use the same recorded prompts.
+        self._reply = reply
+        self._chunks = chunks
 
     def complete(self, prompt: str) -> str:
         self.prompts.append(prompt)
-        return f"model-output-{len(self.prompts)}"
+        return self._reply(prompt) if self._reply is not None else f"model-output-{len(self.prompts)}"
 
     def stream(self, prompt: str):
         self.prompts.append(prompt)
-        yield "chunk-1"
-        yield "chunk-2"
+        yield from self._chunks
 
 
 def read_route(pager: PagedNotion) -> LessonReadRouteResolution:
