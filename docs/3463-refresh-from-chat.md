@@ -32,28 +32,11 @@ branch-refresh route, not the separately governed Ready or merge route.
    authorization and scope and remains the only branch writer. A refusal or
    uncertain write is never retried blindly; reconcile the submitted comment
    or receipt with GitHub first.
-4. Keep `submitted` separate from a proved branch update. If the host can
-   correlate a known run and bind its existing authenticated artifact
-   downloader, call `connector.read_refresh_outcome(submission, run_id=...)`.
-   The downloader takes only an artifact ID and returns the raw ZIP bytes
-   from the canonical repository, capped in transport at 64 KiB. The reader
-   checks the original owner comments, the canonical ingress run/attempt,
-   the provider's artifact digest, the exact trigger and authorization
-   binding, and live PR head/main/scope readback. It returns a bounded per-PR
-   outcome: `refreshed`, `refreshed-validation-failing`, `workflow-blocked`,
-   `workflow-unverified`, or `refreshed-receipt-unverified`. The last status
-   retains the proved branch head and its validation result, but is not a
-   successful member. A result only qualifies as receipt-verified when the
-   canonical runner carries a positive independent-readback comment ID along
-   with its published flag. Old deployed runners emit no such ID. Missing or
-   unsupported evidence stays
-   unverified; never substitute a bot comment or a green run badge.
-   This API reads one known run, never polls, posts, dispatches or discovers
-   a run. For a batch, `read_refresh_batch_outcome(submissions, run_ids=...)`
-   preserves input order and reports status counts. It is complete only if
-   every member has an independently attributed receipt, branch readback, and
-   passing exact-head validation; pending and deferred members remain visible.
-   A failed member does not stop other explicitly authorized PRs.
+4. Correlate each submitted trigger comment ID with the governed Actions
+   result. Verify current PR head and main and read back the unchanged scope
+   before reporting success. Report blocked members separately; one failure
+   need not abandon other explicitly authorized PRs. Do not treat submitted
+   as refreshed.
 5. Check CI against the verified new head. Only if the owner authorized
    validation, use the existing protected ingress where applicable:
    - Draft: explicitly requested final-candidate validation can use

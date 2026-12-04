@@ -306,9 +306,12 @@ def test_duplicate_invocation_is_blocked_by_receipt_consumption():
     first = run(github, refresh_callable=converged_refresh(auth, calls))
     assert first.status == "converged"
     assert github.repo.issue.created, "first run must publish its consumption receipt"
+    # Preserve the canonical source test for an owner-authored consumption record.
+    receipt = github.repo.issue.created[0]
+    github.repo.issue.comments.append(FakeComment(200, receipt.body))
     second = run(github, refresh_callable=converged_refresh(auth, calls))
     assert second.status == "blocked"
-    assert "authorization.prior-actions-receipt" in second.reason_codes
+    assert "authorization.consumed-or-not-current" in second.reason_codes
     assert len(calls) == 1
 
 

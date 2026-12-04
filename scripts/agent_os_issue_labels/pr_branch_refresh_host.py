@@ -5,25 +5,15 @@ authentication service. GitHub Actions remains the only branch writer.
 """
 from __future__ import annotations
 
-import hashlib
-import io
-import json
 import re
-from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
-from zipfile import ZipFile
 
 from scripts.agent_os_github_git_objects.models import require_sha40
 from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
 
 from .pr_branch_refresh_actions import _OWNER_ID, _REPOSITORY, _REPOSITORY_ID
-from .pr_branch_refresh_actions_runner import _proven_branch_write
-from .pr_branch_refresh_authorization import (
-    RefreshAuthorization,
-    RefreshAuthorizationState,
-)
 from .pr_branch_refresh_authorization_renderer import (
     render_refresh_authorization_comment,
 )
@@ -38,15 +28,9 @@ from .pr_branch_refresh_provider import project_github_changed_paths
 
 _DECISION = re.compile(r"owner-chat:sha256:[0-9a-f]{64}")
 _MAX_BATCH = 10
-_SUBMISSION_STATES = frozenset({
-    "submitted", "scope-unverified", "preflight-unavailable", "decision-already-recorded",
-    "scope-changed", "approval-unconfirmed", "trigger-unconfirmed", "shared-issue-deferred",
-})
 _ISSUE_LINK = re.compile(r"^Part of #([1-9][0-9]*)[ \t]*$", re.MULTILINE)
 _ISSUE_CLAIM = re.compile(r"^[ \t]*(?:[-*][ \t]+)?Part[ \t]+of\b", re.IGNORECASE | re.MULTILINE)
 _API = f"https://api.github.com/repos/{_REPOSITORY}"
-_INGRESS_WORKFLOW_ID = 336237141
-_MAX_RESULT_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,7 +75,6 @@ class GitHubRefreshConnector:
 
     get: Callable[[str], object]
     post_comment: Callable[[int, str], int]
-    download_artifact: Callable[[int], bytes] | None = None
 
     def _rows(self, route: str, maximum: int) -> tuple[dict, ...]:
         rows = []
@@ -138,10 +121,8 @@ class GitHubRefreshConnector:
 
     @staticmethod
     def _comment(row: dict) -> RefreshComment:
-        prefix = f"{_API}/issues/"
-        target_url = row["issue_url"]
-        target = target_url.removeprefix(prefix)
-        if target == target_url or not target.isascii() or not target.isdecimal():
+        target = row["issue_url"].removeprefix(f"{_API}/issues/")
+        if not target.isascii() or not target.isdecimal():
             raise ValueError("comment outside canonical repository")
         return RefreshComment(row["id"], int(target), row["user"]["id"], row["body"])
 
@@ -153,209 +134,6 @@ class GitHubRefreshConnector:
 
     def read_comment(self, comment_id: int) -> RefreshComment:
         return self._comment(self.get(f"{_API}/issues/comments/{comment_id}"))
-
-    def read_refresh_outcome(
-        self, submission: RefreshSubmission, *, run_id: int,
-    ) -> RefreshOutcome:
-        """Check one known run; never wait, dispatch, or infer success."""
-        unknown = RefreshOutcome(submission.pr_number, "workflow-unverified")
-        if (
-            submission.status != "submitted"
-            or not all(_positive_id(value) for value in (
-                submission.pr_number, submission.approval_comment_id,
-                submission.trigger_comment_id, run_id,
-            ))
-            or self.download_artifact is None
-        ):
-            return unknown
-        try:
-            return self._verified_outcome(submission, run_id) or unknown
-        except Exception:  # Connector and artifact errors cannot verify a run.
-            return unknown
-
-    def read_refresh_batch_outcome(
-        self, submissions: tuple[RefreshSubmission, ...], *, run_ids: Mapping[int, int],
-    ) -> RefreshBatchOutcome:
-        """Summarize one explicit batch in input order; uncertainty never counts."""
-        if (
-            type(submissions) is not tuple
-            or not 0 < len(submissions) <= _MAX_BATCH
-            or any(
-                type(item) is not RefreshSubmission
-                or not _positive_id(item.pr_number)
-                or item.status not in _SUBMISSION_STATES
-                for item in submissions
-            )
-            or len({item.pr_number for item in submissions}) != len(submissions)
-            or not isinstance(run_ids, Mapping)
-            or len(run_ids) > len(submissions)
-            or any(type(pr) is not int or pr not in {item.pr_number for item in submissions}
-                   for pr in run_ids)
-        ):
-            raise ValueError("expected one bounded batch and only its known run IDs")
-        outcomes = tuple(
-            self.read_refresh_outcome(item, run_id=run_ids.get(item.pr_number, 0))
-            if item.status == "submitted" else RefreshOutcome(item.pr_number, item.status)
-            for item in submissions
-        )
-        return RefreshBatchOutcome(outcomes)
-
-    def _verified_outcome(
-        self, submission: RefreshSubmission, run_id: int,
-    ) -> RefreshOutcome | None:
-        approval = self.read_comment(submission.approval_comment_id)
-        trigger = self.read_comment(submission.trigger_comment_id)
-        pr = submission.pr_number
-        admitted = _owner_approval(approval, pr)
-        if (
-            admitted is None
-            or admitted.state is not RefreshAuthorizationState.AUTHORIZED
-            or admitted.branch_refresh_authorized is not True
-            or approval.comment_id != submission.approval_comment_id
-            or trigger.comment_id != submission.trigger_comment_id
-            or trigger.author_id != _OWNER_ID
-            or trigger.body != f"/agent-os refresh-pr {pr}"
-            or not _positive_id(trigger.target)
-            or trigger.target == pr
-        ):
-            return None
-        route = f"{_API}/actions/runs/{run_id}"
-        run = self.get(route)
-        if (
-            run["id"] != run_id
-            or run["repository"]["id"] != _REPOSITORY_ID
-            or run["head_repository"]["id"] != _REPOSITORY_ID
-            or run["workflow_id"] != _INGRESS_WORKFLOW_ID
-            or run["event"] != "issue_comment"
-            or run["head_branch"] != "main"
-            or run["head_sha"] != admitted.expected_main_sha
-            or run["actor"]["id"] != _OWNER_ID
-            or type(run["run_attempt"]) is not int or run["run_attempt"] != 1
-            or run["status"] != "completed"
-            or run["conclusion"] not in {"success", "failure"}
-        ):
-            return None
-
-        name = f"agent-os-refresh-{run_id}-1"
-        listing = self.get(f"{route}/artifacts?name={name}&per_page=2")
-        if type(listing["total_count"]) is not int or listing["total_count"] != 1:
-            return None
-        artifact, = listing["artifacts"]
-        if (
-            not _positive_id(artifact["id"])
-            or artifact["name"] != name
-            or artifact["expired"] is not False
-            or artifact["workflow_run"]["id"] != run_id
-        ):
-            return None
-        result = _download_refresh_result(artifact, self.download_artifact)
-        if (
-            result["repository"] != _REPOSITORY or result["pr_number"] != pr
-            or result["invocation_id"] != f"actions:{run_id}:1"
-            or result["trigger_comment_id"] != submission.trigger_comment_id
-            or type(result["mutation_count"]) is not int
-        ):
-            return None
-        if (
-            result["status"] == "blocked"
-            and result["authorization_id"] in (None, admitted.authorization_id)
-            and result["mutation_count"] == 0
-            and result["side_effects_performed"] is False
-        ):
-            return RefreshOutcome(pr, "workflow-blocked", run_id)
-        receipt = result["refresh_receipt"]
-        receipt_unverified = (
-            result["status"] == "needs-decision"
-            and result["authorization_receipt_published"] is False
-            and type(result["reason_codes"]) is list
-            and "authorization.receipt-publication-failed" in result["reason_codes"]
-        )
-        status = receipt["status"] if receipt_unverified else result["status"]
-        if (
-            result["authorization_id"] != admitted.authorization_id
-            or receipt["status"] != status
-            or not _proven_branch_write(
-                receipt,
-                status=status,
-                side_effects=result["side_effects_performed"] is True,
-                mutation_count=result["mutation_count"],
-                authorization_id=admitted.authorization_id,
-                head_sha=admitted.expected_head_sha,
-                main_sha=admitted.expected_main_sha,
-            )
-        ):
-            return None
-        current = self.read_scope(pr)
-        if (
-            not _valid_scope(current, pr)
-            or current.issue_number != trigger.target
-            or current.head_sha != receipt["new_head_sha"]
-            or current.main_sha != admitted.expected_main_sha
-            or tuple(sorted(current.changed_paths)) != admitted.allowed_changed_paths
-        ):
-            return None
-        if (
-            result.get("authorization_receipt_published") is not True
-            or not _positive_id(result.get("authorization_receipt_comment_id"))
-        ):
-            outcome = "refreshed-receipt-unverified"
-        else:
-            outcome = "refreshed" if status == "converged" else "refreshed-validation-failing"
-        return RefreshOutcome(pr, outcome, run_id, current.head_sha, receipt["validation_status"])
-
-
-@dataclass(frozen=True, slots=True)
-class RefreshOutcome:
-    pr_number: int
-    status: str
-    run_id: int | None = None
-    new_head_sha: str | None = None
-    validation_status: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class RefreshBatchOutcome:
-    outcomes: tuple[RefreshOutcome, ...]
-
-    @property
-    def status_counts(self) -> tuple[tuple[str, int], ...]:
-        return tuple(sorted(Counter(item.status for item in self.outcomes).items()))
-
-    @property
-    def complete(self) -> bool:
-        return bool(self.outcomes) and all(item.status == "refreshed" for item in self.outcomes)
-
-
-def _positive_id(value: object) -> bool:
-    return type(value) is int and value > 0
-
-
-def _download_refresh_result(
-    artifact: dict, download_artifact: Callable[[int], bytes],
-) -> dict:
-    size = artifact["size_in_bytes"]
-    if not _positive_id(size) or size > _MAX_RESULT_BYTES:
-        raise ValueError("artifact exceeds the readback bound")
-    archive = download_artifact(artifact["id"])
-    if (
-        type(archive) is not bytes
-        or len(archive) != size
-        or artifact["digest"] != f"sha256:{hashlib.sha256(archive).hexdigest()}"
-    ):
-        raise ValueError("artifact bytes do not match canonical metadata")
-    # Reuse the existing archive policy without loading the CI collector when
-    # the host only submits comments.
-    from scripts.agent_os_ci_evidence_collector import validate_archive_members
-
-    if validate_archive_members(archive, max_total_bytes=_MAX_RESULT_BYTES, max_entries=1) != ["result.json"]:
-        raise ValueError("artifact is not one bounded refresh result")
-    with ZipFile(io.BytesIO(archive)) as bundle, bundle.open("result.json") as source:
-        raw = source.read(_MAX_RESULT_BYTES + 1)
-    result = json.loads(raw)
-    canonical = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    if type(result) is not dict or (canonical + "\n").encode("utf-8") != raw:
-        raise ValueError("artifact does not contain a canonical refresh result")
-    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,24 +171,19 @@ def _post_and_verify(connector: RefreshConnector, target: int, body: str) -> int
     return comment_id
 
 
-def _owner_approval(comment: RefreshComment, pr_number: int) -> RefreshAuthorization | None:
+def _matches_decision(
+    comment: RefreshComment, pr_number: int, decision_reference: str,
+) -> bool:
     if comment.author_id != _OWNER_ID:
-        return None
+        return False
     payload = _two_line_payload(comment.body, AUTHORIZATION_MARKER)
     if payload is None:
-        return None
+        return False
     record = _authorization(payload)
     if (comment.target != pr_number or record.repository.casefold() != _REPOSITORY.casefold()
             or record.pr_number != pr_number):
         raise ValueError("owner decision binding mismatch")
-    return record
-
-
-def _matches_decision(
-    comment: RefreshComment, pr_number: int, decision_reference: str,
-) -> bool:
-    record = _owner_approval(comment, pr_number)
-    return record is not None and record.owner_decision_reference == decision_reference
+    return record.owner_decision_reference == decision_reference
 
 
 def _read_initial_scope(connector: RefreshConnector, pr_number: int) -> RefreshScope | RefreshSubmission:

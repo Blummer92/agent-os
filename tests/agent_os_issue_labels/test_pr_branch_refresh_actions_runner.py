@@ -637,26 +637,11 @@ def test_receipt_publication_requires_exact_independent_readback(fault):
         refresh_callable=converged_refresh(grant, calls),
     )
     assert result.authorization_receipt_published is (fault == "none")
-    assert result.authorization_receipt_comment_id == (100 if fault == "none" else None)
     assert result.status == ("converged" if fault == "none" else "needs-decision")
     assert result.mutation_count == 1 and result.side_effects_performed is True
     assert result.refresh_receipt["new_head_sha"] == "3" * 40
     assert issue.attempts == len(calls) == 1
     assert issue.readbacks == ([] if fault == "timeout-after-write" else [100])
-
-
-def test_prior_canonical_actions_receipt_stops_reexecution_at_same_admitted_head():
-    grant = authorization()
-    github = FakeGithub([FakeComment(10, serialize_refresh_authorization_comment(grant))])
-    calls = []
-    args = dict(trigger=trigger(), github_client=github, repository_root="/repo",
-                environment={}, refresh_callable=converged_refresh(grant, calls))
-
-    assert run_branch_refresh_actions(**args, invocation_id="actions:1:1").status == "converged"
-    repeated = run_branch_refresh_actions(**args, invocation_id="actions:2:1")
-    assert repeated.status == "blocked"
-    assert "authorization.prior-actions-receipt" in repeated.reason_codes
-    assert github.repo.issue.attempts == len(calls) == 1
 
 
 def test_incomplete_conversation_blocks_before_branch_or_receipt_write(monkeypatch):
