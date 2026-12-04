@@ -23,6 +23,8 @@ from agent_os_execution_service.ckr6_model_gateway import (
     StopBoundary,
 )
 
+from ckr_v2_fixtures import FakeClock
+
 REPO = "Blummer92/agent-os"
 ISSUE = 4001
 T0 = datetime(2026, 11, 12, 12, 0, 0, tzinfo=timezone.utc)
@@ -31,17 +33,6 @@ HINTS = {
     "language_hints": ("python",),
     "capability_keywords": ("validators",),
 }
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.t = T0
-
-    def now(self) -> datetime:
-        return self.t
-
-    def sleep(self, seconds: float) -> None:
-        self.t += timedelta(seconds=seconds)
 
 
 def iso(dt: datetime) -> str:
@@ -136,7 +127,7 @@ class FakeGitHub:
     def add_result(self, body, *, at=None, login="github-actions[bot]", uid=41898282,
                    utype="Bot", repo=REPO, issue=ISSUE):
         return self._record(body, login=login, uid=uid, utype=utype,
-                            at=at or self.clock.now(), repo=repo, issue=issue)
+                            at=at or self.clock(), repo=repo, issue=issue)
 
     # -- transport protocol used by the gateway ---------------------------------
     def post_issue_comment(self, repository, issue_number, body):
@@ -146,7 +137,7 @@ class FakeGitHub:
         with self.lock:
             self.posts += 1
             rec = self._record(body, login=self.request_author, uid=1, utype="User",
-                               at=self.clock.now(), repo=repository, issue=issue_number)
+                               at=self.clock(), repo=repository, issue=issue_number)
         if self.tamper_after_post is not None:
             self.tamper_after_post(rec)
         if self.producer is not None and body.startswith(bridge.COMMAND_PREFIX):
@@ -155,7 +146,7 @@ class FakeGitHub:
             if result is not None:
                 self.add_result(
                     bridge.serialize_ckr6_result_comment(result, request_comment_id=rec["id"]),
-                    at=self.clock.now() + timedelta(seconds=self.result_delay),
+                    at=self.clock() + timedelta(seconds=self.result_delay),
                     repo=repository, issue=issue_number)
         return rec["id"]
 
@@ -172,7 +163,7 @@ class FakeGitHub:
             raise self.list_error
         if self.list_hook is not None:
             self.list_hook(self.lists)
-        now = self.clock.now()
+        now = self.clock()
         return [copy.deepcopy(r) for r in self.records
                 if self.no_time_filter or datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")) <= now]
 
@@ -194,12 +185,12 @@ class CountingBackend:
 
 
 def build(producer=sufficient_result, *, backend=None, clock=None, **gateway_kwargs):
-    clock = clock or FakeClock()
+    clock = clock or FakeClock(T0)
     store = FakeGitHub(clock, producer=producer)
     backend = backend or CountingBackend()
     config = GatewayConfig(allowed_repositories=(REPO,), request_author_login="Blummer92")
     gateway_kwargs.setdefault("verify_failed_attempt", lambda request: True)
-    gateway = ModelGateway(store, backend, config=config, clock=clock.now,
+    gateway = ModelGateway(store, backend, config=config, clock=clock,
                            sleep=clock.sleep, **gateway_kwargs)
     return gateway, store, backend, clock
 
@@ -226,6 +217,47 @@ def test_no_admission_means_zero_backend_calls():
     assert gateway.stats.backend_calls == 0
     assert gateway.stats.receipts_issued == 0
     assert "model-call-started" not in events(out)
+
+
+@pytest.mark.parametrize(
+    ("entry", "seam"),
+    [
+        ("invoke", "admit"),
+        ("invoke", "_consume"),
+        ("open_session", "admit"),
+        ("gate_launch", "_consume"),
+        ("invoke_stream", "_issue_receipt"),
+        ("invoke_stream", "_consume"),
+    ],
+)
+def test_unexpected_pre_dispatch_failure_is_terminal(monkeypatch, entry, seam):
+    gateway, store, backend, _ = build()
+    req = request()
+    fail_calls = []
+    launches = []
+
+    def fail(*args, **kwargs):
+        fail_calls.append(seam)
+        raise RuntimeError("internal diagnostic must not escape")
+
+    target = gateway._admitter if seam == "admit" else gateway
+    monkeypatch.setattr(target, seam, fail)
+    call = getattr(gateway, entry)
+    if entry == "invoke_stream":
+        with pytest.raises(StopBoundary, match="^admission-internal-error$"):
+            next(call(req))
+        replay = gateway.invoke(req)
+    else:
+        kwargs = {}
+        if entry == "gate_launch":
+            kwargs = dict(binding_sha256="a" * 64, launcher=lambda: launches.append(True))
+        outcome = call(req, **kwargs)
+        assert outcome.admitted is False and outcome.reason == "admission-internal-error"
+        replay = call(req, **kwargs)
+    assert replay.replayed and not replay.admitted and replay.reason == "admission-internal-error"
+    assert fail_calls == [seam]
+    assert backend.calls == launches == []
+    assert store.posts == (0 if seam == "admit" else 1)
 
 
 # --------------------------------------------------------------------------- P02
@@ -548,7 +580,7 @@ def test_result_after_the_absolute_deadline_never_admits():
 
 def test_cancellation_while_waiting_stops_before_any_backend_call():
     cancel = threading.Event()
-    clock = FakeClock()
+    clock = FakeClock(T0)
     orig = clock.sleep
     clock.sleep = lambda s: (cancel.set(), orig(s))[1]
     gateway, store, backend, _ = build(producer=lambda e, r: None, clock=clock)
@@ -583,9 +615,9 @@ def test_two_distinct_trusted_results_for_one_request_are_ambiguous():
         store.add_result(bridge.serialize_ckr6_result_comment(
             sufficient_result(env, rid, selected_lesson_ids=["LL-9"], selected_lessons=[
                 {"lesson_id": "LL-9", "source_revision": "r", "selection_reason_codes": []}]),
-            request_comment_id=rid), at=clock.now() + timedelta(seconds=10))
+            request_comment_id=rid), at=clock() + timedelta(seconds=10))
         return sufficient_result(env, rid)
-    clock = FakeClock()
+    clock = FakeClock(T0)
     gateway, store, backend, _ = build(producer=producer, clock=clock)
     out = gateway.invoke(request())
     assert (out.admitted, out.reason) == (False, "result-ambiguous") and backend.calls == []
@@ -594,9 +626,9 @@ def test_two_distinct_trusted_results_for_one_request_are_ambiguous():
 def test_result_for_another_issue_cannot_be_replayed_across_issues():
     def producer(env, rid):
         store.add_result(bridge.serialize_ckr6_result_comment(sufficient_result(env, rid), request_comment_id=rid),
-                         issue=ISSUE + 1, at=clock.now() + timedelta(seconds=5))
+                         issue=ISSUE + 1, at=clock() + timedelta(seconds=5))
         return None
-    clock = FakeClock()
+    clock = FakeClock(T0)
     gateway, store, backend, _ = build(producer=producer, clock=clock)
     out = gateway.invoke(request())
     assert (out.admitted, out.reason) == (False, "bounded-wait-expired") and backend.calls == []
@@ -1001,7 +1033,7 @@ def test_rpc_open_is_rate_limited_so_a_worker_cannot_spam_github():
 
 
 def test_rpc_trusted_side_cancel_stops_a_waiting_worker():
-    clock = FakeClock()
+    clock = FakeClock(T0)
     holder = {}
     orig = clock.sleep
     clock.sleep = lambda s: (holder["server"].cancel.set(), orig(s))[1]
