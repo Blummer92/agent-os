@@ -70,14 +70,42 @@ class FakeIssue:
         self.comments = list(comments)
         self.created = []
         self.create_error = None
+        self.persist = lambda receipt: receipt
+        self.after_create_error = None
+        self.read_error = None
+        self.read = lambda receipt: receipt
+        self.attempts = 0
+        self.readbacks = []
 
     def get_comments(self):
         return iter(self.comments)
 
     def create_comment(self, body):
+        self.attempts += 1
         if self.create_error is not None:
             raise self.create_error
         self.created.append(body)
+        comment_id = 99 + self.attempts
+        receipt = SimpleNamespace(
+            id=comment_id, body=body, issue_url=f"https://api.github.com/repos/{REPO}/issues/1619",
+            user=SimpleNamespace(id=41898282, login="github-actions[bot]"),
+            performed_via_github_app=SimpleNamespace(id=15368, slug="github-actions"),
+            created_at=datetime(2026, 9, 4, tzinfo=timezone.utc),
+            updated_at=datetime(2026, 9, 4, tzinfo=timezone.utc),
+        )
+        stored = self.persist(receipt)
+        if stored is not None:
+            self.comments.append(stored)
+        if self.after_create_error is not None:
+            raise self.after_create_error
+        # The acknowledgement deliberately cannot prove any persisted field.
+        return SimpleNamespace(id=comment_id)
+
+    def get_comment(self, comment_id):
+        self.readbacks.append(comment_id)
+        if self.read_error is not None:
+            raise self.read_error
+        return self.read(next(comment for comment in self.comments if comment.id == comment_id))
 
 
 class FakeRepo:
@@ -576,3 +604,74 @@ def test_published_receipt_separates_proven_write_from_failed_validation(overrid
     assert receipt["mutation_attempted"] is True
     assert receipt["mutation_succeeded"] is succeeded
     assert len(calls) == 1
+
+@pytest.mark.parametrize("fault", [
+    "none", "missing", "wrong-body", "wrong-target", "wrong-login", "wrong-account",
+    "wrong-app", "edited", "wrong-readback-id", "read-error", "timeout-after-write",
+])
+def test_receipt_publication_requires_exact_independent_readback(fault):
+    grant = authorization()
+    github = FakeGithub([FakeComment(10, serialize_refresh_authorization_comment(grant))])
+    issue = github.repo.issue
+    changes = {
+        "wrong-body": {"body": "unrelated"},
+        "wrong-target": {"issue_url": f"https://api.github.com/repos/{REPO}/issues/1620"},
+        "wrong-login": {"user": SimpleNamespace(id=41898282, login="other")},
+        "wrong-account": {"user": SimpleNamespace(id=1, login="github-actions[bot]")},
+        "wrong-app": {"performed_via_github_app": SimpleNamespace(id=1, slug="github-actions")},
+        "edited": {"updated_at": datetime(2026, 9, 5, tzinfo=timezone.utc)},
+    }
+    issue.persist = lambda receipt: (
+        None if fault == "missing" else SimpleNamespace(**(vars(receipt) | changes.get(fault, {})))
+    )
+    if fault == "wrong-readback-id":
+        issue.read = lambda receipt: SimpleNamespace(**(vars(receipt) | {"id": 999}))
+    if fault == "read-error":
+        issue.read_error = TimeoutError()
+    if fault == "timeout-after-write":
+        issue.after_create_error = TimeoutError()
+    calls = []
+    result = run_branch_refresh_actions(
+        trigger=trigger(), github_client=github, repository_root="/repo",
+        invocation_id="actions:1:1", environment={},
+        refresh_callable=converged_refresh(grant, calls),
+    )
+    assert result.authorization_receipt_published is (fault == "none")
+    assert result.authorization_receipt_comment_id == (100 if fault == "none" else None)
+    assert result.status == ("converged" if fault == "none" else "needs-decision")
+    assert result.mutation_count == 1 and result.side_effects_performed is True
+    assert result.refresh_receipt["new_head_sha"] == "3" * 40
+    assert issue.attempts == len(calls) == 1
+    assert issue.readbacks == ([] if fault == "timeout-after-write" else [100])
+
+
+def test_prior_canonical_actions_receipt_stops_reexecution_at_same_admitted_head():
+    grant = authorization()
+    github = FakeGithub([FakeComment(10, serialize_refresh_authorization_comment(grant))])
+    calls = []
+    args = dict(trigger=trigger(), github_client=github, repository_root="/repo",
+                environment={}, refresh_callable=converged_refresh(grant, calls))
+
+    assert run_branch_refresh_actions(**args, invocation_id="actions:1:1").status == "converged"
+    repeated = run_branch_refresh_actions(**args, invocation_id="actions:2:1")
+    assert repeated.status == "blocked"
+    assert "authorization.prior-actions-receipt" in repeated.reason_codes
+    assert github.repo.issue.attempts == len(calls) == 1
+
+
+def test_incomplete_conversation_blocks_before_branch_or_receipt_write(monkeypatch):
+    from scripts.agent_os_issue_labels import pr_branch_refresh_actions_runner as runner
+
+    grant = authorization()
+    github = FakeGithub([
+        FakeComment(10, serialize_refresh_authorization_comment(grant)),
+        FakeComment(11, "the source is known to be incomplete"),
+    ])
+    monkeypatch.setattr(runner, "MAX_COMMENTS", 1)
+    calls = []
+    result = run_branch_refresh_actions(
+        trigger=trigger(), github_client=github, repository_root="/repo",
+        invocation_id="actions:1:1", environment={}, refresh_callable=converged_refresh(grant, calls),
+    )
+    assert result.status == "blocked" and result.reason_codes == ("source.incomplete",)
+    assert not calls and not github.repo.issue.attempts

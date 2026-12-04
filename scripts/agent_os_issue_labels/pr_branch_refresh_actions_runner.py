@@ -14,10 +14,13 @@ from .pr_branch_refresh_authorization import RefreshAuthorizationState, resolve_
 from .pr_branch_refresh_authorization_renderer import render_refresh_authorization_comment
 from .pr_branch_refresh_authorization_source import (
     MAX_COMMENTS,
+    RECEIPT_MARKER,
     RefreshAuthorizationCommentSnapshot,
     RefreshAuthorizationReceipt,
     RefreshAuthorizationSourceSnapshot,
     RefreshAuthorizationSourceStatus,
+    _receipt,
+    _two_line_payload,
     reacquire_refresh_authorization_source,
     serialize_refresh_authorization_receipt,
 )
@@ -36,9 +39,24 @@ _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 RESULT_MARKER = "agent-os-pr-refresh-result/v1"
 
 
+def _is_actions_receipt_comment(comment: object, repository: str, pr_number: int) -> bool:
+    user = getattr(comment, "user", None)
+    app = getattr(comment, "performed_via_github_app", None)
+    created = getattr(comment, "created_at", None)
+    return (
+        getattr(comment, "issue_url", None) == f"https://api.github.com/repos/{repository}/issues/{pr_number}"
+        and getattr(user, "id", None) == 41898282
+        and getattr(user, "login", None) == "github-actions[bot]"
+        and getattr(app, "id", None) == 15368
+        and getattr(app, "slug", None) == "github-actions"
+        and created is not None and created == getattr(comment, "updated_at", None)
+    )
+
+
 @dataclass(slots=True)
 class PyGithubRefreshAuthorizationSourceTransport:
     github_client: object
+    prior_attempts: set[str] = field(default_factory=set, init=False)
 
     def __post_init__(self) -> None:
         if not hasattr(self.github_client, "get_repo"):
@@ -60,7 +78,19 @@ class PyGithubRefreshAuthorizationSourceTransport:
                 raise RuntimeError("comment author unavailable")
             created_at = getattr(comment, "created_at", None)
             created_text = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at or "")
-            comments.append(RefreshAuthorizationCommentSnapshot(comment_id=int(comment.id), author_login=author_login, created_at=created_text, body=str(getattr(comment, "body", "") or "")))
+            body = str(getattr(comment, "body", "") or "")
+            comments.append(RefreshAuthorizationCommentSnapshot(comment_id=int(comment.id), author_login=author_login, created_at=created_text, body=body))
+            if author_login == "github-actions[bot]" and body.startswith(RECEIPT_MARKER + "\n"):
+                if not _is_actions_receipt_comment(comment, repository, pr_number):
+                    raise ValueError("prior Actions receipt provenance unavailable")
+                payload = _two_line_payload(body, RECEIPT_MARKER)
+                if payload is None:
+                    raise ValueError("prior Actions receipt payload unavailable")
+                receipt = _receipt(payload)
+                if receipt.repository.casefold() != repository.casefold() or receipt.pr_number != pr_number:
+                    raise ValueError("prior Actions receipt target mismatch")
+                if receipt.consumes_authorization:
+                    self.prior_attempts.add(receipt.authorization_id)
         owner_login = getattr(owner, "login", None)
         owner_type = getattr(owner, "type", None)
         if not isinstance(owner_login, str) or not owner_login:
@@ -86,6 +116,7 @@ class BranchRefreshActionsExecutionResult:
     invocation_id: str | None = None
     trigger_comment_id: int | None = None
     owner_approval_draft: str | None = None
+    authorization_receipt_comment_id: int | None = None  # Set only after independent GET.
     merge_authorized: bool = field(default=False, init=False)
     issue_closure_authorized: bool = field(default=False, init=False)
     workflow_authorized: bool = field(default=False, init=False)
@@ -315,6 +346,11 @@ def run_branch_refresh_actions(*, trigger: BranchRefreshActionsTrigger, github_c
     if not resolved.applicable or resolved.authorization_id is None:
         return _blocked(trigger, *resolved.reason_codes, authorization_id=resolved.authorization_id, invocation_id=invocation_id)
 
+    # Previous Actions receipts can stop this attempt, never grant authority.
+    # v1 does not prove a later run or exact-head CI outcome.
+    if resolved.authorization_id in transport.prior_attempts:
+        return _blocked(trigger, "authorization.prior-actions-receipt", authorization_id=resolved.authorization_id, invocation_id=invocation_id)
+
     receipt = refresh_callable(**resolved.refresh_pr_kwargs(repository_root=repository_root, invocation_id=invocation_id, environment=environment))
     payload = _receipt_dict(receipt)
     try:
@@ -323,7 +359,7 @@ def run_branch_refresh_actions(*, trigger: BranchRefreshActionsTrigger, github_c
         authorization_consumed = _strict_receipt_bool(payload, "authorization_consumed")
     except ValueError:
         return BranchRefreshActionsExecutionResult(repository=trigger.repository, pr_number=trigger.pr_number, status="needs-decision", reason_codes=("actions.malformed-refresh-receipt",), authorization_id=resolved.authorization_id, refresh_receipt=payload, mutation_count=0, side_effects_performed=False, invocation_id=invocation_id, trigger_comment_id=trigger.trigger_comment_id)
-    published = False
+    verified_comment_id = None
 
     if authorization_consumed:
         authorization_receipt = RefreshAuthorizationReceipt(
@@ -337,8 +373,16 @@ def run_branch_refresh_actions(*, trigger: BranchRefreshActionsTrigger, github_c
             terminal_status=status, reason_codes=reason_codes,
         )
         try:
-            github_client.get_repo(trigger.repository).get_issue(trigger.pr_number).create_comment(serialize_refresh_authorization_receipt(authorization_receipt))
-            published = True
+            issue = github_client.get_repo(trigger.repository).get_issue(trigger.pr_number)
+            body = serialize_refresh_authorization_receipt(authorization_receipt)
+            comment_id = issue.create_comment(body).id
+            if type(comment_id) is not int or comment_id < 1:
+                raise ValueError("receipt comment identity unavailable")
+            persisted = issue.get_comment(comment_id)
+            if (type(persisted.id) is not int or persisted.id != comment_id or persisted.body != body
+                    or not _is_actions_receipt_comment(persisted, trigger.repository, trigger.pr_number)):
+                raise ValueError("receipt comment readback mismatch")
+            verified_comment_id = comment_id
         except Exception as error:
             http_status = _publication_status(error)
             publication_reasons = {"authorization.receipt-publication-failed"}
@@ -346,7 +390,7 @@ def run_branch_refresh_actions(*, trigger: BranchRefreshActionsTrigger, github_c
                 publication_reasons.add(f"authorization.receipt-publication-http-{http_status}")
             return BranchRefreshActionsExecutionResult(repository=trigger.repository, pr_number=trigger.pr_number, status="needs-decision", reason_codes=tuple(sorted(set(reason_codes) | publication_reasons)), authorization_id=resolved.authorization_id, refresh_receipt=payload, authorization_receipt_published=False, receipt_publication_http_status=http_status, mutation_count=mutation_count, side_effects_performed=side_effects, invocation_id=invocation_id, trigger_comment_id=trigger.trigger_comment_id)
 
-    return BranchRefreshActionsExecutionResult(repository=trigger.repository, pr_number=trigger.pr_number, status=status, reason_codes=reason_codes, authorization_id=resolved.authorization_id, refresh_receipt=payload, authorization_receipt_published=published, mutation_count=mutation_count, side_effects_performed=side_effects, invocation_id=invocation_id, trigger_comment_id=trigger.trigger_comment_id)
+    return BranchRefreshActionsExecutionResult(repository=trigger.repository, pr_number=trigger.pr_number, status=status, reason_codes=reason_codes, authorization_id=resolved.authorization_id, refresh_receipt=payload, authorization_receipt_published=verified_comment_id is not None, authorization_receipt_comment_id=verified_comment_id, mutation_count=mutation_count, side_effects_performed=side_effects, invocation_id=invocation_id, trigger_comment_id=trigger.trigger_comment_id)
 
 
 def _write_result(path: str, result: BranchRefreshActionsExecutionResult) -> None:
