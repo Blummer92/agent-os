@@ -79,24 +79,53 @@ def test_missing_diagnostics_does_not_claim_complete_retrieval():
     assert report["retrieval"] == {"available": False}
 
 
-def test_cli_never_prints_raw_exception_or_writes_on_bad_input(tmp_path):
-    event, result, diagnostics = fixture()
-    result["issue_number"] = 9999
+def _run_intake(tmp_path, event, result, diagnostics, *options):
     files = [tmp_path / name for name in ("event.json", "result.json", "diagnostics.json")]
     for path, value in zip(files, (event, result, diagnostics)):
         path.write_text(json.dumps(value), encoding="utf-8")
-    output = tmp_path / "review.json"
+    output = tmp_path / "review"
     root = Path(__file__).resolve().parents[1]
     completed = subprocess.run([
         sys.executable, str(root / "scripts/agent_os_ckr6_review_evidence.py"),
         "--event", str(files[0]), "--result", str(files[1]),
         "--diagnostics", str(files[2]), "--output", str(output),
-        "--run-id", "123", "--run-attempt", "1",
+        "--run-id", "123", "--run-attempt", "1", *options,
     ], text=True, capture_output=True, check=False)
+    return completed, output
+
+
+@pytest.mark.parametrize("options", [(), ("--format", "json")], ids=["markdown", "json"])
+def test_cli_never_prints_raw_exception_or_writes_on_bad_input(tmp_path, options):
+    event, result, diagnostics = fixture()
+    result["issue_number"] = 9999
+    completed, output = _run_intake(tmp_path, event, result, diagnostics, *options)
     assert completed.returncode == 2
     assert completed.stdout.strip() == "ckr6-review-evidence-unavailable"
     assert completed.stderr == ""
     assert not output.exists()
+
+
+@pytest.mark.parametrize("options", [(), ("--format", "json")], ids=["default-markdown", "explicit-json"])
+def test_cli_displays_only_bounded_review_metadata(tmp_path, options):
+    event, result, diagnostics = fixture()
+    event["comment"]["body"] = "PRIVATE SOURCE SENTINEL"
+    result["lesson_proposal"] = {"title": "PRIVATE LESSON SENTINEL"}
+    completed, output = _run_intake(tmp_path, event, result, diagnostics, *options)
+    assert (completed.returncode, completed.stdout, completed.stderr) == (0, "", "")
+    body = output.read_text(encoding="utf-8")
+    assert len(body.encode("utf-8")) <= 12 * 1024
+    assert "SENTINEL" not in body
+    if options:
+        expected = build_review_evidence(event, result, diagnostics, run_id=123, run_attempt=1)
+        assert body == json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n"
+        return
+    assert body.startswith("## CKR6 review summary\n")
+    assert "**Selected lessons:** None" in body
+    assert "**Why:** no relevant candidate" in body
+    assert "Supplied, not independently verified" in body
+    assert "grants no write or merge authority" in body
+    assert "<summary>Source and retrieval</summary>" in body
+    assert "| LL-10 | `2026-11-15T00:41:00.000Z` | current | Supplied |" in body
 
 
 MISS_COUNTERS = {

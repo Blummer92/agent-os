@@ -232,12 +232,56 @@ def build_review_evidence(
     }
 
 
+def _review_markdown(evidence: Mapping[str, Any]) -> str:
+    """Render only the bounded metadata from build_review_evidence."""
+    source, decision, retrieval = (evidence[key] for key in ("source", "ckr6", "retrieval"))
+    candidates = evidence["candidate_provenance"]
+    selected = ", ".join(decision["selected_lesson_ids"]) or "None"
+    reasons = ", ".join(reason.replace("-", " ") for reason in decision["reason_codes"]) or "None reported"
+    status = decision["status"].replace("-", " ").capitalize()
+    lines = [
+        "## CKR6 review summary", "",
+        f"**Result:** {status}  ",
+        f"**Selected lessons:** {selected}  ",
+        f"**Why:** {reasons}", "",
+        "### What to verify", "",
+        "- Independently match the request, workflow run, attempt, and artifact.",
+        "- Check the exact lesson revision and whether it applies to the work.",
+        "", "> Metadata only. Selection is not proof of applicability and grants no write or merge authority.", "",
+        "<details>", "<summary>Source and retrieval</summary>", "",
+        f'- **Thread:** {source["repository"]} · {source["thread_kind"].upper()} #{source["thread_number"]}',
+        f'- **Request comment:** {source["request_comment_id"]}',
+        f'- **Run:** {source["run_id"]} (attempt {source["run_attempt"]})',
+        "- **Source association:** Supplied, not independently verified",
+    ]
+    if retrieval["available"]:
+        lines.extend(
+            f'- **{key.replace("_", " ").capitalize()}:** {str(value).replace("-", " ")}'
+            for key, value in retrieval.items() if key != "available"
+        )
+    else:
+        lines.append("- **Retrieval diagnostics:** Not supplied")
+    lines.extend(["", "</details>", "", "<details>",
+                  f"<summary>Rejected candidates ({len(candidates)})</summary>", ""])
+    if candidates:
+        lines.extend(["| Lesson | Exact revision | Currentness | GitHub reference |",
+                      "| --- | --- | --- | --- |"])
+        for item in candidates:
+            reference = "Supplied" if item["provenance"] == "canonical-github-ref-present" else "Missing or rejected"
+            lines.append(f'| {item["lesson_id"]} | `{item["source_revision"]}` | {item["currentness"]} | {reference} |')
+    else:
+        lines.append("No rejected candidate metadata was supplied.")
+    return "\n".join([*lines, "", "</details>", ""])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--event", required=True, type=Path)
     parser.add_argument("--result", required=True, type=Path)
     parser.add_argument("--diagnostics", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--format", choices=("markdown", "json"), default="markdown",
+                        help="Output format (default: markdown; json preserves the v1 machine schema).")
     parser.add_argument("--run-id", required=True, type=int)
     parser.add_argument("--run-attempt", required=True, type=int)
     args = parser.parse_args()
@@ -247,7 +291,9 @@ def main() -> int:
             _load(args.event), _load(args.result), diagnostics,
             run_id=args.run_id, run_attempt=args.run_attempt,
         )
-        data = (json.dumps(evidence, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+        rendered = (json.dumps(evidence, sort_keys=True, separators=(",", ":")) + "\n"
+                    if args.format == "json" else _review_markdown(evidence))
+        data = rendered.encode("utf-8")
         if len(data) > MAX_OUTPUT_BYTES:
             raise ValueError("oversized-result")
         args.output.write_bytes(data)
