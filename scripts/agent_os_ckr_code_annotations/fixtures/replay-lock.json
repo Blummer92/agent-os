@@ -1,0 +1,149 @@
+{
+  "target": {
+    "head": "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0",
+    "base": "9acfdf51c194b32512173d4f9041217217d3ec84",
+    "repository": "Blummer92/agent-os",
+    "repository_id": 1289370915,
+    "pr": 4204,
+    "rechecked_at": "2026-12-04T00:16:02.778Z",
+    "snapshot_only": true
+  },
+  "manifest": [
+    ".github/workflows/agent-os-notion-lessons-write.yml",
+    "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+    "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_response.py",
+    "scripts/agent_os_notion_lessons_write/AUTO_PUBLISH.md",
+    "scripts/agent_os_notion_lessons_write/auto_publish.py",
+    "scripts/agent_os_notion_lessons_write/auto_publish_ids.json",
+    "scripts/agent_os_notion_lessons_write/catalog.py",
+    "scripts/agent_os_notion_lessons_write/live.py",
+    "scripts/agent_os_notion_lessons_write/relevance_qualification.py",
+    "scripts/agent_os_notion_lessons_write/verify_live_write.py",
+    "scripts/agent_os_notion_lessons_write/writer.py",
+    "src/agent_os_notion_binding/__init__.py",
+    "tests/agent_os_notion_lessons_write/test_auto_publish.py",
+    "tests/agent_os_notion_lessons_write/test_auto_publish_audit_repairs.py",
+    "tests/agent_os_notion_lessons_write/test_auto_publish_boundaries.py",
+    "tests/agent_os_notion_lessons_write/test_auto_publish_integrity.py",
+    "tests/agent_os_notion_lessons_write/test_auto_publish_temporal.py",
+    "tests/agent_os_notion_lessons_write/test_live.py",
+    "tests/agent_os_notion_lessons_write/test_notion_response_contract.py",
+    "tests/agent_os_notion_lessons_write/test_relevance_qualification.py",
+    "tests/agent_os_notion_lessons_write/test_summary_step.py",
+    "tests/agent_os_notion_lessons_write/test_writer_helper_boundaries.py"
+  ],
+  "scope": [
+    "scripts/agent_os_notion_lessons_write/writer.py"
+  ],
+  "compare": {
+    "merge_base": "9acfdf51c194b32512173d4f9041217217d3ec84",
+    "counts": {
+      "files": 22
+    },
+    "scope_file": {
+      "filename": "scripts/agent_os_notion_lessons_write/writer.py",
+      "status": "modified",
+      "additions": 52,
+      "deletions": 6,
+      "changes": 58,
+      "previous_filename": null
+    }
+  },
+  "blobs": [
+    {
+      "commit": "f7d0214c435f9ef8eb86bf00e4746b2dbc96cf4b",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py",
+      "sha": "b54851148ca93b76e8c799a463bc536453a470ef"
+    },
+    {
+      "commit": "f7d0214c435f9ef8eb86bf00e4746b2dbc96cf4b",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py",
+      "sha": "9969f42d7533de2c139cd037f0a067181cf2ff17"
+    },
+    {
+      "commit": "f7d0214c435f9ef8eb86bf00e4746b2dbc96cf4b",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py",
+      "sha": "d1690cc5c9e2ab0062b4dd23060609d76e91b44d"
+    },
+    {
+      "commit": "f7d0214c435f9ef8eb86bf00e4746b2dbc96cf4b",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+      "sha": "83ffe739592f0f50c06a404d28d329fcf6d7c575"
+    },
+    {
+      "commit": "f7d0214c435f9ef8eb86bf00e4746b2dbc96cf4b",
+      "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/structural_context.py",
+      "sha": "4882ee37719d649160e1d75298e0da75050ce40f"
+    },
+    {
+      "commit": "f7d0214c435f9ef8eb86bf00e4746b2dbc96cf4b",
+      "path": "scripts/agent_os_ast_grep_advisory.py",
+      "sha": "a9e05f1bba5eef0873d59fd7973f9f2eead916b9"
+    },
+    {
+      "commit": "9acfdf51c194b32512173d4f9041217217d3ec84",
+      "path": "scripts/agent_os_notion_lessons_write/writer.py",
+      "sha": "32a6d6a64c5eebff2c62541ddc6f7d0593461829"
+    },
+    {
+      "commit": "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0",
+      "path": "scripts/agent_os_notion_lessons_write/writer.py",
+      "sha": "a1d888c6e6c7fac79a351c5ea8f599cb5fc20737"
+    },
+    {
+      "commit": "da1d9ad090381b26406826fb6dbd45caeed9779e",
+      "path": "scripts/agent_os_notion_lessons_write/qa_readiness.py",
+      "sha": "399240fd5151cdea3a20ada50abf46c01e4ab6e1"
+    },
+    {
+      "commit": "da1d9ad090381b26406826fb6dbd45caeed9779e",
+      "path": "tests/agent_os_notion_lessons_write/test_qa_readiness.py",
+      "sha": "74a68d1bdfdff1ab4b0099d1d5b4108489e4aa89"
+    },
+    {
+      "commit": "da1d9ad090381b26406826fb6dbd45caeed9779e",
+      "path": "scripts/agent_os_notion_lessons_write/admission.py",
+      "sha": "5f76984e63f2854d8fc2d32efd4a7d3b0969d3bd"
+    },
+    {
+      "commit": "da1d9ad090381b26406826fb6dbd45caeed9779e",
+      "path": "scripts/agent_os_notion_lessons_write/catalog.py",
+      "sha": "95949fecbd4d56335b7b9c4782b79bb4130c4ff9"
+    },
+    {
+      "commit": "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0",
+      "path": "scripts/agent_os_notion_lessons_write/admission.py",
+      "sha": "5f76984e63f2854d8fc2d32efd4a7d3b0969d3bd"
+    },
+    {
+      "commit": "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0",
+      "path": "scripts/agent_os_notion_lessons_write/catalog.py",
+      "sha": "6fd5217bd74c92271145c52aa83a196475f871cb"
+    },
+    {
+      "commit": "9acfdf51c194b32512173d4f9041217217d3ec84",
+      "path": "scripts/agent_os_notion_lessons_write/admission.py",
+      "sha": "5f76984e63f2854d8fc2d32efd4a7d3b0969d3bd"
+    },
+    {
+      "commit": "9acfdf51c194b32512173d4f9041217217d3ec84",
+      "path": "scripts/agent_os_notion_lessons_write/catalog.py",
+      "sha": "95949fecbd4d56335b7b9c4782b79bb4130c4ff9"
+    },
+    {
+      "commit": "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0",
+      "path": "tests/agent_os_notion_lessons_write/test_writer_helper_boundaries.py",
+      "sha": "7faa164230dd3dc7c0b7bdc2344f0b726a80e2dc"
+    },
+    {
+      "commit": "da1d9ad090381b26406826fb6dbd45caeed9779e",
+      "path": "scripts/agent_os_notion_lessons_write/live.py",
+      "sha": "73331118c1fde6a638aba18ddbdb27da68f34c5a"
+    },
+    {
+      "commit": "da1d9ad090381b26406826fb6dbd45caeed9779e",
+      "path": "scripts/agent_os_notion_lessons_write/writer.py",
+      "sha": "32a6d6a64c5eebff2c62541ddc6f7d0593461829"
+    }
+  ]
+}
