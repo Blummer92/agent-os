@@ -112,7 +112,14 @@ def test_sha_attribution_contract_does_not_freeze_unrelated_workflow_semantics()
     assert "contents: write" not in content
     assert "pull-requests: write" not in content
 
-    assert "github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id" in content
+    # PRs serialize by number; current-main push/schedule runs serialize by
+    # exact SHA, while other events keep a run-scoped fallback.
+    assert "github.event_name == 'pull_request' && github.event.pull_request.number" in content
+    assert "format('main-{0}', github.sha)" in content
+    assert "github.event_name == 'schedule' || github.event_name == 'push'" in content
+    assert "|| github.run_id" in content
+    assert "github.event_name == 'schedule' && github.ref == 'refs/heads/main'" in content
+    assert "needs.reconcile-main.outputs.needed == 'true'" in content
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}" in content
     assert "final-candidate dispatch SHA $GITHUB_SHA does not match admitted candidate $EXPECTED_HEAD_SHA" in content
     assert_single_hosted_aggregate(ROOT)
