@@ -202,6 +202,8 @@ def _submit(
     connector: RefreshConnector, scope: RefreshScope, decision_reference: str,
 ) -> RefreshSubmission:
     pr_number = scope.pr_number
+    approval_id = None
+    failure_status = "preflight-unavailable"
     try:
         if any(_matches_decision(c, pr_number, decision_reference) for c in connector.read_comments(pr_number)):
             return RefreshSubmission(pr_number, "decision-already-recorded")
@@ -213,25 +215,20 @@ def _submit(
             branch_refresh_authorized=True, label_write_authorized=False,
             owner_decision_reference=decision_reference, state="authorized",
         )
-        if connector.read_scope(pr_number) != scope:
-            return RefreshSubmission(pr_number, "scope-changed")
-    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
-        return RefreshSubmission(pr_number, "preflight-unavailable")
-
-    try:
-        approval_id = _post_and_verify(connector, pr_number, approval)
-    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
-        return RefreshSubmission(pr_number, "approval-unconfirmed")
-    try:
-        if connector.read_scope(pr_number) != scope:
-            return RefreshSubmission(pr_number, "scope-changed", approval_id)
-    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
-        return RefreshSubmission(pr_number, "preflight-unavailable", approval_id)
-    try:
-        trigger_id = _post_and_verify(connector, scope.issue_number, f"/agent-os refresh-pr {pr_number}")
-    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
-        return RefreshSubmission(pr_number, "trigger-unconfirmed", approval_id)
-    return RefreshSubmission(pr_number, "submitted", approval_id, trigger_id)
+        for target, body, unconfirmed in (
+            (pr_number, approval, "approval-unconfirmed"),
+            (scope.issue_number, f"/agent-os refresh-pr {pr_number}", "trigger-unconfirmed"),
+        ):
+            failure_status = "preflight-unavailable"
+            if connector.read_scope(pr_number) != scope:
+                return RefreshSubmission(pr_number, "scope-changed", approval_id)
+            failure_status = unconfirmed
+            comment_id = _post_and_verify(connector, target, body)
+            if approval_id is None:
+                approval_id = comment_id
+    except Exception:  # noqa: BLE001 - do not retry an unverified read or post.
+        return RefreshSubmission(pr_number, failure_status, approval_id)
+    return RefreshSubmission(pr_number, "submitted", approval_id, comment_id)
 
 
 def submit_refresh_batch(

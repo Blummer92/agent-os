@@ -272,3 +272,22 @@ def test_each_approval_sha_requires_canonical_hex(field, bad):
     host.prs[1] = replace(host.prs[1], **{field: bad})
     assert host.submit(1)[0].status == "scope-unverified"
     assert not host.posts
+
+
+@pytest.mark.parametrize(("failed_read", "approval_id", "targets"), [
+    (1, None, []), (2, None, []), (3, 1, [1]),
+])
+def test_unavailable_scope_stops_before_next_post(failed_read, approval_id, targets):
+    class UnavailableScope(Connector):
+        def read_scope(self, pr_number):
+            scope = super().read_scope(pr_number)
+            if self.scope_reads[pr_number] == failed_read:
+                raise TimeoutError()
+            return scope
+
+    host = UnavailableScope()
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.trigger_comment_id) == (
+        "preflight-unavailable", approval_id, None,
+    )
+    assert [comment.target for comment in host.posts] == targets
