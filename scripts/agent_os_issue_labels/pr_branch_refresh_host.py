@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -29,7 +28,6 @@ from .pr_branch_refresh_provider import project_github_changed_paths
 
 _DECISION = re.compile(r"owner-chat:sha256:[0-9a-f]{64}")
 _MAX_BATCH = 10
-_MAX_ISSUE_WORKERS = 4
 _ISSUE_LINK = re.compile(r"^Part of #([1-9][0-9]*)[ \t]*$", re.MULTILINE)
 _ISSUE_CLAIM = re.compile(r"^[ \t]*(?:[-*][ \t]+)?Part[ \t]+of\b", re.IGNORECASE | re.MULTILINE)
 _API = f"https://api.github.com/repos/{_REPOSITORY}"
@@ -236,13 +234,11 @@ def submit_refresh_batch(
     *,
     pr_numbers: tuple[int, ...],
     decision_reference: str,
-    max_issue_workers: int = 1,
 ) -> tuple[RefreshSubmission, ...]:
     """Submit separately bound refreshes from one explicit owner decision.
 
     The trusted host serializes per PR and holds each linked-issue lane until
-    its workflow reaches a terminal result. Only opt into multiple workers
-    with a thread-safe connector. An uncertain post must not be retried blindly.
+    its workflow reaches a terminal result. An uncertain post must not be retried blindly.
     The decision reference is audit evidence, not authentication.
     Submitted means both comments were read back, not that Actions succeeded.
     """
@@ -251,8 +247,6 @@ def submit_refresh_batch(
         or not 0 < len(pr_numbers) <= _MAX_BATCH
         or any(type(pr) is not int or pr <= 0 for pr in pr_numbers)
         or len(set(pr_numbers)) != len(pr_numbers)
-        or type(max_issue_workers) is not int
-        or not 1 <= max_issue_workers <= _MAX_ISSUE_WORKERS
         or type(decision_reference) is not str
         or _DECISION.fullmatch(decision_reference) is None
     ):
@@ -279,10 +273,4 @@ def submit_refresh_batch(
             return candidate
         return _submit(connector, candidate, decision_reference)
 
-    if max_issue_workers == 1:
-        return tuple(map(submit, select(tuple(map(preflight, pr_numbers)))))
-    with ThreadPoolExecutor(max_workers=max_issue_workers, thread_name_prefix="refresh-issue") as executor:
-        # Do not write before resolving the issue groups. GitHub can replace a
-        # pending workflow in the same concurrency group, even without cancel.
-        candidates = select(tuple(executor.map(preflight, pr_numbers)))
-        return tuple(executor.map(submit, candidates))
+    return tuple(map(submit, select(tuple(map(preflight, pr_numbers)))))

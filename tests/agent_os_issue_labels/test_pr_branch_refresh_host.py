@@ -184,40 +184,12 @@ def test_rest_connector_rejects_mismatched_or_repeated_comment_rows(rows):
         connector.read_comments(1)
 
 
-def test_two_independent_issues_overlap_but_return_in_request_order():
-    from threading import Barrier, Lock
-
-    barrier = Barrier(2, timeout=3)
-    lock = Lock()
-
-    class ParallelConnector(Connector):
-        def post_comment(self, target, body):
-            if target in {1, 2}:
-                barrier.wait()
-            with lock:
-                return super().post_comment(target, body)
-
-    host = ParallelConnector()
-    results = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION, max_issue_workers=2)
-    assert [(r.pr_number, r.status) for r in results] == [(2, "submitted"), (1, "submitted")]
-    assert [host.read_comment(r.trigger_comment_id).target for r in results] == [102, 101]
-
-
-@pytest.mark.parametrize("workers", [1, 4])
-def test_second_pr_on_same_issue_waits_without_writing_either_comment(workers):
+def test_second_pr_on_same_issue_waits_without_writing_either_comment():
     host = Connector()
     host.prs[1] = replace(host.prs[1], issue_number=102)
-    results = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION, max_issue_workers=workers)
+    results = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION)
     assert [(r.pr_number, r.status) for r in results] == [(2, "submitted"), (1, "shared-issue-deferred")]
     assert [c.target for c in host.posts] == [2, 102]
-
-
-@pytest.mark.parametrize("workers", [0, 5, True, "2"])
-def test_unbounded_or_noncanonical_parallelism_never_reads_or_posts(workers):
-    host = Connector()
-    with pytest.raises(ValueError):
-        submit_refresh_batch(host, pr_numbers=(1,), decision_reference=DECISION, max_issue_workers=workers)
-    assert not host.scope_reads and not host.posts
 
 
 @pytest.mark.parametrize(("rows", "changed_files", "expected"), [

@@ -55,16 +55,10 @@ branch-refresh route, not the separately governed Ready or merge route.
 
 ## Bounded batching
 
-The adapter defaults to serial I/O. A trusted host with a thread-safe,
-bounded connector can opt in to 2–4 independent issue workers. Each member
-still reads complete scope and independently rechecks it both before the
-approval and before the trigger. No capability, workflow or permission is
-added by increasing concurrency. Preserve input order in the result.
-Use the separate lane rule across host turns, not just within one batch.
-
-On fixed-latency local fixtures, two workers roughly halve the host submission
-window for multiple independent issues. This does not halve a single PR's
-runner execution time, Actions queue, owner approval delay, or aggregate.
+The adapter submits requests serially, preserving input order. Each member
+reads complete scope and independently rechecks it before approval and
+before the trigger. Keep at most one outstanding request per linked issue
+across host turns, not just within one batch.
 
 
 ## Evidence and limit
