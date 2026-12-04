@@ -172,7 +172,7 @@ def _published_receipt(github: FakeGithub) -> dict[str, object]:
     return json.loads(payload)
 
 
-def test_actions_runner_receipt_success_requires_terminal_convergence():
+def test_actions_runner_converged_receipt_records_proven_write():
     auth = authorization()
     github = FakeGithub([FakeComment(10, serialize_refresh_authorization_comment(auth))])
     calls = []
@@ -189,7 +189,7 @@ def test_actions_runner_receipt_success_requires_terminal_convergence():
     assert len(calls) == 1
 
 
-def test_actions_runner_post_mutation_nonconverged_receipts_never_claim_success():
+def test_actions_runner_nonconverged_receipt_without_proof_does_not_claim_write():
     auth = authorization()
     fixtures = (
         ("blocked", "refresh.remote-head-mismatch"),
@@ -539,3 +539,40 @@ def test_actions_runner_blocks_incomplete_file_list_and_missing_rename_source():
         assert result.reason_codes == ("actions.current-evidence-unavailable",)
         assert result.owner_approval_draft is None
         assert not calls
+
+
+@pytest.mark.parametrize(("overrides", "succeeded"), [
+    ({}, True),
+    ({"final_current_proven": False}, False),
+    ({"side_effects_performed": False}, False),
+    ({"new_head_sha": HEAD, "validation_head_sha": HEAD}, False),
+    ({"new_head_sha": "g" * 40, "validation_head_sha": "g" * 40}, False),
+    ({"old_head_sha": "7" * 40}, False),
+    ({"admitted_main_sha": "8" * 40}, False),
+    ({"authorization_id": "unbound"}, False),
+    ({"validation_head_sha": HEAD}, False),
+    ({"validation_status": "green"}, False),
+])
+def test_published_receipt_separates_proven_write_from_failed_validation(overrides, succeeded):
+    auth = authorization()
+    github = FakeGithub([FakeComment(10, serialize_refresh_authorization_comment(auth))])
+    calls = []
+    baseline = converged_refresh(auth, calls)
+
+    def refresh(**kwargs):
+        return baseline(**kwargs) | {
+            "status": "validation-failing",
+            "validation_status": "failing",
+            "reason_codes": ("branch.current-proven", "refresh.rebased"),
+        } | overrides
+
+    result = run_branch_refresh_actions(
+        trigger=trigger(), github_client=github, repository_root="/repo",
+        invocation_id="actions:1:1", environment={"GITHUB_TOKEN": "secret"},
+        refresh_callable=refresh,
+    )
+    receipt = _published_receipt(github)
+    assert result.status == receipt["terminal_status"] == "validation-failing"
+    assert receipt["mutation_attempted"] is True
+    assert receipt["mutation_succeeded"] is succeeded
+    assert len(calls) == 1

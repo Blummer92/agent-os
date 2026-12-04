@@ -115,6 +115,29 @@ def _sha40(value: object, field_name: str) -> str:
     return value
 
 
+def _proven_branch_write(
+    payload: Mapping[str, object], *, status: str, side_effects: bool,
+    mutation_count: int, authorization_id: str, head_sha: str, main_sha: str,
+) -> bool:
+    # A changed, independently read-back head can exist even when CI is red.
+    expected_validation = {"converged": "green", "validation-failing": "failing"}.get(status)
+    if expected_validation is None or not side_effects or mutation_count != 1:
+        return False
+    try:
+        new_head = _sha40(payload.get("new_head_sha"), "new_head_sha")
+    except ValueError:
+        return False
+    return (
+        new_head != head_sha
+        and payload.get("authorization_id") == authorization_id
+        and payload.get("old_head_sha") == head_sha
+        and payload.get("admitted_main_sha") == main_sha
+        and payload.get("final_current_proven") is True
+        and payload.get("validation_head_sha") == new_head
+        and payload.get("validation_status") == expected_validation
+    )
+
+
 def _strict_receipt_bool(payload: Mapping[str, object], field_name: str) -> bool:
     value = payload.get(field_name, False)
     if type(value) is not bool:
@@ -303,7 +326,16 @@ def run_branch_refresh_actions(*, trigger: BranchRefreshActionsTrigger, github_c
     published = False
 
     if authorization_consumed:
-        authorization_receipt = RefreshAuthorizationReceipt(schema_version="1.0", repository=trigger.repository, pr_number=trigger.pr_number, authorization_id=resolved.authorization_id, admitted_head_sha=head_sha, admitted_main_sha=main_sha, mutation_attempted=True, mutation_succeeded=(status == "converged" and mutation_count == 1 and isinstance(payload.get("new_head_sha"), str) and payload.get("new_head_sha") is not None), terminal_status=status, reason_codes=reason_codes)
+        authorization_receipt = RefreshAuthorizationReceipt(
+            schema_version="1.0", repository=trigger.repository, pr_number=trigger.pr_number,
+            authorization_id=resolved.authorization_id, admitted_head_sha=head_sha,
+            admitted_main_sha=main_sha, mutation_attempted=True,
+            mutation_succeeded=_proven_branch_write(
+                payload, status=status, side_effects=side_effects, mutation_count=mutation_count,
+                authorization_id=resolved.authorization_id, head_sha=head_sha, main_sha=main_sha,
+            ),
+            terminal_status=status, reason_codes=reason_codes,
+        )
         try:
             github_client.get_repo(trigger.repository).get_issue(trigger.pr_number).create_comment(serialize_refresh_authorization_receipt(authorization_receipt))
             published = True
