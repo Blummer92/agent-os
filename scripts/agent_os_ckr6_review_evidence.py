@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -147,6 +148,9 @@ def build_review_evidence(
         or not _positive_int(run_id) or not _positive_int(run_attempt)
     ):
         raise ValueError("event-identity")
+    pull_request = issue.get("pull_request")
+    if pull_request is not None and not isinstance(pull_request, Mapping):
+        raise ValueError("event-identity")
     result_issue_number = result.get("issue_number")
     if (
         result.get("repository") != REPOSITORY
@@ -189,6 +193,10 @@ def build_review_evidence(
                 or type(revision) is not str or not REVISION_RE.fullmatch(revision)
                 or currentness not in CURRENTNESS or provenance not in PROVENANCE):
             raise ValueError("candidate-metadata")
+        try:
+            datetime.fromisoformat(revision)
+        except ValueError:
+            raise ValueError("candidate-metadata") from None
         candidates.append({"lesson_id": identity, "source_revision": revision,
                            "currentness": currentness, "provenance": provenance,
                            "review_status": "unreviewed"})
@@ -204,7 +212,7 @@ def build_review_evidence(
         "source": {
             "repository": REPOSITORY,
             "thread_number": issue["number"],
-            "thread_kind": "pr" if isinstance(issue.get("pull_request"), Mapping) else "issue",
+            "thread_kind": "pr" if pull_request is not None else "issue",
             "request_comment_id": comment["id"],
             "run_id": run_id,
             "run_attempt": run_attempt,

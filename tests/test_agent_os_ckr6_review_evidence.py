@@ -269,6 +269,31 @@ def test_preserves_declared_thread_kind_without_claiming_authentication(kind):
     assert projection["source"]["request_run_artifact_association"] == "supplied-unverified"
 
 
+@pytest.mark.parametrize("marker", [True, [], "not-a-pr-record"])
+def test_rejects_malformed_pull_request_marker(marker):
+    event, result, diagnostics = fixture()
+    event["issue"]["pull_request"] = marker
+    with pytest.raises(ValueError, match="^event-identity$"):
+        build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+
+
+@pytest.mark.parametrize(("revision", "valid"), [
+    ("2026-02-29T00:41:00.000Z", False),
+    ("2026-11-15T24:41:00.000Z", False),
+    ("2028-02-29T00:41:00Z", True),
+    ("2028-02-29T00:41:00.123456789Z", True),
+])
+def test_candidate_revision_must_be_real_and_preserved_exactly(revision, valid):
+    event, result, diagnostics = fixture()
+    result["rejected_candidate_provenance"][0]["source_revision"] = revision
+    if not valid:
+        with pytest.raises(ValueError, match="^candidate-metadata$"):
+            build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+        return
+    report = build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+    assert report["candidate_provenance"][0]["source_revision"] == revision
+
+
 @pytest.mark.parametrize("same_value_wrong_json_type", [True, 1.0])
 def test_json_result_thread_id_must_be_a_positive_integer(same_value_wrong_json_type):
     event, result, diagnostics = fixture()
