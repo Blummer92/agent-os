@@ -4,6 +4,7 @@ from dataclasses import replace
 import pytest
 
 from scripts.agent_os_issue_labels.pr_branch_refresh_host import (
+    GitHubRefreshConnector,
     RefreshComment,
     RefreshScope,
     submit_refresh_batch,
@@ -117,8 +118,6 @@ def test_invalid_batch_does_not_read_or_write(targets):
 
 
 def test_rest_connector_rejects_ambiguous_links_and_fetches_all_file_pages():
-    from scripts.agent_os_issue_labels.pr_branch_refresh_host import GitHubRefreshConnector
-
     root = "https://api.github.com/repos/Blummer92/agent-os/"
     repo = {"id": 1289370915}
     pr = {"number": 1, "state": "open", "body": "Part of #101",
@@ -148,8 +147,6 @@ def test_rest_connector_rejects_ambiguous_links_and_fetches_all_file_pages():
     {"pull_request": {"url": "https://api.github.com/repos/Blummer92/agent-os/pulls/101"}},
 ])
 def test_rest_connector_does_not_post_for_an_ineligible_linked_issue(issue_change):
-    from scripts.agent_os_issue_labels.pr_branch_refresh_host import GitHubRefreshConnector
-
     root = "https://api.github.com/repos/Blummer92/agent-os"
     repo = {"id": 1289370915}
     payloads = {
@@ -174,8 +171,6 @@ def test_rest_connector_does_not_post_for_an_ineligible_linked_issue(issue_chang
 
 @pytest.mark.parametrize("rows", [(1, 2), (1, 1)])
 def test_rest_connector_rejects_mismatched_or_repeated_comment_rows(rows):
-    from scripts.agent_os_issue_labels.pr_branch_refresh_host import GitHubRefreshConnector
-
     comment_id, second_target = rows
     root = "https://api.github.com/repos/Blummer92/agent-os/issues/"
     connector = GitHubRefreshConnector(
@@ -188,3 +183,66 @@ def test_rest_connector_rejects_mismatched_or_repeated_comment_rows(rows):
     )
     with pytest.raises(ValueError, match="pagination or target mismatch"):
         connector.read_comments(1)
+
+
+def test_two_independent_issues_overlap_but_return_in_request_order():
+    from threading import Barrier, Lock
+
+    barrier = Barrier(2, timeout=3)
+    lock = Lock()
+
+    class ParallelConnector(Connector):
+        def post_comment(self, target, body):
+            if target in {1, 2}:
+                barrier.wait()
+            with lock:
+                return super().post_comment(target, body)
+
+    host = ParallelConnector()
+    results = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION, max_issue_workers=2)
+    assert [(r.pr_number, r.status) for r in results] == [(2, "submitted"), (1, "submitted")]
+    assert [host.read_comment(r.trigger_comment_id).target for r in results] == [102, 101]
+
+
+@pytest.mark.parametrize("workers", [1, 4])
+def test_second_pr_on_same_issue_waits_without_writing_either_comment(workers):
+    host = Connector()
+    host.prs[1] = replace(host.prs[1], issue_number=102)
+    results = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION, max_issue_workers=workers)
+    assert [(r.pr_number, r.status) for r in results] == [(2, "submitted"), (1, "shared-issue-deferred")]
+    assert [c.target for c in host.posts] == [2, 102]
+
+
+@pytest.mark.parametrize("workers", [0, 5, True, "2"])
+def test_unbounded_or_noncanonical_parallelism_never_reads_or_posts(workers):
+    host = Connector()
+    with pytest.raises(ValueError):
+        submit_refresh_batch(host, pr_numbers=(1,), decision_reference=DECISION, max_issue_workers=workers)
+    assert not host.scope_reads and not host.posts
+
+
+@pytest.mark.parametrize(("rows", "changed_files", "expected"), [
+    ([{"filename": "new.py", "previous_filename": "old.py", "status": "renamed"}], 1, ("new.py", "old.py")),
+    ([{"filename": "new.py", "previous_filename": "old.py", "status": "copied"}], 1, ("new.py",)),
+    ([{"filename": "new.py", "status": "renamed"}], 1, None),
+    ([{"filename": "new.py", "previous_filename": "old.py", "status": "renamed"}], 2, None),
+    ([{"filename": "new.py"}], True, None),
+])
+def test_rest_host_projects_same_exact_rename_scope_as_runner(rows, changed_files, expected):
+    root = "https://api.github.com/repos/Blummer92/agent-os"
+    repo = {"id": 1289370915}
+    payloads = {
+        "pulls/1": {"number": 1, "state": "open", "body": "Part of #101",
+                    "base": {"ref": "main", "repo": repo}, "head": {"repo": repo, "sha": "1" * 40},
+                    "changed_files": changed_files},
+        "issues/101": {"number": 101, "state": "open", "repository_url": root},
+        "pulls/1/files?per_page=100&page=1": rows,
+        "branches/main": {"commit": {"sha": "a" * 40}},
+    }
+    connector = GitHubRefreshConnector(lambda url: payloads[url.removeprefix(root + "/")], lambda *_: 1)
+    if expected is None:
+        with pytest.raises((TypeError, ValueError)):
+            connector.read_scope(1)
+    else:
+        scope = connector.read_scope(1)
+        assert scope.changed_paths == expected and scope.changed_file_count == len(expected)

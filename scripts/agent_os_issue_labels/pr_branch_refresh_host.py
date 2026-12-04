@@ -8,19 +8,24 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Protocol
 
 from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
 
 from .pr_branch_refresh_actions import _OWNER_ID, _REPOSITORY, _REPOSITORY_ID
-from .pr_branch_refresh_authorization_renderer import render_refresh_authorization_comment
+from .pr_branch_refresh_authorization_renderer import (
+    render_refresh_authorization_comment,
+)
 from .pr_branch_refresh_authorization_source import AUTHORIZATION_MARKER, MAX_COMMENTS
 from .pr_branch_refresh_operator import _CANONICAL_REFRESH_VALIDATION_COMMAND_IDS
+from .pr_branch_refresh_provider import project_github_changed_paths
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 _DECISION = re.compile(r"owner-chat:sha256:[0-9a-f]{64}")
 _MAX_BATCH = 10
+_MAX_ISSUE_WORKERS = 4
 _ISSUE_LINK = re.compile(r"^Part of #([1-9][0-9]*)[ \t]*$", re.MULTILINE)
 _ISSUE_CLAIM = re.compile(r"^[ \t]*(?:[-*][ \t]+)?Part[ \t]+of\b", re.IGNORECASE | re.MULTILINE)
 _API = f"https://api.github.com/repos/{_REPOSITORY}"
@@ -89,6 +94,10 @@ class GitHubRefreshConnector:
         issue_number = int(links[0]) if len(links) == len(_ISSUE_CLAIM.findall(body)) == 1 else 0
         issue = self.get(f"{_API}/issues/{issue_number}") if issue_number else {}
         files = self._rows(f"pulls/{pr_number}/files", 256)
+        raw_count = pr["changed_files"]
+        if type(raw_count) is not int:
+            raise ValueError("missing exact GitHub file row count")
+        paths = project_github_changed_paths(files, expected_row_count=raw_count)
         return RefreshScope(
             repository_id=pr["base"]["repo"]["id"],
             head_repository_id=pr["head"]["repo"]["id"],
@@ -103,8 +112,9 @@ class GitHubRefreshConnector:
             ),
             head_sha=pr["head"]["sha"],
             main_sha=self.get(f"{_API}/branches/main")["commit"]["sha"],
-            changed_file_count=pr["changed_files"],
-            changed_paths=tuple(sorted(item["filename"] for item in files)),
+            # Raw count was proved separately; the authorization counts Git paths.
+            changed_file_count=len(paths),
+            changed_paths=paths,
         )
 
     @staticmethod
@@ -166,11 +176,21 @@ def _matches_decision(comment: RefreshComment, decision_reference: str) -> bool:
     return payload.get("owner_decision_reference") == decision_reference
 
 
-def _submit(connector: RefreshConnector, pr_number: int, decision_reference: str) -> RefreshSubmission:
+def _read_initial_scope(connector: RefreshConnector, pr_number: int) -> RefreshScope | RefreshSubmission:
     try:
         scope = connector.read_scope(pr_number)
         if not _valid_scope(scope, pr_number):
             return RefreshSubmission(pr_number, "scope-unverified")
+        return scope
+    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
+        return RefreshSubmission(pr_number, "preflight-unavailable")
+
+
+def _submit(
+    connector: RefreshConnector, scope: RefreshScope, decision_reference: str,
+) -> RefreshSubmission:
+    pr_number = scope.pr_number
+    try:
         if any(_matches_decision(c, decision_reference) for c in connector.read_comments(pr_number)):
             return RefreshSubmission(pr_number, "decision-already-recorded")
         approval = render_refresh_authorization_comment(
@@ -183,21 +203,21 @@ def _submit(connector: RefreshConnector, pr_number: int, decision_reference: str
         )
         if connector.read_scope(pr_number) != scope:
             return RefreshSubmission(pr_number, "scope-changed")
-    except Exception:
+    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
         return RefreshSubmission(pr_number, "preflight-unavailable")
 
     try:
         approval_id = _post_and_verify(connector, pr_number, approval)
-    except Exception:
+    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
         return RefreshSubmission(pr_number, "approval-unconfirmed")
     try:
         if connector.read_scope(pr_number) != scope:
             return RefreshSubmission(pr_number, "scope-changed", approval_id)
-    except Exception:
+    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
         return RefreshSubmission(pr_number, "preflight-unavailable", approval_id)
     try:
         trigger_id = _post_and_verify(connector, scope.issue_number, f"/agent-os refresh-pr {pr_number}")
-    except Exception:
+    except Exception:  # noqa: BLE001 - a connector exception leaves the operation unverified.
         return RefreshSubmission(pr_number, "trigger-unconfirmed", approval_id)
     return RefreshSubmission(pr_number, "submitted", approval_id, trigger_id)
 
@@ -207,11 +227,14 @@ def submit_refresh_batch(
     *,
     pr_numbers: tuple[int, ...],
     decision_reference: str,
+    max_issue_workers: int = 1,
 ) -> tuple[RefreshSubmission, ...]:
     """Submit separately bound refreshes from one explicit owner decision.
 
-    The trusted host serializes submissions for a PR, and must not retry an
-    uncertain post. The decision reference is audit evidence, not authentication.
+    The trusted host serializes per PR and holds each linked-issue lane until
+    its workflow reaches a terminal result. Only opt into multiple workers
+    with a thread-safe connector. An uncertain post must not be retried blindly.
+    The decision reference is audit evidence, not authentication.
     Submitted means both comments were read back, not that Actions succeeded.
     """
     if (
@@ -219,8 +242,38 @@ def submit_refresh_batch(
         or not 0 < len(pr_numbers) <= _MAX_BATCH
         or any(type(pr) is not int or pr <= 0 for pr in pr_numbers)
         or len(set(pr_numbers)) != len(pr_numbers)
+        or type(max_issue_workers) is not int
+        or not 1 <= max_issue_workers <= _MAX_ISSUE_WORKERS
         or type(decision_reference) is not str
         or _DECISION.fullmatch(decision_reference) is None
     ):
         raise ValueError("expected bounded, unique PR targets and a trusted host decision reference")
-    return tuple(_submit(connector, pr, decision_reference) for pr in pr_numbers)
+    def preflight(pr: int) -> RefreshScope | RefreshSubmission:
+        return _read_initial_scope(connector, pr)
+
+    def select(
+        candidates: tuple[RefreshScope | RefreshSubmission, ...],
+    ) -> tuple[RefreshScope | RefreshSubmission, ...]:
+        issues: set[int] = set()
+        selected: list[RefreshScope | RefreshSubmission] = []
+        for candidate in candidates:
+            if isinstance(candidate, RefreshScope):
+                if candidate.issue_number in issues:
+                    selected.append(RefreshSubmission(candidate.pr_number, "shared-issue-deferred"))
+                    continue
+                issues.add(candidate.issue_number)
+            selected.append(candidate)
+        return tuple(selected)
+
+    def submit(candidate: RefreshScope | RefreshSubmission) -> RefreshSubmission:
+        if isinstance(candidate, RefreshSubmission):
+            return candidate
+        return _submit(connector, candidate, decision_reference)
+
+    if max_issue_workers == 1:
+        return tuple(map(submit, select(tuple(map(preflight, pr_numbers)))))
+    with ThreadPoolExecutor(max_workers=max_issue_workers, thread_name_prefix="refresh-issue") as executor:
+        # Do not write before resolving the issue groups. GitHub can replace a
+        # pending workflow in the same concurrency group, even without cancel.
+        candidates = select(tuple(executor.map(preflight, pr_numbers)))
+        return tuple(executor.map(submit, candidates))

@@ -18,9 +18,14 @@ branch-refresh route, not the separately governed Ready or merge route.
    payload. Bind `post_comment` to its owner-connected issue-comment
    operation on `Blummer92/agent-os`; return the comment ID. Raise on connector
    refusal or uncertainty. No PAT, Git CLI, new GitHub app, or workflow permission
-   is required. Serialize host submissions for each PR.
+   is required. Serialize host submissions for each PR and hold one
+   outstanding request per linked issue through its terminal receipt.
+   GitHub can replace a pending run in the same issue concurrency group.
+   Batch members sharing an issue return `shared-issue-deferred` after
+   the first; poll and reconcile that first request before continuing.
 3. The adapter reads PR state, main, all changed-file pages, and the one
-   canonical non-closing `Part of #N` link to an open issue; it posts the
+   canonical non-closing `Part of #N` link to an open issue; it uses the same
+   rename/copy path projector as the Actions runner, and posts the
    existing exact-scope approval only to the named PR. It independently reads
    that approval back and rechecks scope before posting the finite refresh
    trigger to the linked issue. The Actions runner independently reacquires
@@ -32,11 +37,35 @@ branch-refresh route, not the separately governed Ready or merge route.
    before reporting success. Report blocked members separately; one failure
    need not abandon other explicitly authorized PRs. Do not treat submitted
    as refreshed.
-5. Check CI against the verified new head. If automatic aggregate is
-   action-required and the PR is still draft with base main, use the existing
-   exact-head `/agent-os validate-draft <PR> <SHA>` route on the linked issue
-   when the owner requested CI. Report missing checks separately. No Ready,
-   merge, label, or issue-state change is implied.
+5. Check CI against the verified new head. Only if the owner authorized
+   validation, use the existing protected ingress where applicable:
+   - Draft: explicitly requested final-candidate validation can use
+     `/agent-os validate-draft <PR> <HEAD>` after exact-head Draft admission.
+     Draft-skipped aggregate is not a pass.
+   - Already Ready: only a verified, current, canonical validation run
+     completed as `action_required` with **zero jobs** can qualify for
+     `/agent-os recover-ready <PR> <HEAD> <MAIN> <WORKFLOW_SHA> <SOURCE_RUN_ID>`
+     on the linked ordinary issue. The canonical #2410 ingress rechecks
+     owner/transport identity, source run, exact PR and main, duplicate
+     dispatch, and workflow revision. Wait if a normal run is active or
+     evidence is incomplete. Do not use recovery to rerun a real failure.
+   These routes cover the validation workflow only. Read CKR6, AST-GREP,
+   and other checks separately. Never auto-approve a required run, change
+   branch protection, switch token identity, or infer a Ready or merge grant.
+
+## Bounded batching
+
+The adapter defaults to serial I/O. A trusted host with a thread-safe,
+bounded connector can opt in to 2–4 independent issue workers. Each member
+still reads complete scope and independently rechecks it both before the
+approval and before the trigger. No capability, workflow or permission is
+added by increasing concurrency. Preserve input order in the result.
+Use the separate lane rule across host turns, not just within one batch.
+
+On fixed-latency local fixtures, two workers roughly halve the host submission
+window for multiple independent issues. This does not halve a single PR's
+runner execution time, Actions queue, owner approval delay, or aggregate.
+
 
 ## Evidence and limit
 
@@ -46,3 +75,13 @@ The live operation preceded this adapter. The adapter's multi-PR behavior is
 covered with an offline connector; it does not register itself with a hosted
 ChatGPT installation or claim a live multi-PR run. The authenticated host still
 owns selection of operations, per-PR serialization, and CI monitoring.
+
+## No-click boundary
+
+GitHub requires approval for PR events caused by a workflow's `GITHUB_TOKEN`.
+The refresh writer uses that token. The fixed existing validation ingress can
+avoid a second validation handoff in eligible cases without removing those
+checks or fabricating an approval. Host registration for this adapter and
+that follow-through is not shipped here. Full no-click CI across workflows
+would require an independently authorized event/identity design and a hosted
+canary proving every required check on the exact refreshed head.
