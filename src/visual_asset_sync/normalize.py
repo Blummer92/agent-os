@@ -21,18 +21,6 @@ _DRIVE_FILE_ID_RE = re.compile(
 _PATH_ID_RE = re.compile(r"/d/([^/]+)")
 _ID_QUERY_KEYS = ("id",)
 
-_KNOWN_EXISTING_FIELDS = {
-    "page_id",
-    "page_url",
-    "drive_file_id",
-    "drive_url",
-    "asset_title",
-    "approved_use",
-    "asset_type",
-    "human_review_status",
-    "review_date",
-}
-
 _SOURCE_TEXT_FIELDS = (
     "drive_file_id",
     "drive_url",
@@ -58,6 +46,8 @@ _EXISTING_TEXT_FIELDS = (
     "human_review_status",
     "review_date",
 )
+
+_KNOWN_EXISTING_FIELDS = {"page_id", *_EXISTING_TEXT_FIELDS}
 
 
 def is_valid_drive_file_id(value: str | None) -> bool:
