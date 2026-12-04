@@ -1,6 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service import ckr6_github_bridge as bridge
 
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
 from agent_os_execution_service.issue_start_lesson_preflight import activate_issue_start_lesson_preflight
@@ -348,3 +355,153 @@ def test_requested_skip_found_beyond_row_25_on_snapshot_page():
     result = _issue_start(execute_read=read)
     rejected = result["rejected_candidate_provenance"]
     assert "LL-42" in [item["lesson_id"] for item in rejected]
+
+
+
+def _hosted_selection(
+    monkeypatch, row, *,
+    task_reference="Review guidance before proposing a repair hypothesis.",
+    capability_keywords=("automation", "repair", "lessons"),
+    expected_status="sufficient", expected_ids=("LL-63",),
+):
+    calls = []
+
+    def read(query):
+        calls.append(query)
+        return {"results": [row], "has_more": False}
+
+    monkeypatch.setattr(
+        bridge, "resolve_lesson_read_route", lambda: SimpleNamespace(execute_read=read),
+    )
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start",
+        "repository": "Blummer92/agent-os",
+        "issue_number": 2247,
+        "task_reference": task_reference,
+        "capability_keywords": list(capability_keywords),
+        "specialized_knowledge_required": True,
+    })
+    result = bridge.execute_envelope(envelope, retrieval_required=True)
+    assert len(calls) == 1
+    assert result["status"] == expected_status
+    assert result["selected_lesson_ids"] == list(expected_ids)
+    return result
+
+
+def test_github_result_attests_the_selected_snapshot_without_publishing_text(monkeypatch):
+    row = _lesson()
+    revision = "2026-09-09T20:09:14.067Z"
+    recommendation = "Check the repair’s prerequisites."
+    guardrail = "Do not skip the bound check."
+    row["last_edited_time"] = revision
+    row["properties"]["What To Do Next Time"] = _rich(recommendation)
+    row["properties"]["Guardrail"] = _rich(guardrail)
+
+    result = _hosted_selection(monkeypatch, row)
+    comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=1)
+    payload = bridge.consume_ckr6_result_comment(
+        {
+            "id": 2,
+            "body": comment,
+            "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
+            "created_at": "2026-09-09T20:11:00Z",
+            "updated_at": "2026-09-09T20:11:00Z",
+            "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/2247",
+            "html_url": "https://github.com/Blummer92/agent-os/issues/2247#issuecomment-2",
+        },
+        expected_request_comment_id=1,
+        expected_request_created_at="2026-09-09T20:10:00Z",
+        expected_issue_number=2247,
+        expected_repository="Blummer92/agent-os",
+        expected_operation="issue-start",
+    )
+    assert bridge.ckr6_result_admits_boundary(payload)
+    # Independent wire-format oracle, including Unicode and the original
+    # provider timestamp bytes. No call to the production digest helper.
+    exact = (
+        '{"guardrail":"Do not skip the bound check.","lesson_id":"LL-63",'
+        '"source_revision":"2026-09-09T20:09:14.067Z",'
+        '"what_to_do_next_time":"Check the repair’s prerequisites."}'
+    ).encode("utf-8")
+    selected = payload["selected_lessons"][0]
+    assert selected["source_revision"] == revision
+    assert selected.get("guidance_sha256") == hashlib.sha256(exact).hexdigest()
+    assert recommendation not in comment
+    assert guardrail not in comment
+    assert payload["mutation_admissible"] is False
+    assert payload["execution_authorized"] is False
+    assert payload["github_writes_authorized"] is False
+    assert payload["merge_authorized"] is False
+
+
+@pytest.mark.parametrize("field", ["What To Do Next Time", "Guardrail"])
+def test_github_result_digest_changes_when_guidance_changes_at_same_revision(monkeypatch, field):
+    row = _lesson()
+    old = _hosted_selection(monkeypatch, row)["selected_lessons"][0]
+    row["properties"][field] = _rich("Do the required validation against the pinned input.")
+    new = _hosted_selection(monkeypatch, row)["selected_lessons"][0]
+    assert new["source_revision"] == old["source_revision"]
+    assert "guidance_sha256" in old and "guidance_sha256" in new
+    assert new["guidance_sha256"] != old["guidance_sha256"]
+
+
+def test_github_result_digest_preserves_legacy_mcp_handoff(monkeypatch):
+    from agent_os_execution_service.mcp_server import _verified_ckr6_lesson_handoff
+
+    modern = _hosted_selection(monkeypatch, _lesson())
+    legacy = {
+        **modern,
+        "selected_lessons": [
+            {key: value for key, value in record.items() if key != "guidance_sha256"}
+            for record in modern["selected_lessons"]
+        ],
+    }
+    assert modern != legacy
+    assert _verified_ckr6_lesson_handoff(modern) == _verified_ckr6_lesson_handoff(legacy)
+
+
+@pytest.mark.parametrize("value", [None, "x" * 64, "a" * 63, "A" * 64])
+def test_mcp_handoff_refuses_malformed_optional_digest(monkeypatch, value):
+    from agent_os_execution_service.mcp_server import _verified_ckr6_lesson_handoff
+
+    result = _hosted_selection(monkeypatch, _lesson())
+    result["selected_lessons"][0]["guidance_sha256"] = value
+    with pytest.raises(ValueError, match="guidance digest invalid"):
+        _verified_ckr6_lesson_handoff(result)
+
+
+def test_github_result_does_not_attest_an_unselected_lesson(monkeypatch):
+    result = _hosted_selection(
+        monkeypatch, _lesson(), task_reference="Review Postgres query plan statistics.",
+        capability_keywords=("postgres", "database", "query optimizer"),
+        expected_status="insufficient", expected_ids=(),
+    )
+    comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=1)
+    assert result["selected_lessons"] == []
+    assert "guidance_sha256" not in comment
+
+
+@pytest.mark.parametrize(("source_system", "guidance"), [
+    ("other-catalog", ("Recommendation.", "Guardrail.")),
+    ("notion-lessons-learned", ()),
+    ("notion-lessons-learned", ("Recommendation.",)),
+    ("notion-lessons-learned", ("Recommendation.", "Guardrail.", "Unexpected third field.")),
+])
+def test_selected_provenance_never_attests_an_unsupported_guidance_shape(source_system, guidance):
+    row = {**_lesson(), "last_edited_time": "2026-09-09T20:09:14.067Z"}
+    got = preflight.orchestrate_lesson_retrieval(
+        preflight.CodingKnowledgeRequest(
+            task_reference="Review repair guidance", capability_keywords=("automation", "repair", "lessons"),
+            specialized_knowledge_required=True,
+        ),
+        execute_read=lambda _: {"results": [row], "has_more": False},
+    )
+    selected, = got.selection.selected
+    candidate = replace(selected.candidate, source_system=source_system, use_when=guidance)
+    changed = replace(got, selection=replace(got.selection, selected=(replace(selected, candidate=candidate),)))
+
+    assert preflight.selected_lesson_provenance(changed, include_guidance_digest=True) == [{
+        "lesson_id": "LL-63",
+        "source_revision": row["last_edited_time"],
+        "selection_reason_codes": list(selected.reason_codes),
+    }]

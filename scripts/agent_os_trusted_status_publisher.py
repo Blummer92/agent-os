@@ -23,6 +23,9 @@ AUTHORITY_PATHS = frozenset({
     ".github/workflows/agent-os-trusted-status-pilot.yml",
     "scripts/agent_os_trusted_status_publisher.py",
     "scripts/validate-all.sh",
+    "scripts/ci-local.sh",
+    "scripts/ci-coverage-suites.tsv",
+    "scripts/ci-branch-coverage.ini",
     "scripts/agent_os_aggregate_gate.py",
     "scripts/agent_os_ci_test_completeness.py",
     "scripts/agent_os_ci_junit_diff.py",
@@ -69,6 +72,7 @@ AUTHORITY_SUFFIXES = ("/conftest.py",)
 # *any* package/test runner configuration change rather than assuming the four
 # direct pip inputs above are the exhaustive future authority surface.
 AUTHORITY_FILENAMES = frozenset({
+    "ruff.toml", ".ruff.toml",
     "pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "pytest.ini",
     "package.json", "package-lock.json", "npm-shrinkwrap.json",
     "pnpm-lock.yaml", "yarn.lock", "uv.lock", "Pipfile", "Pipfile.lock",

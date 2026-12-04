@@ -6,12 +6,16 @@ provisional lessons as selected or issuing an admission.
 """
 from __future__ import annotations
 
+from functools import partial
+
 import dataclasses
 import json
 
 import pytest
 
 from agent_memory_context_manager import lesson_activation_bridge as amcm_bridge
+from ckr_v2_fixtures import currentness_lesson_row
+
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
 from agent_os_execution_service.issue_start_lesson_preflight import (
@@ -23,28 +27,7 @@ MATERIALITY = "coding-knowledge-materiality:"
 REVISION = "2026-11-15T00:46:00.000Z"
 
 
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def _row(number, *, title="Recheck currentness before routing"):
-    return {
-        "object": "page",
-        "url": f"https://www.notion.so/lesson-{number}",
-        "last_edited_time": REVISION,
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": title}]},
-            "Status": {"type": "select", "select": {"name": "Applied"}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": {"name": "Testing"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Notion"}]},
-            "Learning Type": {"type": "select", "select": {"name": "Testing lesson"}},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/520"},
-            "Guardrail": _rt("Never reuse stale evidence."),
-            "What To Do Next Time": _rt("Reacquire evidence after head advances."),
-        },
-    }
+_row = partial(currentness_lesson_row, revision=REVISION, applies_to=("Notion",))
 
 
 def _reader(rows, calls=None):

@@ -22,10 +22,11 @@ from agent_memory_context_manager.lesson_activation_bridge import _AREA_ECOSYSTE
 from .ckr6_github_reader import (
     ALLOWED_REPOSITORY as GITHUB_REPOSITORY,
     GitHubIssueCommentReader,
+    _MAX_RESPONSE_BYTES,
 )
 from .issue_start_lesson_preflight import activate_issue_start_lesson_preflight
 from .lesson_learning_loop import capture_lesson_candidate, propose_lesson_refinement
-from .lesson_reader_composition import resolve_lesson_read_route
+from .lesson_reader_composition import LessonReadRouteResolution, resolve_lesson_read_route
 from .mcp_facade import activate_agent_os_failed_repair
 
 COMMAND_PREFIX = "/agent-os ckr6 "
@@ -163,18 +164,23 @@ def _repair_context(value: object) -> str:
     return parsed.value
 
 
-def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
-    key = LEARNING_OPERATIONS[operation]
-    allowed = {"operation", "repository", "issue_number", "task_reference", key}
-    unknown = set(payload) - allowed
-    if unknown:
-        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+def _envelope_target(payload: Mapping[str, object]) -> tuple[str, int]:
     repository = _text(payload.get("repository"), "repository")
     if repository.count("/") != 1:
         raise ValueError("repository must use owner/name syntax")
     issue_number = payload.get("issue_number")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive integer")
+    return repository, issue_number
+
+
+def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
+    key = LEARNING_OPERATIONS[operation]
+    allowed = {"operation", "repository", "issue_number", "task_reference", key}
+    unknown = set(payload) - allowed
+    if unknown:
+        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+    repository, issue_number = _envelope_target(payload)
     detail = payload.get(key)
     if not isinstance(detail, Mapping):
         raise ValueError(f"{key} must be a mapping")
@@ -203,12 +209,7 @@ def parse_envelope(payload: Mapping[str, object]) -> Ckr6Envelope:
     unknown = set(payload) - allowed
     if unknown:
         raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
-    repository = _text(payload.get("repository"), "repository")
-    if repository.count("/") != 1:
-        raise ValueError("repository must use owner/name syntax")
-    issue_number = payload.get("issue_number")
-    if type(issue_number) is not int or issue_number < 1:
-        raise ValueError("issue_number must be a positive integer")
+    repository, issue_number = _envelope_target(payload)
     # Hints are validated before the remaining fields, in this order, so a
     # multi-field rejection keeps reporting the same first error.
     ecosystem_hints = _hints(payload.get("ecosystem_hints", []), "ecosystem_hints")
@@ -583,6 +584,27 @@ def _optional_miss_counter_keys_valid(diagnostics: Mapping[str, object]) -> bool
     )
 
 
+
+def _exportable_retrieval_diagnostics(
+    diagnostics: Mapping[str, object] | None,
+) -> dict[str, object] | None:
+    """Require one exact finite schema for both observational export paths."""
+    if not isinstance(diagnostics, Mapping) or not _optional_miss_counter_keys_valid(diagnostics):
+        return None
+    required = {"retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS}
+    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS} not in (
+        required,
+        required | {"terminal_query_bucket"},
+        required | {"terminal_query_bucket"} | _TERMINAL_PAGE_KEYS,
+    ):
+        return None
+    projected = retrieval_diagnostics_projection({
+        "retrieval_diagnostics": diagnostics,
+        "selection_reason_codes": [diagnostics.get("retrieval_reason_code")],
+    })
+    return projected if projected == dict(diagnostics) else None
+
+
 def write_retrieval_diagnostics_summary(
     diagnostics: Mapping[str, object] | None,
     environ: Mapping[str, str] | None = None,
@@ -592,45 +614,8 @@ def write_retrieval_diagnostics_summary(
     Observational only: any failure is swallowed so it can never alter the
     already-written result, the exit status, or admission.
     """
-    if not isinstance(diagnostics, Mapping):
-        return False
-    # The summary is independently fail-closed on the new optional fields,
-    # even when a caller bypasses the usual finite projection.
-    page_keys_present = _TERMINAL_PAGE_KEYS & diagnostics.keys()
-    if page_keys_present:
-        if page_keys_present != _TERMINAL_PAGE_KEYS:
-            return False
-        if (
-            type(diagnostics["terminal_page_row_count_bucket"]) is not str
-            or diagnostics["terminal_page_row_count_bucket"] not in _TERMINAL_PAGE_ROW_BUCKETS
-            or type(diagnostics["terminal_page_has_more"]) is not str
-            or diagnostics["terminal_page_has_more"] not in _TERMINAL_PAGE_HAS_MORE
-            or type(diagnostics["terminal_page_cursor_present"]) is not bool
-            or diagnostics.get("incomplete_reason_code") not in _INCOMPLETE_REASON_CODES
-        ):
-            return False
-    # The summary and artifact must enforce the same finite allowlist.
-    # Otherwise direct calls can expose hostile reason text or unbounded
-    # counters in the Actions summary despite strict artifact validation.
-    if not _optional_miss_counter_keys_valid(diagnostics):
-        return False
-    required = {"retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS}
-    if _OPTIONAL_BASIS_KEY in diagnostics and (
-        type(diagnostics[_OPTIONAL_BASIS_KEY]) is not str
-        or diagnostics[_OPTIONAL_BASIS_KEY] not in _SELECTION_BASIS_VALUES
-    ):
-        return False
-    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS} not in (
-        required,
-        required | {"terminal_query_bucket"},
-        required | {"terminal_query_bucket"} | _TERMINAL_PAGE_KEYS,
-    ):
-        return False
-    finite = retrieval_diagnostics_projection({
-        "retrieval_diagnostics": diagnostics,
-        "selection_reason_codes": [diagnostics.get("retrieval_reason_code")],
-    })
-    if finite != dict(diagnostics):
+    diagnostics = _exportable_retrieval_diagnostics(diagnostics)
+    if diagnostics is None:
         return False
     target = (environ if environ is not None else os.environ).get("GITHUB_STEP_SUMMARY", "")
     if not target:
@@ -662,67 +647,9 @@ def write_retrieval_diagnostics_artifact(
     influences CKR6 admission, mutation, or execution status. Invalid values
     cannot be serialized or echoed, and artifact failures are non-blocking.
     """
-    if not isinstance(diagnostics, Mapping):
+    safe = _exportable_retrieval_diagnostics(diagnostics)
+    if safe is None:
         return False
-    if not _optional_miss_counter_keys_valid(diagnostics):
-        return False
-    expected_keys = {
-        "retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS,
-    }
-    allowed_keys = (
-        expected_keys,
-        expected_keys | {"terminal_query_bucket"},
-        expected_keys | {"terminal_query_bucket"} | _TERMINAL_PAGE_KEYS,
-    )
-    if _OPTIONAL_BASIS_KEY in diagnostics and (
-        type(diagnostics[_OPTIONAL_BASIS_KEY]) is not str
-        or diagnostics[_OPTIONAL_BASIS_KEY] not in _SELECTION_BASIS_VALUES
-    ):
-        return False
-    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS} not in allowed_keys:
-        return False
-    if _TERMINAL_PAGE_KEYS <= diagnostics.keys():
-        if (
-            type(diagnostics["terminal_page_row_count_bucket"]) is not str
-            or diagnostics["terminal_page_row_count_bucket"] not in _TERMINAL_PAGE_ROW_BUCKETS
-            or type(diagnostics["terminal_page_has_more"]) is not str
-            or diagnostics["terminal_page_has_more"] not in _TERMINAL_PAGE_HAS_MORE
-            or type(diagnostics["terminal_page_cursor_present"]) is not bool
-            or diagnostics.get("incomplete_reason_code") == "none"
-        ):
-            return False
-    bucket = diagnostics.get("terminal_query_bucket")
-    if "terminal_query_bucket" in diagnostics and (type(bucket) is not str or bucket not in _TERMINAL_QUERY_BUCKETS):
-        return False
-    reason = diagnostics.get("retrieval_reason_code")
-    if type(reason) is not str or not (
-        reason == "none" or reason in _RETRIEVAL_FINITE_REASONS
-        or _NOTION_REASON_RE.fullmatch(reason)
-    ):
-        return False
-    incomplete = diagnostics.get("incomplete_reason_code")
-    if type(incomplete) is not str or incomplete not in (_INCOMPLETE_REASON_CODES | {"none"}):
-        return False
-    if any(
-        type(diagnostics[name]) is not int
-        or not 0 <= diagnostics[name] <= _MAX_DIAGNOSTIC_COUNTER
-        for name in (*_RETRIEVAL_COUNTERS, *_NO_MATCH_COUNTERS)
-        if name in diagnostics
-    ):
-        return False
-    safe = {
-        "retrieval_reason_code": reason,
-        "incomplete_reason_code": incomplete,
-        **{name: diagnostics[name] for name in (*_RETRIEVAL_COUNTERS, *_NO_MATCH_COUNTERS)
-           if name in diagnostics},
-    }
-    if _OPTIONAL_BASIS_KEY in diagnostics:
-        safe[_OPTIONAL_BASIS_KEY] = diagnostics[_OPTIONAL_BASIS_KEY]
-    if "terminal_query_bucket" in diagnostics:
-        safe["terminal_query_bucket"] = bucket
-    for name in _TERMINAL_PAGE_KEYS:
-        if name in diagnostics:
-            safe[name] = diagnostics[name]
     try:
         path.write_text(
             json.dumps(safe, sort_keys=True, separators=(",", ":")) + "\n",
@@ -751,6 +678,19 @@ def execute_envelope(
     diagnostics_sink: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     route = resolve_lesson_read_route() if retrieval_required else None
+    return _execute_with_read_route(
+        envelope, retrieval_required=retrieval_required, route=route, diagnostics_sink=diagnostics_sink,
+    )
+
+
+def _execute_with_read_route(
+    envelope: Ckr6Envelope,
+    *,
+    retrieval_required: bool,
+    route: LessonReadRouteResolution | None,
+    diagnostics_sink: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
         route_reason = route.reason_code if route is not None else "lesson-read-route-unavailable"
         unbound = {
@@ -799,7 +739,9 @@ def execute_envelope(
         "specialized_knowledge_required": envelope.specialized_knowledge_required,
     }
     if envelope.operation == "issue-start":
-        raw = activate_issue_start_lesson_preflight(**common, execute_read=reader)
+        raw = activate_issue_start_lesson_preflight(
+            **common, execute_read=reader, include_guidance_digest=True,
+        )
         _record_diagnostics(diagnostics_sink, raw)
         # The handoff_projection is the host-consumable unit: the overlay
         # instructs the host to put exactly this projection into its governed
@@ -1144,8 +1086,12 @@ def _trusted_result_body(
         raise ValueError("CKR6 result comment predates the pending request")
     if comment_id <= expected_request_comment_id:
         raise ValueError("CKR6 result comment predates the pending request")
+    # GitHub always reports ``updated_at``; an absent value cannot prove the
+    # record is unedited, so it fails closed exactly like an edited record.
+    # This is the single owner of producer-record unedited proof for every
+    # consumer (mutation gate, MCP host tool, model gateway, learning loop).
     updated = comment.get("updated_at")
-    if updated is not None and _utc(updated, "updated_at") != created:
+    if updated is None or _utc(updated, "updated_at") != created:
         raise ValueError("CKR6 result comment was edited after creation")
     return body
 
@@ -1523,7 +1469,10 @@ def _existing_result_comment(
     )
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            comments = json.loads(response.read().decode("utf-8"))
+            raw = response.read(_MAX_RESPONSE_BYTES + 1)
+            if len(raw) > _MAX_RESPONSE_BYTES:
+                raise ValueError("bounded dedupe GET response exceeded limit")
+            comments = json.loads(raw.decode("utf-8"))
     except Exception as exc:
         # Lookup failure is still not evidence of absence of work: the
         # caller posts, preferring a duplicate receipt over silence. But

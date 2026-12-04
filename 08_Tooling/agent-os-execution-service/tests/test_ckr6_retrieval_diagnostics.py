@@ -8,37 +8,21 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from dataclasses import replace
+from functools import partial
 
 import pytest
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
-REVISION = "2026-10-08T12:00:00.000Z"
+from ckr_v2_fixtures import DIAGNOSTIC_REVISION as REVISION
+from ckr_v2_fixtures import diagnostic_lesson_row
+from ckr_v2_fixtures import rich_text_property as _rt
 SENSITIVE_SAMPLE = "synthetic sensitive-content sentinel; never a real credential"
 CURSOR = "SENSITIVE_SAMPLE-CURSOR-DO-NOT-LEAK"
 
 
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def _row(number):
-    return {
-        "object": "page", "last_edited_time": REVISION,
-        "url": f"https://www.notion.so/{number}",
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": "Verify labels"}]},
-            "Status": {"type": "select", "select": {"name": "New"}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": {"name": "Governance"}},
-            "Learning Type": {"type": "select", "select": {"name": "Mistake"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Notion"}]},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/3305"},
-            "Guardrail": _rt("Verify the exact result and do not bypass checks."),
-            "What To Do Next Time": _rt("Use canonical evidence before repair."),
-        },
-    }
+_row = partial(diagnostic_lesson_row, title="Verify labels")
 
 
 def _envelope():
@@ -53,14 +37,15 @@ def _envelope():
     })
 
 
-def _run(monkeypatch, reader):
+def _run(monkeypatch, reader, *, envelope=None):
     route = type("Route", (), {})()
     route.execute_read = reader
     monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
     sink: list = []
     result = bridge.execute_envelope(
-        _envelope(), retrieval_required=True, diagnostics_sink=sink
+        envelope or _envelope(), retrieval_required=True, diagnostics_sink=sink
     )
+    assert len(sink) == 1, "the bridge must record one diagnostic for this read"
     return result, sink
 
 
@@ -387,7 +372,9 @@ def test_main_cli_writes_sanitized_diagnostics_next_to_trusted_result(monkeypatc
     ])
     assert bridge.main() == 0
     trusted = json.loads(result_file.read_text(encoding="utf-8"))
-    diagnostic = json.loads((tmp_path / "retrieval-diagnostics.json").read_text(encoding="utf-8"))
+    diagnostics_file = tmp_path / "retrieval-diagnostics.json"
+    assert diagnostics_file.is_file(), "the CLI must write its separate diagnostics artifact"
+    diagnostic = json.loads(diagnostics_file.read_text(encoding="utf-8"))
     assert trusted["status"] == "insufficient"
     assert trusted["mutation_admissible"] is False
     assert set(trusted) <= bridge.RESULT_FIELDS
@@ -420,15 +407,8 @@ def _issue_start_envelope():
     })
 
 
-def _run_issue_start(monkeypatch, reader):
-    route = type("Route", (), {})()
-    route.execute_read = reader
-    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
-    sink: list = []
-    result = bridge.execute_envelope(
-        _issue_start_envelope(), retrieval_required=True, diagnostics_sink=sink
-    )
-    return result, sink
+def _run_issue_start(monkeypatch, reader, *, envelope=None):
+    return _run(monkeypatch, reader, envelope=envelope or _issue_start_envelope())
 
 
 def _assert_issue_start_governance(result):
@@ -454,6 +434,43 @@ def test_issue_start_normal_read_reaches_artifact_with_actual_counters(monkeypat
     assert data["normalized_rows"] == 3
     assert data["candidate_count"] == 3
     assert data["incomplete_reason_code"] == "none"
+
+
+def test_issue_start_library_tie_match_reaches_bounded_artifact(monkeypatch, tmp_path):
+    row = _row(95)
+    props = row["properties"]
+    props["Lesson Learned"]["title"][0]["plain_text"] = (
+        "Preserve explicitly requested library coverage within lesson-ranking ties"
+    )
+    props["Learning Type"]["select"]["name"] = "Testing lesson"
+    props["Applies To"]["multi_select"] = []
+    props["What To Do Next Time"] = _rt(
+        "Within the same relevance bucket, preserve the widest coverage "
+        "of explicitly requested libraries before truncating."
+    )
+    envelope = replace(
+        _issue_start_envelope(), ecosystem_hints=("agent-os",),
+        task_reference="Investigate tied rankings losing a requested library",
+        capability_keywords=("lesson-selection", "library coverage"),
+    )
+    reader = _counting({"results": [_row(1), row], "has_more": False})
+    result, sink = _run_issue_start(monkeypatch, reader, envelope=envelope)
+    assert result["status"] == "sufficient"
+    assert result["selected_lesson_ids"] == ["LL-95"]
+    assert result["selected_lessons"] == [{
+        "lesson_id": "LL-95", "source_revision": REVISION,
+        "selection_reason_codes": ["library-tie-coverage-text-match"],
+        # Golden digest of this fixture's literal revision and both guidance
+        # fields, calculated independently of the production digest helper.
+        "guidance_sha256": "689c423e017c451cfd956e47443099a9a2dfedda59bce2e89d27c783a1889662",
+    }]
+    _assert_issue_start_governance(result)
+
+    target = tmp_path / "diagnostics.json"
+    assert bridge.write_retrieval_diagnostics_artifact(sink[0], target)
+    assert json.loads(target.read_text(encoding="utf-8"))["selection_basis"] == (
+        "generic-unique"
+    )
 
 
 def test_issue_start_incomplete_page_reaches_artifact_with_row_bound_and_read_count(monkeypatch, tmp_path):
@@ -807,3 +824,37 @@ def test_4011_direct_summary_refuses_untrusted_reason_counters_and_extra_fields(
     assert CURSOR not in expected
     assert SENSITIVE_SAMPLE not in expected
 
+
+
+def test_summary_records_cursor_presence_as_a_separate_finite_field(tmp_path):
+    diagnostic = bridge.retrieval_diagnostics_projection({
+        "retrieval_diagnostics": {
+            "incomplete_reason_code": "row-bound-exceeded",
+            "terminal_query_bucket": "workspace",
+            "terminal_page_row_count_bucket": "100",
+            "terminal_page_has_more": "true",
+            "terminal_page_cursor_present": True,
+        },
+        "selection_reason_codes": ["lesson-read-incomplete"],
+    })
+    summary = tmp_path / "summary.md"
+    assert bridge.write_retrieval_diagnostics_summary(
+        diagnostic, {"GITHUB_STEP_SUMMARY": str(summary)}
+    )
+    assert "- terminal_page_cursor_present: `True`" in summary.read_text().splitlines()
+
+
+def test_summary_appends_and_preserves_unrelated_existing_content(tmp_path):
+    diagnostic = bridge.retrieval_diagnostics_projection({
+        "retrieval_diagnostics": {"read_count": 2},
+        "selection_reason_codes": [],
+    })
+    summary = tmp_path / "summary.md"
+    prior = "Prior validation report remains available.\n"
+    summary.write_text(prior, encoding="utf-8")
+    assert bridge.write_retrieval_diagnostics_summary(
+        diagnostic, {"GITHUB_STEP_SUMMARY": str(summary)}
+    )
+    report = summary.read_text(encoding="utf-8")
+    assert report.startswith(prior)
+    assert "- read_count: `2`" in report.splitlines()

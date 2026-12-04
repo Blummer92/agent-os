@@ -60,8 +60,9 @@ bodies are never logged.
 neither who wrote a comment nor which request it answers. Hosts must consume
 through `ckr6_github_bridge.consume_ckr6_result_comment` (one comment) or
 `select_ckr6_result_comment` (a bounded list), passing the GitHub
-issue-comment **record** (`id`, `user`, `created_at`, `issue_url`/`html_url`,
-optional `updated_at`/`performed_via_github_app`) -- never a bare body -- plus
+issue-comment **record** (`id`, `user`, `created_at`, `updated_at`,
+`issue_url`/`html_url`, optional `performed_via_github_app`) -- never a bare
+body -- plus
 the exact pending request identity (`expected_request_comment_id`,
 `expected_request_created_at`, issue, repository) and the **required**
 `expected_operation`. Both fail closed with `ValueError`.
@@ -70,7 +71,10 @@ Producer provenance. A result is trusted only if the GitHub record shows the
 `github-actions[bot]` account (numeric id 41898282, type `Bot` when present,
 app slug `github-actions` when present), a location equal to the pending
 request's repository/issue (and the comment's own id), a creation time and id
-after the request, and no edit after creation. `select_` discards untrusted or
+after the request, and a present `updated_at` equal to `created_at` (an
+absent value cannot prove the record is unedited and fails closed like an
+edit). This consumer is the single owner of producer-record unedited proof;
+the mutation gate and other consumers do not re-implement it. `select_` discards untrusted or
 unparsable candidates *before* the exactly-one/ambiguity check, so a forged
 comment can neither satisfy a request nor force an ambiguity. Producer claims
 inside the body are never used. **Limitation:** this proves the comment was
@@ -187,6 +191,26 @@ enforcement: CKR6 runs when the host posts the command and honors the
 result; nothing in this repository forces the host to do so. The
 opt-in MCP profile (`chatgpt-ckr6-opt-in`) remains optional and is not
 required for this route.
+
+### Observe-only task startup
+
+The trusted Coder host can call `ckr6_task_start.observe_task_start` once
+during normal task initialization, before the first edit. The helper is
+disabled by default. Enable it only for an approved host and use its
+existing GitHub connector for all four calls: fresh issue read, one owner
+comment, independent comment readback, and bounded comment pages. Resolve
+the linked issue from trusted task metadata before calling. Never derive
+it from task prose. Send only task signals approved for the GitHub thread,
+never private lesson text. An unauthorized or uncertain write is not
+retried, including on resume; retain the observation or escalate for review.
+
+This path records a CKR observation only. A consumed result is not
+automatically a confirmed no-match, verified guidance, or fulfillment.
+The existing provider admission and PR landing gates remain unchanged.
+The native host must register this callback at its actual task-init seam
+and retain request state across restarts. Importing this helper, reading
+these instructions, or replaying its connector contract is not proof of
+native host registration, provider delivery, or production activation.
 
 ### Named CKR6 relevance hint
 

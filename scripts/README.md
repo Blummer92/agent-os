@@ -75,6 +75,25 @@ its existing pytest command and isolated output capture; results and timings are
 rendered in deterministic discovery order after each bounded batch completes.
 The Workflow Scheduler remains one suite with its existing coverage command.
 
+The root suite is one pytest process and the longest step of the aggregate. With
+`VALIDATE_ALL_ROOT_LANES=auto` (the default) `validate-all.sh` runs it as up to four
+concurrent plain `pytest` processes over disjoint whole test modules, planned by
+`scripts/agent_os_ci_root_lanes.py` with the repository's `root_shadow.partition`.
+`auto` needs at least three CPUs, about 1 GiB of available memory per lane and 64 root
+test modules; otherwise (and with `VALIDATE_ALL_ROOT_LANES=1`) the root suite runs as
+the single process it always was. `2`-`4` force that many lanes. The lanes are merged
+back into the one root JUnit file, one root output and one status, and the unchanged
+completeness check still compares that file with the reference collection of the
+whole `tests` tree, so a module in no lane or in two lanes cannot pass. The planner
+weights modules with `scripts/ci_perf/root_lane_weights.json`; the weights only balance
+the lanes and never select or exclude a test, so a stale file costs speed, not
+correctness. Regenerate it from a serial root JUnit when the balance drifts.
+
+The reference collections of the completeness check are recorded while each suite
+runs (the Coach suite's after it finishes, because it runs alone) and judged after the
+parallel batch with `agent_os_ci_test_completeness.py --recorded-reference`; a missing
+or foreign record falls back to collecting afresh, so the receipt is the same either way.
+
 Issue #3432 extends coverage in the **same** aggregate pytest invocations for
 `08_Tooling/reusable-capability-registry` and `08_Tooling/visual-asset-intake`.
 These two suites report uncovered Python lines in the existing terminal/CI logs
@@ -128,6 +147,37 @@ multiplicity; legitimate conftest markers and fixtures remain supported.
 Plugins loaded in both paths, edits to the checker/runner itself, and
 intentionally focused test selections remain outside this boundary. This is
 not independent CI trust certification.
+
+A reference test matches only an executed testcase with the same full node id,
+parameter id included (PR #4194 hosted campaign): another parameter case of the
+same test function never stands in for a missing one. A test whose parameter
+value is regenerated per process keeps a stable case identity with an explicit
+`pytest.param(..., id=...)`; without one it reads as missing (fail closed). The
+receipt's `substituted_param_count` counts missing cases whose test function ran
+under other parameter ids.
+
+### Source provenance (PR #4194)
+
+`ci-local.sh` (local and `--hosted`) asks `validate-all.sh` to certify the clean
+checkout's `HEAD` (`AGENT_OS_SOURCE_GUARD=1`; a plain `./scripts/validate-all.sh`
+developer run is unchanged). `scripts/agent_os_ci_source_guard.py prepare` records
+`HEAD`'s blob ids and the files already untracked (ignored included) before any check
+runs, and every suite run, root lane and reference collection loads `HEAD`'s copy of
+the guard plugin (`-p agent_os_ci_source_guard`). Inside each process the guard fails
+the session when a repository module is compiled from bytes that are not its `HEAD`
+blob (the hashed bytes are the compiled bytes; `__pycache__` bytecode is never used for
+repository files, and code compiled from verified bytes is shared between the run's
+processes through a runner-private cache keyed by the `HEAD` blob id), when a test reads
+a file that was untracked before the run started (tool state such as `__pycache__`,
+`.pytest_cache`, `*.egg-info` is exempt; files the run creates are runtime artifacts), or
+when a collected test file is not tracked. Each testcase carries an `agent_os_source_tree`
+JUnit property naming the `HEAD` tree, which the completeness check requires. The guard
+never raises into the code it observes (a test may monkeypatch `os.path`). The final `source provenance` check fails on any
+recorded violation, on an untracked test module or `conftest.py` present in a
+discoverable place when validation ends, and on a moved `HEAD`. Not covered: processes
+a test starts itself, `runpy`/`exec` of a file, transient changes to tracked non-Python
+data, Ruff and the structural script, the installed environment outside the checkout,
+and edits to the guard or runner themselves.
 
 `08_Tooling/instructional-materials-coach` remains sequential because its
 shared-working-tree sentinel is not proven safe for concurrent execution.

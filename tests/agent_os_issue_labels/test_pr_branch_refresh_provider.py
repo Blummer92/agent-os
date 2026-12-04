@@ -15,6 +15,7 @@ import scripts.agent_os_issue_labels.pr_branch_refresh_provider as provider_modu
 from scripts.agent_os_issue_labels.pr_branch_refresh_provider import (
     GitHubPullRequestBranchRefreshBackingProvider,
     ProductionPullRequestBranchRefreshProvider,
+    project_github_changed_paths,
     run_production_pull_request_branch_refresh,
 )
 
@@ -1339,3 +1340,171 @@ def test_preparation_blocker_names_mergeability_unknown():
         expected_base_sha=BASE,
         current_main_sha=MAIN,
     ) == "branch.mergeability-unknown-before-preparation"
+
+
+# --- Rename-aware GitHub scope projection (PR #4189: 45 rows, 47 Git paths) ---
+
+def _file_row(filename, *, status=None, previous_filename=None):
+    row = SimpleNamespace(filename=filename)
+    if status is not None:
+        row.status = status
+    if previous_filename is not None:
+        row.previous_filename = previous_filename
+    return row
+
+
+def test_projection_counts_raw_rows_then_includes_both_rename_paths():
+    # The exact PR #4189 rename pair, plus one add and one modification.
+    rows = [
+        _file_row(
+            "08_Tooling/agent-os-execution-service/tests/ckr6_fake_provider_process.py",
+            status="renamed",
+            previous_filename="08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/fake_provider.py",
+        ),
+        _file_row(
+            "08_Tooling/agent-os-execution-service/tests/test_ckr6_guidance_gateway.py",
+            status="renamed",
+            previous_filename="08_Tooling/agent-os-execution-service/tests/test_ckr6_guidance_gateway_pilot.py",
+        ),
+        _file_row("08_Tooling/agent-os-execution-service/tests/test_new.py", status="added"),
+        _file_row("08_Tooling/agent-os-execution-service/pyproject.toml", status="modified"),
+    ]
+    assert project_github_changed_paths(rows, expected_row_count=4) == (
+        "08_Tooling/agent-os-execution-service/pyproject.toml",
+        "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/fake_provider.py",
+        "08_Tooling/agent-os-execution-service/tests/ckr6_fake_provider_process.py",
+        "08_Tooling/agent-os-execution-service/tests/test_ckr6_guidance_gateway.py",
+        "08_Tooling/agent-os-execution-service/tests/test_ckr6_guidance_gateway_pilot.py",
+        "08_Tooling/agent-os-execution-service/tests/test_new.py",
+    )
+
+
+def test_projection_accepts_mapping_rows_and_swap_renames():
+    rows = [
+        {"filename": "b.py", "status": "renamed", "previous_filename": "a.py"},
+        {"filename": "a.py", "status": "renamed", "previous_filename": "b.py"},
+    ]
+    assert project_github_changed_paths(rows, expected_row_count=2) == ("a.py", "b.py")
+
+
+def test_projection_copy_does_not_admit_unchanged_source_path():
+    rows = [
+        {"filename": "new.py", "status": "copied", "previous_filename": "old.py"},
+        {"filename": "kept.py", "status": "modified"},
+    ]
+    assert project_github_changed_paths(rows, expected_row_count=2) == (
+        "kept.py",
+        "new.py",
+    )
+
+
+def test_projection_rejects_incomplete_file_list_and_missing_rename_source():
+    import pytest
+
+    rows = [_file_row("a.py", status="modified")]
+    with pytest.raises(ValueError, match="incomplete"):
+        project_github_changed_paths(rows, expected_row_count=2)
+    with pytest.raises(ValueError, match="previous path"):
+        project_github_changed_paths(
+            [_file_row("new.py", status="renamed")], expected_row_count=1
+        )
+    with pytest.raises(ValueError, match="previous path"):
+        project_github_changed_paths(
+            [_file_row("new.py", status="renamed", previous_filename="new.py")],
+            expected_row_count=1,
+        )
+    with pytest.raises(ValueError, match="duplicate"):
+        project_github_changed_paths(
+            [_file_row("a.py"), _file_row("a.py")], expected_row_count=2
+        )
+    with pytest.raises(ValueError, match="filename"):
+        project_github_changed_paths(
+            [SimpleNamespace()], expected_row_count=1
+        )
+
+
+def test_read_branch_projects_rename_sources_from_github_rows():
+    repo = FakeRepo()
+    repo.pull.get_files = lambda: [
+        _file_row("new.py", status="renamed", previous_filename="old.py"),
+        _file_row("kept.py", status="modified"),
+    ]
+    repo.pull.changed_files = 2
+    backing = GitHubPullRequestBranchRefreshBackingProvider(
+        github_client=FakeGithub(repo),
+        request=request(),
+        validation_executor=FakeValidationExecutor(),
+    )
+    branch = backing.read_branch("Blummer92/agent-os", 1363)
+    assert branch.changed_paths == ("kept.py", "new.py", "old.py")
+
+
+def test_read_branch_fails_closed_on_incomplete_github_file_list():
+    repo = FakeRepo()
+    repo.pull.get_files = lambda: [_file_row("kept.py", status="modified")]
+    repo.pull.changed_files = 2
+    backing = GitHubPullRequestBranchRefreshBackingProvider(
+        github_client=FakeGithub(repo),
+        request=request(),
+        validation_executor=FakeValidationExecutor(),
+    )
+    branch = backing.read_branch("Blummer92/agent-os", 1363)
+    assert branch.branch_state == "unknown" and branch.changed_paths == ()
+
+
+def test_lineage_integrity_accepts_rename_when_projection_includes_both_paths(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.name", "Agent OS Test")
+    _git(repo, "config", "user.email", "agent-os-test@example.invalid")
+    base = _commit_file(repo, "old_name.py", "old\n", "base")
+    _git(repo, "switch", "-qc", "feature", base)
+    _git(repo, "mv", "old_name.py", "new_name.py")
+    _git(repo, "commit", "-qm", "rename file")
+    head = _git_out(repo, "rev-parse", "HEAD")
+    # Git itself reports both paths with --no-renames, as in PR #4189.
+    assert sorted(_git_out(repo, "diff", "--name-only", "--no-renames", base, head).splitlines()) == [
+        "new_name.py",
+        "old_name.py",
+    ]
+    rows = [_file_row("new_name.py", status="renamed", previous_filename="old_name.py")]
+    projected = project_github_changed_paths(rows, expected_row_count=1)
+    assert projected == ("new_name.py", "old_name.py")
+    subject = _local_integrity_provider(repo)
+    assert subject._lineage_integrity_blocker(
+        merge_base_sha=base, expected_head_sha=head, admitted_paths=projected
+    ) is None
+    # The guard is not weakened: the raw new-path-only scope still mismatches.
+    assert subject._lineage_integrity_blocker(
+        merge_base_sha=base, expected_head_sha=head, admitted_paths=("new_name.py",)
+    ) == "lineage-integrity.admitted-scope-mismatch"
+def test_lineage_integrity_copy_agrees_with_git_no_renames(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.name", "Agent OS Test")
+    _git(repo, "config", "user.email", "agent-os-test@example.invalid")
+    base = _commit_file(repo, "old_name.py", "old\n", "base")
+    _git(repo, "switch", "-qc", "feature", base)
+    head = _commit_file(repo, "new_name.py", "old\n", "copy file")
+
+    git_paths = tuple(sorted(_git_out(
+        repo, "diff", "--name-only", "--no-renames", base, head
+    ).splitlines()))
+    assert git_paths == ("new_name.py",)
+    projected = project_github_changed_paths(
+        [_file_row("new_name.py", status="copied", previous_filename="old_name.py")],
+        expected_row_count=1,
+    )
+    assert projected == git_paths
+
+    subject = _local_integrity_provider(repo)
+    assert subject._lineage_integrity_blocker(
+        merge_base_sha=base, expected_head_sha=head, admitted_paths=projected
+    ) is None
+    assert subject._lineage_integrity_blocker(
+        merge_base_sha=base, expected_head_sha=head,
+        admitted_paths=("new_name.py", "old_name.py"),
+    ) == "lineage-integrity.admitted-scope-mismatch"
+

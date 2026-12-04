@@ -33,6 +33,7 @@ from scripts.agent_os_issue_labels.pr_branch_refresh_authorization import (
     RefreshAuthorizationState,
 )
 from scripts.agent_os_issue_labels.pr_branch_refresh_authorization_source import (
+    AUTHORIZATION_MARKER,
     serialize_refresh_authorization_comment,
 )
 
@@ -102,7 +103,10 @@ class FakeRepo:
         self.issue = FakeIssue(comments)
         self.files = list(files)
         self.pr = SimpleNamespace(
-            head=SimpleNamespace(sha=HEAD),
+            head=SimpleNamespace(sha=HEAD, repo=SimpleNamespace(full_name=REPO)),
+            base=SimpleNamespace(ref="main"),
+            state="open",
+            changed_files=len(self.files),
             get_files=lambda: [SimpleNamespace(filename=name) for name in self.files],
         )
 
@@ -384,6 +388,40 @@ def test_main_blocked_trigger_emits_exactly_one_marker_and_exits_zero(tmp_path, 
     assert parsed["reason_codes"] == ["operation-not-requested"]
     assert parsed["trigger_comment_id"] == TRIGGER_COMMENT_ID
     assert json.loads(output.read_text())["status"] == "blocked"
+
+
+def test_main_missing_authorization_publishes_copyable_summary(tmp_path, capsys, monkeypatch):
+    args, output = _main_args(tmp_path, _event())
+    summary = tmp_path / "summary.md"
+    summary.write_text("Existing Actions summary.\n", encoding="utf-8")
+    github = FakeGithub([])
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(
+        "scripts.agent_os_issue_labels.pr_branch_refresh_actions_runner.build_branch_refresh_github_client",
+        lambda environment: github,
+    )
+
+    assert runner_main(args) == 1
+    result = json.loads(output.read_text(encoding="utf-8"))
+    draft = result["owner_approval_draft"]
+    marker, payload = draft.splitlines()
+    approval = json.loads(payload)
+    assert marker == AUTHORIZATION_MARKER
+    assert approval["expected_head_sha"] == HEAD
+    assert approval["expected_main_sha"] == MAIN
+    assert approval["allowed_changed_paths"] == ["a.py"]
+    assert approval["label_write_authorized"] is False
+    written = summary.read_text(encoding="utf-8")
+    assert written.startswith("Existing Actions summary.\n")
+    assert f"```text\n{draft}\n```\n" in written
+    assert f"https://github.com/{REPO}/pull/1619" in written
+    assert "/agent-os refresh-pr 1619" in written
+    assert "not a GitHub approval" in written
+    terminal = parse_marker(capsys.readouterr().out)
+    assert terminal["reason_codes"] == ["authorization.absent"]
+    assert terminal["trigger_comment_id"] == TRIGGER_COMMENT_ID
+    assert terminal["mutation_count"] == 0 and not terminal["side_effects_performed"]
+    assert "owner_approval_draft" not in terminal and not github.repo.issue.created
 
 
 def test_main_rerun_duplicate_invocation_emits_blocked_marker(tmp_path, capsys):

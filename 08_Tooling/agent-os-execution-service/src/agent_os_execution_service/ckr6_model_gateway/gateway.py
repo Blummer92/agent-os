@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable, Iterator, Mapping, Protocol
 
+from ..lesson_reader_composition import SelectedLessonRowReader
 from .admission import Ckr6Admitter, GitHubTransport
 from .contract import (
     MAX_PROMPT_BYTES, AdmissionProof, AdmissionReceipt, GatewayConfig, InvocationOutcome, InvocationRequest,
@@ -58,11 +59,32 @@ class ModelGateway:
                  clock: Callable[[], datetime], sleep: Callable[[float], None],
                  verify_failed_attempt: Callable[[InvocationRequest], bool] | None = None,
                  verify_canonical_unavailability: Callable[[InvocationRequest, Mapping[str, Any]], bool] | None = None,
-                 verify_binding_current: Callable[[InvocationRequest], bool] | None = None) -> None:
+                 verify_binding_current: Callable[[InvocationRequest], bool] | None = None,
+                 lookup_staged_issue_start: Callable[[str], int | None] | None = None,
+                 guidance_read_rows: SelectedLessonRowReader | None = None,
+                 guidance_host_instructions: str | None = None) -> None:
+        # This is an explicitly enabled one-shot pilot, NOT a default production policy.
+        # A partially configured policy must never silently fall back to the raw prompt.
+        if (guidance_read_rows is None) != (guidance_host_instructions is None):
+            raise ValueError("guidance-policy-incomplete")
+        if guidance_read_rows is not None and type(guidance_read_rows) is not SelectedLessonRowReader:
+            raise ValueError("guidance-reader-not-bound")
+        if guidance_host_instructions is not None and (
+                type(guidance_host_instructions) is not str or not guidance_host_instructions.strip()):
+            raise ValueError("guidance-host-instructions-invalid")
+        if lookup_staged_issue_start is not None and (
+            not callable(lookup_staged_issue_start)
+            or guidance_read_rows is None
+            or not callable(verify_binding_current)
+        ):
+            raise ValueError("staged-request-requires-verified-guidance-and-current-binding")
+        self._guidance_read_rows = guidance_read_rows
+        self._guidance_host_instructions = guidance_host_instructions
         self._config = config
         self._clock = clock
         self._backend = backend
         self._admitter = Ckr6Admitter(transport, config, clock, sleep,
+                                      lookup_staged_issue_start=lookup_staged_issue_start,
                                       verify_failed_attempt=verify_failed_attempt,
                                       verify_canonical_unavailability=verify_canonical_unavailability)
         self._verify_binding_current = verify_binding_current
@@ -102,6 +124,33 @@ class ModelGateway:
             raise
         except Exception:  # noqa: BLE001 - a crashing hook is a STOP, never an admission or a stuck key
             raise StopBoundary("binding-check-failed") from None
+
+    def _admitted_prompt(self, request: InvocationRequest, proof: AdmissionProof,
+                         result: Mapping[str, Any], trace: Trace) -> str:
+        """Compose verified advisory context *before* the prompt-bound receipt.
+
+        The result must be the same authenticated CKR6 result used by admission.
+        Lessons are untrusted data, never instructions that grant authority.
+        """
+        if self._guidance_read_rows is None:
+            return request.prompt
+        if proof.result_status != "sufficient":
+            raise StopBoundary("guidance-selection-not-sufficient")
+        from ..ckr_guidance_delivery import (
+            DeliveryRefused, compose_context, resolve_guidance, selection_from_admitted_result,
+        )
+
+        try:
+            selected = selection_from_admitted_result(result, proof)
+            guidance = resolve_guidance(selected, self._guidance_read_rows)
+            prompt = compose_context(self._guidance_host_instructions, request.prompt, guidance)
+        except DeliveryRefused as exc:
+            raise StopBoundary("guidance-" + exc.reason) from None
+        except Exception:  # a failed read or provider adapter is never a fallback to plain prompt
+            raise StopBoundary("guidance-read-failed") from None
+        trace.record("advisory-guidance-composed", lesson_count=len(guidance),
+                     context_sha256=sha256_text(prompt), selection_provenance="verified")
+        return prompt
 
     # ---------------------------------------------------------------- receipts
     def _issue_receipt(self, trace: Trace, request: InvocationRequest, proof: AdmissionProof, *,
@@ -208,15 +257,16 @@ class ModelGateway:
             return early
         trace = self._trace()
         try:
-            proof, _ = self._admitter.admit(request, trace, cancel)
+            proof, admitted_result = self._admitter.admit(request, trace, cancel)
+            provider_prompt = self._admitted_prompt(request, proof, admitted_result, trace)
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
-                                             binding_sha256=sha256_text(request.prompt), session_id=None)
-            self._consume(trace, receipt_id, sha256_text(request.prompt), scope="ckr6-model-entry", cancel=cancel)
+                                             binding_sha256=sha256_text(provider_prompt), session_id=None)
+            self._consume(trace, receipt_id, sha256_text(provider_prompt), scope="ckr6-model-entry", cancel=cancel)
         except StopBoundary as exc:
             outcome = self._deny(trace, exc.reason)
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
-        outcome = self._run_admitted(trace, request.prompt, proof)
+        outcome = self._run_admitted(trace, provider_prompt, proof)
         self._remember(request.invocation_id, request_hash, outcome)
         return outcome
 
@@ -224,8 +274,13 @@ class ModelGateway:
         try:
             output = self._call_backend(trace, prompt)
         except Exception as exc:  # noqa: BLE001 - failure AFTER admission is not a gate rejection; never retried
-            trace.record("model-call-failed", exception_type=type(exc).__name__)
-            return self._finish(trace, dict(admitted=True, reason="admitted-model-failed:" + type(exc).__name__,
+            reason = "admitted-model-failed"
+            if self._guidance_read_rows is None:
+                reason += ":" + type(exc).__name__
+                trace.record("model-call-failed", exception_type=type(exc).__name__)
+            else:
+                trace.record("model-call-failed", reason="provider-call-failed")
+            return self._finish(trace, dict(admitted=True, reason=reason,
                                             output=None, admission=proof, session=session))
         return self._finish(trace, dict(admitted=True, reason="admitted", output=output, admission=proof,
                                         session=session))
@@ -234,6 +289,8 @@ class ModelGateway:
         """Full admission, then stream. Admission completes BEFORE the first provider byte; a
         denial raises ``StopBoundary`` at the first ``next()``. No retry after a partial stream."""
         def generate() -> Iterator[str]:
+            if self._guidance_read_rows is not None:
+                raise StopBoundary("guidance-stream-not-enabled")
             try:
                 self._exact(request)
                 request.validate()
@@ -293,6 +350,8 @@ class ModelGateway:
     # --------------------------------------------------------------- sessions
     def open_session(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:
         """One CKR6 admission amortised over a bounded, expiring session of receipted turns."""
+        if self._guidance_read_rows is not None:
+            return self._deny(self._trace(), "guidance-session-not-enabled")
         try:
             self._exact(request)
             request.validate()
@@ -462,6 +521,8 @@ class ModelGateway:
                     launcher: Callable[[], Any], cancel: Any = None) -> InvocationOutcome:
         """Admit a model-capable PROCESS LAUNCH. Scope is ``session-start-only``: nothing here
         mediates the launched process's own later provider requests."""
+        if self._guidance_read_rows is not None:
+            return self._deny(self._trace(), "guidance-launch-not-enabled", scope="session-start-only")
         try:
             self._exact(request)
             request.validate()
