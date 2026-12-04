@@ -324,14 +324,18 @@ def test_workflow_gate_requires_frontend_job_and_passes_its_result_to_both_steps
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     gate = workflow["jobs"]["aggregate-gate"]
     assert set(gate["needs"]) == {"plan", "validate", "frontend"}
-    for step in gate["steps"]:
-        if "env" in step and "PLAN_RESULT" in step["env"]:
-            assert step["env"]["FRONTEND_RESULT"] == "${{ needs.frontend.result }}"
-            assert step["env"]["FRONTEND_REQUIRED"] == "${{ github.event_name != 'push' }}"
     frontend = workflow["jobs"]["frontend"]
-    # Runs wherever the gate is admitted for a PR/dispatch, and never on a profile or Draft condition
-    # that could turn "no frontend verdict" into silence.
-    assert "pull_request" in frontend["if"] and "workflow_dispatch" in frontend["if"]
+    # This routing predicate is the one policy enforced by the job trigger,
+    # the terminal status publisher, and the terminal workflow verdict.
+    assert frontend["if"] == "${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}"
+    steps = {step["name"]: step["env"] for step in gate["steps"] if "PLAN_RESULT" in step.get("env", {})}
+    assert set(steps) == {
+        "Publish terminal authoritative aggregate status",
+        "Enforce authoritative aggregate disposition",
+    }
+    for env in steps.values():
+        assert env["FRONTEND_RESULT"] == "${{ needs.frontend.result }}"
+        assert env["FRONTEND_REQUIRED"] == frontend["if"]
     assert "profile" not in frontend["if"] and "draft" not in frontend["if"]
     assert "needs" not in frontend
     assert "statuses" not in json.dumps(frontend)
@@ -340,6 +344,26 @@ def test_workflow_gate_requires_frontend_job_and_passes_its_result_to_both_steps
 # --- stale head: the frontend verdict must cover the SHA the status is minted for ---
 
 SHA_A, SHA_B = "a" * 40, "b" * 40
+
+
+@pytest.mark.parametrize("event", ["pull_request", "workflow_dispatch", "push", "schedule"])
+def test_terminal_decisions_keep_frontend_event_scope_and_exact_sha(event):
+    required = event in {"pull_request", "workflow_dispatch"}
+    for result, tested_sha, expected in (
+        ("skipped", "", not required),
+        ("success", SHA_B, not required),
+        ("success", SHA_A, True),
+        ("failure", "", False),
+    ):
+        assert evaluate_aggregate_gate("success", "skipped", result, required, tested_sha, SHA_A)[0] is expected
+        decision = _decide(
+            authoritative=required, frontend_result=result, frontend_required=required,
+            frontend_tested_sha=tested_sha, frontend_expected_sha=SHA_A,
+        )
+        if required:
+            assert decision is not None and (decision.state == "success") is expected
+        else:
+            assert decision is None, "main validation must not publish a candidate status"
 
 
 def test_required_frontend_success_for_another_sha_closes_the_gate():

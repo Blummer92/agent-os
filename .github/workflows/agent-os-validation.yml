@@ -1332,7 +1332,8 @@ jobs:
     # Terminal disposition only when authoritative aggregate validation is
     # required. Ordinary Draft PR events intentionally defer the aggregate and
     # therefore skip this terminal gate rather than publishing a false failure.
-    # Ready/non-Draft PRs, workflow_dispatch, and main pushes still run the gate.
+    # Ready/non-Draft PRs, workflow_dispatch, main pushes and needed scheduled
+    # main recovery runs still run the gate.
     # Once admitted, the gate remains fail-closed: only an exact aggregate
     # `success` opens it, so skipped/missing/failure/cancelled aggregate evidence
     # can never become merge/Ready authority (#3114).
@@ -1380,7 +1381,7 @@ jobs:
           MAIN_RECOVERY_STOP_OUTCOME: ${{ needs.validate.outputs.main_recovery_stop_outcome }}
           PLAN_RESULT: ${{ needs.plan.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
-          FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
+          FRONTEND_REQUIRED: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           STATUS_SHA: ${{ steps.terminal_authority.outputs.head_sha }}
           PENDING_STATUS_ID: ${{ needs.validate.outputs.pending_status_id }}
@@ -1421,7 +1422,7 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
-          FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
+          FRONTEND_REQUIRED: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
         run: python3 scripts/agent_os_aggregate_gate.py

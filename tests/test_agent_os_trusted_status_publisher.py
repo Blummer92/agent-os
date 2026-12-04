@@ -141,8 +141,16 @@ def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse()
     # Exact historical reuse remains pending only; don't teach it a modern step.
     assert legacy_reuse not in names
     assert pub.REUSE_STEP_CONCLUSIONS[legacy_reuse] == "success"
+    retired_recovery = {
+        "Recover missing exact-current main aggregate evidence",
+        "Stop candidate while exact-current main recovery runs",
+    }
+    # Keep recognizing the exact historical shape, but never let an obsolete
+    # candidate-side recovery step silently return to the live workflow.
+    assert all(pub.REUSE_STEP_CONCLUSIONS[name] == "skipped" for name in retired_recovery)
+    assert retired_recovery.isdisjoint(names)
     assert set(names) | synthetic_steps == (
-        (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse}) | {coverage_upload}
+        (set(pub.REUSE_STEP_CONCLUSIONS) - retired_recovery - {legacy_reuse}) | {coverage_upload}
     )
     upload = next(step for step in steps if step.get("name") == coverage_upload)
     assert upload["with"]["if-no-files-found"] == "error"
