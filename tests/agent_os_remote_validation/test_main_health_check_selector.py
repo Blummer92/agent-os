@@ -304,11 +304,13 @@ def _run_main(
     with (
         mock.patch.object(selector.sys, "stdin", stdin),
         mock.patch.dict(selector.os.environ, env, clear=False),
-        mock.patch.object(selector.subprocess, "run", side_effect=fake_run),
+        mock.patch.object(selector.subprocess, "run", side_effect=fake_run) as resolver,
         mock.patch.object(selector.sys, "stdout", new_callable=io.StringIO) as out,
         mock.patch.object(selector.sys, "stderr", new_callable=io.StringIO) as err,
     ):
         code = selector.main(argv)
+    calls = [call.args[0][2] for call in resolver.call_args_list]
+    assert len(calls) == len(set(calls)), "resolve each run once per snapshot"
     return code, out.getvalue(), err.getvalue()
 
 

@@ -160,6 +160,7 @@ def select_authoritative_check(
 _MAX_OBSERVATIONS = 100
 _VALIDATION_WORKFLOW = ".github/workflows/agent-os-validation.yml"
 _MAIN_REF = "refs/heads/main"
+_PENDING = ("queued", "in_progress", "waiting", "pending", "requested")
 _SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -257,13 +258,21 @@ def _positive_int(value: object) -> bool:
     return type(value) is int and value > 0
 
 
+def valid_main_identity(repository: object, sha: object) -> bool:
+    """Validate the common exact-main source and custody identity."""
+    return (
+        type(repository) is str
+        and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository) is not None
+        and not {".", ".."}.intersection(repository.split("/"))
+        and type(sha) is str
+        and _SHA.fullmatch(sha) is not None
+    )
+
+
 def _valid_target(target: MainEvidenceTarget) -> bool:
     return (
         isinstance(target, MainEvidenceTarget)
-        and type(target.repository) is str
-        and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", target.repository) is not None
-        and type(target.main_sha) is str
-        and _SHA.fullmatch(target.main_sha) is not None
+        and valid_main_identity(target.repository, target.main_sha)
         and _positive_int(target.workflow_id)
         and type(target.workflow_revision) is str
         and _SHA.fullmatch(target.workflow_revision) is not None
@@ -342,7 +351,7 @@ def select_main_evidence(
     if not jobs:
         if run.status == "completed" and run.conclusion == "cancelled":
             return selected(EvidenceState.CANCELLED)
-        if run.status in ("queued", "in_progress", "waiting", "pending", "requested"):
+        if run.status in _PENDING:
             return selected(EvidenceState.PENDING)
         return selected(EvidenceState.NO_JOB)
     if len(jobs) != 1:
@@ -354,29 +363,21 @@ def select_main_evidence(
         return selected(EvidenceState.UNKNOWN)
     if run.status == "completed" and run.conclusion == "cancelled":
         return selected(EvidenceState.CANCELLED, job.job_id)
-    pending = ("queued", "in_progress", "waiting", "pending", "requested")
-    if run.status in pending or job.status in pending:
+    if run.status in _PENDING or job.status in _PENDING:
         return selected(EvidenceState.PENDING, job.job_id)
     if run.status != "completed" or job.status != "completed":
         return selected(EvidenceState.UNKNOWN, job.job_id)
     if job.conclusion == "cancelled":
         return selected(EvidenceState.CANCELLED, job.job_id)
+    executed = (
+        job.checkout_sha == target.main_sha
+        and job.execution_receipt_verified is True
+        and _positive_int(job.executed_test_count)
+    )
     if run.conclusion != "success" or job.conclusion != "success":
-        if (
-            job.conclusion == "failure"
-            and job.aggregate_test_step_conclusion == "failure"
-            and job.checkout_sha == target.main_sha
-            and job.execution_receipt_verified is True
-            and _positive_int(job.executed_test_count)
-        ):
-            return selected(EvidenceState.REPOSITORY_FAILED, job.job_id)
-        return selected(EvidenceState.FAILED, job.job_id)
-    if (
-        job.checkout_sha != target.main_sha
-        or job.execution_receipt_verified is not True
-        or not _positive_int(job.executed_test_count)
-        or job.aggregate_test_step_conclusion != "success"
-    ):
+        proven_failure = executed and job.conclusion == job.aggregate_test_step_conclusion == "failure"
+        return selected(EvidenceState.REPOSITORY_FAILED if proven_failure else EvidenceState.FAILED, job.job_id)
+    if not executed or job.aggregate_test_step_conclusion != "success":
         return selected(EvidenceState.UNKNOWN, job.job_id)
     return selected(EvidenceState.SUCCESS, job.job_id)
 
@@ -413,20 +414,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             "reporting no evidence (fail-closed)",
             file=sys.stderr,
         )
-        selected: Mapping[str, Any] | None = None
-        authoritative_total = 0
+        output = 0 if args.count else {}
     else:
-
         def resolve_run(run_id: str) -> Mapping[str, Any] | None:
             return fetch_run_provenance(repo, run_id)
 
-        authoritative = authoritative_checks(check_runs, main_sha, resolve_run)
-        authoritative_total = len(authoritative)
-        selected = select_authoritative_check(check_runs, main_sha, resolve_run)
-    if args.count:
-        print(authoritative_total)
-    else:
-        print(json.dumps(dict(selected) if selected is not None else {}))
+        output = (
+            len(authoritative_checks(check_runs, main_sha, resolve_run))
+            if args.count
+            else select_authoritative_check(check_runs, main_sha, resolve_run) or {}
+        )
+    print(json.dumps(output))
     return 0
 
 

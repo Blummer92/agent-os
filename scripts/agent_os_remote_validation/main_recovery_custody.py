@@ -1,11 +1,4 @@
-"""Offline custody for a single exact-main recovery request; no execution authority.
-
-Only a trusted caller may supply main identity, classified evidence and
-receipts. This module does not resolve refs, admit dispatch, authenticate a
-receipt, or qualify aggregate validation. Its default-unwired SQLite adapter
-assumes one protected, persistent local database shared by the trusted
-coordinator's processes. It is not a multi-runner/distributed lock.
-"""
+"""Default-off single-flight custody on a trusted durable local SQLite store."""
 from __future__ import annotations
 
 import re
@@ -16,8 +9,11 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", re.ASCII)
-_SHA = re.compile(r"[0-9a-f]{40}", re.ASCII)
+from .main_health_check_selector import (
+    EvidenceState, MainEvidenceSelection, MainEvidenceSnapshot, MainEvidenceTarget,
+    select_main_evidence, valid_main_identity,
+)
+
 _ATTEMPT = re.compile(r"[A-Za-z0-9_.:-]{1,128}", re.ASCII)
 
 
@@ -27,13 +23,7 @@ class RecoveryKey:
     main_sha: str
 
     def __post_init__(self) -> None:
-        if (
-            type(self.repository) is not str
-            or _REPOSITORY.fullmatch(self.repository) is None
-            or any(part in {".", ".."} for part in self.repository.split("/"))
-            or type(self.main_sha) is not str
-            or _SHA.fullmatch(self.main_sha) is None
-        ):
+        if not valid_main_identity(self.repository, self.main_sha):
             raise ValueError("invalid repository or exact main SHA")
         object.__setattr__(self, "repository", self.repository.lower())
 
@@ -42,33 +32,15 @@ def _valid_attempt(value: object) -> bool:
     return type(value) is str and _ATTEMPT.fullmatch(value) is not None
 
 
-class EvidenceState(Enum):
-    ABSENT = "absent"
-    RUN_PENDING = "run-pending-before-check"
-    TERMINAL_NO_CHECK = "terminal-run-without-check"
-    PENDING = "pending"
-    SUCCESS = "success"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-    REJECTED_PROVENANCE = "rejected-provenance"
-    UNAVAILABLE = "unavailable"
-
-
 @dataclass(frozen=True, slots=True)
 class MainCheckObservation:
-    """Result of a classified canonical read, not raw GitHub check data.
-
-    ABSENT is a complete, trusted absence finding, not a missing check row
-    alone. A known scheduled or in-progress run without a check is RUN_PENDING.
-    An ambiguous read must stay UNAVAILABLE, never ABSENT.
-    """
-
     key: RecoveryKey
-    state: EvidenceState
+    selection: MainEvidenceSelection
 
     def __post_init__(self) -> None:
-        if type(self.key) is not RecoveryKey or type(self.state) is not EvidenceState:
-            raise ValueError("observation requires a validated key and evidence state")
+        if (type(self.key) is not RecoveryKey or type(self.selection) is not MainEvidenceSelection
+                or type(self.selection.state) is not EvidenceState):
+            raise ValueError("expected bound canonical main evidence")
 
 
 class SubmissionOutcome(Enum):
@@ -105,20 +77,10 @@ class SubmissionReceipt:
 class DecisionCode(Enum):
     INVALID_INPUT = "invalid-input"
     EVIDENCE_KEY_MISMATCH = "evidence-key-mismatch"
-    MAIN_RUN_PENDING = "main-run-pending-before-check"
-    MAIN_RUN_TERMINAL_NO_CHECK = "main-run-terminal-without-check"
-    CHECK_PENDING = "check-pending"
-    CHECK_SUCCESS_OBSERVED = "check-success-observed"
-    CHECK_FAILED = "check-failed"
-    CHECK_CANCELLED = "check-cancelled"
-    CHECK_PROVENANCE_UNPROVEN = "check-provenance-unproven"
-    CHECK_EVIDENCE_UNAVAILABLE = "check-evidence-unavailable"
+    EVIDENCE_OBSERVED = "evidence-observed"
     RESERVATION_ACQUIRED = "reservation-acquired"
     RESERVATION_HELD = "reservation-held"
-    SUBMISSION_ACKNOWLEDGED = "submission-acknowledged-awaiting-evidence"
-    SUBMISSION_PERMISSION_DENIED = "submission-permission-denied"
-    SUBMISSION_REJECTED = "submission-rejected"
-    SUBMISSION_INDETERMINATE = "submission-indeterminate"
+    SUBMISSION_RECORDED = "submission-recorded"
     RECEIPT_NO_RESERVATION = "receipt-no-reservation"
     RECEIPT_ATTEMPT_MISMATCH = "receipt-attempt-mismatch"
     RECEIPT_CONFLICT = "receipt-conflict"
@@ -131,24 +93,9 @@ class CustodyDecision:
     key: RecoveryKey | None = None
     attempt_id: str | None = None
     receipt: SubmissionReceipt | None = None
+    evidence: MainEvidenceSelection | None = None
 
 
-_EVIDENCE_RESULTS = {
-    EvidenceState.RUN_PENDING: DecisionCode.MAIN_RUN_PENDING,
-    EvidenceState.TERMINAL_NO_CHECK: DecisionCode.MAIN_RUN_TERMINAL_NO_CHECK,
-    EvidenceState.PENDING: DecisionCode.CHECK_PENDING,
-    EvidenceState.SUCCESS: DecisionCode.CHECK_SUCCESS_OBSERVED,
-    EvidenceState.FAILED: DecisionCode.CHECK_FAILED,
-    EvidenceState.CANCELLED: DecisionCode.CHECK_CANCELLED,
-    EvidenceState.REJECTED_PROVENANCE: DecisionCode.CHECK_PROVENANCE_UNPROVEN,
-    EvidenceState.UNAVAILABLE: DecisionCode.CHECK_EVIDENCE_UNAVAILABLE,
-}
-_RECEIPT_RESULTS = {
-    SubmissionOutcome.ACKNOWLEDGED: DecisionCode.SUBMISSION_ACKNOWLEDGED,
-    SubmissionOutcome.PERMISSION_DENIED: DecisionCode.SUBMISSION_PERMISSION_DENIED,
-    SubmissionOutcome.REJECTED: DecisionCode.SUBMISSION_REJECTED,
-    SubmissionOutcome.INDETERMINATE: DecisionCode.SUBMISSION_INDETERMINATE,
-}
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS main_recovery_custody_v1 (
     repository TEXT NOT NULL,
@@ -202,7 +149,7 @@ class SQLiteRecoveryCustody:
                 raise ValueError("unbound stored run ID")
             return CustodyDecision(DecisionCode.RESERVATION_HELD, key, attempt_id)
         receipt = SubmissionReceipt(key, attempt_id, SubmissionOutcome(outcome), run_id)
-        return CustodyDecision(_RECEIPT_RESULTS[receipt.outcome], key, attempt_id, receipt)
+        return CustodyDecision(DecisionCode.SUBMISSION_RECORDED, key, attempt_id, receipt)
 
     def reserve(
         self, key: RecoveryKey, observation: MainCheckObservation, attempt_id: str
@@ -215,8 +162,8 @@ class SQLiteRecoveryCustody:
             return CustodyDecision(DecisionCode.INVALID_INPUT)
         if observation.key != key:
             return CustodyDecision(DecisionCode.EVIDENCE_KEY_MISMATCH, key)
-        if observation.state is not EvidenceState.ABSENT:
-            return CustodyDecision(_EVIDENCE_RESULTS[observation.state], key)
+        if observation.selection.state is not EvidenceState.NO_RUN:
+            return CustodyDecision(DecisionCode.EVIDENCE_OBSERVED, key, evidence=observation.selection)
 
         try:
             with self._transaction() as db:
@@ -261,7 +208,19 @@ class SQLiteRecoveryCustody:
                 if updated.rowcount != 1:
                     raise sqlite3.IntegrityError("expected one persisted receipt")
             return CustodyDecision(
-                _RECEIPT_RESULTS[receipt.outcome], key, receipt.attempt_id, receipt
+                DecisionCode.SUBMISSION_RECORDED, key, receipt.attempt_id, receipt
             )
         except (sqlite3.Error, ValueError):
             return CustodyDecision(DecisionCode.CUSTODY_UNAVAILABLE, key)
+
+
+def reserve_observed_main_recovery(
+    target: MainEvidenceTarget, snapshot: MainEvidenceSnapshot, *, attempt_id: str,
+    custody: SQLiteRecoveryCustody,
+) -> CustodyDecision:
+    """Reuse the exact-main selector; only complete absence can acquire custody."""
+    selected = select_main_evidence(target, snapshot)
+    if selected.state is EvidenceState.UNKNOWN:
+        return CustodyDecision(DecisionCode.EVIDENCE_OBSERVED, evidence=selected)
+    key = RecoveryKey(target.repository, target.main_sha)
+    return custody.reserve(key, MainCheckObservation(key, selected), attempt_id)

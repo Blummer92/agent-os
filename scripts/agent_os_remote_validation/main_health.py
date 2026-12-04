@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from .main_health_check_selector import (
     EvidenceState,
@@ -12,10 +12,6 @@ from .main_health_check_selector import (
     MainEvidenceTarget,
     select_main_evidence,
 )
-
-if TYPE_CHECKING:
-    from .main_recovery_custody import CustodyDecision, SQLiteRecoveryCustody
-
 
 MAIN_HEALTH_SCHEMA_NAME = "agent-os-main-health"
 MAIN_HEALTH_SCHEMA_VERSION = "1.0"
@@ -177,45 +173,6 @@ def project_selected_main_health(
         evidence_sha=target.main_sha if conclusion != "missing" else None,
         validation_conclusion=conclusion,
     )
-
-
-def reserve_observed_main_recovery(
-    target: MainEvidenceTarget,
-    snapshot: MainEvidenceSnapshot,
-    *,
-    attempt_id: str,
-    custody: SQLiteRecoveryCustody,
-) -> CustodyDecision:
-    """Offline composition: only complete, exact-main absence can reserve.
-
-    The explicit custody write does not confer execution or dispatch authority.
-    Neither a reservation nor a submission receipt opens the validation gate.
-    """
-    from .main_recovery_custody import (
-        CustodyDecision,
-        DecisionCode,
-        EvidenceState as CustodyState,
-        MainCheckObservation,
-        RecoveryKey,
-    )
-
-    selected = select_main_evidence(target, snapshot)
-    if selected.state is EvidenceState.UNKNOWN:
-        return CustodyDecision(DecisionCode.CHECK_EVIDENCE_UNAVAILABLE)
-    key = RecoveryKey(target.repository, target.main_sha)
-    mapping = {
-        EvidenceState.NO_RUN: CustodyState.ABSENT,
-        EvidenceState.NO_JOB: CustodyState.TERMINAL_NO_CHECK,
-        EvidenceState.SUCCESS: CustodyState.SUCCESS,
-        EvidenceState.FAILED: CustodyState.FAILED,
-        EvidenceState.REPOSITORY_FAILED: CustodyState.FAILED,
-        EvidenceState.CANCELLED: CustodyState.CANCELLED,
-        EvidenceState.WRONG_ORIGIN: CustodyState.REJECTED_PROVENANCE,
-        EvidenceState.PENDING: (
-            CustodyState.RUN_PENDING if selected.job_id is None else CustodyState.PENDING
-        ),
-    }
-    return custody.reserve(key, MainCheckObservation(key, mapping[selected.state]), attempt_id)
 
 
 def serialize_main_health(result: MainHealthResult) -> dict[str, object]:

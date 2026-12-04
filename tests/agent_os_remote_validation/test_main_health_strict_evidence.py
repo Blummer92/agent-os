@@ -45,6 +45,8 @@ def test_complete_empty_is_not_api_unknown_or_healthy():
     assert select(complete=False).state is EvidenceState.UNKNOWN
     assert not select().eligible_baseline
     assert select(RUN, sha="3" * 40).state is EvidenceState.UNKNOWN
+    malformed = replace(TARGET, repository="../agent-os")
+    assert select_main_evidence(malformed, MainEvidenceSnapshot(MAIN, True, ())).state is EvidenceState.UNKNOWN
 
 
 def test_overflow_and_unexpected_truthy_flag_are_unknown():
@@ -156,12 +158,10 @@ def test_projector_distinguishes_test_failure_from_infrastructure_failure():
 
 
 def test_composed_absence_custody_does_not_green_by_acknowledgment(tmp_path):
-    from scripts.agent_os_remote_validation.main_health import (
-        project_selected_main_health,
-        reserve_observed_main_recovery,
-    )
+    from scripts.agent_os_remote_validation.main_health import project_selected_main_health
     from scripts.agent_os_remote_validation.main_recovery_custody import (
         DecisionCode, SQLiteRecoveryCustody, SubmissionOutcome, SubmissionReceipt,
+        reserve_observed_main_recovery,
     )
 
     where = tmp_path / "trusted-store.sqlite"
@@ -171,18 +171,20 @@ def test_composed_absence_custody_does_not_green_by_acknowledgment(tmp_path):
         snap = MainEvidenceSnapshot(main, complete, runs)
         return reserve_observed_main_recovery(TARGET, snap, attempt_id=id, custody=custody)
 
-    assert attempt("healthy", RUN).code is DecisionCode.CHECK_SUCCESS_OBSERVED
-    assert attempt("stale", main="b" * 40).code is DecisionCode.CHECK_EVIDENCE_UNAVAILABLE
-    assert attempt("unknown", complete=False).code is DecisionCode.CHECK_EVIDENCE_UNAVAILABLE
-    assert attempt("wrong-ref", replace(RUN, ref="refs/heads/other")).code is DecisionCode.CHECK_PROVENANCE_UNPROVEN
-    assert attempt("queued", replace(DISPATCH, status="queued", jobs=())).code is DecisionCode.MAIN_RUN_PENDING
+    assert attempt("healthy", RUN).evidence.state is EvidenceState.SUCCESS
+    assert attempt("stale", main="b" * 40).evidence.state is EvidenceState.UNKNOWN
+    assert attempt("unknown", complete=False).evidence.state is EvidenceState.UNKNOWN
+    assert attempt("wrong-ref", replace(RUN, ref="refs/heads/other")).evidence.state is EvidenceState.WRONG_ORIGIN
+    assert attempt("queued", replace(DISPATCH, status="queued", jobs=())).evidence.state is EvidenceState.PENDING
+    queued = attempt("queued-id", replace(DISPATCH, status="queued", jobs=()))
+    assert queued.evidence.job_id is None
     assert not where.exists()
     won = attempt("one")
     assert won.code is DecisionCode.RESERVATION_ACQUIRED
     assert attempt("two").code is DecisionCode.RESERVATION_HELD
     ack = custody.record_receipt(SubmissionReceipt(won.key, "one", SubmissionOutcome.ACKNOWLEDGED, 43))
-    assert ack.code is DecisionCode.SUBMISSION_ACKNOWLEDGED
-    assert attempt("three").code is DecisionCode.SUBMISSION_ACKNOWLEDGED
+    assert ack.code is DecisionCode.SUBMISSION_RECORDED
+    assert attempt("three").receipt.outcome is SubmissionOutcome.ACKNOWLEDGED
     _, health = project_selected_main_health(TARGET, MainEvidenceSnapshot(MAIN, True, ()))
     assert not health.ordinary_admission_allowed
     _, health = project_selected_main_health(TARGET, MainEvidenceSnapshot(MAIN, True, (RUN,)))
