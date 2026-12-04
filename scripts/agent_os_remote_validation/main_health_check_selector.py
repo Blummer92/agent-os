@@ -42,6 +42,8 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 CHECK_NAME = "Run aggregate validation"
@@ -150,6 +152,233 @@ def select_authoritative_check(
     # Same ordering as the previous inline jq: ascending by started_at, take last.
     newest = sorted(candidates, key=lambda c: str(c.get("started_at") or ""))[-1]
     return {field: newest.get(field) for field in OUTPUT_FIELDS}
+
+
+
+# Opt-in typed read path. The legacy CLI remains unchanged until trusted
+# observation acquisition and the workflow consumer are separately approved.
+_MAX_OBSERVATIONS = 100
+_VALIDATION_WORKFLOW = ".github/workflows/agent-os-validation.yml"
+_MAIN_REF = "refs/heads/main"
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+class EvidenceState(str, Enum):
+    UNKNOWN = "api-or-evidence-unknown"
+    NO_RUN = "no-observable-run"
+    NO_JOB = "no-aggregate-job"
+    PENDING = "validation-pending"
+    SUCCESS = "executed-aggregate-success"
+    FAILED = "validation-infrastructure-unproven"
+    REPOSITORY_FAILED = "executed-aggregate-failed"
+    CANCELLED = "validation-cancelled"
+    WRONG_ORIGIN = "nonauthoritative-evidence"
+
+
+@dataclass(frozen=True)
+class MainEvidenceTarget:
+    repository: str
+    main_sha: str
+    workflow_id: int
+    workflow_revision: str  # Git blob of the trusted validation workflow.
+
+
+@dataclass(frozen=True)
+class DispatchEvidence:
+    """Provider-bound ingress receipt; never derive this from a run title."""
+
+    target: MainEvidenceTarget
+    run_id: int
+    run_attempt: int
+    verified: bool
+
+
+@dataclass(frozen=True)
+class AggregateEvidence:
+    """Canonical job identity plus independently verified execution receipt."""
+
+    job_id: int
+    name: str
+    run_id: int
+    run_attempt: int
+    status: str
+    conclusion: str | None
+    checkout_sha: str | None
+    executed_test_count: int | None
+    execution_receipt_verified: bool
+    aggregate_test_step_conclusion: str | None
+
+
+@dataclass(frozen=True)
+class MainRunEvidence:
+    target: MainEvidenceTarget
+    run_id: int
+    run_number: int
+    run_attempt: int
+    workflow_path: str
+    ref: str
+    event: str
+    mode: str
+    actor: str
+    status: str
+    conclusion: str | None
+    jobs_complete: bool
+    jobs: tuple[AggregateEvidence, ...]
+    dispatch_receipt: DispatchEvidence | None = None
+
+
+@dataclass(frozen=True)
+class MainEvidenceSnapshot:
+    """Construct only from independently acquired trusted provider records.
+
+    Completeness means the target-specific run inventory and any pagination
+    are resolved; a transport failure or overflow is not an empty inventory.
+    A checkout, receipt flag or identifier supplied by a PR is not this input.
+    """
+
+    current_main_sha: str | None
+    inventory_complete: bool
+    runs: tuple[MainRunEvidence, ...]
+
+
+@dataclass(frozen=True)
+class MainEvidenceSelection:
+    state: EvidenceState
+    run_id: int | None = None
+    job_id: int | None = None
+    run_attempt: int | None = None
+
+    @property
+    def eligible_baseline(self) -> bool:
+        return self.state is EvidenceState.SUCCESS
+
+
+def _positive_int(value: object) -> bool:
+    return type(value) is int and value > 0
+
+
+def _valid_target(target: MainEvidenceTarget) -> bool:
+    return (
+        isinstance(target, MainEvidenceTarget)
+        and type(target.repository) is str
+        and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", target.repository) is not None
+        and type(target.main_sha) is str
+        and _SHA.fullmatch(target.main_sha) is not None
+        and _positive_int(target.workflow_id)
+        and type(target.workflow_revision) is str
+        and _SHA.fullmatch(target.workflow_revision) is not None
+    )
+
+
+def _strict_origin(run: MainRunEvidence, target: MainEvidenceTarget) -> bool:
+    if run.target != target or run.ref != _MAIN_REF or run.workflow_path != _VALIDATION_WORKFLOW:
+        return False
+    if run.event == "push":
+        return run.mode == "push" and run.dispatch_receipt is None
+    receipt = run.dispatch_receipt
+    return (
+        run.event == "workflow_dispatch"
+        and run.mode == "main-health-recovery"
+        and run.actor == SANCTIONED_DISPATCH_ACTOR
+        and isinstance(receipt, DispatchEvidence)
+        and receipt.verified is True
+        and receipt.target == target
+        and _positive_int(receipt.run_id)
+        and _positive_int(receipt.run_attempt)
+        and receipt.run_id == run.run_id
+        and receipt.run_attempt == run.run_attempt
+    )
+
+
+def select_main_evidence(
+    target: MainEvidenceTarget, snapshot: MainEvidenceSnapshot
+) -> MainEvidenceSelection:
+    """Select the latest qualified producer, then classify its real job.
+
+    Retains the existing main-health projector as the only admission model.
+    This function neither grants dispatch authority nor publishes a status.
+    """
+    unknown = MainEvidenceSelection(EvidenceState.UNKNOWN)
+    if (
+        not _valid_target(target)
+        or not isinstance(snapshot, MainEvidenceSnapshot)
+        or snapshot.current_main_sha != target.main_sha
+        or snapshot.inventory_complete is not True
+        or type(snapshot.runs) is not tuple
+        or len(snapshot.runs) > _MAX_OBSERVATIONS
+    ):
+        return unknown
+    if not snapshot.runs:
+        return MainEvidenceSelection(EvidenceState.NO_RUN)
+    if any(
+        not isinstance(run, MainRunEvidence)
+        or not _valid_target(run.target)
+        or not all(_positive_int(n) for n in (run.run_id, run.run_number, run.run_attempt))
+        for run in snapshot.runs
+    ):
+        return unknown
+    matches = [run for run in snapshot.runs if _strict_origin(run, target)]
+    if not matches:
+        return MainEvidenceSelection(EvidenceState.WRONG_ORIGIN)
+    # Source adapter must supply one canonical latest attempt per run.
+    # Do not pick one of several contradictory entries or fall back to old green.
+    if len({run.run_number for run in matches}) != len(matches) or len(
+        {run.run_id for run in matches}
+    ) != len(matches):
+        return unknown
+    run = max(matches, key=lambda item: item.run_number)
+
+    def selected(state: EvidenceState, job_id: int | None = None) -> MainEvidenceSelection:
+        return MainEvidenceSelection(state, run.run_id, job_id, run.run_attempt)
+
+    if (
+        run.jobs_complete is not True
+        or type(run.jobs) is not tuple
+        or len(run.jobs) > _MAX_OBSERVATIONS
+        or any(not isinstance(job, AggregateEvidence) for job in run.jobs)
+    ):
+        return selected(EvidenceState.UNKNOWN)
+    jobs = [job for job in run.jobs if job.name == CHECK_NAME]
+    if not jobs:
+        if run.status == "completed" and run.conclusion == "cancelled":
+            return selected(EvidenceState.CANCELLED)
+        if run.status in ("queued", "in_progress", "waiting", "pending", "requested"):
+            return selected(EvidenceState.PENDING)
+        return selected(EvidenceState.NO_JOB)
+    if len(jobs) != 1:
+        return selected(EvidenceState.UNKNOWN)
+    job = jobs[0]
+    if not all(_positive_int(n) for n in (job.job_id, job.run_id, job.run_attempt)) or (
+        job.run_id != run.run_id or job.run_attempt != run.run_attempt
+    ):
+        return selected(EvidenceState.UNKNOWN)
+    if run.status == "completed" and run.conclusion == "cancelled":
+        return selected(EvidenceState.CANCELLED, job.job_id)
+    pending = ("queued", "in_progress", "waiting", "pending", "requested")
+    if run.status in pending or job.status in pending:
+        return selected(EvidenceState.PENDING, job.job_id)
+    if run.status != "completed" or job.status != "completed":
+        return selected(EvidenceState.UNKNOWN, job.job_id)
+    if job.conclusion == "cancelled":
+        return selected(EvidenceState.CANCELLED, job.job_id)
+    if run.conclusion != "success" or job.conclusion != "success":
+        if (
+            job.conclusion == "failure"
+            and job.aggregate_test_step_conclusion == "failure"
+            and job.checkout_sha == target.main_sha
+            and job.execution_receipt_verified is True
+            and _positive_int(job.executed_test_count)
+        ):
+            return selected(EvidenceState.REPOSITORY_FAILED, job.job_id)
+        return selected(EvidenceState.FAILED, job.job_id)
+    if (
+        job.checkout_sha != target.main_sha
+        or job.execution_receipt_verified is not True
+        or not _positive_int(job.executed_test_count)
+        or job.aggregate_test_step_conclusion != "success"
+    ):
+        return selected(EvidenceState.UNKNOWN, job.job_id)
+    return selected(EvidenceState.SUCCESS, job.job_id)
 
 
 def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
