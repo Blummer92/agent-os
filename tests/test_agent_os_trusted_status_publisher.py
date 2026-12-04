@@ -141,9 +141,26 @@ def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse()
     # Exact historical reuse remains pending only; don't teach it a modern step.
     assert legacy_reuse not in names
     assert pub.REUSE_STEP_CONCLUSIONS[legacy_reuse] == "success"
+    # Post-#4213 main recovery moved to reconcile-main; historical reuse
+    # shapes remain non-certifying in the publisher, but no longer define
+    # the active validate job's step inventory.
+    obsolete_recovery = {
+        "Recover missing exact-current main aggregate evidence",
+        "Stop candidate while exact-current main recovery runs",
+    }
+    assert obsolete_recovery <= set(pub.REUSE_STEP_CONCLUSIONS)
+    assert obsolete_recovery.isdisjoint(names)
     assert set(names) | synthetic_steps == (
-        (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse}) | {coverage_upload}
+        (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse} - obsolete_recovery)
+        | {coverage_upload}
     )
+    reconcile = yaml.safe_load(workflow)["jobs"]["reconcile-main"]
+    assert "github.event_name == 'schedule'" in reconcile["if"]
+    assert "refs/heads/main" in reconcile["if"]
+    assert reconcile["permissions"] == {"actions": "read", "contents": "read"}
+    assert "Check exact-main recovery eligibility" in [
+        step.get("name") for step in reconcile["steps"]
+    ]
     upload = next(step for step in steps if step.get("name") == coverage_upload)
     assert upload["with"]["if-no-files-found"] == "error"
     assert upload.get("continue-on-error", False) is False
