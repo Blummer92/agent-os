@@ -70,6 +70,13 @@ class FakeCheckpoint:
     tested_sha: str
 
 
+def _scope_tuples(value):
+    return {
+        field: tuple(value[field])
+        for field in ("allowed_files", "forbidden_paths", "required_tests")
+    }
+
+
 def _patch_nested_transports(monkeypatch):
     monkeypatch.setattr(capsule_module, "CandidatePacket", FakePacket)
     monkeypatch.setattr(capsule_module, "ApprovalRecord", FakeApproval)
@@ -88,9 +95,7 @@ def _patch_nested_transports(monkeypatch):
                 **value,
                 "phase": CandidatePacketPhase(value["phase"]),
                 "stage_identities": tuple(tuple(x) for x in value["stage_identities"]),
-                "allowed_files": tuple(value["allowed_files"]),
-                "forbidden_paths": tuple(value["forbidden_paths"]),
-                "required_tests": tuple(value["required_tests"]),
+                **_scope_tuples(value),
             }
         ),
     )
@@ -114,14 +119,7 @@ def _patch_nested_transports(monkeypatch):
             value["approval_id"],
             value["approval_revision"],
             ApprovalState(value["state"]),
-            FakeBinding(
-                **{
-                    **value["binding"],
-                    "allowed_files": tuple(value["binding"]["allowed_files"]),
-                    "forbidden_paths": tuple(value["binding"]["forbidden_paths"]),
-                    "required_tests": tuple(value["binding"]["required_tests"]),
-                }
-            ),
+            FakeBinding(**{**value["binding"], **_scope_tuples(value["binding"])}),
         ),
     )
     monkeypatch.setattr(
@@ -138,16 +136,22 @@ def _patch_nested_transports(monkeypatch):
     )
 
 
-def _packet_and_approval(monkeypatch):
+def _packet_and_approval(
+    monkeypatch,
+    *,
+    issue_number=1978,
+    invocation_id="invocation-1978",
+    candidate_ref="issue-1978-approval-custody",
+):
     _patch_nested_transports(monkeypatch)
     approval_id = "approval:" + "d" * 64
     revision = "approval-revision:" + "f" * 64
     packet = FakePacket(
         CandidatePacketPhase.EXECUTION_CANDIDATE,
         "Blummer92/agent-os",
-        1978,
-        "invocation-1978",
-        "issue-1978-approval-custody",
+        issue_number,
+        invocation_id,
+        candidate_ref,
         "main",
         "a" * 40,
         "b" * 40,
@@ -205,38 +209,11 @@ def _capsule(
     execution_id="execution-1799",
     **overrides,
 ):
-    _patch_nested_transports(monkeypatch)
-    approval_id = "approval:" + "d" * 64
-    revision = "approval-revision:" + "f" * 64
-    packet = FakePacket(
-        CandidatePacketPhase.EXECUTION_CANDIDATE,
-        "Blummer92/agent-os",
-        1799,
-        "invocation-1799",
-        "agent/1799-pre-publication-two-phase-envelope",
-        "main",
-        "a" * 40,
-        "b" * 40,
-        "b" * 40,
-        "c" * 40,
-        (("approval-decision", f"{approval_id}@{revision}"),),
-        ("08_Tooling/agent-os-execution-service",),
-        (".github/workflows",),
-        ("pytest-focused",),
-    )
-    approval = FakeApproval(
-        approval_id,
-        revision,
-        ApprovalState.APPROVED,
-        FakeBinding(
-            packet.repository,
-            packet.base_branch,
-            packet.candidate_sha,
-            packet.tested_sha,
-            packet.allowed_files,
-            packet.forbidden_paths,
-            packet.required_tests,
-        ),
+    packet, approval = _packet_and_approval(
+        monkeypatch,
+        issue_number=1799,
+        invocation_id="invocation-1799",
+        candidate_ref="agent/1799-pre-publication-two-phase-envelope",
     )
     values = dict(
         schema_name=capsule_module.CAPSULE_SCHEMA_NAME,
