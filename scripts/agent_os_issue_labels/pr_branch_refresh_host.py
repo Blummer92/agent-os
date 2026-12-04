@@ -5,24 +5,28 @@ authentication service. GitHub Actions remains the only branch writer.
 """
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Protocol
 
+from scripts.agent_os_github_git_objects.models import require_sha40
 from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
 
 from .pr_branch_refresh_actions import _OWNER_ID, _REPOSITORY, _REPOSITORY_ID
 from .pr_branch_refresh_authorization_renderer import (
     render_refresh_authorization_comment,
 )
-from .pr_branch_refresh_authorization_source import AUTHORIZATION_MARKER, MAX_COMMENTS
+from .pr_branch_refresh_authorization_source import (
+    AUTHORIZATION_MARKER,
+    MAX_COMMENTS,
+    _authorization,
+    _two_line_payload,
+)
 from .pr_branch_refresh_operator import _CANONICAL_REFRESH_VALIDATION_COMMAND_IDS
 from .pr_branch_refresh_provider import project_github_changed_paths
 
-_SHA = re.compile(r"[0-9a-f]{40}")
 _DECISION = re.compile(r"owner-chat:sha256:[0-9a-f]{64}")
 _MAX_BATCH = 10
 _MAX_ISSUE_WORKERS = 4
@@ -143,14 +147,17 @@ class RefreshSubmission:
 
 
 def _valid_scope(scope: RefreshScope, pr_number: int) -> bool:
+    try:
+        require_sha40(scope.head_sha, "head_sha")
+        require_sha40(scope.main_sha, "main_sha")
+    except ValueError:
+        return False
     return (
         scope.repository_id == scope.head_repository_id == _REPOSITORY_ID
         and scope.pr_number == pr_number
         and type(scope.issue_number) is int and scope.issue_number > 0
         and scope.issue_number != pr_number
         and scope.open_main_target_and_linked_issue is True
-        and _SHA.fullmatch(scope.head_sha) is not None
-        and _SHA.fullmatch(scope.main_sha) is not None
         and type(scope.changed_file_count) is int
         and 0 < scope.changed_file_count == len(set(scope.changed_paths)) == len(scope.changed_paths) <= 256
         and all(type(path) is str and path and path.isprintable() for path in scope.changed_paths)
@@ -166,14 +173,19 @@ def _post_and_verify(connector: RefreshConnector, target: int, body: str) -> int
     return comment_id
 
 
-def _matches_decision(comment: RefreshComment, decision_reference: str) -> bool:
+def _matches_decision(
+    comment: RefreshComment, pr_number: int, decision_reference: str,
+) -> bool:
     if comment.author_id != _OWNER_ID:
         return False
-    marker, _, raw = comment.body.partition("\n")
-    if marker != AUTHORIZATION_MARKER:
+    payload = _two_line_payload(comment.body, AUTHORIZATION_MARKER)
+    if payload is None:
         return False
-    payload, _ = json.JSONDecoder().raw_decode(raw)
-    return payload.get("owner_decision_reference") == decision_reference
+    record = _authorization(payload)
+    if (comment.target != pr_number or record.repository.casefold() != _REPOSITORY.casefold()
+            or record.pr_number != pr_number):
+        raise ValueError("owner decision binding mismatch")
+    return record.owner_decision_reference == decision_reference
 
 
 def _read_initial_scope(connector: RefreshConnector, pr_number: int) -> RefreshScope | RefreshSubmission:
@@ -191,7 +203,7 @@ def _submit(
 ) -> RefreshSubmission:
     pr_number = scope.pr_number
     try:
-        if any(_matches_decision(c, decision_reference) for c in connector.read_comments(pr_number)):
+        if any(_matches_decision(c, pr_number, decision_reference) for c in connector.read_comments(pr_number)):
             return RefreshSubmission(pr_number, "decision-already-recorded")
         approval = render_refresh_authorization_comment(
             repository=_REPOSITORY, pr_number=pr_number,

@@ -117,20 +117,34 @@ def test_invalid_batch_does_not_read_or_write(targets):
     assert not host.scope_reads and not host.posts
 
 
-def test_rest_connector_rejects_ambiguous_links_and_fetches_all_file_pages():
-    root = "https://api.github.com/repos/Blummer92/agent-os/"
+def _rest_refresh_fixture(rows, *, changed_files, issue_change=None):
+    root = "https://api.github.com/repos/Blummer92/agent-os"
     repo = {"id": 1289370915}
     pr = {"number": 1, "state": "open", "body": "Part of #101",
           "base": {"ref": "main", "repo": repo}, "head": {"repo": repo, "sha": "1" * 40},
-          "changed_files": 101}
+          "changed_files": changed_files}
     payloads = {
         "pulls/1": pr,
-        "issues/101": {"number": 101, "state": "open", "repository_url": root.rstrip("/")},
-        "pulls/1/files?per_page=100&page=1": [{"filename": f"{i}.py"} for i in range(100)],
-        "pulls/1/files?per_page=100&page=2": [{"filename": "100.py"}],
+        "issues/101": {"number": 101, "state": "open", "repository_url": root, **(issue_change or {})},
+        "issues/1/comments?per_page=100&page=1": [],
+        "pulls/1/files?per_page=100&page=1": rows,
         "branches/main": {"commit": {"sha": "a" * 40}},
     }
-    connector = GitHubRefreshConnector(lambda url: payloads[url.removeprefix(root)], lambda *_: 1)
+    posts = []
+
+    def post(target, body):
+        posts.append((target, body))
+        return len(posts)
+
+    return GitHubRefreshConnector(lambda url: payloads[url.removeprefix(root + "/")], post), payloads, posts
+
+
+def test_rest_connector_rejects_ambiguous_links_and_fetches_all_file_pages():
+    connector, payloads, _ = _rest_refresh_fixture(
+        [{"filename": f"{i}.py"} for i in range(100)], changed_files=101,
+    )
+    pr = payloads["pulls/1"]
+    payloads["pulls/1/files?per_page=100&page=2"] = [{"filename": "100.py"}]
     scope = connector.read_scope(1)
     assert scope.open_main_target_and_linked_issue and scope.issue_number == 101
     assert len(scope.changed_paths) == 101 and "100.py" in scope.changed_paths
@@ -147,24 +161,9 @@ def test_rest_connector_rejects_ambiguous_links_and_fetches_all_file_pages():
     {"pull_request": {"url": "https://api.github.com/repos/Blummer92/agent-os/pulls/101"}},
 ])
 def test_rest_connector_does_not_post_for_an_ineligible_linked_issue(issue_change):
-    root = "https://api.github.com/repos/Blummer92/agent-os"
-    repo = {"id": 1289370915}
-    payloads = {
-        "pulls/1": {"number": 1, "state": "open", "body": "Part of #101",
-                    "base": {"ref": "main", "repo": repo}, "head": {"repo": repo, "sha": "1" * 40},
-                    "changed_files": 1},
-        "issues/101": {"number": 101, "state": "open", "repository_url": root, **issue_change},
-        "pulls/1/files?per_page=100&page=1": [{"filename": "1.py"}],
-        "branches/main": {"commit": {"sha": "a" * 40}},
-    }
-    payloads["issues/1/comments?per_page=100&page=1"] = []
-    posts = []
-
-    def post(target, body):
-        posts.append((target, body))
-        return len(posts)
-
-    connector = GitHubRefreshConnector(lambda url: payloads[url.removeprefix(root + "/")], post)
+    connector, _, posts = _rest_refresh_fixture(
+        [{"filename": "1.py"}], changed_files=1, issue_change=issue_change,
+    )
     assert submit_refresh_batch(connector, pr_numbers=(1,), decision_reference=DECISION)[0].status == "scope-unverified"
     assert posts == []
 
@@ -229,20 +228,47 @@ def test_unbounded_or_noncanonical_parallelism_never_reads_or_posts(workers):
     ([{"filename": "new.py"}], True, None),
 ])
 def test_rest_host_projects_same_exact_rename_scope_as_runner(rows, changed_files, expected):
-    root = "https://api.github.com/repos/Blummer92/agent-os"
-    repo = {"id": 1289370915}
-    payloads = {
-        "pulls/1": {"number": 1, "state": "open", "body": "Part of #101",
-                    "base": {"ref": "main", "repo": repo}, "head": {"repo": repo, "sha": "1" * 40},
-                    "changed_files": changed_files},
-        "issues/101": {"number": 101, "state": "open", "repository_url": root},
-        "pulls/1/files?per_page=100&page=1": rows,
-        "branches/main": {"commit": {"sha": "a" * 40}},
-    }
-    connector = GitHubRefreshConnector(lambda url: payloads[url.removeprefix(root + "/")], lambda *_: 1)
+    connector, _, _ = _rest_refresh_fixture(rows, changed_files=changed_files)
     if expected is None:
         with pytest.raises((TypeError, ValueError)):
             connector.read_scope(1)
     else:
         scope = connector.read_scope(1)
         assert scope.changed_paths == expected and scope.changed_file_count == len(expected)
+
+
+@pytest.mark.parametrize("change", ["trailing-text", "wrong-pr", "wrong-repo"])
+def test_uncanonical_owner_decision_stops_before_writes(change):
+    from scripts.agent_os_issue_labels.pr_branch_refresh_authorization_renderer import (
+        render_refresh_authorization_comment,
+    )
+
+    host = Connector()
+    body = render_refresh_authorization_comment(
+        repository="Blummer92/agent-os" if change != "wrong-repo" else "other/agent-os",
+        pr_number=2 if change == "wrong-pr" else 1,
+        expected_head_sha="1" * 40,
+        expected_main_sha="a" * 40,
+        allowed_changed_paths=("1.py",),
+        forbidden_paths=(),
+        required_validation_command_ids=("pytest:pr-branch-refresh",),
+        branch_refresh_authorized=True,
+        label_write_authorized=False,
+        owner_decision_reference=DECISION,
+        state="authorized",
+    )
+    if change == "trailing-text":
+        body += "\nnot a canonical footer"
+    host.posts.append(RefreshComment(1, 1, 32861845, body))
+
+    assert host.submit(1)[0].status == "preflight-unavailable"
+    assert len(host.posts) == 1
+
+
+@pytest.mark.parametrize("bad", ["A" * 40, "g" * 40, "a" * 40 + "\n", "ａ" * 40])
+@pytest.mark.parametrize("field", ["head_sha", "main_sha"])
+def test_each_approval_sha_requires_canonical_hex(field, bad):
+    host = Connector()
+    host.prs[1] = replace(host.prs[1], **{field: bad})
+    assert host.submit(1)[0].status == "scope-unverified"
+    assert not host.posts
