@@ -11,7 +11,8 @@ PRs (#3461).
 A candidate check run is authoritative main-health evidence only when its
 originating workflow run is:
 
-* a ``push`` to main, or
+* a ``push`` to main,
+* a scheduled recovery from the registered validator on main, or
 * a ``workflow_dispatch`` diagnostic issued by the validation workflow itself
   (``github-actions[bot]``) bound to the exact main SHA — the sanctioned
   "Recover missing exact-current main aggregate evidence" path.
@@ -42,8 +43,6 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from enum import Enum
 from typing import Any
 
 CHECK_NAME = "Run aggregate validation"
@@ -54,6 +53,8 @@ _RUN_ID_RE = re.compile(r"actions/runs/(\d+)")
 # The only sanctioned non-push origin of main-health evidence: a diagnostic
 # dispatch issued by the validation workflow itself via its GITHUB_TOKEN.
 SANCTIONED_DISPATCH_ACTOR = "github-actions[bot]"
+VALIDATION_WORKFLOW_ID = 314047915
+VALIDATION_WORKFLOW_PATH = ".github/workflows/agent-os-validation.yml"
 
 
 def extract_run_id(details_url: object) -> str | None:
@@ -77,7 +78,7 @@ def fetch_run_provenance(repo: str, run_id: str) -> Mapping[str, Any] | None:
                 "api",
                 f"/repos/{repo}/actions/runs/{run_id}",
                 "--jq",
-                "{event, head_sha, actor: .triggering_actor.login}",
+                "{event, head_sha, head_branch, workflow_id, path, run_attempt, actor: .triggering_actor.login}",
             ],
             capture_output=True,
             text=True,
@@ -106,15 +107,69 @@ def is_authoritative(
     event = provenance.get("event")
     if event == "push":
         return True
+    if event == "schedule":
+        return (
+            provenance.get("workflow_id") == VALIDATION_WORKFLOW_ID
+            and provenance.get("path") == VALIDATION_WORKFLOW_PATH
+            and provenance.get("head_branch") == "main"
+        )
     if event == "workflow_dispatch" and provenance.get("actor") == SANCTIONED_DISPATCH_ACTOR:
         return True
     return False
+
+
+def _scheduled_success_ran_tests(
+    job: Mapping[str, Any] | None,
+    run_id: str,
+    provenance: Mapping[str, Any],
+    main_sha: str,
+) -> bool:
+    if (
+        not isinstance(job, Mapping)
+        or str(job.get("run_id")) != run_id
+        or type(provenance.get("run_attempt")) is not int
+        or job.get("run_attempt") != provenance["run_attempt"]
+        or job.get("head_sha") != main_sha
+        or job.get("name") != CHECK_NAME
+        or job.get("status") != "completed"
+        or job.get("conclusion") != "success"
+        or not isinstance(job.get("steps"), list)
+    ):
+        return False
+    return all(
+        [step.get("conclusion") for step in job["steps"]
+         if isinstance(step, Mapping) and step.get("name") == name] == ["success"]
+        for name in ("Verify aggregate checkout identity", CHECK_NAME, "Upload aggregate JUnit evidence")
+    )
+
+
+def fetch_validation_job(repo: str, details_url: object) -> Mapping[str, Any] | None:
+    if not isinstance(details_url, str):
+        return None
+    match = re.fullmatch(
+        rf"https://github\.com/{re.escape(repo)}/actions/runs/[1-9][0-9]*/job/([1-9][0-9]*)",
+        details_url,
+    )
+    if not match:
+        return None
+    try:
+        completed = subprocess.run(
+            ["gh", "api", f"/repos/{repo}/actions/jobs/{match[1]}"],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+        if completed.returncode:
+            return None
+        job = json.loads(completed.stdout)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return None
+    return job if isinstance(job, dict) and str(job.get("id")) == match[1] else None
 
 
 def authoritative_checks(
     check_runs: Sequence[Mapping[str, Any]],
     main_sha: str,
     resolve_run: Callable[[str], Mapping[str, Any] | None],
+    resolve_job: Callable[[object], Mapping[str, Any] | None] | None = None,
 ) -> list[Mapping[str, Any]]:
     """Return every candidate check run that is authoritative main evidence."""
     authoritative: list[Mapping[str, Any]] = []
@@ -129,8 +184,18 @@ def authoritative_checks(
             continue
         if run_id not in provenance_cache:
             provenance_cache[run_id] = resolve_run(run_id)
-        if not is_authoritative(provenance_cache[run_id], main_sha):
+        provenance = provenance_cache[run_id]
+        if provenance is None or not is_authoritative(provenance, main_sha):
             continue
+        if provenance.get("event") == "schedule":
+            if check.get("conclusion") == "skipped":
+                continue
+            if check.get("conclusion") == "success" and (
+                resolve_job is None or not _scheduled_success_ran_tests(
+                    resolve_job(check.get("details_url")), run_id, provenance, main_sha
+                )
+            ):
+                continue
         authoritative.append(check)
     return authoritative
 
@@ -139,6 +204,7 @@ def select_authoritative_check(
     check_runs: Sequence[Mapping[str, Any]],
     main_sha: str,
     resolve_run: Callable[[str], Mapping[str, Any] | None],
+    resolve_job: Callable[[object], Mapping[str, Any] | None] | None = None,
 ) -> Mapping[str, Any] | None:
     """Select the newest authoritative check run, or None when there is none.
 
@@ -146,240 +212,12 @@ def select_authoritative_check(
     returned by :func:`fetch_run_provenance`); it is a parameter so the pure
     selection logic stays testable without subprocesses.
     """
-    candidates = authoritative_checks(check_runs, main_sha, resolve_run)
+    candidates = authoritative_checks(check_runs, main_sha, resolve_run, resolve_job)
     if not candidates:
         return None
     # Same ordering as the previous inline jq: ascending by started_at, take last.
     newest = sorted(candidates, key=lambda c: str(c.get("started_at") or ""))[-1]
     return {field: newest.get(field) for field in OUTPUT_FIELDS}
-
-
-
-# Opt-in typed read path. The legacy CLI remains unchanged until trusted
-# observation acquisition and the workflow consumer are separately approved.
-_MAX_OBSERVATIONS = 100
-_VALIDATION_WORKFLOW = ".github/workflows/agent-os-validation.yml"
-_MAIN_REF = "refs/heads/main"
-_PENDING = ("queued", "in_progress", "waiting", "pending", "requested")
-_SHA = re.compile(r"[0-9a-f]{40}")
-
-
-class EvidenceState(str, Enum):
-    UNKNOWN = "api-or-evidence-unknown"
-    NO_RUN = "no-observable-run"
-    NO_JOB = "no-aggregate-job"
-    PENDING = "validation-pending"
-    SUCCESS = "executed-aggregate-success"
-    FAILED = "validation-infrastructure-unproven"
-    REPOSITORY_FAILED = "executed-aggregate-failed"
-    CANCELLED = "validation-cancelled"
-    WRONG_ORIGIN = "nonauthoritative-evidence"
-
-
-@dataclass(frozen=True)
-class MainEvidenceTarget:
-    repository: str
-    main_sha: str
-    workflow_id: int
-    workflow_revision: str  # Git blob of the trusted validation workflow.
-
-
-@dataclass(frozen=True)
-class DispatchEvidence:
-    """Provider-bound ingress receipt; never derive this from a run title."""
-
-    target: MainEvidenceTarget
-    run_id: int
-    run_attempt: int
-    verified: bool
-
-
-@dataclass(frozen=True)
-class AggregateEvidence:
-    """Canonical job identity plus independently verified execution receipt."""
-
-    job_id: int
-    name: str
-    run_id: int
-    run_attempt: int
-    status: str
-    conclusion: str | None
-    checkout_sha: str | None
-    executed_test_count: int | None
-    execution_receipt_verified: bool
-    aggregate_test_step_conclusion: str | None
-
-
-@dataclass(frozen=True)
-class MainRunEvidence:
-    target: MainEvidenceTarget
-    run_id: int
-    run_number: int
-    run_attempt: int
-    workflow_path: str
-    ref: str
-    event: str
-    mode: str
-    actor: str
-    status: str
-    conclusion: str | None
-    jobs_complete: bool
-    jobs: tuple[AggregateEvidence, ...]
-    dispatch_receipt: DispatchEvidence | None = None
-
-
-@dataclass(frozen=True)
-class MainEvidenceSnapshot:
-    """Construct only from independently acquired trusted provider records.
-
-    Completeness means the target-specific run inventory and any pagination
-    are resolved; a transport failure or overflow is not an empty inventory.
-    A checkout, receipt flag or identifier supplied by a PR is not this input.
-    """
-
-    current_main_sha: str | None
-    inventory_complete: bool
-    runs: tuple[MainRunEvidence, ...]
-
-
-@dataclass(frozen=True)
-class MainEvidenceSelection:
-    state: EvidenceState
-    run_id: int | None = None
-    job_id: int | None = None
-    run_attempt: int | None = None
-
-    @property
-    def eligible_baseline(self) -> bool:
-        return self.state is EvidenceState.SUCCESS
-
-
-def _positive_int(value: object) -> bool:
-    return type(value) is int and value > 0
-
-
-def valid_main_identity(repository: object, sha: object) -> bool:
-    """Validate the common exact-main source and custody identity."""
-    return (
-        type(repository) is str
-        and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository) is not None
-        and not {".", ".."}.intersection(repository.split("/"))
-        and type(sha) is str
-        and _SHA.fullmatch(sha) is not None
-    )
-
-
-def _valid_target(target: MainEvidenceTarget) -> bool:
-    return (
-        isinstance(target, MainEvidenceTarget)
-        and valid_main_identity(target.repository, target.main_sha)
-        and _positive_int(target.workflow_id)
-        and type(target.workflow_revision) is str
-        and _SHA.fullmatch(target.workflow_revision) is not None
-    )
-
-
-def _strict_origin(run: MainRunEvidence, target: MainEvidenceTarget) -> bool:
-    if run.target != target or run.ref != _MAIN_REF or run.workflow_path != _VALIDATION_WORKFLOW:
-        return False
-    if run.event == "push":
-        return run.mode == "push" and run.dispatch_receipt is None
-    receipt = run.dispatch_receipt
-    return (
-        run.event == "workflow_dispatch"
-        and run.mode == "main-health-recovery"
-        and run.actor == SANCTIONED_DISPATCH_ACTOR
-        and isinstance(receipt, DispatchEvidence)
-        and receipt.verified is True
-        and receipt.target == target
-        and _positive_int(receipt.run_id)
-        and _positive_int(receipt.run_attempt)
-        and receipt.run_id == run.run_id
-        and receipt.run_attempt == run.run_attempt
-    )
-
-
-def select_main_evidence(
-    target: MainEvidenceTarget, snapshot: MainEvidenceSnapshot
-) -> MainEvidenceSelection:
-    """Select the latest qualified producer, then classify its real job.
-
-    Retains the existing main-health projector as the only admission model.
-    This function neither grants dispatch authority nor publishes a status.
-    """
-    unknown = MainEvidenceSelection(EvidenceState.UNKNOWN)
-    if (
-        not _valid_target(target)
-        or not isinstance(snapshot, MainEvidenceSnapshot)
-        or snapshot.current_main_sha != target.main_sha
-        or snapshot.inventory_complete is not True
-        or type(snapshot.runs) is not tuple
-        or len(snapshot.runs) > _MAX_OBSERVATIONS
-    ):
-        return unknown
-    if not snapshot.runs:
-        return MainEvidenceSelection(EvidenceState.NO_RUN)
-    if any(
-        not isinstance(run, MainRunEvidence)
-        or not _valid_target(run.target)
-        or not all(_positive_int(n) for n in (run.run_id, run.run_number, run.run_attempt))
-        for run in snapshot.runs
-    ):
-        return unknown
-    matches = [run for run in snapshot.runs if _strict_origin(run, target)]
-    if not matches:
-        return MainEvidenceSelection(EvidenceState.WRONG_ORIGIN)
-    # Source adapter must supply one canonical latest attempt per run.
-    # Do not pick one of several contradictory entries or fall back to old green.
-    if len({run.run_number for run in matches}) != len(matches) or len(
-        {run.run_id for run in matches}
-    ) != len(matches):
-        return unknown
-    run = max(matches, key=lambda item: item.run_number)
-
-    def selected(state: EvidenceState, job_id: int | None = None) -> MainEvidenceSelection:
-        return MainEvidenceSelection(state, run.run_id, job_id, run.run_attempt)
-
-    if (
-        run.jobs_complete is not True
-        or type(run.jobs) is not tuple
-        or len(run.jobs) > _MAX_OBSERVATIONS
-        or any(not isinstance(job, AggregateEvidence) for job in run.jobs)
-    ):
-        return selected(EvidenceState.UNKNOWN)
-    jobs = [job for job in run.jobs if job.name == CHECK_NAME]
-    if not jobs:
-        if run.status == "completed" and run.conclusion == "cancelled":
-            return selected(EvidenceState.CANCELLED)
-        if run.status in _PENDING:
-            return selected(EvidenceState.PENDING)
-        return selected(EvidenceState.NO_JOB)
-    if len(jobs) != 1:
-        return selected(EvidenceState.UNKNOWN)
-    job = jobs[0]
-    if not all(_positive_int(n) for n in (job.job_id, job.run_id, job.run_attempt)) or (
-        job.run_id != run.run_id or job.run_attempt != run.run_attempt
-    ):
-        return selected(EvidenceState.UNKNOWN)
-    if run.status == "completed" and run.conclusion == "cancelled":
-        return selected(EvidenceState.CANCELLED, job.job_id)
-    if run.status in _PENDING or job.status in _PENDING:
-        return selected(EvidenceState.PENDING, job.job_id)
-    if run.status != "completed" or job.status != "completed":
-        return selected(EvidenceState.UNKNOWN, job.job_id)
-    if job.conclusion == "cancelled":
-        return selected(EvidenceState.CANCELLED, job.job_id)
-    executed = (
-        job.checkout_sha == target.main_sha
-        and job.execution_receipt_verified is True
-        and _positive_int(job.executed_test_count)
-    )
-    if run.conclusion != "success" or job.conclusion != "success":
-        proven_failure = executed and job.conclusion == job.aggregate_test_step_conclusion == "failure"
-        return selected(EvidenceState.REPOSITORY_FAILED if proven_failure else EvidenceState.FAILED, job.job_id)
-    if not executed or job.aggregate_test_step_conclusion != "success":
-        return selected(EvidenceState.UNKNOWN, job.job_id)
-    return selected(EvidenceState.SUCCESS, job.job_id)
 
 
 def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -419,10 +257,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         def resolve_run(run_id: str) -> Mapping[str, Any] | None:
             return fetch_run_provenance(repo, run_id)
 
+        def resolve_job(details_url: object) -> Mapping[str, Any] | None:
+            return fetch_validation_job(repo, details_url)
+
         output = (
-            len(authoritative_checks(check_runs, main_sha, resolve_run))
+            len(authoritative_checks(check_runs, main_sha, resolve_run, resolve_job))
             if args.count
-            else select_authoritative_check(check_runs, main_sha, resolve_run) or {}
+            else select_authoritative_check(check_runs, main_sha, resolve_run, resolve_job) or {}
         )
     print(json.dumps(output))
     return 0

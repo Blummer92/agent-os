@@ -5,14 +5,6 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from .main_health_check_selector import (
-    EvidenceState,
-    MainEvidenceSelection,
-    MainEvidenceSnapshot,
-    MainEvidenceTarget,
-    select_main_evidence,
-)
-
 MAIN_HEALTH_SCHEMA_NAME = "agent-os-main-health"
 MAIN_HEALTH_SCHEMA_VERSION = "1.0"
 
@@ -150,28 +142,6 @@ def project_main_health(
         recovery_requested,
         "recovery-only" if recovery_requested else "ordinary-frozen",
         (reason,),
-    )
-
-
-def project_selected_main_health(
-    target: MainEvidenceTarget, snapshot: MainEvidenceSnapshot
-) -> tuple[MainEvidenceSelection, MainHealthResult]:
-    """Apply the existing gate to typed observations without granting recovery."""
-    selected = select_main_evidence(target, snapshot)
-    conclusions = {
-        EvidenceState.SUCCESS: "success",
-        EvidenceState.REPOSITORY_FAILED: "repository-failure",
-        EvidenceState.FAILED: "infrastructure-failure",
-        EvidenceState.UNKNOWN: "infrastructure-failure",
-        EvidenceState.CANCELLED: "cancelled",
-        EvidenceState.PENDING: "pending",
-    }
-    conclusion = conclusions.get(selected.state, "missing")
-    return selected, project_main_health(
-        repository=target.repository,
-        current_main_sha=snapshot.current_main_sha,
-        evidence_sha=target.main_sha if conclusion != "missing" else None,
-        validation_conclusion=conclusion,
     )
 
 
