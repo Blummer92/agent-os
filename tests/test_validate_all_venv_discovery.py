@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 SOURCE_SCRIPT = Path(__file__).parents[1] / "scripts" / "validate-all.sh"
-RUNNER_HELPERS = ("agent_os_ci_test_completeness.py", "agent_os_ci_junit_diff.py")
+RUNNER_HELPERS = ("agent_os_ci_test_completeness.py", "agent_os_ci_junit_diff.py", "agent_os_ci_junit_validate.py", "agent_os_ci_junit_subtest_receipt.py", "agent_os_ci_evidence_health.py", "advisory_evidence_guard.py")
 VENV_SUITES = (".venv-1/lib/site-packages/pkg", ".venv-2/lib/site-packages/pkg")
 JUNIT_PASS = (
     '<?xml version="1.0"?><testsuites><testsuite name="pytest" tests="1" failures="0" '
@@ -54,6 +54,10 @@ def _make_repo(tmp_path: Path, extra_suites: tuple[str, ...] = ()) -> Path:
         "#!" + sys._base_executable + "\n"
         "import pathlib, sys\n"
         "args = sys.argv[1:]\n"
+        "if args and args[0] == '-':\n"
+        "    sys.argv = args\n"
+        "    exec(compile(sys.stdin.read(), '<stdin>', 'exec'))\n"
+        "    raise SystemExit(0)\n"
         "if args and args[0].endswith('.py') and pathlib.Path(args[0]).is_file():\n"
         "    import runpy\n"
         "    sys.path.insert(0, str(pathlib.Path(args[0]).resolve().parent))\n"
@@ -105,6 +109,7 @@ def test_numbered_venvs_are_not_selected_but_project_suites_are(tmp_path: Path) 
     root = _make_repo(tmp_path)
     result, lines = _run(root, tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "subtest receipt unavailable" not in result.stderr, result.stderr
     manifest = "\n".join(lines)
     assert ".venv-1" not in manifest and ".venv-2" not in manifest
     assert any(line.startswith("root\t") for line in lines)

@@ -22,6 +22,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+from workflow_scheduler.adapters.notion_response import read_notion_json_object
 from workflow_scheduler.models import Task
 
 #: Zero-argument factory returning the canonical #936 read-only adapter.
@@ -93,4 +94,5 @@ __all__ = [
     "NotionBindingError",
     "build_read_task",
     "new_read_adapter",
+    "read_notion_json_object",
 ]
