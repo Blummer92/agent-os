@@ -978,6 +978,35 @@ def test_partial_stream_failure_is_not_retried_and_closes_the_session():
     assert len(backend.calls) == 1
 
 
+@pytest.mark.parametrize("session_mode", [False, True], ids=["one-shot", "session"])
+def test_eager_provider_stream_failure_is_a_terminal_provider_stop(monkeypatch, session_mode):
+    gateway, store, backend, _ = build()
+    attempts = []
+
+    def fail_before_iterator(prompt):
+        attempts.append(prompt)
+        raise TimeoutError("synthetic provider startup failure")
+
+    monkeypatch.setattr(backend, "stream", fail_before_iterator)
+    req = request()
+    token = gateway.open_session(req).session if session_mode else None
+
+    def start():
+        if session_mode:
+            return gateway.session_stream(token, "prompt", idempotency_key="only")
+        return gateway.invoke_stream(req)
+
+    with pytest.raises(StopBoundary, match="^stream-aborted-no-retry$"):
+        next(start())
+    if session_mode:
+        assert gateway.session_turn(token, "normal", "next", idempotency_key="next").reason == "unknown-session"
+    else:
+        with pytest.raises(StopBoundary, match="^stream-invocation-id-already-used$"):
+            next(start())
+    assert len(attempts) == store.posts == gateway.stats.receipts_consumed == 1
+    assert backend.calls == []
+
+
 def test_stream_cancellation_stops_delivery():
     gateway, store, backend, _ = build()
     cancel = threading.Event()

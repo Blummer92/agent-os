@@ -331,8 +331,9 @@ class ModelGateway:
             self.stats.backend_calls += 1
         trace.record("model-stream-started")
         delivered = 0
-        stream = self._backend.stream(prompt)
+        stream = None
         try:
+            stream = self._backend.stream(prompt)
             for chunk in stream:
                 if cancel is not None and cancel.is_set():
                     raise StopBoundary("cancelled-during-stream")
