@@ -75,3 +75,79 @@ with patch('socket.create_connection', forbidden), patch('socket.socket.connect'
         self.assertNotIn("PRIVATE_GUIDANCE_MARKER", json.dumps(view))
         self.assertEqual(render(advisories, obs, replace(s.subject, head="e" * 40),
                                 bindings=(binding,)), ())
+
+
+class ProjectionTrustTests(unittest.TestCase):
+    def test_git_uses_sanitized_path_and_never_requests_remote_objects(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from scripts.agent_os_ckr_code_annotations import prepare_projection as projector
+
+        with TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"PATH": "/caller/bin", "GIT_DIR": "/caller/repo"}):
+                with patch.object(projector.subprocess, "check_output", return_value=b"") as git:
+                    with self.assertRaisesRegex(ValueError, "git-blob-identity-mismatch"):
+                        projector.make_projection(Path(directory), Path(directory) / "out")
+        env = git.call_args.kwargs["env"]
+        self.assertEqual(env["PATH"], os.defpath)
+        self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
+        self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "")
+        self.assertNotIn("GIT_DIR", env)
+
+    def test_optimized_python_preserves_explicit_projection_validation(self):
+        code = r'''
+from hashlib import sha1
+import json
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+from scripts.agent_os_ckr_code_annotations import prepare_projection as p
+revision = "a" * 40
+good = b"known source"
+digest = sha1(b"blob 12\0" + good).hexdigest()
+lock = {"target":{"base":revision,"head":revision},"scope":[],"manifest":[],
+        "compare":{"merge_base":revision},"blobs":[{"commit":revision,"sha":digest,"path":"scripts/file.py"}]}
+def expect(reason, directory, out, fake):
+    path = directory / "lock.json"
+    path.write_text(json.dumps(lock))
+    with patch.object(p, "LOCK", path), patch.object(p.subprocess,"check_output",side_effect=fake):
+        try:
+            p.make_projection(directory, out)
+        except ValueError as err:
+            if str(err) == reason:
+                return
+            raise
+    raise RuntimeError("projection accepted invalid input")
+with tempfile.TemporaryDirectory() as tmp:
+    d=Path(tmp)
+    expect("blob-content-mismatch",d,d/"contents",[digest.encode(),b"blob\n",b"12\n",b"changed"])
+    lock["blobs"][0]["path"]="../unconfined.py"
+    expect("invalid-repository-path",d,d/"path",RuntimeError("must reject before invoking Git"))
+    if (d/"path").exists():
+        raise RuntimeError("wrote output before validating paths")
+'''
+        r = subprocess.run([sys.executable, "-O", "-P", "-c", code], capture_output=True, timeout=10)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+
+    def test_source_replay_selects_pinned_projection_before_checkout(self):
+        from shutil import copytree
+        from tempfile import TemporaryDirectory
+
+        here = Path(__file__).resolve().parents[1]
+        work = Path(os.environ["CKR_REPLAY_ROOT"]).resolve(strict=True)
+        head = "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0"
+        with TemporaryDirectory() as tmp:
+            scripts = Path(tmp) / "scripts"
+            module = scripts / here.name
+            copytree(here, module)
+            stock_writer = "agent_os_notion_lessons_write"
+            copytree(work / head / "scripts" / stock_writer, scripts / stock_writer)
+            result = subprocess.run(
+                ["bash", str(module / "run-source-replays.sh"), str(work)],
+                env={**os.environ, "PYTHON_BIN": sys.executable},
+                timeout=12, capture_output=True, text=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RED: base accepted conflicting representations", result.stdout)
+        self.assertIn("GREEN: head refused divergence", result.stdout)
+        self.assertIn("historical denied: 1 authenticated double calls", result.stdout)
