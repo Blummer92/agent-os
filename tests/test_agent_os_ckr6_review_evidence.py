@@ -2,11 +2,13 @@
 import json
 import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from scripts.agent_os_ckr6_review_evidence import build_review_evidence
+from scripts.agent_os_ckr6_review_evidence import MAX_INPUT_BYTES, _load, build_review_evidence
 
 
 def fixture():
@@ -323,13 +325,22 @@ def test_json_result_thread_id_must_be_a_positive_integer(same_value_wrong_json_
         build_review_evidence(event, decoded, diagnostics, run_id=1, run_attempt=1)
 
 
-@pytest.mark.parametrize("bytes_over_limit", [0, 1])
-def test_input_reader_exact_byte_boundary(tmp_path, bytes_over_limit):
-    from scripts.agent_os_ckr6_review_evidence import MAX_INPUT_BYTES, _load
-
+@pytest.mark.parametrize(
+    ("bytes_over_limit", "stale_size"),
+    [(0, False), (1, False), (1, True)],
+    ids=["exact-limit", "one-byte-over", "one-byte-over-with-stale-stat"],
+)
+def test_input_reader_exact_byte_boundary(tmp_path, monkeypatch, bytes_over_limit, stale_size):
     payload = b"{}" + b" " * (MAX_INPUT_BYTES + bytes_over_limit - 2)
     path = tmp_path / "input.json"
     path.write_bytes(payload)
+    if stale_size:
+        actual_stat = Path.stat
+
+        def stale_stat(item, **kwargs):
+            return SimpleNamespace(st_size=2) if item == path else actual_stat(item, **kwargs)
+
+        monkeypatch.setattr(Path, "stat", stale_stat)
     if bytes_over_limit:
         with pytest.raises(ValueError, match="^oversized$"):
             _load(path)
@@ -337,26 +348,7 @@ def test_input_reader_exact_byte_boundary(tmp_path, bytes_over_limit):
         assert _load(path) == {}
 
 
-def test_input_reader_does_not_trust_stale_size_metadata(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    from scripts.agent_os_ckr6_review_evidence import MAX_INPUT_BYTES, _load
-
-    path = tmp_path / "ordinary-larger-file.json"
-    path.write_bytes(b"{}" + b" " * (MAX_INPUT_BYTES - 1))
-    actual_stat = Path.stat
-
-    def stale_stat(item, **kwargs):
-        return SimpleNamespace(st_size=2) if item == path else actual_stat(item, **kwargs)
-
-    monkeypatch.setattr(Path, "stat", stale_stat)
-    with pytest.raises(ValueError, match="^oversized$"):
-        _load(path)
-
-
 def test_input_reader_requests_only_one_bounded_read():
-    from io import BytesIO
-    from scripts.agent_os_ckr6_review_evidence import MAX_INPUT_BYTES, _load
-
     requests = []
 
     class ObservedReader(BytesIO):

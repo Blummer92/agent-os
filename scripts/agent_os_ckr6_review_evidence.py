@@ -59,8 +59,8 @@ NO_MATCH_ROW_COUNTERS = (
 NO_MATCH_COUNTERS = (*NO_MATCH_ROW_COUNTERS, "miss_library_hints_not_named")
 
 
-def _positive_int(value: Any) -> bool:
-    return type(value) is int and 0 < value <= 10**15
+def _positive_int(value: object, *, expected: int | None = None) -> bool:
+    return type(value) is int and 0 < value <= 10**15 and (expected is None or value == expected)
 
 
 def _load(path: Path) -> Mapping[str, Any]:
@@ -151,18 +151,14 @@ def build_review_evidence(
     pull_request = issue.get("pull_request")
     if pull_request is not None and not isinstance(pull_request, Mapping):
         raise ValueError("event-identity")
-    result_issue_number = result.get("issue_number")
-    if (
-        result.get("repository") != REPOSITORY
-        or not _positive_int(result_issue_number)
-        or result_issue_number != issue["number"]
+    if result.get("repository") != REPOSITORY or not _positive_int(
+        result.get("issue_number"), expected=issue["number"],
     ):
         raise ValueError("result-identity")
     # The raw Actions result omits this field; a copied postback may carry it.
     # A matching supplied ID is a consistency check, not provenance.
-    if "request_comment_id" in result and (
-        not _positive_int(result["request_comment_id"])
-        or result["request_comment_id"] != comment["id"]
+    if "request_comment_id" in result and not _positive_int(
+        result["request_comment_id"], expected=comment["id"],
     ):
         raise ValueError("result-request-identity")
     if result.get("operation") not in {"issue-start", "failed-repair"}:
