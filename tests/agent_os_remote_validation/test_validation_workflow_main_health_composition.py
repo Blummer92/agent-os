@@ -267,52 +267,25 @@ def test_gate_freeze_rule_matches_the_workflow_step():
     assert 'base_sha=os.environ["CANDIDATE_BASE_SHA"]' not in step
 
 
-def test_missing_exact_main_evidence_uses_existing_validation_authority_for_recovery():
+def test_recovery_runs_canonical_aggregate_on_trusted_main_without_dispatch():
     text = WORKFLOW.read_text(encoding="utf-8")
-    aggregate_job = text.split("  validate:\n", 1)[1]
-
-    recovery = aggregate_job.split(
-        "      - name: Recover missing exact-current main aggregate evidence\n", 1
-    )[1].split("\n      - name: ", 1)[0]
-
-    # The evidence-existence count applies the #3461 provenance filter: a bare
-    # name/SHA match would treat wrong-ref dispatch checks as evidence and
-    # skip a needed recovery dispatch. The old inline jq was that defect's
-    # vector, so it must be gone from the recovery step.
-    assert "main_health_check_selector.py --count" in recovery
-    assert 'MAIN_HEALTH_SHA="$current_main_sha"' in recovery
-    assert 'select(.name == "Run aggregate validation")' not in recovery
-    assert 'gh workflow run agent-os-validation.yml --ref "$current_main_sha"' in recovery
-    assert 'echo "recovery_required=true"' in recovery
-    assert "workflow_dispatch:" in text
-
-
-def test_missing_main_recovery_never_substitutes_candidate_or_prior_main_evidence():
-    text = WORKFLOW.read_text(encoding="utf-8")
-    recovery = text.split(
-        "      - name: Recover missing exact-current main aggregate evidence\n", 1
-    )[1].split("\n      - name: ", 1)[0]
-    stop = text.split(
-        "      - name: Stop candidate while exact-current main recovery runs\n", 1
-    )[1].split("\n      - name: ", 1)[0]
-
-    assert 'git/ref/heads/main' in recovery
-    assert '--ref "$current_main_sha"' in recovery
-    assert "PR_HEAD_SHA" not in recovery
-    assert "CANDIDATE_HEAD_SHA" not in recovery
-    assert "exit 1" in stop
-    assert "Candidate validation remains fail-closed" in stop
-
-
-def test_existing_exact_main_evidence_does_not_dispatch_recovery():
-    text = WORKFLOW.read_text(encoding="utf-8")
-    recovery = text.split(
-        "      - name: Recover missing exact-current main aggregate evidence\n", 1
-    )[1].split("\n      - name: ", 1)[0]
-
-    assert 'if [ "$check_count" != "0" ]; then' in recovery
-    assert 'echo "recovery_required=false"' in recovery
-    assert "exit 0" in recovery
+    jobs = yaml.safe_load(text)["jobs"]
+    probe = jobs["reconcile-main"]
+    assert "github.event_name == 'schedule'" in probe["if"]
+    assert "github.ref == 'refs/heads/main'" in probe["if"]
+    assert probe["permissions"] == {"actions": "read", "contents": "read"}
+    assert "steps.inspect.outputs.needed" in probe["outputs"]["needed"]
+    aggregate = jobs["validate"]
+    assert aggregate["needs"] == ["reconcile-main"]
+    assert "needs.reconcile-main.outputs.needed == 'true'" in aggregate["if"]
+    assert aggregate["permissions"]["actions"] == "read"
+    assert "Main validation not needed" in aggregate["name"]
+    assert "gh workflow run" not in text
+    assert "actions: write" not in text
+    identity = next(step["run"] for step in aggregate["steps"]
+                    if step["name"] == "Verify aggregate checkout identity")
+    assert '"$checked_out_sha" == "$GITHUB_SHA"' in identity
+    assert 'git/ref/heads/main' in identity
 
 
 def test_main_health_lookup_filters_aggregate_check_server_side_before_page_limit():
@@ -328,18 +301,86 @@ def test_main_health_lookup_filters_aggregate_check_server_side_before_page_limi
     assert 'check-runs?per_page=100' not in step
 
 
-def test_recovery_lookup_filters_aggregate_check_server_side_before_page_limit():
-    """Recovery must not miss valid evidence behind unrelated check runs."""
-    recovery = WORKFLOW.read_text(encoding="utf-8").split(
-        "      - name: Recover missing exact-current main aggregate evidence\n", 1
-    )[1].split("\n      - name: ", 1)[0]
-
-    assert (
-        'check-runs?check_name=Run%20aggregate%20validation&per_page=100'
-        in recovery
+@pytest.mark.parametrize(
+    ("case", "needed", "ok"),
+    [
+        ("absent", True, True),
+        ("push", False, True),
+        ("stale", False, False),
+        ("drift", False, False),
+        ("provider-error", False, False),
+        ("incomplete-history", False, False),
+        ("previous-aggregate", False, True),
+        ("known-aggregate", False, True),
+        ("previous-noop", True, True),
+        ("later-completed-aggregate", False, True),
+        ("previous-no-jobs", False, False),
+    ],
+)
+def test_scheduled_probe_uses_bounded_readback_only(tmp_path, case, needed, ok):
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    (step,) = workflow["jobs"]["reconcile-main"]["steps"]
+    gh = tmp_path / "gh"
+    gh.write_text(
+        """#!/usr/bin/env python3
+import json
+import os
+import sys
+from pathlib import Path
+arg = sys.argv[2]
+case = os.environ["CASE"]
+sha = os.environ["GITHUB_SHA"]
+if "/git/ref/heads/main" in arg:
+    readings = Path(os.environ["READINGS"])
+    current = int(readings.read_text()) if readings.exists() else 0
+    readings.write_text(str(current + 1))
+    print(("b" * 40) if case == "stale" or case == "drift" and current else sha)
+elif arg.endswith("event=push&per_page=1"):
+    if case == "provider-error":
+        raise SystemExit(1)
+    print(json.dumps({"total_count": int(case == "push")}))
+elif "/check-runs?check_name=Run%20aggregate%20validation&per_page=100" in arg:
+    rows = [{"details_url": "https://github.com/Blummer92/agent-os/actions/runs/99/job/35"}] if case == "known-aggregate" else []
+    print(json.dumps({"total_count": len(rows), "check_runs": rows}))
+elif arg.endswith("/actions/runs/99"):
+    print(json.dumps({"id": 99, "head_sha": sha, "head_branch": "main",
+                      "workflow_id": 314047915, "event": "schedule"}))
+elif arg.endswith("event=schedule&per_page=100"):
+    def row(id):
+        return dict(id=id, head_sha=sha, head_branch="main", event="schedule",
+                    workflow_id=314047915, status="completed")
+    rows = [row(100)]
+    if case.startswith("previous-"):
+        rows.append(row(99))
+    if case.startswith("later-"):
+        rows.append(row(101))
+    print(json.dumps({"total_count": len(rows) + int(case == "incomplete-history"),
+                      "workflow_runs": rows}))
+elif "/jobs?filter=all&per_page=100" in arg:
+    jobs = [] if case == "previous-no-jobs" else [
+        {"name": "Main validation not needed" if case == "previous-noop" else "Run aggregate validation"}
+    ]
+    print(json.dumps({"total_count": len(jobs), "jobs": jobs}))
+else:
+    raise SystemExit(91)
+""",
+        encoding="utf-8",
     )
-    assert 'check-runs?per_page=100' not in recovery
-
+    gh.chmod(0o755)
+    out = tmp_path / "output"
+    result = subprocess.run(
+        ["bash", "-c", step["run"]],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "CASE": case,
+             "GITHUB_REPOSITORY": "Blummer92/agent-os", "GITHUB_SHA": "a" * 40,
+             "GITHUB_RUN_ID": "100", "GITHUB_OUTPUT": str(out),
+             "READINGS": str(tmp_path / "readings")},
+        capture_output=True,
+        text=True,
+    )
+    assert (result.returncode == 0) == ok, result.stderr
+    assert out.exists() == needed
+    if needed:
+        assert out.read_text() == "needed=true\n"
 
 
 def _summary_step_script() -> str:

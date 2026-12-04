@@ -242,6 +242,10 @@ class ModelGateway:
             self._outcomes[key] = (request_hash, outcome)
             self._inflight.discard(key)
 
+    @staticmethod
+    def _admission_failure_reason(exc: Exception) -> str:
+        return exc.reason if isinstance(exc, StopBoundary) else "admission-internal-error"
+
     # ---------------------------------------------------------------- invoke
     def invoke(self, request: InvocationRequest, *, cancel: Any = None) -> InvocationOutcome:
         """One full CKR6 admission -> one receipt -> one provider call. Every kind
@@ -262,8 +266,8 @@ class ModelGateway:
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
                                              binding_sha256=sha256_text(provider_prompt), session_id=None)
             self._consume(trace, receipt_id, sha256_text(provider_prompt), scope="ckr6-model-entry", cancel=cancel)
-        except StopBoundary as exc:
-            outcome = self._deny(trace, exc.reason)
+        except Exception as exc:  # noqa: BLE001 - remember any pre-dispatch failure
+            outcome = self._deny(trace, self._admission_failure_reason(exc))
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
         outcome = self._run_admitted(trace, provider_prompt, proof)
@@ -310,10 +314,14 @@ class ModelGateway:
                 self._consume(trace, rid, sha256_text(prompt), scope="ckr6-model-entry", cancel=cancel)
                 outcome = InvocationOutcome(admitted=True, reason="stream-consumed", output=None, trace=())
                 yield from self._stream_backend(trace, prompt, cancel, None)
-            except StopBoundary as exc:
-                if not outcome.admitted:
-                    outcome = InvocationOutcome(admitted=False, reason=exc.reason, output=None, trace=())
-                raise
+            except Exception as exc:
+                if outcome.admitted:
+                    raise
+                reason = self._admission_failure_reason(exc)
+                outcome = InvocationOutcome(admitted=False, reason=reason, output=None, trace=())
+                if isinstance(exc, StopBoundary):
+                    raise
+                raise StopBoundary(reason) from None
             finally:
                 self._remember(request.invocation_id, request_hash, outcome)
         return generate()
@@ -323,8 +331,9 @@ class ModelGateway:
             self.stats.backend_calls += 1
         trace.record("model-stream-started")
         delivered = 0
-        stream = self._backend.stream(prompt)
+        stream = None
         try:
+            stream = self._backend.stream(prompt)
             for chunk in stream:
                 if cancel is not None and cancel.is_set():
                     raise StopBoundary("cancelled-during-stream")
@@ -365,14 +374,14 @@ class ModelGateway:
         trace = self._trace()
         try:
             proof, _ = self._admitter.admit(request, trace, cancel)
-        except StopBoundary as exc:
-            outcome = self._deny(trace, exc.reason)
+            session = _Session(
+                token=secrets.token_urlsafe(24), request=request, proof=proof,
+                expires_at=datetime.fromisoformat(proof.expires_at),
+                turns_left=self._config.session_max_turns, children_left=self._config.session_max_children, depth=0)
+        except Exception as exc:  # noqa: BLE001 - remember any pre-dispatch failure
+            outcome = self._deny(trace, self._admission_failure_reason(exc))
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
-        session = _Session(
-            token=secrets.token_urlsafe(24), request=request, proof=proof,
-            expires_at=datetime.fromisoformat(proof.expires_at),
-            turns_left=self._config.session_max_turns, children_left=self._config.session_max_children, depth=0)
         with self._lock:
             self._sessions[session.token] = session
         trace.record("session-opened", turns=session.turns_left, expires_at=proof.expires_at)
@@ -539,8 +548,8 @@ class ModelGateway:
             rid = self._issue_receipt(trace, request, proof, kind="normal", binding_sha256=binding_sha256,
                                       session_id=None, scope="ckr6-session-start")
             self._consume(trace, rid, binding_sha256, scope="ckr6-session-start", cancel=cancel)
-        except StopBoundary as exc:
-            outcome = self._deny(trace, exc.reason, scope="session-start-only")
+        except Exception as exc:  # noqa: BLE001 - remember any pre-dispatch failure
+            outcome = self._deny(trace, self._admission_failure_reason(exc), scope="session-start-only")
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
         with self._lock:

@@ -6,6 +6,8 @@ actual tested-checkout identities without freezing arbitrary presentation syntax
 
 from pathlib import Path
 
+import yaml
+
 from tests.ci_aggregate_contract import assert_single_hosted_aggregate
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -112,7 +114,20 @@ def test_sha_attribution_contract_does_not_freeze_unrelated_workflow_semantics()
     assert "contents: write" not in content
     assert "pull-requests: write" not in content
 
-    assert "github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id" in content
+    # Assert the complete semantic expression, not scattered substrings:
+    # PR-number lane, shared exact-SHA push/schedule lane, run-ID fallback.
+    concurrency = yaml.safe_load(content)["concurrency"]
+    assert concurrency["group"] == (
+        "agent-os-validation-${{ "
+        "github.event_name == 'pull_request' && github.event.pull_request.number || "
+        "(github.event_name == 'schedule' || github.event_name == 'push') && format('main-{0}', github.sha) || "
+        "github.run_id }}"
+    )
+    assert concurrency["cancel-in-progress"] == (
+        "${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}"
+    )
+    assert "github.event_name == 'schedule' && github.ref == 'refs/heads/main'" in content
+    assert "needs.reconcile-main.outputs.needed == 'true'" in content
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}" in content
     assert "final-candidate dispatch SHA $GITHUB_SHA does not match admitted candidate $EXPECTED_HEAD_SHA" in content
     assert_single_hosted_aggregate(ROOT)
