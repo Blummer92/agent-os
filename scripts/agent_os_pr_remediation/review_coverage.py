@@ -4,15 +4,13 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from enum import Enum
-from typing import Iterable
 
 from .models import EvidenceValidationError, deterministic_id
 from .review_attack_plan import ReviewAttackPlan, RequiredAttack
 from .review_evidence import review_invalidation_scope
-from .review_findings import FindingState, SubstantiveReviewFinding
+from .review_findings import FindingState, SubstantiveReviewFinding, _items, _sha, _text
 
 MAX_ITEMS = 256
-MAX_TEXT = 10_000
 ALLOWED_ADEQUACY_RECOMMENDATIONS = frozenset({"property-test-candidate", "mutation-test-candidate"})
 
 
@@ -110,28 +108,6 @@ class TestAdequacyRecord:
         return deterministic_id(payload)
 
 
-def _text(value: object, field: str) -> str:
-    if type(value) is not str or not value.strip() or len(value) > MAX_TEXT:
-        raise EvidenceValidationError(f"{field} must be a bounded non-empty string")
-    return value.strip()
-
-
-def _sha(value: object, field: str) -> str:
-    text = _text(value, field)
-    if len(text) != 40 or any(char not in "0123456789abcdef" for char in text):
-        raise EvidenceValidationError(f"{field} must be a 40-character hexadecimal SHA")
-    return text
-
-
-def _items(values: Iterable[str], field: str, *, required: bool = False) -> tuple[str, ...]:
-    if type(values) not in {tuple, list} or len(values) > MAX_ITEMS:
-        raise EvidenceValidationError(f"{field} must be a bounded list or tuple")
-    result = tuple(sorted({_text(value, f"{field} item") for value in values}))
-    if required and not result:
-        raise EvidenceValidationError(f"{field} must not be empty")
-    return result
-
-
 def _attack_map(plan: ReviewAttackPlan) -> dict[str, RequiredAttack]:
     if type(plan) is not ReviewAttackPlan:
         raise EvidenceValidationError("plan must be a ReviewAttackPlan")
@@ -170,8 +146,8 @@ def normalize_review_coverage(
     if type(findings) not in {tuple, list} or len(findings) > MAX_ITEMS:
         raise EvidenceValidationError("findings must be bounded")
     current_head = _sha(current_head_sha or plan.reviewed_head_sha, "current_head_sha")
-    changed_paths = _items(changed_paths_since_review, "changed_paths_since_review")
-    material_kinds = _items(material_change_kinds, "material_change_kinds")
+    changed_paths = _items(changed_paths_since_review, "changed_paths_since_review", required=False)
+    material_kinds = _items(material_change_kinds, "material_change_kinds", required=False)
 
     if plan.manual_review_reasons:
         return ()
@@ -186,8 +162,8 @@ def normalize_review_coverage(
             raise EvidenceValidationError("coverage disposition is unsupported")
         _sha(observation.reviewed_head_sha, "reviewed_head_sha")
         _text(observation.review_execution_id, "review_execution_id")
-        _items(observation.evidence_refs, "evidence_refs")
-        _items(observation.reason_codes, "reason_codes")
+        _items(observation.evidence_refs, "evidence_refs", required=False)
+        _items(observation.reason_codes, "reason_codes", required=False)
         by_attack[observation.attack_id].append(observation)
 
     finding_map: dict[str, list[SubstantiveReviewFinding]] = {attack_id: [] for attack_id in attacks}
@@ -221,8 +197,8 @@ def normalize_review_coverage(
                     _sha(item.reviewed_head_sha, "reviewed_head_sha"),
                     _text(item.review_execution_id, "review_execution_id"),
                     item.disposition,
-                    _items(item.evidence_refs, "evidence_refs"),
-                    _items(item.reason_codes, "reason_codes"),
+                    _items(item.evidence_refs, "evidence_refs", required=False),
+                    _items(item.reason_codes, "reason_codes", required=False),
                 )
                 for item in candidates
             }
@@ -291,11 +267,11 @@ def assess_test_adequacy(
     if type(attack) is not RequiredAttack:
         raise EvidenceValidationError("attack must be a RequiredAttack")
 
-    required = _items(required_test_obligations, "required_test_obligations")
+    required = _items(required_test_obligations, "required_test_obligations", required=False)
     attack_obligations = set(attack.bounded_evidence_requirements)
     if not set(required).issubset(attack_obligations):
         raise EvidenceValidationError("required test obligations must come from the CRH5 attack")
-    recommended = _items(recommendations, "recommendations")
+    recommended = _items(recommendations, "recommendations", required=False)
     if not set(recommended).issubset(ALLOWED_ADEQUACY_RECOMMENDATIONS):
         raise EvidenceValidationError("unsupported test-adequacy recommendation")
 
@@ -326,10 +302,10 @@ def assess_test_adequacy(
     tested_head = _sha(evidence.tested_head_sha, "tested_head_sha")
     current_head = _sha(current_head_sha or attack.reviewed_head_sha, "current_head_sha")
     refs = _items(evidence.evidence_refs, "evidence_refs", required=True)
-    exercised = _items(evidence.exercised_obligations, "exercised_obligations")
-    evidence_surfaces = _items(evidence.evidence_surface_refs, "evidence_surface_refs")
-    changed_paths = _items(changed_paths_since_test, "changed_paths_since_test")
-    material_kinds = _items(material_change_kinds, "material_change_kinds")
+    exercised = _items(evidence.exercised_obligations, "exercised_obligations", required=False)
+    evidence_surfaces = _items(evidence.evidence_surface_refs, "evidence_surface_refs", required=False)
+    changed_paths = _items(changed_paths_since_test, "changed_paths_since_test", required=False)
+    material_kinds = _items(material_change_kinds, "material_change_kinds", required=False)
 
     if not set(exercised).issubset(attack_obligations):
         raise EvidenceValidationError("test evidence obligations must come from the CRH5 attack")
