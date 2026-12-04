@@ -170,7 +170,11 @@ def test_no_match_request_side_library_hint_count_is_not_row_population():
 @pytest.mark.parametrize("reason,expected", [
     ("notion-timeout", "notion-timeout"),
     ("notion-malformed-pagination", "notion-malformed-pagination"),
+    ("notion-http-099", "unclassified-reason"),
+    ("notion-http-100", "notion-http-100"),
     ("notion-http-429", "notion-http-429"),
+    ("notion-http-599", "notion-http-599"),
+    ("notion-http-600", "unclassified-reason"),
     ("notion-unrecognized-diagnostic", "unclassified-reason"),
 ])
 def test_retrieval_reason_projects_only_known_metadata(reason, expected):
@@ -238,15 +242,6 @@ def test_optional_matching_result_identity_is_still_only_supplied_metadata():
     projected = build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
     assert projected["source"]["request_run_artifact_association"] == "supplied-unverified"
     assert projected["execution_authorized"] is False
-
-
-@pytest.mark.parametrize(("status_code", "preserved"), [(99, False), (100, True), (599, True), (600, False)])
-def test_provider_http_reason_uses_the_canonical_finite_status_range(status_code, preserved):
-    event, result, diagnostics = fixture()
-    reason = f"notion-http-{status_code:03d}"
-    diagnostics["retrieval_reason_code"] = reason
-    projection = build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
-    assert projection["retrieval"]["retrieval_reason_code"] == (reason if preserved else "unclassified-reason")
 
 
 def test_retains_distinct_supplied_run_id_and_attempt():
