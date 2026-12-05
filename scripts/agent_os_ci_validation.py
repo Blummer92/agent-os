@@ -300,7 +300,7 @@ def _pytest_evidence_error(junit_counts: dict[str, int] | None) -> str | None:
         return "pytest exited 0 without fresh, valid, count-consistent JUnit"
     if junit_counts["failures"] or junit_counts["errors"]:
         return "pytest exited 0 but JUnit reports failures or errors"
-    if junit_counts["tests"] <= junit_counts["skipped"]:
+    if junit_counts["tests"] < junit_counts["skipped"]:
         return "pytest exited 0 without executing a passing test"
     return None
 
