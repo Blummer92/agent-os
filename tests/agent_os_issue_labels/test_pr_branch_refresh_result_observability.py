@@ -88,13 +88,21 @@ class FakeIssue:
         self.created = []
 
     def get_comments(self):
-        # Model real GitHub: a receipt published by an earlier run is visible
-        # to a later reacquisition of the same conversation.
-        published = [FakeComment(100 + index, body) for index, body in enumerate(self.created)]
-        return iter(list(self.comments) + published)
+        return iter(self.comments + self.created)
+
+    def get_comment(self, comment_id):
+        return next(comment for comment in self.created if comment.id == comment_id)
 
     def create_comment(self, body):
-        self.created.append(body)
+        now = datetime(2026, 9, 4, tzinfo=timezone.utc)
+        comment = SimpleNamespace(
+            id=100 + len(self.created), body=body, issue_url=f"https://api.github.com/repos/{REPO}/issues/1619",
+            user=SimpleNamespace(id=41898282, login="github-actions[bot]"),
+            performed_via_github_app=SimpleNamespace(id=15368, slug="github-actions"),
+            created_at=now, updated_at=now,
+        )
+        self.created.append(comment)
+        return SimpleNamespace(id=comment.id)
 
 
 class FakeRepo:
@@ -298,6 +306,9 @@ def test_duplicate_invocation_is_blocked_by_receipt_consumption():
     first = run(github, refresh_callable=converged_refresh(auth, calls))
     assert first.status == "converged"
     assert github.repo.issue.created, "first run must publish its consumption receipt"
+    # Preserve the canonical source test for an owner-authored consumption record.
+    receipt = github.repo.issue.created[0]
+    github.repo.issue.comments.append(FakeComment(200, receipt.body))
     second = run(github, refresh_callable=converged_refresh(auth, calls))
     assert second.status == "blocked"
     assert "authorization.consumed-or-not-current" in second.reason_codes

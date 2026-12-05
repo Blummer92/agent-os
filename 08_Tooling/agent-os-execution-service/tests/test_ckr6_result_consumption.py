@@ -924,3 +924,18 @@ def test_result_boundary_counts_encoded_bytes():
     except ValueError as exc:
         refusal = str(exc)
     assert refusal == "serialized CKR6 result exceeds the bounded comment size"
+
+
+@pytest.mark.parametrize("stage", ["decode", "canonicalize"])
+def test_result_parser_normalizes_recursion_failure(monkeypatch, stage):
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+
+    def fail(*args, **kwargs):
+        raise RecursionError("synthetic parser fault")
+
+    if stage == "decode":
+        monkeypatch.setattr(bridge.json, "loads", fail)
+    else:
+        monkeypatch.setattr(bridge, "_canonical_result_json", fail)
+    with pytest.raises(ValueError, match="nesting exceeds parser limits"):
+        bridge.parse_ckr6_result_comment(bridge.CKR6_RESULT_MARKER + "\n{}")

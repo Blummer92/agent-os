@@ -9,6 +9,8 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: "17,47 * * * *"
   workflow_dispatch:
     inputs:
       pr_number:
@@ -51,7 +53,7 @@ permissions:
   checks: read
 
 concurrency:
-  group: agent-os-validation-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  group: agent-os-validation-${{ github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'schedule' || github.event_name == 'push') && format('main-{0}', github.sha) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 jobs:
@@ -272,8 +274,85 @@ jobs:
         id: frontend
         run: python scripts/agent_os_frontend_checks.py
 
+  reconcile-main:
+    name: Check whether exact main needs validation
+    if: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      needed: ${{ steps.inspect.outputs.needed }}
+    steps:
+      - name: Check exact-main recovery eligibility
+        id: inspect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$(gh api "/repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
+
+          # A real push (even queued, zero-job, or failed) is not a missing
+          # push. Do not hide a red/cancelled baseline with automatic retries.
+          endpoint="/repos/$GITHUB_REPOSITORY/actions/workflows/314047915/runs"
+          pushes="$(gh api "$endpoint?branch=main&head_sha=$GITHUB_SHA&event=push&per_page=1")"
+          if ! jq -e '.total_count | type == "number" and . >= 0 and . == floor' <<<"$pushes" >/dev/null; then
+            exit 1
+          fi
+          if [[ "$(jq -r '.total_count' <<<"$pushes")" != 0 ]]; then
+            exit 0
+          fi
+
+          # Cheap steady-state lookup: skip the history scan once this exact
+          # SHA has a named aggregate from our registered scheduled producer.
+          checks="$(gh api "/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=Run%20aggregate%20validation&per_page=100")"
+          jq -e '(.check_runs | type == "array") and (.total_count == (.check_runs | length))' <<<"$checks" >/dev/null
+          ids="$(jq -r '[.check_runs[] | .details_url | strings |
+            capture("/actions/runs/(?<id>[1-9][0-9]*)/job/[1-9][0-9]*$").id] | unique[]' <<<"$checks")"
+          for run_id in $ids; do
+            run="$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$run_id")"
+            if jq -e --arg sha "$GITHUB_SHA" --argjson id "$run_id" '
+                .id == $id and .head_sha == $sha and .head_branch == "main" and
+                .workflow_id == 314047915 and .event == "schedule"
+              ' <<<"$run" >/dev/null; then
+              exit 0
+            fi
+          done
+
+          # Only past schedule runs that actually acquired the aggregate job
+          # consume the one-recovery budget. Healthy no-op schedules use a
+          # different job name and never become aggregate evidence.
+          history="$(gh api "$endpoint?branch=main&head_sha=$GITHUB_SHA&event=schedule&per_page=100")"
+          jq -e --arg sha "$GITHUB_SHA" --argjson self "$GITHUB_RUN_ID" '
+            (.workflow_runs | type == "array") and
+            (.total_count == (.workflow_runs | length)) and
+            (any(.workflow_runs[]; .id == $self)) and
+            all(.workflow_runs[]; .head_sha == $sha and .head_branch == "main" and
+                .event == "schedule" and .workflow_id == 314047915 and
+                (.id | type == "number" and . > 0 and . == floor))
+          ' <<<"$history" >/dev/null
+          prior="$(jq -r --argjson self "$GITHUB_RUN_ID" '.workflow_runs[] | select(.id != $self and (.status == "completed" or .id < $self)) | .id' <<<"$history")"
+          for run_id in $prior; do
+            jobs="$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=all&per_page=100")"
+            jq -e '(.jobs | type == "array" and length > 0) and
+                (.total_count == (.jobs | length)) and all(.jobs[]; (.name | type) == "string")' <<<"$jobs" >/dev/null
+            if jq -e 'any(.jobs[]; .name == "Run aggregate validation")' <<<"$jobs" >/dev/null; then
+              exit 0
+            fi
+          done
+
+          # An old queued schedule must never validate a newer main ref.
+          [[ "$(gh api "/repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+
   validate:
-    name: Run aggregate validation
+    # Healthy scheduled no-ops must not flood the named evidence lookup.
+    name: ${{ github.event_name == 'schedule' && needs.reconcile-main.outputs.needed != 'true' && 'Main validation not needed' || 'Run aggregate validation' }}
+    needs: [reconcile-main]
     # Deliberately not `needs: plan`. The plan job owns only the cheap
     # developer-loop lane; #2132 already established that the profile has no say
     # in whether the authoritative aggregate runs, so the two jobs share no data.
@@ -282,7 +361,7 @@ jobs:
     # PR, whose plan job re-installs the same dependency set the aggregate
     # installs again). Running them concurrently preserves the focused
     # developer-loop signal while removing it from the Ready-path critical path.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' && needs.reconcile-main.result == 'success' && needs.reconcile-main.outputs.needed == 'true' || github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) }}
     concurrency:
       # Serialize manual dispatch jobs using trusted event identity.
       group: agent-os-validation-dispatch-${{ github.event_name == 'workflow_dispatch' && format('repository-{0}', github.repository_id) || format('run-{0}', github.run_id) }}
@@ -640,12 +719,17 @@ jobs:
 
       - name: Verify aggregate checkout identity
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
           DISPATCH_MODE: ${{ steps.candidate.outputs.mode }}
         run: |
           set -euo pipefail
           checked_out_sha="$(git rev-parse HEAD)"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            [[ "$GITHUB_REF" == "refs/heads/main" && "$checked_out_sha" == "$GITHUB_SHA" ]]
+            [[ "$(gh api "/repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$checked_out_sha" ]]
+          fi
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$checked_out_sha" != "$PR_HEAD_SHA" ]; then
             echo "checked-out SHA $checked_out_sha does not match pull request head $PR_HEAD_SHA" >&2
             exit 1
@@ -659,49 +743,8 @@ jobs:
             exit 1
           fi
 
-      - name: Recover missing exact-current main aggregate evidence
-        if: ${{ github.event_name == 'pull_request' }}
-        id: main_evidence_recovery
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-
-          current_main_sha="$(gh api "/repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
-          if ! [[ "$current_main_sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "current main SHA is unavailable or malformed" >&2
-            exit 1
-          fi
-
-          # Count only authoritative main-health evidence (#3461): a bare
-          # name/SHA match would treat wrong-ref dispatch checks as evidence
-          # and skip a needed recovery dispatch.
-          check_count="$(
-            gh api               -H "Accept: application/vnd.github+json"               "/repos/$GITHUB_REPOSITORY/commits/$current_main_sha/check-runs?check_name=Run%20aggregate%20validation&per_page=100"               | MAIN_HEALTH_SHA="$current_main_sha" python3 scripts/agent_os_remote_validation/main_health_check_selector.py --count
-          )"
-          if [ "$check_count" != "0" ]; then
-            echo "recovery_required=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "Exact-current main $current_main_sha has no aggregate evidence; dispatching the existing validation authority on that exact ref."
-          gh workflow run agent-os-validation.yml --ref "$current_main_sha"
-          echo "recovery_required=true" >> "$GITHUB_OUTPUT"
-          echo "main_sha=$current_main_sha" >> "$GITHUB_OUTPUT"
-
-      - name: Stop candidate while exact-current main recovery runs
-        id: main_recovery_stop
-        if: ${{ steps.main_evidence_recovery.outputs.recovery_required == 'true' }}
-        env:
-          RECOVERY_MAIN_SHA: ${{ steps.main_evidence_recovery.outputs.main_sha }}
-        run: |
-          echo "Exact-current main aggregate evidence was missing for $RECOVERY_MAIN_SHA." >&2
-          echo "A diagnostic Agent OS Validation Gate run was dispatched on that exact SHA." >&2
-          echo "Candidate validation remains fail-closed until the recovered main evidence is terminal and successful; rerun this failed job afterward." >&2
-          exit 1
-
       - name: Project exact-current main health
-        if: ${{ steps.main_evidence_recovery.outputs.recovery_required != 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (steps.candidate.outputs.mode == 'final-candidate' || steps.candidate.outputs.mode == 'ready-recovery'))) }}
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (steps.candidate.outputs.mode == 'final-candidate' || steps.candidate.outputs.mode == 'ready-recovery')) }}
         id: main_health
         env:
           GH_TOKEN: ${{ github.token }}
@@ -973,6 +1016,20 @@ jobs:
             npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund --no-save jscpd@4.0.5
             test "$("$prefix/node_modules/.bin/jscpd" --version)" = "4.0.5"
             printf '%s\n' "$prefix/node_modules/.bin" >> "$GITHUB_PATH"
+          fi
+          if [[ -d tests/agent_os_ckr_code_annotations ]]; then
+            # Offline CKR annotation suite: exact analyzer plus the fixed replay
+            # projection, built from the lock's commits in a separate object store.
+            python -m pip install --only-binary=:all: --require-hashes --no-deps \
+              -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt
+            python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.3"'
+            store="$RUNNER_TEMP/ckr-replay-objects.git"
+            git init --quiet --bare "$store"
+            mapfile -t locked < <(python -c 'import json; print("\n".join(sorted({b["commit"] for b in json.load(open("scripts/agent_os_ckr_code_annotations/fixtures/replay-lock.json"))["blobs"]})))')
+            test "${#locked[@]}" -ge 1
+            git -C "$store" fetch --quiet --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" "${locked[@]}"
+            python -m scripts.agent_os_ckr_code_annotations.prepare_projection "$store" "$RUNNER_TEMP/ckr-replay"
+            printf 'CKR_REPLAY_ROOT=%s\n' "$RUNNER_TEMP/ckr-replay" >> "$GITHUB_ENV"
           fi
 
       - name: Run aggregate validation
@@ -1294,7 +1351,7 @@ jobs:
     # `success` opens it, so skipped/missing/failure/cancelled aggregate evidence
     # can never become merge/Ready authority (#3114).
     name: Agent OS aggregate gate
-    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'schedule' || needs.validate.result != 'skipped') }}
     needs: [plan, validate, frontend]
     runs-on: ubuntu-latest
     permissions:

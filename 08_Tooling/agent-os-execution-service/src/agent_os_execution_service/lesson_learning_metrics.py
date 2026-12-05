@@ -24,11 +24,12 @@ import re
 from typing import Iterable, Mapping
 from urllib.parse import quote
 
-from .ckr6_github_bridge import parse_ckr6_result_comment
+from .ckr6_github_bridge import CKR6_PRODUCER_ACCOUNT_ID, CKR6_PRODUCER_LOGIN, _utc, parse_ckr6_result_comment
 from .ckr6_task_start import TaskStartObservation
 from .lesson_learning_loop import (
     LESSON_ID,
     REFINEMENT_SIGNAL_REASONS,
+    TRUSTED_RECEIPT_AUTHOR,
     parse_receipt_comment,
     receipt_key,
     verify_receipt_against_result,
@@ -46,6 +47,33 @@ _PR_URL = re.compile(r"https://github\.com/Blummer92/agent-os/pull/([1-9][0-9]{0
 
 MAX_ISSUES = 50
 MAX_PAGES_PER_ISSUE = 10
+
+
+# Server-assigned numeric id of the TRUSTED_RECEIPT_AUTHOR account (GitHub REST users/Blummer92,
+# read 2026-11-25). A login can be renamed and re-registered; the numeric id cannot. Pinning it
+# mirrors CKR6_PRODUCER_ACCOUNT_ID. Account identity is not workflow/job provenance, and an owner
+# receipt remains a self-report, never independently verified use.
+TRUSTED_RECEIPT_AUTHOR_ACCOUNT_ID = 32861845
+
+
+def _trusted_record(comment: Mapping[str, object], *, login: str, account_id: int | None = None) -> bool:
+    """Server-assigned author identity plus unedited proof, as the R07 consumer requires.
+
+    An absent ``updated_at`` cannot prove the record is unedited, so it fails
+    exactly like an edited record. This is account-level provenance only: it
+    does not identify which workflow or job posted a bot comment.
+    """
+    user = comment.get("user")
+    if not isinstance(user, Mapping) or user.get("login") != login:
+        return False
+    if account_id is not None and (type(user.get("id")) is not int or user.get("id") != account_id):
+        return False
+    created, updated = comment.get("created_at"), comment.get("updated_at")
+    try:
+        # Same strict ISO-8601-with-offset rule the R07 consumer applies to result records.
+        return _utc(created, "created_at") == _utc(updated, "updated_at") and created == updated
+    except (TypeError, ValueError):
+        return False
 
 
 def _collect_results_and_receipts(
@@ -66,11 +94,21 @@ def _collect_results_and_receipts(
             if type(body) is not str or type(comment_id) is not int:
                 continue
             if body.startswith("<!-- agent-os-ckr6-result:v1 -->"):
+                # CKR v2 WP-F: only the CKR6 producer's unedited record is a result;
+                # a marker-shaped comment from anyone else is counted, never trusted.
+                if not _trusted_record(comment, login=CKR6_PRODUCER_LOGIN, account_id=CKR6_PRODUCER_ACCOUNT_ID):
+                    malformed["untrusted-ckr6-result"] += 1
+                    continue
                 try:
                     results[comment_id] = parse_ckr6_result_comment(body)
                 except (TypeError, ValueError):
                     malformed["ckr6-result"] += 1
             elif body.startswith("<!-- agent-os-lesson-receipt:v1 -->"):
+                # Receipts are owner-authored claims (same rule as the CKR7 barrier).
+                if not _trusted_record(comment, login=TRUSTED_RECEIPT_AUTHOR,
+                                       account_id=TRUSTED_RECEIPT_AUTHOR_ACCOUNT_ID):
+                    malformed["untrusted-receipt"] += 1
+                    continue
                 try:
                     receipts.append(parse_receipt_comment(body))
                 except (TypeError, ValueError):
@@ -357,7 +395,7 @@ def derive_lesson_metrics(comments_by_issue: Mapping[int, Iterable[Mapping[str, 
 
 OUTCOME_PROJECTION_SCHEMA_VERSION = "1.0"
 OUTCOME_STATES = ("verified-pass", "verified-fail", "conflicted", "stale", "wrong-identity", "incomplete",
-                  "not-observed")
+                  "not-observed", "unavailable")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _BINDING = ("repository", "pr_number", "head_sha", "attempt_id")
@@ -387,11 +425,18 @@ class AttemptKey:
     def bind(self, record: Mapping[str, object], *, with_invariant: bool = False) -> str:
         """``same``; ``stale`` (same attempt, another head); or ``wrong-identity``."""
         fields = _ATTEMPT_FIELDS if with_invariant else _BINDING
-        if all(record.get(name) == getattr(self, name) for name in fields):
+        if not isinstance(record, Mapping):
+            return "wrong-identity"
+        for name in fields:
+            if name == "head_sha":
+                continue
+            expected = getattr(self, name)
+            if type(record.get(name)) is not type(expected) or record[name] != expected:
+                return "wrong-identity"
+        if record.get("head_sha") == self.head_sha:
             return "same"
-        if all(record.get(name) == getattr(self, name) for name in fields if name != "head_sha"):
-            return "stale"
-        return "wrong-identity"
+        return "stale"
+
 
 
 def guidance_identity_digest(selected: Iterable[Mapping[str, object]]) -> str:
@@ -420,16 +465,23 @@ def _selection(key: AttemptKey, selections: Iterable[Mapping[str, object]]) -> t
     observation = observations[0]
     if any(other != observation for other in observations[1:]):
         return {"state": "conflicted"}, []
+    result = observation.result
+    if (not isinstance(result, Mapping) or observation.reason != "result-consumed"
+            or type(observation.request_comment_id) is not int or observation.request_comment_id < 1):
+        return {"state": "incomplete"}, []
+    if "repository" not in result or type(result.get("request_comment_id")) is not int:
+        return {"state": "incomplete"}, []
+    if result["repository"] != key.repository or result["request_comment_id"] != observation.request_comment_id:
+        return {"state": "wrong-identity"}, []
     if observation.completed_no_match:
         return {"state": "complete-zero-selection", "request_comment_id": observation.request_comment_id}, []
-    result = observation.result or {}
-    selected = result.get("selected_lessons")
-    if (observation.reason == "result-consumed" and result.get("status") == "sufficient"
-            and isinstance(selected, list) and selected
-            and all(isinstance(s, Mapping) and type(s.get("guidance_sha256")) is str for s in selected)):
-        return {"state": "selected", "lesson_ids": [s["lesson_id"] for s in selected],
-                "request_comment_id": observation.request_comment_id}, selected
-    return {"state": "incomplete", "reason": observation.reason}, []
+    from .ckr6_fulfillment_ci import _selected_from_result
+
+    selected = _selected_from_result(result)
+    if selected is None:
+        return {"state": "incomplete"}, []
+    return {"state": "selected", "lesson_ids": [item.lesson_id for item in selected],
+            "request_comment_id": observation.request_comment_id}, result["selected_lessons"]
 
 
 def _delivery(key: AttemptKey, selection_state: str, selected: list,
@@ -441,18 +493,30 @@ def _delivery(key: AttemptKey, selection_state: str, selected: list,
         return {"state": "not-observed"}
     expected = guidance_identity_digest(selected)
     if all(d.get("guidance_identity_sha256") == expected for d in same):
-        return {"state": "delivered", "guidance_identity_sha256": expected}
+        return {"state": "unavailable"}  # A matching digest does not prove gateway delivery.
     return {"state": "identity-mismatch"}
 
 
 def _reported_use(key: AttemptKey, receipts: Iterable[Mapping[str, object]]) -> dict[str, object]:
-    dispositions = {str(r.get("disposition")) for r in receipts if key.bind(r) == "same"}
-    if not dispositions:
+    # The #4122 receipt contract binds a lesson revision to a task and result.
+    # Its schema has no head or attempt. Caller-added fields cannot supply that binding.
+    same, _ = _bound_records(key, receipts, empty="none")
+    comments = {}
+    if any(type(r.get("id")) is not int or r["id"] < 1 for r in same):
+        return {"state": "invalid", "self_reported": True, "counts_as_outcome": False}
+    for record in same:
+        comment_id = record.get("id")
+        if comments.setdefault(comment_id, record) != record:
+            return {"state": "conflicted", "self_reported": True, "counts_as_outcome": False}
+    results, parsed, malformed = _collect_results_and_receipts({key.pr_number: comments.values()})
+    if not same:
         state = "none"
-    elif len(dispositions) > 1:
-        state = "conflicted"  # order-insensitive: unlike first-valid receipt counting, neither claim wins
+    elif malformed or not parsed or any(r["task_ref"] != f"https://github.com/{key.repository}/pull/{key.pr_number}"
+                                        for r in parsed):
+        state = "invalid"
     else:
-        state = "reported-" + dispositions.pop()
+        _, invalid, _, conflicts = _verify_receipts(results, parsed)
+        state = "invalid" if invalid else "conflicted" if conflicts else "unavailable"
     return {"state": state, "self_reported": True, "counts_as_outcome": False}
 
 
@@ -464,22 +528,20 @@ def _verdict_complete(verdict: Mapping[str, object]) -> bool:
 
 
 def _outcome(key: AttemptKey, verdicts: Iterable[Mapping[str, object]]) -> dict[str, object]:
-    verdicts = list(verdicts)
-    # Only the acquiring reader supplies the trusted verdict flag.
-    trusted = [v for v in verdicts if isinstance(v.get("provenance"), Mapping)
-               and v["provenance"].get("trusted") is True]
-    same, fallback = _bound_records(key, trusted, empty="not-observed", with_invariant=True)
-    result = {"state": fallback, "untrusted_ignored": len(verdicts) - len(trusted)}
+    same, fallback = _bound_records(key, verdicts, empty="not-observed", with_invariant=True)
     if not same:
-        return result
-    complete = [v for v in same if _verdict_complete(v)]
-    values = {v["verdict"] for v in complete}
-    result["incomplete_ignored"] = len(same) - len(complete)
-    if len(values) != 1:
-        return {**result, "state": "conflicted" if values else "incomplete"}
-    proofs = [tuple(v["provenance"][n] for n in _PROVENANCE_FIELDS) for v in complete]
-    return {**result, "state": "verified-pass" if values == {"passed"} else "verified-fail",
-            "provenance": dict(zip(_PROVENANCE_FIELDS, min(proofs), strict=True))}
+        return {"state": fallback}
+    # Compare asserted facts only to identify disagreement. No acquiring reader
+    # binds these inputs to an authenticated producer, artifact and verifier.
+    claims = {(v["verdict"], *(v["provenance"][name] for name in _PROVENANCE_FIELDS))
+              for v in same if _verdict_complete(v)}
+    incomplete = any(not _verdict_complete(v) for v in same)
+    if len(claims) > 1:
+        return {"state": "conflicted", "incomplete": incomplete}
+    outcome: dict[str, object] = {"state": "incomplete" if incomplete else "unavailable"}
+    if claims:
+        outcome["unverified_claim"] = list(claims.pop())
+    return outcome
 
 
 def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str, object]] = (),
@@ -490,16 +552,6 @@ def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str
     selection, selected = _selection(key, selections)
     outcome = _outcome(key, verdicts)
     identity = asdict(key)
-    gap = None
-    if outcome["state"] == "verified-fail" and selection["state"] == "complete-zero-selection":
-        gap = {
-            "route": "ckr5-manual-review", "disposition": "manual-review",
-            "reason_codes": ["verified-invariant-failure-with-complete-zero-selection"],
-            "evidence": {**identity,
-                         "selection_request_comment_id": selection.get("request_comment_id"),
-                         **outcome["provenance"]},
-            "lesson_text": None, "reusable_rule_proven": False, "authority_created": False,
-        }
     return {
         "schema_version": OUTCOME_PROJECTION_SCHEMA_VERSION,
         "key": identity,
@@ -507,7 +559,7 @@ def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str
         "delivery": _delivery(key, selection["state"], selected, deliveries),
         "reported_use": _reported_use(key, receipts),
         "independent_outcome": outcome,
-        "gap_review_candidate": gap,
+        "gap_review_candidate": None,
         "causality_inferred": False,
         "learning_effectiveness_claimed": False,
         "authority_created": False,
@@ -517,23 +569,59 @@ def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str
 def aggregate_attempt_outcomes(records: Iterable[Mapping[str, object]]) -> dict[str, object]:
     """Counts only; unknown outcomes stay in the denominator and are never folded into pass or fail."""
     by_attempt = {}
+    allowed = {
+        "selection": {"missing", "stale", "wrong-identity", "incomplete", "conflicted", "complete-zero-selection", "selected"},
+        "delivery": {"unavailable", "not-observed", "identity-mismatch", "unexpected-delivery", "not-applicable"},
+        "reported_use": {"unavailable", "none", "invalid", "conflicted"},
+        "independent_outcome": set(OUTCOME_STATES) - {"verified-pass", "verified-fail"},
+    }
     for record in records:
-        identity = tuple(record["key"][name] for name in _ATTEMPT_FIELDS)
-        if by_attempt.setdefault(identity, record) != record:
-            raise ValueError("conflicting attempt projections")
-    records = by_attempt.values()
-    states = Counter(r["independent_outcome"]["state"] for r in records)
-    verified = states["verified-pass"] + states["verified-fail"]
+        try:
+            if record["schema_version"] != OUTCOME_PROJECTION_SCHEMA_VERSION:
+                raise ValueError("invalid projection version")
+            key = AttemptKey(**record["key"])
+            observations = by_attempt.setdefault(key, {name: set() for name in allowed})
+            for name in allowed:
+                value = record[name]
+                state = value["state"]
+                if type(state) is not str:
+                    raise ValueError("invalid projection state")
+                if state not in allowed[name]:
+                    state = "unavailable"
+                observations[name].add((state, json.dumps(value, sort_keys=True, allow_nan=False)))
+        except (KeyError, TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("invalid attempt projection") from exc
+    totals = {name: Counter() for name in allowed}
+    incomplete_attempts = 0
+    for observations in by_attempt.values():
+        for name, values in observations.items():
+            states = {state for state, _ in values}
+            state = next(iter(states)) if len(values) == 1 else "conflicted"
+            if name == "independent_outcome":
+                details = [(observed, json.loads(payload)) for observed, payload in values]
+                incomplete = any(
+                    observed == "incomplete" or (observed == "conflicted" and detail.get("incomplete") is True)
+                    for observed, detail in details
+                )
+                incomplete_attempts += incomplete
+                claims = {json.dumps(detail["unverified_claim"], sort_keys=True)
+                          for _, detail in details if "unverified_claim" in detail}
+                if "conflicted" in states or len(claims) > 1:
+                    state = "conflicted"
+                elif states <= {"unavailable", "incomplete"}:
+                    state = "incomplete" if incomplete else "unavailable"
+            totals[name][state] += 1
     return {
         "schema_version": OUTCOME_PROJECTION_SCHEMA_VERSION,
-        "attempts": len(records),
-        "independent_outcomes": {state: states[state] for state in OUTCOME_STATES},
-        "verified": verified,
-        "unknown": len(records) - verified,
-        "selection": dict(sorted(Counter(r["selection"]["state"] for r in records).items())),
-        "delivery": dict(sorted(Counter(r["delivery"]["state"] for r in records).items())),
-        "reported_use_self_reported": dict(sorted(Counter(r["reported_use"]["state"] for r in records).items())),
-        "gap_review_candidates": sum(1 for r in records if r["gap_review_candidate"] is not None),
+        "attempts": len(by_attempt),
+        "independent_outcomes": {state: totals["independent_outcome"][state] for state in OUTCOME_STATES},
+        "independent_incomplete_attempts": incomplete_attempts,
+        "verified": 0,
+        "unknown": len(by_attempt),
+        "selection": dict(sorted(totals["selection"].items())),
+        "delivery": dict(sorted(totals["delivery"].items())),
+        "reported_use_self_reported": dict(sorted(totals["reported_use"].items())),
+        "gap_review_candidates": 0,
         "causality_inferred": False,
         "learning_effectiveness_claimed": False,
         "authority_created": False,
