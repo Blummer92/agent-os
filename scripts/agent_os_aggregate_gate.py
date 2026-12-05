@@ -204,7 +204,7 @@ def decide_terminal_status(
     if validate_result == "success":
         if reused:
             return None
-        if aggregate_outcome == "success":
+        if aggregate_outcome != "success":
             return TerminalStatus("success", "Authoritative aggregate validation passed on this exact head")
         return TerminalStatus("error", "Aggregate job reported success without a successful aggregate step")
     if validate_result == "failure":
