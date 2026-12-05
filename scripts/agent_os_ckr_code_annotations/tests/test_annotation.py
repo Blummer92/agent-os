@@ -65,12 +65,15 @@ class TestAnnotation(unittest.TestCase):
         z, drafts = run(self.work)
         self.assertEqual(z["coverage"], "observed")
         self.assertEqual(len(z["omitted"]), 21)
+        self.assertFalse(z["structural_trial_ran"])
         self.assertEqual([a["symbol"] for a in z["annotations"]], ["_text"])
         expected = {"start_line": 71, "line": 73, "side": "RIGHT", "start_side": "RIGHT",
                     "commit_id": self.s.subject.head, "path": PATH}
         self.assertEqual(drafts[0]["github_payload"] | expected, drafts[0]["github_payload"])
         self.assertFalse(drafts[0]["publishable"])
         self.assertNotIn("position", drafts[0]["github_payload"])
+        source = f"{REPO_URL}/blob/{self.s.subject.head}/{PATH}#L71-L73"
+        self.assertIn(f"Evidence: {source}", drafts[0]["body"])
 
     def test_02_same_function_in_other_module(self):
         other_path = "scripts/agent_os_notion_lessons_write/other.py"
