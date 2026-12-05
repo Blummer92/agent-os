@@ -232,6 +232,7 @@ def test_aggregate_never_authenticates_a_serialized_projection():
 @pytest.mark.parametrize(("mutation", "expected"), [
     ("", "unavailable"), ("outsider", "invalid"), ("edited", "invalid"), ("wrong-pr", "invalid"),
     ("wrong-revision", "invalid"), ("duplicate-id", "conflicted"),
+    ("foreign-result", "invalid"), ("mixed-result-repositories", "invalid"),
 ])
 def test_owner_receipt_requires_canonical_result_and_still_lacks_attempt_binding(mutation, expected):
     from test_ckr_v2_metrics_trust import BOT, OUTSIDER, OWNER, rec, receipt_body, result_body
@@ -245,7 +246,11 @@ def test_owner_receipt_requires_canonical_result_and_still_lacks_attempt_binding
     owner = rec(502, body, OUTSIDER if mutation == "outsider" else OWNER)
     if mutation == "edited":
         owner["updated_at"] = "2026-11-25T12:02:00Z"
-    comments = [rec(501, result_body(), BOT), owner]
+    result = result_body()
+    foreign = result.replace('"Blummer92/agent-os"', '"another-owner/another-repo"')
+    comments = [rec(501, foreign if mutation == "foreign-result" else result, BOT), owner]
+    if mutation == "mixed-result-repositories":
+        comments.append(rec(503, foreign, BOT))
     if mutation == "duplicate-id":
         comments.append({**owner, "user": OUTSIDER})
     bound = [{**BINDING, **comment} for comment in comments]

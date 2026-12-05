@@ -511,8 +511,9 @@ def _reported_use(key: AttemptKey, receipts: Iterable[Mapping[str, object]]) -> 
     results, parsed, malformed = _collect_results_and_receipts({key.pr_number: comments.values()})
     if not same:
         state = "none"
-    elif malformed or not parsed or any(r["task_ref"] != f"https://github.com/{key.repository}/pull/{key.pr_number}"
-                                        for r in parsed):
+    elif (malformed or not parsed
+          or any(result.get("repository") != key.repository for result in results.values())
+          or any(r["task_ref"] != f"https://github.com/{key.repository}/pull/{key.pr_number}" for r in parsed)):
         state = "invalid"
     else:
         _, invalid, _, conflicts = _verify_receipts(results, parsed)
