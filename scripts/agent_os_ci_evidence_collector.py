@@ -28,12 +28,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.advisory_evidence_guard import MAX_EVIDENCE_BYTES, parse_evidence  # noqa: E402
 from scripts.agent_os_ci_evidence_health import (  # noqa: E402
-    AdvisoryReport,
     StreamObservation,
+    SUBTEST_RECEIPT_PREFIX,
     classify_stream,
-    validate_advisory_report,
+    extract_subtest_markers,
+    MAX_SUBTEST_RECEIPT_BYTES,
+    load_subtest_receipts,
+    validate_advisory_report_payload,
     validate_junit,
+    verify_subtest_receipt,
 )
 
 import hashlib
@@ -42,13 +47,14 @@ import hashlib
 # not "pyan-advisory-<PR>". The ledger-facing stream key stays "pyan";
 # only the provider artifact prefix is "pyan3". The old ("pyan", "jscpd")
 # tuple made the pyan stream undetectable in the live path.
-ARTIFACT_PREFIXES = {"pyan": "pyan3-advisory", "jscpd": "jscpd-advisory"}
-HEALTH_PREFIXES = {"pyan": "pyan3-health", "jscpd": "jscpd-health"}
+ADVISORY_TOOLS = {"pyan": "pyan3", "jscpd": "jscpd"}
+ARTIFACT_PREFIXES = {stream: f"{tool}-advisory" for stream, tool in ADVISORY_TOOLS.items()}
+HEALTH_PREFIXES = {stream: f"{tool}-health" for stream, tool in ADVISORY_TOOLS.items()}
 ADVISORY_JOB_NAMES = {
     "pyan": "pyan3 call-graph advisory",
     "jscpd": "jscpd duplicate-code advisory",
 }
-ADVISORY_REPORT_FILES = {"pyan": "pyan3-advisory.json", "jscpd": "jscpd-advisory.json"}
+ADVISORY_REPORT_FILES = {stream: f"{prefix}.json" for stream, prefix in ARTIFACT_PREFIXES.items()}
 VALIDATION_WORKFLOW_PATH = ".github/workflows/agent-os-validation.yml"
 AGGREGATE_STEP_NAME = "Run aggregate validation"
 # Exact provider job->artifact binding is NOT available in the public REST
@@ -135,6 +141,11 @@ def build_collector_receipt(
         )
         classified[observation.stream] = classify_stream(observation)
     junit: dict[str, dict] = {}
+    # Legacy path: no provider-verified source binding is available here,
+    # so no subtest receipt can verify and a count-mismatched report
+    # stays REJECT_SCHEMA. Receipt-explained surplus is accepted only
+    # through build_verified_receipt / classify_junit_artifact, which
+    # carry the source run, attempt and head.
     for name, data in junit_files.items():
         try:
             ids, counts = validate_junit(data)
@@ -175,6 +186,42 @@ def job_by_name(jobs: list[dict], name: str, *, expected_attempt: int | None = N
     if len(matches) > 1:
         raise ValueError(f"duplicate job identity for {name!r}")
     return matches[0] if matches else None
+
+
+def resolve_aggregate_step_number(aggregate_job: dict) -> int:
+    """Provider-resolved step number of the bound aggregate step.
+
+    The aggregate job and its marker-emitting step share the name
+    AGGREGATE_STEP_NAME. The binding uses the provider's own step
+    identity (job_id + step_number from the jobs payload), never a
+    name-derived position: a step that did not execute (conclusion
+    "skipped", or not completed) cannot corroborate, and zero or
+    multiple executed same-named steps are a provider anomaly, not a
+    choice. Raises ValueError ("aggregate-step-unresolved" /
+    "aggregate-step-ambiguous"); main() records that and treats it as
+    no available corroboration (fail closed - there is no fallback to
+    the job-scoped log route).
+    """
+    steps = aggregate_job.get("steps")
+    if not isinstance(steps, list):
+        raise ValueError("aggregate-step-unresolved")
+    matches: list[int] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        if step.get("name") != AGGREGATE_STEP_NAME:
+            continue
+        if step.get("status") != "completed" or step.get("conclusion") == "skipped":
+            continue
+        try:
+            matches.append(int(step.get("number")))
+        except (TypeError, ValueError):
+            continue
+    if not matches:
+        raise ValueError("aggregate-step-unresolved")
+    if len(matches) != 1:
+        raise ValueError("aggregate-step-ambiguous")
+    return matches[0]
 
 
 def aggregate_obligation(validate_job: dict | None) -> str:
@@ -271,7 +318,7 @@ def legacy_unbound(artifacts: list[dict], stream: str, source_attempt: int) -> b
     )
 
 
-def _advisory_report_from_zip(zip_bytes: bytes, report_file: str) -> tuple[AdvisoryReport | None, str]:
+def _advisory_report_from_zip(zip_bytes: bytes, report_file: str) -> tuple[dict | None, str]:
     """Return (report, error). error is '' on success, 'invalid-zip' or
     'missing-report' or 'duplicate-report' or 'invalid-json' otherwise."""
     try:
@@ -284,17 +331,13 @@ def _advisory_report_from_zip(zip_bytes: bytes, report_file: str) -> tuple[Advis
     if len(candidates) > 1:
         return None, "duplicate-report"
     try:
-        zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
-        payload = json.loads(zf.read(candidates[0]).decode("utf-8"))
-    except (ValueError, KeyError, zipfile.BadZipFile):
+        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+            if zf.getinfo(candidates[0]).file_size > MAX_EVIDENCE_BYTES:
+                return None, "invalid-json"
+            payload = parse_evidence(zf.read(candidates[0]))
+    except (ValueError, KeyError, RecursionError, zipfile.BadZipFile):
         return None, "invalid-json"
-    if not isinstance(payload, dict):
-        return None, "invalid-json"
-    status, head_sha, schema = payload.get("status"), payload.get("head_sha"), payload.get("schema")
-    if not isinstance(status, str) or not isinstance(head_sha, str) or not isinstance(schema, str):
-        return None, "invalid-json"
-    return AdvisoryReport(tool=report_file.split("-")[0], schema=schema, status=status, head_sha=head_sha), ""
-
+    return (payload, "") if isinstance(payload, dict) else (None, "invalid-json")
 
 def advisory_step_outcome(job: dict | None) -> str | None:
     """Outcome of the advisory generate step, before continue-on-error.
@@ -384,7 +427,9 @@ def classify_advisory_artifact(*, stream: str, artifact: dict | None, zip_bytes:
         return {**result, "classification": "EVIDENCE_MISSING"}
     if error in ("duplicate-report", "invalid-json"):
         return {**result, "classification": "REJECT_SCHEMA"}
-    classification = validate_advisory_report(report, expected_head=expected_head)
+    classification = validate_advisory_report_payload(
+        report, tool=ADVISORY_TOOLS[stream], expected_head=expected_head,
+    )
     if classification != "EVIDENCE_VALID":
         return {**result, "classification": classification}
     if health_classification is not None and health_classification not in ("EVIDENCE_VALID",):
@@ -398,7 +443,8 @@ def classify_advisory_artifact(*, stream: str, artifact: dict | None, zip_bytes:
 
 
 def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | None = None,
-                                   source_attempt: int | None = None, expected_head: str | None = None) -> str | None:
+                                   source_attempt: int | None = None, expected_head: str | None = None,
+                                   expected_tool: str | None = None) -> str | None:
     """Read a health receipt's classification from a downloaded health
     artifact. Returns None when there is no usable health receipt, so the
     caller can record 'not checked' instead of inventing one.
@@ -411,7 +457,8 @@ def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | Non
     unattributed receipt cannot prove anything about this source run.
     Identity verification precedes the scanner-error override: a
     receipt that fails identity verification returns None even when
-    it records a generate failure. A recorded generate_outcome of
+    it records a generate failure. With an expected tool, the declared
+    stream and receipt basename must match it. A recorded generate_outcome of
     'failure' on a verified receipt is direct Actions outcome
     provenance and overrides the classification field with
     REJECT_SCANNER_ERROR, because the health writer's own
@@ -433,7 +480,7 @@ def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | Non
         return None
     if not isinstance(payload, dict):
         return None
-    identity_requested = source_run_id is not None or source_attempt is not None or expected_head is not None
+    identity_requested = any(x is not None for x in (source_run_id, source_attempt, expected_head, expected_tool))
     if identity_requested:
         if payload.get("schema") != "agent-os-ci-evidence-health/1":
             return None
@@ -443,16 +490,43 @@ def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | Non
             return None
         if expected_head is not None and payload.get("head_sha") != expected_head:
             return None
+        if expected_tool is not None and (
+            payload.get("stream") != expected_tool
+            or candidates[0].rsplit("/", 1)[-1] != f"{expected_tool}-health.json"
+        ):
+            return None
         if payload.get("generate_outcome") == "failure":
             return "REJECT_SCANNER_ERROR"
     classification = payload.get("classification")
     return classification if isinstance(classification, str) else None
 
 
-def classify_junit_artifact(zip_bytes: bytes) -> dict:
+def classify_junit_artifact(zip_bytes: bytes, *, source_run_id: int | None = None, source_attempt: int | None = None, source_head: str | None = None, log_markers: dict[str, dict] | None = None) -> dict:
     """Validate a downloaded JUnit artifact: ZIP safety, every XML member
     valid, no duplicate node ids across files. Manifests and other members
-    are ignored, not parsed."""
+    are ignored, not parsed.
+
+    A member whose declared total exceeds its testcase elements is
+    accepted ONLY with a source-bound subtest receipt inside the same
+    artifact (``junit-subtest-receipt-*.json``) that verifies against
+    the provider-verified source run/attempt/head (see
+    ``verify_subtest_receipt``) AND is corroborated by the
+    provider-fetched producer log (``log_markers``: suite key ->
+    marker counts from ``extract_subtest_markers`` on the aggregate
+    job's log). The surplus must be exactly the verified passing
+    subtests, with no failure, error, skipped or xfailed subtest hidden
+    in it, and the marker's counts and JUnit digest must equal the
+    receipt's claims. Without such a receipt -- or with a mis-bound,
+    stale, conflicting, malformed, or uncorroborated one -- the surplus
+    stays REJECT_SCHEMA. A self-consistent receipt alone never
+    certifies a surplus. ``counts`` therefore keeps ``tests`` (the
+    declared total) distinct from ``testcase_elements`` (identities
+    present) and reports ``subtests_passed`` separately; the certified
+    evidence is never ``tests`` identities. When no source binding is
+    supplied (legacy callers), no receipt can verify and surplus members
+    are rejected exactly as before; when no log markers are supplied,
+    no surplus can be corroborated and surplus members are likewise
+    rejected."""
     try:
         members = validate_archive_members(zip_bytes)
     except ValueError:
@@ -460,17 +534,49 @@ def classify_junit_artifact(zip_bytes: bytes) -> dict:
     xml_members = [m for m in members if m.lower().endswith(".xml")]
     if not xml_members:
         return {"classification": "EVIDENCE_MISSING"}
-    seen: set[str] = set()
-    totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
     try:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-            for member in xml_members:
-                ids, counts = validate_junit(zf.read(member))
-                if seen.intersection(ids):
-                    return {"classification": "REJECT_SCHEMA"}
-                seen.update(ids)
-                for key in totals:
-                    totals[key] += counts.get(key, 0)
+            names = [m for m in members if m.rsplit("/", 1)[-1].startswith(SUBTEST_RECEIPT_PREFIX)]
+            if any(zf.getinfo(m).file_size > MAX_SUBTEST_RECEIPT_BYTES for m in names):
+                return {"classification": "REJECT_SCHEMA"}
+            receipt_members = {m: zf.read(m) for m in names}
+            receipts = load_subtest_receipts(receipt_members)
+            if any(name not in xml_members for name in receipts):
+                return {"classification": "REJECT_SCHEMA"}
+            xml_data = {m: zf.read(m) for m in xml_members}
+    except (ValueError, KeyError, RuntimeError, zipfile.BadZipFile, OSError):
+        return {"classification": "REJECT_SCHEMA"}
+    seen: set[str] = set()
+    totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "subtests_passed": 0, "testcase_elements": 0}
+    try:
+        for member in xml_members:
+            data = xml_data[member]
+            try:
+                ids, counts = validate_junit(data)
+                counts = {**counts, "subtests_passed": 0, "testcase_elements": counts["tests"]}
+            except ValueError as exc:
+                if str(exc) != "testcase-count-mismatch" or member not in receipts:
+                    raise
+                # The marker key is the JUnit filename without its
+                # extension: the producer names the receipt, the JUnit
+                # file, and the log marker with the same junit_key.
+                marker_key = member.rsplit("/", 1)[-1]
+                if marker_key.lower().endswith(".xml"):
+                    marker_key = marker_key[:-len(".xml")]
+                log_counts = (log_markers or {}).get(marker_key)
+                ids, counts = verify_subtest_receipt(
+                    data,
+                    receipts[member],
+                    source_run_id=source_run_id,
+                    source_run_attempt=source_attempt,
+                    source_head=source_head,
+                    log_counts=log_counts,
+                )
+            if seen.intersection(ids):
+                return {"classification": "REJECT_SCHEMA"}
+            seen.update(ids)
+            for key in totals:
+                totals[key] += counts.get(key, 0)
     except (ValueError, KeyError, RuntimeError, zipfile.BadZipFile, OSError):
         # A well-formed central directory does not prove member bytes can
         # be read. Corrupt/unsupported member data is invalid evidence,
@@ -479,13 +585,46 @@ def classify_junit_artifact(zip_bytes: bytes) -> dict:
     return {"classification": "EVIDENCE_VALID", "node_count": len(seen), "counts": totals}
 
 
-def build_verified_receipt(*, source_run: dict, jobs: list[dict], artifacts: list[dict], downloads: dict[str, bytes], source_attempt: int, collector_head: str, live_trigger: bool) -> dict:
+def build_verified_receipt(*, source_run: dict, jobs: list[dict], artifacts: list[dict], downloads: dict[str, bytes], source_attempt: int, collector_head: str, live_trigger: bool, aggregate_log_bytes: bytes | None = None) -> dict:
     """Pure verified receipt from already-fetched provider data. downloads
     maps artifact id (as str) to its downloaded zip bytes. Never executes
     artifact content; only advisory JSON and JUnit XML are parsed."""
     verify_source_run(source_run, expected_run_id=int(source_run["id"]), expected_head=str(source_run["head_sha"]))
     source_head = str(source_run["head_sha"])
     source_run_id = int(source_run["id"])
+    # Provider-log corroboration for subtest receipts (trust-contract
+    # repair, 2026-11-12). ``aggregate_log_bytes`` is the bound
+    # aggregate step's log fetched from the provider's step-log
+    # endpoint by main() (plain text, scoped to the provider-resolved
+    # job_id + step_number by the route itself); without it, or when
+    # marker extraction finds the log ambiguous, no surplus can be
+    # corroborated and any surplus stays rejected. The status is
+    # recorded, never silently treated as corroboration.
+    log_markers: dict[str, dict] = {}
+    subtest_log_status = "unavailable"
+    if aggregate_log_bytes is not None:
+        try:
+            # Scope binding (MED-1 repair): only the bound aggregate
+            # job's own step-log evidence may corroborate its receipts.
+            # The job and its marker-emitting step share the name
+            # AGGREGATE_STEP_NAME; the production fetch uses the
+            # provider's step-log endpoint, whose plain-text bytes are
+            # scoped to the step by the route itself (plain-text job
+            # logs are scoped to the job likewise).
+            log_markers = extract_subtest_markers(
+                aggregate_log_bytes,
+                job_name=AGGREGATE_STEP_NAME,
+                step_name=AGGREGATE_STEP_NAME,
+            )
+            subtest_log_status = "ok"
+        except ValueError:
+            # "ambiguous" covers both conflicting markers and an
+            # archive that cannot be parsed at all (QA note N2):
+            # either way no surplus is corroborated and the surplus
+            # stays rejected; the label means "the log cannot settle
+            # the question", not "markers conflicted".
+            log_markers = {}
+            subtest_log_status = "ambiguous"
     streams: dict[str, dict] = {}
     for stream in ("pyan", "jscpd"):
         job = job_by_name(jobs, ADVISORY_JOB_NAMES[stream], expected_attempt=source_attempt)
@@ -511,7 +650,8 @@ def build_verified_receipt(*, source_run: dict, jobs: list[dict], artifacts: lis
             if not health_wr or (int(health_wr.get("id", -1)) == source_run_id and health_wr.get("head_sha") == source_head):
                 health_classification = health_classification_from_zip(
                     downloads[str(health_artifact["id"])], source_run_id=source_run_id,
-                    source_attempt=source_attempt, expected_head=source_head)
+                    source_attempt=source_attempt, expected_head=source_head,
+                    expected_tool=ADVISORY_TOOLS[stream])
         stream_result = classify_advisory_artifact(
             stream=stream, artifact=artifact, zip_bytes=zip_bytes, expected_head=source_head,
             job=job, source_run_id=source_run_id, source_attempt=source_attempt,
@@ -576,7 +716,10 @@ def build_verified_receipt(*, source_run: dict, jobs: list[dict], artifacts: lis
             ):
                 junit_results[name] = {"classification": "REJECT_DIGEST"}
                 continue
-            junit_results[name] = classify_junit_artifact(data)
+            junit_results[name] = classify_junit_artifact(
+                data, source_run_id=source_run_id, source_attempt=source_attempt, source_head=source_head,
+                log_markers=log_markers,
+            )
         for name in duplicates:
             junit_results[name] = {"classification": "REJECT_SCHEMA"}
         authoritative = junit_results.get(aggregate_name)
@@ -604,7 +747,8 @@ def build_verified_receipt(*, source_run: dict, jobs: list[dict], artifacts: lis
         "sheets_written": False,
         "per_job_join": "NOT_IMPLEMENTED_EXACT",
         "job_binding": JOB_BINDING,
-        "note": "Read-only receipt. EVIDENCE_VALID here is content-valid with a same-named successful job on the same attempt; it is NOT a provider-verified job->artifact join.",
+        "subtest_log_corroboration": subtest_log_status,
+        "note": "Read-only receipt. EVIDENCE_VALID here is content-valid with a same-named successful job on the same attempt; it is NOT a provider-verified job->artifact join. A subtest surplus is accepted only when a source-bound receipt is corroborated by the provider-fetched aggregate job log (subtest_log_corroboration ok); a self-consistent receipt alone never certifies a surplus.",
     }
 
 def _api_get(url: str, token: str) -> tuple[object, dict[str, str]]:
@@ -715,11 +859,56 @@ def main(argv: list[str] | None = None) -> int:
                 print("artifact download failed; recording diagnostic receipt", file=sys.stderr)
                 continue
             downloads[str(art["id"])] = data
+    # Provider-log corroboration for subtest receipts: independently
+    # fetch the bound aggregate step's log from the provider's step-log
+    # endpoint (GET /repos/{repo}/actions/jobs/{job_id}/steps/{step}/logs,
+    # verified 2026-11-13 on agent-os: 302 to step-scoped plain text).
+    # The route itself binds the bytes to the provider-resolved job_id
+    # and step_number, so a marker from any other job or step cannot
+    # enter this stream. There is NO fallback to the job-scoped log
+    # route: an unresolved step identity or a missing, expired, or
+    # unfetchable step log means no surplus can be corroborated -- the
+    # receipt records that instead of failing the whole collection, and
+    # any surplus stays rejected downstream. Same ``actions: read``
+    # token and redirect handling as artifact downloads (the endpoint
+    # 302s to a temporary signed URL).
+    aggregate_job = job_by_name(jobs, AGGREGATE_STEP_NAME, expected_attempt=args.source_attempt)
+    aggregate_log_bytes: bytes | None = None
+    log_error: dict | None = None
+    if aggregate_job is not None:
+        try:
+            aggregate_job_id = int(aggregate_job.get("id"))
+        except (TypeError, ValueError):
+            aggregate_job_id = None
+        step_number: int | None = None
+        if aggregate_job_id is not None:
+            try:
+                step_number = resolve_aggregate_step_number(aggregate_job)
+            except ValueError as exc:
+                log_error = {"stage": "aggregate_step_resolution", "reason": str(exc)}
+                print("aggregate step identity unresolved; subtest surplus stays uncorroborated", file=sys.stderr)
+        if step_number is not None:
+            try:
+                aggregate_log_bytes = _api_get_bytes(
+                    f"https://api.github.com/repos/{repository}/actions/jobs/{aggregate_job_id}/steps/{step_number}/logs", token
+                )
+            except (RuntimeError, OSError, ValueError, http.client.HTTPException) as exc:
+                cause = exc.__cause__ if isinstance(exc, RuntimeError) else exc
+                log_error = {
+                    "stage": "aggregate_step_log_download",
+                    "http_status": cause.code if isinstance(cause, urllib.error.HTTPError) else None,
+                }
+                if isinstance(cause, urllib.error.HTTPError):
+                    cause.close()
+                print("aggregate step log download failed; subtest surplus stays uncorroborated", file=sys.stderr)
     receipt = build_verified_receipt(
         source_run=run_payload, jobs=jobs, artifacts=artifacts, downloads=downloads,
         source_attempt=args.source_attempt, collector_head=os.environ.get("GITHUB_SHA", ""),
         live_trigger=os.environ.get("COLLECTOR_LIVE_TRIGGER", "") == "true",
+        aggregate_log_bytes=aggregate_log_bytes,
     )
+    if log_error is not None:
+        receipt["subtest_log_error"] = log_error
     receipt["artifact_names_observed"] = sorted({str(a.get("name")) for a in artifacts if isinstance(a, dict)})
     receipt["advisory_artifact_present"] = {
         stream: select_advisory_artifact(artifacts, stream, source_attempt=args.source_attempt) is not None

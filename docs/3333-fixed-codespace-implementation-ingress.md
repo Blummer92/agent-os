@@ -351,6 +351,48 @@ removed it — so no D1 condition references it.)
    and any host receipt are preserved, nothing is retried automatically,
    and the next run fails with `fixed-pilot-claim-ambiguous` until an
    owner adjudicates the uncertain outcome.
+
+   **Change B — explicit host-local transport (D2).** The trusted Gate 2
+   controller is already running inside the selected Codespace through the
+   outer Actions SSH hop. For the production fixed pilot (without a test-
+   injected dispatcher), the existing canonical dispatcher now requests
+   `codespace-host-local` explicitly instead of opening a second SSH
+   connection back to the same Codespace. The normal transport SSH mode
+   remains available for other callers. Local mode requires the exact
+   canonical repository root, a named and uniquely qualified Codespace,
+   and equality with the host `CODESPACE_NAME` before GitHub API
+   discovery, followed by independent candidate-identity verification;
+   it checks the repository root using a separate fixed
+   `git rev-parse --show-toplevel` subprocess,
+   then runs only the already allowlisted argv with a fixed system PATH,
+   minimal child environment (no inherited Git config or credentials),
+   closed stdin and process-group timeout kill. Both local subprocesses
+   share one monotonic deadline; post-timeout process cleanup is bounded.
+   No fallback to SSH or GCE is allowed. Mode is bound into the request ID;
+   old SSH request IDs are unchanged. The Gate 2 claim and receipt logic from
+   Change A, the workflow, credential configuration and acceptance gate are
+   unchanged. A clean, separately authorized live pilot remains required.
+
+   **Change A — uncertain-outcome classification (D2).** Before this
+   change, the pilot labelled a timeout, a transport error after start,
+   a non-zero SSH client exit, and a post-dispatch exception with the
+   same retryable reasons as refusals where provably nothing ran, and
+   the controller released its claim after any verified persistence —
+   so a second owner comment re-executed the fixed argv. Now the pilot
+   reports those outcomes as `execution-outcome-uncertain` (with a
+   `transport-timeout`, `transport-error`, or
+   `post-dispatch-evidence-unavailable` detail), reports a transport
+   result with no start time as `codespace-transport-not-started` with
+   a `transport-*` detail and `side_effects_performed=false`, and the
+   controller releases the claim only for a completed receipt or a
+   receipt whose every reason code is in the
+   `PRE_EXECUTION_REASON_CODES` allow-list. Any other or unknown reason
+   retains the claim; the next run fails with
+   `fixed-pilot-claim-ambiguous` until the owner verifies nothing is
+   in flight, inspects the receipt, and removes the claim file by hand.
+   Exit-0 known failures (for example a stale HEAD) also retain the
+   claim, by the same fail-closed policy. The nested-SSH hop itself is
+   unchanged.
 4. **Acceptance gate** (`fixed_gate`, `if: always()`, no
    `continue-on-error`): runs `dev_validation_gate --fixed-pilot` over
    transport, diagnostic, reference, process stderr, receipt, transfer,

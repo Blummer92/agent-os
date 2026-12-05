@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from tests.ci_aggregate_contract import assert_single_hosted_aggregate
+
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,17 +68,18 @@ def test_aggregate_is_not_serialized_behind_the_developer_loop_plan_job():
     """
     content = _content()
 
-    # Parsed, not string-matched: the point is the absence of a `needs:` key on
-    # the job, which prose in a nearby comment must not be able to fake.
-    validate = yaml.safe_load(content)["jobs"]["validate"]
-    assert "needs" not in validate
+    jobs = yaml.safe_load(content)["jobs"]
+    assert jobs["validate"]["needs"] == ["reconcile-main"]
+    assert "github.event_name == 'schedule'" in jobs["reconcile-main"]["if"]
+    assert "github.event_name != 'schedule'" in jobs["validate"]["if"]
+    assert "plan" not in jobs["validate"]["if"]
 
     # The focused developer-loop lane is preserved, not removed.
     assert "- name: Run focused validation plan" in content
     assert "steps.plan.outputs.profile == 'focused'" in content
 
     # The authoritative exact-head aggregate is untouched and still singular.
-    assert content.count("./scripts/validate-all.sh") == 1
+    assert_single_hosted_aggregate(ROOT)
     assert "checked-out SHA $checked_out_sha does not match pull request head" in content
 
 
@@ -84,6 +87,6 @@ def test_push_and_final_candidate_keep_authoritative_aggregate_lane():
     content = _content()
     assert "github.event_name != 'pull_request'" in content
     assert "name: Run aggregate validation" in content
-    assert "./scripts/validate-all.sh" in content
+    assert_single_hosted_aggregate(ROOT)
     assert "mode=final-candidate" in content
     assert "stale final-candidate request" in content

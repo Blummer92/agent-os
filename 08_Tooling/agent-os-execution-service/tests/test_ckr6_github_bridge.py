@@ -47,6 +47,82 @@ def test_event_parser_binds_repo_issue_actor_and_strict_json_envelope():
     assert result.operation == "issue-start"
     assert result.issue_number == 2851
     assert result.specialized_knowledge_required is False
+    assert result.target_kind == "issue"
+
+
+def _pr_event(envelope=None, **changes):
+    """Top-level PR Conversation comment: issue_comment event whose issue
+    record carries a "pull_request" mapping; the event number is the PR."""
+    value = event(envelope)
+    value["issue"] = {
+        "number": 2851,
+        "pull_request": {
+            "url": "https://api.github.com/repos/Blummer92/agent-os/pulls/2851"
+        },
+    }
+    value.update(changes)
+    return value
+
+
+def test_event_parser_accepts_top_level_pr_conversation_comment():
+    result = bridge.envelope_from_event(
+        _pr_event(), expected_repository="Blummer92/agent-os", allowed_actor="Blummer92"
+    )
+    assert result.operation == "issue-start"
+    assert result.issue_number == 2851
+    assert result.target_kind == "pr"
+
+
+def test_event_parser_accepts_failed_repair_on_pr_conversation():
+    envelope = payload(
+        operation="failed-repair",
+        attempt_id="attempt-42",
+        failed_hypothesis="first repair failed",
+        result_summary="CI still red",
+        repair_context="failed-pr-repair",
+    )
+    result = bridge.envelope_from_event(
+        _pr_event(envelope),
+        expected_repository="Blummer92/agent-os",
+        allowed_actor="Blummer92",
+    )
+    assert result.operation == "failed-repair"
+    assert result.attempt_id == "attempt-42"
+    assert result.target_kind == "pr"
+
+
+@pytest.mark.parametrize("bad_pull_request", ["https://example.invalid/pr", 123, True])
+def test_event_parser_rejects_malformed_pull_request_value(bad_pull_request):
+    bad = _pr_event()
+    bad["issue"] = {"number": 2851, "pull_request": bad_pull_request}
+    with pytest.raises(ValueError, match="CKR6 ingress accepts issue comments only"):
+        bridge.envelope_from_event(
+            bad, expected_repository="Blummer92/agent-os", allowed_actor="Blummer92"
+        )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        _pr_event(
+            comment={"body": "/agent-os ckr6 {}", "user": {"login": "SomebodyElse"}}
+        ),
+        _pr_event(
+            {
+                "operation": "issue-start",
+                "repository": "Other/repo",
+                "issue_number": 2851,
+                "task_reference": "issue:#2851",
+            }
+        ),
+        _pr_event(payload(issue_number=9999)),
+    ],
+)
+def test_event_parser_rejects_mismatched_pr_comment(bad):
+    with pytest.raises(ValueError):
+        bridge.envelope_from_event(
+            bad, expected_repository="Blummer92/agent-os", allowed_actor="Blummer92"
+        )
 
 
 @pytest.mark.parametrize(
@@ -132,20 +208,18 @@ def test_3032_issue_start_carries_provider_failure_detail_in_ckr6_reason_codes(m
     # preflight -> orchestration) must project the actual provider cause in the
     # bounded result instead of only the generic unavailable reason.
     from agent_os_execution_service.lesson_reader_composition import (
-        build_lesson_read_executor,
+        resolve_lesson_read_route,
     )
 
     class RaisingAdapter:
         def execute(self, task):
             raise RuntimeError("Notion API returned HTTP 403: Forbidden")
 
-    reader = build_lesson_read_executor(
+    route = resolve_lesson_read_route(
         data_source_id="2dfd0def-fa42-4c61-992e-c977a1fcaaf4",
         adapter=RaisingAdapter(),
     )
-    assert reader is not None
-    route = type("Route", (), {})()
-    route.execute_read = reader
+    assert route.execute_read is not None
     monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=True))
     result = bridge.execute_envelope(envelope, retrieval_required=True)
@@ -459,6 +533,9 @@ def test_2851_execute_envelope_carries_handoff_projection(monkeypatch):
         "coding-knowledge-sufficiency:not-needed",
         # #3418: materiality provenance travels with the host-consumable unit.
         "coding-knowledge-materiality:caller-asserted-not-material",
+        # PR-1: observational selection basis; no retrieval occurred, so
+        # selection was not evaluated (not "evaluated and found nothing").
+        "coding-knowledge-selection-basis:not-evaluated",
     ]
 
 
@@ -474,8 +551,9 @@ class _FakeResponse:
     def __init__(self, payload):
         self._payload = payload
 
-    def read(self):
-        return json.dumps(self._payload).encode("utf-8")
+    def read(self, size=-1):
+        data = json.dumps(self._payload).encode("utf-8")
+        return data if size is None or size < 0 else data[:size]
 
     def __enter__(self):
         return self
@@ -557,13 +635,268 @@ def test_2851_postback_fails_closed_on_transport_error(monkeypatch):
         )
 
 
+# --- #3951 post-merge live failure: diagnosable, sanitized 403s ----------
+
+
+def _http_403(
+    *,
+    message="Resource not accessible by integration",
+    accepted="pull-requests=write",
+    request_id="E7A1:2B3C:4D5E:6F70",
+):
+    import email.message
+    import io
+    import urllib.error
+
+    headers = email.message.Message()
+    headers["X-Accepted-GitHub-Permissions"] = accepted
+    headers["X-GitHub-Request-Id"] = request_id
+    body = json.dumps(
+        {
+            "message": message,
+            "documentation_url": "https://docs.github.com/rest/issues/comments#create-an-issue-comment",
+        }
+    ).encode("utf-8")
+    return urllib.error.HTTPError(
+        "https://api.github.com/repos/Blummer92/agent-os/issues/3951/comments",
+        403,
+        "Forbidden",
+        headers,
+        io.BytesIO(body),
+    )
+
+
+def test_3951_postback_403_surfaces_sanitized_diagnostics(monkeypatch):
+    # Live defect (run 43340181423, 2026-11-13): the first PR-conversation
+    # postback failed with a bare "HTTP Error 403: Forbidden" and the
+    # refusal was undiagnosable from the log. The transport must surface
+    # the status, GitHub's message field, and the accepted-permissions and
+    # request-id headers - and must never leak the token.
+    def fake_urlopen(request, timeout=30):
+        raise _http_403()
+
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(RuntimeError) as excinfo:
+        bridge.postback_result_comment(
+            event=_postback_event(),
+            repository="Blummer92/agent-os",
+            result=_result(),
+            api_url="https://api.github.com",
+            token="token-value",
+        )
+    detail = str(excinfo.value)
+    assert "HTTP 403" in detail
+    assert "Resource not accessible by integration" in detail
+    assert "x-accepted-github-permissions='pull-requests=write'" in detail
+    assert "x-github-request-id='E7A1:2B3C:4D5E:6F70'" in detail
+    assert "documentation_url" not in detail
+    assert "token-value" not in detail
+
+
+def test_3951_postback_diagnostics_redact_token_shaped_echoes(monkeypatch):
+    # The surfaced GitHub message/header fields are GitHub-authored, but a
+    # reflecting server could echo caller-supplied text. The exact credential
+    # and token-shaped substrings must be redacted before logging.
+    def fake_urlopen(request, timeout=30):
+        raise _http_403(
+            message="refused for credential token-value and ghp_a1b2c3d4e5f60708 echo",
+            request_id="req-ghp_zzyyxxwwvvuuttss twelve",
+        )
+
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(RuntimeError) as excinfo:
+        bridge.postback_result_comment(
+            event=_postback_event(),
+            repository="Blummer92/agent-os",
+            result=_result(),
+            api_url="https://api.github.com",
+            token="token-value",
+        )
+    detail = str(excinfo.value)
+    assert detail.count("[redacted]") == 3
+    assert "token-value" not in detail
+    assert "ghp_a1b2c3d4e5f60708" not in detail
+    assert "ghp_zzyyxxwwvvuuttss" not in detail
+
+
+def test_3951_postback_diagnostics_never_parse_oversized_body(monkeypatch):
+    # The response body is read with a hard bound: an oversized body is not
+    # consumed unboundedly and its message field is never surfaced.
+    import email.message
+    import io
+    import urllib.error
+
+    def fake_urlopen(request, timeout=30):
+        headers = email.message.Message()
+        headers["X-GitHub-Request-Id"] = "A1B2:0001"
+        body = json.dumps({"message": "x" * 20000}).encode("utf-8")
+        raise urllib.error.HTTPError(
+            "https://api.github.com/repos/Blummer92/agent-os/issues/3951/comments",
+            403,
+            "Forbidden",
+            headers,
+            io.BytesIO(body),
+        )
+
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(RuntimeError) as excinfo:
+        bridge.postback_result_comment(
+            event=_postback_event(),
+            repository="Blummer92/agent-os",
+            result=_result(),
+            api_url="https://api.github.com",
+            token="token-value",
+        )
+    detail = str(excinfo.value)
+    assert "HTTP 403" in detail
+    assert "x-github-request-id='A1B2:0001'" in detail
+    assert "message=" not in detail
+    assert len(detail) < 1000
+
+
+def test_3951_postback_targets_issues_endpoint_for_pr_conversation(monkeypatch):
+    # A top-level PR Conversation request (issue_comment event whose issue
+    # record carries "pull_request") posts to the same /issues/N/comments
+    # endpoint as an ordinary issue. Open vs merged PR state is invisible
+    # to this transport layer; the endpoint and binding must not drift.
+    captured = {}
+
+    def fake_urlopen(request, timeout=30):
+        captured["url"] = request.full_url
+        captured["method"] = request.get_method()
+        captured["body"] = json.loads(request.data.decode("utf-8"))["body"]
+        return _FakeResponse({"id": 890})
+
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    pr_event = _postback_event()
+    pr_event["issue"] = {
+        "number": 3951,
+        "pull_request": {
+            "url": "https://api.github.com/repos/Blummer92/agent-os/pulls/3951"
+        },
+    }
+    posted = bridge.postback_result_comment(
+        event=pr_event,
+        repository="Blummer92/agent-os",
+        result=_result(),
+        api_url="https://api.github.com",
+        token="token-value",
+    )
+    assert captured["method"] == "POST"
+    assert captured["url"] == (
+        "https://api.github.com/repos/Blummer92/agent-os/issues/3951/comments"
+    )
+    parsed = bridge.parse_ckr6_result_comment(captured["body"])
+    assert parsed["request_comment_id"] == 777
+    assert posted["posted_comment_id"] == 890
+    assert posted["issue_number"] == 3951
+
+
+
+@pytest.mark.parametrize("dedupe_payload", [
+    b"x" * (bridge._MAX_RESPONSE_BYTES + 1),
+    b"not-json",
+    bytes([255]),
+])
+def test_postback_dedupe_get_is_bounded_and_falls_back_to_post(
+    monkeypatch, capsys, dedupe_payload,
+):
+    import urllib.request
+
+    calls = []
+    class Response:
+        status = 201
+
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, size=-1):
+            calls.append(("read", size))
+            return self.body if size is None or size < 0 else self.body[:size]
+
+    def fake_urlopen(request, timeout=30):
+        method = request.get_method()
+        calls.append(("method", method))
+        if method == "GET":
+            return Response(dedupe_payload)
+        return Response(b'{"id":891}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    event = _postback_event()
+    event["comment"]["created_at"] = "2026-11-13T00:49:54Z"
+    result = bridge.postback_result_comment(
+        event=event,
+        repository="Blummer92/agent-os",
+        result=_result(),
+        api_url="https://api.github.com",
+        token="never-log-this-token",
+    )
+    assert result["posted_comment_id"] == 891
+    assert [value for kind, value in calls if kind == "method"] == ["GET", "POST"]
+    assert ("read", bridge._MAX_RESPONSE_BYTES + 1) in calls
+    assert "never-log-this-token" not in capsys.readouterr().err
+
+
+def test_3951_dedupe_lookup_failure_is_diagnosed_and_post_still_attempted(
+    monkeypatch, capsys
+):
+    # The dedupe GET may fail independently of the POST. Its failure must be
+    # diagnosed in the job log (so a live 403 shows whether GET and POST
+    # fail together) without suppressing the post: a duplicate receipt is
+    # preferable to silence.
+    calls = []
+
+    def fake_urlopen(request, timeout=30):
+        calls.append(request.get_method())
+        if request.get_method() == "GET":
+            raise _http_403(accepted="issues=read")
+        return _FakeResponse({"id": 891})
+
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    event = _postback_event()
+    event["comment"]["created_at"] = "2026-11-13T00:49:54Z"
+    posted = bridge.postback_result_comment(
+        event=event,
+        repository="Blummer92/agent-os",
+        result=_result(),
+        api_url="https://api.github.com",
+        token="token-value",
+    )
+    assert calls == ["GET", "POST"]
+    assert posted["posted_comment_id"] == 891
+    err = capsys.readouterr().err
+    assert "dedupe lookup failed" in err
+    assert "HTTP 403" in err
+    assert "issues=read" in err
+    assert "token-value" not in err
+
+
 def test_2851_workflow_posts_bounded_result_with_least_privilege():
     root = Path(__file__).resolve().parents[3]
     text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
-    # Top-level stays least-privilege; the execute job alone gains issues:write.
+    # Top-level stays read-only. PR-conversation result posting has the two
+    # bounded write scopes granted only to the postback-capable jobs.
     assert "permissions:\n  contents: read" in text
     execute_block = text.split("name: Execute finite CKR6 request", 1)[1]
-    assert "issues: write" in execute_block.split("steps:", 1)[0]
+    execute_permissions = execute_block.split("steps:", 1)[0]
+    assert "issues: write" in execute_permissions
+    assert "pull-requests: write" in execute_permissions
     # The postback always runs so the host gets a terminal signal, and it
     # cannot retrigger the ingress.
     assert "Post bounded CKR6 result to issue" in text
