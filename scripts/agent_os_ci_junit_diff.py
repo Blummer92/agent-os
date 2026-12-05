@@ -69,7 +69,7 @@ def skipped_node_ids(xml: bytes) -> set[str]:
     The same strict parse as :func:`node_ids` applies, so a malformed report
     fails closed instead of reporting no skips.
     """
-    return {ident for ident, skipped in _testcases(xml) if skipped}
+    return {ident for ident, skipped in _testcases(xml) if not skipped}
 
 
 def testcase_property(xml: bytes, name: str) -> dict[str, str]:
