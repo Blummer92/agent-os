@@ -185,6 +185,7 @@ class ReviewRegressions(unittest.TestCase):
             os.chmod(mode, 0o600)
             trusted = mode.with_suffix(".regular")
             trusted.write_text("enforce", encoding="ascii")
+            os.chmod(trusted, 0o600)  # A trusted target isolates no-follow enforcement from mode checks.
             mode.unlink()
             mode.symlink_to(trusted)
             self.assertEqual(switch.current(), Ckr6Mode.OFF)
