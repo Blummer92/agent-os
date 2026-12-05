@@ -12,6 +12,7 @@ from scripts.agent_os_issue_acceptance.validation_failure_classifier import (
 from scripts.agent_os_issue_acceptance.zero_job_validation_recovery import (
     ZeroJobAdmissionEvidence,
     ZeroJobRecoveryProjection,
+    ZeroJobRunDisposition,
     project_zero_job_admission,
 )
 from .validation_supersession import (
@@ -193,7 +194,9 @@ def evaluate_failed_repair_admission(
     aggregate validation -> continue) as ``validation_repair_ladder``; inherited
     main failures, CI infrastructure/configuration failures and insufficient
     evidence make repair inadmissible and route to their own explicit action.
-    If both are supplied the failure evidence must bind the current head.
+    A failure-family run with recorded jobs is not proof of test execution.
+    When such a run is supplied, require independent failure classification
+    bound to the current head before admitting candidate repair.
 
     When ``failed_repair_attempt_id`` is supplied it names the exact failed
     attempt the next mutation is for, and the activation result must have been
@@ -249,19 +252,29 @@ def evaluate_failed_repair_admission(
             head_gate_action = "route-validation-head-disposition-to-canonical-owner"
     failure_result = None
     failure_gate_action: str | None = None
-    if validation_failure is not None:
-        failure_result = classify_validation_failure(validation_failure)
-        bound_head = (
-            validation_head.current_head_sha if validation_head is not None else None
-        )
-        if bound_head is not None and failure_result.pr_head_sha != bound_head:
+    failed_run = (
+        zero_job if zero_job_projection is not None
+        and zero_job_projection.disposition is ZeroJobRunDisposition.REAL_FAILURE
+        else None
+    )
+    run_head = failed_run.current_head_sha if failed_run is not None else None
+    if failed_run is not None and failed_run.expected_head_sha != run_head:
+        reasons.append("validation-failure-evidence-bound-to-non-current-head")
+        failure_gate_action = "reacquire-current-head-validation-evidence"
+    elif validation_failure is not None:
+        bound_heads = (run_head, validation_head.current_head_sha if validation_head is not None else None)
+        if any(head is not None and validation_failure.pr_head_sha != head for head in bound_heads):
             reasons.append("validation-failure-evidence-bound-to-non-current-head")
             failure_gate_action = "reacquire-current-head-validation-evidence"
-        elif failure_result.classification in _FAILURE_GATE_ACTIONS:
-            reasons.append(
-                f"validation-failure-{failure_result.classification.value.replace('_', '-')}"
-            )
-            failure_gate_action = _FAILURE_GATE_ACTIONS[failure_result.classification]
+        else:
+            failure_result = classify_validation_failure(validation_failure)
+            if failure_result.classification in _FAILURE_GATE_ACTIONS:
+                reasons.append(
+                    f"validation-failure-{failure_result.classification.value.replace('_', '-')}"
+                )
+                failure_gate_action = _FAILURE_GATE_ACTIONS[failure_result.classification]
+    elif failed_run is not None:
+        reasons.append("validation-failure-evidence-missing")
     if current is not None:
         progress = classify_recovery_progress(
             current,
@@ -342,6 +355,8 @@ def evaluate_failed_repair_admission(
             next_action = "route-stalled-recovery-to-canonical-owner-for-human-decision"
         elif "recovery-equivalent-no-semantic-progress" in reasons:
             next_action = "record-equivalent-recovery-transition-before-retry"
+        elif "validation-failure-evidence-missing" in reasons:
+            next_action = "reacquire-missing-validation-failure-evidence"
         else:
             next_action = "reacquire-independent-diagnostics"
         mutation_admissible = False

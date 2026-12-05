@@ -16,12 +16,18 @@ from __future__ import annotations
 import asyncio
 import inspect
 
+import pytest
+
 from agent_os_execution_service import mcp_server
 from agent_os_execution_service.failed_repair_admission import (
     evaluate_failed_repair_admission,
 )
 from agent_os_execution_service.mcp_facade import admit_agent_os_failed_repair
 from agent_os_execution_service.mcp_server import admit_agent_os_failed_repair_tool
+from scripts.agent_os_issue_acceptance.validation_failure_classifier import (
+    RequirementResult,
+    ValidationFailureEvidence,
+)
 from scripts.agent_os_issue_acceptance.zero_job_validation_recovery import (
     WorkflowRunConclusionEvidence as Run,
     ZeroJobAdmissionEvidence,
@@ -113,14 +119,51 @@ def test_null_conclusion_zero_jobs_requires_currentness_cross_check() -> None:
     assert record.zero_job_recovery is None
 
 
-def test_executed_failure_stays_ordinary_code_repair() -> None:
-    record = evaluate_failed_repair_admission(
-        **_kwargs(zero_job=_zero_job(Run(1, "action_required", 0), Run(2, "failure", 5)))
+@pytest.mark.parametrize("conclusion", ["failure", "startup_failure", "cancelled", "timed_out"])
+def test_recorded_workflow_failure_requires_failure_classification(conclusion):
+    result = admit_agent_os_failed_repair_tool(
+        **_kwargs(zero_job=_zero_job(Run(1, conclusion, 5)))
     )
-    assert record.mutation_admissible is True
-    assert record.next_action == "continue-authorized-repair-mutation"
-    assert record.zero_job_recovery is None
-    assert record.bounded_continuation_admitted is False
+    assert result["mutation_admissible"] is False
+    assert result["next_action"] == "reacquire-missing-validation-failure-evidence"
+    assert result["agent_os_continuation"]["blocked"] is True
+
+
+@pytest.mark.parametrize(
+    ("run_head", "classified_head", "admitted"),
+    [(HEAD, HEAD, True), (MOVED, HEAD, False), (HEAD, MOVED, False)],
+    ids=["comparable-pr-regression", "stale-provider-run", "stale-classification"],
+)
+def test_classified_test_failure_requires_the_current_workflow_head(
+    run_head, classified_head, admitted,
+):
+    evidence = ValidationFailureEvidence(
+        pr_head_sha=classified_head,
+        comparison_main_sha="d" * 40,
+        command="python -m pytest",
+        failed_requirement="tests/test_x.py::test_requirement",
+        error_excerpt="AssertionError",
+        exit_code=1,
+        source_identifiers=("run-2",),
+        comparable_pr_and_main=True,
+        same_requirement_executed=True,
+        main_requirement_result=RequirementResult.PASS,
+        pr_scope_attribution_supported=True,
+    )
+    result = admit_agent_os_failed_repair_tool(
+        **_kwargs(
+            zero_job=_zero_job(Run(1, "action_required", 0), Run(2, "failure", 5),
+                               expected_head_sha=run_head),
+            validation_failure=evidence,
+        )
+    )
+    assert result["mutation_admissible"] is admitted
+    if admitted:
+        assert result["next_action"] == "continue-authorized-repair-mutation"
+        assert result["validation_failure_classification"] == "pr_regression"
+    else:
+        assert result["next_action"] == "reacquire-current-head-validation-evidence"
+        assert result["validation_repair_ladder"] is None
 
 
 def test_recovery_is_capped_at_two_attempts() -> None:
@@ -282,7 +325,6 @@ def test_failed_repair_admission_is_a_non_test_consumer_of_the_classifier() -> N
 from dataclasses import asdict
 from enum import Enum
 
-import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from agent_os_execution_service.failed_repair_admission import DiagnosticSurfaceEvidence
