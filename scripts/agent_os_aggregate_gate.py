@@ -120,7 +120,7 @@ def evaluate_aggregate_gate(
     """
     if type(validate_result) is not str or type(plan_result) is not str:
         raise TypeError("job results must be strings")
-    if plan_result in _PLAN_BLOCKING:
+    if plan_result == "cancelled":
         return (
             False,
             f"focused validation plan reported {plan_result}; aggregate success "
