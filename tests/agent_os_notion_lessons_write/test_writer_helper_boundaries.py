@@ -64,10 +64,17 @@ def test_text_non_text_items_fail_with_finite_code(invalid):
     assert_blocked_exact(lambda: _text([invalid]), "non-text-lesson-content")
 
 
-def test_text_prefers_plain_text_and_preserves_chunk_boundaries():
-    items = [text_item("authoritative", fallback="incorrect"),
-             text_item(" source", fallback="wrong")]
+def test_text_agreeing_representations_preserve_chunk_boundaries():
+    items = [text_item("authoritative", fallback="authoritative"),
+             text_item(" source", fallback=" source")]
     assert _text(items) == "authoritative source"
+
+
+def test_text_conflicting_representations_fail_closed():
+    assert_blocked_exact(
+        lambda: _text([text_item("authoritative", fallback="different")]),
+        "inconsistent-page-text",
+    )
 
 
 def test_text_plain_text_without_nested_text_is_valid():
@@ -125,8 +132,9 @@ def test_values_multi_select_rejects_non_list_with_finite_diagnostic(bad):
 
 @pytest.mark.parametrize("count", [0, 1, 99, 100])
 def test_values_multi_select_accepts_up_to_one_hundred_options(count):
-    row = property_page("Applies To", "multi_select", [{"name": "lesson"}] * count)
-    assert _values(row, ("Applies To",)) == {"Applies To": ("lesson",) * count}
+    names = tuple(f"lesson {n}" for n in range(count))
+    row = property_page("Applies To", "multi_select", [{"name": name} for name in names])
+    assert _values(row, ("Applies To",)) == {"Applies To": names}
 
 
 @pytest.mark.parametrize("count", [101, 102])

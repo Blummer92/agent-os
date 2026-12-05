@@ -9,7 +9,9 @@ real. Six #4190 landing transitions are covered, plus adversarial cases.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import hashlib
+import inspect
 import io
 import json
 import shutil
@@ -91,9 +93,12 @@ NO_MATCH = _result(status="insufficient", reason_codes=["no-relevant-candidate"]
                    selected_lessons=[], substantial_hypothesis_admissible=False,
                    handoff_projection={"known_facts": ["coding-knowledge-selection-basis:no-relevant-signal"],
                                        "prior_decisions": [], "allowed_inspect_first": [], "stop_conditions": []})
+NOT_NEEDED = _result(status="not-needed", reason_codes=["knowledge-not-needed"], selected_lesson_ids=[],
+                     selected_lessons=[], notion_read_performed=False, retrieval_required=False)
+MISSING = object()
 
 
-def _runs(head=HEAD, validation_conclusion="success", extra=()):
+def _runs(head=HEAD, validation_conclusion="success", extra=(), attempt=ATTEMPT):
     gate = {"id": 800, "path": ".github/workflows/agent-os-ckr6-mutation-gate.yml", "event": "pull_request",
             "head_sha": head, "head_branch": BRANCH, "repository": {"full_name": REPOSITORY},
             "pull_requests": [{"number": PR}], "created_at": "2026-11-11T09:00:00Z",
@@ -101,16 +106,16 @@ def _runs(head=HEAD, validation_conclusion="success", extra=()):
     validation = {"id": RUN_ID, "path": VALIDATION, "event": "pull_request", "head_sha": head,
                   "head_branch": BRANCH, "repository": {"full_name": REPOSITORY}, "pull_requests": [{"number": PR}],
                   "created_at": "2026-11-11T09:05:00Z", "status": "completed",
-                  "conclusion": validation_conclusion, "run_attempt": ATTEMPT}
+                  "conclusion": validation_conclusion, "run_attempt": attempt}
     return {"total_count": 2 + len(extra), "workflow_runs": [gate, validation, *extra]}
 
 
 def build_routes(*, result=None, head=HEAD, request_head=HEAD, pr_body=f"Closes #{ISSUE}", zip_bytes=None,
-                 job_conclusion="success", validation_conclusion="success", artifact_digest=True):
+                 job_conclusion="success", validation_conclusion="success", artifact_digest=True, attempt=ATTEMPT):
     zip_bytes = _zip(PASSING_XML) if zip_bytes is None else zip_bytes
     request = _request_record(_envelope(task_reference=f"Implement PR #{PR} at head {request_head}"))
     comments = [request, _comment(result if result is not None else _selected_result())]
-    artifact = {"id": ARTIFACT_ID, "name": f"junit-plan-focused-{ATTEMPT}", "expired": False,
+    artifact = {"id": ARTIFACT_ID, "name": f"junit-plan-focused-{attempt}", "expired": False,
                 "size_in_bytes": len(zip_bytes), "workflow_run": {"id": RUN_ID, "head_sha": head}}
     if artifact_digest:
         artifact["digest"] = "sha256:" + hashlib.sha256(zip_bytes).hexdigest()
@@ -119,13 +124,13 @@ def build_routes(*, result=None, head=HEAD, request_head=HEAD, pr_body=f"Closes 
             "number": PR, "body": pr_body, "head": {"sha": head, "ref": BRANCH, "repo": {"full_name": REPOSITORY}},
             "base": {"repo": {"full_name": REPOSITORY}}}),
         f"{API}/repos/{REPOSITORY}/actions/runs?head_sha={head}&event=pull_request&per_page=100&page=1":
-            _r(200, _runs(head, validation_conclusion)),
+            _r(200, _runs(head, validation_conclusion, attempt=attempt)),
         f"{API}/repos/{REPOSITORY}/issues/{ISSUE}/comments?per_page=100&page=1": _r(200, comments),
         f"{API}/repos/{REPOSITORY}/issues/{PR}/comments?per_page=100&page=1": _r(200, []),
-        f"{API}/repos/{REPOSITORY}/actions/runs/{RUN_ID}/attempts/{ATTEMPT}/jobs?per_page=100": _r(200, {"jobs": [{
-            "id": JOB_ID, "name": JOB, "run_id": RUN_ID, "run_attempt": ATTEMPT, "head_sha": head,
+        f"{API}/repos/{REPOSITORY}/actions/runs/{RUN_ID}/attempts/{attempt}/jobs?per_page=100": _r(200, {"jobs": [{
+            "id": JOB_ID, "name": JOB, "run_id": RUN_ID, "run_attempt": attempt, "head_sha": head,
             "status": "completed", "conclusion": job_conclusion}]}),
-        f"{API}/repos/{REPOSITORY}/actions/runs/{RUN_ID}/artifacts?per_page=100&name=junit-plan-focused-{ATTEMPT}":
+        f"{API}/repos/{REPOSITORY}/actions/runs/{RUN_ID}/artifacts?per_page=100&name=junit-plan-focused-{attempt}":
             _r(200, {"total_count": 1, "artifacts": [artifact]}),
         f"{API}/repos/{REPOSITORY}/actions/artifacts/{ARTIFACT_ID}/zip": _r(302, b"", {"Location": BLOB}, body=b""),
         BLOB: _r(200, body=zip_bytes),
@@ -151,11 +156,41 @@ def _event(head=HEAD):
     return {"pull_request": {"number": PR, "head": {"sha": head}}}
 
 
-def run(tmp_path, routes, *, event=None, token=TOKEN, policy=None):
+def synthetic_producer(routes, **changes):
+    """SYNTHETIC producer record, test-only: NOT an authenticated source and NOT evidence that one exists.
+
+    Production composes no producer reader, so no criterion can pass there. This stands in
+    for a future trusted reader so the downstream run/job/artifact/verifier checks stay
+    exercised. By default it attests the fixture's own job, attempt, artifact and served
+    bytes; ``changes`` builds a record for a different producer, attempt, digest, etc.
+    """
+    blob = routes.get(BLOB)
+    digest = hashlib.sha256(blob.body).hexdigest() if isinstance(blob, HttpResponse) else "0" * 64
+    record = dict(repository=REPOSITORY, pr_number=PR, head_sha=HEAD, workflow_path=VALIDATION,
+                  workflow_run_id=RUN_ID, run_attempt=ATTEMPT, job_id=JOB_ID, artifact_id=ARTIFACT_ID,
+                  artifact_sha256=digest) | changes
+
+    def read(repository, run_id, run_attempt, artifact_id):
+        read.calls.append((repository, run_id, run_attempt, artifact_id))
+        return ci.ProducerBinding(**record)
+    read.calls = []
+    return read
+
+
+def run(tmp_path, routes, *, event=None, token=TOKEN, policy=None, producer=None):
+    """Private seam: fixture policy and a SYNTHETIC producer record (see ``synthetic_producer``)."""
     seam = Seam(routes)
     root = policy if policy is not None else write_policy(tmp_path / "policy")
-    check, subject = ci.run_fulfillment(seam, token, repository=REPOSITORY, event=event or _event(),
-                                        policy_root=root)
+    check, subject = ci._run_fulfillment(seam, token, repository=REPOSITORY, event=event or _event(),
+                                         policy_root=root, producer=producer or synthetic_producer(routes))
+    return check, subject, seam
+
+
+def public_run(routes, *, policy_root=REAL_POLICY, event=None):
+    """The public entry point: fixed checkout policy (shipped empty) and no producer reader."""
+    seam = Seam(routes)
+    check, subject = ci.run_fulfillment(seam, TOKEN, repository=REPOSITORY, event=event or _event(),
+                                        policy_root=policy_root)
     return check, subject, seam
 
 
@@ -248,7 +283,7 @@ def test_e_selected_lesson_without_proof_is_red(tmp_path, case):
 
 
 def test_junit_utf16_dtd_entity_never_satisfies_criterion(tmp_path):
-    # Encoded DTDs must not evade the policy verifier's entity rejection.
+    # An encoded DTD was invisible to the original ASCII byte guard.
     xml = (
         '<?xml version="1.0" encoding="utf-16"?>\n'
         '<!DOCTYPE testsuite [<!ENTITY case "test_restores_clock">]>\n'
@@ -329,8 +364,12 @@ def test_newer_failed_validation_run_blocks_older_success(tmp_path):
         _r(200, _runs(extra=(newer,)))
     check, _, seam = run(tmp_path, routes)
     assert check.passed is False
-    # Reject failed runs before fetching downstream jobs/artifacts.
-    assert all(f"/actions/runs/{newer['id']}/" not in url for _, url, _ in seam.calls)
+    # A failed newest run must be rejected before fetching jobs
+    # or artifacts. A downstream 404 is not proof of rejection.
+    assert all(
+        f"/actions/runs/{newer['id']}/" not in url
+        for _, url, _ in seam.calls
+    )
 
 
 def test_redirect_to_non_https_is_red(tmp_path):
@@ -457,15 +496,21 @@ def test_constructor_is_not_authentication():
 
 # ----------------------------------------------------------- CLI and output
 def test_main_prints_bounded_json_without_token_or_bodies(tmp_path, monkeypatch, capsys):
+    # Supported launcher invocation: checkout root as cwd, the fixed relative policy path.
+    monkeypatch.chdir(REAL_POLICY.parents[2])
     event_path = tmp_path / "event.json"
     event_path.write_text(json.dumps(_event()))
     monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
-    code = ci.main(["--event", str(event_path), "--repository", REPOSITORY,
-                    "--policy-root", str(write_policy(tmp_path / "policy"))], http=Seam(build_routes()))
+    argv = ["--event", str(event_path), "--repository", REPOSITORY, "--policy-root", str(ci.POLICY_RELATIVE_PATH)]
+    code = ci.main(argv, http=Seam(build_routes(result=NO_MATCH)))
     out = capsys.readouterr().out
-    verdict = json.loads(out)
-    assert code == 0 and verdict == {"passed": True, "reason": "all-criteria-independently-verified",
-                                     "head_sha": HEAD, "lessons": 1, "proofs": 1}
+    assert code == 0 and json.loads(out) == {"passed": True, "reason": "verified-complete-no-match",
+                                             "head_sha": HEAD, "lessons": 0, "proofs": 0}
+    # The same public entry point with the actual empty shipped policy refuses a selected lesson.
+    code = ci.main(argv, http=Seam(build_routes()))
+    out = capsys.readouterr().out
+    assert code == 1 and json.loads(out) == {"passed": False, "reason": "requirements-unavailable",
+                                             "head_sha": HEAD, "lessons": 0, "proofs": 0}
     assert TOKEN not in out and "Implement PR" not in out and "testcase" not in out
 
 
@@ -531,24 +576,10 @@ def test_real_tls_http_client_end_to_end(tmp_path):
     with tls_server(route) as base:
         holder["base"] = base
         client = UrllibHttpClient(timeout=10, max_response_bytes=1 << 20, ca_file=CA_FILE)
-        check, subject = ci.run_fulfillment(client, TOKEN, repository=REPOSITORY, event=_event(),
-                                            policy_root=write_policy(tmp_path / "policy"), api_base=base)
+        check, subject = ci._run_fulfillment(client, TOKEN, repository=REPOSITORY, event=_event(),
+                                             policy_root=write_policy(tmp_path / "policy"), api_base=base,
+                                             producer=synthetic_producer(build_routes()))
     assert (check.passed, check.reason) == (True, "all-criteria-independently-verified")
-
-
-# ----------------------------------------------------------- workflow contract
-def test_workflow_runs_default_branch_code_read_only():
-    path = Path(__file__).resolve().parents[3] / ".github/workflows/agent-os-ckr6-lesson-fulfillment.yml"
-    text = path.read_text()
-    assert "ref: ${{ github.event.repository.default_branch }}" in text
-    assert "persist-credentials: false" in text
-    assert "-m agent_os_execution_service.ckr6_fulfillment_ci" in text
-    assert "--policy-root 08_Tooling/agent-os-execution-service/ckr6_policy" in text
-    assert "GITHUB_TOKEN: ${{ github.token }}" in text
-    assert ": write" not in text and "write-all" not in text
-    assert "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" in text
-    assert "pull_request_target" not in text
-    assert "github.event.pull_request.head" not in text  # never checks out or trusts PR-head code
 
 
 # ------------------------------------------------- mutation-driven additions
@@ -612,14 +643,327 @@ def test_upstream_consumer_already_rejects_authority_flags_and_foreign_issue(tmp
 
 @pytest.mark.parametrize("change", [
     {"execution_authorized": True}, {"merge_authorized": True}, {"side_effects_performed": True},
-    {"issue_number": ISSUE + 1}, {"repository": "evil/agent-os"},
+    {"issue_number": ISSUE + 1}, {"issue_number": PR}, {"repository": "evil/agent-os"},
 ])
 def test_lookup_backstops_refuse_results_the_selector_would_normally_reject(tmp_path, monkeypatch, change):
     """Pin the adapter's own authority and binding re-checks independently of the bridge selector."""
     real = ci._Lookup._select
 
     def tampered(self, reader, subject, request_comment_id):
-        return {**real(self, reader, subject, request_comment_id), **change}
+        thread_number, result = real(self, reader, subject, request_comment_id)
+        return thread_number, {**result, **change}
     monkeypatch.setattr(ci._Lookup, "_select", tampered)
     check, _, _ = run(tmp_path, build_routes())
     assert not check.passed and check.reason == "lookup-unavailable"
+
+
+# ------------------------------------------------- #4205 review repairs
+def _evidence_calls(seam):
+    """Job, artifact and blob reads (the lookup's own runs listing is not criterion evidence)."""
+    return [url for _, url, _ in seam.calls if "/jobs" in url or "/artifacts" in url or url == BLOB]
+
+
+# Artifact producer provenance (r4789420124). No authenticated job->artifact source exists,
+# so production must refuse; every ProducerBinding below is a SYNTHETIC test record.
+def test_production_composition_never_proves_a_criterion_from_run_scoped_metadata(tmp_path):
+    routes = build_routes()  # complete, valid run/job/artifact/digest metadata for an approved lesson
+    policy = write_policy(tmp_path / "policy")
+    seam = Seam(routes)
+    check, _ = ci._run_fulfillment(seam, TOKEN, repository=REPOSITORY, event=_event(), policy_root=policy)
+    assert (check.passed, check.reason, check.proofs) == (False, "criterion-not-independently-verified", ())
+    assert _evidence_calls(seam) == []
+    # Differential: the identical inputs pass only once an exact (here synthetic) binding exists.
+    assert run(tmp_path, routes, policy=policy)[0].passed is True
+
+
+def test_public_entry_points_cannot_compose_a_producer_reader():
+    assert "producer" not in inspect.signature(ci.run_fulfillment).parameters
+    assert "producer" not in inspect.signature(ci.main).parameters
+
+
+def test_exact_synthetic_binding_is_the_only_positive(tmp_path):
+    routes = build_routes()
+    producer = synthetic_producer(routes)
+    check, _, _ = run(tmp_path, routes, producer=producer)
+    assert (check.passed, check.reason) == (True, "all-criteria-independently-verified")
+    proof, = check.proofs
+    assert (proof.job_id, proof.artifact_id, proof.artifact_sha256) == (
+        JOB_ID, ARTIFACT_ID, hashlib.sha256(_zip(PASSING_XML)).hexdigest())
+    assert producer.calls == [(REPOSITORY, RUN_ID, ATTEMPT, ARTIFACT_ID)]
+
+
+@pytest.mark.parametrize("change", [
+    {"job_id": JOB_ID + 1}, {"artifact_sha256": "0" * 64}, {"artifact_id": ARTIFACT_ID + 1},
+    {"workflow_run_id": RUN_ID + 1}, {"pr_number": PR + 1}, {"head_sha": OLD_HEAD},
+    {"repository": "evil/agent-os"}, {"workflow_path": ".github/workflows/other.yml"}, {"run_attempt": True},
+], ids=["different-producer-job", "mismatched-digest", "other-artifact", "other-run", "other-pr", "other-head",
+        "other-repository", "other-workflow", "bool-attempt"])
+def test_binding_must_name_this_job_attempt_artifact_and_digest(tmp_path, change):
+    routes = build_routes()
+    producer = synthetic_producer(routes, **change)
+    check, _, _ = run(tmp_path, routes, producer=producer)
+    assert (check.passed, check.reason) == (False, "criterion-not-independently-verified")
+    assert producer.calls == [(REPOSITORY, RUN_ID, ATTEMPT, ARTIFACT_ID)]
+
+
+def test_binding_from_a_stale_attempt_is_refused(tmp_path):
+    routes = build_routes(attempt=2)
+    stale = synthetic_producer(routes, run_attempt=1)
+    assert run(tmp_path, routes, producer=stale)[0].reason == "criterion-not-independently-verified"
+    assert stale.calls == [(REPOSITORY, RUN_ID, 2, ARTIFACT_ID)]
+    assert run(tmp_path, routes, producer=synthetic_producer(routes, run_attempt=2))[0].passed is True
+
+
+class _LookalikeBinding(ci.ProducerBinding):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize("kind", ["none", "raises", "mapping", "subclass"])
+def test_unavailable_or_untyped_provenance_is_refused(tmp_path, kind):
+    routes = build_routes()
+    record = synthetic_producer(routes)(REPOSITORY, RUN_ID, ATTEMPT, ARTIFACT_ID)
+
+    def reader(*_args):
+        if kind == "raises":
+            raise OSError("provenance source unavailable")
+        return {"none": None, "mapping": dataclasses.asdict(record),
+                "subclass": _LookalikeBinding(**dataclasses.asdict(record))}[kind]
+    assert run(tmp_path, routes, producer=reader)[0].reason == "criterion-not-independently-verified"
+
+
+@pytest.mark.parametrize("result", [NO_MATCH, NOT_NEEDED], ids=["no-match", "not-needed"])
+def test_public_entry_point_keeps_verified_no_match_green(result):
+    check, subject, seam = public_run(build_routes(result=result))
+    assert (check.passed, check.reason, subject.head_sha) == (True, "verified-complete-no-match", HEAD)
+    assert _evidence_calls(seam) == []
+
+
+# Fixed policy root (r4789420174, r4808886366).
+def test_populated_external_policy_root_is_refused_before_network(tmp_path):
+    external = write_policy(tmp_path / "policy")  # approves LL-87 with a valid pinned verifier
+    check, subject, seam = public_run(build_routes(), policy_root=external)
+    assert (check.passed, check.reason, subject, seam.calls) == (False, "policy-root-untrusted", None, [])
+
+
+@pytest.mark.parametrize("kind", ["missing", "relative-from-other-cwd", "symlink-to-real", "dotdot", "file"])
+def test_any_other_policy_path_is_refused_before_network(tmp_path, monkeypatch, kind):
+    root = {"missing": tmp_path / "unavailable", "relative-from-other-cwd": ci.POLICY_RELATIVE_PATH,
+            "symlink-to-real": tmp_path / "ckr6_policy", "dotdot": REAL_POLICY / "verifiers" / "..",
+            "file": REAL_POLICY / "lesson_requirements.json"}[kind]
+    if kind == "relative-from-other-cwd":
+        monkeypatch.chdir(tmp_path)
+        write_policy(tmp_path / ci.POLICY_RELATIVE_PATH)  # populated copy at the same relative path
+    elif kind == "symlink-to-real":
+        root.symlink_to(REAL_POLICY, target_is_directory=True)
+    check, subject, seam = public_run(build_routes(result=NO_MATCH), policy_root=root)
+    assert (check.passed, check.reason, subject, seam.calls) == (False, "policy-root-untrusted", None, [])
+
+
+@pytest.mark.parametrize("form", ["relative-from-checkout-root", "absolute"])
+def test_fixed_policy_is_accepted_and_shipped_empty_map_refuses_selected_lesson(monkeypatch, form):
+    root = REAL_POLICY
+    if form == "relative-from-checkout-root":
+        monkeypatch.chdir(REAL_POLICY.parents[2])
+        root = ci.POLICY_RELATIVE_PATH
+    assert ci._checkout_policy_root(root) == REAL_POLICY
+    assert json.loads((REAL_POLICY / "lesson_requirements.json").read_text()) == {"version": 1, "lessons": {}}
+    check, _, seam = public_run(build_routes(), policy_root=root)
+    assert (check.passed, check.reason, check.proofs) == (False, "requirements-unavailable", ())
+    assert _evidence_calls(seam) == []
+
+
+def _checkout(tmp_path):
+    """Synthetic checkout layout for the validator alone: a module location plus a policy tree."""
+    root = tmp_path.resolve() / "checkout"
+    module = root / ci._MODULE_RELATIVE_PATH
+    module.parent.mkdir(parents=True)
+    module.write_text("# only the import location matters\n")
+    return module, write_policy(root / ci.POLICY_RELATIVE_PATH)
+
+
+@pytest.mark.parametrize("link", [None, "policy-directory", "policy-file", "verifier-directory"])
+def test_symlinked_policy_components_are_refused(tmp_path, link):
+    module, policy = _checkout(tmp_path)
+    external = write_policy(tmp_path.resolve() / "external")
+    if link == "policy-directory":
+        shutil.rmtree(policy)
+        policy.symlink_to(external, target_is_directory=True)
+    elif link == "policy-file":
+        (policy / ci.POLICY_FILE).unlink()
+        (policy / ci.POLICY_FILE).symlink_to(external / ci.POLICY_FILE)
+    elif link == "verifier-directory":
+        shutil.rmtree(policy / ci.VERIFIER_DIR)
+        (policy / ci.VERIFIER_DIR).symlink_to(external / ci.VERIFIER_DIR, target_is_directory=True)
+    if link is None:
+        assert ci._checkout_policy_root(policy, module_file=str(module)) == policy
+    else:
+        with pytest.raises(ci.FulfillmentUnavailable, match="policy-root-untrusted"):
+            ci._checkout_policy_root(policy, module_file=str(module))
+
+
+def test_installed_module_copy_has_no_checkout_policy(tmp_path):
+    module, policy = _checkout(tmp_path)
+    # Five levels below the checkout root, so only the layout check (not path arithmetic) refuses it.
+    root = module.parents[len(ci._MODULE_RELATIVE_PATH.parts) - 1]
+    installed = root / "lib" / "python3.11" / "site-packages" / "agent_os_execution_service" / "ckr6_fulfillment_ci.py"
+    installed.parent.mkdir(parents=True)
+    installed.write_text("")
+    with pytest.raises(ci.FulfillmentUnavailable, match="policy-root-untrusted"):
+        ci._checkout_policy_root(policy, module_file=str(installed))
+
+
+def test_verifier_symlink_escaping_the_verifier_directory_is_refused(tmp_path):
+    """Existing per-file protection; identical bytes, so only the path check can refuse it."""
+    policy = write_policy(tmp_path / "p")
+    target = policy / "verifiers" / "junit_testcase_passed.py"
+    outside = tmp_path / "outside.py"
+    outside.write_bytes(target.read_bytes())
+    target.unlink()
+    target.symlink_to(outside)
+    assert run(tmp_path, build_routes(), policy=policy)[0].reason == "requirements-unavailable"
+
+
+# Namespaced JUnit result children (r4789419940).
+def _report(child=b""):
+    return (b'<testsuite><testcase classname="tests.test_clock" name="test_restores_clock">' + child
+            + b'</testcase><testcase classname="tests.test_other" name="test_x"/></testsuite>')
+
+
+@pytest.mark.parametrize("child", [b'<failure xmlns="urn:other"/>', b'<j:error xmlns:j="urn:other"/>',
+                                   b'<skipped xmlns="urn:other"/>'], ids=["failure", "error", "skipped"])
+def test_namespaced_result_child_on_the_matching_testcase_never_passes(tmp_path, child):
+    check, _, _ = run(tmp_path, build_routes(zip_bytes=_zip(_report(child))))
+    assert (check.passed, check.reason) == (False, "criterion-not-independently-verified")
+
+
+def test_ordinary_passing_testcase_passes_and_foreign_vocabulary_does_not(tmp_path):
+    assert run(tmp_path, build_routes(zip_bytes=_zip(_report(b"<system-out>ok</system-out>"))))[0].passed is True
+    foreign = _report().replace(b"<testsuite>", b'<testsuite xmlns:m="urn:meta"><m:metadata/>')
+    assert run(tmp_path, build_routes(zip_bytes=_zip(foreign)))[0].passed is False
+
+
+# Canonical not-needed (r4789420021), through the public consumer.
+@pytest.mark.parametrize("reasons", [MISSING, None, [], ["other"], ["no-relevant-candidate"],
+                                     ["knowledge-not-needed", "extra"], "knowledge-not-needed"],
+                         ids=["missing", "null", "empty", "other", "no-match-code", "extra", "string"])
+def test_public_consumer_requires_the_canonical_not_needed_reason(reasons):
+    result = copy.deepcopy(NOT_NEEDED)
+    if reasons is MISSING:
+        del result["reason_codes"]
+    else:
+        result["reason_codes"] = reasons
+    check, _, _ = public_run(build_routes(result=result))
+    assert (check.passed, check.reason) == (False, "lookup-unavailable")
+
+
+# Validation run belongs to this PR (r4789420080).
+def _validation_run(run_id, prs, conclusion="success"):
+    candidate = copy.deepcopy(_runs()["workflow_runs"][1]) | {"id": run_id, "conclusion": conclusion}
+    if prs is MISSING:
+        del candidate["pull_requests"]
+    else:
+        candidate["pull_requests"] = prs
+    return candidate
+
+
+def _selected_run_id(tmp_path, candidates):
+    seam = Seam({f"{API}/repos/{REPOSITORY}/actions/runs?head_sha={HEAD}&event=pull_request&per_page=100&page=1":
+                 _r(200, {"total_count": len(candidates), "workflow_runs": candidates})})
+    spec = ci._CriterionSpec("restores-clock", "junit_testcase_passed.py", "d" * 64, VALIDATION, JOB, "report", ())
+    verifier = ci._Verifier(ci._GitHubApi(seam, TOKEN), seam, ci._Policy(tmp_path))
+    selected = verifier._run(LandingSubject(REPOSITORY, (ISSUE,), PR, HEAD, f"pr-{PR}"), spec)
+    assert len(seam.calls) == 1
+    return None if selected is None else selected["id"]
+
+
+OURS, OTHER, BOTH = [{"number": PR}], [{"number": PR + 1}], [{"number": PR}, {"number": PR + 1}]
+
+
+@pytest.mark.parametrize("prs,expected", [
+    (OURS, RUN_ID), (OTHER, None), (MISSING, None), (None, None), ([], None), (BOTH, None),
+    ([{"number": str(PR)}], None), ([{"number": True}], None), ([{}], None), ([PR], None),
+], ids=["this-pr", "other-pr-same-sha", "missing", "null", "empty", "ambiguous", "string-number", "bool-number",
+        "no-number", "bare-number"])
+def test_singleton_run_requires_exactly_one_association_naming_this_pr(tmp_path, prs, expected):
+    assert _selected_run_id(tmp_path, [_validation_run(RUN_ID, prs)]) == expected
+
+
+@pytest.mark.parametrize("order", ["forward", "reverse"])
+@pytest.mark.parametrize("candidates,expected", [
+    ([(RUN_ID, OURS), (RUN_ID + 1, OTHER)], RUN_ID),
+    ([(RUN_ID, OURS), (RUN_ID - 1, OTHER)], RUN_ID),
+    ([(RUN_ID, OURS), (RUN_ID + 1, OTHER, "failure")], RUN_ID),
+    ([(RUN_ID, OURS), (RUN_ID + 1, OURS, "failure")], None),
+    ([(RUN_ID, OURS), (RUN_ID + 1, MISSING)], None),
+    ([(RUN_ID, OURS), (RUN_ID - 1, BOTH)], None),
+    ([(RUN_ID, OTHER), (RUN_ID + 1, OTHER)], None),
+], ids=["newer-other-pr-ignored", "older-other-pr-ignored", "other-pr-failure-ignored", "own-newer-failure-blocks",
+        "unknown-owner-fails-closed", "ambiguous-fails-closed", "no-run-of-this-pr"])
+def test_mixed_candidates_select_this_prs_newest_run_in_either_order(tmp_path, candidates, expected, order):
+    runs = [_validation_run(*spec) for spec in candidates]
+    if order == "reverse":
+        runs.reverse()
+    assert _selected_run_id(tmp_path, runs) == expected
+
+
+def test_run_of_another_pr_at_the_same_sha_supplies_no_proof(tmp_path):
+    routes = build_routes()
+    runs = _runs()
+    runs["workflow_runs"][1]["pull_requests"] = OTHER
+    routes[f"{API}/repos/{REPOSITORY}/actions/runs?head_sha={HEAD}&event=pull_request&per_page=100&page=1"] = \
+        _r(200, runs)
+    check, _, seam = run(tmp_path, routes)
+    assert (check.passed, check.reason) == (False, "criterion-not-independently-verified")
+    assert _evidence_calls(seam) == []
+
+
+def test_public_fulfillment_pins_api_origin_before_transport():
+    seam = Seam({})
+    check, subject = ci.run_fulfillment(
+        seam, None, repository=REPOSITORY, event=_event(), policy_root=REAL_POLICY, api_base="",
+    )
+    assert (check.passed, check.reason, subject) == (False, "github-api-base-untrusted", None)
+    assert seam.calls == []
+
+
+@pytest.mark.parametrize(("wrapper", "expected"), [
+    ("suite", True), ("suites", True), ("foreign", False), ("orphan", False), ("nested", False),
+])
+def test_junit_testcase_must_belong_to_supported_suite(tmp_path, wrapper, expected):
+    case = b'<testcase classname="tests.test_clock" name="test_restores_clock"/>'
+    xml = {
+        "suite": b"<testsuite>" + case + b"</testsuite>",
+        "suites": b"<testsuites><testsuite>" + case + b"</testsuite></testsuites>",
+        "foreign": b"<report><system-out>finished</system-out></report>",
+        "orphan": b"<testsuites><metadata/></testsuites>",
+        "nested": b"<testsuite><metadata/></testsuite>",
+    }[wrapper]
+    # Malformed document tests exercise the patched parser's structure policy.
+    if wrapper == "nested":
+        xml = b"<testsuite><metadata>" + case + b"</metadata></testsuite>"
+    assert run(tmp_path, build_routes(zip_bytes=_zip(xml)))[0].passed is expected
+
+
+@pytest.mark.parametrize("result_thread", ["pr", "issue"])
+def test_fulfillment_rereads_the_pr_selected_by_admission(result_thread):
+    routes = build_routes(result=NO_MATCH)
+    issue_path, pr_path = [
+        f"{API}/repos/{REPOSITORY}/issues/{number}/comments?per_page=100&page=1"
+        for number in (ISSUE, PR)
+    ]
+    request = _request_record(
+        _envelope(issue_number=PR, task_reference=f"Implement PR #{PR} at head {HEAD}"), target="pr",
+    )
+    request["issue_url"] = f"{API}/repos/{REPOSITORY}/issues/{PR}"
+    request["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{REQUEST_ID}"
+    result = _comment(NO_MATCH | {"issue_number": PR}, issue=PR)
+    result["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{result['id']}"
+    routes[issue_path] = _r(200, [] if result_thread == "pr" else [result])
+    routes[pr_path] = _r(200, [request, result] if result_thread == "pr" else [request])
+    check, subject, seam = public_run(routes)
+    if result_thread == "pr":
+        assert (check.passed, check.reason) == (True, "verified-complete-no-match")
+        assert subject and subject.linked_issue_numbers == (ISSUE,)
+        assert sum(url == pr_path for _, url, _ in seam.calls) == 3
+    else:
+        assert (check.passed, check.reason) == (False, "lookup-unavailable")

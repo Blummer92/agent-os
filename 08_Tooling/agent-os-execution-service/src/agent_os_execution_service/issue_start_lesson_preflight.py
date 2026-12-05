@@ -153,6 +153,21 @@ def _requested_lesson_skips(
             break
 
 
+def resolve_issue_start_materiality(
+    specialized_knowledge_required: bool | None,
+    *,
+    known_knowledge_refs: tuple[str, ...],
+    library_hints: tuple[str, ...],
+) -> tuple[bool, str]:
+    """Keep #2780's issue-start policy shared by the producer and classifier."""
+    if specialized_knowledge_required is None:
+        material = bool(known_knowledge_refs or library_hints)
+        return material, "inferred-material" if material else "inferred-not-material"
+    return specialized_knowledge_required, (
+        "caller-asserted-material" if specialized_knowledge_required else "caller-asserted-not-material"
+    )
+
+
 def activate_issue_start_lesson_preflight(
     *,
     repository: str,
@@ -183,19 +198,9 @@ def activate_issue_start_lesson_preflight(
     if type(task_reference) is not str or not task_reference.strip():
         raise ValueError("task_reference must be non-empty exact text")
 
-    # #2780: ordinary issue scope metadata is matching context, not proof
-    # that advisory Lessons Learned are material. Preserve explicit caller
-    # decisions and use only deterministic issue-start positive signals when
-    # the tri-state was omitted.
-    issue_start_materiality = specialized_knowledge_required
-    if issue_start_materiality is None:
-        issue_start_materiality = bool(known_knowledge_refs or library_hints)
-        # #3418/#2425: the #2780 default is unchanged, but an inferred decision
-        # is reported as inferred so omitted materiality never silently reads
-        # as a caller-asserted not-needed.
-        materiality_source = "inferred-" + ("material" if issue_start_materiality else "not-material")
-    else:
-        materiality_source = "caller-asserted-" + ("material" if issue_start_materiality else "not-material")
+    issue_start_materiality, materiality_source = resolve_issue_start_materiality(
+        specialized_knowledge_required, known_knowledge_refs=known_knowledge_refs, library_hints=library_hints,
+    )
 
     request = CodingKnowledgeRequest(
         task_reference=task_reference,
@@ -274,4 +279,4 @@ def activate_issue_start_lesson_preflight(
     }
 
 
-__all__ = ["activate_issue_start_lesson_preflight", "guidance_digest", "selected_lesson_provenance"]
+__all__ = ["activate_issue_start_lesson_preflight", "guidance_digest", "resolve_issue_start_materiality", "selected_lesson_provenance"]

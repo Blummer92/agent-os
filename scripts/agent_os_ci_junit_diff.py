@@ -72,6 +72,32 @@ def skipped_node_ids(xml: bytes) -> set[str]:
     return {ident for ident, skipped in _testcases(xml) if skipped}
 
 
+def testcase_property(xml: bytes, name: str) -> dict[str, str]:
+    """``identity -> value`` of one ``<property>`` inside each ``<testcase>``.
+
+    Same strict parse as :func:`node_ids`. A testcase without the property is
+    absent from the result; one naming it twice, with different values, is
+    rejected rather than resolved.
+    """
+    _testcases(xml)  # identity, duplicate, and pytest-9 bounds
+    root = ET.fromstring(xml)
+    out: dict[str, str] = {}
+    for suite in [root] if root.tag == "testsuite" else list(root):
+        for case in suite.findall("testcase"):
+            ident = f"{case.attrib.get('classname') or case.attrib.get('file') or ''}::{case.attrib['name']}"
+            values = {
+                prop.attrib.get("value", "")
+                for props in case.findall("properties")
+                for prop in props.findall("property")
+                if prop.attrib.get("name") == name
+            }
+            if len(values) > 1:
+                raise ValueError("junit-conflicting-testcase-property")
+            if values:
+                out[ident] = values.pop()
+    return out
+
+
 def junit_outcomes(xml: bytes) -> dict:
     """Independently veto failed JUnit outcomes without changing NC07 identities.
 

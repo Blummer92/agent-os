@@ -1,0 +1,274 @@
+"""Comment-free create-only publication of entries reviewed on protected main."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from .admission import MAX_EVENT_BYTES, REPOSITORY, REPOSITORY_ID, WORKFLOW_REF, WriteBlocked, _get, notion_id
+from . import catalog
+from .catalog import entry_for
+from .relevance_qualification import qualify_automatic_enrollment, reviewed_reader_contract
+from .runner import _save_receipt
+
+MANIFEST = "scripts/agent_os_notion_lessons_write/auto_publish_ids.json"
+MAIN_REF = "refs/heads/main"
+MAX_MANIFEST_BYTES = 16 * 1024
+MAX_ENTRIES = 128
+_SHA = re.compile(r"[0-9a-f]{40}")
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
+_POLICY_SUFFIX = ":new-surface-off-v1"
+_LOCAL_REASON_CODES = frozenset({
+    "auto-context-untrusted", "auto-enrollment-invalid", "auto-entry-not-create",
+    "auto-create-digest-unverified", "auto-reader-contract-invalid", "auto-reviewed-content-duplicate",
+    "auto-main-moved", "auto-draft-defaults-unverified", "auto-repository-unverified",
+})
+
+
+def _unique_manifest_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise WriteBlocked("auto-enrollment-invalid")
+    return fields
+
+
+def _manifest(raw: bytes) -> dict[str, str | None]:
+    if type(raw) is not bytes or len(raw) > MAX_MANIFEST_BYTES:
+        raise WriteBlocked("auto-enrollment-invalid")
+    data = json.loads(raw, object_pairs_hook=_unique_manifest_fields)
+    if type(data) is not dict or type(data.get("version")) is not int:
+        raise WriteBlocked("auto-enrollment-invalid")
+    version = data["version"]
+    fields = {"version", "request_ids"}
+    if version == 2:
+        fields.add("entry_sha256")
+    if version not in (1, 2) or set(data) != fields:
+        raise WriteBlocked("auto-enrollment-invalid")
+    ids = data["request_ids"]
+    if (type(ids) is not list or len(ids) > MAX_ENTRIES
+            or any(type(key) is not str or _KEY.fullmatch(key) is None for key in ids)
+            or ids != sorted(set(ids))):
+        raise WriteBlocked("auto-enrollment-invalid")
+    if version == 1:
+        return dict.fromkeys(ids)  # legacy history only, never permission to write
+    digest_map = data["entry_sha256"]
+    if (type(digest_map) is not dict or digest_map.keys() != set(ids)
+            or any(type(value) is not str or _DIGEST.fullmatch(value) is None
+                   for value in digest_map.values())):
+        raise WriteBlocked("auto-enrollment-invalid")
+    return digest_map
+
+
+def reviewed_entry_digest(entry) -> str:
+    raw = json.dumps({"target_lesson_id": entry["target_lesson_id"],
+                      "properties": dict(entry["properties"])}, ensure_ascii=True,
+                     sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _verify_create_entry(entry, expected_digest):
+    if entry["target_lesson_id"] is not None:
+        raise WriteBlocked("auto-entry-not-create")
+    if (type(expected_digest) is not str or _DIGEST.fullmatch(expected_digest) is None
+            or reviewed_entry_digest(entry) != expected_digest):
+        raise WriteBlocked("auto-create-digest-unverified")
+    return entry
+
+
+def select_request(event: dict, env, *, checkout_sha: str, read_manifest, is_ancestor,
+                   load_entry=entry_for) -> tuple[str, str]:
+    """Admit only the original trusted push event (including an exact replay)."""
+    repository = event.get("repository")
+    head = env.get("GITHUB_SHA", "")
+    if (
+        env.get("AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH") != "true"
+        or env.get("GITHUB_REPOSITORY") != REPOSITORY
+        or env.get("GITHUB_REF") != MAIN_REF or env.get("GITHUB_REF_PROTECTED") != "true"
+        or env.get("GITHUB_WORKFLOW_REF") != WORKFLOW_REF
+        or _SHA.fullmatch(head) is None or head == "0" * 40
+        or checkout_sha != head
+        or type(repository) is not dict or repository.get("id") != REPOSITORY_ID
+        or repository.get("full_name") != REPOSITORY or repository.get("default_branch") != "main"
+    ):
+        raise WriteBlocked("auto-context-untrusted")
+    if env.get("GITHUB_EVENT_NAME") != "push":
+        raise WriteBlocked("auto-context-untrusted")
+    before = event.get("before")
+    if (event.get("ref") != MAIN_REF or event.get("after") != head
+            or event.get("forced") is not False or event.get("deleted") is not False
+            or event.get("created") is not False or type(before) is not str
+            or _SHA.fullmatch(before) is None or before in {head, "0" * 40}
+            or not is_ancestor(before, head)):
+        raise WriteBlocked("auto-context-untrusted")
+    previous = _manifest(read_manifest(before))
+    current = _manifest(read_manifest(head))
+    if (not previous.keys() < current.keys()
+            or len(current.keys() - previous.keys()) != 1
+            or any(current[key] != digest for key, digest in previous.items())):
+        raise WriteBlocked("auto-enrollment-invalid")
+    key, = current.keys() - previous.keys()
+    try:
+        entry = load_entry(key)
+    except (KeyError, TypeError, ValueError):
+        raise WriteBlocked("auto-entry-not-create") from None
+    digest = current[key]
+    _verify_create_entry(entry, digest)
+    return key, digest
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(("git", *args), check=False, capture_output=True, timeout=10)
+
+
+def _read_manifest(sha: str) -> bytes:
+    ref = f"{sha}:{MANIFEST}"
+    size = _git("cat-file", "-s", ref)
+    if size.returncode != 0:
+        # The initial installation must have a real prior commit; only absence
+        # of this fixed path on that existing tree counts as the empty seed.
+        prior_tree = _git("ls-tree", sha, "--", MANIFEST)
+        if prior_tree.returncode != 0 or prior_tree.stdout:
+            raise WriteBlocked("auto-enrollment-invalid")
+        return b'{"version":1,"request_ids":[]}'
+    if not size.stdout.strip().isdigit() or int(size.stdout) > MAX_MANIFEST_BYTES:
+        raise WriteBlocked("auto-enrollment-invalid")
+    blob = _git("show", ref)
+    if blob.returncode != 0 or len(blob.stdout) != int(size.stdout):
+        raise WriteBlocked("auto-enrollment-invalid")
+    return blob.stdout
+
+
+def _verify_publishable_create(key, expected_digest):
+    entry = _verify_create_entry(entry_for(key), expected_digest)
+    values = entry["properties"]
+    if not reviewed_reader_contract(values):
+        raise WriteBlocked("auto-reader-contract-invalid")
+    # The permanent claim covers a title. Refuse title-only duplicates in the
+    # reviewed catalog before trusting an external index to see the first row.
+    authored = {k: v for k, v in values.items() if k != "Lesson Learned"}
+    if any(other_key != key and other["target_lesson_id"] is None
+           and other["properties"].get("Lesson Learned") != values["Lesson Learned"]
+           and {k: v for k, v in other["properties"].items() if k != "Lesson Learned"} == authored
+           for other_key, other in catalog.LESSONS.items()):
+        raise WriteBlocked("auto-reviewed-content-duplicate")
+    if not qualify_automatic_enrollment(key):
+        raise WriteBlocked("auto-reader-contract-invalid")
+    return entry
+
+
+def publish_reviewed_create(key, *, expected_digest, head, policy, client, current_main):
+    """Use the existing duplicate scan, shared reservation, and strict draft readback."""
+    from .writer import _execute_entry
+    entry = _verify_publishable_create(key, expected_digest)
+    draft = dict(entry["properties"])
+    # The owner-attested defaults are destination-bound and checked before any
+    # mutation. Activation fields still never appear in the Notion payload.
+    approved_source = notion_id(client.source_id)
+    if policy != approved_source + _POLICY_SUFFIX:
+        raise WriteBlocked("auto-draft-defaults-unverified")
+
+    reservation_acquired = False
+
+    def reserve(source_id):
+        nonlocal reservation_acquired
+        if source_id != approved_source:
+            raise WriteBlocked("auto-draft-defaults-unverified")
+        if current_main() != head:
+            raise WriteBlocked("auto-main-moved")
+        _verify_create_entry(entry_for(key), expected_digest)
+        client.reserve_create(key)
+        reservation_acquired = True
+        if current_main() != head:
+            raise WriteBlocked("auto-main-moved")  # permanent reservation; no post
+        _verify_create_entry(entry_for(key), expected_digest)
+
+    result = _execute_entry(client, request_id=key, draft_lesson=draft, reserve_draft=reserve,
+                            require_reader_contract=True)
+    if reservation_acquired:
+        # The permanent claim outlives a post-reservation refusal; report it.
+        result["create_reservation_acquired"] = True
+    return result
+
+
+def _main_sha() -> str | None:
+    try:
+        return _get("/branches/main").get("commit", {}).get("sha")
+    except Exception:
+        return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--phase", required=True, choices=("admit", "execute"))
+    parser.add_argument("--event", type=Path, required=True)
+    parser.add_argument("--receipt", type=Path, required=True)
+    args = parser.parse_args(argv)
+    # A crash during execution must leave a conservative receipt. It is local
+    # to this run; workflow summary never reads admission instead.
+    receipt = {"status": "blocked", "reason_code": "auto-repository-unverified", "write_attempts": 0}
+    try:
+        with args.event.open("rb") as stream:
+            raw = stream.read(MAX_EVENT_BYTES + 1)
+        if len(raw) > MAX_EVENT_BYTES:
+            raise WriteBlocked("auto-context-untrusted")
+        event = json.loads(raw, object_pairs_hook=_unique_manifest_fields)
+        checkout = _git("rev-parse", "--verify", "HEAD")
+        if type(event) is not dict or checkout.returncode != 0:
+            raise WriteBlocked("auto-context-untrusted")
+        key, digest = select_request(event, os.environ, checkout_sha=checkout.stdout.decode("ascii").strip(),
+                             read_manifest=_read_manifest, is_ancestor=lambda before, after:
+                             _git("merge-base", "--is-ancestor", before, after).returncode == 0)
+        if args.phase == "admit":
+            _verify_publishable_create(key, digest)
+        receipt = {"status": "admitted", "reason_code": "reviewed-main-enrollment", "write_attempts": 0}
+        if args.phase == "execute":
+            from .live import LiveLessonsClient
+            from .verify_live_write import verify_persisted_write
+            head = os.environ["GITHUB_SHA"]
+            if _main_sha() != head:
+                raise WriteBlocked("auto-main-moved")
+            client = LiveLessonsClient(key)
+            policy = os.environ.get("AGENT_OS_AUTO_DRAFT_SOURCE_POLICY", "")
+            if policy != client.source_id + _POLICY_SUFFIX:
+                raise WriteBlocked("auto-draft-defaults-unverified")
+            receipt = {"status": "uncertain", "reason_code": "execution-incomplete", "write_attempts": 1}
+            if not _save_receipt(args.receipt, receipt):
+                return 1
+            result = publish_reviewed_create(key, expected_digest=digest, head=head,
+                                             policy=policy, client=client, current_main=_main_sha)
+            _verify_create_entry(entry_for(key), digest)
+            verification = verify_persisted_write(
+                result, LiveLessonsClient, expected_request_id=key, require_dormant=True,
+                require_reader_compatible=True,
+            )
+            receipt = {name: result.get(name) for name in ("status", "reason_code", "write_attempts", "lesson_id")}
+            receipt["verification"] = verification["status"]
+            if receipt["status"] == "persisted" and receipt["verification"] != "verified-current-state":
+                receipt.update(status="uncertain", reason_code="independent-readback-unconfirmed")
+            elif receipt["status"] == "unchanged" and receipt["verification"] != "no-new-write":
+                # A replay cannot certify a row this route may not report as a draft.
+                receipt.update(status="blocked", reason_code=verification["reason_code"])
+            if result.get("create_receipt_recovered") is True:
+                receipt["create_receipt_recovered"] = True
+            if result.get("create_reservation_acquired") is True and receipt["status"] != "persisted":
+                receipt["create_reservation_acquired"] = True
+    except Exception as exc:
+        if receipt["status"] != "uncertain":
+            reason = str(exc) if isinstance(exc, WriteBlocked) and str(exc) in _LOCAL_REASON_CODES else "auto-repository-unverified"
+            receipt = {"status": "blocked", "reason_code": reason, "write_attempts": 0}
+    if not _save_receipt(args.receipt, receipt):
+        return 1
+    if args.phase == "admit":
+        return 0 if receipt["status"] == "admitted" else 1
+    return 0 if (receipt.get("status"), receipt.get("verification")) in {
+        ("persisted", "verified-current-state"), ("unchanged", "no-new-write")
+    } else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

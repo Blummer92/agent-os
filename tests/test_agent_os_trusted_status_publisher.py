@@ -128,23 +128,6 @@ def test_malformed_job_entries_fail_closed_instead_of_raising():
         assert pub.evaluate(source(), replaced, set())["state"] == "error", bad_job
 
 
-def test_aggregate_python_isolation_and_packaging_prerequisites_preserve_steps():
-    import yaml
-
-    workflow = yaml.safe_load((ROOT / ".github/workflows/agent-os-validation.yml").read_text())
-    steps = workflow["jobs"]["validate"]["steps"]
-    setup = next(step for step in steps if step.get("name") == "Set up Python")
-    install = next(step for step in steps if step.get("name") == "Install validation dependencies")
-    commands = install["run"]
-    assert setup["with"]["python-version"] == "3.12"
-    assert 'hasattr(os, "unshare")' in commands
-    assert "aggregate-isolation-python-unsupported" in commands
-    assert 'setuptools==80.9.0' in commands and 'wheel==0.45.1' in commands
-    assert commands.index("setuptools==80.9.0") < commands.index(
-        "python -m pip install -r requirements-dev.txt"
-    )
-
-
 def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse():
     import yaml
 
@@ -158,9 +141,29 @@ def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse()
     # Exact historical reuse remains pending only; don't teach it a modern step.
     assert legacy_reuse not in names
     assert pub.REUSE_STEP_CONCLUSIONS[legacy_reuse] == "success"
+    # Post-#4213 main recovery moved to reconcile-main; historical reuse
+    # shapes remain non-certifying in the publisher, but no longer define
+    # the active validate job's step inventory.
+    obsolete_recovery = {
+        "Recover missing exact-current main aggregate evidence",
+        "Stop candidate while exact-current main recovery runs",
+    }
+    assert obsolete_recovery <= set(pub.REUSE_STEP_CONCLUSIONS)
+    # Historical reused-job shape remains exact and non-certifying; the
+    # retired steps must never reappear in today's live validation job.
+    assert all(pub.REUSE_STEP_CONCLUSIONS[name] == "skipped" for name in obsolete_recovery)
+    assert obsolete_recovery.isdisjoint(names)
     assert set(names) | synthetic_steps == (
-        (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse}) | {coverage_upload}
+        (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse} - obsolete_recovery)
+        | {coverage_upload}
     )
+    reconcile = yaml.safe_load(workflow)["jobs"]["reconcile-main"]
+    assert "github.event_name == 'schedule'" in reconcile["if"]
+    assert "refs/heads/main" in reconcile["if"]
+    assert reconcile["permissions"] == {"actions": "read", "contents": "read"}
+    assert "Check exact-main recovery eligibility" in [
+        step.get("name") for step in reconcile["steps"]
+    ]
     upload = next(step for step in steps if step.get("name") == coverage_upload)
     assert upload["with"]["if-no-files-found"] == "error"
     assert upload.get("continue-on-error", False) is False

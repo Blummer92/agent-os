@@ -109,15 +109,11 @@ class LiveLessonsClient:
                      "Content-Type": "application/json"},
         )
         # No retries, redirects, caller URLs, headers, HTTP methods or body keys.
+        from agent_os_notion_binding import read_notion_json_object
+
         try:
             with self._opener.open(request, timeout=25) as response:
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
-            if len(raw) > MAX_RESPONSE_BYTES:
-                raise ValueError
-            output = json.loads(raw)
-            if not isinstance(output, Mapping):
-                raise ValueError
-            return output
+                return read_notion_json_object(response, max_bytes=MAX_RESPONSE_BYTES)
         except Exception:
             raise WriteBlocked("notion-write-outcome-unconfirmed") from None
 

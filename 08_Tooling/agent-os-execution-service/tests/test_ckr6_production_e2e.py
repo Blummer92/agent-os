@@ -157,9 +157,21 @@ def approve_policy(tmp_path, result):
 
 def run_ci(service, sim, clock, root, *, head, zip_xml=PASSING_XML, event_head=None):
     observed = iso(clock() - timedelta(hours=1))
-    seam = CiSeam(sim, actions_routes(head, _zip(zip_xml), observed))
+    artifact = _zip(zip_xml)
+    seam = CiSeam(sim, actions_routes(head, artifact, observed))
     event = {"pull_request": {"number": PR, "head": {"sha": event_head or head}}}
-    return ci.run_fulfillment(seam, GITHUB_TOKEN, repository=REPO, event=event, policy_root=root)
+    # Exercise the verifier contract with synthetic provenance. The public
+    # launcher has no authenticated producer and cannot accept this fixture.
+    binding = ci.ProducerBinding(REPO, PR, head, VALIDATION, RUN_ID, ATTEMPT,
+                                 JOB_ID, ARTIFACT_ID, hashlib.sha256(artifact).hexdigest())
+
+    def read_fixture(repository, run_id, attempt, artifact_id):
+        if (repository, run_id, attempt, artifact_id) == (REPO, RUN_ID, ATTEMPT, ARTIFACT_ID):
+            return binding
+        return None
+
+    return ci._run_fulfillment(seam, GITHUB_TOKEN, repository=REPO, event=event,
+                               policy_root=root, producer=read_fixture)
 
 
 def test_full_production_path_host_to_fulfillment(stack):

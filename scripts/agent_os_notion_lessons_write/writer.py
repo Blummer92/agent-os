@@ -14,13 +14,17 @@ from collections.abc import Mapping
 import re
 import unicodedata
 from .admission import AdmittedRequest, WriteBlocked, notion_id
-from .catalog import LESSON_ID, MAX_SUPPORTING_REFS, NARRATIVE_TYPES, PROTECTED_FIELDS, REQUEST_ID, SOURCE_LINK, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, _valid_supporting_ref, entry_for, lesson_for
+from .catalog import LESSON_ID, MAX_SUPPORTING_REFS, NARRATIVE_TYPES, PROTECTED_FIELDS, REQUEST_ID, SOURCE_LINK, SUPPORTING_CASES, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, _valid_supporting_ref, entry_for, lesson_for, valid_supporting_cases, validate_entry
 
 
 def properties(request_id: str = REQUEST_ID) -> dict:
     """Notion property payload for exactly the reviewed fields of one entry."""
+    return _lesson_properties(lesson_for(request_id))
+
+
+def _lesson_properties(lesson: Mapping) -> dict:
     payload = {}
-    for name, value in lesson_for(request_id).items():
+    for name, value in lesson.items():
         kind = WRITABLE_TYPES[name]
         if name == SUPPORTING_SOURCE_LINKS:
             # One canonical ref per rich_text item; the catalog already
@@ -64,13 +68,16 @@ def _text(items: object) -> str:
         if not isinstance(text, Mapping):
             raise WriteBlocked("malformed-page-properties")
         value = item.get("plain_text", text.get("content"))
+        if ("plain_text" in item and "content" in text
+                and item["plain_text"] != text["content"]):
+            raise WriteBlocked("inconsistent-page-text")
         if type(value) is not str or len(value) > 2000:
             raise WriteBlocked("malformed-page-properties")
         texts.append(value)
     return "".join(texts)
 
 
-def _values(page: Mapping, names) -> dict:
+def _values(page: Mapping, names, *, allow_empty_old_cases: bool = False) -> dict:
     """Comparable values for the named reviewed fields only."""
     raw = page.get("properties")
     if not isinstance(raw, Mapping):
@@ -81,6 +88,31 @@ def _values(page: Mapping, names) -> dict:
         prop = raw.get(name)
         if not isinstance(prop, Mapping) or prop.get("type") != kind:
             raise WriteBlocked("page-property-type-mismatch")
+        if kind in ("title", "rich_text", "multi_select") and (
+                prop.get("has_more", False) is not False or prop.get("next_cursor") is not None):
+            raise WriteBlocked("incomplete-page-property")
+        if name == SUPPORTING_CASES:
+            items = prop.get("rich_text")
+            if allow_empty_old_cases and type(items) is list and not items:
+                values[name] = ""
+                continue
+            if type(items) is not list or not 1 <= len(items) <= 20:
+                raise WriteBlocked("malformed-supporting-cases")
+            parts = []
+            for segment in items:
+                if not isinstance(segment, Mapping) or segment.get("type") != "text":
+                    raise WriteBlocked("malformed-supporting-cases")
+                text = segment.get("text")
+                if (not isinstance(text, Mapping) or type(text.get("content")) is not str
+                        or text.get("link") is not None or segment.get("href") is not None
+                        or segment.get("plain_text", text["content"]) != text["content"]):
+                    raise WriteBlocked("malformed-supporting-cases")
+                parts.append(text["content"])
+            value = "".join(parts)
+            if not valid_supporting_cases(value):
+                raise WriteBlocked("malformed-supporting-cases")
+            values[name] = value
+            continue
         if name == SUPPORTING_SOURCE_LINKS:
             # Read back one ref per rich_text item, in order; joining them
             # into one string would destroy the per-ref boundary the
@@ -111,7 +143,14 @@ def _values(page: Mapping, names) -> dict:
         elif kind == "multi_select":
             if type(item) is not list or len(item) > 100:
                 raise WriteBlocked("malformed-page-properties")
-            values[name] = tuple(option.get("name") for option in item if isinstance(option, Mapping))
+            options = []
+            for option in item:
+                name_value = option.get("name") if isinstance(option, Mapping) else None
+                if (type(name_value) is not str or not 1 <= len(name_value) <= 100
+                        or name_value.strip() != name_value or name_value in options):
+                    raise WriteBlocked("malformed-page-properties")
+                options.append(name_value)
+            values[name] = tuple(options)
         else:
             values[name] = item
     return values
@@ -520,7 +559,7 @@ def activation_prerequisites(page: Mapping) -> dict:
     }
 
 
-def _create_protected_fields_safe(page: Mapping) -> bool:
+def _create_protected_fields_safe(page: Mapping, *, require_new: bool = False) -> bool:
     """A newly created lesson cannot acquire owner-only activation by accident.
 
     The live database may default Status to New; Surface remains false. An
@@ -537,7 +576,7 @@ def _create_protected_fields_safe(page: Mapping) -> bool:
             or surface.get("checkbox") is not False):
         return False
     selection = status.get("select")
-    return selection is None or (
+    return (not require_new and selection is None) or (
         isinstance(selection, Mapping) and selection.get("name") == "New"
     )
 
@@ -552,17 +591,36 @@ def _page_state(page: Mapping) -> tuple:
 
 def execute(request: AdmittedRequest, client) -> dict:
     """Consume owner admission under the existing policy, never infer authority."""
+    return _execute_entry(
+        client, request_id=request.request_id, comment_id=request.comment_id,
+        expected_lesson_id=request.expected_lesson_id, expected_revision=request.expected_revision,
+    )
+
+
+def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
+                   expected_revision=None, draft_lesson=None, reserve_draft=None,
+                   require_reader_contract=False) -> dict:
+    """Shared guarded writer; the optional protected draft routes are create-only.
+
+    ``require_reader_contract`` is the caller's policy: only a route whose
+    reviewed payload carries explicit applicability may demand it.
+    """
     result = {
-        "request_id": request.request_id, "comment_id": request.comment_id,
+        "request_id": request_id, "comment_id": comment_id,
         "status": "blocked", "reason_code": "precheck-incomplete",
         "write_attempts": 0, "readback_verified": False,
         "page_id": None, "lesson_id": None, "revision": None,
         "activation_prerequisites": None,
     }
     try:
-        entry = entry_for(request.request_id)
+        if draft_lesson is None:
+            entry = entry_for(request_id)
+        else:
+            if expected_lesson_id is not None or expected_revision is not None or reserve_draft is None:
+                raise WriteBlocked("qa-draft-create-only")
+            entry = validate_entry({"target_lesson_id": None, "properties": draft_lesson})
         lesson, target = dict(entry["properties"]), entry["target_lesson_id"]
-        if target != request.expected_lesson_id:
+        if target != expected_lesson_id:
             raise WriteBlocked("reviewed-target-lesson-mismatch")
         source_id = notion_id(client.verify_binding())
         _check_schema(client.schema(), source_id, lesson)
@@ -599,11 +657,11 @@ def execute(request: AdmittedRequest, client) -> dict:
             result.update(page_id=page_id, lesson_id=_lesson_id(existing),
                           revision=existing["last_edited_time"])
             added_supporting_refs = _check_evidence_append(existing, lesson)
-            if _values(existing, lesson) == lesson:
+            if _values(existing, lesson, allow_empty_old_cases=True) == lesson:
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
                               activation_prerequisites=activation_prerequisites(existing))
                 return result
-            if request.expected_revision != existing["last_edited_time"]:
+            if expected_revision != existing["last_edited_time"]:
                 result.update(status="conflict", reason_code="stale-revision-refused")
                 return result
             # Reacquire at the mutation boundary. Never overwrite a newer page.
@@ -625,14 +683,17 @@ def execute(request: AdmittedRequest, client) -> dict:
                 result.update(status="blocked", reason_code="possible-semantic-duplicate",
                               duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)
                 return result
-        intended = properties(request.request_id)
+        intended = _lesson_properties(lesson)
         if page_id is None:
             # Durable, atomic create-once reservation BEFORE any Notion POST.
             # GitHub's fixed ref namespace is keyed by normalized reviewed
             # title, so another authorized request cannot race a lagging
             # Notion title index. A failed/previously held reservation refuses
             # with ZERO Notion attempts; never reuse or automatically release.
-            client.reserve_create(request.request_id)
+            if draft_lesson is None:
+                client.reserve_create(request_id)
+            else:
+                reserve_draft(source_id)
             result["create_reservation_acquired"] = True
         # No automatic retry, including timeout/429/provider errors. Once a
         # write is attempted, uncertainty must never be reported as zero writes.
@@ -678,7 +739,7 @@ def execute(request: AdmittedRequest, client) -> dict:
         result["page_id"] = page_id
         readback = client.get_page(page_id)
         _page(readback, source_id, page_id)
-        if existing is None and not _create_protected_fields_safe(readback):
+        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None):
             result.update(reason_code="protected-field-present-after-create")
             return result
         if receipt_mismatch:
@@ -687,6 +748,12 @@ def execute(request: AdmittedRequest, client) -> dict:
         if _values(readback, lesson) != lesson:
             result.update(reason_code="canonical-readback-mismatch")
             return result
+        if require_reader_contract:
+            from .relevance_qualification import reader_contract_accepts
+
+            if not reader_contract_accepts(readback):
+                result.update(reason_code="canonical-reader-contract-invalid")
+                return result
         if existing is not None:
             before = {key: value for key, value in existing["properties"].items() if key not in lesson}
             after = {key: value for key, value in readback["properties"].items() if key not in lesson}

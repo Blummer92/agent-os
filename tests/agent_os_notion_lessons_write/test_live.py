@@ -211,12 +211,15 @@ class WorkflowTests(unittest.TestCase):
         # Create-once protection requires an atomic, permanent GitHub ref.
         # Only the trusted main workflow with owner admission can use this
         # contents:write scope, and the token is passed only to execute.
-        self.assertEqual(value["permissions"], {"contents": "write"})
-        self.assertFalse(value["concurrency"]["cancel-in-progress"])
+        writer = value["jobs"]["lessons_write"]
+        self.assertEqual(value["permissions"], {})
+        self.assertEqual(writer["permissions"], {"contents": "write"})
+        self.assertFalse(writer["concurrency"]["cancel-in-progress"])
+        self.assertIn("github.event_name == 'issue_comment'", writer["if"])
         triggers = value.get("on", value.get(True))
-        self.assertEqual(set(triggers), {"issue_comment"})
+        self.assertEqual(set(triggers), {"issue_comment", "workflow_run", "push"})
         self.assertEqual(triggers["issue_comment"]["types"], ["created"])
-        steps = value["jobs"]["lessons_write"]["steps"]
+        steps = writer["steps"]
         secrets = [step for step in steps if "NOTION_TOKEN" in step.get("env", {})]
         self.assertEqual(len(secrets), 1)
         names = [step.get("name") for step in steps]
@@ -235,6 +238,29 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn("NOTION_TOKEN", step.get("env", {}))
         self.assertEqual(secrets[0]["env"]["AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"], "${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}")
         self.assertTrue(all("continue-on-error" not in step for step in steps))
+
+    def test_auto_publication_uses_protected_main_and_spares_the_read_only_probe(self):
+        import yaml
+        value = yaml.safe_load((ROOT / WORKFLOW_PATH).read_text())
+        triggers = value.get("on", value.get(True))
+        self.assertEqual(triggers["push"]["branches"], ["main"])
+        self.assertEqual(triggers["push"]["paths"],
+                         ["scripts/agent_os_notion_lessons_write/auto_publish_ids.json"])
+        jobs = value["jobs"]
+        auto = jobs["reviewed_draft_auto_publish"]
+        self.assertIn("github.ref_protected", auto["if"])
+        self.assertIn("vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH == 'true'", auto["if"])
+        self.assertEqual(auto["concurrency"], jobs["lessons_write"]["concurrency"])
+        self.assertEqual(auto["permissions"], {"contents": "write"})
+        self.assertEqual(auto["steps"][0]["with"]["ref"], "${{ github.sha }}")
+        self.assertEqual(auto["steps"][0]["with"]["fetch-depth"], 0)
+        self.assertFalse(auto["steps"][0]["with"]["persist-credentials"])
+        secrets = [index for index, step in enumerate(auto["steps"])
+                   if "NOTION_TOKEN" in step.get("env", {})]
+        self.assertEqual(secrets, [3])
+        self.assertIn("--phase admit", auto["steps"][2]["run"])
+        self.assertIn("--phase execute", auto["steps"][3]["run"])
+        self.assertNotIn("NOTION_TOKEN", str(jobs["qa_draft_readiness"]))
 
     def test_workflow_is_not_bound_to_one_implementation_issue(self):
         import yaml

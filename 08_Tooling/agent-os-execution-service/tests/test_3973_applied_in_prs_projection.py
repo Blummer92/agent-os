@@ -87,7 +87,14 @@ def sufficient_result(issue_number, lessons=((LESSON, REVISION),)):
 
 
 def _comment(comment_id, body):
-    return {"id": comment_id, "body": body}
+    # Real GitHub records always carry server-assigned authorship and timestamps; CKR v2 metrics
+    # trust only the CKR6 producer for results and the owner for receipts.
+    if body.startswith("<!-- agent-os-ckr6-result:v1 -->"):
+        user = {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}
+    else:
+        user = {"login": "Blummer92", "id": 32861845, "type": "User"}
+    stamp = "2026-11-25T12:00:00Z"
+    return {"id": comment_id, "body": body, "user": user, "created_at": stamp, "updated_at": stamp}
 
 
 def _two_pr_comments():
@@ -457,3 +464,30 @@ def test_projection_rejects_invalid_inputs():
     one = project_applied_prs(LESSON, REVISION, comments, max_displayed=1)
     assert one["displayed"] == 1 and one["additional_count"] == 1
     assert one["applied_prs"][0]["pr_url"] == PR_B
+
+
+@pytest.mark.parametrize("record_index", [0, 1], ids=["result", "receipt"])
+@pytest.mark.parametrize("trust_violation", ["outsider", "edited", "wrong-account-id", "wrong-login"])
+def test_applied_prs_rejects_untrusted_comment_independently(record_index, trust_violation):
+    comments = {3971: _two_pr_comments()[3971]}
+    control = project_applied_prs(LESSON, REVISION, comments)
+    assert control["has_verified_applications"] is True
+    assert control["verified_total"] == 1
+    assert [item["pr_url"] for item in control["applied_prs"]] == [PR_A]
+    assert control["applied_prs"][0]["ckr6_result_comment_id"] == 501
+
+    record = comments[3971][record_index]
+    if trust_violation == "outsider":
+        record["user"] = {"login": "random-outsider", "id": 7, "type": "User"}
+    elif trust_violation == "edited":
+        record["updated_at"] = "2026-11-25T12:05:00Z"
+    elif trust_violation == "wrong-account-id":
+        record["user"] = {**record["user"], "id": 7}
+    else:
+        record["user"] = {**record["user"], "login": "unexpected-login"}
+
+    projection = project_applied_prs(LESSON, REVISION, comments)
+    assert projection["has_verified_applications"] is False
+    assert projection["verified_total"] == 0
+    assert projection["verified_applied_non_pr"] == 0
+    assert projection["applied_prs"] == []
