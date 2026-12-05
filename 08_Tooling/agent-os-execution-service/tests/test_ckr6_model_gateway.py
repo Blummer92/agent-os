@@ -1924,6 +1924,26 @@ def _run_one_shot_on_hosted_privileged_runner() -> None:
         )
 
 
+def _assert_privileged_witness_isolation_available(*, available: bool) -> None:
+    """A sanitized privileged child must fail explicitly, never recurse into a skip."""
+    if not available and os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
+        from agent_os_execution_service.ckr6_model_gateway import supervisor
+        pytest.fail(
+            "privileged-witness-isolation-unavailable:"
+            f"root={os.geteuid() == 0};"
+            f"unshare={hasattr(os, 'unshare')};"
+            f"worker-uid-mapped={supervisor._uid_mapped(supervisor._DEFAULT_WORKER_UID_START)}"
+        )
+
+
+def test_privileged_witness_capability_failure_is_not_skipped(monkeypatch):
+    """Never count an unavailable privileged worker as a skipped witness."""
+    monkeypatch.setenv("AOS_CKR6_CI_PRIVILEGED_WITNESS", "1")
+    with pytest.raises(pytest.fail.Exception, match="privileged-witness-isolation-unavailable"):
+        _assert_privileged_witness_isolation_available(available=False)
+    _assert_privileged_witness_isolation_available(available=True)
+
+
 def test_isolated_worker_one_shot_guidance_pilot(request):
     import os
     import sys
@@ -1936,7 +1956,9 @@ def test_isolated_worker_one_shot_guidance_pilot(request):
         # The test interpreter remains the installed hosted Python environment.
         assert os.path.isfile("/usr/bin/python3")
         sys.executable = "/usr/bin/python3"
-    if not isolation_available():
+    available = isolation_available()
+    _assert_privileged_witness_isolation_available(available=available)
+    if not available:
         return _run_one_shot_on_hosted_privileged_runner()
     provider = request.getfixturevalue("provider_process")
     source = r"""
