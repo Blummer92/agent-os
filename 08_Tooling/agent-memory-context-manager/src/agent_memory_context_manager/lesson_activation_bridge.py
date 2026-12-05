@@ -31,6 +31,8 @@ from .coding_knowledge_selection import (
     CodingKnowledgeRequest,
     KnowledgeCurrentness,
     RetrievalEscalation,
+    _APPLICABILITY_MAX_CASES,
+    _APPLICABILITY_REASON,
     _EXECUTED_REVISION_REASON,
     _LIBRARY_TIE_REASON,
     _NOTION_EXECUTOR_REASON,
@@ -45,6 +47,7 @@ from .lesson_preflight import (
     LessonRecordEvidence,
     LessonRetrievalStatus,
     _as_selection_candidate,
+    _lesson_is_eligible,
     consume_lesson_preflight,
     plan_lesson_preflight,
 )
@@ -94,6 +97,11 @@ _GOVERNANCE_PREFIXES = (
 )
 _GUARDRAIL_PROPERTY = "Guardrail"
 _NEXT_TIME_PROPERTY = "What To Do Next Time"
+# Optional source-owned applicability record ("Supporting Cases"): a
+# semicolon-separated list of target paths, positive conditions, and
+# exclusions. Read-only; never written by this module. Absent on legacy
+# rows, which behave exactly as today.
+_SUPPORTING_CASES_PROPERTY = "Supporting Cases"
 
 REQUIRED_LESSON_PROPERTIES = (
     _LESSON_ID_PROPERTY,
@@ -141,6 +149,9 @@ _LEARNING_TYPE_CAPABILITY: dict[str, str] = {
     "Scope/permission lesson": "authorization-routing",
     "Trigger lesson": "scheduling",
 }
+
+
+_INVALID_SUPPORTING_CASES = "invalid-supporting-cases"
 
 
 class LessonActivationError(ValueError):
@@ -299,6 +310,16 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
     if lesson_id is None:
         return LessonActivationSkip(None, "missing-stable-identity")
 
+    # Preserve an identity-scoped case refusal even if another property
+    # is also invalid. Otherwise a clean-looking twin can reach CKR2.
+    applicability_cases = (
+        _parse_applicability_cases(properties[_SUPPORTING_CASES_PROPERTY])
+        if _SUPPORTING_CASES_PROPERTY in properties
+        else ()
+    )
+    if applicability_cases is None:
+        return LessonActivationSkip(lesson_id, _INVALID_SUPPORTING_CASES)
+
     source_revision = row.get("last_edited_time")
     if not isinstance(source_revision, str) or not source_revision.strip():
         return LessonActivationSkip(lesson_id, "missing-verified-revision")
@@ -379,6 +400,7 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
             keywords=applies_to,
             dropped_supporting_refs=dropped_supporting_refs,
             archived=status == "Archived note",
+            applicability_cases=applicability_cases,
         )
         # Validate CKR2 text invariants inside the per-row isolation boundary.
         _as_selection_candidate(lesson)
@@ -421,11 +443,16 @@ def _bound_relevant_lessons_with_order(
             prior, coverage = _rank_tied_candidates(request, candidates)
             prior_ordered.extend(candidates[i].knowledge_id for i in prior)
             reordered.extend(candidates[i].knowledge_id for i in coverage)
-        # Bound identities first, then retain every original record for those
-        # identities, including otherwise unranked conflicting revisions.
-        ranked_ids = _bounded_identity_order(reordered)
+        # Apply eligibility to the frozen rank, not to its scoring corpus.
+        # Keep every original revision of usable identities for conflict checks.
+        eligible_ids = {lesson.lesson_id for lesson in lessons if _lesson_is_eligible(lesson)}
+        ranked_ids = _bounded_identity_order(
+            identity for identity in reordered if identity in eligible_ids
+        )
         selected_ids = set(ranked_ids)
-        prior_ids = _bounded_identity_order(prior_ordered)
+        prior_ids = _bounded_identity_order(
+            identity for identity in prior_ordered if identity in eligible_ids
+        )
         prior_member_set = set(prior_ids)
         if selected_ids != prior_member_set:
             prior_bounded = tuple(
@@ -501,7 +528,7 @@ def describe_selection_basis(
     only the request's hint fields (never ``task_reference``), does not
     mutate or reorder its inputs, and is never consulted by selection.
     ``tied_identities`` counts DISTINCT lesson IDs in the best bucket over
-    the whole pool given (before the five-ID bound), so a duplicate revision
+    the eligible pool (before the five-ID bound), so a duplicate revision
     counts once.
     """
     best = 0
@@ -510,6 +537,8 @@ def describe_selection_basis(
     via_library_name = False
     hints = {_norm(value) for value in request.library_hints}
     for lesson in lessons:
+        if not _lesson_is_eligible(lesson):
+            continue
         bucket, matched = _match_candidate(request, _as_selection_candidate(lesson))
         if not bucket:
             continue
@@ -532,7 +561,10 @@ def describe_selection_basis(
         basis = "rule-ckr6-mutation-boundary"
     # These source-text matches use the existing conservative tie fallback.
     # The exact mechanism reason travels on each selected lesson, not as a new basis.
-    elif reasons & (_GENERIC_REASONS | {_LIBRARY_TIE_REASON, _NOTION_EXECUTOR_REASON, _PR_REFRESH_REASON}):
+    # Applicability-evidence matches are lexical too, so they share the
+    # generic-tie abstention in the orchestrator; they are not verified
+    # mechanism evidence in the lesson_applicability.py sense.
+    elif reasons & (_GENERIC_REASONS | {_LIBRARY_TIE_REASON, _NOTION_EXECUTOR_REASON, _PR_REFRESH_REASON, _APPLICABILITY_REASON}):
         basis = "generic-unique" if len(tied) <= MAX_SELECTED else "generic-tie-lexical-cut"
     else:  # pragma: no cover - the matcher has no other reason vocabulary
         basis = "no-relevant-signal"
@@ -541,6 +573,18 @@ def describe_selection_basis(
 
 def _bounded_identity_order(ordered: Iterable[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(ordered))[:MAX_LESSON_RECORDS]
+
+
+def _applicability_refused_identity(row: LessonActivationSkip) -> str | None:
+    return row.lesson_id if row.reason == _INVALID_SUPPORTING_CASES else None
+
+
+def _without_refused_applicability(
+    lessons: Iterable[LessonRecordEvidence], refused: set[str],
+) -> tuple[LessonRecordEvidence, ...]:
+    # A discarded copy with invalid cases cannot make its identity look like
+    # a clean legacy row. Suppress only that identity, not unrelated lessons.
+    return tuple(lesson for lesson in lessons if lesson.lesson_id not in refused)
 
 
 def orchestrate_lesson_activation(
@@ -601,13 +645,19 @@ def orchestrate_lesson_activation(
         raise LessonActivationError("paginated retrieval exceeded page bound")
 
     lessons: list[LessonRecordEvidence] = []
+    refused: set[str] = set()
     for row in rows:
         normalized = normalize_lesson_row(row)
         if isinstance(normalized, LessonRecordEvidence):
             _require_known_identity(normalized.lesson_id, known_numbers)
             lessons.append(normalized)
+        elif (identity := _applicability_refused_identity(normalized)) is not None:
+            _require_known_identity(identity, known_numbers)
+            refused.add(identity)
 
-    bounded, rank_order = _bound_relevant_lessons_with_order(request, lessons)
+    bounded, rank_order = _bound_relevant_lessons_with_order(
+        request, _without_refused_applicability(lessons, refused),
+    )
     return consume_lesson_preflight(request, bounded, _ranked_order=rank_order)
 
 
@@ -668,6 +718,48 @@ def _continuation_cursor(raw: Mapping[str, Any], *, at_row_bound: bool) -> str |
     return cursor
 
 
+def _parse_applicability_cases(prop: Any) -> tuple[str, ...] | None:
+    """Return cases, () for an empty provider field, or None for invalid data.
+
+    Never truncate to a subset or let malformed evidence reach the legacy
+    matcher. A Notion row can have an empty rich-text array for this column.
+    """
+    if (
+        not isinstance(prop, Mapping)
+        or prop.get("type") != "rich_text"
+        or prop.get("has_more", False) is not False
+        or prop.get("next_cursor") is not None
+    ):
+        return None
+    items = prop.get("rich_text")
+    if not isinstance(items, list) or len(items) > MAX_ROW_LIST_ITEMS:
+        return None
+    parts: list[str] = []
+    total = 0
+    for item in items:
+        # Rendered plain_text is not authored evidence: the label of a page
+        # mention can change without an edit to the applicability case.
+        if not isinstance(item, Mapping) or item.get("type") != "text":
+            return None
+        authored = item.get("text")
+        value = authored.get("content") if isinstance(authored, Mapping) else None
+        if not isinstance(value, str):
+            return None
+        total += len(value)
+        if total > MAX_GUIDANCE_TEXT_CHARS:
+            return None
+        parts.append(value)
+    text = "".join(parts)
+    if not text.strip():
+        return ()
+    cases = tuple(case.strip() for case in re.split(r"[;\n]+", text) if case.strip())
+    if not cases or len(cases) > _APPLICABILITY_MAX_CASES:
+        return None
+    if any(len(case) > MAX_ROW_TEXT_CHARS for case in cases):
+        return None
+    return cases
+
+
 def _guidance_text(prop: Any) -> tuple[str | None, str]:
     """Advisory narrative text under the shared guidance bound.
 
@@ -699,7 +791,8 @@ def _read_text_segments(items: Any) -> str | None:
         if not isinstance(text, str):
             return None
         parts.append(text)
-    return "".join(parts).strip() or None
+    joined = "".join(parts)
+    return joined.strip() or None
 
 
 def _plain_text(rich_text: Any) -> str | None:
@@ -782,12 +875,16 @@ def _is_supporting_ref(value: str) -> bool:
 def _supporting_source_links(prop: Any, primary: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Parse approved bounded supporting refs: (admitted, dropped).
 
-    One URL per rich-text item, no free-form parsing. A missing property
-    behaves exactly as today (legacy one-link rows). Malformed, foreign,
-    duplicate, oversized, or over-cap refs are dropped and reported -- never
-    admitted, and never voiding the lesson or its primary ref. Dropped
-    entries are truncated to the row text bound so the evidence record
-    itself stays within its finite validation.
+    One URL per rich-text item, no free-form parsing -- except that a
+    plain-text item with no link annotations whose text is a comma- or
+    semicolon-joined list is split into pieces, each validated on its own
+    (see the split branch below). A missing property behaves exactly as
+    today (legacy one-link rows). Malformed, foreign, duplicate, oversized,
+    or over-cap refs are dropped and reported -- never admitted, and never
+    voiding the lesson or its primary ref. Dropped entries are truncated
+    to the row text bound so the evidence record itself stays within its
+    finite validation. Supporting refs never substitute for a missing
+    primary Source Link and never evidence relevance.
     """
     if prop is None:
         return (), ()
@@ -810,6 +907,26 @@ def _supporting_source_links(prop: Any, primary: str | None) -> tuple[tuple[str,
         ref = text.strip()
         if not ref:
             continue
+        # A plain-text list in one rich-text item (comma/semicolon joined,
+        # with no link annotations to bind the whole string to one target)
+        # is split into its pieces; each piece is validated on its own.
+        # Whether live rows use this shape is unverified through the
+        # flattening MCP read surface: both shapes are tested offline, and
+        # an annotated item is never split. See test_ckr2_applicability_evidence.
+        if not _has_link_annotations(item) and ("," in ref or ";" in ref):
+            for piece in (part.strip() for part in re.split(r"[,;]", ref)):
+                if not piece:
+                    continue
+                if (
+                    len(valid) >= MAX_SUPPORTING_REFS
+                    or piece in seen
+                    or not _is_supporting_ref(piece)
+                ):
+                    dropped.append(piece[:MAX_ROW_TEXT_CHARS])
+                    continue
+                seen.add(piece)
+                valid.append(piece)
+            continue
         if (
             not _annotations_agree(item, ref)
             or len(valid) >= MAX_SUPPORTING_REFS
@@ -821,6 +938,14 @@ def _supporting_source_links(prop: Any, primary: str | None) -> tuple[tuple[str,
         seen.add(ref)
         valid.append(ref)
     return tuple(valid), tuple(dropped)
+
+
+def _has_link_annotations(item: Mapping[str, Any]) -> bool:
+    """True when any link annotation binds the whole item to one target."""
+    if item.get("href") is not None or item.get("link") is not None:
+        return True
+    text = item.get("text")
+    return isinstance(text, Mapping) and text.get("link") is not None
 
 
 def _annotations_agree(item: Mapping[str, Any], ref: str) -> bool:

@@ -43,7 +43,7 @@ LEGIT = {
         "import secrets\n\nimport pytest\n\n\n"
         "@pytest.mark.skip(reason='env')\ndef test_skipped():\n    raise AssertionError\n\n\n"
         "@pytest.mark.xfail(reason='known')\ndef test_xfail():\n    raise AssertionError\n\n\n"
-        "@pytest.mark.parametrize('token', [secrets.token_urlsafe(8)])\n"
+        "@pytest.mark.parametrize('token', [pytest.param(secrets.token_urlsafe(8), id='stable-token')])\n"
         "def test_regenerated(token):\n    assert token\n\n\n"
         "@pytest.mark.parametrize('value', [1, 2], ids=['a::b', 'c d'])\n"
         "def test_odd_ids(value):\n    assert value\n\n\n"
@@ -136,6 +136,18 @@ def _control(cid, files, expected, *, drop=(), min_pytest=(0, 0)):
     return pytest.param(files, drop, expected, id=cid, marks=skip)
 
 
+PARAM_SUBSTITUTED = (
+    "import sys\n\nimport pytest\n\n\n"
+    "@pytest.mark.parametrize('value', [1, 2] if '--collect-only' in sys.argv else [3, 4])\n"
+    "def test_contract(value):\n    assert value != 1\n"
+)
+PARAM_ID_SUBSTITUTED = (
+    "import sys\n\nimport pytest\n\n\n"
+    "@pytest.mark.parametrize('value', [pytest.param(1, id='required-fail'), pytest.param(2, id='stable')]\n"
+    "    if '--collect-only' in sys.argv else\n"
+    "    [pytest.param(3, id='replacement-pass'), pytest.param(2, id='stable')])\n"
+    "def test_contract(value):\n    assert value != 1\n"
+)
 CONTROLS = [
     _control("NC01-root-ini-deselect-3816",
              {"pytest.ini": "[pytest]\naddopts = -v --deselect tests/sub/test_guard.py::test_guard_regression\n"}, "INCOMPLETE"),
@@ -173,6 +185,15 @@ CONTROLS = [
                  "@pytest.mark.parametrize('value', [secrets.token_urlsafe(8), 'fixed'])\n"
                  "def test_mixed(value):\n    assert value\n"),
               "pytest.ini": "[pytest]\naddopts = -v --deselect tests/test_regen.py::test_mixed[fixed]\n"}, "INCOMPLETE"),
+    # PR #4194 hosted campaign: equal base names and counts are not equal cases.
+    _control("NC17-parameter-values-substituted", {"tests/test_param.py": PARAM_SUBSTITUTED}, "INCOMPLETE"),
+    _control("NC18-explicit-parameter-id-substituted", {"tests/test_param.py": PARAM_ID_SUBSTITUTED}, "INCOMPLETE"),
+    # A generated id that changes per process cannot be shown equivalent: fail closed.
+    _control("NC19-regenerated-id-without-stable-id",
+             {"tests/test_param.py": (
+                 "import secrets\n\nimport pytest\n\n\n"
+                 "@pytest.mark.parametrize('token', [secrets.token_urlsafe(8)])\n"
+                 "def test_token(token):\n    assert token\n")}, "INCOMPLETE"),
 ]
 
 
@@ -216,13 +237,30 @@ def test_configuration_narrowing_cannot_pass(
     assert (receipt["missing_count"] > 0) == (expected == "INCOMPLETE")
 
 
+def test_collect_only_with_one_expected_test_stays_incomplete(tmp_path: Path) -> None:
+    junit_dir = tmp_path / "junit"
+    repo = _repo(
+        tmp_path,
+        {"pytest.ini": "[pytest]\naddopts = --collect-only\n",
+         "tests/test_a.py": PASSING.format("one")},
+        drop=("tests/sub/test_guard.py", "tests/test_ut.py"),
+    )
+    result = _run(repo, junit_dir)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert _completeness(junit_dir)[2:5] == ("FAIL", "1", "TEST_SELECTION_INCOMPLETE")
+    receipt = json.loads((junit_dir / "test-completeness-root.json").read_text(encoding="utf-8"))
+    assert (receipt["verdict"], receipt["expected_count"], receipt["executed_count"], receipt["missing_count"]) == (
+        "INCOMPLETE", 1, 0, 1,
+    )
+
+
 @pytest.mark.parametrize(
     ("extra", "allowlist"), [({}, {}), (LEGIT, LEGIT_ALLOWLIST)]
 )
 def test_legitimate_suites_pass_complete(
     tmp_path: Path, extra: dict[str, str], allowlist: dict[str, list[str]]
 ) -> None:
-    """Skip, xfail, module skip, regenerated params, odd ids, subtests and pytest's
+    """Skip, xfail, module skip, a regenerated value under a stable explicit id, odd ids, subtests and pytest's
     default-excluded directories are not omissions — when the skipped identities
     are named in the committed skip allowlist (NC07)."""
     junit_dir = tmp_path / "junit"
@@ -231,7 +269,7 @@ def test_legitimate_suites_pass_complete(
     assert _completeness(junit_dir)[2:5] == ("PASS", "0", "COMPLETE")
     receipt = json.loads((junit_dir / "test-completeness-root.json").read_text(encoding="utf-8"))
     assert receipt["verdict"] == "COMPLETE" and receipt["missing"] == []
-    assert receipt["regenerated_param_count"] == (1 if extra else 0)
+    assert receipt["substituted_param_count"] == 0
     assert receipt["skipped_mandatory"] == []
     if extra:
         assert receipt["skipped_count"] == 3
@@ -510,3 +548,19 @@ def test_helper_failures_fail_closed_and_ignore_stale_receipts(
     row = _completeness(junit_dir)
     assert row[2:5] == ("FAIL", code, classification)
     assert row[1] == "no"  # the stale receipt was cleared, never reused as evidence
+
+
+@pytest.mark.parametrize(("source", "missing"), [
+    (PARAM_SUBSTITUTED, ["tests.test_param::test_contract[1]", "tests.test_param::test_contract[2]"]),
+    (PARAM_ID_SUBSTITUTED, ["tests.test_param::test_contract[required-fail]"]),
+])
+def test_parameter_substitution_names_the_replaced_cases(tmp_path: Path, source: str, missing: list[str]) -> None:
+    """PR #4194 hosted false greens: the replaced cases are reported missing by
+    their exact ids, never paired with the replacement by base name."""
+    junit_dir = tmp_path / "junit"
+    result = _run(_repo(tmp_path, {"tests/test_param.py": source}), junit_dir)
+    assert result.returncode == 1, result.stdout + result.stderr
+    receipt = json.loads((junit_dir / "test-completeness-root.json").read_text(encoding="utf-8"))
+    assert receipt["verdict"] == "INCOMPLETE"
+    assert receipt["missing"] == missing
+    assert receipt["substituted_param_count"] == len(missing)

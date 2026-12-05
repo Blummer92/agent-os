@@ -68,10 +68,11 @@ def test_aggregate_is_not_serialized_behind_the_developer_loop_plan_job():
     """
     content = _content()
 
-    # Parsed, not string-matched: the point is the absence of a `needs:` key on
-    # the job, which prose in a nearby comment must not be able to fake.
-    validate = yaml.safe_load(content)["jobs"]["validate"]
-    assert "needs" not in validate
+    jobs = yaml.safe_load(content)["jobs"]
+    assert jobs["validate"]["needs"] == ["reconcile-main"]
+    assert "github.event_name == 'schedule'" in jobs["reconcile-main"]["if"]
+    assert "github.event_name != 'schedule'" in jobs["validate"]["if"]
+    assert "plan" not in jobs["validate"]["if"]
 
     # The focused developer-loop lane is preserved, not removed.
     assert "- name: Run focused validation plan" in content

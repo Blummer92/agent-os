@@ -208,20 +208,18 @@ def test_3032_issue_start_carries_provider_failure_detail_in_ckr6_reason_codes(m
     # preflight -> orchestration) must project the actual provider cause in the
     # bounded result instead of only the generic unavailable reason.
     from agent_os_execution_service.lesson_reader_composition import (
-        build_lesson_read_executor,
+        resolve_lesson_read_route,
     )
 
     class RaisingAdapter:
         def execute(self, task):
             raise RuntimeError("Notion API returned HTTP 403: Forbidden")
 
-    reader = build_lesson_read_executor(
+    route = resolve_lesson_read_route(
         data_source_id="2dfd0def-fa42-4c61-992e-c977a1fcaaf4",
         adapter=RaisingAdapter(),
     )
-    assert reader is not None
-    route = type("Route", (), {})()
-    route.execute_read = reader
+    assert route.execute_read is not None
     monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=True))
     result = bridge.execute_envelope(envelope, retrieval_required=True)

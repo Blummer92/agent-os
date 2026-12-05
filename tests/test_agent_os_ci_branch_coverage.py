@@ -14,7 +14,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = {f"{suite}.json": package for suite, package in load_scope().items()}
-HEAD = "a" * 40
 
 
 @pytest.fixture
@@ -22,6 +21,7 @@ def reports(tmp_path):
     reports = tmp_path / "reports"
     reports.mkdir()
     _create_source_tree(reports / "repo")
+    _commit_checkout(reports / "repo")
     for name, package in REPORTS.items():
         totals = {"covered_lines": 80, "num_statements": 100, "covered_branches": 8, "num_branches": 10}
         (reports / name).write_text(json.dumps({
@@ -67,22 +67,32 @@ def _init_test_checkout(root, *, source):
         'if [ "${FAKE_DIRTY:-}" = "yes" ]; then touch dirty-marker; fi\n'
         'exit "${FAKE_EXIT:-0}"\n'
     )
+    _commit_checkout(root)
+
+
+def _commit_checkout(root):
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "add", "."], cwd=root, check=True)
     subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                     "commit", "-qm", "fixture"], cwd=root, check=True)
 
 
-def check(reports, validation_exit="0", *, snapshot=True, **identity):
+def _head(root):
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+
+def check(reports, validation_exit="0", *, snapshot=True, options=(), launch_dir=None, **identity):
     if snapshot:
         _write_manifest(reports, reports / "manifest.tsv")
     command = [sys.executable, str(ROOT / "scripts/agent_os_ci_branch_coverage.py"), str(reports)]
+    command.extend(options)
     if validation_exit is not None:
         command.extend(("--validation-exit", validation_exit))
     return subprocess.run(
         command,
-        cwd=reports / "repo",
-        env={**os.environ, "CI_JUNIT_DIR": str(reports), "CI_JUNIT_HEAD_SHA": HEAD, "CI_JUNIT_RUN_ID": "4132",
+        cwd=launch_dir or reports / "repo",
+        env={**os.environ, "CI_COVERAGE_ORIGIN": "", "CI_JUNIT_DIR": str(reports),
+             "CI_JUNIT_HEAD_SHA": _head(reports / "repo"), "CI_JUNIT_RUN_ID": "4132",
              "CI_JUNIT_RUN_ATTEMPT": "2", **identity},
         capture_output=True, text=True, check=False, timeout=10,
     )
@@ -92,7 +102,7 @@ def test_at_exact_floor_records_every_report_and_identity(reports):
     p = check(reports)
     assert p.returncode == 0, p.stderr
     receipt = json.loads((reports / "coverage-receipt.json").read_bytes())
-    assert (receipt["head_sha"], receipt["run_id"], receipt["attempt"]) == (HEAD, 4132, 2)
+    assert (receipt["head_sha"], receipt["run_id"], receipt["attempt"]) == (_head(reports / "repo"), 4132, 2)
     assert receipt["status"] == "pass"
     assert receipt["manifest_sha256"] == hashlib.sha256((reports / "manifest.tsv").read_bytes()).hexdigest()
     assert list(receipt["reports"]) == sorted(REPORTS)
@@ -100,6 +110,8 @@ def test_at_exact_floor_records_every_report_and_identity(reports):
         assert result == {
             "status": "pass", "covered": 88, "total": 110, "tool_version": "7.16.2",
             "source_files": 1, "report_sha256": hashlib.sha256((reports / name).read_bytes()).hexdigest(),
+            "report_digest_match": True,
+            "minimum_file": {"path": f"src/{REPORTS[name]}/core.py", "covered": 88, "total": 110},
             "reason_code": None, "missing_files": [], "extra_files": [],
             "missing_file_count": 0, "extra_file_count": 0,
         }
@@ -277,6 +289,7 @@ def test_aggregate_step_cannot_greenwash_missing_or_failed_coverage(reports, tmp
 
 @pytest.mark.parametrize(("key", "value"), [
     ("CI_JUNIT_HEAD_SHA", "deadbeef"),
+    ("CI_JUNIT_HEAD_SHA", "f" * 40),
     ("CI_JUNIT_RUN_ID", "0"),
     ("CI_JUNIT_RUN_ATTEMPT", "0"),
 ])
@@ -361,7 +374,7 @@ def test_unreadable_inventory_writes_a_failed_receipt(reports, monkeypatch, caps
     monkeypatch.setattr(sys, "argv", ["coverage", str(reports), "--validation-exit", "0"])
     _write_manifest(reports, reports / "manifest.tsv")
     monkeypatch.setenv("CI_JUNIT_DIR", str(reports))
-    monkeypatch.setenv("CI_JUNIT_HEAD_SHA", HEAD)
+    monkeypatch.setenv("CI_JUNIT_HEAD_SHA", _head(reports / "repo"))
     monkeypatch.setenv("CI_JUNIT_RUN_ID", "4132")
     monkeypatch.setenv("CI_JUNIT_RUN_ATTEMPT", "2")
     assert validator.main() == 1
@@ -474,3 +487,148 @@ def test_hosted_identity_is_checked_before_producer_and_stale_black_is_removed(r
     assert "invalid hosted head, run ID, or attempt" in result.stderr
     assert not stale.exists() and not (junit / "manifest.tsv").exists()
     assert not (reports / "coverage-receipt.json").exists()
+
+
+def test_scope_error_precedes_input_processing(reports, monkeypatch, capsys):
+    from scripts import agent_os_ci_branch_coverage as validator
+
+    monkeypatch.setattr(validator, "SCOPE", reports / "nonexistent-scope.tsv")
+    monkeypatch.chdir(reports / "repo")
+    monkeypatch.setattr(sys, "argv", ["coverage", str(reports), "--validation-exit", "255"])
+    monkeypatch.setenv("CI_JUNIT_HEAD_SHA", "")
+    assert validator.main() == 1
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["reason_code"] == "coverage-scope-invalid"
+    assert receipt["reports"] == {}
+    assert receipt["validation_exit"] == 255
+
+
+@pytest.mark.parametrize(("origin", "status", "expected_origin"), [
+    ("", "pass", "hosted"), ("hosted", "pass", "hosted"), ("local", "pass", "local"),
+    ("unknown", "fail", None), (" hosted ", "fail", None),
+])
+def test_origin_allowlist_is_explicit(reports, origin, status, expected_origin):
+    result = check(reports, CI_COVERAGE_ORIGIN=origin)
+    payload = json.loads(result.stdout)
+    assert result.returncode == int(status == "fail")
+    assert payload["status"] == status
+    assert payload["origin"] == expected_origin
+    assert payload["reason_code"] == ("coverage-origin-invalid" if status == "fail" else None)
+
+
+def test_low_coverage_is_primary_even_when_report_changed_after_hash(reports):
+    name = "visual-asset-intake.json"
+    report_path = reports / name
+    _write_manifest(reports, reports / "manifest.tsv")
+    data = json.loads(report_path.read_bytes())
+    data["files"]["src/visual_asset_intake/core.py"]["summary"]["covered_branches"] = 7
+    data["totals"]["covered_branches"] = 7
+    report_path.write_text(json.dumps(data))
+    result = check(reports, snapshot=False)
+    result_report = json.loads(result.stdout)["reports"][name]
+    assert result.returncode == 1
+    assert result_report["reason_code"] == "coverage-below-floor"
+    assert result_report["report_digest_match"] is False
+
+
+@pytest.mark.parametrize(("target", "kind", "reason"), [
+    ("visual-asset-intake.json", "symlink", "coverage-reports-failed"),
+    ("visual-asset-intake.json", "directory", "coverage-reports-failed"),
+    ("visual-asset-intake.json", "fifo", "coverage-reports-failed"),
+    ("manifest.tsv", "symlink", "coverage-manifest-invalid"),
+    ("manifest.tsv", "directory", "coverage-manifest-invalid"),
+    ("manifest.tsv", "fifo", "coverage-manifest-invalid"),
+])
+def test_artifact_types_fail_closed_without_opening(reports, target, kind, reason):
+    _write_manifest(reports, reports / "manifest.tsv")
+    item = reports / target
+    item.rename(reports / "other")
+    if kind == "symlink":
+        item.symlink_to(reports / "other")
+    elif kind == "directory":
+        item.mkdir()
+    else:
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("POSIX fixture")
+        os.mkfifo(item)
+    result = check(reports, snapshot=False)
+    assert result.returncode == 1, result.stderr
+    assert json.loads(result.stdout)["reason_code"] == reason
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("missing", "coverage-source-missing"),
+    ("symlink-package", "coverage-source-symlink"),
+    ("symlink-src-parent", "coverage-source-symlink"),
+    ("empty", "coverage-source-empty"),
+])
+def test_source_tree_diagnostics_distinguish_absence_link_and_empty(reports, fault, reason):
+    source = reports / "repo/08_Tooling/visual-asset-intake/src/visual_asset_intake"
+    if fault == "missing":
+        shutil.rmtree(source)
+    elif fault == "empty":
+        (source / "core.py").unlink()
+    else:
+        link = source if fault == "symlink-package" else source.parent
+        other = reports / "other-source"
+        link.rename(other)
+        link.symlink_to(other, target_is_directory=True)
+    result = check(reports)
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["reports"]["visual-asset-intake.json"]["reason_code"] == reason
+
+
+def test_separates_per_file_minimum_from_unchanged_required_combined_floor(reports):
+    target = "visual-asset-intake.json"
+    path = reports / target
+    (reports / "repo/08_Tooling/visual-asset-intake/src/visual_asset_intake/sub.py").write_text("VAL = 1\n")
+    body = json.loads(path.read_bytes())
+    core = {"covered_lines": 0, "num_statements": 1, "covered_branches": 0, "num_branches": 0}
+    sub = {"covered_lines": 9, "num_statements": 9, "covered_branches": 1, "num_branches": 1}
+    body["files"] = {f"src/visual_asset_intake/{f}.py": {"summary": counts} for f, counts in (("core", core), ("sub", sub))}
+    body["totals"] = {k: core[k] + sub[k] for k in core}
+    path.write_text(json.dumps(body))
+    run = check(reports)
+    assert run.returncode == 0
+    measured = json.loads(run.stdout)["reports"][target]
+    assert measured["minimum_file"] == {"path": "src/visual_asset_intake/core.py", "covered": 0, "total": 1}
+    assert (measured["covered"], measured["total"]) == (10, 11)
+
+
+def test_advisory_branchless_is_valid_without_relaxing_required_floor(reports):
+    from scripts.agent_os_ci_branch_coverage import _measure
+
+    path = reports / "visual-asset-intake.json"
+    body = json.loads(path.read_bytes())
+    body["totals"]["covered_branches"] = body["totals"]["num_branches"] = 0
+    body["files"]["src/visual_asset_intake/core.py"]["summary"] = body["totals"]
+    path.write_text(json.dumps(body))
+    files = {"src/visual_asset_intake/core.py"}
+    assert _measure(path, files, floor=None)["status"] == "pass"
+    assert _measure(path, files)["status"] == "fail"
+
+
+def test_explicit_root_and_pinned_expected_report_version(reports, tmp_path):
+    opts = ("--root", str(reports / "repo"), "--expected-tool-version")
+    good = check(reports, options=(*opts, "7.16.2"), launch_dir=tmp_path)
+    assert good.returncode == 0, good.stdout + good.stderr
+    bad = check(reports, options=(*opts, "7.10.7"), launch_dir=tmp_path)
+    assert bad.returncode == 1, bad.stdout + bad.stderr
+    receipt = json.loads(bad.stdout)
+    assert receipt["reports"]["visual-asset-intake.json"]["reason_code"] == "coverage-report-tool-version-mismatch"
+    assert receipt["expected_tool_version"] == "7.10.7"
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_manifest_missing_sentinel_never_certifies_a_report(reports, present):
+    path = reports / "visual-asset-intake.json"
+    snapshot = path.read_bytes()
+    path.unlink()
+    _write_manifest(reports, reports / "manifest.tsv")
+    if present:
+        path.write_bytes(snapshot)
+    result = check(reports, snapshot=False)
+    row = json.loads(result.stdout)["reports"]["visual-asset-intake.json"]
+    assert result.returncode == 1
+    assert row["reason_code"] == ("coverage-report-digest-mismatch" if present else "coverage-report-missing")
+    assert row["report_digest_match"] is (False if present else None)

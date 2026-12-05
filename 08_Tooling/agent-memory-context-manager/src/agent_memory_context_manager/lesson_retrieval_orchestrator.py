@@ -28,10 +28,12 @@ from .lesson_activation_bridge import (
     LessonActivationError,
     NOT_EVALUATED,
     SelectionBasis,
+    _applicability_refused_identity,
     _continuation_cursor,
     _bound_relevant_lessons_with_order,
     _extract_bounded_rows,
     _require_known_identity,
+    _without_refused_applicability,
     build_filtered_query,
     build_known_reference_query,
     describe_selection_basis,
@@ -403,6 +405,7 @@ def orchestrate_lesson_retrieval(
 
     current_request = request
     accumulated: list[LessonRecordEvidence] = []
+    refused_applicability: set[str] = set()
     observed_rows = 0
     normalized_rows = 0
     skipped = Counter()
@@ -533,6 +536,9 @@ def orchestrate_lesson_retrieval(
                     accumulated.append(normalized)
             else:
                 skipped[normalized.reason] += 1
+                if (identity := _applicability_refused_identity(normalized)) is not None:
+                    _require_known_identity(identity, expected_numbers)
+                    refused_applicability.add(identity)
 
     try:
         known_numbers = known_lesson_numbers(request.known_knowledge_refs)
@@ -544,8 +550,9 @@ def orchestrate_lesson_retrieval(
             current_request = record_retrieval_attempt(
                 current_request, RetrievalEscalation.KNOWN_REFERENCE
             )
+            usable = _without_refused_applicability(accumulated, refused_applicability)
             bounded, rank_order = _bound_relevant_lessons_with_order(
-                current_request, accumulated
+                current_request, usable
             )
             result = consume_lesson_preflight(
                 current_request, bounded, _ranked_order=rank_order
@@ -554,7 +561,7 @@ def orchestrate_lesson_retrieval(
                 return with_diagnostics(
                     result,
                     describe_selection_basis(
-                        current_request, accumulated, identity_route=True
+                        current_request, usable, identity_route=True
                     ),
                 )
         if RetrievalEscalation.WORKSPACE_SEARCH in current_request.attempted_retrieval:
@@ -588,8 +595,9 @@ def orchestrate_lesson_retrieval(
         return with_diagnostics(_unavailable_result(current_request, exc), NOT_EVALUATED)
 
     accumulate(snapshot_rows)
+    usable = _without_refused_applicability(accumulated, refused_applicability)
     bounded, rank_order = _bound_relevant_lessons_with_order(
-        current_request, accumulated
+        current_request, usable
     )
     result = consume_lesson_preflight(
         current_request, bounded, _ranked_order=rank_order
@@ -599,7 +607,7 @@ def orchestrate_lesson_retrieval(
         # next recommendation is manual review, not a cascade re-read.
         result = replace(result, retrieval_escalation=RetrievalEscalation.MANUAL_REVIEW)
     basis = describe_selection_basis(
-        current_request, accumulated, identity_route=False
+        current_request, usable, identity_route=False
     )
     return with_diagnostics(
         _abstain_on_generic_tie(result, basis, current_request.canonical_rule_refs),

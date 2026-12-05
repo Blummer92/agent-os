@@ -148,3 +148,21 @@ def test_direct_invalid_repair_context_fails_closed():
         match=r"^failed-repair must use a repair or CI diagnosis context$",
     ):
         bridge.classify_envelope(request)
+
+
+@pytest.mark.parametrize(
+    ("hint", "value"),
+    [("capability_keywords", "validators"), ("target_path_hints", "src/main.py")],
+)
+def test_issue_start_classifier_agrees_with_producer_on_scope_only_hints(hint, value):
+    request = bridge.parse_envelope({
+        "operation": "issue-start",
+        "repository": "Blummer92/agent-os",
+        "issue_number": 3418,
+        "task_reference": "issue:#3418",
+        hint: [value],
+    })
+    produced = bridge.execute_envelope(request, retrieval_required=False)
+    assert produced["status"] == "not-needed"
+    assert produced["materiality_source"] == "inferred-not-material"
+    assert bridge.classify_envelope(request)["retrieval_required"] is False

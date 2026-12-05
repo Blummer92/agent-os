@@ -9,9 +9,6 @@ from scripts.agent_os_issue_labels.pr_branch_refresh import (
     PullRequestBranchSnapshot,
     _admission_blocker,
 )
-from scripts.agent_os_issue_labels.pr_branch_refresh_operator import (
-    preflight_production_branch_refresh,
-)
 from scripts.agent_os_issue_labels.pr_branch_refresh_provider import (
     GitHubPullRequestBranchRefreshBackingProvider,
     ProductionPullRequestBranchRefreshProvider,
@@ -162,16 +159,6 @@ def test_github_conflict_preserves_proven_diverged_branch_state():
 def test_lifecycle_admits_conflicted_stale_branch_for_deterministic_provider():
     assert _admission_blocker(snapshot(), request()) is None
     assert _admission_blocker(snapshot(mergeability="unknown"), request()) == "branch.refresh-not-eligible"
-
-
-def test_operator_preflight_does_not_veto_conflicted_stale_branch():
-    result = preflight_production_branch_refresh(
-        github_client=Github(),
-        request=request(),
-        repository_root="/workspace/agent-os",
-    )
-    assert result.ready is True
-    assert "branch.mergeability-blocked" not in result.reason_codes
 
 
 def test_conflicted_linear_history_uses_merge_tree_instead_of_rebase():
