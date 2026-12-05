@@ -233,6 +233,7 @@ def test_aggregate_never_authenticates_a_serialized_projection():
     ("", "unavailable"), ("outsider", "invalid"), ("edited", "invalid"), ("wrong-pr", "invalid"),
     ("wrong-revision", "invalid"), ("duplicate-id", "conflicted"),
     ("foreign-result", "invalid"), ("mixed-result-repositories", "invalid"),
+    ("foreign-task-repository", "invalid"),
 ])
 def test_owner_receipt_requires_canonical_result_and_still_lacks_attempt_binding(mutation, expected):
     from test_ckr_v2_metrics_trust import BOT, OUTSIDER, OWNER, rec, receipt_body, result_body
@@ -248,14 +249,15 @@ def test_owner_receipt_requires_canonical_result_and_still_lacks_attempt_binding
         owner["updated_at"] = "2026-11-25T12:02:00Z"
     result = result_body()
     foreign = result.replace('"Blummer92/agent-os"', '"another-owner/another-repo"')
-    comments = [rec(501, foreign if mutation == "foreign-result" else result, BOT), owner]
+    key = replace(KEY, repository="another-owner/another-repo") if mutation == "foreign-task-repository" else KEY
+    comments = [rec(501, foreign if mutation in {"foreign-result", "foreign-task-repository"} else result, BOT), owner]
     if mutation == "mixed-result-repositories":
         comments.append(rec(503, foreign, BOT))
     if mutation == "duplicate-id":
         comments.append({**owner, "user": OUTSIDER})
-    bound = [{**BINDING, **comment} for comment in comments]
+    bound = [{**BINDING, "repository": key.repository, **comment} for comment in comments]
     for order in (bound, reversed(bound)):
-        record = project_attempt_outcome(KEY, receipts=order)
+        record = project_attempt_outcome(key, receipts=order)
         assert record["reported_use"]["state"] == expected
         assert record["independent_outcome"]["state"] == "not-observed"
 
@@ -284,3 +286,40 @@ def test_cross_snapshot_disagreement_and_incompleteness_both_survive_totals():
         assert result["independent_outcomes"]["conflicted"] == 1
         assert result["independent_incomplete_attempts"] == 1
         assert result["verified"] == result["gap_review_candidates"] == 0
+
+
+def test_foreign_repository_attempt_records_are_not_bound():
+    """F01: matching PR, head and attempt cannot override repository identity."""
+    foreign = "another-owner/another-repo"
+    cases = [
+        ("selection", {"selections": [selection(
+            no_match_observation(), repository=foreign)]}, "selection", "wrong-identity"),
+        ("verdict", {"verdicts": [verdict(repository=foreign)]},
+         "independent_outcome", "wrong-identity"),
+        ("receipt", {"receipts": [receipt("applied", repository=foreign)]},
+         "reported_use", "none"),
+    ]
+    for name, inputs, field, expected in cases:
+        record = project_attempt_outcome(KEY, **inputs)
+        assert record[field]["state"] == expected, name
+        assert record["authority_created"] is False
+
+
+def test_foreign_repository_inside_consumed_selection_is_rejected():
+    """F03: correct outer binding cannot authenticate a foreign inner result."""
+    observation = selected_observation()
+    foreign_result = {**observation.result,
+                      "repository": "another-owner/another-repo"}
+    foreign_observation = replace(observation, result=foreign_result)
+
+    record = project_attempt_outcome(
+        KEY,
+        selections=[selection(foreign_observation)],
+        verdicts=[verdict()],
+    )
+
+    assert record["selection"]["state"] == "wrong-identity"
+    assert record["delivery"]["state"] == "not-applicable"
+    assert record["independent_outcome"]["state"] == "unavailable"
+    assert record["gap_review_candidate"] is None
+    assert record["authority_created"] is False
