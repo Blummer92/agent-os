@@ -22,9 +22,8 @@ not yet wired, for now, TODO, FIXME, stub, placeholder, fixture only,
 | 7 | "Observational-only retrieval diagnostics … never influence admission" | `ckr6_github_bridge.py:432-433` | no production observability | non-influence invariant kept; comment now points at the exported artifact; production metrics/alerts/audit in `ckr6_production/observability.py` |
 | 8 | "No real transport (GitHub I/O) is shipped; `GitHubTransport` is a protocol" | `docs/CKR6_MODEL_GATEWAY.md:107` | gateway only worked with `FakeGitHub` | `ckr6_production/github_transport.py` `GitHubRestTransport` over `ckr6_production/http.py` |
 | 9 | "Fixture ONLY: a local fake model provider" shipped in the production package | `ckr6_model_gateway/fake_provider.py:1` | fake in production code | moved to `tests/ckr6_fake_provider_process.py` |
-| 10 | Test module named `test_ckr6_guidance_gateway_pilot.py` | `tests/` | pilot naming of the guidance policy tests | renamed `test_ckr6_guidance_gateway.py` (content unchanged) |
-| 11 | RPC exposes only session methods, which the guidance gateway refuses | `ckr6_model_gateway/rpc.py:20-26` | no worker route to an enforced gateway | bounded `invoke` frame (fresh admission per call) |
-| 12 | Plain-HTTP provider client, unbounded body, exception text in errors | `ckr6_model_gateway/provider.py` | not a production provider client | hardened `HttpProviderBackend` (TLS, bounds, finite codes, Messages API wire) |
+| 10 | RPC exposes only session methods, which the guidance gateway refuses | `ckr6_model_gateway/rpc.py:20-26` | no worker route to an enforced gateway | bounded `invoke` frame (fresh admission per call) |
+| 11 | Plain-HTTP provider client, unbounded body, exception text in errors | `ckr6_model_gateway/provider.py` | not a production provider client | hardened `HttpProviderBackend` (TLS, bounds, finite codes, Messages API wire) |
 
 Fakes: `FakeGitHub`, `PagedNotion`, `RecordingProvider`, `FakeClock` remain in
 `tests/ckr_v2_fixtures.py` only. `git grep -n "Fake" -- src/` returns no CKR6
