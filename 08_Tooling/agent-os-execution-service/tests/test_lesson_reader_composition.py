@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from agent_os_execution_service import lesson_reader_composition
+
 from agent_os_execution_service.lesson_reader_composition import (
     LESSONS_LEARNED_DATA_SOURCE_ENV,
     LessonReadRouteStatus,
@@ -12,9 +14,10 @@ from agent_os_execution_service.lesson_reader_composition import (
 
 
 class SpyNotionAdapter:
-    def __init__(self, result=None):
+    def __init__(self, result=None, *, error=None):
         self.tasks = []
-        self.result = result or {
+        self.error = error
+        self.result = result if result is not None else {
             "status": "success",
             "message": "ok",
             "output": {"results": [{"id": "lesson-1"}], "has_more": False},
@@ -22,19 +25,9 @@ class SpyNotionAdapter:
 
     def execute(self, task):
         self.tasks.append(task)
+        if self.error is not None:
+            raise self.error
         return self.result
-
-
-class RaisingNotionAdapter:
-    """Adapter whose execute() raises instead of returning a result dict."""
-
-    def __init__(self, exc):
-        self.exc = exc
-        self.tasks = []
-
-    def execute(self, task):
-        self.tasks.append(task)
-        raise self.exc
 
 
 def test_missing_data_source_identity_preserves_unavailable_fallback(monkeypatch):
@@ -66,16 +59,18 @@ def test_configured_canonical_reader_wins_without_native_plugin_state():
     assert route.side_effects_performed is False
 
 
-def test_production_reader_preserves_bounded_query_for_existing_adapter():
+@pytest.mark.parametrize("page_size, expected_size", [(None, 5), (25, 25)])
+def test_production_reader_preserves_bounded_query_for_existing_adapter(page_size, expected_size):
     adapter = SpyNotionAdapter()
     reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
     assert reader is not None
 
     query = {
-        "page_size": 25,
         "filter_properties": ["Lesson ID", "Status"],
         "filter": {"and": [{"property": "Surface Before Work?", "checkbox": {"equals": True}}]},
     }
+    if page_size is not None:
+        query["page_size"] = page_size
     result = reader(query)
 
     assert result["results"] == [{"id": "lesson-1"}]
@@ -83,8 +78,8 @@ def test_production_reader_preserves_bounded_query_for_existing_adapter():
     payload = adapter.tasks[0].payload
     assert payload["action"] == "query_data_source"
     assert payload["data_source_id"] == "lessons-source"
-    assert payload["page_size"] == 25
-    assert payload["max_results"] == 25
+    assert payload["page_size"] == expected_size
+    assert payload["max_results"] == expected_size
     assert payload["max_pages"] == 1
     assert payload["filter_properties"] == ["Lesson ID", "Status"]
     assert payload["filter"] == query["filter"]
@@ -101,6 +96,19 @@ def test_production_reader_uses_read_only_query_action_only():
     assert all(task.payload["action"] == "query_data_source" for task in adapter.tasks)
 
 
+
+def test_empty_query_binding_fields_do_not_replace_the_configured_read_identity():
+    adapter = SpyNotionAdapter()
+    route = resolve_lesson_read_route(data_source_id="lessons-source", adapter=adapter)
+    query = {"action": None, "data_source_id": None}
+
+    route.execute_read(query)
+
+    (task,) = adapter.tasks
+    assert task.action == task.payload["action"] == "query_data_source"
+    assert task.payload["data_source_id"] == "lessons-source"
+    assert query == {"action": None, "data_source_id": None}
+
 def test_missing_local_binding_resolves_governed_github_route_before_fallback(monkeypatch):
     monkeypatch.delenv(LESSONS_LEARNED_DATA_SOURCE_ENV, raising=False)
 
@@ -113,20 +121,19 @@ def test_missing_local_binding_resolves_governed_github_route_before_fallback(mo
     assert route.side_effects_performed is False
 
 
-def test_provider_http_failure_is_projected_as_finite_sanitized_reason():
-    adapter = SpyNotionAdapter(
-        result={
-            "status": "failure",
-            "message": "Notion API returned HTTP 400: Bad Request secret=must-not-leak",
-        }
-    )
+@pytest.mark.parametrize("message, reason", [
+    ("Notion API returned HTTP 400: Bad Request", "notion-http-400"),
+    ("Notion API request timed out: deadline exceeded", "notion-timeout"),
+])
+def test_provider_failure_is_projected_as_finite_sanitized_reason(message, reason):
+    adapter = SpyNotionAdapter(result={"status": "failure", "message": f"{message} secret=must-not-leak"})
     reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
     assert reader is not None
 
     with pytest.raises(LessonReadUnavailableError) as exc_info:
         reader({"page_size": 5, "filter": {"and": []}})
 
-    assert str(exc_info.value) == "notion-http-400"
+    assert str(exc_info.value) == reason
     assert "secret" not in str(exc_info.value)
 
 
@@ -143,8 +150,8 @@ def test_raised_provider_http_failure_is_projected_as_finite_sanitized_reason():
     # #3032: a provider failure raised by the adapter (rather than returned as a
     # non-success result) must still project the exact provider cause instead of
     # collapsing to a generic runtime error downstream.
-    adapter = RaisingNotionAdapter(
-        RuntimeError("Notion API returned HTTP 403: Forbidden")
+    adapter = SpyNotionAdapter(
+        error=RuntimeError("Notion API returned HTTP 403: Forbidden")
     )
     reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
     assert reader is not None
@@ -156,9 +163,45 @@ def test_raised_provider_http_failure_is_projected_as_finite_sanitized_reason():
     assert len(adapter.tasks) == 1
 
 
+def test_adapter_pagination_metadata_failure_is_projected_as_malformed_pagination():
+    # #4016 R-1: a missing/malformed has_more detected by the adapter keeps
+    # its own finite reason code instead of collapsing to notion-read-failure.
+    adapter = SpyNotionAdapter(
+        result={
+            "status": "failure",
+            "message": "Notion API pagination metadata is malformed: response is missing required field 'has_more'",
+        }
+    )
+    reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
+    assert reader is not None
+
+    with pytest.raises(LessonReadUnavailableError) as exc_info:
+        reader({"page_size": 5, "filter": {"and": []}})
+
+    assert str(exc_info.value) == "notion-malformed-pagination"
+
+
+def test_adapter_missing_cursor_failure_is_projected_as_malformed_pagination():
+    # #4016: has_more without a usable cursor is pagination malformation, the
+    # same classification the direct executor gives a malformed next_cursor.
+    adapter = SpyNotionAdapter(
+        result={
+            "status": "failure",
+            "message": "Notion API set has_more without a valid opaque next_cursor",
+        }
+    )
+    reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
+    assert reader is not None
+
+    with pytest.raises(LessonReadUnavailableError) as exc_info:
+        reader({"page_size": 5, "filter": {"and": []}})
+
+    assert str(exc_info.value) == "notion-malformed-pagination"
+
+
 def test_raised_provider_connection_failure_is_projected_as_finite_reason():
-    adapter = RaisingNotionAdapter(
-        RuntimeError("Notion API connection error: dial tcp: connection refused")
+    adapter = SpyNotionAdapter(
+        error=RuntimeError("Notion API connection error: dial tcp: connection refused")
     )
     reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
     assert reader is not None
@@ -170,23 +213,90 @@ def test_raised_provider_connection_failure_is_projected_as_finite_reason():
 def test_raised_timeout_propagates_unchanged_for_orchestrator_mapping():
     # TimeoutError keeps its class so the orchestrator can project the
     # dedicated lesson-read-timeout reason; the composition must not swallow it.
-    adapter = RaisingNotionAdapter(TimeoutError("request timed out"))
+    adapter = SpyNotionAdapter(error=TimeoutError("request timed out: provider-only detail"))
     reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
     assert reader is not None
 
-    with pytest.raises(TimeoutError, match="^request timed out$"):
+    with pytest.raises((TimeoutError, LessonReadUnavailableError)) as exc_info:
         reader({"page_size": 5})
+    assert type(exc_info.value) is TimeoutError
+    assert str(exc_info.value) == "request timed out"
+    assert exc_info.value.__suppress_context__
 
 
-def test_raised_non_provider_error_propagates_unchanged():
-    # Failures with no provider signature keep their existing handling; the
-    # composition must neither sanitize them nor invent a provider cause.
-    adapter = RaisingNotionAdapter(RuntimeError("unexpected-adapter-bug"))
+def test_raised_non_provider_error_is_sanitized():
+    # Unknown errors retain the runtime classification without raw text.
+    adapter = SpyNotionAdapter(error=RuntimeError("unexpected-adapter-bug"))
     reader = build_lesson_read_executor(data_source_id="lessons-source", adapter=adapter)
     assert reader is not None
 
-    with pytest.raises(RuntimeError) as exc_info:
+    with pytest.raises(LessonReadUnavailableError, match="^lesson-read-runtime-error$") as failure:
         reader({"page_size": 5})
+    assert failure.value.__suppress_context__
 
-    assert str(exc_info.value) == "unexpected-adapter-bug"
-    assert not isinstance(exc_info.value, LessonReadUnavailableError)
+
+def test_configured_reader_retains_an_explicit_falsey_adapter(monkeypatch):
+    class FalseyAdapter(SpyNotionAdapter):
+        def __bool__(self):
+            return False
+
+    explicit = FalseyAdapter()
+    fallback = SpyNotionAdapter()
+    monkeypatch.setattr(lesson_reader_composition, "NotionReadOnlyAdapter", lambda: fallback)
+    route = resolve_lesson_read_route(data_source_id="lessons-source", adapter=explicit)
+
+    route.execute_read({"page_size": 2})
+
+    assert len(explicit.tasks) == 1
+    assert not fallback.tasks
+
+
+@pytest.mark.parametrize("result", [None, [], "not an adapter result"])
+def test_nonmapping_adapter_result_is_a_bounded_failure(result):
+    adapter = SpyNotionAdapter()
+    adapter.result = result
+    route = resolve_lesson_read_route(data_source_id="lessons-source", adapter=adapter)
+
+    with pytest.raises(LessonReadUnavailableError, match="^notion-malformed-response$"):
+        route.execute_read({})
+
+
+@pytest.mark.parametrize("binding", [42, True, ["lessons-source"]])
+def test_data_source_binding_requires_a_string(binding):
+    with pytest.raises(TypeError, match="data_source_id"):
+        resolve_lesson_read_route(data_source_id=binding)
+
+
+@pytest.mark.parametrize("availability", [1, "false", None])
+def test_governed_route_availability_requires_an_exact_boolean(availability):
+    with pytest.raises(TypeError, match="governed_route_available"):
+        resolve_lesson_read_route(governed_route_available=availability)
+
+
+@pytest.mark.parametrize("bounds", [
+    {"page_size": 101}, {"page_size": True}, {"max_pages": 21},
+    {"max_pages": 0}, {"max_results": 2001}, {"max_results": "1"},
+])
+def test_read_budget_is_checked_before_adapter_invocation(bounds):
+    adapter = SpyNotionAdapter()
+    route = resolve_lesson_read_route(data_source_id="lessons-source", adapter=adapter)
+
+    with pytest.raises(LessonReadUnavailableError, match="^notion-adapter-contract-error$"):
+        route.execute_read(bounds)
+
+    assert not adapter.tasks
+
+
+def test_distinct_reads_keep_query_data_and_do_not_share_task_identity():
+    adapter = SpyNotionAdapter()
+    route = resolve_lesson_read_route(data_source_id="lessons-source", adapter=adapter)
+    query = {"page_size": 9, "max_pages": 2, "max_results": 12}
+
+    route.execute_read(query)
+    route.execute_read(query)
+
+    first, second = adapter.tasks
+    assert first.id != second.id
+    assert first.idempotency_key != second.idempotency_key
+    assert first.payload == second.payload
+    assert query == {"page_size": 9, "max_pages": 2, "max_results": 12}

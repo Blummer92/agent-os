@@ -1,7 +1,10 @@
 import re
 from pathlib import Path
 
+from tests.ci_aggregate_contract import assert_single_hosted_aggregate
+
 import pytest
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,32 +67,30 @@ def _assert_dependency_cache_parity(content: str) -> None:
 
 def test_validation_gate_executes_only_canonical_aggregate_command():
     content = WORKFLOW.read_text(encoding="utf-8")
-    assert content.count("./scripts/validate-all.sh") == 1
+    assert_single_hosted_aggregate(ROOT)
     assert "bash 07_Agent_Tests/validate-repo-structure.sh" not in content
     assert "Cloud Build validation migration notice" not in content
 
 
-def test_validation_gate_preserves_pr_head_validation_without_path_exemptions():
-    content = WORKFLOW.read_text(encoding="utf-8")
-    pull_request = content.index("pull_request:")
-    push = content.index("push:")
-    trigger_block = content[pull_request:push]
-    assert "main" in trigger_block
-    assert "synchronize" in trigger_block
-    assert "paths:" not in trigger_block
-    assert "paths-ignore:" not in trigger_block
+@pytest.fixture(scope="module")
+def validation_triggers():
+    # BaseLoader preserves the GitHub Actions 'on' key, not YAML 1.1 True.
+    workflow = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert isinstance(workflow.get("on"), dict), "Validation workflow is missing its trigger map"
+    return workflow["on"]
 
 
-def test_validation_gate_validates_every_canonical_main_push_without_path_exemptions():
-    content = WORKFLOW.read_text(encoding="utf-8")
-    push = content.index("push:")
-    workflow_dispatch = content.index("workflow_dispatch:")
-    trigger_block = content[push:workflow_dispatch]
+def test_validation_gate_preserves_pr_head_validation_without_path_exemptions(validation_triggers):
+    trigger = validation_triggers["pull_request"]
+    assert "main" in trigger["branches"]
+    assert "synchronize" in trigger["types"]
+    assert not {"paths", "paths-ignore"}.intersection(trigger)
 
-    assert "branches:" in trigger_block
-    assert re.search(r"(?m)^\s*- main\s*$", trigger_block)
-    assert "paths:" not in trigger_block
-    assert "paths-ignore:" not in trigger_block
+
+def test_validation_gate_validates_every_canonical_main_push_without_path_exemptions(validation_triggers):
+    trigger = validation_triggers["push"]
+    assert "main" in trigger["branches"]
+    assert not {"paths", "paths-ignore"}.intersection(trigger)
 
 
 def test_validation_gate_dispatch_supports_diagnostic_and_exact_head_candidate_modes():
@@ -196,12 +197,11 @@ def test_pre_aggregate_failure_writes_not_executed_receipt_before_upload():
 def test_scheduler_validation_is_owned_by_the_canonical_aggregate_runner():
     assert not (ROOT / ".github/workflows/workflow-scheduler-validation.yml").exists()
     content = AGGREGATE_RUNNER.read_text(encoding="utf-8")
-    assert 'suite_name" = "08_Tooling/workflow-scheduler"' in content
-    # The runner appends coverage flags to the executed command exactly once and
-    # mirrors them into the operator-visible display string; only the executed
-    # command proves single ownership (#2126).
-    assert content.count('command+=("--cov=src/workflow_scheduler" "--cov-report=term")') == 1
-    assert content.count("--cov=src/workflow_scheduler") == 2
+    rows = (ROOT / "scripts/ci-coverage-suites.tsv").read_text().splitlines()
+    assert [line.split("\t") for line in rows if line.startswith("workflow-scheduler\t")] == [
+        ["workflow-scheduler", "workflow_scheduler", "term"]
+    ]
+    # The runner tests assert the actual emitted arguments for this scope.
     assert "--cov-fail-under" not in content
 
 
@@ -284,9 +284,9 @@ def test_cache_configuration_does_not_replace_install_or_validation_commands():
     aggregate_runner = AGGREGATE_RUNNER.read_text(encoding="utf-8")
     assert "python -m pip install -r requirements-dev.txt" in aggregate_workflow
     assert "python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt" in aggregate_workflow
-    assert "./scripts/validate-all.sh" in aggregate_workflow
-    assert "--cov=src/workflow_scheduler" in aggregate_runner
-    assert "--cov-report=term" in aggregate_runner
+    assert_single_hosted_aggregate(ROOT)
+    scope = (ROOT / "scripts/ci-coverage-suites.tsv").read_text().splitlines()
+    assert "workflow-scheduler\tworkflow_scheduler\tterm" in scope
 
 
 def test_cloud_build_does_not_use_github_actions_cache_configuration():
@@ -322,17 +322,16 @@ def test_navigation_registry_workflow_does_not_cross_event_dedupe():
     assert "github.head_ref" not in content
 
 
-def test_issue_acceptance_preserves_input_sensitive_triggers_and_supersedes_stale_runs():
+def test_issue_acceptance_runs_only_on_demand_without_pr_event_churn():
     content = ISSUE_ACCEPTANCE_WORKFLOW.read_text(encoding="utf-8")
-    assert "types: [opened, edited, reopened, synchronize]" in content
-    assert "ready_for_review" not in content
-    assert "name: Classify acceptance inputs" in content
-    assert "python -m scripts.agent_os_issue_acceptance.edit_relevance" in content
-    assert "needs: relevance" in content
-    assert "if: needs.relevance.outputs.should_run == 'true'" in content
-    assert "group: issue-acceptance-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}" in content
+    assert "workflow_dispatch:" in content
+    assert "\n  pull_request:" not in content
+    assert "name: Classify acceptance inputs" not in content
+    assert "needs: relevance" not in content
+    assert "group: issue-acceptance-${{ inputs.pr_number || github.run_id }}" in content
     assert "cancel-in-progress: true" in content
     assert "pull-requests: read" in content
+    assert 'exit "$checker_exit_code"' in content
     assert "Report-only boundary" in content
 
 
@@ -342,7 +341,6 @@ import subprocess  # noqa: E402
 import sys  # noqa: E402
 import textwrap  # noqa: E402
 
-import yaml  # noqa: E402
 
 _PPC_LOCK = "08_Tooling/instructional-materials-coach/picture-perfect-coach/package-lock.json"
 _TEACHER_LOCK = "08_Tooling/teacher-os-web/package-lock.json"

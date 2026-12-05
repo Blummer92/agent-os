@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 from scripts import agent_os_ci_evidence_collector as collector
+from tests.junit_cases import collect_cases
 
 HEAD = 'b' * 40
 PRIVATE = 'synthetic-private-marker'
@@ -29,7 +30,8 @@ def archive(name, data):
 def report(tool='pyan3'):
     return archive(tool + '-advisory.json', json.dumps({
         'schema': 'agent-os-' + tool + '-advisory/1', 'tool': tool,
-        'status': 'ok', 'head_sha': HEAD,
+        'status': 'ok', 'head_sha': HEAD, 'candidate_count': 0, 'candidates': [],
+        'profile': 'pilot', 'parsed_files': 1, 'analysis_completeness': 'complete-scoped-input',
     }))
 
 
@@ -45,7 +47,10 @@ class FailureReceiptTests(unittest.TestCase):
         self.run = {'id': 100, 'head_sha': HEAD, 'status': 'completed',
                     'path': '.github/workflows/agent-os-validation.yml'}
         self.jobs = [dict(id=i, name=name, run_id=100, run_attempt=2,
-                          status='completed', conclusion='success', steps=[])
+                          status='completed', conclusion='success',
+                          steps=[{'number': 15, 'name': 'Run aggregate validation',
+                                  'status': 'completed', 'conclusion': 'success'}]
+                          if name == 'Run aggregate validation' else [])
                      for i, name in enumerate(['pyan3 call-graph advisory',
                          'jscpd duplicate-code advisory', 'Run aggregate validation'], 1)]
         self.artifacts = [artifact(11, 'pyan3-advisory-1-attempt-2')]
@@ -54,11 +59,30 @@ class FailureReceiptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'nested/collector-receipt.json'
             stdout, stderr = io.StringIO(), io.StringIO()
+            # The collector also fetches the bound aggregate step's log
+            # from the provider for subtest-marker corroboration. These
+            # fixtures provide no log, so that fetch is unavailable:
+            # route it to a failed log fetch and let the artifact
+            # downloads follow the fixture's own behaviour.
+            download_iter = iter(download) if isinstance(download, list) else None
+
+            def _download(url, *args, **kwargs):
+                if "/actions/jobs/" in url and url.endswith("/logs"):
+                    raise RuntimeError(PRIVATE)
+                if download_iter is not None:
+                    item = next(download_iter)
+                    if isinstance(item, BaseException):
+                        raise item
+                    return item
+                if isinstance(download, BaseException):
+                    raise download
+                return download(url, *args, **kwargs)
+
             with patch.dict(os.environ, {'GITHUB_TOKEN': PRIVATE,
                     'GITHUB_REPOSITORY': 'Blummer92/agent-os', 'GITHUB_SHA': 'c' * 40}, clear=True), \
                  patch.object(collector, '_api_get', return_value=(self.run, {})), \
                  patch.object(collector, '_paginate', side_effect=[self.jobs, self.artifacts]), \
-                 patch.object(collector, '_api_get_bytes', side_effect=download), \
+                 patch.object(collector, '_api_get_bytes', side_effect=_download), \
                  contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 code = collector.main(['--source-run-id', '100', '--source-head', HEAD,
                     '--source-attempt', '2', '--output', str(output)])
@@ -93,11 +117,8 @@ class FailureReceiptTests(unittest.TestCase):
     def test_direct_http_403(self):
         self.assert_failed_receipt(urllib.error.HTTPError('https://example.invalid', 403, PRIVATE, {}, None), 403)
 
-    def test_transport_timeout_and_size_errors_write_receipts(self):
-        for error in [urllib.error.URLError(PRIVATE), TimeoutError(PRIVATE),
-                      ConnectionResetError(PRIVATE), RuntimeError('artifact archive exceeds size cap')]:
-            with self.subTest(error=type(error).__name__):
-                self.assert_failed_receipt(error)
+    def _check_transport_timeout_and_size_errors_write_receipts(self, make_error):
+        self.assert_failed_receipt(make_error())
 
     def test_other_downloads_continue_and_keep_verified_evidence(self):
         self.artifacts.append(artifact(12, 'junit-aggregate-2'))
@@ -121,27 +142,28 @@ class FailureReceiptTests(unittest.TestCase):
         self.assertNotIn('download_errors', receipt)
         self.assertNotIn('collection_status', receipt)
         self.assertEqual(receipt['streams']['pyan']['classification'], 'EVIDENCE_VALID')
+        # The receipt shape evolved with the subtest trust-contract
+        # repair: it records whether the provider log corroborated any
+        # surplus (unavailable here -- these fixtures provide no log).
+        # The fetch is the bound step's log, so the failure stage is the
+        # step-log download.
+        self.assertEqual(receipt['subtest_log_corroboration'], 'unavailable')
+        self.assertEqual(receipt['subtest_log_error']['stage'], 'aggregate_step_log_download')
 
-    def test_integrity_rejections_survive_other_download_failure(self):
+    def _check_integrity_rejections_survive_other_download_failure(self, fields, expected):
         data = report('jscpd')
-        for fields, expected in [
-            ({'digest': 'sha256:' + '0' * 64}, 'REJECT_DIGEST'),
-            ({'workflow_run': {'id': 100, 'head_sha': 'a' * 40}}, 'REJECT_WRONG_HEAD'),
-            ({'name': 'jscpd-advisory-1-attempt-1'}, 'REJECT_WRONG_ATTEMPT'),
-        ]:
-            with self.subTest(expected=expected):
-                other = artifact(12, 'jscpd-advisory-1-attempt-2')
-                other.update(fields)
-                self.artifacts = [self.artifacts[0], other]
-                code, receipt = self.invoke([RuntimeError(PRIVATE), data])
-                self.assertEqual(code, 1)
-                self.assertEqual(receipt['streams']['jscpd']['classification'], expected)
+        other = artifact(12, 'jscpd-advisory-1-attempt-2')
+        other.update(fields)
+        self.artifacts = [self.artifacts[0], other]
+        code, receipt = self.invoke([RuntimeError(PRIVATE), data])
+        self.assertEqual(code, 1)
+        self.assertEqual(receipt['streams']['jscpd']['classification'], expected)
 
     def test_verified_scanner_failure_keeps_precedence(self):
         self.artifacts.append(artifact(13, 'pyan3-health-1-attempt-2'))
         health = archive('pyan3-health.json', json.dumps({
             'schema': 'agent-os-ci-evidence-health/1', 'run_id': 100,
-            'run_attempt': 2, 'head_sha': HEAD, 'classification': 'REJECT_SCANNER_ERROR'}))
+            'run_attempt': 2, 'head_sha': HEAD, 'stream': 'pyan3', 'classification': 'REJECT_SCANNER_ERROR'}))
         code, receipt = self.invoke([RuntimeError(PRIVATE), health])
         self.assertEqual(code, 1)
         self.assertEqual(receipt['streams']['pyan']['classification'], 'REJECT_SCANNER_ERROR')
@@ -181,21 +203,16 @@ class FailureReceiptTests(unittest.TestCase):
         )
         self.assertEqual(result['classification'], 'REJECT_WRONG_HEAD')
 
-    def test_missing_or_malformed_download_url_writes_receipt(self):
+    def _check_missing_or_malformed_download_url_writes_receipt(self, value):
         actual_download = collector._api_get_bytes
-        for value in (None, '://malformed-' + PRIVATE):
-            with self.subTest(url_present=value is not None):
-                if value is None:
-                    self.artifacts[0].pop('archive_download_url', None)
-                else:
-                    self.artifacts[0]['archive_download_url'] = value
-                self.assert_failed_receipt(actual_download)
+        if value is None:
+            self.artifacts[0].pop('archive_download_url', None)
+        else:
+            self.artifacts[0]['archive_download_url'] = value
+        self.assert_failed_receipt(actual_download)
 
-    def test_http_protocol_errors_write_receipts(self):
-        for error in (http.client.IncompleteRead(b'partial', 10),
-                      http.client.BadStatusLine(PRIVATE)):
-            with self.subTest(error=type(error).__name__):
-                self.assert_failed_receipt(error)
+    def _check_http_protocol_errors_write_receipts(self, make_error):
+        self.assert_failed_receipt(make_error())
 
     def test_real_truncated_chunked_response_writes_receipt(self):
         class Handler(BaseHTTPRequestHandler):
@@ -225,6 +242,31 @@ class FailureReceiptTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=5)
+
+
+
+collect_cases(FailureReceiptTests, FailureReceiptTests._check_transport_timeout_and_size_errors_write_receipts, (
+    (lambda: urllib.error.URLError(PRIVATE),),
+    (lambda: TimeoutError(PRIVATE),),
+    (lambda: ConnectionResetError(PRIVATE),),
+    (lambda: RuntimeError('artifact archive exceeds size cap'),),
+))
+
+collect_cases(FailureReceiptTests, FailureReceiptTests._check_integrity_rejections_survive_other_download_failure, (
+    ({'digest': 'sha256:' + '0' * 64}, 'REJECT_DIGEST'),
+    ({'workflow_run': {'id': 100, 'head_sha': 'a' * 40}}, 'REJECT_WRONG_HEAD'),
+    ({'name': 'jscpd-advisory-1-attempt-1'}, 'REJECT_WRONG_ATTEMPT'),
+))
+
+collect_cases(FailureReceiptTests, FailureReceiptTests._check_missing_or_malformed_download_url_writes_receipt, (
+    (None,),
+    ('://malformed-' + PRIVATE,),
+))
+
+collect_cases(FailureReceiptTests, FailureReceiptTests._check_http_protocol_errors_write_receipts, (
+    (lambda: http.client.IncompleteRead(b'partial', 10),),
+    (lambda: http.client.BadStatusLine(PRIVATE),),
+))
 
 
 if __name__ == '__main__':
