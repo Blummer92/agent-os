@@ -1007,6 +1007,10 @@ jobs:
       - name: Install validation dependencies
         run: |
           set -euo pipefail
+          # Python 3.12 no longer bootstraps setuptools. Wheel regression tests
+          # deliberately use --no-build-isolation and require this backend.
+          python -m pip install "setuptools==80.9.0"
+          python -c 'from setuptools import build_meta; import importlib.metadata as m; assert m.version("setuptools") == "80.9.0"'
           # Required by the non-skippable hosted CKR6 isolated-worker witness.
           python -c 'import os; assert hasattr(os, "unshare"), "ckr6-isolation-os-unshare-unavailable"'
           python -m pip install -r requirements-dev.txt
