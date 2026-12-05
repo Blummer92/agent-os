@@ -9,4 +9,17 @@ stock="${CKR_STOCK_CHECKOUT:-$p}"
 export CKR_REPLAY_ROOT="$work" PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="$checkout:$stock:$stock/08_Tooling/agent-memory-context-manager/src${AST_GREP_DEPS:+:$AST_GREP_DEPS}"
 cd "$checkout"
-env -u GITHUB_TOKEN -u GH_TOKEN -u NOTION_TOKEN "${PYTHON_BIN:-python3.12}" -P -m unittest discover -s "$here/tests" -v
+run_python() {
+  env -u GITHUB_TOKEN -u GH_TOKEN -u NOTION_TOKEN "${PYTHON_BIN:-python3.12}" -P "$@"
+}
+run_python - <<'PYTHON'
+from scripts.agent_os_ckr_code_annotations.observations import Refusal, require_pinned_analyzer, scanner
+
+try:
+    engine, _ = require_pinned_analyzer()
+except Refusal:
+    raise SystemExit(f"SETUP BLOCKED: need {scanner.ENGINE_PACKAGE}=={scanner.ENGINE_VERSION}; "
+                     "use the approved CPython 3.12 dependency or set AST_GREP_DEPS.") from None
+print(f"Native analyzer: {scanner.ENGINE_PACKAGE}=={engine}")
+PYTHON
+run_python -m unittest discover -s "$here/tests" -v

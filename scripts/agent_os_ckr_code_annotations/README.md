@@ -12,7 +12,7 @@ This is an explicit, reviewer-invoked replay tool, not a registered Coder featur
 
 ## Run a clean replay
 
-Use CPython 3.12 with the same approved AST-grep dependency as the repository's native advisory fixture (`ast-grep-py==0.51.3`). Use the repository's pinned dependency/qualification route; this module does not add a packaging dependency or install one. The optional `AST_GREP_DEPS` variable points to an existing absolute import directory.
+Use CPython 3.12 with the same approved AST-grep dependency as the repository's native advisory fixture (`ast-grep-py==0.51.3`). Use the repository's pinned dependency/qualification route; this module does not add a packaging dependency or install one. The optional `AST_GREP_DEPS` variable points to an existing absolute import directory. The test runner checks the native import and pin before discovery; a setup refusal is not a test result.
 
 Run from the checkout that contains the new module. Provide a separate, already authorized object store containing the commits listed in the lock. The module reads and verifies only these local objects. It does not check out those commits.
 ```sh

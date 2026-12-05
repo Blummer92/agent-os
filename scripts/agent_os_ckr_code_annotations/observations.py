@@ -172,6 +172,18 @@ def right_additions(patch, old, new):
     return tuple(spans)
 
 
+def require_pinned_analyzer():
+    """Load the canonical native analyzer only when explicitly requested."""
+    try:
+        engine = version(scanner.ENGINE_PACKAGE)
+        if engine != scanner.ENGINE_VERSION:
+            raise Refusal("analyzer-version-mismatch")
+        from ast_grep_py import SgRoot
+    except Exception as exc:
+        raise Refusal("pinned-analyzer-unavailable") from exc
+    return engine, SgRoot
+
+
 def observe(expected, snapshot, current, requested):
     """No I/O except loading the installed native scanner from trusted code."""
     if expected != snapshot.subject or expected != current:
@@ -192,11 +204,8 @@ def observe(expected, snapshot, current, requested):
     requested = tuple(sorted(requested))
     omitted = tuple(sorted(set(manifest) - set(requested)))
     try:
-        engine = version(scanner.ENGINE_PACKAGE)
-        if engine != scanner.ENGINE_VERSION:
-            raise Refusal("analyzer-version-mismatch")
-        from ast_grep_py import SgRoot
-    except Exception:
+        engine, SgRoot = require_pinned_analyzer()
+    except Refusal:
         return Observation(expected, requested, Coverage.UNAVAILABLE,
                            reasons=(("", "pinned-analyzer-unavailable"),), omitted=omitted)
     examined, reasons = [], []
