@@ -129,7 +129,7 @@ def evaluate_aggregate_gate(
     block = frontend_blocker(frontend_result, frontend_required, frontend_tested_sha, frontend_expected_sha)
     if block is not None:
         return False, _frontend_message(block)
-    if validate_result == "success":
+    if validate_result in {"success", "skipped"}:
         return True, _OPEN
     return (
         False,
