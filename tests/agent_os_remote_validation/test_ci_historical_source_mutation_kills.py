@@ -146,3 +146,5 @@ def test_mutation_campaign_uses_ten_distinct_ledger_cases() -> None:
     assert len({mutation.id for mutation in MUTATIONS}) == 10
     assert len({mutation.case for mutation in MUTATIONS}) == 10
     assert {mutation.issue for mutation in MUTATIONS} >= {3869, 2589, 3872, 3901, 3690}
+
+# NEVER-MERGE CI H06: select the existing remote-validation focused test lane.
