@@ -117,21 +117,26 @@ class AlertEvaluator:
         self._clock = clock
         self._lock = threading.Lock()
         self._events: dict[str, deque[datetime]] = {rule.name: deque() for rule in self._rules}
-        self.firing: set[str] = set()
+
+    def _active_window(self, rule: AlertRule, now: datetime) -> deque[datetime]:
+        window = self._events[rule.name]
+        floor = now - timedelta(seconds=rule.window_seconds)
+        while window and window[0] < floor:
+            window.popleft()
+        return window
+
+    @property
+    def firing(self) -> set[str]:
+        with self._lock:
+            now = self._clock()
+            return {rule.name for rule in self._rules if len(self._active_window(rule, now)) >= rule.threshold}
 
     def record(self, reason: str, *, denied: bool) -> None:
-        now = self._clock()
         with self._lock:
+            now = self._clock()
             for rule in self._rules:
-                if not ((denied and "*denied*" in rule.reasons) or reason in rule.reasons):
-                    continue
-                window = self._events[rule.name]
-                window.append(now)
-                floor = now - timedelta(seconds=rule.window_seconds)
-                while window and window[0] < floor:
-                    window.popleft()
-                if len(window) >= rule.threshold:
-                    self.firing.add(rule.name)
+                if (denied and "*denied*" in rule.reasons) or reason in rule.reasons:
+                    self._active_window(rule, now).append(now)
 
 
 class AuditLog:

@@ -78,11 +78,16 @@ def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpP
     assert settings is not None
     parts = urlsplit(settings.base_url)
     port = parts.port
-    return HttpProviderBackend(
-        parts.hostname, 443 if port is None else port, env[PROVIDER_CREDENTIAL_ENV],
-        timeout=settings.timeout_seconds, scheme="https", wire=settings.wire, model=settings.model,
-        max_tokens=settings.max_tokens, max_response_bytes=settings.max_response_bytes,
-        ca_file=settings.ca_file, base_path=parts.path.rstrip("/"))
+    try:
+        return HttpProviderBackend(
+            parts.hostname, 443 if port is None else port, env[PROVIDER_CREDENTIAL_ENV],
+            timeout=settings.timeout_seconds, scheme="https", wire=settings.wire, model=settings.model,
+            max_tokens=settings.max_tokens, max_response_bytes=settings.max_response_bytes,
+            ca_file=settings.ca_file, base_path=parts.path.rstrip("/"))
+    except OSError:
+        if settings.ca_file is None:
+            raise
+        raise ConfigError("config-provider-ca-file-invalid") from None
 
 
 def build_production_ckr6_service(

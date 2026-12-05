@@ -213,11 +213,16 @@ class FileTaskRequestJournal:
                 return None
             if entry["state"] == "recorded":
                 return int(entry["comment_id"])
-            try:
-                claimed_at = datetime.fromisoformat(str(entry["claimed_at"]))
-            except ValueError:
+            claimed = entry.get("claimed_at")
+            if type(claimed) is not str:
                 return None
-            floor = claimed_at - timedelta(seconds=max_clock_skew_seconds)
+            try:
+                claimed_at = datetime.fromisoformat(claimed)
+                if claimed_at.tzinfo is None:
+                    return None
+                floor = claimed_at - timedelta(seconds=max_clock_skew_seconds)
+            except (ValueError, OverflowError):
+                return None
             matches = []
             for comment in comments:
                 if not isinstance(comment, Mapping) or comment.get("body") != body:

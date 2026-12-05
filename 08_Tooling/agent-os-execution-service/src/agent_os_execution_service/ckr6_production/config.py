@@ -157,7 +157,10 @@ def _provider(raw: object) -> ProviderSettings:
     if model is not None and type(model) is not str:
         raise ConfigError("config-provider-model-invalid")
     ca_file = raw.get("ca_file")
-    if ca_file is not None and (type(ca_file) is not str or not os.path.isabs(ca_file)):
+    if ca_file is not None and (
+        type(ca_file) is not str or not os.path.isabs(ca_file) or "\x00" in ca_file
+        or not os.path.isfile(ca_file) or not os.access(ca_file, os.R_OK)
+    ):
         raise ConfigError("config-provider-ca-file-invalid")
     return ProviderSettings(
         base_url=url.rstrip("/"), wire=wire, model=model,
