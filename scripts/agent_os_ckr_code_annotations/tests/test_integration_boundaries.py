@@ -84,10 +84,12 @@ class ProjectionTrustTests(unittest.TestCase):
         from scripts.agent_os_ckr_code_annotations import prepare_projection as projector
 
         with TemporaryDirectory() as directory:
+            repo = Path(directory) / "repo"
+            repo.mkdir()
             with patch.dict(os.environ, {"PATH": "/caller/bin", "GIT_DIR": "/caller/repo"}):
                 with patch.object(projector.subprocess, "check_output", return_value=b"") as git:
                     with self.assertRaisesRegex(ValueError, "git-blob-identity-mismatch"):
-                        projector.make_projection(Path(directory), Path(directory) / "out")
+                        projector.make_projection(repo, Path(directory) / "out")
         env = git.call_args.kwargs["env"]
         self.assertEqual(env["PATH"], os.defpath)
         self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
@@ -120,14 +122,58 @@ def expect(reason, directory, out, fake):
     raise RuntimeError("projection accepted invalid input")
 with tempfile.TemporaryDirectory() as tmp:
     d=Path(tmp)
-    expect("blob-content-mismatch",d,d/"contents",[digest.encode(),b"blob\n",b"12\n",b"changed"])
+    repo=d/"repo"
+    repo.mkdir()
+    expect("blob-content-mismatch",repo,d/"contents",[digest.encode(),b"blob\n",b"12\n",b"changed"])
     lock["blobs"][0]["path"]="../unconfined.py"
-    expect("invalid-repository-path",d,d/"path",RuntimeError("must reject before invoking Git"))
+    expect("invalid-repository-path",repo,d/"path",RuntimeError("must reject before invoking Git"))
     if (d/"path").exists():
         raise RuntimeError("wrote output before validating paths")
 '''
         r = subprocess.run([sys.executable, "-O", "-P", "-c", code], capture_output=True, timeout=10)
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+
+    def test_projection_refuses_repo_output_before_git_or_mkdir(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from scripts.agent_os_ckr_code_annotations import prepare_projection as projector
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo = root / "repo"
+            repo.mkdir()
+            alias = root / "alias"
+            alias.symlink_to(repo, target_is_directory=True)
+            with patch.object(projector.subprocess, "check_output") as git:
+                for output in (repo / "replay", alias / "replay"):
+                    with self.subTest(output=output), self.assertRaisesRegex(
+                        projector.ProjectionError, "^projection-output-inside-repository$",
+                    ):
+                        projector.make_projection(repo, output)
+                    self.assertFalse(output.exists())
+                git.assert_not_called()
+
+    def test_frozen_replay_refuses_changed_receipt_identity(self):
+        from tempfile import TemporaryDirectory
+
+        work = Path(os.environ["CKR_REPLAY_ROOT"])
+        receipt = json.loads((work / "receipt.json").read_text())
+        recheck = json.loads((work / "recheck.json").read_text())
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for change, recheck_change in (
+                ({"pr": receipt["pr"] + 1}, {"pr": receipt["pr"] + 1}),
+                ({"base": "a" * 40}, {"base": "a" * 40}),
+                ({"repo_id": receipt["repo_id"] + 1}, {"repository_id": receipt["repo_id"] + 1}),
+                ({"head": "b" * 40}, {"head": "b" * 40}),
+                ({"scope": []}, {}),
+            ):
+                (root / "receipt.json").write_text(json.dumps(receipt | change))
+                (root / "recheck.json").write_text(json.dumps(recheck | recheck_change))
+                with self.subTest(field=tuple(change)), self.assertRaisesRegex(
+                    Refusal, "^fixture-identity-mismatch$",
+                ):
+                    real_fixture(root)
 
     def test_incomplete_fixture_readback_has_a_finite_refusal(self):
         work = Path(os.environ["CKR_REPLAY_ROOT"])

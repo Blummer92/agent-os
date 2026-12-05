@@ -72,7 +72,9 @@ class HistoricalCase:
     def qualified(self, cutoff, current_family):
         when, boundary = revision_stamp(self.available_at), revision_stamp(cutoff)
         return bool(
-            when and boundary and when < boundary and self.family != current_family
+            when and boundary and when < boundary
+            and type(current_family) is str and SLUG.fullmatch(current_family)
+            and self.family != current_family
             and self.review_level == "independently-replayed" and self.supersession == "current"
             and SLUG.fullmatch(self.case_id) and SLUG.fullmatch(self.family)
             and self.mechanism in ACTIONS and oid(self.corrective_commit)
@@ -111,8 +113,9 @@ class Binding:
     lesson_visibility: str = "private"
 
     def valid(self):
-        return (safe_path(self.path) and oid(self.blob) and type(self.symbol) is str and bool(SYM.fullmatch(self.symbol))
-                and self.kind in {"function_definition", "class_definition"}
+        return (type(self.subject) is Subject and safe_path(self.path) and oid(self.blob)
+                and type(self.symbol) is str and bool(SYM.fullmatch(self.symbol))
+                and type(self.kind) is str and self.kind in {"function_definition", "class_definition"}
                 and type(self.definition_span) is tuple and len(self.definition_span) == 2
                 and all(type(x) is int and x >= 1 for x in self.definition_span)
                 and self.definition_span[0] <= self.definition_span[1]
@@ -122,9 +125,10 @@ class Binding:
                         and type(x[1]) is str and HASH.fullmatch(x[1]) for x in self.anchor)
                 and all(b[0] == a[0] + 1 for a, b in zip(self.anchor, self.anchor[1:]))
                 and type(self.lesson_id) is str and bool(ID.fullmatch(self.lesson_id)) and revision_stamp(self.lesson_revision) is not None
-                and public_ref(self.lesson_ref) and self.mechanism in ACTIONS
+                and public_ref(self.lesson_ref) and type(self.mechanism) is str and self.mechanism in ACTIONS
+                and type(self.evidence_class) is str
                 and self.evidence_class in {"synthetic-replay", "independently-reviewed"}
-                and self.lesson_visibility in {"private", "approved-public"})
+                and type(self.lesson_visibility) is str and self.lesson_visibility in {"private", "approved-public"})
 
 
 @dataclass(frozen=True)
@@ -168,7 +172,7 @@ def discover(history, bindings, obs, *, cutoff, family):
 
 
 def _locate(binding, obs):
-    if binding.subject != obs.subject or not binding.valid():
+    if type(binding) is not Binding or binding.subject != obs.subject or not binding.valid():
         return None
     for f in obs.examined:
         if (f.path, f.blob) != (binding.path, binding.blob):
@@ -231,8 +235,10 @@ def associate(obs, selection, bindings, *, history=(), canonical=None):
     # abstains rather than choosing by input order.
     by_lesson = {}
     for b in bindings:
-        if b.subject == obs.subject:
-            by_lesson.setdefault((b.lesson_id, b.lesson_revision), set()).add(b)
+        if (type(b) is Binding and b.subject == obs.subject
+                and type(b.lesson_id) is str and type(b.lesson_revision) is str):
+            # A malformed mapping for the same identity must not resolve a conflict.
+            by_lesson.setdefault((b.lesson_id, b.lesson_revision), set()).add(b if b.valid() else None)
     advisories = []
     canonical_items = (() if canonical is None or canonical.selection is None
                        or canonical.lesson_retrieval_status is not LessonRetrievalStatus.SUFFICIENT
@@ -242,7 +248,7 @@ def associate(obs, selection, bindings, *, history=(), canonical=None):
         c = chosen.candidate
         key = (c.knowledge_id, c.source_revision)
         matches = by_lesson.get(key, ())
-        if len(matches) != 1:
+        if len(matches) != 1 or None in matches:
             continue
         b = next(iter(matches))
         if b.lesson_ref not in c.canonical_github_refs:
@@ -279,7 +285,7 @@ def packet(obs, comparison, bindings, *, history=(), cutoff="", family="",
     if discovery_report is not None:
         from .discovery_bridge import proposal_keys, restrict_bindings
         keys = proposal_keys(discovery_report, acquired_subject=discovery_subject, expected=obs.subject)
-        bindings = restrict_bindings(bindings, keys)
+        bindings = restrict_bindings((b for b in bindings if type(b) is Binding), keys)
         discovery_status = "received-hints-only" if keys is not None else "report-unusable"
     candidates = discover(history, bindings, obs, cutoff=cutoff, family=family)
     annotations = associate(obs, comparison.structural, bindings, history=candidates,
@@ -326,9 +332,10 @@ def render(advisories, obs, exact_current, existing_fingerprints=(), *, bindings
         if f is None:
             continue
         matching = {b for b in bindings[:MAX_CASES]
-                    if (b.lesson_id, b.lesson_revision, b.symbol, b.evidence_class, b.lesson_ref)
+                    if _locate(b, obs) == f
+                    and (b.lesson_id, b.lesson_revision, b.symbol, b.evidence_class, b.lesson_ref)
                     == (a.lesson_id, a.lesson_revision, a.symbol, a.evidence_class, a.lesson_ref)
-                    and _locate(b, obs) == f and ACTIONS[b.mechanism] == (a.mechanism, a.recommended_check)}
+                    and ACTIONS[b.mechanism] == (a.mechanism, a.recommended_check)}
         if len(matching) != 1:
             continue
         b = next(iter(matching))

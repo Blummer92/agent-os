@@ -37,6 +37,9 @@ def _require(condition, reason):
 
 
 def make_projection(repo, output):
+    repo = Path(repo).resolve(strict=True)
+    output = Path(output).resolve()
+    _require(not output.is_relative_to(repo), "projection-output-inside-repository")
     lock = json.loads(LOCK.read_text())
     target = lock["target"]
     base, head, paths = target["base"], target["head"], lock["scope"]
@@ -91,4 +94,4 @@ def make_projection(repo, output):
 
 
 if __name__ == "__main__":
-    make_projection(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]))
+    make_projection(sys.argv[1], sys.argv[2])

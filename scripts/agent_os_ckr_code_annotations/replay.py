@@ -7,7 +7,8 @@ import sys
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 
 from .annotations import Binding, HistoricalCase, compare, packet, render, REPO_URL
-from .observations import read_fixture, observe
+from .observations import Refusal, read_fixture, observe
+from .prepare_projection import LOCK
 
 # These expected values are frozen in the fixture, never inferred from output.
 PR_HEAD = "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0"
@@ -79,8 +80,15 @@ def request(path=PATH, keywords=("Notion testing readback dual representation",)
 
 def real_fixture(work):
     receipt = json.loads((work / "receipt.json").read_text())
+    lock = json.loads(LOCK.read_text())
+    target = lock["target"]
+    expected = {key: target[key] for key in ("repository", "pr", "base", "head")}
+    expected.update(repo_id=target["repository_id"], scope=lock["scope"])
+    if (target["head"] != PR_HEAD or lock["scope"] != [PATH]
+            or any(type(receipt.get(key)) is not type(value) or receipt[key] != value
+                   for key, value in expected.items())):
+        raise Refusal("fixture-identity-mismatch")
     snapshot, scope = read_fixture(work, receipt)
-    assert snapshot.subject.head == PR_HEAD and scope == (PATH,)
     binding = Binding(snapshot.subject, PATH, BLOB, "_text", "function_definition",
                       (60, 77), ANCHOR, LESSON, REV, REF,
                       "dual-representation", "synthetic-replay")
