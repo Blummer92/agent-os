@@ -39,6 +39,7 @@ class ReviewRegressions(unittest.TestCase):
         with TemporaryDirectory() as work:
             path = Path(work) / "ca.pem"
             path.write_text("not a CA certificate", encoding="utf-8")
+            os.chmod(path, 0o600)  # Exercise PEM parsing rather than preflight permissions.
             with self.assertRaisesRegex(ConfigError, "^config-provider-ca-file-invalid$") as exc:
                 _provider_backend(SimpleNamespace(provider=_settings(path)), {PROVIDER_CREDENTIAL_ENV: "test-only"})
             self.assertNotIn(str(path), str(exc.exception))
@@ -115,6 +116,7 @@ class ReviewRegressions(unittest.TestCase):
         with TemporaryDirectory() as work:
             path = Path(work) / "config.json"
             path.write_bytes(deep)
+            os.chmod(path, 0o600)  # Reach the JSON decoder, not file-permission refusal.
             with self.assertRaisesRegex(ConfigError, "^config-file-unreadable$"):
                 load_config({CONFIG_ENV: str(path)})
 

@@ -362,6 +362,7 @@ def write_config(tmp_path: Path, *, enabled: bool = True, ceiling: str = "enforc
     mode_file = root / "mode"
     if mode is not None:
         mode_file.write_text(mode)
+        os.chmod(mode_file, 0o600)  # Explicitly private, independent of runner umask.
     doc: dict[str, Any] = {
         "enabled": enabled, "ceiling": ceiling, "mode_file": str(mode_file),
         "allowed_repositories": ["Blummer92/agent-os"], "request_author_login": "Blummer92",

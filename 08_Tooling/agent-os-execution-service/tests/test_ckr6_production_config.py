@@ -135,7 +135,9 @@ def test_kill_switch_reads_mode_file_every_call_and_fails_closed(tmp_path, conte
     env = write_config(tmp_path, mode=content)
     switch = ModeSwitch(load_config(env))
     assert switch.current() is expected
-    (tmp_path / "ckr6" / "mode").write_text("observe")
+    path = tmp_path / "ckr6" / "mode"
+    path.write_text("observe")
+    os.chmod(path, 0o600)  # A fresh switch is private even with umask 000.
     assert switch.current() is Ckr6Mode.OBSERVE  # no restart or deploy needed
 
 

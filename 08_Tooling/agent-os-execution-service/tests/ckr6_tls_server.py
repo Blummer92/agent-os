@@ -51,6 +51,7 @@ def _generate_test_only_certificate() -> tuple[str, str]:
                     "-out", str(cert), "-days", "2", "-config", str(config)],
                    check=True, capture_output=True)
     os.chmod(key, 0o600)
+    os.chmod(cert, 0o600)  # The trusted test CA must also be private under umask 000.
     return str(cert), str(key)
 
 
