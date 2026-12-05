@@ -134,3 +134,58 @@ class ReviewRegressions(unittest.TestCase):
         )
         with self.assertRaisesRegex(GitHubTransportError, "^github-response-invalid$"):
             transport.read_issue(42)
+
+
+    def test_provider_ca_rejects_symlinks_hardlinks_and_untrusted_permissions(self):
+        with TemporaryDirectory() as work:
+            ca = Path(work) / "ca.pem"
+            ca.write_text("not used for TLS in config validation", encoding="ascii")
+            os.chmod(ca, 0o600)
+            _settings(ca)  # Private owner-controlled regular file is acceptable.
+            os.chmod(ca, 0o666)
+            with self.assertRaisesRegex(ConfigError, "^config-provider-ca-file-invalid$"):
+                _settings(ca)
+            os.chmod(ca, 0o600)
+            link = Path(work) / "linked.pem"
+            os.link(ca, link)
+            with self.assertRaisesRegex(ConfigError, "^config-provider-ca-file-invalid$"):
+                _settings(ca)
+            link.unlink()
+            alias = Path(work) / "alias.pem"
+            alias.symlink_to(ca)
+            with self.assertRaisesRegex(ConfigError, "^config-provider-ca-file-invalid$"):
+                _settings(alias)
+            alias.unlink()
+            os.chmod(work, 0o777)
+            with self.assertRaisesRegex(ConfigError, "^config-provider-ca-file-invalid$"):
+                _settings(ca)
+
+    def test_mode_file_never_follows_replaced_links_or_blocks_on_fifo(self):
+        from ckr_v2_fixtures import write_config
+        from agent_os_execution_service.ckr6_production.config import (
+            Ckr6Mode, ModeSwitch, load_config,
+        )
+
+        with TemporaryDirectory() as work:
+            env = write_config(Path(work))
+            config = load_config(env)
+            switch = ModeSwitch(config)
+            mode = Path(work) / "ckr6" / "mode"
+            self.assertEqual(switch.current(), Ckr6Mode.ENFORCE)
+            os.chmod(mode, 0o666)
+            self.assertEqual(switch.current(), Ckr6Mode.OFF)
+            with self.assertRaisesRegex(ConfigError, "^config-mode-file-untrusted$"):
+                ModeSwitch(config)
+            os.chmod(mode, 0o600)
+            trusted = mode.with_suffix(".regular")
+            trusted.write_text("enforce", encoding="ascii")
+            mode.unlink()
+            mode.symlink_to(trusted)
+            self.assertEqual(switch.current(), Ckr6Mode.OFF)
+            with self.assertRaisesRegex(ConfigError, "^config-mode-file-untrusted$"):
+                ModeSwitch(config)
+            mode.unlink()
+            os.mkfifo(mode)
+            self.assertEqual(switch.current(), Ckr6Mode.OFF)
+            with self.assertRaisesRegex(ConfigError, "^config-mode-file-untrusted$"):
+                ModeSwitch(config)

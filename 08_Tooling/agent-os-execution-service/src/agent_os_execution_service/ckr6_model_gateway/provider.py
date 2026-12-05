@@ -60,7 +60,8 @@ class HttpProviderBackend:
     def __init__(self, host: str, port: int, credential: str, *, timeout: float = 30.0,
                  scheme: str = "https", wire: str = "agent-os-v1", model: str | None = None,
                  max_tokens: int = 4096, max_response_bytes: int = 4 * 1024 * 1024,
-                 ca_file: str | None = None, base_path: str = "") -> None:
+                 ca_file: str | None = None, base_path: str = "",
+                 ca_data: str | bytes | None = None) -> None:
         if type(credential) is not str or not credential or any(c in credential for c in "\r\n\0"):
             raise ValueError("provider credential is required and must be a single header-safe line")
         if type(host) is not str or not _HOST.fullmatch(host):
@@ -87,13 +88,15 @@ class HttpProviderBackend:
             raise ValueError("provider base_path is invalid")
         if ca_file is not None and (type(ca_file) is not str or not ca_file):
             raise ValueError("provider ca_file is invalid")
+        if ca_data is not None and (type(ca_data) not in (str, bytes) or not ca_data or ca_file is not None):
+            raise ValueError("provider ca_data is invalid")
         self._host, self._port, self._credential, self._timeout = host, port, credential, float(timeout)
         self._scheme, self._wire, self._model, self._max_tokens = scheme, wire, model, max_tokens
         self._max = max_response_bytes
         self._base_path = base_path
         self._context: ssl.SSLContext | None = None
         if scheme == "https":
-            context = ssl.create_default_context(cafile=ca_file)
+            context = ssl.create_default_context(cafile=ca_file, cadata=ca_data)
             context.check_hostname = True
             context.verify_mode = ssl.CERT_REQUIRED
             self._context = context

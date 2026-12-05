@@ -31,7 +31,7 @@ from ..lesson_reader_composition import (
     LessonReadRouteStatus, SelectedLessonRowReader, bind_selected_lesson_row_reader, resolve_lesson_read_route,
 )
 from .config import (
-    PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, load_config,
+    PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, _open_trusted_regular, load_config,
 )
 from .github_transport import GitHubRestTransport, env_token_source
 from .http import HttpClient, UrllibHttpClient
@@ -79,11 +79,26 @@ def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpP
     parts = urlsplit(settings.base_url)
     port = parts.port
     try:
+        ca_data: str | bytes | None = None
+        if settings.ca_file is not None:
+            # Snapshot the verified CA by FD. SSL never reopens an attacker-
+            # replaceable pathname between the check and credentialed TLS.
+            fd = _open_trusted_regular(settings.ca_file)
+            try:
+                raw_ca = os.read(fd, 4 * 1024 * 1024 + 1)
+            finally:
+                os.close(fd)
+            if not raw_ca or len(raw_ca) > 4 * 1024 * 1024:
+                raise ConfigError("config-provider-ca-file-invalid")
+            try:
+                ca_data = raw_ca.decode("ascii")  # PEM trust bundles
+            except UnicodeDecodeError:
+                ca_data = raw_ca  # DER format
         return HttpProviderBackend(
             parts.hostname, 443 if port is None else port, env[PROVIDER_CREDENTIAL_ENV],
             timeout=settings.timeout_seconds, scheme="https", wire=settings.wire, model=settings.model,
             max_tokens=settings.max_tokens, max_response_bytes=settings.max_response_bytes,
-            ca_file=settings.ca_file, base_path=parts.path.rstrip("/"))
+            ca_data=ca_data, base_path=parts.path.rstrip("/"))
     except OSError:
         if settings.ca_file is None:
             raise

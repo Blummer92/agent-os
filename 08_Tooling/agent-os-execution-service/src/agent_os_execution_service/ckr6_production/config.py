@@ -133,6 +133,31 @@ def _reject_secret_keys(raw: Mapping[str, Any], where: str) -> None:
             raise ConfigError(f"config-secret-in-{where}")
 
 
+def _open_trusted_regular(path: str) -> int:
+    """Open a trusted, nonblocking regular file by FD, never following symlinks.
+
+    The immediate parent must also be private or owned by a trusted account,
+    so an untrusted peer cannot replace the checked file by renaming it.
+    The caller owns and must close the returned file descriptor.
+    """
+    directory = os.path.dirname(path)
+    parent = os.lstat(directory)
+    if (os.path.realpath(directory) != directory or not stat.S_ISDIR(parent.st_mode)
+            or parent.st_uid not in (0, os.geteuid())
+            or stat.S_IMODE(parent.st_mode) & 0o022):
+        raise PermissionError("untrusted-file-directory")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.geteuid())
+                or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o022):
+            raise PermissionError("untrusted-regular-file")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def _provider(raw: object) -> ProviderSettings:
     if not isinstance(raw, dict):
         raise ConfigError("config-provider-invalid")
@@ -162,6 +187,13 @@ def _provider(raw: object) -> ProviderSettings:
         or not os.path.isfile(ca_file) or not os.access(ca_file, os.R_OK)
     ):
         raise ConfigError("config-provider-ca-file-invalid")
+    if ca_file is not None:
+        try:
+            fd = _open_trusted_regular(ca_file)
+        except OSError:
+            raise ConfigError("config-provider-ca-file-invalid") from None
+        else:
+            os.close(fd)
     return ProviderSettings(
         base_url=url.rstrip("/"), wire=wire, model=model,
         max_tokens=_int(raw, "max_tokens", 1, 64_000, 4096),
@@ -270,16 +302,28 @@ class ModeSwitch:
     def __init__(self, config: ProductionConfig) -> None:
         self._ceiling = config.ceiling if config.enabled else Ckr6Mode.OFF
         self._path = config.mode_file
+        if self._ceiling is not Ckr6Mode.OFF:
+            # A missing switch remains OFF, but an existing untrusted file
+            # must never qualify an enabled service at startup.
+            try:
+                fd = _open_trusted_regular(self._path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                raise ConfigError("config-mode-file-untrusted") from None
+            else:
+                os.close(fd)
 
     def current(self) -> Ckr6Mode:
         if self._ceiling is Ckr6Mode.OFF:
             return Ckr6Mode.OFF
         try:
-            with open(self._path, "rb") as handle:
-                text = handle.read(32).decode("ascii").strip()
+            fd = _open_trusted_regular(self._path)
+            with os.fdopen(fd, "rb") as handle:
+                text = handle.read(33).decode("ascii").strip()
             requested = Ckr6Mode(text)
         except (OSError, UnicodeDecodeError, ValueError):
-            return Ckr6Mode.OFF  # unknown or unreadable switch fails closed
+            return Ckr6Mode.OFF  # unknown or untrusted switch fails closed
         return requested if requested.rank <= self._ceiling.rank else self._ceiling
 
     def enforcing(self) -> bool:
