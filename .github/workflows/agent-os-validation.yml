@@ -150,7 +150,7 @@ jobs:
         if: ${{ steps.plan.outputs.profile == 'focused' }}
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.12.16"
           cache: "pip"
           cache-dependency-path: |
             requirements-dev.txt
