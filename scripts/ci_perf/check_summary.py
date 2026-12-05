@@ -11,8 +11,11 @@ BASELINE = (
     "Project exact-current main health",
 )
 BOOTSTRAP = (
+    "Check out repository",
+    "Check out admitted candidate commit",
     "Verify aggregate checkout identity",
     "Recover missing exact-current main aggregate evidence",
+    "Set up Python",
     "Install validation dependencies",
 )
 UPLOAD = ("Upload branch coverage evidence", "Upload aggregate JUnit evidence")

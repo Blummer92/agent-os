@@ -79,12 +79,22 @@ def test_provider_text_never_becomes_summary_content():
     assert "untrusted" not in result
 
 
-def test_pre_test_transport_failure_is_not_a_suite_failure():
-    result = report(provider("jobs", job(**{
-        "Recover missing exact-current main aggregate evidence": "failure", AGG: "skipped",
-    })))
-    assert "Infrastructure:" in result
-    assert "no candidate test verdict" in result
+@pytest.mark.parametrize("step,status,infrastructure", [
+    ("Recover missing exact-current main aggregate evidence", "failure", True),
+    ("Check out repository", "failure", True),
+    ("Check out admitted candidate commit", "failure", True),
+    ("Set up Python", "failure", True),
+    ("Check out admitted candidate commit", "skipped", False),
+    ("Set up Python for focused validation", "failure", False),
+])
+def test_infrastructure_attribution_before_skipped_aggregate(step, status, infrastructure):
+    a = dict(job(**{step: status, AGG: "skipped"}), conclusion=status)
+    notes = report(provider("jobs", a)).splitlines()
+    assert [note for note in notes if note.startswith("Infrastructure:")] == (
+        [f"Infrastructure: {step} failed."] if infrastructure else []
+    )
+    assert "Aggregate: execution skipped; no candidate test verdict." in notes
+    assert not any(note.startswith("Main baseline:") for note in notes)
 
 
 def test_missing_ckr_metadata_cannot_hide_aggregate_observation():
