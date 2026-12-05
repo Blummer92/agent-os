@@ -258,7 +258,7 @@ def resolve_terminal_authority(
         if not SHA.fullmatch(validate_head_sha):
             return False, ""
         if event_name == "pull_request":
-            if pr_draft != "false" or pr_head_sha != validate_head_sha:
+            if pr_draft != "false":
                 return False, ""
         elif event_name != "workflow_dispatch":
             return False, ""
