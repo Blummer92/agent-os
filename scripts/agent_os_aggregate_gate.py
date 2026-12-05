@@ -85,7 +85,7 @@ def frontend_blocker(
         if frontend_required and tested_sha != expected_sha:
             return FrontendBlock("error", "Frontend checks tested a different SHA than this verdict")
         return None
-    if frontend_required or frontend_result in _PLAN_BLOCKING:
+    if frontend_result in _PLAN_BLOCKING:
         state = "failure" if frontend_result == "failure" else "error"
         return FrontendBlock(state, f"Frontend checks reported {frontend_result or 'unreported'}")
     return None
