@@ -1,0 +1,83 @@
+name: Agent OS AST-GREP native evidence
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/agent-os-ast-grep-native.yml'
+      - 'scripts/agent_os_ast_grep_advisory.py'
+      - 'scripts/agent_os_ci_source_inventory.py'
+      - 'scripts/requirements-ast-grep-advisory-linux-cp312-x86_64.txt'
+      - 'tests/*ast_grep*.py'
+      - '08_Tooling/agent-os-execution-service/**'
+      - '08_Tooling/agent-memory-context-manager/**'
+      - '08_Tooling/workflow-scheduler/**'
+      - '08_Tooling/reusable-capability-registry/**'
+      - 'src/**'
+      - 'pyproject.toml'
+      - 'pytest.ini'
+      - 'requirements-dev.txt'
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: AST-GREP native tests (Python 3.12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12.16'
+      - name: Install and verify the native test environment
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install -r requirements-dev.txt -e . -e ./08_Tooling/agent-os-execution-service
+          python -m pip install --only-binary=:all: --require-hashes --no-deps             -r scripts/requirements-ast-grep-advisory-linux-cp312-x86_64.txt
+          python -m pip check
+          python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.3"; assert version("mcp").split(".")[:2] == ["2", "3"]'
+          mkdir -p .native-evidence
+          printf '%s\n' "$EXPECTED_HEAD" > .native-evidence/head.txt
+          python --version > .native-evidence/python.txt
+          python -m pip freeze > .native-evidence/dependencies.txt
+      - name: Run native structural and STDIO tests
+        run: |
+          rc=0
+          python -m pytest tests/native_ast_grep_advisory.py --junitxml=.native-evidence/structural.xml || rc=1
+          python -m pytest 08_Tooling/agent-os-execution-service/tests/native_ast_grep_mcp.py --junitxml=.native-evidence/mcp.xml || rc=1
+          exit "$rc"
+      - name: Verify native execution evidence
+        if: ${{ always() }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          for report, expected in (("structural", 18), ("mcp", 1)):
+              xml = ElementTree.parse(Path(".native-evidence") / f"{report}.xml")
+              cases = xml.findall(".//testcase")
+              ids = [(case.get("classname"), case.get("name")) for case in cases]
+              if len(cases) != expected or len(set(ids)) != expected:
+                  raise SystemExit(f"{report}: expected {expected} unique cases, got {len(cases)} rows and {len(set(ids))} identities")
+              if any(not all(identity) for identity in ids):
+                  raise SystemExit(f"{report}: incomplete case identity")
+              if any(xml.findall(f".//{outcome}") for outcome in ("skipped", "failure", "error")):
+                  raise SystemExit(f"{report}: at least one native case did not pass")
+          PY
+      - name: Upload native test evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ast-grep-native-${{ github.event.pull_request.head.sha }}-attempt-${{ github.run_attempt }}
+          path: .native-evidence/
+          include-hidden-files: true
+          if-no-files-found: error

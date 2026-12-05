@@ -1,23 +1,28 @@
 name: Agent OS Bounded Lessons Learned Write
 
 on:
+  push:
+    branches: [main]
+    paths: [scripts/agent_os_notion_lessons_write/auto_publish_ids.json]
   issue_comment:
     types: [created]
+  workflow_run:
+    workflows: ["Agent OS Validation Gate"]
+    types: [completed]
 
-permissions:
-  contents: read
-
-# Serialize this one destination across all admitted comments. Do not cancel a
-# secret-bearing write. Reruns are refused by admission before credential use.
-concurrency:
-  group: agent-os-lessons-write-${{ github.repository_id }}
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
   lessons_write:
     # #3417: any ordinary (non-PR) issue is a durable request surface. The
     # reviewed catalog entry authorizes content; the owner comment the write.
-    if: ${{ github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os notion-write ') }}
+    if: ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os notion-write ') }}
+    permissions:
+      contents: write
+    # The read-only probe must never occupy a writer's pending slot.
+    concurrency:
+      group: agent-os-lessons-write-${{ github.repository_id }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -40,11 +45,17 @@ jobs:
             --phase admit --event "$GITHUB_EVENT_PATH" \
             --output "$RUNNER_TEMP/agent-os-lessons-write/admission.json"
 
-      - name: Execute one bounded write and immediate canonical readback
+      - name: Execute one bounded write and two canonical readbacks
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+          # Scoped job token (contents:write) can only create a deterministic
+          # one-shot ref through the fixed GitHub REST endpoint. Never publish it.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # If the job dies before writing its result, the summary must never
+          # reuse admission.json and falsely claim zero write attempts.
+          touch "$RUNNER_TEMP/agent-os-lessons-write/execution-started"
           python -m scripts.agent_os_notion_lessons_write.runner \
             --phase execute --event "$GITHUB_EVENT_PATH" \
             --output "$RUNNER_TEMP/agent-os-lessons-write/result.json"
@@ -60,9 +71,138 @@ jobs:
           target = root / 'result.json'
           if not target.exists():
               target = root / 'admission.json'
-          result = json.loads(target.read_text()) if target.exists() else {}
+          try:
+              result = json.loads(target.read_text()) if target.exists() else {}
+          except (OSError, ValueError):
+              result = {}
+          if (root / 'execution-started').exists() and (
+              target.name != 'result.json' or not isinstance(result, dict)
+              or result.get('status') == 'admitted' or not result
+          ):
+              result = {'status': 'uncertain', 'reason_code': 'execution-incomplete',
+                        'write_attempts': 1, 'readback_verified': False}
+          verification_path = root / 'verification.json'
+          try:
+              verification = json.loads(verification_path.read_text()) if verification_path.exists() else {}
+          except (OSError, ValueError):
+              verification = {}
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('Agent OS Lessons Learned: ' + result.get('status', 'unavailable') + '\n\n')
-              for key in ('reason_code', 'write_attempts', 'readback_verified', 'page_id', 'revision'):
+              for key in ('reason_code', 'recovery_reason', 'write_attempts',
+                          'readback_verified', 'page_id', 'lesson_id', 'revision',
+                          'create_reservation_acquired', 'create_receipt_recovered',
+                          'update_receipt_recovered'):
                   summary.write(f'{key}: `{result.get(key)}`\n\n')
+              summary.write('independent_state_verification: `' + verification.get('status', 'not-run') + '`\n\n')
+              summary.write('persisted_state_verified: `' + str(verification.get('persisted_state_verified') is True) + '`\n\n')
+              summary.write('independent_reason_code: `' + verification.get('reason_code', 'not-run') + '`\n\n')
+              summary.write('write_causality_established: `' + str(
+                  verification.get('write_causality_established') is True
+              ) + '`\n\n')
+              if result.get('status') == 'uncertain' and result.get('write_attempts') == 1:
+                  summary.write('Operator action: inspect the canonical Notion destination '
+                                'before submitting any new create request. '
+                                'Never treat this outcome as authorization to retry.\n\n')
+              prerequisites = result.get('activation_prerequisites')
+              if isinstance(prerequisites, dict):
+                  known = ('Area', 'Learning Type', 'Source Link', 'Status', 'Surface Before Work?')
+                  summary.write(f"required_fields_present: `{prerequisites.get('required_fields_present') is True}`\n\n")
+                  for key in ('missing_owner_activation', 'missing_reviewed_metadata'):
+                      value = prerequisites.get(key)
+                      names = [name for name in value if name in known][:5] if isinstance(value, list) else []
+                      summary.write(f'{key}: `{names}`\n\n')
+          PY
+
+  qa_draft_readiness:
+    # Read-only by construction, even if the opt-in is set. Validation is
+    # not an independent lesson-finding producer and cannot admit a write.
+    if: ${{ github.event_name == 'workflow_run' && github.repository_id == '1289370915' && vars.AGENT_OS_QA_DRAFT_READINESS == 'true' && github.event.workflow_run.workflow_id == 314047915 && github.event.workflow_run.event == 'pull_request' }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out only the trusted workflow revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Check QA evidence eligibility without write authority
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scripts.agent_os_notion_lessons_write.qa_readiness
+
+  reviewed_draft_auto_publish:
+    if: ${{ github.repository_id == '1289370915' && github.ref == 'refs/heads/main' && github.ref_protected && vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH == 'true' && github.event_name == 'push' }}
+    permissions:
+      contents: write
+    concurrency:
+      group: agent-os-lessons-write-${{ github.repository_id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PYTHONPATH: src:08_Tooling/workflow-scheduler/src:08_Tooling/agent-memory-context-manager/src:.
+      AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH: ${{ vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH }}
+    steps:
+      - name: Check out only the exact protected main revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Verify the reviewed enrollment without credentials
+        run: |
+          python -m scripts.agent_os_notion_lessons_write.auto_publish \
+            --phase admit --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/agent-os-auto-admission.json"
+      - name: Create at most one dormant lesson and verify readback
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+          AGENT_OS_AUTO_DRAFT_SOURCE_POLICY: ${{ vars.AGENT_OS_AUTO_DRAFT_SOURCE_POLICY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python -m scripts.agent_os_notion_lessons_write.auto_publish \
+            --phase execute --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/agent-os-auto-result.json"
+      - name: Summarize the bounded publication result
+        if: ${{ always() }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          base = Path(os.environ["RUNNER_TEMP"])
+          result = base / "agent-os-auto-result.json"
+          try:
+              parsed = json.loads(result.read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              parsed = {}
+          if type(parsed) is not dict:
+              parsed = {}
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("## Reviewed lesson automatic publication\n\n")
+              for key in ("status", "reason_code", "verification", "lesson_id"):
+                  val = parsed.get(key)
+                  if type(val) is str and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", val):
+                      out.write(f"- {key}: `{val}`\n")
+              for key in ("create_reservation_acquired", "create_receipt_recovered"):
+                  if parsed.get(key) is True:
+                      out.write(f"- {key}: `true`\n")
+              if not parsed:
+                  out.write("No execution receipt. Do not infer a completed write.\n")
           PY

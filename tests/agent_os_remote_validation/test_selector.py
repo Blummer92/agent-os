@@ -56,6 +56,18 @@ def _select(value: SelectionInput, rules: dict[str, object] | None = None):
     return select_validation_plan(value, rules or RULES)
 
 
+def test_ci_executor_receipt_changes_select_bounded_junit_and_receipt_tests() -> None:
+    paths = (
+        "tests/test_agent_os_ci_validation_junit.py",
+        "tests/test_agent_os_ci_validation_receipt.py",
+    )
+    commands = tuple(f"python -m pytest {path}" for path in paths)
+    for path in paths:
+        plan = _select(_input([path]))
+        assert plan.profile == "focused"
+        assert plan.commands == commands
+
+
 def test_documentation_only_is_static_and_zero_build() -> None:
     plan = _select(_input(_fixtures()["static"]))
     assert plan.profile == "static"
@@ -75,6 +87,27 @@ def test_mapped_package_is_focused() -> None:
     assert plan.reason_codes == ("profile.focused-package",)
     assert plan.remote_build_required is True
     assert validate_validation_plan(plan) == ()
+
+
+def test_4088_exact_file_routing_changes_require_aggregate() -> None:
+    plan = _select(_input([
+        "AGENTS.md",
+        "01_Shared_Standards/github/routine-repository-coding-hot-path.md",
+        "02_Agent_Overlays/github-service-agent.md",
+        "03_Templates/prompts/github-change-request.md",
+    ]))
+    assert plan.profile == "aggregate"
+    assert plan.commands == ("python -m pytest",)
+    assert plan.reason_codes == ("profile.aggregate-configuration",)
+    assert plan.execution_authorized is False
+    assert plan.side_effects_performed is False
+    assert validate_validation_plan(plan) == ()
+
+
+def test_root_agents_rule_does_not_promote_other_markdown_paths() -> None:
+    assert _select(_input(["AGENTS.md"])).profile == "aggregate"
+    assert _select(_input(["other/AGENTS.md"])).profile == "manual-review"
+    assert _select(_input(["docs/AGENTS.md"])).profile == "static"
 
 
 def test_workflow_change_is_aggregate() -> None:
@@ -485,11 +518,18 @@ def test_documentation_only_remains_static() -> None:
 
 
 def test_tooling_documentation_only_reproduces_2630_as_static() -> None:
+    # D07 Track A: the visual-asset-drive-writer and visual-asset-routing
+    # READMEs that used to stand here are now owned by focused rules (whole-
+    # directory ownership, the execution-service precedent), so they select
+    # their focused suites -- see
+    # test_focused_tooling_documentation_outranks_generic_static_classification.
+    # The #2630 case is preserved with documentation from tool directories
+    # that still have no focused owner.
     paths = [
         "03_Templates/prompts/workspace-automation-builder.md",
         "08_Tooling/workspace-automation-builder/README.md",
-        "08_Tooling/visual-asset-drive-writer/README.md",
-        "08_Tooling/visual-asset-routing/README.md",
+        "08_Tooling/ckr4-benchmark-harness/README.md",
+        "08_Tooling/teacher-os-web/README.md",
     ]
     plan = _select(_input(paths))
     assert plan.profile == "static"
@@ -1538,12 +1578,10 @@ TEACHER_OS_COMMANDS = tuple(sorted(
     "08_Tooling/teacher-os-web/src/fixtures.ts",
     "08_Tooling/teacher-os-web/tests/teacher.spec.ts",
     "08_Tooling/teacher-os-web/package.json",
+    "08_Tooling/teacher-os-web/package-lock.json",
     "08_Tooling/teacher-os-web/tsconfig.json",
     "08_Tooling/teacher-os-web/index.html",
     "08_Tooling/teacher-os-web/playwright.config.ts",
-    # NOTE: package-lock.json is intentionally absent — the lockfile does not
-    # exist in the repository yet (see PR body blockers). Re-add it here and to
-    # the rule's exact_paths when the lockfile lands.
 ])
 def test_teacher_os_executable_paths_select_focused_commands(path):
     plan = _select(_input([path]))
@@ -1585,3 +1623,168 @@ def test_3567_root_docs_plus_focused_owner_stays_focused() -> None:
     plan = _select(_input(["docs/canonical-json-classification.md", "scripts/agent_os_remote_validation/selector.py"]))
     assert plan.profile == "focused"
     assert plan.commands == ("python -m pytest tests/agent_os_remote_validation",)
+
+
+# --- Node setup requirements derived from the selected plan (Track B) ---
+
+PPC_DIR = "08_Tooling/instructional-materials-coach/picture-perfect-coach"
+PPC_LOCK = PPC_DIR + "/package-lock.json"
+TEACHER_LOCK = "08_Tooling/teacher-os-web/package-lock.json"
+
+
+def _node(paths):
+    from scripts.agent_os_remote_validation import node_setup_requirements
+
+    plan = _select(_input(paths))
+    return plan, node_setup_requirements(plan.commands)
+
+
+def test_node_requirements_teacher_only_sets_up_node_without_ppc_install():
+    plan, node = _node(["08_Tooling/teacher-os-web/src/TeacherApp.tsx"])
+    assert plan.profile == "focused"
+    assert node == {
+        "needs_node": True,
+        "lock_paths": (TEACHER_LOCK,),
+        "install_dirs": (),
+        "no_cache": False,
+    }
+
+
+def test_node_requirements_teacher_lockfile_only_change_is_selected_and_cached():
+    plan, node = _node([TEACHER_LOCK])
+    assert plan.profile == "focused"
+    assert plan.commands == TEACHER_OS_COMMANDS
+    assert node["lock_paths"] == (TEACHER_LOCK,)
+    assert node["install_dirs"] == ()
+
+
+def test_node_requirements_picture_perfect_only_keeps_original_route():
+    plan, node = _node([PPC_DIR + "/src/framePlan.ts"])
+    assert plan.profile == "focused"
+    assert node == {
+        "needs_node": True,
+        "lock_paths": (PPC_LOCK,),
+        "install_dirs": (PPC_DIR,),
+        "no_cache": False,
+    }
+
+
+def test_node_requirements_combined_handles_both_lock_paths():
+    _, node = _node([PPC_DIR + "/src/framePlan.ts", "08_Tooling/teacher-os-web/src/style.css"])
+    assert node["lock_paths"] == (PPC_LOCK, TEACHER_LOCK)
+    assert node["install_dirs"] == (PPC_DIR,)
+    assert node["needs_node"] is True and node["no_cache"] is False
+
+
+def test_node_requirements_python_only_adds_no_node_setup():
+    plan, node = _node(["scripts/agent_os_issue_acceptance/anything.py"])
+    assert plan.profile == "focused"
+    assert node == {
+        "needs_node": False,
+        "lock_paths": (),
+        "install_dirs": (),
+        "no_cache": False,
+    }
+
+
+def test_node_requirements_capture_only_uses_its_lockfile():
+    from scripts.agent_os_remote_validation import node_setup_requirements
+
+    assert node_setup_requirements(("cd 08_Tooling/instructional-materials-coach/capture && npm ci",)) == {
+        "needs_node": True,
+        "lock_paths": ("08_Tooling/instructional-materials-coach/capture/package-lock.json",),
+        "install_dirs": (),
+        "no_cache": False,
+    }
+    plan, node = _node(["08_Tooling/instructional-materials-coach/capture/README.md"])
+    assert plan.profile == "focused"
+    assert node["needs_node"] is True
+    assert node["lock_paths"] == ("08_Tooling/instructional-materials-coach/capture/package-lock.json",)
+
+
+def test_node_requirements_ui_reference_only_gets_explicit_no_cache_node():
+    from scripts.agent_os_remote_validation import node_setup_requirements
+
+    assert node_setup_requirements(("cd 05_Examples/ui-cross-platform-reference && npm install",)) == {
+        "needs_node": True,
+        "lock_paths": (),
+        "install_dirs": (),
+        "no_cache": True,
+    }
+    plan, node = _node(["05_Examples/ui-cross-platform-reference/package.json"])
+    assert plan.profile == "focused"
+    assert node["needs_node"] is True and node["no_cache"] is True
+
+
+def test_node_requirements_combined_with_ui_reference_keeps_cache_for_locked_projects():
+    from scripts.agent_os_remote_validation import node_setup_requirements
+
+    node = node_setup_requirements(
+        (
+            "cd 08_Tooling/teacher-os-web && npm ci",
+            "cd 05_Examples/ui-cross-platform-reference && npm install",
+        )
+    )
+    assert node["needs_node"] is True
+    assert node["lock_paths"] == (TEACHER_LOCK,)
+    assert node["no_cache"] is False
+
+
+def test_node_requirements_python_only_command_has_no_node_setup():
+    from scripts.agent_os_remote_validation import node_setup_requirements
+
+    assert node_setup_requirements(("python -m pytest",)) == {
+        "needs_node": False,
+        "lock_paths": (),
+        "install_dirs": (),
+        "no_cache": False,
+    }
+
+
+def test_node_projects_lockfile_flags_match_the_checkout():
+    """The has-lockfile flag is a repo fact, not a guess: fail if it drifts."""
+    from scripts.agent_os_remote_validation.selector import _NODE_PROJECTS
+
+    root = Path(__file__).resolve().parents[2]
+    for directory, _, has_lock in _NODE_PROJECTS:
+        assert (root / directory / "package-lock.json").is_file() is has_lock, directory
+
+
+def test_every_npm_focused_rule_is_covered_by_node_setup():
+    """Fail closed at test time: a future npm rule must join _NODE_PROJECTS."""
+    from scripts.agent_os_remote_validation import node_setup_requirements
+    from scripts.agent_os_remote_validation.selector import _NODE_PROJECTS
+
+    known = {directory for directory, _, _ in _NODE_PROJECTS}
+    for rule in RULES["focused_rules"]:
+        commands = rule.get("commands", [])
+        for command in commands:
+            if "npm" in command or "npx" in command:
+                assert command.startswith("cd "), command
+                directory = command[3:].split(" && ", 1)[0]
+                assert directory in known, f"npm rule {rule['name']} project {directory} is not in _NODE_PROJECTS"
+                assert node_setup_requirements((command,))["needs_node"] is True
+
+
+def test_frontend_driver_and_its_regression_tests_select_focused_pytest() -> None:
+    paths = [
+        "scripts/agent_os_frontend_checks.py",
+        "tests/test_agent_os_frontend_checks.py",
+    ]
+    for selection in ([paths[0]], [paths[1]], paths):
+        plan = _select(_input(selection))
+        assert plan.profile == "focused"
+        assert plan.commands == ("python -m pytest tests/test_agent_os_frontend_checks.py",)
+
+
+def test_python_quality_dependency_pin_requires_aggregate() -> None:
+    plan = _select(_input(["scripts/ci-python-quality-requirements.txt"]))
+    assert plan.profile == "aggregate"
+    assert plan.commands == (RULES["aggregate_command"],)
+    assert plan.reason_codes == ("profile.aggregate-configuration",)
+
+
+def test_unknown_python_quality_text_file_still_requires_manual_review() -> None:
+    plan = _select(_input(["scripts/ci-python-quality-requirements-other.txt"]))
+    assert plan.profile == "manual-review"
+    assert not plan.commands

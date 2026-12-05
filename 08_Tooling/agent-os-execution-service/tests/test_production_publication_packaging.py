@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from test_host_packaging import ROOT, _run, built_wheels, installed_runtime  # noqa: F401
+# ``installed_runtime`` is the session-scoped fixture in this suite's conftest.py,
+# so this module shares #1300's single build and installation.
+from test_host_packaging import ROOT, _run
 
 
 def test_installed_wheels_import_production_handoff_publication(
