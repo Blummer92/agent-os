@@ -34,7 +34,7 @@ class Refusal(ValueError):
 
 def safe_path(path):
     return (type(path) is str and len(path) <= 240 and bool(PATH.fullmatch(path))
-            and not any(p in (".", "..", ".git") for p in path.split("/")))
+            and not any(p.casefold() in (".", "..", ".git") for p in path.split("/")))
 
 
 def oid(x):
@@ -259,18 +259,24 @@ def read_fixture(root: Path, receipt):
     paths = tuple(receipt["scope"])
     if len(paths) > scanner.MAX_FILES or not all(map(safe_path, paths)):
         raise Refusal("scope-invalid")
-    blobs = {(b["commit"], b["path"]): b["sha"] for b in receipt["blobs"]}
-    if len(blobs) != len(receipt["blobs"]):
+    rows = receipt.get("blobs", ())
+    blobs = {(b["commit"], b["path"]): b["sha"] for b in rows}
+    if len(blobs) != len(rows):
         raise Refusal("duplicate-blob-readback")
     files = []
     root = root.resolve(strict=True)
     for p in paths:
+        try:
+            base_blob = blobs[subject.base, p]
+            head_blob = blobs[subject.head, p]
+            patch = receipt["patches"][p]
+        except KeyError:
+            raise Refusal("incomplete-fixture-readback") from None
         raw = []
         for rev in (subject.base, subject.head):
             f = (root / rev / p).resolve(strict=True)
             if not f.is_relative_to(root) or not f.is_file() or f.stat().st_size > scanner.MAX_BYTES:
                 raise Refusal("source-bound")
             raw.append(f.read_bytes())
-        files.append(BoundFile(p, blobs[subject.base, p], blobs[subject.head, p],
-                               *raw, receipt["patches"][p]))
+        files.append(BoundFile(p, base_blob, head_blob, *raw, patch))
     return Snapshot(subject, tuple(receipt["manifest"]), tuple(files)), paths

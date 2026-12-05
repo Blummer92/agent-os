@@ -7,7 +7,7 @@ import sys
 import unittest
 
 from scripts.agent_os_ckr_code_annotations.annotations import compare, discover, packet, render
-from scripts.agent_os_ckr_code_annotations.observations import Coverage, observe
+from scripts.agent_os_ckr_code_annotations.observations import Coverage, Refusal, observe, read_fixture
 from scripts.agent_os_ckr_code_annotations.replay import (
     HISTORY, PATH, fixture_row, real_fixture, reader, request,
 )
@@ -129,7 +129,21 @@ with tempfile.TemporaryDirectory() as tmp:
         r = subprocess.run([sys.executable, "-O", "-P", "-c", code], capture_output=True, timeout=10)
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
 
-    def test_source_replay_selects_pinned_projection_before_checkout(self):
+    def test_incomplete_fixture_readback_has_a_finite_refusal(self):
+        work = Path(os.environ["CKR_REPLAY_ROOT"])
+        receipt = json.loads((work / "receipt.json").read_text())
+        path, = receipt["scope"]
+        for changed, reason in (
+            ({"patches": {}}, "incomplete-fixture-readback"),
+            ({"blobs": [row for row in receipt["blobs"]
+                        if (row["commit"], row["path"]) != (receipt["head"], path)]},
+             "incomplete-fixture-readback"),
+            ({"scope": ["scripts/.GiT/source.py"]}, "scope-invalid"),
+        ):
+            with self.subTest(changed=tuple(changed)), self.assertRaisesRegex(Refusal, f"^{reason}$"):
+                read_fixture(work, receipt | changed)
+
+    def test_optimized_source_replay_selects_pinned_projection_before_checkout(self):
         from shutil import copytree
         from tempfile import TemporaryDirectory
 
@@ -144,7 +158,7 @@ with tempfile.TemporaryDirectory() as tmp:
             copytree(work / head / "scripts" / stock_writer, scripts / stock_writer)
             result = subprocess.run(
                 ["bash", str(module / "run-source-replays.sh"), str(work)],
-                env={**os.environ, "PYTHON_BIN": sys.executable},
+                env={**os.environ, "PYTHON_BIN": sys.executable, "PYTHONOPTIMIZE": "1"},
                 timeout=12, capture_output=True, text=True,
             )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

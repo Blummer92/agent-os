@@ -9,22 +9,28 @@ from unittest.mock import patch
 import urllib.request
 
 
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
 def writer(mode):
     from scripts.agent_os_notion_lessons_write.writer import _text
     from scripts.agent_os_notion_lessons_write.admission import WriteBlocked
     def prop(a, b):
         return {"type": "text", "plain_text": a, "text": {"content": b}}
-    assert _text([prop("same", "same")]) == "same"
-    assert _text([{"type": "text", "plain_text": "single"}]) == "single"
+    require(_text([prop("same", "same")]) == "same", "agreeing representations changed")
+    require(_text([{"type": "text", "plain_text": "single"}]) == "single",
+            "single representation changed")
     if mode == "base":
         # This must FAIL on baseline for the actual behavioral reason.
         outcome = _text([prop("plain", "nested")])
-        assert outcome is None, "RED: base accepted conflicting representations"
+        require(outcome is None, "RED: base accepted conflicting representations")
     else:
         try:
             _text([prop("plain", "nested")])
         except WriteBlocked as err:
-            assert str(err) == "inconsistent-page-text", repr(err)
+            require(str(err) == "inconsistent-page-text", "head refusal was not for inconsistent page text")
         else:
             raise AssertionError("head accepted conflicting representations")
         print("GREEN: head refused divergence; agreeing and single representations preserved")
@@ -65,10 +71,10 @@ def history():
                 q.main()
             urls = (list(responses) if mode == "present" else
                     [next(iter(responses))] if mode == "denied" else [])
-            assert calls == [(u,"GET",True) for u in urls]
+            require(calls == [(u, "GET", True) for u in urls], f"historical {mode}: unexpected read calls")
             expected = ("independent-lesson-finding-unavailable" if mode == "present"
                         else "github-evidence-unavailable")
-            assert expected in (p/"result").read_text()
+            require(expected in (p / "result").read_text(), f"historical {mode}: expected result missing")
             print(f"historical {mode}: {len(calls)} authenticated double calls; {expected}")
 
 
