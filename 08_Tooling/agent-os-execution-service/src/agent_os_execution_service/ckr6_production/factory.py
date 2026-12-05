@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import tempfile
 import threading
 import time
@@ -34,7 +33,8 @@ from ..lesson_reader_composition import (
     LessonReadRouteStatus, SelectedLessonRowReader, bind_selected_lesson_row_reader, resolve_lesson_read_route,
 )
 from .config import (
-    PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, _open_trusted_regular, load_config,
+    PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, _is_private_directory,
+    _open_trusted_regular, load_config,
 )
 from .github_transport import GitHubRestTransport, env_token_source
 from .http import HttpClient, UrllibHttpClient
@@ -95,9 +95,7 @@ def _prepare_metrics_directory(config: ProductionConfig) -> None:
     directory = os.path.dirname(config.metrics_path)
     try:
         os.makedirs(directory, mode=0o700, exist_ok=True)
-        st = os.lstat(directory)
-        if (os.path.realpath(directory) != directory or not stat.S_ISDIR(st.st_mode)
-                or st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) & 0o077):
+        if not _is_private_directory(directory):
             raise ConfigError("config-metrics-dir-untrusted")
     except OSError:
         raise ConfigError("config-metrics-dir-unavailable") from None

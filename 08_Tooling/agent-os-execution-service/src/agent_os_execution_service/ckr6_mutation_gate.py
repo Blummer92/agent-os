@@ -694,7 +694,7 @@ class PaginatedIssueCommentReader:
                 )
             try:
                 data = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
                 raise GitHubIssueCommentReadUnavailable(
                     "github-api-unexpected-response", "invalid workflow run JSON"
                 ) from exc

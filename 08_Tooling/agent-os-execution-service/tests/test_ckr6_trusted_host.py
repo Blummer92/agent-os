@@ -5,9 +5,11 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
+from agent_os_execution_service import ckr6_mutation_gate
 from agent_os_execution_service.ckr6_mutation_gate import evaluate_mutation_boundary
 from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
 from agent_os_execution_service.ckr6_production.host import (
@@ -70,6 +72,17 @@ def test_normal_task_init_runs_ckr6_once_before_first_edit(tmp_path):
     assert session.observation.result["selected_lesson_ids"] == ["LL-1"]
     assert session.journal_state == "recorded"
     assert written == ["a.py", "b.py"]
+
+
+@pytest.mark.parametrize("issue", [0, -1, True, "4026"])
+def test_invalid_linked_issue_refused_before_task_start(tmp_path, issue):
+    service, sim, _ = build(tmp_path, enabled=False)
+    host = service.host()
+    with pytest.raises(ValueError, match="^task-linked-issues-invalid$"):
+        host.start_task(meta(issues=(4026, issue)))
+    with pytest.raises(TaskNotStarted):
+        host.spawn_worker("task-1", [])
+    assert not host.events and not sim.requests
 
 
 def test_start_task_twice_is_one_observation_and_one_post(tmp_path):
@@ -427,6 +440,20 @@ def test_pr_refresh_rejects_unavailable_action_observation(tmp_path):
     sim.fail_next["read_actions"] = 503
     result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
     assert result.reason == "pr-read-unavailable" and sim.posts == 0
+
+
+def test_pr_refresh_refuses_workflow_decoder_depth_error(tmp_path, monkeypatch):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+
+    def depth_error(_text):
+        raise RecursionError
+
+    monkeypatch.setattr(ckr6_mutation_gate, "json",
+                        SimpleNamespace(loads=depth_error, JSONDecodeError=json.JSONDecodeError))
+    result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert result.reason == "pr-read-unavailable" and result.request_comment_id is None and sim.posts == 0
 
 
 def test_pr_refresh_checks_head_after_the_result(tmp_path, monkeypatch):

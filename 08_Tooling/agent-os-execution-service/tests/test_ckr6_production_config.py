@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from unittest.mock import patch
 
 import pytest
 
@@ -95,6 +96,36 @@ def test_config_file_must_not_be_group_or_world_writable(tmp_path):
         load_config(env)
 
 
+@pytest.mark.parametrize("untrusted", ["symlink", "writable-parent"])
+def test_config_file_requires_trusted_path(tmp_path, untrusted):
+    env = write_config(tmp_path, enabled=False)
+    root = tmp_path / "ckr6"
+    if untrusted == "symlink":
+        link = root / "config-link.json"
+        link.symlink_to(root / "config.json")
+        env["AGENT_OS_CKR6_CONFIG"] = str(link)
+    else:
+        root.chmod(0o770)
+    with pytest.raises(ConfigError, match="^config-file-unreadable$"):
+        load_config(env)
+
+
+def test_config_file_read_uses_verified_descriptor(tmp_path):
+    env = write_config(tmp_path, enabled=False)
+    with patch.object(os, "fstat", wraps=os.fstat) as fstat, patch.object(os, "fdopen", wraps=os.fdopen) as fdopen:
+        assert load_config(env).enabled is False
+    fdopen.assert_called_once()
+    fstat.assert_any_call(fdopen.call_args.args[0])
+
+
+def test_config_file_size_limit(tmp_path):
+    env = write_config(tmp_path, enabled=False)
+    with open(env["AGENT_OS_CKR6_CONFIG"], "ab") as handle:
+        handle.write(b" " * (64 * 1024))
+    with pytest.raises(ConfigError, match="^config-file-invalid$"):
+        load_config(env)
+
+
 def test_absent_config_defaults_off():
     config = load_config({})
     assert config.enabled is False
@@ -176,3 +207,20 @@ def test_metrics_parent_must_not_be_shared_writable(tmp_path):
                        metrics_path=str(parent / "metrics.json"))
     with pytest.raises(ConfigError, match="^config-metrics-dir-untrusted$"):
         build_production_ckr6_service(env)
+
+
+@pytest.mark.parametrize("mode", [0o500, 0o600, 0o300])
+def test_metrics_parent_requires_owner_access(tmp_path, mode):
+    from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+
+    parent = tmp_path / "metrics"
+    parent.mkdir()
+    parent.chmod(mode)
+    env = write_config(tmp_path, ceiling="observe", provider_base=None,
+                       metrics_path=str(parent / "metrics.json"))
+    try:
+        with pytest.raises(ConfigError, match="^config-metrics-dir-untrusted$"):
+            build_production_ckr6_service(env)
+        assert parent.stat().st_mode & 0o777 == mode
+    finally:
+        parent.chmod(0o700)

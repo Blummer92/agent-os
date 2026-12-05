@@ -74,7 +74,9 @@ class TrustedTaskMetadata:
             raise ValueError("task-id-invalid")
         if self.repository != GITHUB_REPOSITORY:
             raise ValueError("task-repository-not-allowed")
-        if type(self.linked_issue_numbers) is not tuple:
+        if type(self.linked_issue_numbers) is not tuple or any(
+            type(number) is not int or number < 1 for number in self.linked_issue_numbers
+        ):
             raise ValueError("task-linked-issues-invalid")
         if type(self.task_reference) is not str or not self.task_reference.strip():
             raise ValueError("task-reference-invalid")

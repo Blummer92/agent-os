@@ -43,10 +43,15 @@ NOTION_TOKEN_ENV = "NOTION_TOKEN"
 _SECRET_LIKE = re.compile(r"(token|secret|credential|password|api[_-]?key|authorization)", re.IGNORECASE)
 _DATA_SOURCE = re.compile(r"[0-9a-fA-F-]{32,36}")
 _TEXT_MAX = 2048
+_MAX_CONFIG_BYTES = 64 * 1024
 
 
 class ConfigError(ValueError):
     """Startup refusal. ``args[0]`` is a finite reason code."""
+
+
+class _UntrustedRegularFile(PermissionError):
+    """A descriptor failed a file check with a specific configuration code."""
 
 
 class Ckr6Mode(str, Enum):
@@ -149,13 +154,23 @@ def _open_trusted_regular(path: str) -> int:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
         info = os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.geteuid())
-                or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o022):
+        if not stat.S_ISREG(info.st_mode):
+            raise _UntrustedRegularFile("config-file-invalid")
+        if stat.S_IMODE(info.st_mode) & 0o022:
+            raise _UntrustedRegularFile("config-file-writable-by-others")
+        if info.st_uid not in (0, os.geteuid()) or info.st_nlink != 1:
             raise PermissionError("untrusted-regular-file")
         return fd
     except BaseException:
         os.close(fd)
         raise
+
+
+def _is_private_directory(path: str) -> bool:
+    """Check that a canonical directory grants access only to its owner."""
+    info = os.lstat(path)
+    return (os.path.realpath(path) == path and stat.S_ISDIR(info.st_mode)
+            and info.st_uid == os.geteuid() and info.st_mode & 0o777 == 0o700)
 
 
 def _provider(raw: object) -> ProviderSettings:
@@ -282,15 +297,14 @@ def load_config(env: Mapping[str, str] | None = None) -> ProductionConfig:
     if type(path) is not str or not os.path.isabs(path) or "\x00" in path:
         raise ConfigError("config-path-invalid")
     try:
-        st = os.stat(path)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > 64 * 1024:
+        fd = _open_trusted_regular(path)
+        with os.fdopen(fd, "rb") as handle:
+            data = handle.read(_MAX_CONFIG_BYTES + 1)
+        if len(data) > _MAX_CONFIG_BYTES:
             raise ConfigError("config-file-invalid")
-        if stat.S_IMODE(st.st_mode) & 0o022:
-            raise ConfigError("config-file-writable-by-others")
-        with open(path, "rb") as handle:
-            raw = json.loads(handle.read().decode("utf-8"))
-    except ConfigError:
-        raise
+        raw = json.loads(data.decode("utf-8"))
+    except _UntrustedRegularFile as exc:
+        raise ConfigError(str(exc)) from None
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         raise ConfigError("config-file-unreadable") from None
     return parse_config(raw, env)

@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping
 
+from .config import _is_private_directory
+
 _REASON = re.compile(r"[a-z0-9][a-z0-9:_\-]{0,95}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 AUDIT_EVENTS = frozenset({
@@ -152,18 +154,24 @@ class AuditLog:
 
     def __init__(self, path: str) -> None:
         self._path = path
+        self._directory = os.path.dirname(path)
         self._lock = threading.Lock()
-        directory = os.path.dirname(path)
-        os.makedirs(directory, mode=0o700, exist_ok=True)
+        os.makedirs(self._directory, mode=0o700, exist_ok=True)
+        self._verify_directory()
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
             self._verify_fd(fd)
         finally:
             os.close(fd)
 
+    def _verify_directory(self) -> None:
+        if not _is_private_directory(self._directory):
+            raise PermissionError("audit-directory-untrusted")
+
     def write(self, record: Mapping[str, Any]) -> None:
         line = (json.dumps(dict(record), sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
         with self._lock:
+            self._verify_directory()
             fd = os.open(self._path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
             try:
                 self._verify_fd(fd)
