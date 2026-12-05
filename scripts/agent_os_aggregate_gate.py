@@ -264,7 +264,7 @@ def resolve_terminal_authority(
             return False, ""
         return True, validate_head_sha
     if validate_authoritative == "false":
-        return False, ""
+        return True, pr_head_sha
     if validate_authoritative == "":
         if validate_result == "skipped" and event_name == "pull_request" and pr_draft == "false":
             if SHA.fullmatch(pr_head_sha):
