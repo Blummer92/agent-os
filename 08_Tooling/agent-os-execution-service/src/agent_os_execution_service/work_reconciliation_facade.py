@@ -8,6 +8,7 @@ matches, and conditional #3307 navigation preflight through their existing owner
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
 import json
@@ -162,13 +163,19 @@ def check_main_first_dispatch(
     comments_complete: bool,
     reconciliation_evidence: dict[str, object],
     authorized_criteria: frozenset[str],
+    verify_current_evidence: Callable[
+        [MainFirstRevision, dict[str, object]], frozenset[str] | None
+    ] | None = None,
 ) -> tuple[str, tuple[str, ...]]:
     """Check a first-write handoff before the host dispatches any mutation.
 
     The trusted host must independently acquire current refs, the canonical issue
     body and full comment/lineage evidence. lineage_digest binds the complete
-    material PR/branch identities and heads. authorized_criteria is derived from
-    existing operation/scope/lease admission, never from the assessment.
+    material PR/branch identities and heads. The owning host's read-only
+    verifier must prove that binding for the supplied reconciliation snapshot
+    and return independently satisfied criterion IDs for this exact main and
+    issue-body revision, or None. It must not use assessment claims as evidence.
+    authorized_criteria comes from existing operation/scope/lease admission.
     Only a nonempty second return value is eligible for this host operation.
     """
     from scripts.agent_os_issue_acceptance.criterion_preservation import (
@@ -233,7 +240,17 @@ def check_main_first_dispatch(
     disposition = reconciliation["disposition"]
     if disposition != "candidate-new-work":
         return str(disposition), ()
-    remainder = tuple(item.identity for item in assessment.criteria if not item.satisfied)
+    if verify_current_evidence is None:
+        return "needs-evidence", ()
+    try:
+        satisfied = verify_current_evidence(current, reconciliation_evidence)
+    except (OSError, TypeError, ValueError):
+        return "needs-evidence", ()
+    if type(satisfied) is not frozenset or satisfied != frozenset(
+        item.identity for item in assessment.criteria if item.satisfied
+    ):
+        return "needs-evidence", ()
+    remainder = tuple(identity for identity in expected if identity not in satisfied)
     if not remainder:
         return "already-satisfied-on-main", ()
     if type(authorized_criteria) is not frozenset or not authorized_criteria.issubset(

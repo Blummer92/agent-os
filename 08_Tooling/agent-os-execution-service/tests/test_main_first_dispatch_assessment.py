@@ -80,6 +80,7 @@ def dispatch_inputs():
             "navigation_outcome": None,
         },
         "authorized_criteria": frozenset({criteria[1].identity}),
+        "verify_current_evidence": lambda revision, evidence: frozenset({criteria[0].identity}),
     }
 
 
@@ -94,7 +95,15 @@ def test_no_dispatch_for_satisfied_main(dispatch_inputs):
     dispatch_inputs["assessment"] = replace(
         assessment, criteria=tuple(replace(c, satisfied=True) for c in assessment.criteria)
     )
+    dispatch_inputs["verify_current_evidence"] = lambda revision, evidence: frozenset(
+        criterion.identity for criterion in assessment.criteria
+    )
     assert check_main_first_dispatch(**dispatch_inputs) == ("already-satisfied-on-main", ())
+
+@pytest.mark.parametrize("verify", [None, lambda revision, evidence: None, lambda revision, evidence: frozenset()])
+def test_dispatch_requires_independently_verified_current_evidence(dispatch_inputs, verify):
+    dispatch_inputs["verify_current_evidence"] = verify
+    assert check_main_first_dispatch(**dispatch_inputs) == ("needs-evidence", ())
 
 
 @pytest.mark.parametrize("field,value", [
