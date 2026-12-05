@@ -5,7 +5,8 @@
   "provenance": "Offline snapshot of canonical GitHub issue descriptions and verified main test contracts. Historical issue links are sources, not runtime GitHub API dependencies or proof of hosted replay.",
   "scope": "CI validation planning, authoritative status, focused JUnit, and negative-control integration-test preservation. Does not claim all Agent OS ledger issues or live hosted validation.",
   "source_pulls": [
-    "https://github.com/Blummer92/agent-os/pull/4108"
+    "https://github.com/Blummer92/agent-os/pull/4108",
+    "https://github.com/Blummer92/agent-os/pull/4189"
   ],
   "existing_controls": [
     {
@@ -528,6 +529,30 @@
       "kind": "focused-junit",
       "input": {
         "xml": "<testsuite name=\"pytest\" tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\"><testcase classname=\"tests.example\" name=\"test_required\"/></testsuite>"
+      },
+      "expected": {
+        "reject": false
+      }
+    },
+    {
+      "id": "PR4189-subtest-count-mismatch",
+      "source": "https://github.com/Blummer92/agent-os/issues/4197",
+      "evidence": "https://github.com/Blummer92/agent-os/pull/4189#issuecomment-7444632039",
+      "kind": "focused-junit",
+      "input": {
+        "xml": "<testsuite name=\"pytest\" tests=\"16\" failures=\"0\" errors=\"0\" skipped=\"0\"><testcase classname=\"review\" name=\"test_case_1\"/><testcase classname=\"review\" name=\"test_case_2\"/><testcase classname=\"review\" name=\"test_case_3\"/><testcase classname=\"review\" name=\"test_case_4\"/><testcase classname=\"review\" name=\"test_case_5\"/><testcase classname=\"review\" name=\"test_case_6\"/><testcase classname=\"review\" name=\"test_case_7\"/><testcase classname=\"review\" name=\"test_case_8\"/><testcase classname=\"review\" name=\"test_case_9\"/></testsuite>"
+      },
+      "expected": {
+        "reject": true
+      }
+    },
+    {
+      "id": "PR4189-itemized-recovery",
+      "source": "https://github.com/Blummer92/agent-os/issues/4197",
+      "evidence": "https://github.com/Blummer92/agent-os/pull/4189#issuecomment-7444632039",
+      "kind": "focused-junit",
+      "input": {
+        "xml": "<testsuite name=\"pytest\" tests=\"14\" failures=\"0\" errors=\"0\" skipped=\"0\"><testcase classname=\"review\" name=\"test_case_1\"/><testcase classname=\"review\" name=\"test_case_2\"/><testcase classname=\"review\" name=\"test_case_3\"/><testcase classname=\"review\" name=\"test_case_4\"/><testcase classname=\"review\" name=\"test_case_5\"/><testcase classname=\"review\" name=\"test_case_6\"/><testcase classname=\"review\" name=\"test_case_7\"/><testcase classname=\"review\" name=\"test_case_8\"/><testcase classname=\"review\" name=\"test_case_9\"/><testcase classname=\"review\" name=\"test_case_10\"/><testcase classname=\"review\" name=\"test_case_11\"/><testcase classname=\"review\" name=\"test_case_12\"/><testcase classname=\"review\" name=\"test_case_13\"/><testcase classname=\"review\" name=\"test_case_14\"/></testsuite>"
       },
       "expected": {
         "reject": false
