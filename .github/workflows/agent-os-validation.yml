@@ -1017,6 +1017,20 @@ jobs:
             test "$("$prefix/node_modules/.bin/jscpd" --version)" = "4.0.5"
             printf '%s\n' "$prefix/node_modules/.bin" >> "$GITHUB_PATH"
           fi
+          if [[ -d tests/agent_os_ckr_code_annotations ]]; then
+            # Offline CKR annotation suite: exact analyzer plus the fixed replay
+            # projection, built from the lock's commits in a separate object store.
+            python -m pip install --only-binary=:all: --require-hashes --no-deps \
+              -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt
+            python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.3"'
+            store="$RUNNER_TEMP/ckr-replay-objects.git"
+            git init --quiet --bare "$store"
+            mapfile -t locked < <(python -c 'import json; print("\n".join(sorted({b["commit"] for b in json.load(open("scripts/agent_os_ckr_code_annotations/fixtures/replay-lock.json"))["blobs"]})))')
+            test "${#locked[@]}" -ge 1
+            git -C "$store" fetch --quiet --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" "${locked[@]}"
+            python -m scripts.agent_os_ckr_code_annotations.prepare_projection "$store" "$RUNNER_TEMP/ckr-replay"
+            printf 'CKR_REPLAY_ROOT=%s\n' "$RUNNER_TEMP/ckr-replay" >> "$GITHUB_ENV"
+          fi
 
       - name: Run aggregate validation
         id: aggregate

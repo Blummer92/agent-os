@@ -6,11 +6,19 @@ import subprocess
 import sys
 import unittest
 
+import scripts.agent_os_ckr_code_annotations as module_package
 from scripts.agent_os_ckr_code_annotations.annotations import compare, discover, packet, render
 from scripts.agent_os_ckr_code_annotations.observations import Coverage, Refusal, observe, read_fixture
 from scripts.agent_os_ckr_code_annotations.replay import (
     HISTORY, PATH, fixture_row, real_fixture, reader, request,
 )
+
+
+# `python -P` children get no working-directory import path; pass the repository
+# root explicitly (compare tests/agent_os_notion_lessons_write/test_junit_subtest_evidence.py).
+REPOSITORY_ROOT = Path(module_package.__file__).resolve().parents[2]
+CHILD_ENV = {**os.environ, "PYTHONPATH": os.pathsep.join(
+    filter(None, (str(REPOSITORY_ROOT), os.environ.get("PYTHONPATH"))))}
 
 
 class IntegrationBoundaryTests(unittest.TestCase):
@@ -57,7 +65,7 @@ with patch('socket.create_connection', forbidden), patch('socket.socket.connect'
     import sys
     assert 'ast_grep_py' not in sys.modules
 """
-        r = subprocess.run([sys.executable, "-P", "-c", code], timeout=10, capture_output=True)
+        r = subprocess.run([sys.executable, "-P", "-c", code], timeout=10, capture_output=True, env=CHILD_ENV)
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
         self.assertFalse(r.stdout or r.stderr)
 
@@ -130,7 +138,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if (d/"path").exists():
         raise RuntimeError("wrote output before validating paths")
 '''
-        r = subprocess.run([sys.executable, "-O", "-P", "-c", code], capture_output=True, timeout=10)
+        r = subprocess.run([sys.executable, "-O", "-P", "-c", code], capture_output=True, timeout=10, env=CHILD_ENV)
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
 
     def test_projection_refuses_repo_output_before_git_or_mkdir(self):
@@ -193,7 +201,7 @@ with tempfile.TemporaryDirectory() as tmp:
         from shutil import copytree
         from tempfile import TemporaryDirectory
 
-        here = Path(__file__).resolve().parents[1]
+        here = Path(module_package.__file__).resolve().parent
         work = Path(os.environ["CKR_REPLAY_ROOT"]).resolve(strict=True)
         head = "af9bc0ad39df5a9e13d4cbb0393d4a20604182b0"
         with TemporaryDirectory() as tmp:

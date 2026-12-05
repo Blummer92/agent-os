@@ -22,4 +22,4 @@ except Refusal:
                      "use the approved CPython 3.12 dependency or set AST_GREP_DEPS.") from None
 print(f"Native analyzer: {scanner.ENGINE_PACKAGE}=={engine}")
 PYTHON
-run_python -m unittest discover -s "$here/tests" -v
+run_python -m unittest discover -s "$checkout/tests/agent_os_ckr_code_annotations" -t "$checkout" -v
