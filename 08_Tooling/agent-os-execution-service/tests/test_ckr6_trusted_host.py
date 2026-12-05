@@ -454,3 +454,21 @@ def test_pr_refresh_refuses_unapproved_posting_identity(tmp_path):
     result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
     assert result.reason == "request-post-unconfirmed"
     assert not any(method == "POST" for method, _ in sim.requests)
+
+
+def test_normal_host_run_flushes_metrics_without_touching_gateway_result(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    outcome = host.run(meta(), lambda _, session: session.observation.reason)
+    assert outcome == "result-consumed"
+    exported = json.loads((tmp_path / "ckr6" / "metrics.json").read_text())
+    assert exported["counters"]["ckr6_task_start_total{result-consumed}"] == 1
+    assert sim.posts == 1
+
+
+def test_host_metrics_failure_cannot_override_work_result(tmp_path, monkeypatch):
+    service, _, _ = build(tmp_path)
+    host = service.host()
+    monkeypatch.setattr(service, "flush_metrics", lambda: (_ for _ in ()).throw(OSError("full")))
+    assert host.run(meta(), lambda _h, _s: "work-finished") == "work-finished"
+    assert service.observer.observer_errors == 1

@@ -147,3 +147,30 @@ def test_kill_switch_cannot_exceed_observe_ceiling(tmp_path):
 def test_parse_config_rejects_non_object():
     with pytest.raises(ConfigError, match="config-not-an-object"):
         parse_config(["x"], {})
+
+
+def test_enabled_service_initializes_private_metrics_directory(tmp_path):
+    from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+    import stat
+
+    path = tmp_path / "telemetry" / "metrics.json"
+    env = write_config(tmp_path, ceiling="observe", provider_base=None, metrics_path=str(path))
+    service = build_production_ckr6_service(env)
+    assert path.parent.is_dir()
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    service.metrics.inc("ckr6_task_start_total", "result-consumed")
+    service.flush_metrics()
+    assert json.loads(path.read_text())["counters"]["ckr6_task_start_total{result-consumed}"] == 1
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_metrics_parent_must_not_be_shared_writable(tmp_path):
+    from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+
+    parent = tmp_path / "untrusted"
+    parent.mkdir()
+    os.chmod(parent, 0o777)
+    env = write_config(tmp_path, ceiling="observe", provider_base=None,
+                       metrics_path=str(parent / "metrics.json"))
+    with pytest.raises(ConfigError, match="^config-metrics-dir-untrusted$"):
+        build_production_ckr6_service(env)

@@ -16,8 +16,11 @@ from __future__ import annotations
 
 import json
 import os
+import stat
+import tempfile
+import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit
@@ -52,25 +55,52 @@ class ProductionCkr6Service:
     sleep: Callable[[float], None]
     monotonic: Callable[[], float]
     wait: Callable[[float], None]
+    _flush_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def host(self, **kwargs: Any):
         from .host import TrustedCoderHost
         return TrustedCoderHost(self, **kwargs)
 
     def flush_metrics(self) -> None:
-        """Atomically export the metrics snapshot (finite labels, bounded ints only)."""
+        """Atomically export finite metrics without following or retaining temp files."""
         path = self.config.metrics_path
         if not self.config.enabled or path is None:
             return
-        data = json.dumps(self.metrics.snapshot(), sort_keys=True).encode()
-        tmp = f"{path}.{os.getpid()}.tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(tmp, path)
+        directory = os.path.dirname(path)
+        with self._flush_lock:
+            # Each flush uses a fresh exclusive 0600 file; overlapping tasks
+            # cannot truncate one another's staging file.
+            payload = json.dumps(self.metrics.snapshot(), sort_keys=True).encode()
+            fd, tmp = tempfile.mkstemp(prefix=".ckr6-metrics-", suffix=".tmp", dir=directory)
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(payload)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(tmp, path)
+                directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+
+
+def _prepare_metrics_directory(config: ProductionConfig) -> None:
+    """A configured export path needs a private, trusted parent at startup."""
+    if not config.enabled or config.metrics_path is None:
+        return
+    directory = os.path.dirname(config.metrics_path)
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        st = os.lstat(directory)
+        if (os.path.realpath(directory) != directory or not stat.S_ISDIR(st.st_mode)
+                or st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) & 0o077):
+            raise ConfigError("config-metrics-dir-untrusted")
+    except OSError:
+        raise ConfigError("config-metrics-dir-unavailable") from None
 
 
 def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpProviderBackend:
@@ -137,6 +167,7 @@ def build_production_ckr6_service(
     if not config.enabled:
         return service  # OFF: no credentials required, no I/O objects constructed
 
+    _prepare_metrics_directory(config)
     FileTaskRequestJournal(config.journal_dir, task_id="startup-check", clock=clock)  # fail fast: dir must be trusted
     http = github_http or UrllibHttpClient(timeout=config.github_timeout_seconds,
                                            max_response_bytes=config.github_max_response_bytes)

@@ -367,9 +367,17 @@ class TrustedCoderHost:
         self._write_file(path, data)
 
     def run(self, metadata: TrustedTaskMetadata, work: Callable[["TrustedCoderHost", TaskSession], Any]) -> Any:
-        """Normal task initialization: CKR6 task start, then hand control to the work."""
-        session = self.start_task(metadata)
-        return work(self, session)
+        """Normal task lifecycle; persist metrics after work, not on a gateway response."""
+        try:
+            session = self.start_task(metadata)
+            return work(self, session)
+        finally:
+            # Diagnostics cannot override a task outcome (including exceptions).
+            # This is a host lifecycle boundary, never the model result path.
+            try:
+                self._service.flush_metrics()
+            except Exception:  # noqa: BLE001 - observability must not change work results
+                self._service.observer.observer_errors += 1
 
     # ------------------------------------------------------------------ worker
     def spawn_worker(self, task_id: str, argv: Sequence[str], *, prompt_binding: str = "") -> tuple[Any, GatewayRpcServer]:
