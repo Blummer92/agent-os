@@ -70,7 +70,9 @@ def observe(jobs, checks, *, head, run, attempt):
             return conclusion(rows[0]) if len(rows) == 1 else "unavailable"
 
         executed = state(AGG)
-        if executed == "unavailable" and conclusion(a) == "skipped":
+        if conclusion(a) == "skipped":
+            if executed not in {"unavailable", "skipped"}:
+                raise ValueError("contradictory aggregate job and execution step")
             executed = "skipped"
         baseline_failures = [name for name in BASELINE if state(name) in BAD]
         failed = [name for name in BOOTSTRAP if state(name) in BAD]
@@ -109,9 +111,11 @@ def observe(jobs, checks, *, head, run, attempt):
         candidates = [
             c for c in matching(available, CKR)
             if c.get("head_sha") == head and type(c.get("app")) is dict
-            and c["app"].get("slug") == "github-actions" and type(c.get("id")) is int
+            and c["app"].get("slug") == "github-actions" and type(c.get("id")) is int and c["id"] > 0
         ]
-        ck = conclusion(max(candidates, key=lambda c: c["id"])) if candidates else "unavailable"
+        max_id = max((c["id"] for c in candidates), default=None)
+        latest = [c for c in candidates if c["id"] == max_id]
+        ck = conclusion(latest[0]) if len(latest) == 1 else "unavailable"
         notes.append(f"CKR6: {ck} (separate from aggregate testing).")
     return notes
 
@@ -121,7 +125,10 @@ def load_json(path):
         data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError("provider response exceeds bound")
-    return json.loads(data)
+    try:
+        return json.loads(data)
+    except RecursionError as exc:
+        raise ValueError("provider response exceeds nesting bound") from exc
 
 
 def main():

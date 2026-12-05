@@ -14,6 +14,7 @@ LL87_GUARDRAIL_REQUEST_ID = "ll-87-guardrail-refinement-2026-10-10"
 CONTINUATION_CONSUMER_REQUEST_ID = "continuation-live-consumer-2026-10-30"
 CKR6_SELECTION_SUFFICIENCY_REQUEST_ID = "ckr6-selection-sufficiency-2026-11-18"
 FIXTURE_RETIREMENT_PROOF_REQUEST_ID = "fixture-retirement-proof-2026-11-27"
+SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID = "scanner-findings-exact-source-2026-11-29"
 
 # Narrative fields are required on every reviewed entry.
 NARRATIVE_TYPES = MappingProxyType({
@@ -30,6 +31,7 @@ NARRATIVE_TYPES = MappingProxyType({
 # exact-revision binding; it never activates a lesson, never substitutes
 # for the primary Source Link, and never changes Status / Surface Before
 # Work? (both stay in PROTECTED_FIELDS).
+SUPPORTING_CASES = "Supporting Cases"
 SUPPORTING_SOURCE_LINKS = "Supporting Source Links"
 MAX_SUPPORTING_REFS = 5
 DESCRIPTIVE_TYPES = MappingProxyType({
@@ -38,6 +40,7 @@ DESCRIPTIVE_TYPES = MappingProxyType({
     "Applies To": "multi_select",
     "Source Link": "url",
     SUPPORTING_SOURCE_LINKS: "rich_text",
+    SUPPORTING_CASES: "rich_text",
 })
 WRITABLE_TYPES = MappingProxyType({**NARRATIVE_TYPES, **DESCRIPTIVE_TYPES})
 # Activation/readiness fields stay separately governed, per-action approved.
@@ -691,11 +694,59 @@ LESSONS = MappingProxyType({
             "Area": "Testing",
         }),
     }),
+    # #4174: reviewed CKR6 candidate; creation requires a separate owner command.
+    SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Keep rejected rows with their reason and verified coordinates. Never treat an incomplete scanner report as clean, and never use a green aggregate as proof that an advisory report is valid.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Verify scanner findings against exact source, even when the tool completes",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4174",
+            "What Happened": "jscpd 4.0.5 scanned the same 165 committed files in mild and strict modes. The validator rejected 16 of 55 mild rows and 25 of 111 strict rows. Rejected rows included unequal in-range spans, not just impossible coordinates. Both advisory reports were incomplete despite a passing aggregate.",
+            "What To Do Next Time": "Compare scanner modes or versions on identical pinned inputs. Verify both spans against the exact source blobs, interpret reported lengths according to the scanner version's convention, and count impossible coordinates separately from unequal but in-range spans.",
+            "Area": "Testing",
+        }),
+    }),
+    # CKR result https://github.com/Blummer92/agent-os/pull/4202#issuecomment-7369127101.
+    # Catalog review covers these exact fields. The writer checks live duplicates.
+    "ckr-4202-copy-versus-rename-scope": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Test copies separately from renames when comparing changed-file scope",
+            "What Happened": "Review on PR #4202 found that projecting both paths for a copied file counted an unchanged source. Git without rename detection counts only the copy destination. The pinned copy and rename tests distinguish the cases.",
+            "What To Do Next Time": "When comparing provider file rows with Git’s changed-path set, test a rename and a copy whose source is unchanged. Include both rename endpoints, but only the copy destination. Reuse the existing rename-only rule.",
+            "Guardrail": "Keep exact-set comparison; never widen approved scope to hide a projection mismatch. This does not apply to display-only file history.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4202",
+            SUPPORTING_CASES: "Compare provider copy and rename rows with Git changed paths; Do not apply to display-only file history",
+            SUPPORTING_SOURCE_LINKS: ("https://github.com/Blummer92/agent-os/issues/4056",),
+        }),
+    }),
 })
+
+
+_CASE_EXCLUSION = re.compile(
+    r"^(?:(?:do|must|should|shall) not|don't|never|not applicable|does not apply|excludes)\b",
+    re.IGNORECASE,
+)
+
+
+def valid_supporting_cases(value: object) -> bool:
+    """Bounded authored clauses, not links, notes, or property instructions."""
+    if (type(value) is not str or not value or len(value) > MAX_TEXT
+            or any(not ch.isprintable() for ch in value) or "://" in value):
+        return False
+    cases = tuple(case.strip() for case in value.split(";"))
+    return (1 <= len(cases) <= 8 and all(re.search(r"[A-Za-z]", case) for case in cases)
+            and len(set(map(str.casefold, cases))) == len(cases)
+            and any(not _CASE_EXCLUSION.match(case) and ":" not in case for case in cases))
 
 
 def _valid_value(name: str, value: object) -> bool:
     kind = WRITABLE_TYPES[name]
+    if name == SUPPORTING_CASES:
+        return valid_supporting_cases(value)
     if kind == "multi_select":
         # Validate element types before hashing to make even unhashable values
         # a finite reviewed-entry refusal rather than an unexpected TypeError.

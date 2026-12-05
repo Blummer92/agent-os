@@ -1,0 +1,2 @@
+# Exact CPython 3.12 manylinux_2_28_x86_64 wheel used by hosted qualification.
+ast-grep-py==0.51.3 --hash=sha256:5074a995399ad6617b2ecae108d7a7ada26b349745c1b6fea8cb554bad97b598

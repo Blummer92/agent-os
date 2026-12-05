@@ -27,7 +27,11 @@ def reservation_ref(request_id: str) -> str:
     entry = entry_for(request_id)
     if entry["target_lesson_id"] is not None:
         raise WriteBlocked("create-reservation-not-applicable")
-    title = lesson_for(request_id)["Lesson Learned"]
+    return title_reservation_ref(lesson_for(request_id)["Lesson Learned"])
+
+
+def title_reservation_ref(title: str) -> str:
+    """Use the same atomic title namespace for every trusted creation path."""
     if type(title) is not str or not title:
         raise WriteBlocked("create-reservation-invalid")
     key = unicodedata.normalize("NFKC", title).strip().casefold()

@@ -35,3 +35,29 @@ and isort before adding duplicate checks. CodeQL scan scope and publishing,
 Pyan3/jscpd reporting improvements, and scheduled mutation testing are follow-up
 work, not outcomes of this patch. Roll back this job by reverting the patch;
 no existing required job depends on it.
+
+## Local checker contract
+
+The existing default scope and opt-in Vulture-only `--vulture-profile` are
+separate. Use `--root` to select an explicit repository root and place
+`--output` outside the analyzed scope (outside the repo for an expanded
+profile). The command refuses a pre-existing report rather than overwriting it.
+The final JSON becomes visible only after a complete same-directory write.
+
+This checker ties its advisory receipt to the requested HEAD, tree, tracked
+source manifest, TOML bytes and requirement bytes. It checks scoped inputs
+before and after executing the tools and discards tool results if they move.
+The three tools receive the explicit tracked file list and an explicit TOML
+path; tool pins are exact. Black checks without cache or modification. Mypy
+uses the strict configured checks, disables incremental mode and directs its
+cache to the system null device. Vulture remains an unused-name heuristic,
+not evidence of runtime unreachability.
+
+Use Python 3.11 or later and the canonical pins above. Each scanner has at
+most 60 seconds within a shared 180-second scan budget. The report retains the
+bounded prefix of oversized output, marks it truncated, and refuses completion.
+Finding counts require matching the pinned tools' output contracts. Vulture
+does not emit an analyzed-file counter on clean completion; its count of zero
+means the checked explicit invocation returned no candidates. None of these
+records establishes hosted execution, required-check authority, or permission
+to remove code.

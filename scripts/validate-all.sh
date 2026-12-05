@@ -23,6 +23,11 @@ fi
 # Keep nested test-runner fixtures out of the outer hosted artifact directory.
 coverage_dir="${CI_COVERAGE_DIR:-}"
 unset CI_COVERAGE_DIR COVERAGE_FILE COVERAGE_RCFILE COVERAGE_PROCESS_START
+
+# Source provenance (scripts/agent_os_ci_source_guard.py). ci-local.sh certifies one
+# commit and requests it; a plain developer run of this script is unchanged.
+source_guard="${AGENT_OS_SOURCE_GUARD:-}"
+unset AGENT_OS_SOURCE_GUARD AGENT_OS_SOURCE_GUARD_DIR
 case "$coverage_dir" in
   ''|/*) ;;
   *) coverage_dir="$ROOT_DIR/$coverage_dir" ;;
@@ -41,6 +46,27 @@ esac
 [ "${#VALIDATE_ALL_MAX_PARALLEL}" -le 1 ] || runner_error "VALIDATE_ALL_MAX_PARALLEL must be between 1 and 8."
 if [ "$VALIDATE_ALL_MAX_PARALLEL" -lt 1 ] || [ "$VALIDATE_ALL_MAX_PARALLEL" -gt 8 ]; then
   runner_error "VALIDATE_ALL_MAX_PARALLEL must be between 1 and 8."
+fi
+
+# Root suite lanes (scripts/agent_os_ci_root_lanes.py). The root suite is one
+# single-threaded pytest process and dominates the critical path; "auto" runs it as
+# up to four concurrent plain-pytest processes over disjoint whole test modules when
+# the machine has the CPUs, memory and modules for it. 1 forces the single process.
+# Lanes are merged back into the one root JUnit file and one root output, so every
+# downstream check (completeness, outcome, subtest receipt, manifest) is unchanged.
+VALIDATE_ALL_ROOT_LANES="${VALIDATE_ALL_ROOT_LANES:-auto}"
+case "$VALIDATE_ALL_ROOT_LANES" in
+  auto|[1-4]) ;;
+  *) runner_error "VALIDATE_ALL_ROOT_LANES must be auto or an integer from 1 to 4." ;;
+esac
+
+# Bound a single suite including its root lanes and packaging descendants.
+VALIDATE_ALL_SUITE_TIMEOUT="${VALIDATE_ALL_SUITE_TIMEOUT:-1200}"
+case "$VALIDATE_ALL_SUITE_TIMEOUT" in
+  ''|*[!0-9]*|0*) runner_error "VALIDATE_ALL_SUITE_TIMEOUT must be between 1 and 3600 seconds." ;;
+esac
+if [ "${#VALIDATE_ALL_SUITE_TIMEOUT}" -gt 4 ] || [ "$VALIDATE_ALL_SUITE_TIMEOUT" -gt 3600 ]; then
+  runner_error "VALIDATE_ALL_SUITE_TIMEOUT must be between 1 and 3600 seconds."
 fi
 
 focused_targets=()
@@ -481,6 +507,66 @@ prepare_suite_pytest() {
   display+=" ${PYTEST_EXECUTION_GUARD[*]}"
 }
 
+# Kill a process and everything below it (children first), so a cancelled lane
+# cannot leave nested pytest, validate-all or git processes behind.
+kill_process_tree() {
+  local pid="$1" child
+  for child in $(pgrep -P "$pid" 2>/dev/null); do
+    kill_process_tree "$child"
+  done
+  kill "$pid" 2>/dev/null || true
+}
+
+# Run the root suite as N concurrent pytest processes over the disjoint module
+# lists written by "agent_os_ci_root_lanes.py plan", then publish ONE root JUnit
+# file and ONE combined session summary. Pass/fail is not decided here: the exit
+# status is the worst lane status (or 2 when lane evidence cannot be merged), and
+# the unchanged completeness check still compares the merged JUnit with the
+# reference collection of the whole tests tree.
+run_root_lanes() {
+  local lanes_dir="$1" lane_count="$2" junit_path="$3"
+  [ -z "$4" ] || export PYTHONPATH="$4"
+  local lane_pids=() lane_args line k status worst=0 merge_summary
+  echo "ROOT LANES: $lane_count concurrent pytest processes over disjoint whole test modules (scripts/agent_os_ci_root_lanes.py)"
+  trap 'for pid in ${lane_pids[@]+"${lane_pids[@]}"}; do kill_process_tree "$pid"; done; wait; exit 143' TERM INT HUP
+  for ((k = 0; k < lane_count; k++)); do
+    lane_args=()
+    while IFS= read -r line; do lane_args+=("$line"); done <"$lanes_dir/lane-$k.paths"
+    rm -f "$lanes_dir/lane-$k.xml" "$lanes_dir/lane-$k.status"
+    (
+      "$PYTHON_BIN" -m pytest "${lane_args[@]}" --junitxml="$lanes_dir/lane-$k.xml" \
+        "${PYTEST_EXECUTION_GUARD[@]}" -p no:cacheprovider >"$lanes_dir/lane-$k.out" 2>&1
+      printf '%s\n' "$?" >"$lanes_dir/lane-$k.status"
+    ) &
+    lane_pids+=("$!")
+  done
+  for k in "${!lane_pids[@]}"; do
+    wait "${lane_pids[$k]}" || true
+  done
+  trap - TERM INT HUP
+  for ((k = 0; k < lane_count; k++)); do
+    status=""
+    [ ! -f "$lanes_dir/lane-$k.status" ] || status="$(cat "$lanes_dir/lane-$k.status")"
+    if ! [[ "$status" =~ ^[0-9]{1,3}$ ]]; then
+      echo "root lane $k ended without a status receipt" >>"$lanes_dir/lane-$k.out"
+      status=2
+    fi
+    echo "--- root lane $k/$lane_count: $(grep -c . "$lanes_dir/lane-$k.paths") modules, pytest exit $status ---"
+    cat "$lanes_dir/lane-$k.out"
+    [ "$status" -le "$worst" ] || worst="$status"
+  done
+  if merge_summary="$("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" merge \
+      --dir "$lanes_dir" --lanes "$lane_count" --junit-out "$junit_path")"; then
+    echo "--- root lanes merged: one JUnit file, combined session summary ---"
+    echo "$merge_summary"
+  else
+    echo "root lanes: lane evidence could not be merged; no root JUnit is published" >&2
+    rm -f "$junit_path"
+    [ "$worst" -ne 0 ] || worst=2
+  fi
+  return "$worst"
+}
+
 run_pytest_suite() {
   local suite_dir="$1" suite_name="$2"
   local command=() display coverage_target
@@ -494,6 +580,27 @@ run_pytest_suite() {
       local coverage_file="$parallel_tmp/coverage/$suite_name/.coverage"
       mkdir -p "$(dirname "$coverage_file")" || runner_error "cannot prepare isolated coverage path for $suite_name"
       command_env+=("COVERAGE_FILE=$coverage_file")
+    fi
+  fi
+  if [ "$suite_name" = "root" ] && [ "$VALIDATE_ALL_ROOT_LANES" != 1 ] \
+      && [ -f "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" ]; then
+    local lanes_dir="$parallel_tmp/root-lanes" lane_plan lane_count
+    rm -rf -- "${lanes_dir:?}"
+    if lane_plan="$("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" plan \
+        --repo-root "$suite_dir" --lanes "$VALIDATE_ALL_ROOT_LANES" --out "$lanes_dir")" \
+        && [[ "$lane_plan" =~ ^lanes=([1-4])$ ]]; then
+      lane_count="${BASH_REMATCH[1]}"
+    else
+      # Unusable plan: run the ordinary single process, never a partial suite.
+      echo "root lanes: planner unavailable; running the root suite as one process" >&2
+      lane_count=1
+    fi
+    if [ "$lane_count" -gt 1 ]; then
+      local lane_pythonpath=""
+      [ ! -d "$suite_dir/src" ] || lane_pythonpath="$(python_path_with_src "$(cd "$suite_dir" && pwd)/src")"
+      run_check "$suite_name" "$suite_dir" "$display" run_root_lanes "$lanes_dir" "$lane_count" \
+        "$(suite_junit_path_for "$suite_name")" "$lane_pythonpath"
+      return
     fi
   fi
   run_check "$suite_name" "$suite_dir" "$display" ${command_env[@]+"${command_env[@]}"} "${command[@]}"
@@ -550,6 +657,89 @@ run_captured_suite() {
   return 0
 }
 
+# Reference collections do not depend on the suite's results, so they are recorded
+# while the suite runs instead of in a serial tail after every suite has finished.
+# Judging (check_test_completeness) is unchanged: it applies the same verdict code to
+# the recorded results, and falls back to collecting afresh if a record is missing,
+# unreadable, consumed or not for this invocation, suite, command and directory.
+reference_pids=()
+reference_records=()
+start_reference_collection() {
+  local index="$1" suite_name="$2" suite_dir="$ROOT_DIR" record
+  [ "$suite_name" = "root" ] || suite_dir="$ROOT_DIR/$suite_name"
+  mkdir -p "$parallel_tmp/reference" || return 0
+  record="$parallel_tmp/reference/$(junit_key "$suite_name").json"
+  rm -f "$record"
+  local args=("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_test_completeness.py" --suite-dir "$suite_dir" --suite-name "$suite_name" --python-bin "$PYTHON_BIN" --record-reference "$record" --reference-run-id "$reference_run_id")
+  if [ -d "$suite_dir/src" ]; then
+    args=(env "PYTHONPATH=$(python_path_with_src "$suite_dir/src")" "${args[@]}")
+  fi
+  "${args[@]}" >"$record.log" 2>&1 &
+  reference_pids[$index]="$!"
+  reference_records[$index]="$record"
+}
+
+# Check the producer's structured receipt, not a verdict line in arbitrary text.
+completeness_receipt_verdict() {
+  "$PYTHON_BIN" - "$1" "$2" <<'PY_RECEIPT'
+import json
+import sys
+from pathlib import Path
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate receipt property")
+        result[key] = value
+    return result
+
+def verdict(path, suite):
+    try:
+        with Path(path).open("rb") as source:
+            raw = source.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            return "INVALID"
+        receipt = json.loads(raw, object_pairs_hook=unique_object)
+        if (receipt["schema"] != "agent-os-ci-test-completeness/1"
+                or receipt["suite_name"] != suite):
+            return "INVALID"
+        label = receipt["verdict"]
+        counts = [receipt[key] for key in (
+            "reference_returncode", "reference_noconftest_returncode",
+            "expected_count", "executed_count", "missing_count",
+        )]
+        if any(type(value) is not int or value < 0 for value in counts):
+            return "INVALID"
+        ordinary, independent, expected, executed, missing = counts
+        if ordinary or independent or missing > expected:
+            return "INVALID"
+        # Collect-only may prove all expected tests are missing, never that
+        # a suite executed or completed. Keep the verdict fail-closed.
+        if not executed and not (label == "INCOMPLETE" and expected == missing > 0):
+            return "INVALID"
+        mandatory, stale = receipt["skipped_mandatory"], receipt["skip_allowlist_stale"]
+        if type(mandatory) is not list or type(stale) is not list or stale:
+            return "INVALID"
+        failures, errors = (receipt["outcome"][key] for key in ("failures", "errors"))
+        if any(type(value) is not int or value < 0 for value in (failures, errors)):
+            return "INVALID"
+        error = receipt["error"]
+        if label == "COMPLETE" and not (missing or mandatory or failures or errors) and error is None:
+            return label
+        if type(error) is str and error:
+            if label == "OUTCOME_FAILED" and (failures or errors):
+                return label
+            if label == "INCOMPLETE" and not (failures or errors) and (missing or mandatory):
+                return label
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        pass
+    return "INVALID"
+
+print(verdict(*sys.argv[1:]))
+PY_RECEIPT
+}
+
 # Test-selection completeness (false-green repair, PR #3816). A suite that
 # passed must also have executed every test of the runner-owned reference
 # collection; the executed set is the suite's own JUnit, not a prediction.
@@ -572,8 +762,19 @@ check_test_completeness() {
     args+=(--receipt "$receipt")
     display+=" --receipt $receipt"
   fi
-  local started_us ended_us code
+  local started_us ended_us code i
   started_us="$(timer_now_us)"
+  for i in "${!suite_names[@]}"; do
+    [ "${suite_names[$i]}" = "$suite_name" ] || continue
+    if [ -n "${reference_pids[$i]:-}" ]; then
+      wait "${reference_pids[$i]}" 2>/dev/null || true
+      unset "reference_pids[$i]"
+    fi
+    if [ -n "${reference_records[$i]:-}" ] && [ -f "${reference_records[$i]}" ]; then
+      args+=(--recorded-reference "${reference_records[$i]}" --reference-run-id "$reference_run_id")
+      echo "completeness reference for $suite_name: collections recorded while the suite ran"
+    fi
+  done
   if [ -d "$suite_dir/src" ]; then
     env PYTHONPATH="$(python_path_with_src "$suite_dir/src")" "${args[@]}"
   else
@@ -582,8 +783,8 @@ check_test_completeness() {
   code=$?
   # A successful helper exit is not enough when its evidence is missing.
   if [ "$code" -eq 0 ] && [ -n "$receipt" ]; then
-    if [ ! -f "$receipt" ] || ! grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"COMPLETE"' "$receipt"; then
-      echo "completeness helper succeeded without a COMPLETE receipt: $suite_name" >&2
+    if [ "$(completeness_receipt_verdict "$receipt" "$suite_name")" != COMPLETE ]; then
+      echo "completeness helper succeeded without a valid COMPLETE receipt: $suite_name" >&2
       code=2
     fi
   fi
@@ -672,6 +873,52 @@ echo "AGGREGATE VALIDATION START"
 echo "Repository: $ROOT_DIR"
 echo "Python: $PYTHON_BIN"
 
+parallel_tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-os-validate.XXXXXX")" || runner_error "unable to create validation capture directory."
+pending_pids=()
+cleanup_validation() {
+  local status="$?" pid
+  trap - EXIT
+  trap '' INT TERM HUP
+  for pid in ${pending_pids[@]+"${pending_pids[@]}"} ${reference_pids[@]+"${reference_pids[@]}"}; do
+    stop_validation_group "$pid"
+  done
+  rm -rf "$parallel_tmp"
+  exit "$status"
+}
+stop_validation_group() {
+  local pid="$1"
+  if kill -TERM -- "-$pid" 2>/dev/null; then
+    sleep 1
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+trap cleanup_validation EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+# Bind every authoritative pytest process to HEAD before anything else runs: the
+# guard records HEAD's tree and the files already untracked now, and each suite,
+# root lane and reference collection loads HEAD's copy of the plugin (-p).
+source_guard_dir=""
+case "$source_guard" in
+  '') ;;
+  1)
+    source_guard_dir="$parallel_tmp/source-guard"
+    guard_args=(--repo "$ROOT_DIR" --out "$source_guard_dir")
+    [ -z "${CI_JUNIT_HEAD_SHA:-}" ] || guard_args+=(--head "$CI_JUNIT_HEAD_SHA")
+    "$PYTHON_BIN" scripts/agent_os_ci_source_guard.py prepare "${guard_args[@]}" \
+      || runner_error "cannot bind validation to the committed source tree."
+    export AGENT_OS_SOURCE_GUARD_DIR="$source_guard_dir"
+    guard_path="$(python_path_entry "$source_guard_dir/plugin")"
+    # First on the path, so a nested run (a test running this script) loads its own copy.
+    export PYTHONPATH="$guard_path${PYTHONPATH:+$(python_path_separator)$PYTHONPATH}"
+    PYTEST_EXECUTION_GUARD+=(-p agent_os_ci_source_guard)
+    ;;
+  *) runner_error "AGENT_OS_SOURCE_GUARD must be unset or 1." ;;
+esac
+
 for target in "${normalized_focused_targets[@]}"; do
   require_unique_junit_key "focused__$target"
   run_focused_target "$target"
@@ -681,8 +928,11 @@ run_check "Ruff lint" "$ROOT_DIR" "$PYTHON_BIN -m ruff check ." "$PYTHON_BIN" -m
 
 run_check "structural validation" "$ROOT_DIR" "PYTHON_BIN=$PYTHON_BIN bash $STRUCTURAL_SCRIPT" env PYTHON_BIN="$PYTHON_BIN" bash "$STRUCTURAL_SCRIPT"
 
-parallel_tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-os-validate.XXXXXX")" || runner_error "unable to create validation capture directory."
-trap 'rm -rf "$parallel_tmp"' EXIT
+# Top-level background jobs get their own process groups; workers disable
+# monitor mode so their lanes and child processes stay inside that group.
+set -m
+# The private mktemp name gives both phases a fresh identity without extra processes.
+reference_run_id="${parallel_tmp##*/}"
 mkdir -p "$parallel_tmp/junit" || runner_error "unable to create private JUnit directory."
 
 # Bash 3.2-compatible discovery. Check find/sort separately: process
@@ -750,6 +1000,18 @@ captured_statuses=()
 pending_pids=()
 pending_statuses=()
 pending_outputs=()
+pending_deadlines=()
+pending_suites=()
+
+launch_captured_suite() {
+  (set +m; run_captured_suite "$1" "$2" "$3" "$4") &
+  pending_pids+=("$!")
+  pending_statuses+=("$4")
+  pending_outputs+=("$3")
+  pending_suites+=("$2")
+  # SECONDS has whole-second resolution; allow one second for rounding.
+  pending_deadlines+=("$((SECONDS + VALIDATE_ALL_SUITE_TIMEOUT + 1))")
+}
 
 # Bash 3.2 on local macOS does not have wait -n. Status files are written by
 # run_captured_suite immediately before it exits, so they work as portable
@@ -761,17 +1023,25 @@ reap_one_completed_suite() {
       pid="${pending_pids[$i]}"
       status_file="${pending_statuses[$i]}"
       output_file="${pending_outputs[$i]}"
+      if [ ! -f "$status_file" ] && kill -0 "$pid" 2>/dev/null           && [ "$SECONDS" -ge "${pending_deadlines[$i]}" ]; then
+        stop_validation_group "$pid"
+        echo "suite timed out after $VALIDATE_ALL_SUITE_TIMEOUT seconds: ${pending_suites[$i]}" >>"$output_file"
+        rm -f "$(suite_junit_path_for "${pending_suites[$i]}")"
+        printf '124|unavailable|unavailable\n' >"$status_file"
+      fi
       if [ -f "$status_file" ] || ! kill -0 "$pid" 2>/dev/null; then
         wait "$pid" || true
         # A crashed wrapper must never become an apparent passing suite.
         if [ ! -f "$status_file" ]; then
-          echo "suite subprocess ended without a status receipt" >>"$output_file"
+          echo "suite subprocess ended without a valid status receipt: ${pending_suites[$i]}" >&2
           printf '2|unavailable|unavailable\n' >"$status_file"
         fi
-        unset "pending_pids[$i]" "pending_statuses[$i]" "pending_outputs[$i]"
+        unset "pending_pids[$i]" "pending_statuses[$i]" "pending_outputs[$i]"           "pending_deadlines[$i]" "pending_suites[$i]"
         pending_pids=("${pending_pids[@]}")
         pending_statuses=("${pending_statuses[@]}")
         pending_outputs=("${pending_outputs[@]}")
+        pending_deadlines=("${pending_deadlines[@]}")
+        pending_suites=("${pending_suites[@]}")
         return 0
       fi
     done
@@ -801,9 +1071,11 @@ for index in "${schedule_indices[@]}"; do
 
   if [ "$suite_name" = "08_Tooling/instructional-materials-coach" ]; then
     flush_parallel_batch
-    # Foreground, exclusive pytest execution. Capture stdout/stderr so the
-    # report and subtest receipt retain canonical discovery order.
-    (run_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file")
+    # Run the coach alone, but under the same deadline as every other suite.
+    launch_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file"
+    flush_parallel_batch
+    # Coach runs alone, so its reference collections start only after it finished.
+    start_reference_collection "$index" "$suite_name"
     continue
   fi
 
@@ -811,10 +1083,8 @@ for index in "${schedule_indices[@]}"; do
     reap_one_completed_suite
   done
 
-  run_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file" &
-  pending_pids+=("$!")
-  pending_statuses+=("$status_file")
-  pending_outputs+=("$output_file")
+  launch_captured_suite "$suite_dir" "$suite_name" "$output_file" "$status_file"
+  start_reference_collection "$index" "$suite_name"
 done
 flush_parallel_batch
 
@@ -824,6 +1094,14 @@ flush_parallel_batch
 for index in "${!suite_names[@]}"; do
   consume_captured_suite "${suite_names[$index]}" "${captured_commands[$index]}" "${captured_outputs[$index]}" "${captured_statuses[$index]}"
 done
+# Violations recorded by any guarded process, an untracked test module or conftest
+# created after collection, or a moved HEAD fail the aggregate here. HEAD's own
+# guard copy judges, not the checkout file.
+if [ -n "$source_guard_dir" ]; then
+  run_check "source provenance" "$ROOT_DIR" \
+    "$PYTHON_BIN agent_os_ci_source_guard.py verify --dir <private source-guard dir>" \
+    "$PYTHON_BIN" "$source_guard_dir/plugin/agent_os_ci_source_guard.py" verify --dir "$source_guard_dir"
+fi
 if [ -n "${junit_dir:-}" ]; then
   mkdir -p "$junit_dir" || runner_error "cannot prepare junit_dir: $junit_dir"
   manifest_file="$junit_dir/manifest.tsv"
@@ -833,7 +1111,7 @@ if [ -n "${junit_dir:-}" ]; then
   for result in "${check_results[@]}"; do
     IFS='|' read -r status name command_text code <<< "$result"
     case "$name" in
-      "Ruff lint"|"structural validation") continue ;;
+      "Ruff lint"|"structural validation"|"source provenance") continue ;;
     esac
     case "$name" in
       "focused: "*)
@@ -854,11 +1132,12 @@ if [ -n "${junit_dir:-}" ]; then
       completeness_suite="${name#test selection completeness: }"
       junit_file="test-completeness-$(junit_key "$completeness_suite").json"
       if [ -f "$junit_dir/$junit_file" ]; then junit_exists="yes"; else junit_exists="no"; fi
-      if [ "$status" = "PASS" ] && [ "$code" = "0" ] && [ "$junit_exists" = "yes" ]; then
+      receipt_verdict="$(completeness_receipt_verdict "$junit_dir/$junit_file" "$completeness_suite")"
+      if [ "$status" = "PASS" ] && [ "$code" = "0" ] && [ "$receipt_verdict" = "COMPLETE" ]; then
         classification="COMPLETE"
-      elif [ "$code" = "1" ] && [ "$junit_exists" = "yes" ] && grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"OUTCOME_FAILED"' "$junit_dir/$junit_file"; then
+      elif [ "$code" = "1" ] && [ "$receipt_verdict" = "OUTCOME_FAILED" ]; then
         classification="TEST_OUTCOME_FAILED"
-      elif [ "$code" = "1" ] && [ "$junit_exists" = "yes" ] && grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"INCOMPLETE"' "$junit_dir/$junit_file"; then
+      elif [ "$code" = "1" ] && [ "$receipt_verdict" = "INCOMPLETE" ]; then
         classification="TEST_SELECTION_INCOMPLETE"
       else
         classification="TEST_COLLECTION_ERROR"
@@ -890,16 +1169,11 @@ if [ -n "${junit_dir:-}" ]; then
           "focused: "*) ;; # Explicit focused selections have no completeness receipt.
           *)
             outcome_receipt="$junit_dir/test-completeness-$(junit_key "$name").json"
-            if [ ! -f "$outcome_receipt" ]; then
-              status="FAIL"
-              classification="TEST_COLLECTION_ERROR"
-            elif grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"OUTCOME_FAILED"' "$outcome_receipt"; then
-              status="FAIL"
-              classification="TEST_OUTCOME_FAILED"
-            elif grep -Eq '^[[:space:]]*"verdict"[[:space:]]*:[[:space:]]*"ERROR"' "$outcome_receipt"; then
-              status="FAIL"
-              classification="TEST_COLLECTION_ERROR"
-            fi
+            case "$(completeness_receipt_verdict "$outcome_receipt" "$name")" in
+              COMPLETE|INCOMPLETE) ;;
+              OUTCOME_FAILED) status="FAIL"; classification="TEST_OUTCOME_FAILED" ;;
+              *) status="FAIL"; classification="TEST_COLLECTION_ERROR" ;;
+            esac
             ;;
         esac
       fi

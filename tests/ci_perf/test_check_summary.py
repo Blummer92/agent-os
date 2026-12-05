@@ -154,3 +154,32 @@ def test_reader_refuses_oversize_json(monkeypatch, tmp_path):
     monkeypatch.setattr(summary, "MAX_BYTES", 16)
     with pytest.raises(ValueError, match="bound"):
         summary.load_json(path)
+
+
+@pytest.mark.parametrize("outcomes", [("success", "failure"), ("failure", "success")])
+def test_duplicate_latest_ckr_check_cannot_choose_a_result_by_order(outcomes):
+    checks = provider("check_runs", check(1, "success"), *(check(2, value) for value in outcomes))
+    result = report(provider("jobs", job(**{AGG: "success"})), checks)
+    assert "CKR6: unavailable" in result and "execution step succeeded" in result
+
+
+@pytest.mark.parametrize("outcome", ["success", "failure"])
+def test_skipped_aggregate_job_cannot_claim_that_its_step_executed(outcome):
+    with pytest.raises(ValueError, match="contradictory"):
+        report(provider("jobs", dict(job(**{AGG: outcome}), conclusion="skipped")))
+
+
+def test_json_decoder_recursion_is_a_bounded_input_error(monkeypatch, tmp_path):
+    path = tmp_path / "provider.json"
+    path.write_text("{}")
+
+    def decoder_failure(data):
+        raise RecursionError("decoder nesting limit")
+
+    monkeypatch.setattr(summary.json, "loads", decoder_failure)
+    with pytest.raises(ValueError, match="nesting bound"):
+        summary.load_json(path)
+
+
+def test_nonpositive_ckr_check_id_does_not_count():
+    assert "CKR6: unavailable" in report(provider("jobs"), provider("check_runs", check(0, "success")))

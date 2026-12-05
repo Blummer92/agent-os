@@ -584,6 +584,7 @@ def _marker_counts(entry: dict) -> dict:
         "subtests_passed": entry["subtests_passed"],
         "junit_tests": entry["junit_tests"],
         "junit_sha256": entry["junit_sha256"],
+        "suite_key": entry["junit_file"].removesuffix(".xml"),
     }
 
 
@@ -1103,3 +1104,22 @@ def test_validate_all_receipt_function_writes_bound_receipt(tmp_path: Path) -> N
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert len(list(junit_dir.glob("junit-subtest-receipt-*.json"))) == 1
+
+def test_subtest_receipt_file_and_marker_suite_are_bound():
+    from scripts.agent_os_ci_evidence_health import MAX_SUBTEST_RECEIPT_BYTES
+    xml = _xml(tests=5,cases=_passing_cases(2))
+    entry = _entry_for(xml,passed=2,subtests_passed=3)
+    with pytest.raises(ValueError, match="invalid-subtest-receipt"):
+        load_subtest_receipts({"junit-subtest-receipt-other.json": json.dumps(entry).encode()})
+    with pytest.raises(ValueError, match="invalid-subtest-receipt"):
+        load_subtest_receipts({"junit-subtest-receipt-root.json": b"x"*(MAX_SUBTEST_RECEIPT_BYTES+1)})
+    with pytest.raises(ValueError, match="subtest-marker-wrong-suite"):
+        _verify(xml, entry, log_counts=_marker_counts(entry)|{"suite_key":"other"})
+
+
+def test_one_file_receipt_cannot_explain_two_suites():
+    first = b'<testsuite name="one" tests="3" failures="0" errors="0" skipped="0"><testcase name="a"/></testsuite>'
+    second = b'<testsuite name="two" tests="2" failures="0" errors="0" skipped="0"><testcase name="b"/></testsuite>'
+    xml = b"<testsuites>"+first+second+b"</testsuites>"
+    with pytest.raises(ValueError,match="subtest-receipt-multiple-suites"):
+        _verify(xml,_entry_for(xml,passed=2,subtests_passed=3))
