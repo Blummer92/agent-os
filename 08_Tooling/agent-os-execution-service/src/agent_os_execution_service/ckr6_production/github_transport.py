@@ -109,7 +109,7 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-unexpected-status")
         try:
             return json.loads(response.body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
             raise GitHubTransportError("github-response-invalid") from None
 
     def _repo(self, repository: str) -> None:

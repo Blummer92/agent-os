@@ -101,3 +101,36 @@ class ReviewRegressions(unittest.TestCase):
         now[0] += timedelta(seconds=61)
         evaluator.record("unrelated", denied=True)
         self.assertEqual(evaluator.firing, set())
+
+
+    def test_deeply_nested_json_is_rejected_by_finite_decoders(self):
+        from agent_os_execution_service.ckr6_production.config import CONFIG_ENV, load_config
+        from agent_os_execution_service.ckr6_production.github_transport import (
+            GitHubRestTransport, GitHubTransportError,
+        )
+        from agent_os_execution_service.ckr6_production.journal import JournalUnavailable
+
+        # Small on the wire (<64 KiB), but deeper than CPython's JSON decoder limit.
+        deep = b"[" * 1500 + b"0" + b"]" * 1500
+        with TemporaryDirectory() as work:
+            path = Path(work) / "config.json"
+            path.write_bytes(deep)
+            with self.assertRaisesRegex(ConfigError, "^config-file-unreadable$"):
+                load_config({CONFIG_ENV: str(path)})
+
+            journal = FileTaskRequestJournal(str(Path(work) / "journal"), task_id="qa")
+            self.assertEqual(journal.claim(42, "request"), 0)
+            (entry,) = (Path(work) / "journal").glob("*.json")
+            entry.write_bytes(deep)
+            with self.assertRaisesRegex(JournalUnavailable, "^journal-entry-corrupt$"):
+                journal._read(journal._key(42, "request"))
+
+        class DeepResponseClient:
+            def request(self, *_args, **_kwargs):
+                return SimpleNamespace(status=200, headers={}, body=deep)
+
+        transport = GitHubRestTransport(
+            DeepResponseClient(), repository="Blummer92/agent-os", token_source=lambda: "test-token",
+        )
+        with self.assertRaisesRegex(GitHubTransportError, "^github-response-invalid$"):
+            transport.read_issue(42)

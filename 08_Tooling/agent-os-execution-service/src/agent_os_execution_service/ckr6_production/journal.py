@@ -110,7 +110,7 @@ class FileTaskRequestJournal:
             os.close(fd)
         try:
             entry = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
             raise JournalUnavailable("journal-entry-corrupt") from None
         if (not isinstance(entry, dict) or entry.get("version") != _VERSION or entry.get("key") != key
                 or entry.get("state") not in ("pending", "recorded")):

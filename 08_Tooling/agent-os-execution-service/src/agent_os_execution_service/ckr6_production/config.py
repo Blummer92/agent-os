@@ -259,7 +259,7 @@ def load_config(env: Mapping[str, str] | None = None) -> ProductionConfig:
             raw = json.loads(handle.read().decode("utf-8"))
     except ConfigError:
         raise
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         raise ConfigError("config-file-unreadable") from None
     return parse_config(raw, env)
 
