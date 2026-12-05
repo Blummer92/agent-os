@@ -150,7 +150,7 @@ jobs:
         if: ${{ steps.plan.outputs.profile == 'focused' }}
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.12.16"
           cache: "pip"
           cache-dependency-path: |
             requirements-dev.txt
@@ -162,6 +162,10 @@ jobs:
         if: ${{ steps.plan.outputs.profile == 'focused' }}
         run: |
           set -euo pipefail
+          # Python 3.12 does not bootstrap setuptools; no-build-isolation
+          # packaging tests require the backend in this environment.
+          python -m pip install "setuptools==80.9.0"
+          python -c 'from setuptools import build_meta; import importlib.metadata as m; assert m.version("setuptools") == "80.9.0"'
           python -m pip install -r requirements-dev.txt
           python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
