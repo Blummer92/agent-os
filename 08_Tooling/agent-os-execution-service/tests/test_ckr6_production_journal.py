@@ -152,8 +152,10 @@ def test_kill_between_claim_post_record_then_restart_never_duplicates_a_post(tmp
     directory, posts = str(tmp_path / "j"), tmp_path / "posts.log"
     script = tmp_path / "crash.py"
     script.write_text(CRASH_SCRIPT)
+    source_root = Path(__file__).resolve().parents[1] / "src"
+    pythonpath = os.pathsep.join(filter(None, (str(source_root), os.environ.get("PYTHONPATH"))))
     proc = subprocess.run([sys.executable, str(script), directory, stage, str(posts), BODY],
-                          capture_output=True, text=True, env={**os.environ})
+                          capture_output=True, text=True, env={**os.environ, "PYTHONPATH": pythonpath})
     assert proc.returncode == 9, proc.stderr
     before = posts.read_text().count("post") if posts.exists() else 0
     restarted = FileTaskRequestJournal(directory, task_id="crash")  # restart
