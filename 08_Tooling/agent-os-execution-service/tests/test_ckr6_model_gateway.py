@@ -1992,3 +1992,33 @@ def test_stream_observer_reports_failure_after_partial_provider_exception():
         list(gateway.invoke_stream(request()))
     assert seen[-1]["reason"] == "stream-aborted-no-retry" and seen[-1]["admitted"] is False
     assert not any(item["event"] == "model-stream-completed" for item in seen[-1]["events"])
+
+
+def test_stream_cleanup_failure_is_not_reported_as_completion():
+    class FailingCleanup:
+        def __iter__(self):
+            return iter(("last chunk",))
+
+        def close(self):
+            raise OSError("cannot close stream")
+
+    class CleanupBackend(CountingBackend):
+        def stream(self, prompt):
+            self.calls.append(prompt)
+            return FailingCleanup()
+
+    gateway, _, backend, _ = build(backend=CleanupBackend())
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    stream = gateway.invoke_stream(request())
+    assert next(stream) == "last chunk"
+    with pytest.raises((StopBoundary, OSError)) as failure:
+        next(stream)
+    assert len(backend.calls) == 1
+    assert [(row["admitted"], row["reason"]) for row in seen] == [
+        (False, "stream-aborted-no-retry"),
+    ]
+    assert isinstance(failure.value, StopBoundary)
+    assert failure.value.reason == "stream-aborted-no-retry"
+    terminal = [e["event"] for e in seen[0]["events"] if e["event"].startswith("model-stream-")]
+    assert terminal == ["model-stream-started", "model-stream-failed-after-partial"]

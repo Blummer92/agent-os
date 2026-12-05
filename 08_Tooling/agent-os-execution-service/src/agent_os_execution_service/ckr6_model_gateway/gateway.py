@@ -391,7 +391,7 @@ class ModelGateway:
         trace.record("model-stream-started")
         delivered = 0
         stream = None
-        completed = False
+        exhausted = False
         terminal_reason = "stream-aborted-no-retry"
         try:
             stream = self._backend.stream(prompt)
@@ -400,8 +400,7 @@ class ModelGateway:
                     raise StopBoundary("cancelled-during-stream")
                 delivered += 1
                 yield chunk
-            trace.record("model-stream-completed", chunks_delivered=delivered)
-            completed = True
+            exhausted = True
         except StopBoundary as exc:
             terminal_reason = exc.reason
             trace.record("model-stream-cancelled", chunks_delivered=delivered)
@@ -416,11 +415,22 @@ class ModelGateway:
             trace.record("model-stream-cancelled", chunks_delivered=delivered)
             raise
         finally:
+            completed = False
             try:
                 close = getattr(stream, "close", None) if stream is not None else None
                 if close is not None:
                     close()
+                completed = exhausted
+            except Exception as exc:  # noqa: BLE001 - keep any earlier failure or cancellation
+                if exhausted:
+                    trace.record("model-stream-failed-after-partial", exception_type=type(exc).__name__,
+                                 chunks_delivered=delivered)
+                    if session is not None:
+                        self._close(session)
+                    raise StopBoundary(terminal_reason) from None
             finally:
+                if completed:
+                    trace.record("model-stream-completed", chunks_delivered=delivered)
                 with self._lock:
                     self.trace_log.extend(trace.events)
                 self._notify(completed, "stream-finished" if completed else terminal_reason,
