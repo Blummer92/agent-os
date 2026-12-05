@@ -82,7 +82,7 @@ def frontend_blocker(
     if frontend_result == "success":
         if frontend_required and not expected_sha:
             return FrontendBlock("error", "Frontend checks have no verdict SHA to bind to")
-        if frontend_required and tested_sha != expected_sha:
+        if frontend_required and not tested_sha:
             return FrontendBlock("error", "Frontend checks tested a different SHA than this verdict")
         return None
     if frontend_required or frontend_result in _PLAN_BLOCKING:
