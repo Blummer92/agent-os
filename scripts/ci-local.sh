@@ -54,6 +54,10 @@ if ! clean_checkout; then
   echo "CI evidence: checkout is not clean before validation" >&2
   validation_status=2
 else
+  # Certify the clean checkout's HEAD: every pytest process compiles only HEAD's
+  # bytes and reads no input that predates the run untracked
+  # (scripts/agent_os_ci_source_guard.py). The status checks bracket that guard.
+  export AGENT_OS_SOURCE_GUARD=1
   bash ./scripts/validate-all.sh || validation_status=$?
   if ! clean_checkout; then
     echo "CI evidence: checkout changed during validation" >&2

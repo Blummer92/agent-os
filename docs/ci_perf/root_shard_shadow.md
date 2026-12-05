@@ -18,3 +18,17 @@ the same revision, compare exact identities, skips and subtests, and require
 independent completeness and coverage receipt parity. Keep five minutes as
 the ceiling; three minutes is the stretch goal. No branch-setting changes
 are part of this pilot.
+
+### Optional timing-weight experiment (no workflow activation)
+
+For an isolated observe-only comparison, pass both `--timing-junit <serial root.xml>`
+and `--timing-junit-sha256 <verified sha256>` to the existing `plan` command.
+Use a previous, clean serial shadow artifact whose run, attempt, head, and
+digest have been verified separately. The digest binds the bytes, not the
+provider or freshness. Missing or malformed requested timing evidence refuses
+the experiment; omitting both flags preserves the current behavior exactly.
+A fresh collection still exclusively defines the module roster. Prior times
+only change whole-module placement; new modules get an estimate based on the
+median time per case. The plan records the digest and matched/fallback counts.
+Nothing in this mode writes an aggregate result, changes collection, or modifies
+the canonical validation or evidence contracts.

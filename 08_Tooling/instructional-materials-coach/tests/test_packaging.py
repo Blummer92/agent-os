@@ -4,6 +4,7 @@ from email.parser import Parser
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import venv
@@ -33,8 +34,27 @@ def _run(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _stage(project: Path, output: Path) -> Path:
+    """Return ``project`` inside a private copy of the checkout so pip builds out of
+    tree (see the execution-service suite's ``stage_project``): an in-place build
+    leaves ``build/`` and ``*.egg-info`` copies of production modules in the checkout."""
+    repository = output.parent / (output.name + "-source")
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT, capture_output=True, check=True, timeout=60,
+    ).stdout
+    for name in filter(None, listing.decode("utf-8").split("\0")):
+        source = ROOT / name
+        if source.is_file() or source.is_symlink():
+            target = repository / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target, follow_symlinks=False)
+    return repository / project.relative_to(ROOT)
+
+
 def _build_wheel(project: Path, output: Path) -> Path:
     output.mkdir(parents=True)
+    project = _stage(project, output)
     before = set(output.glob("*.whl"))
     _run(
         [

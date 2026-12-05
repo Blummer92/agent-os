@@ -21,6 +21,79 @@ MAX_TEXT_CHARS = 512
 # The same logical-field policy is shared across CKR11 -> CKR6 -> CKR2.
 # Guidance over this bound still fails closed; nothing is truncated.
 MAX_GUIDANCE_TEXT_CHARS = 2048
+# Bound on verified structural findings carried in one request, aligned with
+# the advisory's per-file finding cap. Oversize requests raise; the producer
+# refuses instead of truncating.
+MAX_STRUCTURAL_FINDINGS = 100
+
+_STRUCTURAL_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_SHA1_HEX = re.compile(r"[0-9a-f]{40}")
+_STRUCTURAL_KINDS = frozenset({"function_definition", "class_definition"})
+
+
+def _validate_sha1(value: object, field: str) -> None:
+    if type(value) is not str or _SHA1_HEX.fullmatch(value) is None:
+        raise ValueError(f"{field} must be a 40-character lowercase hex SHA-1")
+
+
+def _validate_span_int(value: object, field: str) -> None:
+    if type(value) is not int:
+        raise TypeError(f"{field} must be an integer")
+
+
+@dataclass(frozen=True, slots=True)
+class StructuralFinding:
+    """One verified ast-grep definition observation bound to committed history.
+
+    A relevance hypothesis only, like a path case: it never attests lesson
+    applicability in the lesson_applicability.py verified-observation sense,
+    currentness, provenance, or write authority. ``support`` is always
+    ``"verified"``; any other value raises, so unsupported or ambiguous
+    observations can never enter a request. Path validation reuses
+    ``_APPLICABILITY_PATH`` (defined below) plus the empty/``.``/``..``
+    segment rule, mirroring ``_path_case_satisfied``.
+    """
+
+    source_path: str
+    kind: str
+    name: str
+    line_start: int
+    line_end: int
+    column_start: int
+    column_end: int
+    blob_sha1: str
+    head_sha: str
+    base_sha: str | None = None
+    support: str = "verified"
+
+    def __post_init__(self) -> None:
+        if type(self.source_path) is not str:
+            raise TypeError("source_path must be a string")
+        wanted = self.source_path.strip().removeprefix("./")
+        if not _APPLICABILITY_PATH.fullmatch(wanted.casefold()) or any(
+            part in {"", ".", ".."} for part in wanted.split("/")
+        ):
+            raise ValueError("source_path must be a repository-relative file path")
+        if type(self.kind) is not str or self.kind not in _STRUCTURAL_KINDS:
+            raise ValueError("kind must be a function_definition or class_definition")
+        if type(self.name) is not str:
+            raise TypeError("name must be a string")
+        if _STRUCTURAL_NAME.fullmatch(self.name) is None or len(self.name) > 128:
+            raise ValueError("name must be a Python identifier of at most 128 characters")
+        for field in ("line_start", "line_end", "column_start", "column_end"):
+            _validate_span_int(getattr(self, field), field)
+        if not 1 <= self.line_start <= self.line_end:
+            raise ValueError("line_start must be at least 1 and at most line_end")
+        if not 0 <= self.column_start <= self.column_end:
+            raise ValueError("column_start must be at least 0 and at most column_end")
+        _validate_sha1(self.blob_sha1, "blob_sha1")
+        _validate_sha1(self.head_sha, "head_sha")
+        if self.base_sha is not None:
+            _validate_sha1(self.base_sha, "base_sha")
+        if type(self.support) is not str:
+            raise TypeError("support must be a string")
+        if self.support != "verified":
+            raise ValueError("support must be 'verified'")
 
 
 class KnowledgeCurrentness(str, Enum):
@@ -65,6 +138,10 @@ class CodingKnowledgeRequest:
     known_knowledge_refs: tuple[str, ...] = ()
     attempted_retrieval: tuple[RetrievalEscalation, ...] = ()
     specialized_knowledge_required: bool | None = None
+    # Verified structural observations (see StructuralFinding). Empty means
+    # today's behavior, byte-identical: definition cases abstain and the
+    # existing matcher decides exactly as before.
+    structural_findings: tuple[StructuralFinding, ...] = ()
 
     def __post_init__(self) -> None:
         _validate_text(self.task_reference, "task_reference")
@@ -88,6 +165,14 @@ class CodingKnowledgeRequest:
             self.specialized_knowledge_required
         ) is not bool:
             raise TypeError("specialized_knowledge_required must be bool or None")
+        if type(self.structural_findings) is not tuple:
+            raise TypeError("structural_findings must be a tuple")
+        if len(self.structural_findings) > MAX_STRUCTURAL_FINDINGS:
+            raise ValueError("structural_findings is oversized")
+        if any(
+            type(item) is not StructuralFinding for item in self.structural_findings
+        ):
+            raise TypeError("structural_findings must contain StructuralFinding values")
 
 
 @dataclass(frozen=True, slots=True)
@@ -791,8 +876,12 @@ def _executed_revision_evidence_match(candidate: CodingKnowledgeCandidate) -> bo
 # never prove relevance, and there is no stemming, synonym, or fuzzy
 # matching. A target-path case must name the same repository-relative file
 # against target_path_hints. A path is a scope constraint, not positive task
-# evidence. The file comparison is exact, not substring containment. This is
-# a lexical relevance hypothesis, like
+# evidence. The file comparison is exact, not substring containment. A
+# definition case names one verified definition
+# (definition:<path>:<kind>:<name>:<line_start>:<line_end>:<blob_sha1>) and
+# is satisfied only by exact equality against a verified structural finding
+# in the request; with no findings it abstains, and it never replaces a
+# positive case. This is a lexical relevance hypothesis, like
 # the other text matches in this module: it does not attest to lesson
 # applicability in the lesson_applicability.py verified-observation sense,
 # currentness, provenance, or write authority, all of which still run
@@ -845,6 +934,8 @@ class ApplicabilityEvaluation:
     ``candidate.applicability_cases`` so the trace stays bounded without
     truncating lesson text. ``evidence`` maps each satisfied/exclusion
     case index to the shared distinctive tokens that evidenced it.
+    ``abstained`` lists definition-case indexes that were neither satisfied
+    nor unsatisfied because the request carried no structural findings.
     """
 
     matched: bool
@@ -855,6 +946,7 @@ class ApplicabilityEvaluation:
     contradicted: tuple[int, ...]
     evidence: tuple[tuple[int, tuple[str, ...]], ...]
     explanation: str
+    abstained: tuple[int, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -864,6 +956,7 @@ class ApplicabilityEvaluation:
             "unsatisfied": list(self.unsatisfied),
             "exclusions_fired": list(self.exclusions_fired),
             "contradicted": list(self.contradicted),
+            "abstained": list(self.abstained),
             "evidence": {str(index): list(tokens) for index, tokens in self.evidence},
             "explanation": self.explanation,
         }
@@ -892,10 +985,64 @@ def _strongest_case_evidence(
     )
 
 
+# Definition cases name one verified definition exactly:
+# definition:<path>:<kind>:<name>:<line_start>:<line_end>:<blob_sha1>
+# Strict-shape-or-fall-through: a case is kind "definition" ONLY when all six
+# fields validate exactly as a StructuralFinding would. Anything else,
+# including prose starting with "definition:", falls through to the existing
+# positive/path classification, preserving today's behavior for all existing
+# cases. Matching requires exact equality on all six fields against one
+# request finding; no semantic relationship is invented.
+_DEFINITION_CASE_FIELD_COUNT = 7
+
+
+def _parse_definition_case(case: str) -> tuple[str, str, str, int, int, str] | None:
+    text = _case_path_text(case)
+    parts = text.split(":")
+    if len(parts) != _DEFINITION_CASE_FIELD_COUNT or parts[0] != "definition":
+        return None
+    _, path, kind, name, line_start, line_end, blob = parts
+    if kind not in _STRUCTURAL_KINDS:
+        return None
+    if _STRUCTURAL_NAME.fullmatch(name) is None or len(name) > 128:
+        return None
+    if re.fullmatch(r"[0-9]+", line_start) is None or re.fullmatch(r"[0-9]+", line_end) is None:
+        return None
+    start, end = int(line_start), int(line_end)
+    if not 1 <= start <= end:
+        return None
+    if _SHA1_HEX.fullmatch(blob) is None:
+        return None
+    wanted = path.removeprefix("./")
+    if not _APPLICABILITY_PATH.fullmatch(wanted.casefold()) or any(
+        part in {"", ".", ".."} for part in wanted.split("/")
+    ):
+        return None
+    return (wanted, kind, name, start, end, blob)
+
+
+def _definition_case_satisfied(
+    parsed: tuple[str, str, str, int, int, str],
+    request: CodingKnowledgeRequest,
+) -> bool:
+    path, kind, name, line_start, line_end, blob = parsed
+    return any(
+        finding.source_path.strip().removeprefix("./") == path
+        and finding.kind == kind
+        and finding.name == name
+        and finding.line_start == line_start
+        and finding.line_end == line_end
+        and finding.blob_sha1 == blob
+        for finding in request.structural_findings
+    )
+
+
 def _applicability_case_kind(case: str) -> str:
     reviewed = _reviewed_text(case).translate(_APPLICABILITY_APOSTROPHES)
     if _APPLICABILITY_EXCLUSION.match(reviewed):
         return "exclusion"
+    if _parse_definition_case(case) is not None:
+        return "definition"
     # Path-shaped but malformed cases must not become topical evidence.
     path_text = _case_path_text(case).casefold()
     if (
@@ -938,11 +1085,13 @@ def evaluate_applicability(
         raise TypeError("candidate must be a CodingKnowledgeCandidate")
     cases = candidate.applicability_cases
 
-    def _result(matched, reasons, satisfied, unsatisfied, fired, contradicted, evidence):
+    def _result(matched, reasons, satisfied, unsatisfied, fired, contradicted, evidence,
+                abstained=()):
         satisfied_text = ",".join(map(str, satisfied)) or "-"
         unsatisfied_text = ",".join(map(str, unsatisfied)) or "-"
         fired_text = ",".join(map(str, fired)) or "-"
         contradicted_text = ",".join(map(str, contradicted)) or "-"
+        abstained_text = ",".join(map(str, abstained)) or "-"
         return ApplicabilityEvaluation(
             matched=matched,
             reason_codes=tuple(reasons),
@@ -954,8 +1103,9 @@ def evaluate_applicability(
             explanation=(
                 f"applicability: satisfied=[{satisfied_text}] "
                 f"unsatisfied=[{unsatisfied_text}] exclusions=[{fired_text}] "
-                f"contradicted=[{contradicted_text}]"
+                f"contradicted=[{contradicted_text}] abstained=[{abstained_text}]"
             ),
+            abstained=tuple(abstained),
         )
 
     if not cases:
@@ -971,6 +1121,7 @@ def evaluate_applicability(
     kinds = [_applicability_case_kind(case) for case in cases]
     satisfied: list[int] = []
     unsatisfied: list[int] = []
+    abstained: list[int] = []
     fired: list[int] = []
     evidence: list[tuple[int, tuple[str, ...]]] = []
     for index, case in enumerate(cases):
@@ -982,6 +1133,20 @@ def evaluate_applicability(
             if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
                 fired.append(index)
                 evidence.append((index, shared))
+            continue
+        if kind == "definition":
+            # With no findings a definition case abstains: it is excluded
+            # from satisfied/unsatisfied and neither blocks nor promotes.
+            # With findings it must match exactly or it blocks, like a
+            # path case. A definition case is never a positive case.
+            parsed = _parse_definition_case(case)
+            if not request.structural_findings:
+                abstained.append(index)
+            elif parsed is not None and _definition_case_satisfied(parsed, request):
+                satisfied.append(index)
+                evidence.append((index, (case.strip(),)))
+            else:
+                unsatisfied.append(index)
             continue
         if kind == "path":
             if _path_case_satisfied(case, request):
@@ -1000,17 +1165,25 @@ def evaluate_applicability(
     if fired:
         return _result(
             False, ("applicability-exclusion-fired",), satisfied, unsatisfied,
-            fired, (), evidence,
+            fired, (), evidence, abstained,
+        )
+    if abstained and len(abstained) == len(cases):
+        # Every case abstained: a definition-only lesson with no findings.
+        # It does not match, and the reason names the abstention rather
+        # than the positive-case rule, which never saw a positive case.
+        return _result(
+            False, ("applicability-definition-cases-abstained",), satisfied,
+            unsatisfied, (), (), evidence, abstained,
         )
     if "positive" not in kinds:
         return _result(
             False, ("applicability-positive-case-missing",), satisfied,
-            unsatisfied, (), (), evidence,
+            unsatisfied, (), (), evidence, abstained,
         )
     if unsatisfied:
         return _result(
             False, ("applicability-conditions-unsatisfied",), satisfied,
-            unsatisfied, (), (), evidence,
+            unsatisfied, (), (), evidence, abstained,
         )
 
     # Contradictory guidance wins, but only on strong evidence: the primary
@@ -1037,9 +1210,9 @@ def evaluate_applicability(
     if contradicted:
         return _result(
             False, ("applicability-contradicted-guidance",), satisfied,
-            unsatisfied, (), contradicted, evidence,
+            unsatisfied, (), contradicted, evidence, abstained,
         )
-    return _result(True, (_APPLICABILITY_REASON,), satisfied, (), (), (), evidence)
+    return _result(True, (_APPLICABILITY_REASON,), satisfied, (), (), (), evidence, abstained)
 
 
 def _match_candidate(
@@ -1057,6 +1230,15 @@ def _match_candidate(
         if not applicability.matched:
             return 0, applicability.reason_codes
         fallback = (2, (_APPLICABILITY_REASON,))
+        if any(
+            _applicability_case_kind(candidate.applicability_cases[index])
+            == "definition"
+            for index in applicability.satisfied
+        ):
+            # No score change: the fallback only names the definition
+            # evidence that supplemented a satisfied positive case. The
+            # path_match substring heuristic below never consumes findings.
+            fallback = (2, (_APPLICABILITY_REASON, "definition-case-matched"))
 
     library_hints = {_norm(value) for value in request.library_hints}
     candidate_library = _norm(candidate.library_name) if candidate.library_name else ""
