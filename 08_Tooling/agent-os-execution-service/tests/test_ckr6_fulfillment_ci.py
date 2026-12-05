@@ -643,14 +643,15 @@ def test_upstream_consumer_already_rejects_authority_flags_and_foreign_issue(tmp
 
 @pytest.mark.parametrize("change", [
     {"execution_authorized": True}, {"merge_authorized": True}, {"side_effects_performed": True},
-    {"issue_number": ISSUE + 1}, {"repository": "evil/agent-os"},
+    {"issue_number": ISSUE + 1}, {"issue_number": PR}, {"repository": "evil/agent-os"},
 ])
 def test_lookup_backstops_refuse_results_the_selector_would_normally_reject(tmp_path, monkeypatch, change):
     """Pin the adapter's own authority and binding re-checks independently of the bridge selector."""
     real = ci._Lookup._select
 
     def tampered(self, reader, subject, request_comment_id):
-        return {**real(self, reader, subject, request_comment_id), **change}
+        thread_number, result = real(self, reader, subject, request_comment_id)
+        return thread_number, {**result, **change}
     monkeypatch.setattr(ci._Lookup, "_select", tampered)
     check, _, _ = run(tmp_path, build_routes())
     assert not check.passed and check.reason == "lookup-unavailable"
@@ -914,3 +915,55 @@ def test_run_of_another_pr_at_the_same_sha_supplies_no_proof(tmp_path):
     check, _, seam = run(tmp_path, routes)
     assert (check.passed, check.reason) == (False, "criterion-not-independently-verified")
     assert _evidence_calls(seam) == []
+
+
+def test_public_fulfillment_pins_api_origin_before_transport():
+    seam = Seam({})
+    check, subject = ci.run_fulfillment(
+        seam, None, repository=REPOSITORY, event=_event(), policy_root=REAL_POLICY, api_base="",
+    )
+    assert (check.passed, check.reason, subject) == (False, "github-api-base-untrusted", None)
+    assert seam.calls == []
+
+
+@pytest.mark.parametrize(("wrapper", "expected"), [
+    ("suite", True), ("suites", True), ("foreign", False), ("orphan", False), ("nested", False),
+])
+def test_junit_testcase_must_belong_to_supported_suite(tmp_path, wrapper, expected):
+    case = b'<testcase classname="tests.test_clock" name="test_restores_clock"/>'
+    xml = {
+        "suite": b"<testsuite>" + case + b"</testsuite>",
+        "suites": b"<testsuites><testsuite>" + case + b"</testsuite></testsuites>",
+        "foreign": b"<report><system-out>finished</system-out></report>",
+        "orphan": b"<testsuites><metadata/></testsuites>",
+        "nested": b"<testsuite><metadata/></testsuite>",
+    }[wrapper]
+    # Malformed document tests exercise the patched parser's structure policy.
+    if wrapper == "nested":
+        xml = b"<testsuite><metadata>" + case + b"</metadata></testsuite>"
+    assert run(tmp_path, build_routes(zip_bytes=_zip(xml)))[0].passed is expected
+
+
+@pytest.mark.parametrize("result_thread", ["pr", "issue"])
+def test_fulfillment_rereads_the_pr_selected_by_admission(result_thread):
+    routes = build_routes(result=NO_MATCH)
+    issue_path, pr_path = [
+        f"{API}/repos/{REPOSITORY}/issues/{number}/comments?per_page=100&page=1"
+        for number in (ISSUE, PR)
+    ]
+    request = _request_record(
+        _envelope(issue_number=PR, task_reference=f"Implement PR #{PR} at head {HEAD}"), target="pr",
+    )
+    request["issue_url"] = f"{API}/repos/{REPOSITORY}/issues/{PR}"
+    request["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{REQUEST_ID}"
+    result = _comment(NO_MATCH | {"issue_number": PR}, issue=PR)
+    result["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{result['id']}"
+    routes[issue_path] = _r(200, [] if result_thread == "pr" else [result])
+    routes[pr_path] = _r(200, [request, result] if result_thread == "pr" else [request])
+    check, subject, seam = public_run(routes)
+    if result_thread == "pr":
+        assert (check.passed, check.reason) == (True, "verified-complete-no-match")
+        assert subject and subject.linked_issue_numbers == (ISSUE,)
+        assert sum(url == pr_path for _, url, _ in seam.calls) == 3
+    else:
+        assert (check.passed, check.reason) == (False, "lookup-unavailable")

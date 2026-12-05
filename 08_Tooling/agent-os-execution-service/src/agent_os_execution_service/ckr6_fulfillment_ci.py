@@ -281,19 +281,22 @@ class _Lookup:
         self._pull = pull
 
     def _select(self, reader: PaginatedIssueCommentReader, subject: LandingSubject,
-                request_comment_id: int) -> dict[str, object]:
-        issue = subject.linked_issue_numbers[0]
-        comments = reader.read_issue_comments(subject.repository, issue)
-        trusted = [r for r in _trusted_boundary_requests(
-            comments, repository=subject.repository, thread_number=issue, target_kind="issue",
-            allowed_actor=DEFAULT_ALLOWED_ACTOR, allowed_actor_id=DEFAULT_ALLOWED_ACTOR_ID,
-        ) if r.comment_id == request_comment_id]
+                request_comment_id: int) -> tuple[int, dict[str, object]]:
+        trusted = []
+        for kind, number in (("issue", subject.linked_issue_numbers[0]), ("pr", subject.pr_number)):
+            comments = reader.read_issue_comments(subject.repository, number)
+            trusted.extend(r for r in _trusted_boundary_requests(
+                comments, repository=subject.repository, thread_number=number, target_kind=kind,
+                allowed_actor=DEFAULT_ALLOWED_ACTOR, allowed_actor_id=DEFAULT_ALLOWED_ACTOR_ID,
+            ) if r.comment_id == request_comment_id)
         if len(trusted) != 1 or trusted[0].envelope.operation != "issue-start":
-            raise FulfillmentUnavailable("lookup-request-not-on-linked-issue")
-        return bridge.select_ckr6_result_comment(
-            comments, expected_request_comment_id=request_comment_id,
-            expected_request_created_at=trusted[0].created_at, expected_issue_number=issue,
+            raise FulfillmentUnavailable("lookup-request-thread-unverified")
+        request = trusted[0]
+        return request.envelope.issue_number, bridge.select_ckr6_result_comment(
+            request.thread_comments, expected_request_comment_id=request_comment_id,
+            expected_request_created_at=request.created_at, expected_issue_number=request.envelope.issue_number,
             expected_repository=subject.repository, expected_operation="issue-start",
+            expected_target_kind=request.target_kind,
         )
 
     def __call__(self, subject: LandingSubject) -> LookupEvidence | None:
@@ -308,14 +311,14 @@ class _Lookup:
             )
             if decision.reason_code not in (ADMITTED, BOUNDARY_BLOCKED) or not _positive(decision.request_comment_id):
                 return None
-            first = self._select(reader, subject, decision.request_comment_id)
-            second = self._select(reader, subject, decision.request_comment_id)  # independent re-read
+            thread_number, first = self._select(reader, subject, decision.request_comment_id)
+            second_thread, second = self._select(reader, subject, decision.request_comment_id)
             digest = sha256_text(canonical_json(first))
-            if sha256_text(canonical_json(second)) != digest:
+            if second_thread != thread_number or sha256_text(canonical_json(second)) != digest:
                 return None
             if any(first.get(flag) is not False for flag in bridge._AUTHORITY_FLAGS):
                 return None
-            if first.get("repository") != subject.repository or first.get("issue_number") != subject.linked_issue_numbers[0]:
+            if first.get("repository") != subject.repository or first.get("issue_number") != thread_number:
                 return None
             if _completed_no_match(first) or _verified_not_needed(first):
                 selected: tuple[SelectedLesson, ...] = ()
@@ -636,11 +639,13 @@ def run_fulfillment(http: HttpClient, token: str | None, *, repository: str, eve
     No producer reader is composed: an authenticated job-to-artifact source does not
     exist yet, so a selected lesson's criterion cannot be proven.
     """
+    if type(api_base) is not str or api_base != GITHUB_API_BASE_URL:
+        return LessonCheck(False, "github-api-base-untrusted"), None
     try:
         root = _checkout_policy_root(policy_root)
     except FulfillmentUnavailable as exc:
         return LessonCheck(False, exc.reason), None
-    return _run_fulfillment(http, token, repository=repository, event=event, policy_root=root, api_base=api_base)
+    return _run_fulfillment(http, token, repository=repository, event=event, policy_root=root)
 
 
 def _run_fulfillment(http: HttpClient, token: str | None, *, repository: str, event: Mapping[str, Any],
