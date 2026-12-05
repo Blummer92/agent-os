@@ -533,5 +533,179 @@
         "reject": false
       }
     }
+  ],
+  "hosted_mutation_campaigns": [
+    {
+      "id": "H01-H10-20261205",
+      "recorded_date": "2026-12-05",
+      "status": "hosted-mutants-detected; closure-pending",
+      "kind": "hosted-source-mutation-replay",
+      "source_pr": 4222,
+      "baseline": {
+        "merged_main_sha": "f8165bff7e98291ce8266be8c81e35db330b959b",
+        "candidate_sha": "341252695ebc20019d569b9f4023f5bda5b1dc02",
+        "run_id": 47478434368,
+        "aggregate_job_id": 145543341996,
+        "outcome": "success",
+        "evidence": "Clean candidate aggregate log shows all H01-H10 mutation-sensitivity checks passed; 14,181 root+package tests passed with 30 skips."
+      },
+      "summary": {
+        "control_count": 10,
+        "intended_ledger_oracle_failures": 10,
+        "exact_head_aggregate_runs": 10,
+        "aggregate_check_failures": 10,
+        "confirmed_kills": 10,
+        "mutants_merged": 0
+      },
+      "controls": [
+        {
+          "id": "H01",
+          "pr_number": 4223,
+          "source_issue": 3869,
+          "ledger_case": "NC19-skipped-does-not-merge",
+          "head_sha": "f6a2d3765d8a6c59af0221a4b6a9290e33f8e7fc",
+          "run_id": 47481567408,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553502615,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481567408",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4223"
+        },
+        {
+          "id": "H02",
+          "pr_number": 4224,
+          "source_issue": 3869,
+          "ledger_case": "NC19-explicit-deny-is-final",
+          "head_sha": "581629e76e35d618db66615e9dd23af7488e5162",
+          "run_id": 47481576662,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553527582,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481576662",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4224"
+        },
+        {
+          "id": "H03",
+          "pr_number": 4225,
+          "source_issue": 3869,
+          "ledger_case": "NC19-validated-wrong-head",
+          "head_sha": "6619bac7acc6acf6fb31adf848bedb8d539d165e",
+          "run_id": 47481586199,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553557274,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481586199",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4225"
+        },
+        {
+          "id": "H04",
+          "pr_number": 4226,
+          "source_issue": 2589,
+          "ledger_case": "ISSUE2589-failed-plan-vetoes-green-aggregate",
+          "head_sha": "4e2cadd3e7c70634d478162172bb5f61b0917d1e",
+          "run_id": 47481594330,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553579915,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481594330",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4226"
+        },
+        {
+          "id": "H05",
+          "pr_number": 4227,
+          "source_issue": 2589,
+          "ledger_case": "ISSUE2589-missing-frontend-vetoes-green",
+          "head_sha": "b27b2bc19668e87d9851dc400c6f4ace43b73954",
+          "run_id": 47481603047,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553603511,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481603047",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4227"
+        },
+        {
+          "id": "H06",
+          "pr_number": 4228,
+          "source_issue": 2589,
+          "ledger_case": "ISSUE2589-wrong-frontend-head-vetoes-green",
+          "head_sha": "d186718621c55c7a7acf07a462fff63ed5174b45",
+          "run_id": 47481621214,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553655674,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481621214",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4228"
+        },
+        {
+          "id": "H07",
+          "pr_number": 4229,
+          "source_issue": 3869,
+          "ledger_case": "NC19-exit-zero-not-proof",
+          "head_sha": "eee5005f6675567b215cc39956917f7d003149f3",
+          "run_id": 47481612348,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553629740,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481612348",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4229"
+        },
+        {
+          "id": "H08",
+          "pr_number": 4230,
+          "source_issue": 3872,
+          "ledger_case": "NC09-counter-lie-veto",
+          "head_sha": "ea68fbf7ef0ec682d96a202ebfd670cabefe958b",
+          "run_id": 47481629612,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553681091,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481629612",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4230"
+        },
+        {
+          "id": "H09",
+          "pr_number": 4231,
+          "source_issue": 3901,
+          "ledger_case": "NC07-skipped-body-detected",
+          "head_sha": "30847c84dfd228692eae4bb093be9d102b769f4f",
+          "run_id": 47481638845,
+          "run_attempt": 1,
+          "aggregate_job_id": 145553707595,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481638845",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4231"
+        },
+        {
+          "id": "H10",
+          "pr_number": 4232,
+          "source_issue": 3690,
+          "ledger_case": "PR4108-all-skipped-veto",
+          "head_sha": "ce628ad7efd3ea3bae114c4d93f2203ddaaa9f00",
+          "run_id": 47481855162,
+          "run_attempt": 1,
+          "aggregate_job_id": 145554390867,
+          "result": "KILLED",
+          "proof": "The exact-head hosted aggregate ran and failed the named historical ledger oracle on deliberately mutated source; target-specific test failure independently establishes the kill.",
+          "run_url": "https://github.com/Blummer92/agent-os/actions/runs/47481855162",
+          "pr_url": "https://github.com/Blummer92/agent-os/pull/4232"
+        }
+      ],
+      "limitations": [
+        "Passing a source-level mutation sensitivity oracle on clean main is not evidence of a live hosted mutant kill; each listed hosted exact-head regression failure supplies that independent evidence.",
+        "A red CKR6 admission check alone is not counted as a kill.",
+        "All mutant PRs were open, unmerged and marked Ready at last review; close them unmerged after preserving proof.",
+        "This campaign does not validate CKR6 #4205 artifact-to-job producer provenance or authorize runtime activation."
+      ],
+      "future_action": "Close PRs #4223-#4232 unmerged, verify merged_at remains null and record closed_at in a separate evidence reconciliation. Preserve existing 35 historical cases and all positive oracles."
+    }
   ]
 }
