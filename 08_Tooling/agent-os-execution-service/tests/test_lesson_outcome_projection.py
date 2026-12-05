@@ -53,6 +53,7 @@ def test_self_reported_use_is_never_an_outcome():
                                      receipts=[receipt("applied")])
     assert record["reported_use"] == {"state": "reported-applied", "self_reported": True, "counts_as_outcome": False}
     assert record["independent_outcome"]["state"] == "not-observed"
+    assert record["learning_effectiveness_claimed"] is False
     summary = aggregate_attempt_outcomes([record])
     assert summary["verified"] == 0 and summary["unknown"] == 1 and summary["attempts"] == 1
     assert summary["learning_effectiveness_claimed"] is False and summary["causality_inferred"] is False
@@ -158,3 +159,43 @@ def test_unknown_outcomes_stay_in_the_denominator():
 def test_attempt_key_is_strict(change):
     with pytest.raises(ValueError):
         AttemptKey(**{**{n: getattr(KEY, n) for n in KEY.__slots__}, **change})
+
+
+def test_equivalent_verdict_order_does_not_change_proof_or_review_lead():
+    first, second = verdict(), verdict()
+    second["provenance"]["workflow_run_id"] += 1
+    options = {"selections": [selection(no_match_observation())]}
+    forward = project_attempt_outcome(KEY, verdicts=[first, second], **options)
+    assert forward == project_attempt_outcome(KEY, verdicts=[second, first], **options)
+    assert forward["gap_review_candidate"]["evidence"]["workflow_run_id"] == 9100
+
+
+def test_replayed_projection_is_idempotent_and_conflicting_duplicate_is_rejected():
+    baseline = project_attempt_outcome(KEY, verdicts=[verdict("passed")])
+    conflict = project_attempt_outcome(KEY, verdicts=[verdict("failed")])
+    assert aggregate_attempt_outcomes(iter([baseline, baseline])) == aggregate_attempt_outcomes([baseline])
+    for records in ([baseline, conflict], [conflict, baseline]):
+        with pytest.raises(ValueError, match="conflicting attempt projections"):
+            aggregate_attempt_outcomes(records)
+
+
+def test_different_lookup_requests_cannot_supply_one_review_lead():
+    first = no_match_observation()
+    second = replace(first, request_comment_id=first.request_comment_id + 1)
+    for observations in ([first, second], [second, first]):
+        record = project_attempt_outcome(KEY, selections=map(selection, observations), verdicts=[verdict()])
+        assert record["selection"]["state"] == "conflicted"
+        assert record["gap_review_candidate"] is None
+
+
+@pytest.mark.parametrize("bad_attempt", [0, True])
+def test_numeric_provenance_requires_positive_non_boolean_attempt(bad_attempt):
+    evidence = verdict()
+    evidence["provenance"]["run_attempt"] = bad_attempt
+    assert project_attempt_outcome(KEY, verdicts=[evidence])["independent_outcome"]["state"] == "incomplete"
+
+
+def test_digest_matches_independent_ordered_identity():
+    rows = [{"lesson_id": "LL-2", "source_revision": "r2", "guidance_sha256": "f" * 64}, *SELECTED]
+    assert guidance_identity_digest(rows) == "a3ca505d4ec2461461e6ec97f6af87185411589cb8187a7f117360df2e18b3f7"
+    assert guidance_identity_digest(reversed(rows)) != guidance_identity_digest(rows)

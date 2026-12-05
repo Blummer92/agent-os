@@ -17,8 +17,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from dataclasses import dataclass
-import hashlib
+from dataclasses import asdict, dataclass
 import json
 import os
 import re
@@ -356,23 +355,16 @@ def derive_lesson_metrics(comments_by_issue: Mapping[int, Iterable[Mapping[str, 
     }
 
 
-# ------------------------------------------------------------------------------------------------------------------
-# Independently verified outcomes, kept apart from selection, delivery and self-reported use (CKR PR-7 candidate).
-#
-# Pure projection over records a trusted reader has ALREADY acquired: no I/O, no store, no Notion or GitHub write.
-# Selection, delivery and owner receipts never count as outcomes; only an independent verdict bound to the same
-# repository, pull request, exact head, attempt and invariant does. Unknown states stay explicit and stay in the
-# denominator. A verified failure on an attempt whose lookup completed with zero selection becomes a CKR5 manual-review
-# candidate that carries evidence only: no lesson text, no reusable-rule claim, no authority.
-
 OUTCOME_PROJECTION_SCHEMA_VERSION = "1.0"
 OUTCOME_STATES = ("verified-pass", "verified-fail", "conflicted", "stale", "wrong-identity", "incomplete",
                   "not-observed")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _BINDING = ("repository", "pr_number", "head_sha", "attempt_id")
+_ATTEMPT_FIELDS = (*_BINDING, "invariant_id")
 _PROVENANCE_INTS = ("workflow_run_id", "run_attempt", "job_id")
 _PROVENANCE_HASHES = ("artifact_sha256", "verifier_sha256")
+_PROVENANCE_FIELDS = _PROVENANCE_INTS + _PROVENANCE_HASHES
 
 
 @dataclass(frozen=True, slots=True)
@@ -394,7 +386,7 @@ class AttemptKey:
 
     def bind(self, record: Mapping[str, object], *, with_invariant: bool = False) -> str:
         """``same``; ``stale`` (same attempt, another head); or ``wrong-identity``."""
-        fields = _BINDING + (("invariant_id",) if with_invariant else ())
+        fields = _ATTEMPT_FIELDS if with_invariant else _BINDING
         if all(record.get(name) == getattr(self, name) for name in fields):
             return "same"
         if all(record.get(name) == getattr(self, name) for name in fields if name != "head_sha"):
@@ -404,29 +396,30 @@ class AttemptKey:
 
 def guidance_identity_digest(selected: Iterable[Mapping[str, object]]) -> str:
     """Digest of ``(lesson_id, source_revision, guidance_sha256)`` in selection order (same form as PR-6's audit)."""
-    return hashlib.sha256(json.dumps(
-        [{"lesson_id": s["lesson_id"], "source_revision": s["source_revision"], "guidance_sha256": s["guidance_sha256"]}
-         for s in selected], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+    from .ckr6_model_gateway.contract import canonical_json, sha256_text
+
+    fields = ("lesson_id", "source_revision", "guidance_sha256")
+    return sha256_text(canonical_json([{name: row[name] for name in fields} for row in selected]))
 
 
-def _unmatched_state(bindings: list[str], *, empty: str) -> str:
-    if "stale" in bindings:
-        return "stale"
-    return "wrong-identity" if bindings else empty
+def _bound_records(key, records, *, empty, with_invariant=False):
+    """Return matching records and the fallback state if none match."""
+    bindings = [(key.bind(record, with_invariant=with_invariant), record) for record in records]
+    same = [record for binding, record in bindings if binding == "same"]
+    fallback = "stale" if any(binding == "stale" for binding, _ in bindings) else "wrong-identity" if bindings else empty
+    return same, fallback
 
 
 def _selection(key: AttemptKey, selections: Iterable[Mapping[str, object]]) -> tuple[dict[str, object], list]:
-    bindings = [(key.bind(s), s) for s in selections]
-    same = [s for binding, s in bindings if binding == "same"]
+    same, fallback = _bound_records(key, selections, empty="missing")
     if not same:
-        return {"state": _unmatched_state([b for b, _ in bindings], empty="missing")}, []
+        return {"state": fallback}, []
     observations = [s.get("observation") for s in same]
     if not all(isinstance(o, TaskStartObservation) for o in observations):
         return {"state": "incomplete"}, []
-    distinct = {json.dumps(o.result, sort_keys=True, default=str) for o in observations}
-    if len(distinct) > 1:
-        return {"state": "conflicted"}, []
     observation = observations[0]
+    if any(other != observation for other in observations[1:]):
+        return {"state": "conflicted"}, []
     if observation.completed_no_match:
         return {"state": "complete-zero-selection", "request_comment_id": observation.request_comment_id}, []
     result = observation.result or {}
@@ -470,30 +463,23 @@ def _verdict_complete(verdict: Mapping[str, object]) -> bool:
             and all(type(provenance.get(n)) is str and _HEX64.fullmatch(provenance[n]) for n in _PROVENANCE_HASHES))
 
 
-def _outcome(key: AttemptKey, verdicts: Iterable[Mapping[str, object]]) -> tuple[dict[str, object], dict | None]:
-    trusted, untrusted = [], 0
-    for verdict in verdicts:
-        provenance = verdict.get("provenance")
-        # ``trusted`` is set by the acquiring trusted reader (exact-head Actions evidence), never by the coder.
-        if isinstance(provenance, Mapping) and provenance.get("trusted") is True:
-            trusted.append(verdict)
-        else:
-            untrusted += 1
-    bindings = [(key.bind(v, with_invariant=True), v) for v in trusted]
-    same = [v for binding, v in bindings if binding == "same"]
-    base = {"untrusted_ignored": untrusted}
+def _outcome(key: AttemptKey, verdicts: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    verdicts = list(verdicts)
+    # Only the acquiring reader supplies the trusted verdict flag.
+    trusted = [v for v in verdicts if isinstance(v.get("provenance"), Mapping)
+               and v["provenance"].get("trusted") is True]
+    same, fallback = _bound_records(key, trusted, empty="not-observed", with_invariant=True)
+    result = {"state": fallback, "untrusted_ignored": len(verdicts) - len(trusted)}
     if not same:
-        return {**base, "state": _unmatched_state([b for b, _ in bindings], empty="not-observed")}, None
+        return result
     complete = [v for v in same if _verdict_complete(v)]
     values = {v["verdict"] for v in complete}
-    base["incomplete_ignored"] = len(same) - len(complete)
-    if not complete:
-        return {**base, "state": "incomplete"}, None
-    if len(values) > 1:
-        return {**base, "state": "conflicted"}, None
-    verdict = complete[0]
-    return {**base, "state": "verified-" + ("pass" if verdict["verdict"] == "passed" else "fail"),
-            "provenance": {n: verdict["provenance"][n] for n in _PROVENANCE_INTS + _PROVENANCE_HASHES}}, verdict
+    result["incomplete_ignored"] = len(same) - len(complete)
+    if len(values) != 1:
+        return {**result, "state": "conflicted" if values else "incomplete"}
+    proofs = [tuple(v["provenance"][n] for n in _PROVENANCE_FIELDS) for v in complete]
+    return {**result, "state": "verified-pass" if values == {"passed"} else "verified-fail",
+            "provenance": dict(zip(_PROVENANCE_FIELDS, min(proofs), strict=True))}
 
 
 def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str, object]] = (),
@@ -502,20 +488,21 @@ def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str
                             verdicts: Iterable[Mapping[str, object]] = ()) -> dict[str, object]:
     """Project one attempt's selection, delivery, reported use and independent outcome as separate facts."""
     selection, selected = _selection(key, selections)
-    outcome, verdict = _outcome(key, verdicts)
+    outcome = _outcome(key, verdicts)
+    identity = asdict(key)
     gap = None
     if outcome["state"] == "verified-fail" and selection["state"] == "complete-zero-selection":
         gap = {
             "route": "ckr5-manual-review", "disposition": "manual-review",
             "reason_codes": ["verified-invariant-failure-with-complete-zero-selection"],
-            "evidence": {**{n: getattr(key, n) for n in _BINDING + ("invariant_id",)},
+            "evidence": {**identity,
                          "selection_request_comment_id": selection.get("request_comment_id"),
                          **outcome["provenance"]},
             "lesson_text": None, "reusable_rule_proven": False, "authority_created": False,
         }
     return {
         "schema_version": OUTCOME_PROJECTION_SCHEMA_VERSION,
-        "key": {n: getattr(key, n) for n in _BINDING + ("invariant_id",)},
+        "key": identity,
         "selection": selection,
         "delivery": _delivery(key, selection["state"], selected, deliveries),
         "reported_use": _reported_use(key, receipts),
@@ -529,7 +516,12 @@ def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str
 
 def aggregate_attempt_outcomes(records: Iterable[Mapping[str, object]]) -> dict[str, object]:
     """Counts only; unknown outcomes stay in the denominator and are never folded into pass or fail."""
-    records = list(records)
+    by_attempt = {}
+    for record in records:
+        identity = tuple(record["key"][name] for name in _ATTEMPT_FIELDS)
+        if by_attempt.setdefault(identity, record) != record:
+            raise ValueError("conflicting attempt projections")
+    records = by_attempt.values()
     states = Counter(r["independent_outcome"]["state"] for r in records)
     verified = states["verified-pass"] + states["verified-fail"]
     return {
