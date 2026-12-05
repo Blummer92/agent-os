@@ -10,7 +10,7 @@ from agent_os_execution_service.ckr6_production.config import (
     Ckr6Mode, ConfigError, ModeSwitch, load_config, parse_config,
 )
 
-from ckr6_production_env import write_config
+from ckr_v2_fixtures import write_config
 
 
 def test_valid_enforce_config_loads_and_maps_bounds(tmp_path):
@@ -18,7 +18,7 @@ def test_valid_enforce_config_loads_and_maps_bounds(tmp_path):
     assert cfg.enabled and cfg.ceiling is Ckr6Mode.ENFORCE
     assert cfg.max_polls == 12 and cfg.poll_spacing_seconds == 30 and cfg.deadline_seconds == 360
     assert cfg.allowed_repositories == ("Blummer92/agent-os",) and cfg.request_author_login == "Blummer92"
-    from ckr6_production_env import GITHUB_TOKEN, NOTION_TOKEN, PROVIDER_CREDENTIAL
+    from ckr_v2_fixtures import GITHUB_TOKEN, NOTION_TOKEN, PROVIDER_CREDENTIAL
     assert not any(secret in repr(cfg) for secret in (GITHUB_TOKEN, NOTION_TOKEN, PROVIDER_CREDENTIAL))
 
 

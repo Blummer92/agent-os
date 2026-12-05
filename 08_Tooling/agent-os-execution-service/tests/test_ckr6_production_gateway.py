@@ -13,7 +13,7 @@ from agent_os_execution_service.ckr6_production.config import ConfigError
 from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
 
 from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
-from ckr6_production_env import GITHUB_TOKEN, NOTION_TOKEN, PROVIDER_CREDENTIAL, notion_adapter, write_config
+from ckr_v2_fixtures import GITHUB_TOKEN, NOTION_TOKEN, PROVIDER_CREDENTIAL, notion_adapter, write_config
 from ckr6_tls_server import CA_FILE, json_response, tls_server
 from ckr_v2_fixtures import GUIDANCE, FakeClock, PagedNotion, issue_start, lesson
 

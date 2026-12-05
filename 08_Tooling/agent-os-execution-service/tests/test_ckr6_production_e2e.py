@@ -28,7 +28,7 @@ from agent_os_execution_service.ckr6_production.http import HttpResponse, Urllib
 from agent_os_execution_service.ckr6_request_composer import compose_request_comment
 
 from ckr6_github_api_sim import GitHubApiSim, LoopbackRewrite
-from ckr6_production_env import GITHUB_TOKEN, PROVIDER_CREDENTIAL, notion_adapter, write_config
+from ckr_v2_fixtures import GITHUB_TOKEN, PROVIDER_CREDENTIAL, notion_adapter, write_config
 from ckr6_tls_server import CA_FILE, tls_server
 from ckr_v2_fixtures import GUIDANCE, FakeClock, PagedNotion, iso, lesson
 from test_ckr6_fulfillment_ci import FAILING_XML, PASSING_XML, _zip, write_policy

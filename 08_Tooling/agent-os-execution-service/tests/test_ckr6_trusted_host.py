@@ -15,7 +15,7 @@ from agent_os_execution_service.ckr6_production.host import (
 )
 
 from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
-from ckr6_production_env import notion_adapter, write_config
+from ckr_v2_fixtures import notion_adapter, write_config
 from ckr_v2_fixtures import FakeClock, PagedNotion, iso, lesson
 
 TASK_REF = "Fix flaky pytest fixture teardown in the scheduler tests"
