@@ -111,21 +111,24 @@ class ReviewRegressions(unittest.TestCase):
         )
         from agent_os_execution_service.ckr6_production.journal import JournalUnavailable
 
-        # Small on the wire (<64 KiB), but deeper than CPython's JSON decoder limit.
+        # JSON recursion limits differ across runtimes; explicitly inject a
+        # decoder recursion failure to verify each finite fail-closed mapping.
         deep = b"[" * 1500 + b"0" + b"]" * 1500
         with TemporaryDirectory() as work:
             path = Path(work) / "config.json"
             path.write_bytes(deep)
             os.chmod(path, 0o600)  # Reach the JSON decoder, not file-permission refusal.
-            with self.assertRaisesRegex(ConfigError, "^config-file-unreadable$"):
-                load_config({CONFIG_ENV: str(path)})
+            with patch("json.loads", side_effect=RecursionError("decoder-depth")):
+                with self.assertRaisesRegex(ConfigError, "^config-file-unreadable$"):
+                    load_config({CONFIG_ENV: str(path)})
 
             journal = FileTaskRequestJournal(str(Path(work) / "journal"), task_id="qa")
             self.assertEqual(journal.claim(42, "request"), 0)
             (entry,) = (Path(work) / "journal").glob("*.json")
             entry.write_bytes(deep)
-            with self.assertRaisesRegex(JournalUnavailable, "^journal-entry-corrupt$"):
-                journal._read(journal._key(42, "request"))
+            with patch("json.loads", side_effect=RecursionError("decoder-depth")):
+                with self.assertRaisesRegex(JournalUnavailable, "^journal-entry-corrupt$"):
+                    journal._read(journal._key(42, "request"))
 
         class DeepResponseClient:
             def request(self, *_args, **_kwargs):
@@ -134,8 +137,9 @@ class ReviewRegressions(unittest.TestCase):
         transport = GitHubRestTransport(
             DeepResponseClient(), repository="Blummer92/agent-os", token_source=lambda: "test-token",
         )
-        with self.assertRaisesRegex(GitHubTransportError, "^github-response-invalid$"):
-            transport.read_issue(42)
+        with patch("json.loads", side_effect=RecursionError("decoder-depth")):
+            with self.assertRaisesRegex(GitHubTransportError, "^github-response-invalid$"):
+                transport.read_issue(42)
 
 
     def test_provider_ca_rejects_symlinks_hardlinks_and_untrusted_permissions(self):
