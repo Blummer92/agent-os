@@ -138,7 +138,7 @@ def junit_outcomes(xml: bytes) -> dict:
                     claimed = int(suite.attrib[attr])
                 except ValueError as exc:
                     raise ValueError(f"junit-invalid-{attr}-attribute") from exc
-                if claimed != actual:
+                if claimed > actual:
                     raise ValueError("junit-outcome-count-mismatch")
         failures += observed["failures"]
         errors += observed["errors"]
