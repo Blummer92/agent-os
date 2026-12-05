@@ -44,12 +44,21 @@ def test_cli_rejects_missing_identity_before_emitting_evidence(args, missing):
     assert f"the following arguments are required: {missing}" in result.stderr
 
 
-def test_cli_runs_with_complete_identity(args):
+@pytest.mark.parametrize("malformed", [None, "--checks", "--jobs"])
+def test_cli_reports_unavailable_evidence_without_certifying_it(args, tmp_path, malformed):
+    if malformed is not None:
+        broken = tmp_path / "malformed.json"
+        broken.write_text("malformed", encoding="utf-8")
+        args[malformed] = str(broken)
     result = cli(args)
-    assert result.returncode == 0
-    assert result.stderr == ""
+    assert result.returncode == 0 and result.stderr == ""
     assert "## CI evidence summary (advisory)" in result.stdout
-    assert f"Source run: 17, attempt: 2, head: `{HEAD}`." in result.stdout
+    if malformed == "--jobs":
+        assert "Report unavailable" in result.stdout and "Source run:" not in result.stdout
+    else:
+        assert f"Source run: 17, attempt: 2, head: `{HEAD}`." in result.stdout
+        assert "Aggregate: unavailable" in result.stdout
+        assert ("CKR6: unavailable" in result.stdout) == (malformed == "--checks")
 
 
 def test_import_is_quiet_and_does_not_parse_cli_arguments():

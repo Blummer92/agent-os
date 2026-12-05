@@ -1,4 +1,6 @@
 """Contract checks for the read-only CI summary."""
+from unittest.mock import Mock
+
 import pytest
 
 from scripts.ci_perf import check_summary as summary
@@ -41,10 +43,12 @@ def test_aggregate_failure_and_missing_evidence_stay_distinct():
     assert "distinguish a test failure from infrastructure" in result
 
 
-@pytest.mark.parametrize("field,value", [("head_sha", "b" * 40), ("run_id", 16), ("run_attempt", 1)])
-def test_unbound_job_is_rejected(field, value):
+@pytest.mark.parametrize("field,value,run", [
+    ("head_sha", "b" * 40, 17), ("run_id", 16, 17), ("run_attempt", 1, 17), ("run_id", True, 1),
+])
+def test_unbound_job_is_rejected(field, value, run):
     with pytest.raises(ValueError, match="binding"):
-        report(provider("jobs", dict(job(), **{field: value})))
+        observe(provider("jobs", dict(job(), **{field: value})), None, head=HEAD, run=run, attempt=2)
 
 
 def test_incomplete_listing_and_duplicate_job_dont_look_clean():
@@ -60,11 +64,13 @@ def check(identifier, outcome, *, head=HEAD, app="github-actions"):
     }
 
 
-def test_ckr_tracks_only_latest_exact_head_actions_check():
-    checks = provider("check_runs", check(1, "success"), check(2, "failure"),
+@pytest.mark.parametrize("new_status,expected", [("completed", "failure"), ("queued", "unavailable")])
+def test_ckr_check_reports_an_observation_not_workflow_attestation(new_status, expected):
+    checks = provider("check_runs", check(1, "success"), dict(check(2, "failure"), status=new_status),
                       check(3, "success", head="b" * 40), check(4, "success", app="other"))
     result = report(provider("jobs", job(**{AGG: "success"})), checks)
-    assert "CKR6: failure (separate" in result and "execution step succeeded" in result
+    assert f"CKR6: {expected} (same-head check observation; workflow and attempt unverified)." in result
+    assert "execution step succeeded" in result
 
 
 def test_provider_text_never_becomes_summary_content():
@@ -89,11 +95,6 @@ def test_missing_ckr_metadata_cannot_hide_aggregate_observation():
 def test_invalid_bound_identity_does_not_count_even_a_missing_job(field, value):
     with pytest.raises(ValueError, match="unverified run identity"):
         observe(provider("jobs"), None, **dict({"head": HEAD, "run": 17, "attempt": 2}, **{field: value}))
-
-
-def test_bool_provider_identity_cannot_match_run_one():
-    with pytest.raises(ValueError, match="binding"):
-        observe(provider("jobs", dict(job(), run_id=True)), None, head=HEAD, run=1, attempt=2)
 
 
 def test_duplicate_or_unfinished_aggregate_steps_do_not_look_completed():
@@ -131,21 +132,10 @@ def test_skipped_execution_does_not_credit_upload_artifacts_as_run_evidence():
     assert "no candidate test verdict" in result and "upload steps succeeded" not in result
 
 
-def test_invalid_ckr_status_is_not_echoed_or_treated_as_success():
-    c = check(1, "unknown-result")
-    rendered = report(provider("jobs"), provider("check_runs", c))
-    assert "CKR6: unavailable" in rendered and "unknown-result" not in rendered
-
-
-def test_optional_ckr_response_does_not_require_a_second_data_fixture(monkeypatch, tmp_path, capsys):
-    job_file = tmp_path / "jobs.json"
-    job_file.write_text('{"total_count": 0, "jobs": []}')
-    ckr = tmp_path / "checks.json"
-    ckr.write_text("malformed")
-    monkeypatch.setattr("sys.argv", ["check_summary", "--head", HEAD, "--run", "17", "--attempt", "2",
-                                  "--jobs", str(job_file), "--checks", str(ckr)])
-    summary.main()
-    assert "Aggregate: unavailable" in capsys.readouterr().out
+@pytest.mark.parametrize("identifier,outcome", [(1, "unknown-result"), (0, "success")])
+def test_invalid_ckr_check_is_not_echoed_or_treated_as_success(identifier, outcome):
+    rendered = report(provider("jobs"), provider("check_runs", check(identifier, outcome)))
+    assert "CKR6: unavailable" in rendered and outcome not in rendered
 
 
 def test_reader_refuses_oversize_json(monkeypatch, tmp_path):
@@ -173,13 +163,6 @@ def test_json_decoder_recursion_is_a_bounded_input_error(monkeypatch, tmp_path):
     path = tmp_path / "provider.json"
     path.write_text("{}")
 
-    def decoder_failure(data):
-        raise RecursionError("decoder nesting limit")
-
-    monkeypatch.setattr(summary.json, "loads", decoder_failure)
+    monkeypatch.setattr(summary.json, "loads", Mock(side_effect=RecursionError))
     with pytest.raises(ValueError, match="nesting bound"):
         summary.load_json(path)
-
-
-def test_nonpositive_ckr_check_id_does_not_count():
-    assert "CKR6: unavailable" in report(provider("jobs"), provider("check_runs", check(0, "success")))

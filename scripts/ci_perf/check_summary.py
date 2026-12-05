@@ -116,7 +116,7 @@ def observe(jobs, checks, *, head, run, attempt):
         max_id = max((c["id"] for c in candidates), default=None)
         latest = [c for c in candidates if c["id"] == max_id]
         ck = conclusion(latest[0]) if len(latest) == 1 else "unavailable"
-        notes.append(f"CKR6: {ck} (separate from aggregate testing).")
+        notes.append(f"CKR6: {ck} (same-head check observation; workflow and attempt unverified).")
     return notes
 
 
