@@ -908,6 +908,7 @@ def test_head_observation_uses_exact_provider_run_not_unrelated_runs():
         _run_record("2026-11-11T08:00:00Z", head="0" * 40),
         _run_record("2026-11-11T08:30:00Z", branch="other-branch"),
         _run_record("2026-11-11T08:45:00Z", number=999),
+        _run_record("2026-11-11T08:50:00Z") | {"path": ".github/workflows/unrelated.yml"},
         relevant,
     ]
     http_get, calls = _run_http([_run_listing(wrong)])

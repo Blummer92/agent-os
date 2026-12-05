@@ -2,57 +2,248 @@
 
 The credential lives in this object's private state, is never put in an
 environment variable, argv, trace, or repr, and is never handed to a worker.
+
+Production rules enforced here:
+
+* HTTPS with certificate verification always on (an optional CA bundle may pin
+  a private trust root). Plain HTTP is accepted only for a loopback host, for a
+  local credential sidecar; any other plain-HTTP target is refused at
+  construction.
+* An explicit timeout on every request and a bounded response size (also per
+  stream line and per stream in total).
+* Exactly one HTTP request per ``complete()``/``stream()`` call. Nothing here
+  retries: the gateway's one-time receipt is the exactly-once authority.
+* Every failure raises ``ProviderError`` whose only content is a finite reason
+  code. Response bodies, header values, exception text and the credential are
+  never placed in an error.
+
+Wire formats:
+
+* ``agent-os-v1``: ``{"prompt"} -> {"text"}`` at ``/v1/complete`` and NDJSON at
+  ``/v1/stream`` (the gateway's internal provider protocol).
+* ``anthropic-messages``: the Claude Messages API (``POST /v1/messages``). Raw
+  HTTP is used deliberately instead of the SDK: the SDK retries 408/409/429/5xx
+  by default and does not bound the response read, both of which this boundary
+  forbids. Streaming is not offered on this wire (the guidance gateway refuses
+  streams); ``stream()`` raises ``provider-stream-unsupported``.
 """
 from __future__ import annotations
 
 import http.client
 import json
+import re
+import socket
+import ssl
 from typing import Iterator
+
+WIRES = frozenset({"agent-os-v1", "anthropic-messages"})
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+ANTHROPIC_VERSION = "2023-06-01"
+MAX_TIMEOUT_SECONDS = 120.0
+MAX_RESPONSE_BYTES_CEILING = 16 * 1024 * 1024
+MAX_STREAM_LINE_BYTES = 64 * 1024
+_MAX_TOKENS_CEILING = 128_000
+_BASE_PATH = re.compile(r"(/[A-Za-z0-9._~-]+)*")
+_HOST = re.compile(r"[A-Za-z0-9.-]{1,253}|::1")
+_OK_STOP_REASONS = frozenset({"end_turn", "stop_sequence"})
 
 
 class ProviderError(RuntimeError):
-    pass
+    """Finite provider failure. ``args[0]`` is the only content: a reason code."""
+
+    @property
+    def reason(self) -> str:
+        return str(self.args[0]) if self.args else "provider-transport-failed"
 
 
 class HttpProviderBackend:
-    def __init__(self, host: str, port: int, credential: str, *, timeout: float = 30.0) -> None:
-        if not credential:
-            raise ValueError("provider credential is required")
-        self._host, self._port, self._credential, self._timeout = host, port, credential, timeout
+    def __init__(self, host: str, port: int, credential: str, *, timeout: float = 30.0,
+                 scheme: str = "https", wire: str = "agent-os-v1", model: str | None = None,
+                 max_tokens: int = 4096, max_response_bytes: int = 4 * 1024 * 1024,
+                 ca_file: str | None = None, base_path: str = "") -> None:
+        if type(credential) is not str or not credential or any(c in credential for c in "\r\n\0"):
+            raise ValueError("provider credential is required and must be a single header-safe line")
+        if type(host) is not str or not _HOST.fullmatch(host):
+            raise ValueError("provider host is invalid")
+        if type(port) is not int or isinstance(port, bool) or not 0 < port < 65536:
+            raise ValueError("provider port is invalid")
+        if scheme not in ("https", "http"):
+            raise ValueError("provider scheme must be https")
+        if scheme == "http" and host not in LOOPBACK_HOSTS:
+            raise ValueError("plain http is allowed only for a loopback provider sidecar")
+        if type(timeout) not in (int, float) or not 0 < timeout <= MAX_TIMEOUT_SECONDS:
+            raise ValueError("provider timeout is invalid")
+        if (type(max_response_bytes) is not int or isinstance(max_response_bytes, bool)
+                or not 0 < max_response_bytes <= MAX_RESPONSE_BYTES_CEILING):
+            raise ValueError("provider max_response_bytes is invalid")
+        if wire not in WIRES:
+            raise ValueError("provider wire is invalid")
+        if wire == "anthropic-messages" and (type(model) is not str or not model.strip()
+                                             or any(c in model for c in "\r\n\0")):
+            raise ValueError("provider model is required for the anthropic-messages wire")
+        if type(max_tokens) is not int or isinstance(max_tokens, bool) or not 0 < max_tokens <= _MAX_TOKENS_CEILING:
+            raise ValueError("provider max_tokens is invalid")
+        if type(base_path) is not str or not _BASE_PATH.fullmatch(base_path):
+            raise ValueError("provider base_path is invalid")
+        if ca_file is not None and (type(ca_file) is not str or not ca_file):
+            raise ValueError("provider ca_file is invalid")
+        self._host, self._port, self._credential, self._timeout = host, port, credential, float(timeout)
+        self._scheme, self._wire, self._model, self._max_tokens = scheme, wire, model, max_tokens
+        self._max = max_response_bytes
+        self._base_path = base_path
+        self._context: ssl.SSLContext | None = None
+        if scheme == "https":
+            context = ssl.create_default_context(cafile=ca_file)
+            context.check_hostname = True
+            context.verify_mode = ssl.CERT_REQUIRED
+            self._context = context
 
     def __repr__(self) -> str:  # never leak the credential through logs/tracebacks
-        return f"HttpProviderBackend(host={self._host!r}, port={self._port!r}, credential=<redacted>)"
+        return (f"HttpProviderBackend(scheme={self._scheme!r}, host={self._host!r}, port={self._port!r}, "
+                f"wire={self._wire!r}, credential=<redacted>)")
 
-    def _post(self, path: str, prompt: str) -> http.client.HTTPResponse:
-        conn = http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)  # no proxy handling
-        body = json.dumps({"prompt": prompt}).encode()
-        conn.request("POST", path, body=body, headers={
-            "Authorization": "Bearer " + self._credential, "Content-Type": "application/json"})
-        response = conn.getresponse()
-        if response.status != 200:
-            response.read()
-            conn.close()
-            raise ProviderError(f"provider-status-{response.status}")
-        return response
+    __str__ = __repr__
 
-    def complete(self, prompt: str) -> str:
-        response = self._post("/v1/complete", prompt)
+    # ------------------------------------------------------------------ transport
+    def _connection(self) -> http.client.HTTPConnection:
+        if self._context is not None:
+            return http.client.HTTPSConnection(self._host, self._port, timeout=self._timeout,
+                                               context=self._context)
+        return http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
+
+    def _headers(self) -> dict[str, str]:
+        if self._wire == "anthropic-messages":
+            return {"x-api-key": self._credential, "anthropic-version": ANTHROPIC_VERSION,
+                    "content-type": "application/json"}
+        return {"Authorization": "Bearer " + self._credential, "Content-Type": "application/json"}
+
+    def _post(self, path: str, payload: dict) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+        """Exactly one request. On any failure the connection is closed and a finite code raised."""
         try:
-            return str(json.loads(response.read())["text"])
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        except (TypeError, ValueError):
+            raise ProviderError("provider-request-invalid") from None
+        conn = self._connection()
+        try:
+            conn.request("POST", self._base_path + path, body=body, headers=self._headers())
+            response = conn.getresponse()
+        except (TimeoutError, socket.timeout):
+            conn.close()
+            raise ProviderError("provider-timeout") from None
+        except Exception:  # noqa: BLE001 - TLS, refused, reset: no detail leaves this object
+            conn.close()
+            raise ProviderError("provider-transport-failed") from None
+        if response.status != 200:
+            status = response.status
+            try:
+                response.read(self._max + 1)  # drain bounded; content is never surfaced
+            except Exception:  # noqa: BLE001
+                pass
+            conn.close()
+            code = status if type(status) is int and 100 <= status <= 599 else 599
+            raise ProviderError(f"provider-status-{code:03d}")
+        return conn, response
+
+    def _read_bounded(self, conn: http.client.HTTPConnection, response: http.client.HTTPResponse) -> bytes:
+        try:
+            data = response.read(self._max + 1)
+        except (TimeoutError, socket.timeout):
+            raise ProviderError("provider-timeout") from None
+        except Exception:  # noqa: BLE001
+            raise ProviderError("provider-transport-failed") from None
         finally:
             response.close()
+            conn.close()
+        if len(data) > self._max:
+            raise ProviderError("provider-response-too-large")
+        return data
+
+    @staticmethod
+    def _json(data: bytes) -> object:
+        try:
+            return json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            raise ProviderError("provider-response-invalid") from None
+
+    # -------------------------------------------------------------------- calls
+    def complete(self, prompt: str) -> str:
+        if type(prompt) is not str:
+            raise ProviderError("provider-request-invalid")
+        if self._wire == "anthropic-messages":
+            conn, response = self._post("/v1/messages", {
+                "model": self._model, "max_tokens": self._max_tokens,
+                "messages": [{"role": "user", "content": prompt}]})
+            return self._anthropic_text(self._json(self._read_bounded(conn, response)))
+        conn, response = self._post("/v1/complete", {"prompt": prompt})
+        payload = self._json(self._read_bounded(conn, response))
+        if not isinstance(payload, dict) or type(payload.get("text")) is not str:
+            raise ProviderError("provider-response-invalid")
+        return payload["text"]
+
+    @staticmethod
+    def _anthropic_text(payload: object) -> str:
+        if (not isinstance(payload, dict) or payload.get("type") != "message"
+                or not isinstance(payload.get("content"), list)):
+            raise ProviderError("provider-response-invalid")
+        stop = payload.get("stop_reason")
+        if stop == "refusal":
+            raise ProviderError("provider-refused")
+        if stop == "max_tokens":
+            raise ProviderError("provider-output-truncated")
+        if stop not in _OK_STOP_REASONS:
+            raise ProviderError("provider-response-invalid")
+        parts = []
+        for block in payload["content"]:
+            if not isinstance(block, dict) or type(block.get("type")) is not str:
+                raise ProviderError("provider-response-invalid")
+            if block["type"] == "text":
+                if type(block.get("text")) is not str:
+                    raise ProviderError("provider-response-invalid")
+                parts.append(block["text"])
+            # thinking / other non-text blocks are never forwarded
+        if not parts:
+            raise ProviderError("provider-response-invalid")
+        return "".join(parts)
 
     def stream(self, prompt: str) -> Iterator[str]:
-        response = self._post("/v1/stream", prompt)
+        """Lazy: the single request is sent at the first ``next()``, inside the gateway's
+        stream guard, so any failure surfaces there as a bounded stream abort."""
+        if self._wire != "agent-os-v1":
+            raise ProviderError("provider-stream-unsupported")
+        if type(prompt) is not str:
+            raise ProviderError("provider-request-invalid")
+        conn, response = self._post("/v1/stream", {"prompt": prompt})
+        yield from self._iter_stream(conn, response)
+
+    def _iter_stream(self, conn: http.client.HTTPConnection, response: http.client.HTTPResponse) -> Iterator[str]:
+        total = 0
         try:
             done = False
-            for raw in response:
-                line = json.loads(raw)
+            while True:
+                try:
+                    raw = response.readline(MAX_STREAM_LINE_BYTES + 1)
+                except (TimeoutError, socket.timeout):
+                    raise ProviderError("provider-timeout") from None
+                except ProviderError:
+                    raise
+                except Exception:  # noqa: BLE001
+                    raise ProviderError("provider-transport-failed") from None
+                if not raw:
+                    break
+                total += len(raw)
+                if len(raw) > MAX_STREAM_LINE_BYTES or total > self._max:
+                    raise ProviderError("provider-response-too-large")
+                line = self._json(raw)
+                if not isinstance(line, dict):
+                    raise ProviderError("provider-response-invalid")
                 if line.get("done") is True:
                     done = True
                     break
-                yield str(line["chunk"])
+                if type(line.get("chunk")) is not str:
+                    raise ProviderError("provider-response-invalid")
+                yield line["chunk"]
             if not done:
                 raise ProviderError("stream-truncated")
         finally:
             response.close()
+            conn.close()

@@ -1,0 +1,151 @@
+"""The single production composition entry point for CKR6.
+
+``build_production_ckr6_service()`` validates the whole configuration at
+startup and refuses to start on anything incomplete (``ConfigError`` or the
+gateway's own ``ValueError`` propagate; nothing is caught and ignored). It
+returns a fully wired service: GitHub transport, kill-switch, canonical lesson
+reader, guidance-enforcing ``ModelGateway`` (with its ``Ckr6Admitter``),
+observability, and the reference trusted host.
+
+Injection is limited to I/O seams for tests and alternative trusted
+deployments: the GitHub ``HttpClient``, the canonical ``NotionReadOnlyAdapter``
+instance, and clocks. Secrets are never accepted as arguments: they are read
+from the trusted process environment only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Callable, Mapping
+from urllib.parse import urlsplit
+
+from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+from ..ckr6_model_gateway.contract import GatewayConfig
+from ..ckr6_model_gateway.gateway import ModelGateway
+from ..ckr6_model_gateway.provider import HttpProviderBackend
+from ..lesson_reader_composition import (
+    LessonReadRouteStatus, SelectedLessonRowReader, bind_selected_lesson_row_reader, resolve_lesson_read_route,
+)
+from .config import (
+    PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, load_config,
+)
+from .github_transport import GitHubRestTransport, env_token_source
+from .http import HttpClient, UrllibHttpClient
+from .journal import FileTaskRequestJournal
+from .observability import AlertEvaluator, AuditLog, Ckr6Observer, Metrics
+
+
+@dataclass
+class ProductionCkr6Service:
+    config: ProductionConfig
+    mode: ModeSwitch
+    observer: Ckr6Observer
+    metrics: Metrics
+    transport: GitHubRestTransport | None
+    lesson_reader: SelectedLessonRowReader | None
+    gateway: ModelGateway | None
+    clock: Callable[[], datetime]
+    sleep: Callable[[float], None]
+    monotonic: Callable[[], float]
+    wait: Callable[[float], None]
+
+    def host(self, **kwargs: Any):
+        from .host import TrustedCoderHost
+        return TrustedCoderHost(self, **kwargs)
+
+    def flush_metrics(self) -> None:
+        """Atomically export the metrics snapshot (finite labels, bounded ints only)."""
+        path = self.config.metrics_path
+        if not self.config.enabled or path is None:
+            return
+        data = json.dumps(self.metrics.snapshot(), sort_keys=True).encode()
+        tmp = f"{path}.{os.getpid()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        try:
+            os.write(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+
+
+def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpProviderBackend:
+    settings = config.provider
+    assert settings is not None
+    parts = urlsplit(settings.base_url)
+    port = parts.port
+    try:
+        return HttpProviderBackend(
+            parts.hostname, 443 if port is None else port, env[PROVIDER_CREDENTIAL_ENV],
+            timeout=settings.timeout_seconds, scheme="https", wire=settings.wire, model=settings.model,
+            max_tokens=settings.max_tokens, max_response_bytes=settings.max_response_bytes,
+            ca_file=settings.ca_file, base_path=parts.path.rstrip("/"))
+    except OSError:
+        if settings.ca_file is None:
+            raise
+        raise ConfigError("config-provider-ca-file-invalid") from None
+
+
+def build_production_ckr6_service(
+    env: Mapping[str, str] | None = None, *,
+    github_http: HttpClient | None = None,
+    notion_adapter: NotionReadOnlyAdapter | None = None,
+    clock: Callable[[], datetime] | None = None,
+    sleep: Callable[[float], None] | None = None,
+    monotonic: Callable[[], float] | None = None,
+    wait: Callable[[float], None] | None = None,
+    log: Callable[[str], None] | None = None,
+) -> ProductionCkr6Service:
+    # Production reads GITHUB_TOKEN live; explicit injected environments retain
+    # only that token in the GitHub transport, never other environment secrets.
+    github_token_env = None if env is None else {"GITHUB_TOKEN": env.get("GITHUB_TOKEN", "")}
+    env = dict(os.environ if env is None else env)
+    config = load_config(env)
+    clock = clock or (lambda: datetime.now(timezone.utc))
+    sleep = sleep or time.sleep
+    monotonic = monotonic or time.monotonic
+    wait = wait or time.sleep
+    if notion_adapter is not None and type(notion_adapter) is not NotionReadOnlyAdapter:
+        raise ConfigError("notion-adapter-not-canonical")
+
+    metrics = Metrics()
+    audit = AuditLog(config.audit_log_path) if config.enabled else None
+    observer = Ckr6Observer(metrics=metrics, audit=audit, alerts=AlertEvaluator(clock=clock), log=log, clock=clock)
+    mode = ModeSwitch(config)
+    service = ProductionCkr6Service(config=config, mode=mode, observer=observer, metrics=metrics, transport=None,
+                                    lesson_reader=None, gateway=None, clock=clock, sleep=sleep,
+                                    monotonic=monotonic, wait=wait)
+    if not config.enabled:
+        return service  # OFF: no credentials required, no I/O objects constructed
+
+    FileTaskRequestJournal(config.journal_dir, task_id="startup-check", clock=clock)  # fail fast: dir must be trusted
+    http = github_http or UrllibHttpClient(timeout=config.github_timeout_seconds,
+                                           max_response_bytes=config.github_max_response_bytes)
+    service.transport = GitHubRestTransport(http, repository=config.allowed_repositories[0],
+                                            token_source=env_token_source(github_token_env))
+    route = resolve_lesson_read_route(data_source_id=config.data_source_id,
+                                      adapter=notion_adapter or NotionReadOnlyAdapter(token=env.get("NOTION_TOKEN")))
+    if route.status is not LessonReadRouteStatus.CONFIGURED_CANONICAL_READER or route.execute_read is None:
+        raise ConfigError("lesson-reader-unconfigured")
+    service.lesson_reader = bind_selected_lesson_row_reader(route.execute_read)
+    if config.ceiling is not Ckr6Mode.ENFORCE:
+        return service  # observe ceiling: task start only; no provider credential is loaded
+
+    gateway_config = GatewayConfig(
+        allowed_repositories=config.allowed_repositories, request_author_login=config.request_author_login,
+        receipt_ttl_seconds=config.receipt_ttl_seconds, session_ttl_seconds=config.session_ttl_seconds,
+        max_polls=config.max_polls, poll_spacing_seconds=config.poll_spacing_seconds,
+        deadline_seconds=config.deadline_seconds, max_clock_skew_seconds=config.max_clock_skew_seconds)
+
+    def observe_gateway(**outcome: Any) -> None:
+        observer.gateway_outcome(entry="gateway", **outcome)
+
+    service.gateway = ModelGateway(
+        service.transport, _provider_backend(config, env), config=gateway_config, clock=clock, sleep=sleep,
+        guidance_read_rows=service.lesson_reader, guidance_host_instructions=config.host_instructions,
+        mode_gate=mode.enforcing, observer=observe_gateway)
+    return service

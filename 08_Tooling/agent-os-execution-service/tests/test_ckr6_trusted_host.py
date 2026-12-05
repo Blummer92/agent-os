@@ -1,0 +1,456 @@
+"""Trusted Coder host: CKR6 task start is registered before any edit or worker."""
+from __future__ import annotations
+
+import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+
+import pytest
+
+from agent_os_execution_service.ckr6_mutation_gate import evaluate_mutation_boundary
+from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+from agent_os_execution_service.ckr6_production.host import (
+    TaskNotStarted, TrustedCoderHost, TrustedTaskMetadata, WorkerRefused, link_pr_description,
+)
+
+from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
+from ckr6_production_env import notion_adapter, write_config
+from ckr_v2_fixtures import FakeClock, PagedNotion, iso, lesson
+
+TASK_REF = "Fix flaky pytest fixture teardown in the scheduler tests"
+
+
+def meta(task_id="task-1", issues=(4026,), **kw):
+    return TrustedTaskMetadata(task_id=task_id, repository="Blummer92/agent-os", linked_issue_numbers=issues,
+                               task_reference=TASK_REF,
+                               hints=kw.pop("hints", {"ecosystem_hints": ("python",), "capability_keywords": ("testing",),
+                                                      "known_knowledge_refs": ("LL-1",)}), **kw)
+
+
+def build(tmp_path, *, ceiling="observe", mode="observe", sim=None, clock=None, enabled=True):
+    clock = clock or FakeClock()
+    pager = PagedNotion([lesson()])
+    sim = sim or GitHubApiSim(clock, notion=pager)
+    env = write_config(tmp_path, enabled=enabled, ceiling=ceiling, mode=mode,
+                       provider_base=None if ceiling != "enforce" else "https://127.0.0.1:9/")
+    epoch = clock()
+    service = build_production_ckr6_service(
+        env, github_http=SimHttpClient(sim), notion_adapter=notion_adapter(pager), clock=clock, sleep=clock.sleep,
+        monotonic=lambda: (clock() - epoch).total_seconds(), wait=clock.sleep)
+    return service, sim, clock
+
+
+def test_edit_and_worker_are_refused_before_task_start(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host(write_file=lambda p, d: None)
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-1", str(tmp_path / "f"), b"x")
+    with pytest.raises(TaskNotStarted):
+        host.spawn_worker("task-1", ["/bin/true"])
+    assert sim.posts == 0 and host.events == []
+
+
+def test_normal_task_init_runs_ckr6_once_before_first_edit(tmp_path):
+    service, sim, _ = build(tmp_path)
+    written = []
+    host = service.host(write_file=lambda p, d: written.append(p))
+
+    def work(h, session):
+        assert session.observation.reason == "result-consumed"
+        h.edit("task-1", "a.py", b"x")
+        h.edit("task-1", "b.py", b"y")
+        return session
+
+    session = host.run(meta(), work)
+    assert host.events == [("task-start-completed", "task-1"), ("edit", "task-1"), ("edit", "task-1")]
+    assert sim.posts == 1 and service.transport.calls["post"] == 1
+    assert service.transport.calls["get_comment"] == 1          # exactly one independent readback
+    assert 1 <= session.polls <= 12
+    assert session.observation.result["selected_lesson_ids"] == ["LL-1"]
+    assert session.journal_state == "recorded"
+    assert written == ["a.py", "b.py"]
+
+
+def test_start_task_twice_is_one_observation_and_one_post(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    first = host.start_task(meta())
+    second = host.start_task(meta())
+    assert first is second and sim.posts == 1
+
+
+@pytest.mark.parametrize("change", [
+    {"linked_issue_numbers": (4197,)}, {"task_reference": "A different task"}, {"hints": {}},
+])
+def test_reused_task_id_refuses_changed_binding(tmp_path, change):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    metadata = meta()
+    session = host.start_task(metadata)
+    with pytest.raises(TaskNotStarted, match="task-id-binding-mismatch"):
+        host.start_task(replace(metadata, **change))
+    assert host.start_task(metadata) is session and sim.posts == 1
+
+
+def test_start_task_keeps_a_snapshot_of_caller_hints(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    hints = {"ecosystem_hints": ("python",)}
+    metadata = meta(hints=hints)
+    session = host.start_task(metadata)
+    hints["ecosystem_hints"] = ("typescript",)
+    assert session.metadata.hints["ecosystem_hints"] == ("python",)
+    with pytest.raises(TaskNotStarted, match="task-id-binding-mismatch"):
+        host.start_task(metadata)
+    assert sim.posts == 1
+
+
+def test_inflight_task_id_refuses_changed_binding(tmp_path, monkeypatch):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    entered, release = threading.Event(), threading.Event()
+    start = host._run_task_start
+
+    def paused(metadata):
+        entered.set()
+        assert release.wait(5)
+        return start(metadata)
+
+    monkeypatch.setattr(host, "_run_task_start", paused)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        owner = pool.submit(host.start_task, meta())
+        try:
+            assert entered.wait(5)
+            conflict = pool.submit(host.start_task, meta(issues=(4197,)))
+            with pytest.raises(TaskNotStarted, match="task-id-binding-mismatch"):
+                conflict.result(timeout=2)
+        finally:
+            release.set()
+        assert owner.result(timeout=5).metadata.linked_issue_numbers == (4026,)
+    assert sim.posts == 1
+
+
+def test_concurrent_start_for_one_task_posts_once(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    barrier, sessions = threading.Barrier(6), []
+
+    def go():
+        barrier.wait()
+        sessions.append(host.start_task(meta()))
+
+    threads = [threading.Thread(target=go) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sim.posts == 1 and len({id(s) for s in sessions}) == 1
+
+
+def test_host_restart_resumes_the_journaled_request_without_reposting(tmp_path):
+    service, sim, clock = build(tmp_path)
+    service.host().start_task(meta())
+    assert sim.posts == 1
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)   # new process, same durable journal
+    session = restarted.host().start_task(meta(task_id="task-1"))
+    assert sim.posts == 1 and session.observation.reason == "result-consumed"
+    assert restarted.transport.calls["post"] == 0
+
+
+def test_two_tasks_with_identical_request_body_share_one_post(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    host.start_task(meta(task_id="task-a"))
+    host.start_task(meta(task_id="task-b"))
+    assert sim.posts == 1
+
+
+def test_crash_between_post_and_record_recovers_by_adoption_not_repost(tmp_path):
+    service, sim, clock = build(tmp_path)
+    original = service.transport.post_comment
+
+    def post_then_crash(issue, body):
+        original(issue, body)
+        raise RuntimeError("host died after the POST, before the journal record")
+    service.transport.post_comment = post_then_crash
+    crashed = service.host().start_task(meta())
+    assert crashed.observation.reason == "request-post-unconfirmed" and sim.posts == 1
+    clock.advance(60)  # restart takes time; the producer answers meanwhile
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    session = restarted.host().start_task(meta())
+    assert sim.posts == 1 and restarted.transport.calls["post"] == 0
+    assert session.observation.reason == "result-consumed" and session.journal_state == "recorded"
+
+
+def test_uncertain_claim_without_a_visible_request_stays_stopped(tmp_path):
+    service, sim, clock = build(tmp_path)
+
+    def failed_post(issue, body):
+        raise RuntimeError("connection reset before any response")
+    service.transport.post_comment = failed_post
+    assert service.host().start_task(meta()).observation.reason == "request-post-unconfirmed"
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    session = restarted.host().start_task(meta())
+    assert session.observation.reason == "request-state-unconfirmed"
+    assert sim.posts == 0 and restarted.transport.calls["post"] == 0
+
+
+def test_linked_issue_comes_only_from_trusted_metadata(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+    prose_issue = meta(task_id="t-prose", issues=())
+    object.__setattr__(prose_issue, "task_reference", "Fix #4026 please (issue named only in prose)")
+    assert host.start_task(prose_issue).observation.reason == "issue-link-missing"
+    assert host.start_task(meta(task_id="t-two", issues=(4026, 4027))).observation.reason == "issue-link-ambiguous"
+    assert sim.posts == 0
+    with pytest.raises(ValueError, match="task-linked-issues-invalid"):
+        host.start_task(meta(task_id="t-list", issues=[4026]))
+    with pytest.raises(ValueError, match="task-repository-not-allowed"):
+        host.start_task(TrustedTaskMetadata("t", "evil/agent-os", (4026,), TASK_REF))
+    with pytest.raises(ValueError, match="task-hints-invalid"):
+        host.start_task(meta(task_id="t-h", hints={"private_lesson_text": ("x",)}))
+
+
+def test_off_mode_records_disabled_without_io_and_still_allows_work(tmp_path):
+    service, sim, _ = build(tmp_path, mode="off")
+    host = service.host(write_file=lambda p, d: None)
+    session = host.start_task(meta())
+    assert session.observation.reason == "disabled" and sim.requests == []
+    host.edit("task-1", "x", b"")
+    with pytest.raises(WorkerRefused, match="ckr6-not-enforcing"):
+        host.spawn_worker("task-1", ["/bin/true"])
+
+
+def test_default_disabled_config_builds_with_no_io_objects(tmp_path):
+    service, sim, _ = build(tmp_path, enabled=False)
+    assert service.transport is None and service.gateway is None
+    assert service.host().start_task(meta()).observation.reason == "disabled"
+    assert sim.requests == []
+
+
+def test_task_start_observation_is_audited_without_text(tmp_path):
+    service, sim, _ = build(tmp_path)
+    service.host().start_task(meta())
+    audit = (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text()
+    assert '"kind":"ckr6-task-start"' in audit and '"reason":"result-consumed"' in audit
+    for forbidden in (TASK_REF, "ghs_test_token", "Restore the patched", "task-1"):
+        assert forbidden not in audit
+    assert service.metrics.get("ckr6_task_start_total", "result-consumed") == 1
+
+
+def test_untrusted_journal_directory_is_a_stop_observation_not_a_post(tmp_path):
+    import os
+    service, sim, _ = build(tmp_path)
+    os.chmod(service.config.journal_dir, 0o755)
+    session = service.host().start_task(meta())
+    assert session.observation.reason == "request-state-unavailable" and sim.posts == 0
+
+
+def test_factory_refuses_to_start_with_an_untrusted_journal_directory(tmp_path):
+    import os
+    from agent_os_execution_service.ckr6_production.journal import JournalUnavailable
+    journal = tmp_path / "ckr6" / "journal"
+    journal.mkdir(parents=True)
+    os.chmod(journal, 0o777)
+    with pytest.raises(JournalUnavailable, match="journal-dir-untrusted"):
+        build(tmp_path)
+
+
+def test_worker_is_refused_when_switched_out_of_enforce_even_with_a_gateway(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="observe")
+    assert service.gateway is not None
+    host = service.host(spawn_worker=lambda *a, **k: pytest.fail("spawned"))
+    host.start_task(meta())
+    with pytest.raises(WorkerRefused, match="ckr6-not-enforcing"):
+        host.spawn_worker("task-1", ["/bin/true"])
+
+
+def test_worker_is_refused_for_an_ambiguous_issue_link_in_enforce(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(spawn_worker=lambda *a, **k: pytest.fail("spawned"))
+    host.start_task(meta(task_id="t2", issues=(4026, 4027)))
+    with pytest.raises(WorkerRefused, match="issue-link-not-unique"):
+        host.spawn_worker("t2", ["/bin/true"])
+
+PR = 4194
+HEAD_A = "a" * 40
+HEAD_B = "b" * 40
+
+
+def publish_pr_head(sim, clock, sha, *, observed=True, body="Part of #4026"):
+    side = {"repo": {"full_name": "Blummer92/agent-os"}}
+    sim.pulls[PR] = {
+        "id": 1, "number": PR, "state": "open", "body": body, "base": side,
+        "head": {**side, "ref": "topic", "sha": sha},
+    }
+    if observed:
+        sim.workflow_runs.append({
+            "id": len(sim.workflow_runs) + 1, "event": "pull_request",
+            "path": ".github/workflows/agent-os-ckr6-mutation-gate.yml", "head_sha": sha,
+            "head_branch": "topic", "repository": side["repo"], "created_at": iso(clock()),
+            "pull_requests": [{"number": PR}],
+        })
+
+
+def test_pr_description_uses_only_the_verified_assignment():
+    original = "## Why\n\nRelated #4027\n"
+    linked = link_pr_description(meta(), original)
+    assert linked == "Part of #4026\n\n" + original
+    assert link_pr_description(meta(), linked) == linked
+    for text in ("Part of #4027", "Part of #4026\nFixes #4027"):
+        with pytest.raises(ValueError):
+            link_pr_description(meta(), text)
+    for invalid in ((), (4026, 4027), (True,)):
+        with pytest.raises(ValueError):
+            link_pr_description(meta(issues=invalid), original)
+
+
+def test_pr_refresh_keeps_task_start_and_each_verified_head_separate(tmp_path):
+    service, sim, clock = build(tmp_path)
+    host = service.host()
+    startup = host.start_task(meta()).observation
+    assert startup.reason == "result-consumed" and sim.posts == 1
+
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    first = host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert first.reason == "result-consumed" and sim.posts == 2
+    assert first.request_comment_id != startup.request_comment_id
+
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    duplicate = restarted.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert duplicate.request_comment_id == first.request_comment_id and sim.posts == 2
+
+    def evaluate_current(sha):
+        observed = next(row["created_at"] for row in sim.workflow_runs if row["head_sha"] == sha)
+        return evaluate_mutation_boundary(
+            repository="Blummer92/agent-os", issue_number=4026, pr_number=PR,
+            issue_comments=[sim.public(c) for c in sim.comments],
+            head_sha=sha, head_proposed_at=observed,
+        )
+
+    assert evaluate_current(HEAD_A).admitted
+    changed_hints = meta(hints={})
+    changed = restarted.host().refresh_pr_request(changed_hints, pr_number=PR, event_head_sha=HEAD_A)
+    assert changed.reason == "request-state-unconfirmed" and sim.posts == 2
+
+    publish_pr_head(sim, clock, HEAD_B)
+    clock.advance(1)
+    assert evaluate_current(HEAD_B).reason_code == "ckr6-request-head-unbound"
+    stale = host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert stale.reason == "pr-head-not-current" and sim.posts == 2
+    second = host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_B)
+    assert second.reason == "result-consumed" and sim.posts == 3
+    assert second.request_comment_id != first.request_comment_id
+    assert evaluate_current(HEAD_B).admitted
+    for result, sha in ((first, HEAD_A), (second, HEAD_B)):
+        record = next(comment for comment in sim.comments if comment["id"] == result.request_comment_id)
+        payload = json.loads(record["body"].split("ckr6 ", 1)[1])
+        assert payload["issue_number"] == 4026
+        assert payload["task_reference"] == f"PR #{PR}, exact head {sha}. {TASK_REF}"
+        assert result.result["request_comment_id"] == result.request_comment_id
+
+
+@pytest.mark.parametrize("body,reason", [
+    ("Related #4026", "ckr6-issue-link-missing"),
+    ("Part of #4027", "pr-issue-mismatch"),
+    ("Part of #4026\nPart of #4027", "ckr6-issue-link-ambiguous"),
+])
+def test_pr_refresh_refuses_unverified_links(tmp_path, body, reason):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A, body=body)
+    clock.advance(1)
+    assert service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == reason
+    assert sim.posts == 0
+
+
+def test_pr_refresh_waits_for_earlier_exact_gate_observation(tmp_path):
+    service, sim, clock = build(tmp_path)
+    host = service.host()
+    publish_pr_head(sim, clock, HEAD_A, observed=False)
+    assert host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == "pr-head-not-observed"
+    publish_pr_head(sim, clock, HEAD_A)
+    assert host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == "pr-head-not-observed"
+    clock.advance(1)
+    assert host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == "result-consumed"
+    assert sim.posts == 1
+
+
+def test_pr_refresh_rereads_head_before_writing(tmp_path, monkeypatch):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    read_issue = service.transport.read_issue
+
+    def advance_after_first_snapshot(issue):
+        publish_pr_head(sim, clock, HEAD_B)
+        return read_issue(issue)
+
+    monkeypatch.setattr(service.transport, "read_issue", advance_after_first_snapshot)
+    result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert result.reason == "pr-binding-changed" and result.request_comment_id is None
+    assert sim.posts == 0
+
+
+def test_pr_refresh_off_does_not_read_or_write(tmp_path):
+    service, sim, _ = build(tmp_path, enabled=False)
+    assert service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == "disabled"
+    assert sim.requests == []
+
+
+def test_pr_refresh_recovers_uncertain_write_without_reposting(tmp_path, monkeypatch):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    post = service.transport.post_pr_request
+
+    def lose_ack(issue, body, **kw):
+        post(issue, body, **kw)
+        raise RuntimeError("transport lost the acknowledgement")
+
+    monkeypatch.setattr(service.transport, "post_pr_request", lose_ack)
+    first = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert first.reason == "request-post-unconfirmed" and sim.posts == 1
+    clock.advance(60)
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    recovered = restarted.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert recovered.reason == "result-consumed"
+    assert recovered.request_comment_id == sim.comments[0]["id"]
+    assert restarted.transport.calls["post"] == 0 and sim.posts == 1
+
+
+def test_pr_refresh_rejects_unavailable_action_observation(tmp_path):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    sim.fail_next["read_actions"] = 503
+    result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert result.reason == "pr-read-unavailable" and sim.posts == 0
+
+
+def test_pr_refresh_checks_head_after_the_result(tmp_path, monkeypatch):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    post = service.transport.post_pr_request
+
+    def post_then_advance(issue, body, **kw):
+        comment_id = post(issue, body, **kw)
+        publish_pr_head(sim, clock, HEAD_B)
+        return comment_id
+
+    monkeypatch.setattr(service.transport, "post_pr_request", post_then_advance)
+    result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert result.reason == "pr-binding-changed" and result.request_comment_id is None
+    assert sim.posts == 1
+
+
+def test_pr_refresh_refuses_unapproved_posting_identity(tmp_path):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    sim.authenticated_actor["id"] += 1
+    result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert result.reason == "request-post-unconfirmed"
+    assert not any(method == "POST" for method, _ in sim.requests)
