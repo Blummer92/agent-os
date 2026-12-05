@@ -3,7 +3,8 @@
 Trusted default-branch code, executed by ckr6_fulfillment_ci only after its
 sha256 matches the protected policy. Input is the exact artifact zip bytes.
 Returns True only when the policy-named JUnit member exists exactly once,
-parses without any DOCTYPE/ENTITY declaration, and contains exactly one
+parses without any DOCTYPE/ENTITY declaration or namespaced element (a
+``{urn}failure`` child is invisible to the plain tag check), and contains exactly one
 testcase whose ``classname::name`` equals the policy-named testcase with no
 failure, error or skipped child. Anything else is False (never an exception
 the caller could mistake for success).
@@ -42,6 +43,8 @@ def verify(artifact_zip, criterion_id, arguments):
         if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
             return False
         root = ET.fromstring(text)
+        if any(type(element.tag) is not str or element.tag.startswith("{") for element in root.iter()):
+            return False  # only the unqualified JUnit vocabulary is evidence
         classname, name = testcase.split("::", 1)
         matches = [case for case in root.iter("testcase")
                    if case.get("classname") == classname and case.get("name") == name]

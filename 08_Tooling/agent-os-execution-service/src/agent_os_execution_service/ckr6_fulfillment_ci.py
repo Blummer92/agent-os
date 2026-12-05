@@ -14,10 +14,14 @@ acquired here, independently:
   followed by two independent re-reads whose selected results must hash
   identically;
 * requirements come only from ``ckr6_policy/lesson_requirements.json`` in the
-  trusted checkout, and must match lesson id, revision and guidance digest;
+  checkout this module executes from (``--policy-root`` must name that fixed
+  path; it is never an override), and must match lesson id, revision and
+  guidance digest;
 * each criterion is evaluated by a pinned verifier (sha256 of the verifier
   bytes is part of the policy) against one artifact of one successful job of
-  one successful run of this exact head.
+  one successful run of this exact head, and only when an authenticated
+  ``ProducerBinding`` proves that job uploaded that artifact. No trusted
+  producer reader exists yet, so every selected lesson's criterion is red.
 
 The token comes only from ``GITHUB_TOKEN`` in the environment and is never
 logged, returned or placed in an exception. Output is one bounded JSON line of
@@ -32,7 +36,7 @@ import json
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import quote, urlsplit
@@ -243,6 +247,7 @@ def _verified_not_needed(result: Mapping[str, Any]) -> bool:
     return (
         result.get("operation") == "issue-start"
         and result.get("status") == "not-needed"
+        and result.get("reason_codes") == ["knowledge-not-needed"]  # the producer's only NOT_NEEDED reason
         and result.get("selected_lesson_ids") == []
         and result.get("selected_lessons") in ([], None)
         and result.get("notion_read_performed") in (False, None)
@@ -409,11 +414,47 @@ class _Policy:
 
 
 # ------------------------------------------------------------------------ verifier
+@dataclass(frozen=True, slots=True)
+class ProducerBinding:
+    """Authenticated statement that one job of one run attempt uploaded one artifact.
+
+    Only a trusted producer reader may return this, from a record whose issuer is
+    independent of the PR-controlled workflow and which names the producing job
+    (main's ``VerifiedJobOutput`` rule: authenticated producer receipt or equivalent
+    provider evidence, no name join). GitHub's run-scoped artifact listing, a job's
+    success, a matching name or digest, or a payload claiming a job id cannot build
+    one. Constructing it is not authentication. No such reader exists yet.
+    """
+
+    repository: str
+    pr_number: int
+    head_sha: str
+    workflow_path: str
+    workflow_run_id: int
+    run_attempt: int
+    job_id: int
+    artifact_id: int
+    artifact_sha256: str
+
+
+# (repository, workflow_run_id, run_attempt, artifact_id) -> the authenticated record, or None.
+ProducerReader = Callable[[str, int, int, int], ProducerBinding | None]
+
+
+def _same_binding(actual: object, expected: ProducerBinding) -> bool:
+    # Field-by-field with exact types: dataclass equality would accept True for 1.
+    return type(actual) is ProducerBinding and all(
+        type(getattr(actual, f.name)) is type(getattr(expected, f.name))
+        and getattr(actual, f.name) == getattr(expected, f.name) for f in fields(ProducerBinding))
+
+
 class _Verifier:
-    def __init__(self, api: _GitHubApi, http: HttpClient, policy: _Policy) -> None:
+    def __init__(self, api: _GitHubApi, http: HttpClient, policy: _Policy,
+                 producer: ProducerReader | None = None) -> None:
         self._api = api
         self._http = http
         self._policy = policy
+        self._producer = producer
 
     def _run(self, subject: LandingSubject, spec: _CriterionSpec) -> Mapping[str, Any] | None:
         repo, head = subject.repository, subject.head_sha
@@ -429,7 +470,15 @@ class _Verifier:
                 if (isinstance(run, Mapping) and run.get("path") == spec.workflow_path and run.get("head_sha") == head
                         and run.get("event") == "pull_request" and isinstance(source, Mapping)
                         and source.get("full_name") == repo):
-                    matching.append(run)
+                    # Exactly one provider PR association (the shadow-evidence and event-identity
+                    # rule). Another PR's run at this SHA is not ours; a missing or ambiguous one
+                    # might be this PR's newest run, so it fails the selection instead of being skipped.
+                    prs = run.get("pull_requests")
+                    if (not isinstance(prs, list) or len(prs) != 1 or not isinstance(prs[0], Mapping)
+                            or not _positive(prs[0].get("number"))):
+                        return None
+                    if prs[0]["number"] == subject.pr_number:
+                        matching.append(run)
             if len(runs) < _PAGE_SIZE:
                 break
         else:
@@ -512,6 +561,8 @@ class _Verifier:
     def __call__(self, lookup: LookupEvidence, lesson: SelectedLesson,
                  criterion: ApprovedCriterion) -> CriterionProof | None:
         try:
+            if self._producer is None:
+                return None  # producer identity unestablished: run-scoped metadata alone is never proof
             spec = self._policy.specs.get((lesson.lesson_id, criterion.criterion_id))
             if spec is None or spec.verifier_sha256 != criterion.verifier_sha256:
                 return None
@@ -528,6 +579,11 @@ class _Verifier:
             reported = artifact.get("digest")
             if reported is not None and reported != "sha256:" + digest:
                 return None
+            expected = ProducerBinding(subject.repository, subject.pr_number, subject.head_sha, spec.workflow_path,
+                                       run["id"], run["run_attempt"], job_id, artifact["id"], digest)
+            if not _same_binding(self._producer(subject.repository, run["id"], run["run_attempt"], artifact["id"]),
+                                 expected):
+                return None  # another job, attempt, PR/head or digest, or no authenticated record
             if not self._evaluate(spec, criterion.criterion_id, payload):
                 return None
             return CriterionProof(lookup=lookup, lesson=lesson, criterion=criterion, workflow_run_id=run["id"],
@@ -544,17 +600,59 @@ class CiAdapters:
     verify_criterion: Callable[[LookupEvidence, SelectedLesson, ApprovedCriterion], CriterionProof | None]
 
 
+_MODULE_RELATIVE_PATH = POLICY_RELATIVE_PATH.parent / "src" / "agent_os_execution_service" / "ckr6_fulfillment_ci.py"
+
+
+def _checkout_policy_root(policy_root: str | os.PathLike[str], *, module_file: str = __file__) -> Path:
+    """Return the fixed policy directory of the checkout this module was imported from.
+
+    ``policy_root`` confirms that location and never overrides it; a relative path
+    resolves against the working directory (the launcher runs from the checkout
+    root). The policy therefore shares the trust of the code judging with it. The
+    directory, policy file and verifier directory must not be symlinks. An installed
+    copy has no checkout policy. This does not authenticate a Git revision: the
+    protected launcher must still execute default-branch code.
+    """
+    try:
+        module = Path(module_file).resolve(strict=True)
+        parts = _MODULE_RELATIVE_PATH.parts
+        if module.parts[-len(parts):] == parts:
+            expected = module.parents[len(parts) - 1] / POLICY_RELATIVE_PATH
+            policy_file, verifiers = expected / POLICY_FILE, expected / VERIFIER_DIR
+            if (Path(policy_root).absolute() == expected
+                    and all(path.resolve(strict=True) == path for path in (expected, policy_file, verifiers))
+                    and expected.is_dir() and policy_file.is_file() and verifiers.is_dir()):
+                return expected
+    except (OSError, RuntimeError, TypeError, ValueError):
+        pass
+    raise FulfillmentUnavailable("policy-root-untrusted")
+
+
 def run_fulfillment(http: HttpClient, token: str | None, *, repository: str, event: Mapping[str, Any],
                     policy_root: str | os.PathLike[str],
                     api_base: str = GITHUB_API_BASE_URL) -> tuple[LessonCheck, LandingSubject | None]:
-    """Acquire the subject, build the authenticated adapters, and evaluate the landing check."""
+    """Evaluate the landing check with this checkout's fixed policy, before any network access.
+
+    No producer reader is composed: an authenticated job-to-artifact source does not
+    exist yet, so a selected lesson's criterion cannot be proven.
+    """
+    try:
+        root = _checkout_policy_root(policy_root)
+    except FulfillmentUnavailable as exc:
+        return LessonCheck(False, exc.reason), None
+    return _run_fulfillment(http, token, repository=repository, event=event, policy_root=root, api_base=api_base)
+
+
+def _run_fulfillment(http: HttpClient, token: str | None, *, repository: str, event: Mapping[str, Any],
+                     policy_root: Path, api_base: str = GITHUB_API_BASE_URL,
+                     producer: ProducerReader | None = None) -> tuple[LessonCheck, LandingSubject | None]:
     api = _GitHubApi(http, token, api_base=api_base)
     try:
         subject, pull = _acquire(api, repository=repository, event=event)
     except FulfillmentUnavailable as exc:
         return LessonCheck(False, exc.reason), None
     policy = _Policy(policy_root)
-    adapters = CiAdapters(_Lookup(api, pull), policy, _Verifier(api, http, policy))
+    adapters = CiAdapters(_Lookup(api, pull), policy, _Verifier(api, http, policy, producer))
     check = check_lesson_fulfillment(
         subject, read_complete_lookup=adapters.read_complete_lookup,
         read_approved_requirements=adapters.read_approved_requirements, verify_criterion=adapters.verify_criterion,
