@@ -134,6 +134,30 @@ SOURCE_GUARD_ENV = "AGENT_OS_SOURCE_GUARD_DIR"
 SOURCE_GUARD_PLUGIN = "agent_os_ci_source_guard"
 SOURCE_GUARD_PROPERTY = "agent_os_source_tree"
 
+# Named CI obligation (hosted H01-H10 campaign, PRs #4222-#4232).
+# The ordinary dual-reference/JUnit completeness check detects selection
+# narrowing, but it cannot see a test deleted from BOTH collections. Anchor
+# these eleven identities to the canonical root aggregate itself instead of
+# to the test module (whose deletion must remain detectable).
+_MUTATION_PROBE_CLASS = "tests.agent_os_remote_validation.test_ci_historical_source_mutation_kills"
+_MANDATORY_MUTATION_PROBES = frozenset(
+    [f"{_MUTATION_PROBE_CLASS}::test_historical_ci_source_mutation_is_killed[H{i:02d}]"
+     for i in range(1, 11)]
+    + [f"{_MUTATION_PROBE_CLASS}::test_mutation_campaign_uses_ten_distinct_ledger_cases"]
+)
+
+
+def _requires_mutation_probes(suite_dir: Path, suite_name: str) -> bool:
+    """Require the probes in Agent OS's root aggregate, not fixture repositories.
+
+    The canonical aggregate gate source is present in real Agent OS checkouts,
+    including when the mutation test module itself is removed. Tiny external
+    fixture repositories copy this helper but not that aggregate implementation.
+    Removing the aggregate implementation is already an independent CI failure.
+    """
+    return suite_name == "root" and (suite_dir / "scripts/agent_os_aggregate_gate.py").is_file()
+
+
 
 def _source_guard_tree() -> str | None:
     """The certified HEAD tree when the run is under the source guard, else None."""
@@ -494,6 +518,20 @@ def check_suite(
         missing=missing[:_MISSING_CAP],
         substituted_param_count=sum(_base_id(node) in executed_bases for node in missing),
     )
+    # Even when both reference collectors and the real JUnit agree, these
+    # historical mutation regressions must remain *present and executed*.
+    # This is a named obligation inside the existing completeness verdict,
+    # not a second aggregate job or a parallel status publisher.
+    mandatory_probes = _MANDATORY_MUTATION_PROBES if _requires_mutation_probes(suite_dir, suite_name) else frozenset()
+    probe_missing_reference = sorted(mandatory_probes - expected)
+    probe_missing_execution = sorted(mandatory_probes - executed)
+    probe_skipped = sorted(mandatory_probes & skipped)
+    result.update(
+        mandatory_mutation_probe_count=len(mandatory_probes),
+        mandatory_mutation_missing_reference=probe_missing_reference,
+        mandatory_mutation_missing_execution=probe_missing_execution,
+        mandatory_mutation_skipped=probe_skipped,
+    )
     if tree:
         unattested = sorted(node for node in expected & executed if attested.get(node) != tree)
         result["unattested"] = unattested[:_MISSING_CAP]
@@ -519,6 +557,19 @@ def check_suite(
     result["skip_allowlist_stale"] = stale[:_MISSING_CAP]
     # Verdict precedence: ERROR > OUTCOME_FAILED > INCOMPLETE > COMPLETE.
     errors: list[str] = []
+    if probe_missing_reference or probe_missing_execution or probe_skipped:
+        details = []
+        for reason, identities in (
+            ("absent from reference", probe_missing_reference),
+            ("not executed", probe_missing_execution),
+            ("skipped", probe_skipped),
+        ):
+            if identities:
+                details.append(f"{len(identities)} {reason}: {', '.join(identities[:3])}")
+        errors.append(
+            "mandatory H01-H10 source-mutation CI probes missing or skipped ("
+            + "; ".join(details) + ")"
+        )
     if stale:
         result["verdict"] = "ERROR"
         result["error"] = (
