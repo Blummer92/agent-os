@@ -6,7 +6,6 @@ import pytest
 
 from agent_os_execution_service.ckr6_github_bridge import (
     select_ckr6_result_comment,
-    serialize_ckr6_result_comment,
 )
 from agent_os_execution_service.work_reconciliation_facade import (
     MainFirstAssessment,
@@ -16,6 +15,7 @@ from agent_os_execution_service.work_reconciliation_facade import (
 )
 from scripts.agent_os_issue_acceptance.criterion_preservation import parse_acceptance_criteria
 from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+from test_ckr6_result_consumption import _comment
 
 
 @pytest.fixture
@@ -39,15 +39,10 @@ def dispatch_inputs():
         "side_effects_performed": False,
     }
     created = "2026-12-02T01:00:01Z"
-    comment = {
-        "id": 52,
-        "body": serialize_ckr6_result_comment(payload, request_comment_id=51),
-        "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
-        "created_at": created,
-        "updated_at": created,
-        "issue_url": f"https://api.github.com/repos/{repo}/issues/12",
-        "html_url": f"https://github.com/{repo}/issues/12#issuecomment-52",
-    }
+    comment = _comment(
+        payload, request_comment_id=51, comment_id=52, created_at=created,
+        issue=12, repository=repo,
+    )
     request_created_at = "2026-12-02T01:00:00Z"
     verified = select_ckr6_result_comment(
         (comment,),
