@@ -996,7 +996,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.12.16"
           cache: "pip"
           cache-dependency-path: |
             requirements-dev.txt
@@ -1007,6 +1007,8 @@ jobs:
       - name: Install validation dependencies
         run: |
           set -euo pipefail
+          # Required by the non-skippable hosted CKR6 isolated-worker witness.
+          python -c 'import os; assert hasattr(os, "unshare"), "ckr6-isolation-os-unshare-unavailable"'
           python -m pip install -r requirements-dev.txt
           python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
@@ -1021,7 +1023,7 @@ jobs:
             # Offline CKR annotation suite: exact analyzer plus the fixed replay
             # projection, built from the lock's commits in a separate object store.
             python -m pip install --only-binary=:all: --require-hashes --no-deps \
-              -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt
+              -r scripts/requirements-ast-grep-advisory-linux-cp312-x86_64.txt
             python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.3"'
             store="$RUNNER_TEMP/ckr-replay-objects.git"
             git init --quiet --bare "$store"
