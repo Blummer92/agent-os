@@ -18,6 +18,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
 HERE = Path(__file__).resolve().parent
@@ -147,7 +148,7 @@ def test_dry_run_fixture_is_complete_synthetic_snapshot():
     assert page["has_more"] is False
     assert len(page["results"]) == 3
     ids = {r["properties"]["Lesson ID"]["rich_text"][0]["plain_text"] for r in page["results"]}
-    assert "LL-122" in ids
+    assert "SYNTH-122" in ids
     cases = (HERE / "dry-run-fixture" / "cases.txt").read_text().split()
     assert cases == ["dry-run-001"]
     req = json.loads((HERE / "dry-run-fixture" / "requests-one-case.jsonl").read_text())
@@ -172,7 +173,6 @@ def _run_python_step(name, monkeypatch, tmp_path, **extra):
 
 def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
     import shutil
-    import pytest
 
     root = tmp_path / "ckr6-4026"
     replay = root / "replay"
@@ -185,17 +185,21 @@ def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
     for mode, name, count in (
         ("dry-run", "Freeze dry-run", 15), ("full", "Freeze predictions", 7500),
     ):
-        (replay / "predictions.jsonl").write_text(
-            '{"view":"retrospective","status":"complete"}\n' * count
-        )
-        (replay / "selection_report.jsonl").touch()
+        if mode == "dry-run":
+            counts = _dry_output(replay)
+        else:
+            counts = [{"view": "retrospective", "status": "complete", "count": count}]
+            (replay / "predictions.jsonl").write_text(
+                '{"view":"retrospective","status":"complete"}\n' * count
+            )
+            (replay / "selection_report.jsonl").write_text("")
         _run_python_step(name, monkeypatch, tmp_path)
         export = root / "export"
         payload = (export / "manifest.json").read_bytes()
         receipt = json.loads(payload)
         assert receipt["counts"] == {
             "predictions_total": count,
-            "by_view_status": [{"view": "retrospective", "status": "complete", "count": count}],
+            "by_view_status": counts,
         }
         assert receipt["mode"] == mode
         assert receipt["exports"] == {
@@ -218,9 +222,58 @@ def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path, EXPECTED_RECEIPT_SHA256=sha)
 
 
+def _dry_output(replay, defect=None):
+    predictions, diagnostics, counts = [], [], []
+    for view in ("draft", "historical", "retrospective"):
+        historical = view == "historical"
+        status = "unavailable" if historical else "complete"
+        counts.append({"view": view, "status": status, "count": 5})
+        for arm in ("baseline", "V5.71", "V5.73", "V5.74", "V5.77"):
+            identity = dict(case_id="dry-run-001", view=view, arm=arm, status=status)
+            selected = None if historical else ["SYNTH-122"]
+            predictions.append(dict(identity, selected_ids=selected))
+            diagnostics.append(dict(identity, ran=not historical, selected_lesson_ids=selected,
+                                    replay_calls=[] if historical else ["page-0"],
+                                    diagnostics={"selection_basis": "generic-unique", "read_count": 1}))
+    if defect == "bypass":
+        diagnostics[0].update(ran=False, replay_calls=[])
+    if defect == "wrong":
+        predictions[0]["selected_ids"] = diagnostics[0]["selected_lesson_ids"] = ["LL-900"]
+    if defect == "historical":
+        predictions[5]["selected_ids"] = []
+    for name, rows in (("predictions.jsonl", predictions), ("selection_report.jsonl", diagnostics)):
+        (replay / name).write_text("".join(json.dumps(row) + "\n" for row in rows))
+    return counts
+
+
+@pytest.mark.parametrize(("defect", "message"), (
+    ("bypass", "expected selector"), ("wrong", "expected selector"),
+    ("historical", "historical view"),
+))
+def test_dry_run_refuses_false_evidence_with_15_rows(tmp_path, monkeypatch, defect, message):
+    replay = tmp_path / "ckr6-4026/replay"
+    replay.mkdir(parents=True)
+    _dry_output(replay, defect)
+    with pytest.raises(SystemExit, match=message):
+        _run_python_step("Freeze dry-run", monkeypatch, tmp_path)
+
+
+def test_dry_run_has_no_frozen_inputs_and_reads_back_after_push():
+    steps = _workflow()["jobs"]["capture-replay"]["steps"]
+    full = next(s for s in steps if s["name"].startswith("Verify frozen private"))
+    assert full["if"] == "${{ inputs.mode == 'full' }}"
+    clone = next(s for s in steps if s["name"].startswith("Clone the approved"))
+    assert "blob:none --no-checkout" in clone["run"]
+    assert "sparse-checkout set --no-cone /dry-run-inputs/ /runs/dry-run/" in clone["run"]
+    dry = next(s for s in steps if s["name"].startswith("Dry-run"))
+    assert all(name not in dry["run"] for name in EXPECTED_INPUT_HASHES)
+    export = next(s for s in steps if s["name"].startswith("Freeze dry-run"))["run"]
+    assert export.index("git push") < export.index("gh api")
+    assert "ref=$published" in export and 'test "$actual" = "$expected"' in export
+
+
 def test_capture_refuses_incomplete_terminal_provider_page():
     import ast
-    import pytest
 
     class Adapter:
         def _post_query_data_source(self, page):

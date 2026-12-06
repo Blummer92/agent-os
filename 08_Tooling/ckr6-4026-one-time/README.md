@@ -1,6 +1,6 @@
 # One-time #4026 capture + frozen replay (read-only, owner-gated, private)
  
-**Status: local package only. See REVIEW_FIRST.md for current validation and required owner approval before publication or dispatch.**
+**Status: Draft. No hosted rehearsal or capture is implied by local tests.**
 
 **Do not expand this directory. Delete it with the workflow at retirement.**
 
@@ -31,13 +31,16 @@ Private inputs (NOT in this repo; fetched at run time, hash-verified):
 
 How the run works (workflow `.github/workflows/agent-os-ckr6-4026-capture-replay.yml`):
 
-1. **Fetch + verify** the private inputs (hashes above, hardcoded in the
-   workflow). Fail closed on any mismatch.
+1. **Verify the private destination.** Full mode verifies the frozen input
+   hashes above. Dry mode checks out only `dry-run-inputs/` and `runs/dry-run/`,
+   with no frozen input or Notion credential. Stage the two committed
+   `synthetic-*.json` fixtures byte-for-byte under `dry-run-inputs/`.
 2. **Preflight before capture.** `dry-run` mode proves both private transfer
    paths with one fake case and no Notion token: the job fetches the inputs,
    runs the pinned selector on the synthetic fixture, and exports the
-   one-case output to the private destination; the reviewer retrieves that
-   output and verifies its hash. `full` mode first verifies the owner-approved
+   one-case output only after verifying the expected synthetic selection and
+   diagnostics. The workflow reads back each export at the pushed commit and
+   checks its hash. The reviewer independently retrieves and verifies those bytes. `full` mode first verifies the owner-approved
    dry-run receipt (hash supplied at dispatch) and stops before the capture
    if it is absent or mismatched.
 3. **Capture** the canonical catalog once (existing read-only Notion binding).
