@@ -28,6 +28,7 @@ def _green_kwargs(**overrides):
         "subordinate_writes_only": False,
         "live_consumer_required": False,
         "canonical_pr_readback_binding": "readback-digest:canonical-pr:1985",
+        "assignment_goal": "draft-pr-delivery",
     }
     values.update(overrides)
     return evaluate_mission_completion_admission(**values)
