@@ -5,7 +5,7 @@ from scripts.agent_os_issue_acceptance.criterion_preservation import parse_crite
 
 REPO = "Blummer92/agent-os"
 HEAD = "a" * 40
-ISSUE_BODY = "## Acceptance criteria\\n- [ ] producer\\n- [ ] consumer\\n"
+ISSUE_BODY = "## Acceptance criteria\n- [ ] producer\n- [ ] consumer\n"
 BODY = issue_body_digest(ISSUE_BODY)
 IDENTITIES = tuple(x.identity for x in parse_criteria_section(ISSUE_BODY))
 
@@ -99,7 +99,7 @@ def test_caller_cannot_downgrade_qa_or_draft_goal_against_canonical_assignment()
     assert "assignment-goal-not-canonical" in draft.reason_codes
 
 def test_draft_only_goal_must_be_in_original_assignment():
-    body = "assignment_goal: draft-pr-delivery\\n## Acceptance criteria\\n- [ ] deliver draft\\n"
+    body = "assignment_goal: draft-pr-delivery\n## Acceptance criteria\n- [ ] deliver draft\n"
     result = classify(assignment_goal="draft-pr-delivery", canonical_issue_body=body,
                       current_issue_body_digest=issue_body_digest(body))
     assert result.completion_admissible
