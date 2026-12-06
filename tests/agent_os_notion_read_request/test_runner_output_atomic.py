@@ -64,3 +64,29 @@ def test_short_local_file_write_does_not_corrupt_receipt(
     assert {path.name for path in tmp_path.iterdir()} == (
         {"transport.json", "result.json"} if has_previous_receipt else {"transport.json"}
     )
+
+
+def test_short_count_cannot_replace_a_complete_receipt(tmp_path, monkeypatch):
+    from scripts.agent_os_notion_read_request import runner
+
+    original = runner.NamedTemporaryFile
+
+    class ShortFile:
+        def __init__(self, **kwargs):
+            self.file = original(**kwargs)
+        def __enter__(self):
+            self.file.__enter__()
+            self.name = self.file.name
+            return self
+        def __exit__(self, *args):
+            self.file.__exit__(*args)
+        def write(self, line):
+            return self.file.write(line[:-1])
+
+    monkeypatch.setattr(runner, "NamedTemporaryFile", ShortFile)
+    output = tmp_path / "receipt.json"
+    output.write_text('{"prior":true}\n', encoding="utf-8")
+    with pytest.raises(OSError, match="receipt write incomplete"):
+        runner._write_receipt(output, '{"new":true}')
+    assert output.read_text() == '{"prior":true}\n'
+    assert list(tmp_path.iterdir()) == [output]

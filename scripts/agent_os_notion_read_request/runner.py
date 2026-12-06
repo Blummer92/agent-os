@@ -34,6 +34,7 @@ from .projection import (
     project_public_result,
     project_source_schema_result,
     project_lesson_content_result,
+    project_destination_result,
 )
 
 MAX_TRANSPORT_BYTES = 262_144
@@ -156,15 +157,7 @@ def run_notion_read_request(
         _require_completed_execution(execution)
         evidence["dispatch_status"] = DISPATCH_COMPLETED
         evidence["dispatch_reason"] = "bounded-destination-verification-projected"
-        evidence["result"] = {
-            "schema_version": SCHEMA_VERSION,
-            "result_kind": "agent-os-notion-destination-verification-result",
-            "repository": admission.repository,
-            "issue_number": admission.issue_number,
-            "request_id": admission.request_id,
-            **execution,
-            "generated_at": generated_at,
-        }
+        evidence["result"] = project_destination_result(admission, execution, generated_at=generated_at)
     else:
         execution = execute_admitted_notion_read(
             admission,
@@ -216,7 +209,9 @@ def _write_receipt(output: Path, payload: str) -> None:
             prefix=".notion-read-receipt-", suffix=".tmp", delete=False,
         ) as stream:
             temporary = Path(stream.name)
-            stream.write(payload + "\n")
+            line = payload + "\n"
+            if stream.write(line) != len(line):
+                raise OSError("receipt write incomplete")
         temporary.replace(output)
     finally:
         if temporary is not None:
@@ -312,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
             generated_at=args.generated_at,
             scheduler_task_executor_factory=executor_factory,
         )
+        payload = json.dumps(evidence, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except Exception as exc:
         return _publish_failure_receipt(
             output=args.output,
@@ -321,9 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     try:
-        _write_receipt(
-            args.output, json.dumps(evidence, sort_keys=True, separators=(",", ":"))
-        )
+        _write_receipt(args.output, payload)
     except OSError as exc:
         return _publish_failure_receipt(
             output=args.output,
@@ -331,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
             exc=exc,
             phase="write",
         )
-    print(json.dumps(evidence, sort_keys=True))
+    print(payload)
     return 0
 
 

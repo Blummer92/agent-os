@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
@@ -197,7 +196,7 @@ def test_transport_actual_byte_bound_does_not_trust_stat(tmp_path, capsys) -> No
 _RUNNER_ROUTES = (
     ("visual-asset-library-schema", 2816, "execute_source_schema", "project_source_schema_result"),
     ("candy-branding-lesson-content", 3580, "execute_lesson_content", "project_lesson_content_result"),
-    ("rc6-operator-planning-destination", 249, "execute_destination_verification", None),
+    ("rc6-operator-planning-destination", 249, "execute_destination_verification", "project_destination_result"),
     ("photography-foundations-visual-assets", 2283, "execute_admitted_notion_read", "project_public_result"),
 )
 _RUNNER_ROUTE_IDS = ("source-schema", "lesson-content", "destination-verification", "visual-assets")
@@ -224,13 +223,10 @@ def test_runner_enforces_completion_contract_before_projection(
     from scripts.agent_os_notion_read_request import runner
 
     # Use a real admitted transport/catalog, but isolate the completion guard
-    # from the independent projector's defensive validation on three routes.
+    # from the independent projector's defensive validation on each route.
     event = transport(request_id=request_id, issue_number=issue_number)
     projected_result = {"test_marker": "validated"}
-    projector = (
-        patch.object(runner, projector_name, return_value=projected_result)
-        if projector_name is not None else nullcontext(None)
-    )
+    projector = patch.object(runner, projector_name, return_value=projected_result)
     evidence = None
     caught = None
     with patch.object(runner, executor_name, return_value=outcome) as executor, projector as project:
@@ -245,23 +241,19 @@ def test_runner_enforces_completion_contract_before_projection(
         executor.assert_called_once()
 
         if reason is not None:
-            # Destination's bare ** expansion would raise TypeError for None
-            # without the producer guard: the typed, finite runner refusal is
-            # the contract, not just any exception from downstream.
+            # A typed refusal is required before the public projector is called.
             assert type(caught) is NotionReadRequestError, (
                 f"runner completion guard must issue its typed refusal, got {caught!r} "
                 f"and dispatch={evidence and evidence['dispatch_status']!r}"
             )
             assert str(caught) == reason
-            if project is not None:
-                project.assert_not_called()
+            project.assert_not_called()
         else:
             assert caught is None
             assert evidence is not None
             assert evidence["dispatch_status"] == "completed"
             assert evidence["result"]["test_marker"] == "validated"
-            if project is not None:
-                project.assert_called_once()
+            project.assert_called_once()
 
 
 def test_malformed_runner_catalog_is_not_a_transport_failure(tmp_path, capsys) -> None:
@@ -330,3 +322,38 @@ def test_result_write_failure_emits_only_sanitized_stdout_receipt(tmp_path, caps
     assert str(output) not in captured.out
     assert output.is_dir()
     assert not list(output.iterdir())
+
+
+@pytest.mark.parametrize("value", [float("nan"), object()], ids=["non-finite", "unsupported-type"])
+def test_unserializable_result_has_sanitized_failure_receipt(tmp_path, capsys, value):
+    with patch("scripts.agent_os_notion_read_request.runner.run_notion_read_request", return_value={"sample": value}):
+        code, receipt = _run_main(tmp_path, b"{}", capsys)
+    assert code == 1
+    _assert_failure_shape(receipt, "unhandled-runner-exception")
+    assert receipt["failure"]["phase"] == "run"
+    assert receipt["failure"]["detail"] is None
+
+
+@pytest.mark.parametrize("page_end", [
+    {"has_more": True, "next_cursor": "another-page"},
+    {"has_more": False, "next_cursor": "another-page"},
+    {},
+], ids=["more-pages", "contradictory", "missing"])
+def test_incomplete_visual_asset_query_cannot_publish_completion(verified_catalog, page_end):
+    from scripts.agent_os_notion_read_request.runner import run_notion_read_request
+    from .notion_read_support import RecordingExecutor
+
+    executor = RecordingExecutor(assets=[])
+
+    def execute(payload):
+        reply = executor.execute(payload)
+        if payload["action"] == "query_data_source":
+            reply["output"] = {"results": [], **page_end}
+        return reply
+
+    with pytest.raises(NotionReadRequestError, match="visual-asset query completeness is unproven"):
+        run_notion_read_request(
+            transport(), expected_repository=REPO, expected_actor=transport()["actor"],
+            generated_at=GENERATED_AT, catalog=verified_catalog,
+            scheduler_task_executor_factory=lambda: execute,
+        )
