@@ -1,302 +1,170 @@
-from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+"""One-field inputs and exact success projections for mission admission."""
+
+import pytest
+
 from scripts.agent_os_execution_interface.mission_completion_admission import (
-    LIVE_CONSUMER_OBSERVATION,
-    evaluate_mission_completion_admission,
+    evaluate_mission_completion_admission as admit,
+)
+from tests.completion_fixtures import (
+    BLOCKED_ACTION, CONTINUE_ACTION, DELEGATED, ENGINEERING_ACTION, ENGINEERING_REASONS, ISSUE,
+    LIVE_ACTION, OBSERVED, assert_admission, green_admission, live_failure_cases, live_observation, observation_binding,
+    successor_evidence, successor_failure_cases,
 )
 
 
-_DRAFT_ISSUE_BODY = "assignment_goal: draft-pr-delivery\n## Acceptance criteria\n- [ ] deliver draft PR\n"
+@pytest.mark.parametrize(
+    ("changes", "reasons"),
+    [
+        ({"branch_exists": False}, ("implementation-branch-not-proven",)),
+        ({"implementation_commit_count": 0}, ("implementation-not-started",)),
+        ({"draft_pr_exists": False}, ("draft-pr-not-proven",)),
+        ({"canonical_pr_readback_verified": False}, ("canonical-pr-readback-not-proven",)),
+        ({"subordinate_writes_only": True}, ("subordinate-write-is-not-parent-completion",)),
+        ({"implementation_pr_required": True, "draft_pr_exists": False},
+         ("draft-pr-not-proven", "required-implementation-pr-not-proven")),
+    ],
+)
+def test_each_delivery_input_is_independently_required(changes, reasons):
+    assert_admission(admit(**green_admission(**changes)), action=CONTINUE_ACTION, reasons=reasons)
 
 
-def admission(**overrides):
-    values = {
-        "repository": "Blummer92/agent-os",
-        "issue_number": 1985,
-        "branch_exists": True,
-        "implementation_commit_count": 1,
-        "draft_pr_exists": True,
-        "canonical_pr_readback_verified": True,
-        "capable_route_available": True,
-        "subordinate_writes_only": False,
-        "live_consumer_required": False,
-        "live_consumer_requirement_source": None,
-        "live_consumer_reachability_proven": False,
-        "live_consumer_identity": None,
-        "live_consumer_evidence_source": None,
-        "live_consumer_evidence_current": False,
-        "live_consumer_evidence_kind": None,
-        "successor_issue_number": None,
-        "successor_current": False,
-        "successor_owns_residual_live_acceptance": False,
-        "canonical_pr_readback_binding": "readback-digest:canonical-pr:1985",
-        "assignment_goal": "draft-pr-delivery",
-        "canonical_issue_body": _DRAFT_ISSUE_BODY,
-        "current_issue_body_digest": issue_body_digest(_DRAFT_ISSUE_BODY),
-        "live_consumer_observation_binding": None,
+def test_required_implementation_pr_proof_admits():
+    assert_admission(
+        admit(**green_admission(implementation_pr_required=True)), complete=True,
+        action=ENGINEERING_ACTION, reasons=ENGINEERING_REASONS,
+    )
+
+
+def test_no_capable_route_projects_exact_blocker():
+    result = admit(**green_admission(branch_exists=False, capable_route_available=False))
+    assert_admission(result, action=BLOCKED_ACTION, reasons=("implementation-branch-not-proven",))
+
+
+@pytest.mark.parametrize("repository", ["owner", "owner/repo/more", "/repo", "owner/", "own er/repo", "owner/\trepo"])
+def test_repository_requires_bounded_owner_and_name(repository):
+    evidence = green_admission() | {"repository": repository}
+    with pytest.raises(ValueError, match="bounded owner/name syntax"):
+        admit(**evidence)
+
+
+def test_repository_only_lane_needs_no_live_observation():
+    unchanged = green_admission()
+    assert_admission(admit(**unchanged), complete=True, action=ENGINEERING_ACTION, reasons=ENGINEERING_REASONS)
+    evidence = unchanged | live_observation() | {"live_consumer_reachability_proven": False}
+    assert_admission(
+        admit(**(evidence | {"live_consumer_required": False})),
+        complete=True, action=ENGINEERING_ACTION, reasons=ENGINEERING_REASONS,
+    )
+    assert_admission(
+        admit(**evidence), action=LIVE_ACTION, reasons=("required-live-consumer-reachability-not-proven",),
+    )
+
+
+def test_required_live_observation_control():
+    assert_admission(
+        admit(**(green_admission() | live_observation())), complete=True,
+        action=ENGINEERING_ACTION, reasons=(OBSERVED, *ENGINEERING_REASONS),
+    )
+
+
+@pytest.mark.parametrize(("field", "value", "reason"), live_failure_cases())
+def test_required_live_observation_falsifies_exactly_one_input(field, value, reason):
+    evidence = green_admission() | live_observation() | {field: value}
+    assert_admission(admit(**evidence), action=LIVE_ACTION, reasons=(reason,))
+
+
+def test_successor_delegation_control():
+    assert_admission(
+        admit(**(green_admission() | successor_evidence())), complete=True,
+        action=ENGINEERING_ACTION, reasons=(DELEGATED, *ENGINEERING_REASONS),
+    )
+
+
+@pytest.mark.parametrize(("field", "value", "reason"), successor_failure_cases())
+def test_successor_falsifies_exactly_one_input(field, value, reason):
+    evidence = green_admission() | successor_evidence() | {field: value}
+    assert_admission(admit(**evidence), action=LIVE_ACTION, reasons=(reason,))
+
+
+def test_direct_observation_wins_over_incomplete_successor_claim():
+    evidence = green_admission() | live_observation() | successor_evidence() | {"successor_current": False}
+    assert_admission(
+        admit(**evidence), complete=True, action=ENGINEERING_ACTION,
+        reasons=(OBSERVED, *ENGINEERING_REASONS),
+    )
+
+
+@pytest.mark.parametrize(("evidence", "success"), [(live_observation(), OBSERVED), (successor_evidence(), DELEGATED)])
+def test_blocked_assignment_preserves_proven_live_or_successor_reason(evidence, success):
+    proof = green_admission(validation_status="failed") | evidence
+    assert_admission(
+        admit(**proof), action="repair-or-rerun-required-validation", reasons=("required-validation-not-passed", success),
+    )
+
+
+@pytest.mark.parametrize(
+    ("issue", "identity", "source", "kind"),
+    [
+        (2525, "ppux-picture-perfect-prompt-projection", "repository-runtime-registration:#2525", "repository-registration"),
+        (1621, "self-defect-triage-bridge", "pytest:self-defect-bridge", "fixture-or-unit-test"),
+    ],
+)
+def test_repository_registration_and_fixture_results_do_not_prove_live_consumption(issue, identity, source, kind):
+    evidence = live_observation(issue) | {
+        "live_consumer_identity": identity,
+        "live_consumer_evidence_source": source,
+        "live_consumer_observation_binding": observation_binding(issue, identity),
     }
-    values.update(overrides)
-    return evaluate_mission_completion_admission(**values)
+    control = green_admission(issue) | evidence
+    assert_admission(
+        admit(**control), complete=True, action=ENGINEERING_ACTION, reasons=(OBSERVED, *ENGINEERING_REASONS),
+    )
+    assert_admission(
+        admit(**(control | {"live_consumer_evidence_kind": kind})), action=LIVE_ACTION,
+        reasons=("required-live-consumer-evidence-not-live-observation",),
+    )
 
 
-def live_observation(**overrides):
-    values = {
-        "live_consumer_required": True,
-        "live_consumer_requirement_source": "issue-contract:#2765",
-        "live_consumer_reachability_proven": True,
-        "live_consumer_identity": "agent-os:exact-live-consumer",
-        "live_consumer_evidence_source": "canonical-host-observation:current",
-        "live_consumer_evidence_current": True,
-        "live_consumer_evidence_kind": LIVE_CONSUMER_OBSERVATION,
-        "live_consumer_observation_binding": (
-            "observation-digest:live-consumer:agent-os:exact-live-consumer"
+@pytest.mark.parametrize(
+    ("field", "value", "error", "message"),
+    [
+        ("repository", None, ValueError, "bounded owner/name syntax"),
+        ("issue_number", True, ValueError, "issue_number must be a positive built-in integer"),
+        ("issue_number", 0, ValueError, "issue_number must be a positive built-in integer"),
+        ("implementation_commit_count", True, ValueError, "implementation_commit_count must be a non-negative"),
+        ("implementation_commit_count", -1, ValueError, "implementation_commit_count must be a non-negative"),
+        ("branch_exists", 1, TypeError, "branch_exists must be built-in bool"),
+        ("live_consumer_identity", 1, ValueError, "live_consumer_identity must be None or non-empty exact text"),
+        ("successor_issue_number", True, TypeError, "successor_issue_number must be None or a built-in integer"),
+        ("assignment_goal", None, ValueError, "assignment_goal must be draft-pr-delivery or engineering-verified"),
+        ("assignment_goal", "invented", ValueError, "assignment_goal must be draft-pr-delivery or engineering-verified"),
+        ("independent_qa_required", 0, TypeError, "independent_qa_required must be built-in bool"),
+        ("independent_qa_required", 2, TypeError, "independent_qa_required must be built-in bool"),
+    ],
+)
+def test_malformed_input_is_independently_refused(field, value, error, message):
+    with pytest.raises(error, match=message):
+        admit(**(green_admission() | {field: value}))
+
+
+def test_missing_pr_does_not_also_require_readback_for_a_nonexistent_pr():
+    proof = green_admission(draft_pr_exists=False, canonical_pr_readback_verified=False)
+    assert_admission(admit(**proof), action=CONTINUE_ACTION, reasons=("draft-pr-not-proven",))
+
+
+def test_current_successor_still_needs_the_childs_requirement_source():
+    proof = green_admission() | successor_evidence() | {"live_consumer_requirement_source": None}
+    assert_admission(
+        admit(**proof), action=LIVE_ACTION, reasons=("required-live-consumer-contract-source-not-proven",),
+    )
+
+
+def test_ownership_assertion_alone_cannot_bind_successor():
+    proof = green_admission() | live_observation() | {
+        "live_consumer_reachability_proven": False, "successor_owns_residual_live_acceptance": True,
+    }
+    assert_admission(
+        admit(**proof), action=LIVE_ACTION, reasons=(
+            "residual-live-successor-identity-not-proven", "residual-live-successor-currentness-not-proven",
         ),
-    }
-    values.update(overrides)
-    return admission(**values)
-
-
-def test_canonical_pr_delivery_is_required_for_completion():
-    result = admission()
-    assert result.completion_admissible is True
-    assert result.next_action == "report-canonically-verified-draft-pr-delivery"
-    assert result.reason_codes == ("canonical-implementation-delivery-proven",)
-
-
-def test_zero_commit_branch_is_implementation_not_started():
-    result = admission(
-        implementation_commit_count=0,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
     )
-    assert result.completion_admissible is False
-    assert "implementation-not-started" in result.reason_codes
-    assert "draft-pr-not-proven" in result.reason_codes
-    assert result.next_action == "continue-same-lineage-on-capable-implementation-route"
-
-
-def test_handoff_comment_cannot_complete_parent_mission():
-    result = admission(
-        implementation_commit_count=0,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
-        subordinate_writes_only=True,
-    )
-    assert result.completion_admissible is False
-    assert "subordinate-write-is-not-parent-completion" in result.reason_codes
-    assert result.next_action == "continue-same-lineage-on-capable-implementation-route"
-
-
-def test_missing_canonical_pr_readback_blocks_success_claim():
-    result = admission(canonical_pr_readback_verified=False)
-    assert result.completion_admissible is False
-    assert "canonical-pr-readback-not-proven" in result.reason_codes
-
-
-def test_no_capable_route_reports_exact_blocker_without_false_completion():
-    result = admission(
-        implementation_commit_count=0,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
-        capable_route_available=False,
-        subordinate_writes_only=True,
-    )
-    assert result.completion_admissible is False
-    assert (
-        result.next_action
-        == "report-exact-patch-capability-blocker-without-completion-claim"
-    )
-
-
-
-def test_2981_subordinate_handoff_cannot_complete_pr_delivery_without_canonical_pr():
-    result = admission(
-        implementation_commit_count=0,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
-        subordinate_writes_only=True,
-        implementation_pr_required=True,
-    )
-    assert result.completion_admissible is False
-    assert "subordinate-write-is-not-parent-completion" in result.reason_codes
-    assert "required-implementation-pr-not-proven" in result.reason_codes
-    assert result.next_action == "continue-same-lineage-on-capable-implementation-route"
-
-
-def test_2981_pr_delivery_can_complete_only_after_canonical_pr_readback():
-    result = admission(implementation_pr_required=True)
-    assert result.completion_admissible is True
-    assert result.reason_codes == ("canonical-implementation-delivery-proven",)
-
-
-def test_guard_grants_no_dangerous_authority():
-    result = admission()
-    assert result.github_writes_authorized is False
-    assert result.merge_authorized is False
-    assert result.issue_closure_authorized is False
-    assert result.workflow_authorized is False
-    assert result.production_authorized is False
-    assert result.external_system_write_authorized is False
-
-
-def test_repository_delivery_cannot_complete_feature_that_requires_unproven_live_consumer():
-    result = admission(
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2765",
-        live_consumer_reachability_proven=False,
-    )
-    assert result.completion_admissible is False
-    assert "required-live-consumer-reachability-not-proven" in result.reason_codes
-    assert result.next_action == "reconcile-live-consumer-or-successor-evidence"
-
-
-def test_required_live_consumer_allows_completion_only_with_current_bound_live_observation():
-    result = live_observation()
-    assert result.completion_admissible is True
-    assert "required-live-consumer-current-observation-proven" in result.reason_codes
-
-
-def test_live_consumer_requirement_must_come_from_explicit_contract_evidence():
-    result = live_observation(live_consumer_requirement_source=None)
-    assert result.completion_admissible is False
-    assert "required-live-consumer-contract-source-not-proven" in result.reason_codes
-
-
-def test_2525_2673_runtime_registration_is_not_live_consumer_observation():
-    result = live_observation(
-        live_consumer_identity="ppux-picture-perfect-prompt-projection",
-        live_consumer_evidence_source="repository-runtime-registration:#2525",
-        live_consumer_evidence_kind="repository-registration",
-    )
-    assert result.completion_admissible is False
-    assert (
-        "required-live-consumer-evidence-not-live-observation"
-        in result.reason_codes
-    )
-
-
-def test_1621_2682_machine_test_is_not_self_defect_production_consumer():
-    result = live_observation(
-        live_consumer_identity="self-defect-triage-bridge",
-        live_consumer_evidence_source="pytest:self-defect-bridge",
-        live_consumer_evidence_kind="fixture-or-unit-test",
-    )
-    assert result.completion_admissible is False
-    assert (
-        "required-live-consumer-evidence-not-live-observation"
-        in result.reason_codes
-    )
-
-
-def test_2528_2425_2763_missing_chatgpt_host_exposure_stays_nonterminal():
-    result = admission(
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2528",
-        live_consumer_reachability_proven=False,
-        live_consumer_identity="activate_agent_os_issue_start_lessons_tool",
-        live_consumer_evidence_source="current-chatgpt-host-capability-readback",
-        live_consumer_evidence_current=True,
-    )
-    assert result.completion_admissible is False
-    assert "required-live-consumer-reachability-not-proven" in result.reason_codes
-
-
-def test_repository_child_can_complete_when_current_successor_owns_residual_live_acceptance():
-    result = admission(
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2525",
-        successor_issue_number=2673,
-        successor_current=True,
-        successor_owns_residual_live_acceptance=True,
-    )
-    assert result.completion_admissible is True
-    assert (
-        "residual-live-acceptance-owned-by-current-successor"
-        in result.reason_codes
-    )
-
-
-def test_successor_delegation_fails_closed_when_currentness_is_unproven():
-    result = admission(
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#1621",
-        successor_issue_number=2682,
-        successor_current=False,
-        successor_owns_residual_live_acceptance=True,
-    )
-    assert result.completion_admissible is False
-    assert "residual-live-successor-currentness-not-proven" in result.reason_codes
-
-
-def test_repository_only_issue_does_not_require_live_consumer_evidence():
-    result = admission(
-        live_consumer_required=False,
-        live_consumer_reachability_proven=False,
-    )
-    assert result.completion_admissible is True
-
-
-
-def test_parallel_mission_cannot_complete_while_any_lane_remains_actionable():
-    from scripts.agent_os_execution_interface.mission_completion_admission import (
-        evaluate_parallel_mission_completion_admission,
-    )
-
-    delivered = admission(issue_number=2826)
-    actionable = admission(
-        issue_number=2981,
-        implementation_commit_count=0,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
-        capable_route_available=True,
-        subordinate_writes_only=True,
-    )
-    result = evaluate_parallel_mission_completion_admission((delivered, actionable))
-    assert result.completion_admissible is False
-    assert result.terminal_lane_count == 1
-    assert "lane-2981-nonterminal" in result.reason_codes
-    assert result.next_actions == ("continue-same-lineage-on-capable-implementation-route",)
-
-
-def test_parallel_mission_allows_independent_terminal_blocker_without_blocking_sibling_delivery():
-    from scripts.agent_os_execution_interface.mission_completion_admission import (
-        evaluate_parallel_mission_completion_admission,
-    )
-
-    host_only = admission(
-        issue_number=2826,
-        implementation_commit_count=0,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
-        capable_route_available=False,
-        subordinate_writes_only=False,
-    )
-    delivered = admission(issue_number=2981)
-    result = evaluate_parallel_mission_completion_admission((host_only, delivered))
-    assert result.completion_admissible is True
-    assert result.terminal_lane_count == 2
-    assert "lane-2826-terminal-capability-blocker" in result.reason_codes
-    assert "all-parallel-lanes-terminal" in result.reason_codes
-    assert result.next_actions == ()
-
-
-def test_parallel_projection_grants_no_write_merge_or_closure_authority():
-    from scripts.agent_os_execution_interface.mission_completion_admission import (
-        evaluate_parallel_mission_completion_admission,
-    )
-
-    result = evaluate_parallel_mission_completion_admission((admission(issue_number=2826),))
-    assert result.github_writes_authorized is False
-    assert result.merge_authorized is False
-    assert result.issue_closure_authorized is False
-
-
-def test_parallel_projection_rejects_empty_or_untyped_lane_sets():
-    import pytest
-    from scripts.agent_os_execution_interface.mission_completion_admission import (
-        evaluate_parallel_mission_completion_admission,
-    )
-
-    with pytest.raises(ValueError, match="non-empty tuple"):
-        evaluate_parallel_mission_completion_admission(())
-    with pytest.raises(TypeError, match="exact MissionCompletionAdmission"):
-        evaluate_parallel_mission_completion_admission((object(),))

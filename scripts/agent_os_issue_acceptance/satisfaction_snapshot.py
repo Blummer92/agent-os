@@ -74,6 +74,14 @@ SATISFACTION_CRITERION_KEYS = frozenset({
 _HEX_DIGITS = frozenset("0123456789abcdef")
 
 
+def is_lowercase_hex_digest(value: object, length: int) -> bool:
+    return (
+        type(value) is str
+        and len(value) == length
+        and all(ch in _HEX_DIGITS for ch in value)
+    )
+
+
 def derived_satisfaction_status(
     criteria: tuple[SatisfactionCriterionSnapshot, ...],
 ) -> str:
@@ -150,11 +158,7 @@ class SatisfactionSnapshot:
             raise TypeError(
                 "satisfaction issue_number must be a positive built-in integer"
             )
-        if (
-            type(self.issue_body_digest) is not str
-            or len(self.issue_body_digest) != 64
-            or any(ch not in _HEX_DIGITS for ch in self.issue_body_digest)
-        ):
+        if not is_lowercase_hex_digest(self.issue_body_digest, 64):
             raise ValueError(
                 "satisfaction issue_body_digest must be a 64-char "
                 "lowercase hex digest"
@@ -216,31 +220,11 @@ def validate_satisfaction_snapshot(value: object) -> SatisfactionSnapshot:
             "satisfaction snapshot keys must be exactly repository, "
             "issue_number, issue_body_digest, status, criteria"
         )
-    repository = value["repository"]
-    if type(repository) is not str or not repository:
-        raise TypeError("satisfaction repository must be a non-empty string")
-    issue_number = value["issue_number"]
-    if type(issue_number) is not int or issue_number < 1:
-        raise TypeError(
-            "satisfaction issue_number must be a positive built-in integer"
-        )
-    digest = value["issue_body_digest"]
-    if (
-        type(digest) is not str
-        or len(digest) != 64
-        or any(ch not in _HEX_DIGITS for ch in digest)
-    ):
-        raise ValueError(
-            "satisfaction issue_body_digest must be a 64-char lowercase hex digest"
-        )
-    status = value["status"]
-    if type(status) is not str or status not in SATISFACTION_STATUSES:
-        raise ValueError("satisfaction status is unsupported")
     raw_criteria = value["criteria"]
     if type(raw_criteria) is not list:
         raise TypeError("satisfaction criteria must be an exact list")
     criteria: list[SatisfactionCriterionSnapshot] = []
-    for position, raw in enumerate(raw_criteria, start=1):
+    for raw in raw_criteria:
         if type(raw) is not dict:
             raise TypeError("satisfaction criterion must be an exact dict")
         if set(raw) != SATISFACTION_CRITERION_KEYS:
@@ -248,48 +232,18 @@ def validate_satisfaction_snapshot(value: object) -> SatisfactionSnapshot:
                 "satisfaction criterion keys must be exactly index, "
                 "identity, disposition, reason_code, evidence"
             )
-        index = raw["index"]
-        if type(index) is not int:
-            raise TypeError("satisfaction criterion index must be a built-in int")
-        if index != position:
-            raise ValueError(
-                "satisfaction criterion indexes must be 1..N contiguous, "
-                "unique, and in order"
-            )
-        identity = raw["identity"]
-        if type(identity) is not str or not identity:
-            raise TypeError(
-                "satisfaction criterion identity must be a non-empty string"
-            )
-        disposition = raw["disposition"]
-        if type(disposition) is not str or disposition not in SATISFACTION_DISPOSITIONS:
-            raise ValueError("satisfaction criterion disposition is unsupported")
-        reason_code = raw["reason_code"]
-        if type(reason_code) is not str or not reason_code:
-            raise TypeError(
-                "satisfaction criterion reason_code must be a non-empty string"
-            )
         evidence = raw["evidence"]
-        if (
-            type(evidence) is not list
-            or not evidence
-            or any(type(pointer) is not str or not pointer for pointer in evidence)
-        ):
-            raise TypeError(
-                "satisfaction criterion evidence must be a non-empty list "
-                "of non-empty string pointers"
-            )
+        if type(evidence) is not list:
+            raise TypeError("satisfaction criterion evidence must be an exact list")
         criteria.append(
             SatisfactionCriterionSnapshot(
-                index, identity, disposition, reason_code, tuple(evidence)
+                raw["index"], raw["identity"], raw["disposition"], raw["reason_code"], tuple(evidence)
             )
         )
-    frozen_criteria = tuple(criteria)
-    if status != derived_satisfaction_status(frozen_criteria):
-        raise ValueError("satisfaction status disagrees with its criteria")
     return SatisfactionSnapshot(
-        repository, issue_number, digest, status, frozen_criteria
+        value["repository"], value["issue_number"], value["issue_body_digest"], value["status"], tuple(criteria)
     )
+
 
 def satisfaction_block(
     snapshot: SatisfactionSnapshot,

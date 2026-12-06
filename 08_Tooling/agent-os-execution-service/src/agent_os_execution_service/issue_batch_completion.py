@@ -14,6 +14,7 @@ from scripts.agent_os_execution_interface.continuation_driver import (
 )
 from scripts.agent_os_execution_interface.mission_completion_admission import (
     evaluate_mission_completion_admission,
+    validate_completion_repository,
 )
 
 _REPOSITORY_GAP = {"yes", "no", "unknown"}
@@ -38,7 +39,7 @@ def classify_issue_batch_completion(
     canonical_issue_bodies: dict[int, str] | None = None,
 ) -> dict[str, object]:
     """Require a canonical PR or finite evidence-backed no-PR proof per lane."""
-    repo = _repository(repository)
+    repo = validate_completion_repository(repository)
     batch_issue = _issue_number(issue_number, "issue_number")
     if type(lane_evidence) is not list or not lane_evidence:
         raise ValueError("lane_evidence must be a non-empty list")
@@ -168,9 +169,7 @@ def _classify_lane(repository: str, value: object, canonical_issue_bodies: dict[
                 value.get("live_consumer_evidence_kind"),
                 "live_consumer_evidence_kind",
             ),
-            successor_issue_number=_optional_issue_number(
-                value.get("successor_issue_number"), "successor_issue_number"
-            ),
+            successor_issue_number=value.get("successor_issue_number"),
             successor_current=_optional_bool(
                 value.get("successor_current"), "successor_current"
             ),
@@ -178,14 +177,8 @@ def _classify_lane(repository: str, value: object, canonical_issue_bodies: dict[
                 value.get("successor_owns_residual_live_acceptance"),
                 "successor_owns_residual_live_acceptance",
             ),
-            canonical_pr_readback_binding=_optional_text(
-                value.get("canonical_pr_readback_binding"),
-                "canonical_pr_readback_binding",
-            ),
-            live_consumer_observation_binding=_optional_text(
-                value.get("live_consumer_observation_binding"),
-                "live_consumer_observation_binding",
-            ),
+            canonical_pr_readback_binding=value.get("canonical_pr_readback_binding"),
+            live_consumer_observation_binding=value.get("live_consumer_observation_binding"),
         )
         result["pr_number"] = pr_number
         result["terminal"] = admission.completion_admissible
@@ -213,19 +206,15 @@ def _classify_lane(repository: str, value: object, canonical_issue_bodies: dict[
         result["reason_codes"] = ["remaining-owner-not-proven"]
         return result
 
+    if _optional_bool(value.get("live_consumer_required"), "live_consumer_required"):
+        result["reason_codes"] = ["live-consumer-requirement-cannot-use-no-pr-terminal"]
+        result["next_action"] = "reconcile-pr-lane-live-consumer-requirement"
+        return result
+
     result["no_pr_reason"] = no_pr_reason
     result["terminal"] = True
     result["reason_codes"] = [f"no-pr-terminal:{no_pr_reason}"]
     return result
-
-
-def _repository(value: object) -> str:
-    if type(value) is not str or value.count("/") != 1:
-        raise ValueError("repository must use bounded owner/name syntax")
-    owner, name = value.split("/", 1)
-    if not owner or not name or owner.strip() != owner or name.strip() != name:
-        raise ValueError("repository must use bounded owner/name syntax")
-    return value
 
 
 def _issue_number(value: object, name: str) -> int:
@@ -262,12 +251,6 @@ def _optional_bool(value: object, name: str) -> bool:
     if value is None:
         return False
     return _bool(value, name)
-
-
-def _optional_issue_number(value: object, name: str) -> int | None:
-    if value is None:
-        return None
-    return _issue_number(value, name)
 
 
 def _nonnegative_int(value: object, name: str) -> int:

@@ -282,11 +282,15 @@ def evaluate_failed_repair_admission(
         or not activation_mutation_admissible
     ):
         reasons.append("retry-specific-lessons-not-consumed")
+    if retry_reentry_outcome == RetryReentryOutcome.NOT_MATERIAL.value and selected_lesson_ids:
+        reasons.append("not-material-retry-has-selected-lessons")
     if required_check_configuration_state in {"unavailable", "unknown"}:
         reasons.append("required-check-configuration-unresolved")
     elif required_check_configuration_state == "drifted":
         reasons.append("required-check-configuration-drift")
-    if check_state in {"pending", "missing", "unknown"}:
+    if check_state == "green":
+        reasons.append("check-state-not-failed")
+    elif check_state in {"pending", "missing", "unknown"}:
         reasons.append("check-state-unresolved")
     if review_state in {"requested-changes", "blocking-thread", "unknown"}:
         reasons.append("review-state-blocking-or-unresolved")
@@ -330,6 +334,7 @@ def evaluate_failed_repair_admission(
         elif (
             "retry-specific-lessons-not-consumed" in reasons
             or "retry-outcome-bound-to-different-attempt" in reasons
+            or "not-material-retry-has-selected-lessons" in reasons
         ):
             next_action = "reenter-ckr6-for-exact-failed-attempt"
         elif "required-check-configuration-drift" in reasons:
@@ -338,6 +343,8 @@ def evaluate_failed_repair_admission(
             next_action = "route-branch-state-through-existing-refresh-conflict-owner"
         elif "review-state-blocking-or-unresolved" in reasons:
             next_action = "resolve-or-reacquire-review-state"
+        elif "check-state-not-failed" in reasons:
+            next_action = "reconcile-green-check-before-code-repair"
         elif "recovery-stalled-repeated-equivalent-transition" in reasons:
             next_action = "route-stalled-recovery-to-canonical-owner-for-human-decision"
         elif "recovery-equivalent-no-semantic-progress" in reasons:

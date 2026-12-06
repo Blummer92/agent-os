@@ -5,6 +5,10 @@ import re
 
 from agent_os_execution_service import mcp_server
 from agent_os_execution_service.lesson_reader_composition import LESSONS_LEARNED_DATA_SOURCE_ENV
+from tests.completion_fixtures import (
+    CONTINUE_ACTION, DRAFT, DRAFT_ACTION, DRAFT_REASONS, NO_PR_REASONS, assert_batch,
+    assert_projection, call_mcp_batch, call_mcp_single, green_admission, no_pr_lane, pr_lane,
+)
 
 EXPECTED_TOOLS = frozenset(
     {
@@ -61,21 +65,16 @@ def test_mcp_server_contains_no_execution_or_store_primitives() -> None:
 
 
 
-def test_2981_mcp_tool_exposes_pr_delivery_requirement() -> None:
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        repository="Blummer92/agent-os",
-        issue_number=2981,
-        branch_exists=True,
-        implementation_commit_count=1,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
-        capable_route_available=True,
-        subordinate_writes_only=True,
-        implementation_pr_required=True,
+def test_2981_mcp_tool_exposes_pr_delivery_requirement(monkeypatch) -> None:
+    proof = green_admission(2981, goal=DRAFT, implementation_pr_required=True)
+    assert_projection(
+        call_mcp_single(monkeypatch, proof), complete=True, action=DRAFT_ACTION, reasons=DRAFT_REASONS,
     )
-    assert result["completion_admissible"] is False
-    assert "required-implementation-pr-not-proven" in result["reason_codes"]
-    assert result["agent_os_continuation"]["terminal"] is False
+    assert_projection(
+        call_mcp_single(monkeypatch, proof | {"draft_pr_exists": False}), action=CONTINUE_ACTION,
+        reasons=("draft-pr-not-proven", "required-implementation-pr-not-proven"),
+    )
+
 
 def _request_interpretation_payload() -> dict[str, object]:
     import hashlib
@@ -577,42 +576,10 @@ def test_2781_required_issue_start_resolves_lesson_route_once(monkeypatch) -> No
     assert result["lesson_read_route_status"] == "configured-canonical-reader"
 
 
-def test_issue_batch_completion_tool_requires_pr_or_explicit_no_pr_terminal_proof() -> None:
-    result = mcp_server.classify_agent_os_issue_batch_completion_tool(
-        repository="Blummer92/agent-os",
-        issue_number=2607,
-        lane_evidence=[
-            {
-                "issue_number": 2600,
-                "current_state": "open-ready",
-                "repository_gap": "yes",
-                "implementation_authorized": True,
-                "pr_required": "yes",
-                "pr_number": 2606,
-                "remaining_owner": "GitHub Service Agent",
-                "branch_exists": True,
-                "implementation_commit_count": 1,
-                "draft_pr_exists": True,
-                "canonical_pr_readback_verified": True,
-                "canonical_pr_readback_binding": "readback-digest:canonical-pr:2600",
-                "capable_route_available": True,
-                "subordinate_writes_only": False,
-            },
-            {
-                "issue_number": 1386,
-                "current_state": "open-external-boundary",
-                "repository_gap": "no",
-                "implementation_authorized": False,
-                "pr_required": "no",
-                "no_pr_reason": "external-only",
-                "canonical_no_pr_evidence_verified": True,
-                "remaining_owner": "ChatGPT Orchestrator",
-            },
-        ],
-    )
-    assert result["terminal"] is True
-    assert result["agent_os_continuation"]["terminal"] is True
-    assert result["github_writes_authorized"] is False
+def test_issue_batch_completion_tool_requires_pr_or_explicit_no_pr_terminal_proof(monkeypatch) -> None:
+    lane = pr_lane(2600, 2606, goal=DRAFT)
+    result = call_mcp_batch(monkeypatch, lane, no_pr_lane(1386), batch_issue=2607)
+    assert_batch(result, (2600, True, DRAFT_REASONS, DRAFT_ACTION), (1386, True, NO_PR_REASONS, None))
 
 
 def test_investigation_completion_tool_continues_after_checkpoint_when_branch_remains() -> None:

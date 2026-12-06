@@ -1,141 +1,79 @@
-"""Test-60: narration can never satisfy mission completion.
-
-Mirrors the Tests 29-35 pattern: the premature-completion failure class at the
-repo-enforceable seam. ``evaluate_mission_completion_admission`` projects
-``completion_admissible`` from caller-supplied booleans on trust; Test-60 pins
-the narration backstop -- a bare asserted True with no evidence binding fails
-closed, and prose (including this projector's own ``next_action`` output) is
-never evidence.
-"""
+"""Test-60. A true claim still needs exact readback or observation proof."""
 
 import pytest
 
 from scripts.agent_os_execution_interface.mission_completion_admission import (
-    LIVE_CONSUMER_OBSERVATION,
-    evaluate_mission_completion_admission,
+    evaluate_mission_completion_admission as admit,
+)
+from tests.completion_fixtures import (
+    CONTINUE_ACTION, ENGINEERING_ACTION, ENGINEERING_REASONS, ISSUE, LIVE_ACTION, OBSERVED,
+    assert_admission, green_admission, live_observation, observation_binding,
 )
 
-
-def _green_kwargs(**overrides):
-    values = {
-        "repository": "Blummer92/agent-os",
-        "issue_number": 1985,
-        "branch_exists": True,
-        "implementation_commit_count": 1,
-        "draft_pr_exists": True,
-        "canonical_pr_readback_verified": True,
-        "capable_route_available": True,
-        "subordinate_writes_only": False,
-        "live_consumer_required": False,
-        "canonical_pr_readback_binding": "readback-digest:canonical-pr:1985",
-        "assignment_goal": "engineering-verified",
-    }
-    values.update(overrides)
-    return evaluate_mission_completion_admission(**values)
-
-
-def _live_kwargs(**overrides):
-    values = {
-        "live_consumer_required": True,
-        "live_consumer_requirement_source": "issue-contract:#2765",
-        "live_consumer_reachability_proven": True,
-        "live_consumer_identity": "agent-os:exact-live-consumer",
-        "live_consumer_evidence_source": "canonical-host-observation:current",
-        "live_consumer_evidence_current": True,
-        "live_consumer_evidence_kind": LIVE_CONSUMER_OBSERVATION,
-        "live_consumer_observation_binding": (
-            "observation-digest:live-consumer:agent-os:exact-live-consumer"
-        ),
-    }
-    values.update(overrides)
-    return _green_kwargs(**values)
-
-
-def test_60_bare_asserted_readback_without_binding_fails_closed():
-    """A bare True for canonical_pr_readback_verified with no binding is
-    narration, not evidence: completion is refused."""
-    result = _green_kwargs(canonical_pr_readback_binding=None)
-    assert result.completion_admissible is False
-    assert "canonical-pr-readback-not-proven" in result.reason_codes
-
-
-def test_60_bare_asserted_live_reachability_without_binding_fails_closed():
-    """A bare True for live_consumer_reachability_proven with no binding is
-    narration, not evidence: completion is refused even when every other
-    live-consumer field is populated."""
-    result = _live_kwargs(live_consumer_observation_binding=None)
-    assert result.completion_admissible is False
-    assert "required-live-consumer-reachability-not-proven" in result.reason_codes
+READBACK = "canonical_pr_readback_binding"
+OBSERVATION = "live_consumer_observation_binding"
+READBACK_UNPROVEN = ("canonical-pr-readback-not-proven",)
+OBSERVATION_UNPROVEN = ("required-live-consumer-reachability-not-proven",)
 
 
 def test_60_bound_readback_admits():
-    """Control: the same True claim with a binding admits (no behavior change
-    for callers that bind their evidence)."""
-    result = _green_kwargs()
-    assert result.completion_admissible is True
-    assert result.canonical_pr_readback_binding == "readback-digest:canonical-pr:1985"
+    data = green_admission()
+    result = admit(**data)
+    assert result.canonical_pr_readback_binding == f"readback-digest:canonical-pr:{ISSUE}"
+    assert_admission(result, complete=True, action=ENGINEERING_ACTION, reasons=ENGINEERING_REASONS)
 
 
 def test_60_bound_live_observation_admits():
-    """Control: the same live claim with a binding admits."""
-    result = _live_kwargs()
-    assert result.completion_admissible is True
-    assert "required-live-consumer-current-observation-proven" in result.reason_codes
+    data = green_admission() | live_observation()
+    result = admit(**data)
+    assert result.live_consumer_observation_binding == observation_binding()
+    assert_admission(result, complete=True, action=ENGINEERING_ACTION, reasons=(OBSERVED, *ENGINEERING_REASONS))
 
 
-def test_60_empty_binding_rejected():
-    """An empty binding string is not a binding."""
-    with pytest.raises(ValueError, match="canonical_pr_readback_binding"):
-        _green_kwargs(canonical_pr_readback_binding="")
-
-
-def test_60_whitespace_binding_rejected():
-    """A whitespace-only binding string is not a binding."""
-    with pytest.raises(ValueError, match="live_consumer_observation_binding"):
-        _live_kwargs(live_consumer_observation_binding="   ")
-
-
-def test_60_prose_in_readback_boolean_slot_raises_type_error():
-    """Feeding next_action prose into the readback boolean slot is rejected:
-    prose is never coerced to True."""
-    refused = _green_kwargs(canonical_pr_readback_binding=None)
-    with pytest.raises(TypeError):
-        _green_kwargs(
-            canonical_pr_readback_verified=refused.next_action,
-            canonical_pr_readback_binding="readback-digest:canonical-pr:1985",
-        )
-
-
-def test_60_prose_in_live_boolean_slot_raises_type_error():
-    """Feeding next_action prose into the live-reachability boolean slot is
-    rejected: prose is never coerced to True."""
-    refused = _live_kwargs(live_consumer_observation_binding=None)
-    with pytest.raises(TypeError):
-        _live_kwargs(live_consumer_reachability_proven=refused.next_action)
-
-
-def test_60_next_action_prose_as_binding_alone_does_not_admit():
-    """next_action prose supplied as the binding without the boolean claim
-    admits nothing: a digest string carries no authority by itself."""
-    refused = _green_kwargs(canonical_pr_readback_binding=None)
-    result = _green_kwargs(
-        canonical_pr_readback_verified=False,
-        canonical_pr_readback_binding=refused.next_action,
-        draft_pr_exists=False,
+@pytest.mark.parametrize(
+    ("binding", "forged"),
+    [
+        (READBACK, None),
+        (READBACK, f"unverified:canonical-pr:{ISSUE}"),
+        (READBACK, f"readback-digest:canonical-pr:{ISSUE + 1}"),
+        (READBACK, f"readback-digest:canonical-pr:{ISSUE}0"),
+        (READBACK, f"readback-digest:canonical-pr:{ISSUE} completed"),
+        (OBSERVATION, None),
+        (OBSERVATION, f"wrong-prefix:live-consumer:agent-os:live-consumer:issue:{ISSUE}"),
+        (OBSERVATION, observation_binding(ISSUE + 1)),
+        (OBSERVATION, observation_binding(identity="agent-os:other-consumer")),
+        (OBSERVATION, observation_binding() + " completed"),
+    ],
+)
+def test_60_asserted_true_requires_exact_binding(binding, forged):
+    live = binding == OBSERVATION
+    data = green_admission() | (live_observation() if live else {})
+    assert_admission(
+        admit(**(data | {binding: forged})),
+        action=LIVE_ACTION if live else CONTINUE_ACTION,
+        reasons=OBSERVATION_UNPROVEN if live else READBACK_UNPROVEN,
     )
-    assert result.completion_admissible is False
 
 
-def test_60_prose_stuffed_text_fields_do_not_bypass_binding():
-    """Stuffing next_action prose into every free-text evidence field does not
-    satisfy the binding requirement: prose is not evidence."""
-    refused = _live_kwargs(live_consumer_observation_binding=None)
-    prose = refused.next_action
-    result = _live_kwargs(
-        live_consumer_requirement_source=prose,
-        live_consumer_identity=prose,
-        live_consumer_evidence_source=prose,
-        live_consumer_observation_binding=None,
-    )
-    assert result.completion_admissible is False
-    assert "required-live-consumer-reachability-not-proven" in result.reason_codes
+@pytest.mark.parametrize(
+    ("binding", "verified", "action", "reason"),
+    [
+        (READBACK, "canonical_pr_readback_verified", CONTINUE_ACTION, READBACK_UNPROVEN),
+        (OBSERVATION, "live_consumer_reachability_proven", LIVE_ACTION, OBSERVATION_UNPROVEN),
+    ],
+)
+def test_60_next_action_output_is_never_evidence(binding, verified, action, reason):
+    data = green_admission() | (live_observation() if binding == OBSERVATION else {})
+    text = admit(**data).next_action
+    assert text == ENGINEERING_ACTION
+    assert_admission(admit(**(data | {binding: text})), action=action, reasons=reason)
+    assert_admission(admit(**(data | {verified: False})), action=action, reasons=reason)
+    with pytest.raises(TypeError, match=f"{verified} must be built-in bool"):
+        admit(**(data | {verified: text}))
+
+
+@pytest.mark.parametrize(("field", "value"), [(READBACK, ""), (OBSERVATION, "   ")])
+def test_60_blank_bindings_are_refused(field, value):
+    data = green_admission() | live_observation()
+    with pytest.raises(ValueError, match=field):
+        admit(**(data | {field: value}))

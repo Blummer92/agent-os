@@ -19,74 +19,26 @@ for source_root in (EXECUTION_SERVICE_SRC, SCHEDULER_SRC, MEMORY_SRC, ROOT):
     if str(source_root) not in sys.path:
         sys.path.insert(0, str(source_root))
 
-from agent_os_execution_service.mcp_server import classify_agent_os_mission_completion_tool
+from tests.completion_fixtures import (
+    CONTINUE_ACTION, DRAFT, DRAFT_ACTION, DRAFT_REASONS, assert_projection, call_mcp_single, green_admission,
+)
 
 
-def test_vm_runtime_mcp_projects_unfinished_mission_as_non_terminal() -> None:
-    result = classify_agent_os_mission_completion_tool(
-        repository="Blummer92/agent-os",
-        issue_number=2220,
-        branch_exists=True,
-        implementation_commit_count=1,
-        draft_pr_exists=False,
-        canonical_pr_readback_verified=False,
-        capable_route_available=True,
-        subordinate_writes_only=False,
+def test_vm_runtime_mcp_projects_unfinished_mission_as_non_terminal(monkeypatch) -> None:
+    proof = green_admission(2220, goal=DRAFT, draft_pr_exists=False)
+    assert_projection(
+        call_mcp_single(monkeypatch, proof), action=CONTINUE_ACTION, reasons=("draft-pr-not-proven",),
     )
 
-    assert result["completion_admissible"] is False
-    assert result["next_action"] == "continue-same-lineage-on-capable-implementation-route"
-    continuation = result["agent_os_continuation"]
-    assert continuation["terminal"] is False
-    assert continuation["blocked"] is False
-    assert continuation["stalled"] is False
-    assert continuation["action"] == "continue-same-lineage-on-capable-implementation-route"
-    assert continuation["execution_authorized"] is False
-    assert continuation["github_writes_authorized"] is False
-    assert continuation["side_effects_performed"] is False
 
-
-def test_vm_runtime_mcp_subordinate_bug_capture_cannot_terminate_red_pr_repair() -> None:
-    result = classify_agent_os_mission_completion_tool(
-        repository="Blummer92/agent-os",
-        issue_number=2595,
-        branch_exists=True,
-        implementation_commit_count=1,
-        draft_pr_exists=True,
-        canonical_pr_readback_verified=True,
-        capable_route_available=True,
-        subordinate_writes_only=True,
+def test_vm_runtime_mcp_subordinate_bug_capture_cannot_terminate_red_pr_repair(monkeypatch) -> None:
+    proof = green_admission(2595, goal=DRAFT, subordinate_writes_only=True)
+    assert_projection(
+        call_mcp_single(monkeypatch, proof), action=CONTINUE_ACTION,
+        reasons=("subordinate-write-is-not-parent-completion",),
     )
 
-    assert result["completion_admissible"] is False
-    assert "subordinate-write-is-not-parent-completion" in result["reason_codes"]
-    assert result["next_action"] == "continue-same-lineage-on-capable-implementation-route"
-    continuation = result["agent_os_continuation"]
-    assert continuation["terminal"] is False
-    assert continuation["blocked"] is False
-    assert continuation["stalled"] is False
-    assert continuation["action"] == "continue-same-lineage-on-capable-implementation-route"
-    assert continuation["execution_authorized"] is False
-    assert continuation["github_writes_authorized"] is False
-    assert continuation["side_effects_performed"] is False
 
-
-def test_vm_runtime_mcp_projects_completed_delivery_as_terminal() -> None:
-    result = classify_agent_os_mission_completion_tool(
-        repository="Blummer92/agent-os",
-        issue_number=2220,
-        branch_exists=True,
-        implementation_commit_count=1,
-        draft_pr_exists=True,
-        canonical_pr_readback_verified=True,
-        canonical_pr_readback_binding="readback-digest:canonical-pr:2220",
-        assignment_goal="engineering-verified",
-        capable_route_available=True,
-        subordinate_writes_only=False,
-    )
-
-    assert result["completion_admissible"] is True
-    continuation = result["agent_os_continuation"]
-    assert continuation["terminal"] is True
-    assert continuation["blocked"] is False
-    assert continuation["action"] == ""
+def test_vm_runtime_mcp_projects_completed_delivery_as_terminal(monkeypatch) -> None:
+    result = call_mcp_single(monkeypatch, green_admission(2220, goal=DRAFT))
+    assert_projection(result, complete=True, action=DRAFT_ACTION, reasons=DRAFT_REASONS)

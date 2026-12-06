@@ -19,6 +19,8 @@ from agent_os_execution_service.mcp_facade import (
     plan_agent_os_continuation,
 )
 
+from tests.completion_fixtures import canonical_handoff, green_admission
+
 CANONICAL_CONTINUATION_KEYS = {
     "action",
     "terminal",
@@ -165,8 +167,12 @@ def test_plan_without_handoff_attaches_nonterminal_discovery_payload() -> None:
 
 
 def test_plan_with_handoff_attaches_resume_payload_and_preserves_fields() -> None:
-    handoff = "executor-handoff:" + "a" * 64
-    result = plan_agent_os_continuation(repository="Blummer92/agent-os", issue_number=1233, canonical_handoff_id=handoff)
+    proof = canonical_handoff(1233)
+    handoff = proof["handoff_id"]
+    result = plan_agent_os_continuation(
+        repository="Blummer92/agent-os", issue_number=1233,
+        canonical_handoff_id=handoff, canonical_handoff=proof,
+    )
     pre_existing = {key: value for key, value in result.items() if key != "agent_os_continuation"}
     assert pre_existing == {
         "status": "agent-os-route",
@@ -193,14 +199,7 @@ def test_continuation_named_facade_functions_share_the_canonical_payload() -> No
         ),
         "classify_agent_os_continuation": _classify(),
         "classify_agent_os_mission_completion": classify_agent_os_mission_completion(
-            repository="Blummer92/agent-os",
-            issue_number=2189,
-            branch_exists=True,
-            implementation_commit_count=1,
-            draft_pr_exists=False,
-            canonical_pr_readback_verified=False,
-            capable_route_available=True,
-            subordinate_writes_only=False,
+            **green_admission(2189, draft_pr_exists=False)
         ),
         "admit_agent_os_failed_repair": admit_agent_os_failed_repair(
             activation_result={

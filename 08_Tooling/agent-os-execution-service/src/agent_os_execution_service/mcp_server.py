@@ -336,11 +336,11 @@ def plan_connected_issue_creation_tool(
     return result
 
 @mcp.tool()
-def plan_agent_os_continuation_tool(repository: str, issue_number: int, canonical_handoff_id: str | None = None) -> dict[str, object]:
+def plan_agent_os_continuation_tool(repository: str, issue_number: int, canonical_handoff_id: str | None = None, canonical_handoff: dict[str, object] | None = None) -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    return dict(plan_agent_os_continuation(repository=repository, issue_number=issue_number, canonical_handoff_id=canonical_handoff_id))
+    return dict(plan_agent_os_continuation(repository=repository, issue_number=issue_number, canonical_handoff_id=canonical_handoff_id, canonical_handoff=canonical_handoff))
 
 
 @mcp.tool()
@@ -1083,25 +1083,38 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
     }
 
 
+def _canonical_completion_issue_bodies(
+    repository: str, issue_numbers: tuple[int, ...]
+) -> dict[int, str]:
+    from .host_github_read_transport import build_host_github_read_transport_from_environment
+    from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
+
+    try:
+        reader = build_host_github_read_transport_from_environment()
+    except (RuntimeError, ValueError, TypeError, OSError):
+        return {}
+
+    bodies = {}
+    for issue in issue_numbers:
+        try:
+            observed = reader.get_issue(repository, issue)
+        except (RuntimeError, ValueError, TypeError, OSError):
+            continue
+        if observed.outcome is SingleIssueTransportOutcome.OK and observed.item is not None:
+            body, number = observed.item.get("body"), observed.item.get("number")
+            if type(body) is str and type(number) is int and number == issue:
+                bodies[issue] = body
+    return bodies
+
+
 @mcp.tool()
 def classify_agent_os_mission_completion_tool(repository: str, issue_number: int, branch_exists: bool, implementation_commit_count: int, draft_pr_exists: bool, canonical_pr_readback_verified: bool, capable_route_available: bool, subordinate_writes_only: bool, implementation_pr_required: bool = False, live_consumer_required: bool = False, live_consumer_requirement_source: str | None = None, live_consumer_reachability_proven: bool = False, live_consumer_identity: str | None = None, live_consumer_evidence_source: str | None = None, live_consumer_evidence_current: bool = False, live_consumer_evidence_kind: str | None = None, successor_issue_number: int | None = None, successor_current: bool = False, successor_owns_residual_live_acceptance: bool = False, canonical_pr_readback_binding: str | None = None, live_consumer_observation_binding: str | None = None, assignment_goal: str = "engineering-verified", satisfaction: dict[str, object] | None = None, current_issue_body_digest: str | None = None, current_pr_head_sha: str | None = None, satisfaction_head_sha: str | None = None, validation_status: str = "unknown", validation_head_sha: str | None = None, independent_qa_required: bool = True, independent_qa_status: str = "unknown", independent_qa_head_sha: str | None = None) -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    # Never accept canonical assignment content from the MCP caller.
-    # Reuse the production authenticated GitHub read transport.
-    canonical_issue_body = None
-    try:
-        from .host_github_read_transport import build_host_github_read_transport_from_environment
-        from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
-        observed = build_host_github_read_transport_from_environment().get_issue(repository, issue_number)
-        if observed.outcome is SingleIssueTransportOutcome.OK and observed.item is not None:
-            body = observed.item.get("body")
-            number = observed.item.get("number")
-            if type(body) is str and type(number) is int and number == issue_number:
-                canonical_issue_body = body
-    except (RuntimeError, ValueError, TypeError, OSError):
-        pass
+    canonical_issue_body = _canonical_completion_issue_bodies(
+        repository, (issue_number,)
+    ).get(issue_number)
     # The MCP caller cannot certify CI or independent QA. Until the host
     # supplies a verified read path, never terminalize an engineering goal
     # using caller-supplied passed verdicts or an optional-QA override.
@@ -1116,40 +1129,24 @@ def classify_agent_os_issue_batch_completion_tool(repository: str, issue_number:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    for _lane_item in lane_evidence:
-        _github_target_entry_guard(
-            repository=repository,
-            issue_number=_lane_item.get("issue_number"),
-            operation="read-issue",
-        )
-    # Read the canonical body for every selected lane; no caller-provided
-    # body or declared subset can establish assignment completeness.
-    canonical_issue_bodies = {}
-    try:
-        from .host_github_read_transport import build_host_github_read_transport_from_environment
-        from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
-        reader = build_host_github_read_transport_from_environment()
-        for lane in lane_evidence:
-            lane_number = lane.get("issue_number")
-            if type(lane_number) is not int:
-                continue
-            observed = reader.get_issue(repository, lane_number)
-            if observed.outcome is SingleIssueTransportOutcome.OK and observed.item is not None:
-                body = observed.item.get("body")
-                number = observed.item.get("number")
-                if type(body) is str and type(number) is int and number == lane_number:
-                    canonical_issue_bodies[lane_number] = body
-    except (RuntimeError, ValueError, TypeError, OSError):
-        pass
-    # Strip untrusted terminal assertions before passing lanes to the
-    # shared admission gate. No independent QA/CI reader is attached here.
-    safe_lanes = []
+    lane_numbers = []
     for lane in lane_evidence:
-        safe_lane = dict(lane)
-        safe_lane["validation_status"] = "unknown"
-        safe_lane["independent_qa_status"] = "unknown"
-        safe_lanes.append(safe_lane)
-    return classify_issue_batch_completion(repository=repository, issue_number=issue_number, lane_evidence=safe_lanes, canonical_issue_bodies=canonical_issue_bodies)
+        lane_number = lane.get("issue_number")
+        _github_target_entry_guard(
+            repository=repository, issue_number=lane_number, operation="read-issue"
+        )
+        lane_numbers.append(lane_number)
+    canonical_issue_bodies = _canonical_completion_issue_bodies(repository, tuple(lane_numbers))
+    # The public caller cannot certify CI or independent QA. Keep the other
+    # lane evidence intact for the canonical admission gate.
+    safe_lanes = [
+        {**lane, "validation_status": "unknown", "independent_qa_status": "unknown"}
+        for lane in lane_evidence
+    ]
+    return classify_issue_batch_completion(
+        repository=repository, issue_number=issue_number, lane_evidence=safe_lanes,
+        canonical_issue_bodies=canonical_issue_bodies,
+    )
 
 
 @mcp.tool()
@@ -1162,7 +1159,7 @@ def classify_agent_os_investigation_completion_tool(repository: str, issue_numbe
 
 
 @mcp.tool()
-def classify_agent_os_continuation_tool(repository: str, issue_number: int, operation_id: str, surface_outcome: str, approved_alternative_capability: str | None = None, branch: str | None = None, pull_request: int | None = None, checkpoint_id: str | None = None, lease_id: str | None = None, prior_effect: str = "none-proven", target_identity_reacquired: bool = False, requires_exact_blob_identity: bool = False, exact_blob_identity_reacquired: bool = False, runtime_surface_transition: bool = False, evidence_compatibility_confirmed: bool = False, active_foreign_lease: bool = False, equivalent_transition_repeated: bool = False, material_decision_required: bool = False, alternative_widens_authority: bool = False, non_absorbed_domain: str | None = None) -> dict[str, object]:
+def classify_agent_os_continuation_tool(repository: str, issue_number: int, operation_id: str, surface_outcome: str, approved_alternative_capability: str | None = None, branch: str | None = None, pull_request: int | None = None, checkpoint_id: str | None = None, lease_id: str | None = None, prior_effect: str = "none-proven", target_identity_reacquired: bool = False, requires_exact_blob_identity: bool = False, exact_blob_identity_reacquired: bool = False, runtime_surface_transition: bool = False, evidence_compatibility_confirmed: bool = False, active_foreign_lease: bool = False, equivalent_transition_repeated: bool = False, material_decision_required: bool = False, alternative_widens_authority: bool = False, non_absorbed_domain: str | None = None, prior_transition_issue_number: int | None = None) -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
@@ -1170,7 +1167,7 @@ def classify_agent_os_continuation_tool(repository: str, issue_number: int, oper
         _github_target_entry_guard(
             repository=repository, pr_number=pull_request, operation="read-pull-request"
         )
-    return classify_agent_os_continuation(repository=repository, issue_number=issue_number, operation_id=operation_id, surface_outcome=surface_outcome, approved_alternative_capability=approved_alternative_capability, branch=branch, pull_request=pull_request, checkpoint_id=checkpoint_id, lease_id=lease_id, prior_effect=prior_effect, target_identity_reacquired=target_identity_reacquired, requires_exact_blob_identity=requires_exact_blob_identity, exact_blob_identity_reacquired=exact_blob_identity_reacquired, runtime_surface_transition=runtime_surface_transition, evidence_compatibility_confirmed=evidence_compatibility_confirmed, active_foreign_lease=active_foreign_lease, equivalent_transition_repeated=equivalent_transition_repeated, material_decision_required=material_decision_required, alternative_widens_authority=alternative_widens_authority, non_absorbed_domain=non_absorbed_domain)
+    return classify_agent_os_continuation(repository=repository, issue_number=issue_number, operation_id=operation_id, surface_outcome=surface_outcome, approved_alternative_capability=approved_alternative_capability, branch=branch, pull_request=pull_request, checkpoint_id=checkpoint_id, lease_id=lease_id, prior_effect=prior_effect, target_identity_reacquired=target_identity_reacquired, requires_exact_blob_identity=requires_exact_blob_identity, exact_blob_identity_reacquired=exact_blob_identity_reacquired, runtime_surface_transition=runtime_surface_transition, evidence_compatibility_confirmed=evidence_compatibility_confirmed, active_foreign_lease=active_foreign_lease, equivalent_transition_repeated=equivalent_transition_repeated, material_decision_required=material_decision_required, alternative_widens_authority=alternative_widens_authority, non_absorbed_domain=non_absorbed_domain, prior_transition_issue_number=prior_transition_issue_number)
 
 
 @mcp.tool()

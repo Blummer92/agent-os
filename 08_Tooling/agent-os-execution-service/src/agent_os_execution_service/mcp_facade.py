@@ -7,7 +7,6 @@ discovery index, repair model, Scheduler, lease, or write authority.
 
 from __future__ import annotations
 
-import re
 from dataclasses import asdict
 from typing import Callable, Literal, Mapping, Any, TypedDict
 
@@ -27,7 +26,12 @@ from agent_os_execution_service.failed_repair_admission import DiagnosticSurface
 from scripts.agent_os_issue_acceptance.validation_failure_classifier import ValidationFailureEvidence
 from agent_os_execution_service.validation_supersession import ValidationSupersessionEvidence
 from workflow_scheduler.execution.recovery_progress import RecoverySemanticEvidence
-from scripts.agent_os_execution_interface.mission_completion_admission import evaluate_mission_completion_admission
+from scripts.agent_os_execution_interface.mission_completion_admission import (
+    evaluate_mission_completion_admission,
+    validate_completion_repository,
+)
+from scripts.agent_os_issue_acceptance.satisfaction_snapshot import is_lowercase_hex_digest
+from .executor_routing import ExecutorHandoff
 from scripts.agent_os_execution_interface.post_selection_continuation import (
     ContinuationLineage,
     NonAbsorbedDomain,
@@ -36,8 +40,7 @@ from scripts.agent_os_execution_interface.post_selection_continuation import (
     classify_post_selection_continuation,
 )
 
-_REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
-_HANDOFF_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
+_HANDOFF_PREFIX = "executor-handoff:"
 
 
 class AgentOsContinuationPlan(TypedDict):
@@ -54,42 +57,79 @@ class AgentOsContinuationPlan(TypedDict):
     agent_os_continuation: dict[str, object]
 
 
-def _repository(value: object) -> str:
-    if type(value) is not str or _REPOSITORY_RE.fullmatch(value) is None:
-        raise ValueError("repository must use bounded owner/name syntax")
-    return value
-
-
 def _issue_number(value: object) -> int:
     if type(value) is not int or value < 1:
         raise ValueError("issue_number must be a positive built-in integer")
     return value
 
 
-def _handoff_id(value: object | None) -> str | None:
-    if value is None:
-        return None
-    if type(value) is not str or _HANDOFF_RE.fullmatch(value) is None:
-        raise ValueError("handoff_id must be a canonical executor-handoff identity")
-    return value
-
-
-def plan_agent_os_continuation(*, repository: str, issue_number: int, canonical_handoff_id: str | None = None) -> AgentOsContinuationPlan:
-    repo = _repository(repository); issue = _issue_number(issue_number); handoff = _handoff_id(canonical_handoff_id)
-    if handoff is None:
-        plan: AgentOsContinuationPlan = {"status": "agent-os-route", "repository": repo, "issue_number": issue, "next_operation": "discover-current-handoff", "handoff_id": None, "ingress": None, "execution_authorized": False, "github_writes_authorized": False, "scheduler_invoked": False, "side_effects_performed": False, "agent_os_continuation": {}}
+def plan_agent_os_continuation(
+    *,
+    repository: str,
+    issue_number: int,
+    canonical_handoff_id: str | None = None,
+    canonical_handoff: dict[str, object] | None = None,
+) -> AgentOsContinuationPlan:
+    """Use the existing content-bound handoff to reconcile an opaque ID."""
+    repo = validate_completion_repository(repository)
+    issue = _issue_number(issue_number)
+    handoff_id = canonical_handoff_id
+    reason = None
+    operation: Literal["discover-current-handoff", "resume-existing-handoff", "reconcile-currentness"]
+    if handoff_id is None:
+        operation = "discover-current-handoff"
     else:
-        plan = {"status": "agent-os-route", "repository": repo, "issue_number": issue, "next_operation": "resume-existing-handoff", "handoff_id": handoff, "ingress": f"/agent-os resume {handoff}", "execution_authorized": False, "github_writes_authorized": False, "scheduler_invoked": False, "side_effects_performed": False, "agent_os_continuation": {}}
-    # #3485 R1: attach the canonical non-authorizing payload like every sibling
-    # continuation site. This plan is route discovery only (nothing executed,
-    # nothing invoked), so the projection is never terminal and never blocked;
-    # its action mirrors the plan's own next_operation vocabulary.
-    plan["agent_os_continuation"] = completion_continuation_payload(terminal=False, blocked=False, next_action=plan["next_operation"], reason_codes=())
-    return plan
+        operation = "reconcile-currentness"
+        reason = _handoff_reconciliation_reason(repo, issue, handoff_id, canonical_handoff)
+        if reason is None:
+            operation = "resume-existing-handoff"
+    if reason is not None:
+        handoff_id = None
+    return {
+        "status": "needs-decision" if reason is not None else "agent-os-route",
+        "repository": repo,
+        "issue_number": issue,
+        "next_operation": operation,
+        "handoff_id": handoff_id,
+        "ingress": f"/agent-os resume {handoff_id}" if handoff_id is not None else None,
+        "execution_authorized": False,
+        "github_writes_authorized": False,
+        "scheduler_invoked": False,
+        "side_effects_performed": False,
+        "agent_os_continuation": completion_continuation_payload(
+            terminal=False, blocked=False, next_action=operation,
+            reason_codes=(reason,) if reason is not None else (),
+        ),
+    }
+
+
+def _handoff_reconciliation_reason(
+    repository: str, issue: int, handoff_id: str, canonical_handoff: dict[str, object] | None
+) -> str | None:
+    if (
+        type(handoff_id) is not str
+        or not handoff_id.startswith(_HANDOFF_PREFIX)
+        or not is_lowercase_hex_digest(handoff_id.removeprefix(_HANDOFF_PREFIX), 64)
+    ):
+        return "handoff-identity-invalid"
+    if canonical_handoff is None:
+        return "handoff-target-binding-not-proven"
+    try:
+        handoff = ExecutorHandoff.from_dict(canonical_handoff)
+    except (TypeError, ValueError):
+        return "handoff-evidence-invalid"
+    if handoff.handoff_id != handoff_id:
+        return "handoff-identity-mismatch"
+    if (
+        handoff.repository.casefold() != repository.casefold()
+        or handoff.issue_or_handoff_identity != f"issue:{issue}"
+    ):
+        return "handoff-target-mismatch"
+    return None
 
 
 def activate_agent_os_failed_repair(*, repository: str, issue_number: int, attempt_id: str, failed_hypothesis: str, result_summary: str, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, execute_read: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None, repair_context: str = "failed-pr-repair") -> dict[str, object]:
-    repo = _repository(repository); issue = _issue_number(issue_number)
+    repo = validate_completion_repository(repository); issue = _issue_number(issue_number)
     if type(attempt_id) is not str or not attempt_id: raise ValueError("attempt_id must be non-empty exact text")
     try: context = RepairContext(repair_context)
     except ValueError as exc: raise ValueError("unsupported repair_context") from exc
@@ -118,14 +158,18 @@ def admit_agent_os_failed_repair(*, activation_result: Mapping[str, object], fai
 
 
 def classify_agent_os_mission_completion(*, repository: str, issue_number: int, branch_exists: bool, implementation_commit_count: int, draft_pr_exists: bool, canonical_pr_readback_verified: bool, capable_route_available: bool, subordinate_writes_only: bool, implementation_pr_required: bool = False, live_consumer_required: bool = False, live_consumer_requirement_source: str | None = None, live_consumer_reachability_proven: bool = False, live_consumer_identity: str | None = None, live_consumer_evidence_source: str | None = None, live_consumer_evidence_current: bool = False, live_consumer_evidence_kind: str | None = None, successor_issue_number: int | None = None, successor_current: bool = False, successor_owns_residual_live_acceptance: bool = False, canonical_pr_readback_binding: str | None = None, live_consumer_observation_binding: str | None = None, assignment_goal: str = "engineering-verified", canonical_issue_body: str | None = None, satisfaction: dict[str, object] | None = None, current_issue_body_digest: str | None = None, current_pr_head_sha: str | None = None, satisfaction_head_sha: str | None = None, validation_status: str = "unknown", validation_head_sha: str | None = None, independent_qa_required: bool = True, independent_qa_status: str = "unknown", independent_qa_head_sha: str | None = None) -> dict[str, object]:
-    decision = evaluate_mission_completion_admission(repository=_repository(repository), issue_number=_issue_number(issue_number), branch_exists=branch_exists, implementation_commit_count=implementation_commit_count, draft_pr_exists=draft_pr_exists, canonical_pr_readback_verified=canonical_pr_readback_verified, capable_route_available=capable_route_available, subordinate_writes_only=subordinate_writes_only, implementation_pr_required=implementation_pr_required, live_consumer_required=live_consumer_required, live_consumer_requirement_source=live_consumer_requirement_source, live_consumer_reachability_proven=live_consumer_reachability_proven, live_consumer_identity=live_consumer_identity, live_consumer_evidence_source=live_consumer_evidence_source, live_consumer_evidence_current=live_consumer_evidence_current, live_consumer_evidence_kind=live_consumer_evidence_kind, successor_issue_number=successor_issue_number, successor_current=successor_current, successor_owns_residual_live_acceptance=successor_owns_residual_live_acceptance, canonical_pr_readback_binding=canonical_pr_readback_binding, live_consumer_observation_binding=live_consumer_observation_binding, assignment_goal=assignment_goal, canonical_issue_body=canonical_issue_body, satisfaction=satisfaction, current_issue_body_digest=current_issue_body_digest, current_pr_head_sha=current_pr_head_sha, satisfaction_head_sha=satisfaction_head_sha, validation_status=validation_status, validation_head_sha=validation_head_sha, independent_qa_required=independent_qa_required, independent_qa_status=independent_qa_status, independent_qa_head_sha=independent_qa_head_sha)
+    decision = evaluate_mission_completion_admission(repository=validate_completion_repository(repository), issue_number=_issue_number(issue_number), branch_exists=branch_exists, implementation_commit_count=implementation_commit_count, draft_pr_exists=draft_pr_exists, canonical_pr_readback_verified=canonical_pr_readback_verified, capable_route_available=capable_route_available, subordinate_writes_only=subordinate_writes_only, implementation_pr_required=implementation_pr_required, live_consumer_required=live_consumer_required, live_consumer_requirement_source=live_consumer_requirement_source, live_consumer_reachability_proven=live_consumer_reachability_proven, live_consumer_identity=live_consumer_identity, live_consumer_evidence_source=live_consumer_evidence_source, live_consumer_evidence_current=live_consumer_evidence_current, live_consumer_evidence_kind=live_consumer_evidence_kind, successor_issue_number=successor_issue_number, successor_current=successor_current, successor_owns_residual_live_acceptance=successor_owns_residual_live_acceptance, canonical_pr_readback_binding=canonical_pr_readback_binding, live_consumer_observation_binding=live_consumer_observation_binding, assignment_goal=assignment_goal, canonical_issue_body=canonical_issue_body, satisfaction=satisfaction, current_issue_body_digest=current_issue_body_digest, current_pr_head_sha=current_pr_head_sha, satisfaction_head_sha=satisfaction_head_sha, validation_status=validation_status, validation_head_sha=validation_head_sha, independent_qa_required=independent_qa_required, independent_qa_status=independent_qa_status, independent_qa_head_sha=independent_qa_head_sha)
     payload = asdict(decision); payload["reason_codes"] = list(decision.reason_codes); payload["agent_os_continuation"] = completion_continuation_payload(terminal=decision.completion_admissible, blocked=(not decision.completion_admissible and not decision.capable_route_available), next_action=decision.next_action, reason_codes=decision.reason_codes); return payload
 
-def classify_agent_os_continuation(*, repository: str, issue_number: int, operation_id: str, surface_outcome: str, approved_alternative_capability: str | None = None, branch: str | None = None, pull_request: int | None = None, checkpoint_id: str | None = None, lease_id: str | None = None, prior_effect: str = "none-proven", target_identity_reacquired: bool = False, requires_exact_blob_identity: bool = False, exact_blob_identity_reacquired: bool = False, runtime_surface_transition: bool = False, evidence_compatibility_confirmed: bool = False, active_foreign_lease: bool = False, equivalent_transition_repeated: bool = False, material_decision_required: bool = False, alternative_widens_authority: bool = False, non_absorbed_domain: str | None = None) -> dict[str, object]:
-    repo = _repository(repository); issue = _issue_number(issue_number)
+def classify_agent_os_continuation(*, repository: str, issue_number: int, operation_id: str, surface_outcome: str, approved_alternative_capability: str | None = None, branch: str | None = None, pull_request: int | None = None, checkpoint_id: str | None = None, lease_id: str | None = None, prior_effect: str = "none-proven", target_identity_reacquired: bool = False, requires_exact_blob_identity: bool = False, exact_blob_identity_reacquired: bool = False, runtime_surface_transition: bool = False, evidence_compatibility_confirmed: bool = False, active_foreign_lease: bool = False, equivalent_transition_repeated: bool = False, material_decision_required: bool = False, alternative_widens_authority: bool = False, non_absorbed_domain: str | None = None, prior_transition_issue_number: int | None = None) -> dict[str, object]:
+    repo = validate_completion_repository(repository); issue = _issue_number(issue_number)
     if type(operation_id) is not str or not operation_id: raise ValueError("operation_id must be non-empty exact text")
     try: outcome = ExecutionSurfaceAvailabilityOutcome(surface_outcome); effect = PriorAttemptEffect(prior_effect); domain = None if non_absorbed_domain is None else NonAbsorbedDomain(non_absorbed_domain)
     except ValueError as exc: raise ValueError("unsupported finite Agent OS continuation value") from exc
+    if prior_transition_issue_number is not None:
+        prior_issue = _issue_number(prior_transition_issue_number)
+        if prior_issue != issue and equivalent_transition_repeated is True:
+            equivalent_transition_repeated = False
     decision = classify_post_selection_continuation(PostSelectionAttemptEvidence(operation_id=operation_id, lineage=ContinuationLineage(repository=repo, issue_number=issue, branch=branch, pull_request=pull_request, checkpoint_id=checkpoint_id, lease_id=lease_id), surface_outcome=outcome, approved_alternative_capability=approved_alternative_capability, alternative_widens_authority=alternative_widens_authority, prior_effect=effect, target_identity_reacquired=target_identity_reacquired, requires_exact_blob_identity=requires_exact_blob_identity, exact_blob_identity_reacquired=exact_blob_identity_reacquired, runtime_surface_transition=runtime_surface_transition, evidence_compatibility_confirmed=evidence_compatibility_confirmed, active_foreign_lease=active_foreign_lease, equivalent_transition_repeated=equivalent_transition_repeated, material_decision_required=material_decision_required, non_absorbed_domain=domain))
     payload = asdict(decision); payload["classification"] = decision.classification.value; payload["reason_codes"] = [item.value for item in decision.reason_codes]; payload["obligations"] = [item.value for item in decision.obligations]; payload["lineage"] = asdict(decision.lineage)
     # #3485 R1: project the #1237 decision into the canonical host payload like
