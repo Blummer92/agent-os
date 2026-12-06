@@ -99,13 +99,19 @@ class FileTaskRequestJournal:
     def _read(self, key: str) -> Mapping[str, Any] | None:
         """None when absent. Raises ``JournalUnavailable`` when present but untrustworthy."""
         try:
-            fd = os.open(self._path(key), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            fd = os.open(self._path(key), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
         except FileNotFoundError:
             return None
         except OSError:
             raise JournalUnavailable("journal-entry-unreadable") from None
         try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                    or info.st_nlink != 1 or info.st_mode & 0o077):
+                raise JournalUnavailable("journal-entry-corrupt")
             raw = os.read(fd, 64 * 1024 + 1)
+        except OSError:
+            raise JournalUnavailable("journal-entry-unreadable") from None
         finally:
             os.close(fd)
         try:
@@ -201,8 +207,9 @@ class FileTaskRequestJournal:
 
         ``comments`` must be a COMPLETE, independently read comment population
         for the issue. Exactly one trusted owner comment with this exact body,
-        created no earlier than the claim (minus skew), is adopted. Zero or more
-        than one leaves the claim pending (STOP). This never posts.
+        created between the claim minus skew and the current time plus skew,
+        is adopted. A claim beyond that upper limit, zero matches, or more than
+        one match leaves the claim pending (STOP). This never posts.
         """
         if type(max_clock_skew_seconds) is not int or not 0 <= max_clock_skew_seconds <= 300:
             raise JournalUnavailable("journal-reconcile-invalid")
@@ -218,9 +225,13 @@ class FileTaskRequestJournal:
                 return None
             try:
                 claimed_at = datetime.fromisoformat(claimed)
-                if claimed_at.tzinfo is None:
+                now = self._clock()
+                if claimed_at.utcoffset() is None or now.utcoffset() is None:
                     return None
-                floor = claimed_at - timedelta(seconds=max_clock_skew_seconds)
+                skew = timedelta(seconds=max_clock_skew_seconds)
+                floor, ceiling = claimed_at - skew, now + skew
+                if claimed_at > ceiling:
+                    return None
             except (ValueError, OverflowError):
                 return None
             matches = []
@@ -233,13 +244,13 @@ class FileTaskRequestJournal:
                     created = datetime.fromisoformat(str(comment.get("created_at")).replace("Z", "+00:00"))
                 except ValueError:
                     continue
-                if created.tzinfo is None or created < floor:
+                if created.tzinfo is None or not floor <= created <= ceiling:
                     continue
                 matches.append(comment.get("id"))
             if len(matches) != 1 or type(matches[0]) is not int or matches[0] < 1:
                 return None
             self._write(key, {**entry, "state": "recorded", "comment_id": matches[0],
-                              "recorded_at": self._clock().isoformat(), "reconciled": True})
+                              "recorded_at": now.isoformat(), "reconciled": True})
             return matches[0]
 
 

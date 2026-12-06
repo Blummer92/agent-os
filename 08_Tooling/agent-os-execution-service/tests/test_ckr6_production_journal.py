@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 import multiprocessing
 import os
+import stat
 import subprocess
 import sys
 import textwrap
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -43,7 +45,6 @@ def test_record_refuses_conflicting_id_and_record_without_claim(tmp_path):
 
 
 def test_pending_claim_never_expires_into_a_new_write(tmp_path):
-    from datetime import datetime, timedelta, timezone
     t = [datetime(2026, 1, 1, tzinfo=timezone.utc)]
     j = FileTaskRequestJournal(str(tmp_path / "j"), task_id="t", clock=lambda: t[0])
     assert j.claim(4026, BODY) == 0
@@ -173,9 +174,10 @@ def _trusted(comment):
 
 
 def test_reconcile_adopts_exactly_one_existing_request_and_never_posts(tmp_path):
-    j = journal(tmp_path)
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    j = FileTaskRequestJournal(str(tmp_path / "j"), task_id="t", clock=lambda: now)
     assert j.claim(4026, BODY) == 0
-    created = "2099-01-01T00:00:00Z"
+    created = now.isoformat()
     owner = {"login": "Blummer92", "id": 32861845}
     comments = [{"id": 11, "body": "other", "user": owner, "created_at": created},
                 {"id": 12, "body": BODY, "user": {"login": "x", "id": 1}, "created_at": created}]
@@ -189,3 +191,65 @@ def test_reconcile_adopts_exactly_one_existing_request_and_never_posts(tmp_path)
     one = comments + [{"id": 13, "body": BODY, "user": owner, "created_at": created}]
     assert j.reconcile(4026, BODY, one, is_trusted_request=_trusted, max_clock_skew_seconds=120) == 13
     assert j.claim(4026, BODY) == 13
+
+
+def test_entry_is_opened_nonblocking_and_checked_before_read(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    j = journal(tmp_path)
+    assert j.claim(4026, BODY) == 0
+    real_open, real_fstat, real_read = os.open, os.fstat, os.read
+    entry_fds = set()
+
+    def checked_open(path, flags, *args, **kwargs):
+        is_entry = str(path).endswith(".json")
+        if is_entry:
+            assert flags & os.O_NONBLOCK and flags & os.O_NOFOLLOW
+        fd = real_open(path, flags, *args, **kwargs)
+        if is_entry:
+            entry_fds.add(fd)
+        return fd
+
+    def rejected_descriptor(fd):
+        if fd in entry_fds:
+            return SimpleNamespace(st_mode=stat.S_IFDIR)
+        return real_fstat(fd)
+
+    def unexpected_entry_read(fd, size):
+        assert fd not in entry_fds, "untrusted descriptor must not be read"
+        return real_read(fd, size)
+
+    monkeypatch.setattr(os, "open", checked_open)
+    monkeypatch.setattr(os, "fstat", rejected_descriptor)
+    monkeypatch.setattr(os, "read", unexpected_entry_read)
+    assert j.state(4026, BODY) == "corrupt"
+    assert entry_fds
+    for fd in entry_fds:
+        with pytest.raises(OSError):
+            real_fstat(fd)
+
+
+@pytest.mark.parametrize(("claim_offset", "comment_offset", "expected"), [
+    (0, -120, 17),
+    (0, 120, 17),
+    (0, 121, None),
+    (121, 120, None),
+])
+def test_recovery_obeys_the_inclusive_clock_window(tmp_path, claim_offset, comment_offset, expected):
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    time = [now + timedelta(seconds=claim_offset)]
+    j = FileTaskRequestJournal(str(tmp_path / "j"), task_id="t", clock=lambda: time[0])
+    assert j.claim(4026, BODY) == 0
+    entry, = (tmp_path / "j").glob("*.json")
+    before = entry.read_bytes()
+    time[0] = now
+    comment = {
+        "id": 17, "body": BODY, "user": {"id": 32861845},
+        "created_at": (now + timedelta(seconds=comment_offset)).isoformat(),
+    }
+    assert j.reconcile(4026, BODY, [comment], is_trusted_request=_trusted,
+                       max_clock_skew_seconds=120) == expected
+    assert j.claim(4026, BODY) == expected
+    if expected is None:
+        assert j.state(4026, BODY) == "pending"
+        assert entry.read_bytes() == before
