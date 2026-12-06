@@ -48,7 +48,7 @@ def test_mcp_batch_reuses_same_gate_and_surfaces_unfinished():
     assert batch["terminal"] is False
     assert batch["unfinished_issue_numbers"] == [4400]
     assert batch["lanes"][0]["unresolved_criteria"] == ["2:consumer:missing"]
-    assert batch["lanes"][0]["next_action"] == "reconcile-unresolved-assignment-criteria"
+    assert batch["lanes"][0]["next_action"] == "reacquire-current-acceptance-evidence"
 
 def test_mcp_rejects_omitted_consumer_even_with_matching_caller_digest(monkeypatch):
     from scripts.agent_os_candidate_packet_live_input import (
