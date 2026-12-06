@@ -51,7 +51,6 @@ def test_mcp_batch_reuses_same_gate_and_surfaces_unfinished():
     assert batch["lanes"][0]["next_action"] == "reconcile-unresolved-assignment-criteria"
 
 def test_mcp_rejects_omitted_consumer_even_with_matching_caller_digest(monkeypatch):
-    from agent_os_execution_service.host_github_read_transport import HostGitHubReadTransport
     from scripts.agent_os_candidate_packet_live_input import (
         SingleIssueTransportOutcome, SingleIssueTransportResult,
     )
