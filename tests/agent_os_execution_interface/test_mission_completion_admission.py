@@ -25,7 +25,7 @@ def admission(**overrides):
         "successor_current": False,
         "successor_owns_residual_live_acceptance": False,
         "canonical_pr_readback_binding": "readback-digest:canonical-pr:1985",
-        "assignment_goal": "draft-pr-delivery",
+        "assignment_goal": "engineering-verified",
         "live_consumer_observation_binding": None,
     }
     values.update(overrides)
