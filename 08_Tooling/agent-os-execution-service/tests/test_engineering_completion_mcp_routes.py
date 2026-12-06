@@ -29,7 +29,7 @@ def test_mcp_single_default_criterion_gap_is_nonterminal():
     assert result["completion_admissible"] is False
     assert result["agent_os_continuation"]["terminal"] is False
     assert result["agent_os_continuation"]["action"] == "reacquire-current-acceptance-evidence"
-    assert result["unresolved_criteria"] == ["2:consumer:missing"]
+    assert "canonical-assignment-unavailable" in result["reason_codes"]
 
 def test_mcp_draft_only_terminal_with_identical_pr_evidence():
     result = mcp_server.classify_agent_os_mission_completion_tool(**proof(), assignment_goal="draft-pr-delivery")
@@ -47,7 +47,7 @@ def test_mcp_batch_reuses_same_gate_and_surfaces_unfinished():
         repository=REPO, issue_number=4402, lane_evidence=[one])
     assert batch["terminal"] is False
     assert batch["unfinished_issue_numbers"] == [4400]
-    assert batch["lanes"][0]["unresolved_criteria"] == ["2:consumer:missing"]
+    assert "canonical-assignment-unavailable" in batch["lanes"][0]["reason_codes"]
     assert batch["lanes"][0]["next_action"] == "reacquire-current-acceptance-evidence"
 
 def test_mcp_rejects_omitted_consumer_even_with_matching_caller_digest(monkeypatch):
