@@ -46,7 +46,7 @@ class FakeRunner:
         if not self.strict_lineage:
             if len(argv) >= 6 and argv[0:3] == ("git", "diff", "--name-only") and argv[-2:] == (MERGE_BASE, OLD):
                 return observation(stdout="scripts/example.py\n")
-            if len(argv) >= 3 and argv[0:3] == ("git", "rev-list", "--first-parent") and "--no-merges" in argv:
+            if argv[:3] == ("git", "rev-list", "--no-merges"):
                 return observation(stdout=f"{OLD}\n")
             if len(argv) >= 2 and argv[0:2] == ("git", "diff-tree"):
                 return observation(stdout="scripts/example.py\n")
@@ -605,7 +605,7 @@ def test_strict_lineage_runner_requires_explicit_history_before_one_push():
     assert result.new_head_sha == NEW
     assert runner.observations == []
     assert runner.calls[1][0] == ("git", "diff", "--name-only", "--no-renames", MERGE_BASE, OLD)
-    assert runner.calls[2][0] == ("git", "rev-list", "--first-parent", "--no-merges", f"{MERGE_BASE}..{OLD}")
+    assert runner.calls[2][0] == ("git", "rev-list", "--no-merges", f"{MERGE_BASE}..{OLD}")
     assert runner.calls[3][0] == ("git", "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "--no-renames", OLD)
     assert runner.calls[4][0] == ("git", "rev-list", "--first-parent", "--merges", f"{MERGE_BASE}..{OLD}")
     assert sum("push" in argv for argv, _, _ in runner.calls) == 1
@@ -1090,7 +1090,7 @@ def test_lineage_commit_history_probe_failure_blocks_without_publication(monkeyp
     original_run = runner.run
 
     def fail_history(argv, *, cwd, env):
-        if tuple(argv[:4]) == ("git", "rev-list", "--first-parent", "--no-merges"):
+        if tuple(argv[:3]) == ("git", "rev-list", "--no-merges"):
             return observation(return_code=1)
         return original_run(argv, cwd=cwd, env=env)
 
@@ -1149,19 +1149,19 @@ def test_lineage_integrity_rejects_path_introduced_only_by_hand_built_merge(tmp_
     base = _commit_file(repo, "base.txt", "base\n", "base")
 
     _git(repo, "switch", "-qc", "main-line", base)
-    main_head = _commit_file(repo, "protected.txt", "new-main\n", "main fix")
+    main_head = _commit_file(repo, "main.txt", "new-main\n", "main fix")
+    _git(repo, "switch", "-qc", "unrelated", base)
+    unrelated = _commit_file(repo, "protected.txt", "unrelated\n", "unrelated work")
 
     _git(repo, "switch", "-qc", "feature", base)
     feature_commit = _commit_file(repo, "feature.txt", "feature\n", "feature work")
 
-    # Manufacture the incident shape: two parents, but reuse main's tree wholesale.
-    # protected.txt now appears in the PR net diff even though no non-merge feature
-    # commit ever touched it.
-    main_tree = _git_out(repo, "rev-parse", f"{main_head}^{{tree}}")
+    # Neither parent contains this path; only the proposed merge introduces it.
+    unrelated_tree = _git_out(repo, "rev-parse", f"{unrelated}^{{tree}}")
     stale_merge = _git_out(
         repo,
         "commit-tree",
-        main_tree,
+        unrelated_tree,
         "-p",
         feature_commit,
         "-p",
@@ -1196,6 +1196,27 @@ def test_lineage_integrity_accepts_paths_owned_by_non_merge_feature_commits(tmp_
     )
     assert blocker is None
 
+
+
+def test_lineage_integrity_accepts_clean_side_branch_paths(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.name", "Agent OS Test")
+    _git(repo, "config", "user.email", "agent-os-test@example.invalid")
+    base = _commit_file(repo, "base.txt", "base\n", "base")
+
+    _git(repo, "switch", "-qc", "side", base)
+    _commit_file(repo, "side.txt", "side\n", "side feature")
+    _git(repo, "switch", "-qc", "feature", base)
+    _commit_file(repo, "feature.txt", "feature\n", "first-parent feature")
+    _git(repo, "merge", "--no-ff", "--no-edit", "side")
+
+    assert _local_integrity_provider(repo)._lineage_integrity_blocker(
+        merge_base_sha=base,
+        expected_head_sha=_git_out(repo, "rev-parse", "HEAD"),
+        admitted_paths=("feature.txt", "side.txt"),
+    ) is None
 
 
 def test_lineage_integrity_rejects_merge_commit_tree_that_differs_from_clean_git_merge(tmp_path):
