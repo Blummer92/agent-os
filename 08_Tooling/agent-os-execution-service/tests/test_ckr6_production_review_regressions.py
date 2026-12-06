@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from agent_os_execution_service.ckr6_production.config import PROVIDER_CREDENTIAL_ENV, ConfigError, _provider
 from agent_os_execution_service.ckr6_production.factory import _provider_backend
 from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
@@ -20,21 +22,49 @@ def _settings(ca_file):
     return _provider({"base_url": "https://provider.example", "wire": "agent-os-v1", "ca_file": str(ca_file)})
 
 
-class ReviewRegressions(unittest.TestCase):
-    def test_unusable_ca_paths_are_refused(self):
-        for shape in ("missing", "directory", "unreadable"):
-            with self.subTest(shape=shape), TemporaryDirectory() as work:
-                path = Path(work) / "ca.pem"
-                if shape == "directory":
-                    path.mkdir()
-                if shape == "unreadable":
-                    path.touch()
-                check = os.access
-                with patch.object(os, "access", side_effect=lambda p, mode: (
-                    False if shape == "unreadable" and p == str(path) else check(p, mode)
-                )), self.assertRaisesRegex(ConfigError, "^config-provider-ca-file-invalid$"):
-                    _settings(path)
+@pytest.mark.parametrize("shape", ["missing", "directory", "unreadable"])
+def test_unusable_ca_paths_are_refused(shape):
+    with TemporaryDirectory() as work:
+        path = Path(work) / "ca.pem"
+        if shape == "directory":
+            path.mkdir()
+        if shape == "unreadable":
+            path.touch()
+        check = os.access
+        with patch.object(os, "access", side_effect=lambda p, mode: (
+            False if shape == "unreadable" and p == str(path) else check(p, mode)
+        )), pytest.raises(ConfigError, match="^config-provider-ca-file-invalid$"):
+            _settings(path)
 
+
+@pytest.mark.parametrize(
+    "claimed_at",
+    [None, "invalid", "2026-01-01T00:00:00", "0001-01-01T00:00:00+00:00"],
+    ids=["missing", "malformed", "naive", "underflow"],
+)
+def test_unusable_pending_timestamp_cannot_reconcile_or_reopen_claim(claimed_at):
+    utc = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    with TemporaryDirectory() as work:
+        directory = Path(work) / "journal"
+        journal = FileTaskRequestJournal(str(directory), task_id="qa", clock=lambda: utc)
+        assert journal.claim(4026, "request") == 0
+        (path,) = directory.glob("*.json")
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        if claimed_at is None:
+            del entry["claimed_at"]
+        else:
+            entry["claimed_at"] = claimed_at
+        path.write_text(json.dumps(entry), encoding="utf-8")
+        comments = [{"id": 17, "body": "request", "created_at": utc.isoformat()}]
+        assert journal.reconcile(
+            4026, "request", comments, is_trusted_request=lambda _: True, max_clock_skew_seconds=60,
+        ) is None
+        assert journal.state(4026, "request") == "pending"
+        assert journal.claim(4026, "request") is None
+
+
+
+class ReviewRegressions(unittest.TestCase):
     def test_invalid_pem_does_not_leak_startup_exception(self):
         with TemporaryDirectory() as work:
             path = Path(work) / "ca.pem"
@@ -50,26 +80,6 @@ class ReviewRegressions(unittest.TestCase):
         backend = _provider_backend(SimpleNamespace(provider=_settings(CA_FILE)), {PROVIDER_CREDENTIAL_ENV: "test-only"})
         self.assertTrue(backend._context.check_hostname)
         self.assertEqual(backend._context.verify_mode, ssl.CERT_REQUIRED)
-
-    def test_unusable_pending_timestamp_cannot_reconcile_or_reopen_claim(self):
-        utc = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        for claimed_at in (None, "invalid", "2026-01-01T00:00:00", "0001-01-01T00:00:00+00:00"):
-            with self.subTest(claimed_at=claimed_at), TemporaryDirectory() as work:
-                directory = Path(work) / "journal"
-                journal = FileTaskRequestJournal(str(directory), task_id="qa", clock=lambda: utc)
-                self.assertEqual(journal.claim(4026, "request"), 0)
-                (path,) = directory.glob("*.json")
-                entry = json.loads(path.read_text(encoding="utf-8"))
-                if claimed_at is None:
-                    del entry["claimed_at"]
-                else:
-                    entry["claimed_at"] = claimed_at
-                path.write_text(json.dumps(entry), encoding="utf-8")
-                comments = [{"id": 17, "body": "request", "created_at": utc.isoformat()}]
-                self.assertIsNone(journal.reconcile(4026, "request", comments, is_trusted_request=lambda _: True,
-                                                    max_clock_skew_seconds=60))
-                self.assertEqual(journal.state(4026, "request"), "pending")
-                self.assertIsNone(journal.claim(4026, "request"))
 
     def test_valid_pending_claim_adopts_once(self):
         utc = datetime(2026, 1, 1, tzinfo=timezone.utc)
