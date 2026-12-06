@@ -80,6 +80,7 @@ def test_vm_runtime_mcp_projects_completed_delivery_as_terminal() -> None:
         draft_pr_exists=True,
         canonical_pr_readback_verified=True,
         canonical_pr_readback_binding="readback-digest:canonical-pr:2220",
+        assignment_goal="draft-pr-delivery",
         capable_route_available=True,
         subordinate_writes_only=False,
     )
