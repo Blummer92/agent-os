@@ -605,7 +605,7 @@ def test_strict_lineage_runner_requires_explicit_history_before_one_push():
     assert result.new_head_sha == NEW
     assert runner.observations == []
     assert runner.calls[1][0] == ("git", "diff", "--name-only", "--no-renames", MERGE_BASE, OLD)
-    assert runner.calls[2][0] == ("git", "rev-list", "--no-merges", f"{MERGE_BASE}..{OLD}")
+    assert runner.calls[2][0] == ("git", "rev-list", "--no-merges", "--max-count=257", f"{MERGE_BASE}..{OLD}")
     assert runner.calls[3][0] == ("git", "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "--no-renames", OLD)
     assert runner.calls[4][0] == ("git", "rev-list", "--first-parent", "--merges", f"{MERGE_BASE}..{OLD}")
     assert sum("push" in argv for argv, _, _ in runner.calls) == 1
@@ -1101,6 +1101,38 @@ def test_lineage_commit_history_probe_failure_blocks_without_publication(monkeyp
     )
     assert result == "lineage-integrity.commit-history-unavailable"
     assert all("push" not in argv for argv, _, _ in runner.calls)
+
+
+def test_lineage_commit_history_limit(monkeypatch):
+    runner = FakeRunner([])
+    original_run = runner.run
+    commands = []
+
+    count = 257
+
+    def read_history(argv, *, cwd, env):
+        commands.append(tuple(argv))
+        if tuple(argv[:3]) == ("git", "rev-list", "--no-merges"):
+            return observation(stdout="".join(f"{i:040x}\n" for i in range(1, count + 1)))
+        return original_run(argv, cwd=cwd, env=env)
+
+    monkeypatch.setattr(runner, "run", read_history)
+    result = provider(FakeBacking(snapshot()), runner)._lineage_integrity_blocker(
+        merge_base_sha=MERGE_BASE, expected_head_sha=OLD,
+        admitted_paths=("scripts/example.py",),
+    )
+    assert result == "lineage-integrity.commit-history-too-large"
+    assert "--max-count=257" in commands[1]
+    assert not any(argv[1] in ("diff-tree", "push") for argv in commands)
+
+    count = 256
+    commands.clear()
+    assert provider(FakeBacking(snapshot()), runner)._lineage_integrity_blocker(
+        merge_base_sha=MERGE_BASE, expected_head_sha=OLD,
+        admitted_paths=("scripts/example.py",),
+    ) is None
+    assert sum(argv[1] == "diff-tree" for argv in commands) == count
+    assert not any(argv[1] == "push" for argv in commands)
 
 
 def test_lineage_malformed_merge_parents_block_before_transport():
