@@ -108,10 +108,26 @@ class StaffRegressions(ReportCase):
 
         self.assertEqual(parsed["on"]["workflow_run"]["workflows"], ["Agent OS Validation Gate"])
         self.assertEqual(parsed["on"]["workflow_run"]["types"], ["completed"])
+        self.assertEqual(set(parsed["on"]), {"workflow_run", "workflow_dispatch"})
+        self.assertEqual(set(parsed["jobs"]), {"review"})
+        pr_path = path.with_name("agent-os-post-merge-learning-pr.yml")
+        premerge = yaml.load(pr_path.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(set(premerge["on"]), {"pull_request"})
+        self.assertEqual(premerge["permissions"], {"contents": "read"})
+        self.assertEqual(set(premerge["jobs"]), {"premerge_tests"})
+        pr_steps = premerge["jobs"]["premerge_tests"]["steps"]
+        self.assertEqual(pr_steps[0]["with"], {
+            "ref": "${{ github.event.pull_request.head.sha }}",
+            "persist-credentials": "false",
+        })
+        self.assertNotIn("pull_request", path.read_text())
         self.assertEqual(
-            parsed["jobs"]["premerge_tests"]["steps"][0]["with"]["ref"],
-            "${{ github.event.pull_request.head.sha }}",
+            [step["uses"].split("@")[0] for step in pr_steps if "uses" in step],
+            ["actions/checkout", "actions/setup-python"],
         )
+        for step in (*pr_steps, *steps):
+            self.assertNotIn("cache", step.get("with", {}))
+            self.assertNotIn("actions/cache", step.get("uses", ""))
         analysis = next(step for step in steps if step.get("name") == "Read-only exact-merge analysis")
         self.assertNotIn("GITHUB_TOKEN", analysis["env"])
         for flag in ("--merge-sha", "--pr-number", "--validation-run-id", "--output"):

@@ -100,8 +100,10 @@ class WorkflowBehaviorTests(unittest.TestCase):
 
     def test_workflow_scope_and_analyzer_revision(self):
         self.assertEqual(self.job["if"], (
-            "${{ github.event_name == 'workflow_dispatch' || "
-            "(github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') }}"
+            "${{ github.ref == 'refs/heads/main' && "
+            "(github.event_name == 'workflow_dispatch' || "
+            "(github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && "
+            "github.event.workflow_run.head_branch == 'main')) }}"
         ))
         checkout = self.job["steps"][0]
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))

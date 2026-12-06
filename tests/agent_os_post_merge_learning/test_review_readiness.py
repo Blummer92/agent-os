@@ -23,11 +23,15 @@ class ReviewReadinessTests(ReportCase):
                 self.assertEqual(reader.requests.count(VALIDATION), 1)
 
     def test_both_workflow_jobs_use_same_count_checked_runner(self):
-        path = repo_root() / ".github/workflows/agent-os-post-merge-learning.yml"
-        jobs = yaml.load(path.read_text(), Loader=yaml.BaseLoader)["jobs"]
-        for job, name in (("premerge_tests", "Run exact PR revision regression suite"),
-                          ("review", "Positive and hard-negative tests")):
+        flows = repo_root() / ".github/workflows"
+        for filename, job, name in (
+            ("agent-os-post-merge-learning.yml", "review", "Positive and hard-negative tests"),
+            ("agent-os-post-merge-learning-pr.yml", "premerge_tests", "Run exact PR revision regression suite"),
+        ):
             with self.subTest(job=job):
+                path = flows / filename
+                self.assertTrue(path.is_file(), filename)
+                jobs = yaml.load(path.read_text(), Loader=yaml.BaseLoader)["jobs"]
                 step = next(s for s in jobs[job]["steps"] if s.get("name") == name)
                 self.assertEqual(step["run"], "python tests/agent_os_post_merge_learning/run_suite.py")
 

@@ -1,11 +1,6 @@
 name: Agent OS Post-Merge Learning Review
 
 on:
-  pull_request:
-    paths:
-      - "scripts/agent_os_post_merge_learning/**"
-      - "tests/agent_os_post_merge_learning/**"
-      - ".github/workflows/agent-os-post-merge-learning.yml"
   workflow_run:
     workflows: ["Agent OS Validation Gate"]
     types: [completed]
@@ -26,28 +21,13 @@ permissions:
   contents: read
 
 jobs:
-  premerge_tests:
-    name: Post-merge learning positive and negative tests
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-      - name: Install existing workflow-test YAML parser
-        run: python -m pip install "PyYAML==6.0.3"
-      - name: Run exact PR revision regression suite
-        env:
-          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/08_Tooling/agent-memory-context-manager/src
-        run: python tests/agent_os_post_merge_learning/run_suite.py
-
   review:
     name: Post-merge learning evidence (read only)
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') }}
+    if: >-
+      ${{ github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
