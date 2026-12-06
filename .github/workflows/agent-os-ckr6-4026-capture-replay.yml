@@ -1,0 +1,374 @@
+# One-time, owner-only, read-only capture + frozen replay for #4026.
+#
+# Purpose: finish the blind 500-PR CKR lesson-selection investigation by
+# capturing the canonical Lessons catalog once through the EXISTING read-only
+# Notion binding, then running the frozen retrospective + draft replay against
+# that same snapshot. There is no approved existing workflow that runs the
+# capture; see ckr-500-selection-finish/ACTIONS_ROUTE_REPORT.md.
+#
+# Private by design (revised 2026-12-05 after owner correction):
+# - NO frozen input is committed to public main. The frozen requests, the five
+#   wording arms, the cohort index, and the 14 draft proposals are staged
+#   through a PRIVATE input path (owner-supplied private repo + token, §OWNER
+#   TO CONFIRM below) and hash-verified in-run before any use. The only files
+#   committed here are code (capture_snapshot.py, replay.py), a synthetic
+#   dry-run fixture, a validation test, and this workflow.
+# - NO artifact export. The export goes only to the private destination (the
+#   same private repo, under runs/). Masked is not private: there is no
+#   actions/upload-artifact step anywhere in this file.
+# - ZIP B and the arm key are OUT of this job. The job exports predictions
+#   with arm names intact; the coordinator masks them after receipt, before
+#   any reviewer sees them. ZIP B never enters the runner.
+# - Preflight BEFORE capture. The job runs in two modes (workflow_dispatch
+#   input `mode`). `dry-run` proves BOTH private transfer paths with one
+#   fake case and no Notion token: the job fetches the private inputs and
+#   verifies their hashes, runs the pinned selector on the synthetic
+#   fixture, and exports the one-case output to the private destination; the
+#   reviewer retrieves that output and verifies its hash, producing the
+#   dry-run receipt. `full` mode first verifies that dry-run receipt (the
+#   owner supplies its hash as the `dry_run_receipt_sha256` input) and stops
+#   before the capture if the receipt is absent or mismatched. Only then
+#   does the capture run. The old freeze/upload check ran after capture;
+#   that is not a preflight and is gone.
+# - Scope (owner-approved 2026-12-05, revised same day):
+# - workflow_dispatch ONLY. No issue_comment trigger, no schedule, no retries.
+# - Owner-gated: only Blummer92 (actor id 32861845) dispatching on main.
+# - permissions: contents: read only (public repo). Writes to the PRIVATE
+#   repo happen with the owner-supplied token, not GITHUB_TOKEN, so this
+#   workflow expands no permission on the public repo.
+# - Secrets: the EXISTING Notion binding already used by agent-os-ckr6.yml
+#   (secrets.NOTION_TOKEN + vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID),
+#   plus the owner-supplied private-route token below. No Notion writes.
+# - Selector runtime is pinned to cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5
+#   via git archive, installed into a venv with pip (CKR6 pattern), not
+#   current main code.
+# - The raw catalog snapshot NEVER leaves the runner. The run exports only
+#   predictions + diagnostics + the snapshot manifest (counts, hashes,
+#   timestamp, query, pagination receipts) to the private destination.
+#
+# OWNER TO CONFIRM (the private route does not exist yet — without it, this
+# workflow cannot run; see the revision note):
+# - vars.CKR6_4026_PRIVATE_REPO: the private repo, e.g.
+#   Blummer92/agent-os-4026-private. Layout: inputs/requests.jsonl,
+#   inputs/LL122_WORDING_ARMS.json, inputs/COHORT_500_SOURCE_INDEX.csv,
+#   inputs/NEW_PROPOSALS_OFFLINE_ONLY.json. Exports go to runs/<...>/.
+# - secrets.CKR6_4026_PRIVATE_TOKEN: a fine-grained PAT with contents
+#   read+write on that repo, stored as a repo secret by the owner.
+# - Reviewer retrieval: the owner grants the Muse GitHub App read access to
+#   the private repo (so the coordinator can fetch the export), or downloads
+#   the export and hands it to Muse.
+#
+# Retirement: after the predictions are exported and the independent reviewer
+# has them, a follow-up PR deletes this workflow file and
+# 08_Tooling/ckr6-4026-one-time/. The private repo's runs/ directory is the
+# owner's to keep or delete. This workflow cannot run again once deleted,
+# and cannot run at all before the owner dispatches it.
+name: "Agent OS CKR6 #4026 One-Time Capture and Replay"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run proves both private transfer paths with one fake case (no Notion token); full runs the capture + frozen replay after the dry-run receipt is verified"
+        type: choice
+        options:
+          - dry-run
+          - full
+        default: dry-run
+        required: true
+      dry_run_receipt_sha256:
+        description: "Full mode only: sha256 of the owner-approved dry-run manifest (runs/dry-run/manifest.json in the private repo). The run stops before capture if it does not match."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-os-ckr6-4026-capture-replay-${{ github.repository_id }}
+  cancel-in-progress: false
+
+jobs:
+  capture-replay:
+    name: "One-time #4026 capture and frozen replay"
+    if: ${{ github.event_name == 'workflow_dispatch' && github.actor == 'Blummer92' && github.actor_id == 32861845 && github.triggering_actor == 'Blummer92' && github.ref == 'refs/heads/main' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out default-branch code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Fetch private inputs and verify hashes
+        env:
+          GH_TOKEN: ${{ secrets.CKR6_4026_PRIVATE_TOKEN }}
+          PRIVATE_REPO: ${{ vars.CKR6_4026_PRIVATE_REPO }}
+          EXPECTED_REQUESTS_SHA256: 31705f531d0745f90081f4b8cd995a582985d1428c1165f066f272805baf9a41
+          EXPECTED_ARMS_SHA256: 6e83415ec420f7c7c2842647821f92f033fee3acb5235d59eb15f553e703801f
+          EXPECTED_COHORT_SHA256: 5b722510defe946f784f4e926db537cc54e6cdf84387a45ad4baaa2ce5261637
+          EXPECTED_PROPOSALS_SHA256: 1aa4539309a3189d505298be2895e2336a92cceee294c8008683f16b80adfcf1
+        run: |
+          set -euo pipefail
+          test -n "$PRIVATE_REPO"
+          test -n "$GH_TOKEN"
+          test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          gh repo clone "$PRIVATE_REPO" "$RUNNER_TEMP/ckr6-4026-private" -- --depth 1
+          cd "$RUNNER_TEMP/ckr6-4026-private/inputs"
+          echo "${EXPECTED_REQUESTS_SHA256}  requests.jsonl" | sha256sum --check --strict -
+          echo "${EXPECTED_ARMS_SHA256}  LL122_WORDING_ARMS.json" | sha256sum --check --strict -
+          echo "${EXPECTED_COHORT_SHA256}  COHORT_500_SOURCE_INDEX.csv" | sha256sum --check --strict -
+          echo "${EXPECTED_PROPOSALS_SHA256}  NEW_PROPOSALS_OFFLINE_ONLY.json" | sha256sum --check --strict -
+          echo "private inputs verified"
+
+      - name: Preflight gate (full mode only) — verify dry-run receipt before capture
+        if: ${{ inputs.mode == 'full' }}
+        env:
+          EXPECTED_RECEIPT_SHA256: ${{ inputs.dry_run_receipt_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PYBLOCK'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026-private/runs/dry-run"
+          data = (root / "manifest.json").read_bytes()
+          m = json.loads(data)
+          names = ("predictions.jsonl", "diagnostics.jsonl")
+          if (hashlib.sha256(data).hexdigest() != os.environ["EXPECTED_RECEIPT_SHA256"]
+                  or m.get("schema") != "ckr6-4026-dry-run-manifest/v1"
+                  or m.get("mode") != "dry-run" or m.get("issue") != 4026
+                  or m.get("selector_commit") != "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5"
+                  or m.get("workflow_sha") != os.environ["GITHUB_WORKFLOW_SHA"]
+                  or not str(m.get("run_id", "")).isdecimal()
+                  or m.get("run_attempt") != "1"
+                  or m.get("counts", {}).get("predictions_total") != 15
+                  or m.get("exports") != {n: hashlib.sha256((root / n).read_bytes()).hexdigest() for n in names}):
+              raise SystemExit("dry-run receipt did not verify")
+          print("dry-run receipt verified")
+          PYBLOCK
+
+      - name: Install pinned selector runtime
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pin-runtime
+          git archive cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5 \
+            08_Tooling/reusable-capability-registry \
+            08_Tooling/agent-memory-context-manager \
+            08_Tooling/workflow-scheduler \
+            08_Tooling/agent-os-execution-service \
+            src pyproject.toml | tar -x -C /tmp/pin-runtime
+          python3 -m venv "$RUNNER_TEMP/ckr6-4026-venv"
+          "$RUNNER_TEMP/ckr6-4026-venv/bin/python" -m pip install \
+            -e /tmp/pin-runtime/08_Tooling/reusable-capability-registry \
+            -e /tmp/pin-runtime/08_Tooling/agent-memory-context-manager \
+            -e /tmp/pin-runtime/08_Tooling/workflow-scheduler \
+            -e /tmp/pin-runtime/src \
+            -e /tmp/pin-runtime \
+            -e /tmp/pin-runtime/08_Tooling/agent-os-execution-service
+
+      - name: Dry-run — one fake case, no Notion token (dry-run mode only)
+        if: ${{ inputs.mode == 'dry-run' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ckr6-4026"
+          "$RUNNER_TEMP/ckr6-4026-venv/bin/python" 08_Tooling/ckr6-4026-one-time/replay.py \
+            --requests 08_Tooling/ckr6-4026-one-time/dry-run-fixture/requests-one-case.jsonl \
+            --arms "$RUNNER_TEMP/ckr6-4026-private/inputs/LL122_WORDING_ARMS.json" \
+            --drafts "$RUNNER_TEMP/ckr6-4026-private/inputs/NEW_PROPOSALS_OFFLINE_ONLY.json" \
+            --snapshot 08_Tooling/ckr6-4026-one-time/dry-run-fixture/snapshot \
+            --cases 08_Tooling/ckr6-4026-one-time/dry-run-fixture/cases.txt \
+            --out "$RUNNER_TEMP/ckr6-4026/replay"
+
+      - name: Freeze dry-run output and export to private destination (dry-run mode only)
+        id: export-dry-run
+        if: ${{ inputs.mode == 'dry-run' }}
+        env:
+          GH_TOKEN: ${{ secrets.CKR6_4026_PRIVATE_TOKEN }}
+          PRIVATE_REPO: ${{ vars.CKR6_4026_PRIVATE_REPO }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          run = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026"
+          replay_dir = run / "replay"
+          export = run / "export"
+          export.mkdir(parents=True, exist_ok=True)
+
+          def sha256_file(path: Path) -> str:
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          preds = [json.loads(line) for line in (replay_dir / "predictions.jsonl").read_text().splitlines() if line.strip()]
+          report = [json.loads(line) for line in (replay_dir / "selection_report.jsonl").read_text().splitlines() if line.strip()]
+          assert len(preds) == 15, f"expected 15 dry-run prediction rows, got {len(preds)}"
+          # No arm key anywhere in this job: predictions keep arm names; the
+          # coordinator masks them after receipt. ZIP B never enters the runner.
+          (export / "predictions.jsonl").write_text("".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in preds))
+          (export / "diagnostics.jsonl").write_text("".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in report))
+          manifest = {
+              "schema": "ckr6-4026-dry-run-manifest/v1",
+              "issue": 4026,
+              "mode": "dry-run",
+              "selector_commit": "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5",
+              "workflow_commit": os.environ["GITHUB_SHA"],
+              "workflow_sha": os.environ["GITHUB_WORKFLOW_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "counts": {"predictions_total": len(preds), "by_view_status": [{"view": v, "status": s, "count": n} for (v, s), n in sorted(Counter((r["view"], r["status"]) for r in preds).items())]},
+              "exports": {},
+          }
+          for name in ("predictions.jsonl", "diagnostics.jsonl"):
+              manifest["exports"][name] = sha256_file(export / name)
+          (export / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=1) + "\n")
+          print(f"dry-run exported {len(preds)} rows")
+          PY
+          gh auth setup-git
+          cd "$RUNNER_TEMP/ckr6-4026-private"
+          git pull --ff-only
+          rm -rf runs/dry-run
+          mkdir -p runs/dry-run
+          cp "$RUNNER_TEMP/ckr6-4026/export/predictions.jsonl" "$RUNNER_TEMP/ckr6-4026/export/diagnostics.jsonl" "$RUNNER_TEMP/ckr6-4026/export/manifest.json" runs/dry-run/
+          git add runs/dry-run
+          git -c user.name="agent-os-ckr6-4026" -c user.email="ckr6-4026@users.noreply.github.com" commit -m "CKR6 #4026 dry-run receipt (run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT})"
+          test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          git push
+
+      - name: Capture canonical catalog snapshot (full mode only)
+        if: ${{ inputs.mode == 'full' }}
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
+          test -n "$NOTION_TOKEN"
+          mkdir -p "$RUNNER_TEMP/ckr6-4026"
+          "$RUNNER_TEMP/ckr6-4026-venv/bin/python" 08_Tooling/ckr6-4026-one-time/capture_snapshot.py "$RUNNER_TEMP/ckr6-4026/snapshot"
+
+      - name: Run frozen retrospective + draft replay (full mode only)
+        if: ${{ inputs.mode == 'full' }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/ckr6-4026-venv/bin/python" 08_Tooling/ckr6-4026-one-time/replay.py \
+            --requests "$RUNNER_TEMP/ckr6-4026-private/inputs/requests.jsonl" \
+            --arms "$RUNNER_TEMP/ckr6-4026-private/inputs/LL122_WORDING_ARMS.json" \
+            --drafts "$RUNNER_TEMP/ckr6-4026-private/inputs/NEW_PROPOSALS_OFFLINE_ONLY.json" \
+            --snapshot "$RUNNER_TEMP/ckr6-4026/snapshot" \
+            --out "$RUNNER_TEMP/ckr6-4026/replay"
+
+      - name: Freeze predictions and export to private destination (full mode only)
+        id: export-full
+        if: ${{ inputs.mode == 'full' }}
+        env:
+          GH_TOKEN: ${{ secrets.CKR6_4026_PRIVATE_TOKEN }}
+          PRIVATE_REPO: ${{ vars.CKR6_4026_PRIVATE_REPO }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          run = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026"
+          replay_dir = run / "replay"
+          export = run / "export"
+          export.mkdir(parents=True, exist_ok=True)
+
+          def sha256_file(path: Path) -> str:
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          receipt = json.loads((run / "snapshot" / "receipt.json").read_text())
+          assert receipt["complete"] is True and receipt["total_rows"] > 0, "snapshot receipt is not complete"
+
+          preds = [json.loads(line) for line in (replay_dir / "predictions.jsonl").read_text().splitlines() if line.strip()]
+          report = [json.loads(line) for line in (replay_dir / "selection_report.jsonl").read_text().splitlines() if line.strip()]
+          assert len(preds) == 7500, f"expected 7500 prediction rows, got {len(preds)}"
+          # No arm key anywhere in this job: predictions keep arm names; the
+          # coordinator masks them after receipt, before any reviewer sees
+          # them. ZIP B never enters the runner.
+          (export / "predictions.jsonl").write_text("".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in preds))
+          (export / "diagnostics.jsonl").write_text("".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in report))
+          (export / "receipt.json").write_bytes((run / "snapshot" / "receipt.json").read_bytes())
+          manifest = {
+              "schema": "ckr6-4026-capture-replay-manifest/v1",
+              "issue": 4026,
+              "mode": "full",
+              "selector_commit": "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5",
+              "workflow_commit": os.environ["GITHUB_SHA"],
+              "workflow_sha": os.environ["GITHUB_WORKFLOW_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "snapshot": {
+                  "complete": receipt["complete"],
+                  "total_rows": receipt["total_rows"],
+                  "pages": len(receipt["pages"]),
+                  "captured_utc": receipt["captured_utc"],
+                  "receipt_sha256": sha256_file(run / "snapshot" / "receipt.json"),
+              },
+              "counts": {
+                  "predictions_total": len(preds),
+                  "by_view_status": [{"view": v, "status": s, "count": n} for (v, s), n in sorted(Counter((r["view"], r["status"]) for r in preds).items())],
+              },
+              "exports": {},
+          }
+          for name in ("predictions.jsonl", "diagnostics.jsonl", "receipt.json"):
+              manifest["exports"][name] = sha256_file(export / name)
+          (export / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=1) + "\n")
+          print(f"exported {len(preds)} rows; snapshot {receipt['total_rows']} rows, {len(receipt['pages'])} pages")
+          PY
+          gh auth setup-git
+          cd "$RUNNER_TEMP/ckr6-4026-private"
+          git pull --ff-only
+          DEST="runs/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-full"
+          mkdir -p "$DEST"
+          cp "$RUNNER_TEMP/ckr6-4026/export/predictions.jsonl" "$RUNNER_TEMP/ckr6-4026/export/diagnostics.jsonl" "$RUNNER_TEMP/ckr6-4026/export/receipt.json" "$RUNNER_TEMP/ckr6-4026/export/manifest.json" "$DEST/"
+          git add "$DEST"
+          git -c user.name="agent-os-ckr6-4026" -c user.email="ckr6-4026@users.noreply.github.com" commit -m "CKR6 #4026 full-run export (run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT})"
+          test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          git push
+
+      - name: Publish sanitized completion receipt
+        if: ${{ always() }}
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          EXPORT_DRY_OUTCOME: ${{ steps.export-dry-run.outcome }}
+          EXPORT_FULL_OUTCOME: ${{ steps.export-full.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026" / "export"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## Agent OS CKR6 #4026 one-time capture and replay\n\n")
+              summary.write(f"Mode: `{os.environ.get('INPUT_MODE', 'unknown')}`\n\n")
+              manifest_path = root / "manifest.json"
+              if "success" in (os.environ.get("EXPORT_DRY_OUTCOME"), os.environ.get("EXPORT_FULL_OUTCOME")) and manifest_path.exists():
+                  m = json.loads(manifest_path.read_text())
+                  if m["mode"] == "dry-run":
+                      summary.write(f"Dry-run predictions exported: `{m['counts']['predictions_total']}`\n\n")
+                      summary.write(f"By view/status: `{m['counts']['by_view_status']}`\n\n")
+                  else:
+                      s = m["snapshot"]
+                      summary.write(f"Snapshot: complete=`{s['complete']}`, rows=`{s['total_rows']}`, pages=`{s['pages']}`, captured=`{s['captured_utc']}`\n\n")
+                      summary.write(f"Predictions exported: `{m['counts']['predictions_total']}`\n\n")
+                      summary.write(f"By view/status: `{m['counts']['by_view_status']}`\n\n")
+                  summary.write(f"Run: `{m['run_id']}` attempt `{m['run_attempt']}`; selector `{m['selector_commit']}`\n")
+              else:
+                  summary.write("Private export was not confirmed. Verify the destination before retrying.\n")
+          PY

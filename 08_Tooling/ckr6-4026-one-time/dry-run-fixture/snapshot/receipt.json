@@ -1,0 +1,12 @@
+{
+ "pages": [
+  {
+   "file": "page_000.json",
+   "has_more": false,
+   "next_cursor_present": false,
+   "rows": 3,
+   "sha256": "c4314d161506b959df627fc043a2c6fd9597467cbbd430b997e2ab5394fc96ec"
+  }
+ ],
+ "schema": "dry-run-fixture/v1"
+}
