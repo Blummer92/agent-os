@@ -33,8 +33,9 @@ def test_mcp_single_default_criterion_gap_is_nonterminal():
 
 def test_mcp_draft_only_terminal_with_identical_pr_evidence():
     result = mcp_server.classify_agent_os_mission_completion_tool(**proof(), assignment_goal="draft-pr-delivery")
-    assert result["completion_admissible"] is True
-    assert result["agent_os_continuation"]["terminal"] is True
+    assert result["completion_admissible"] is False
+    assert result["agent_os_continuation"]["terminal"] is False
+    assert "canonical-assignment-unavailable" in result["reason_codes"]
 
 def test_mcp_batch_reuses_same_gate_and_surfaces_unfinished():
     one = proof()
