@@ -28,7 +28,7 @@ def test_mcp_single_default_criterion_gap_is_nonterminal():
     result = mcp_server.classify_agent_os_mission_completion_tool(**proof())
     assert result["completion_admissible"] is False
     assert result["agent_os_continuation"]["terminal"] is False
-    assert result["agent_os_continuation"]["action"] == "reconcile-unresolved-assignment-criteria"
+    assert result["agent_os_continuation"]["action"] == "reacquire-current-acceptance-evidence"
     assert result["unresolved_criteria"] == ["2:consumer:missing"]
 
 def test_mcp_draft_only_terminal_with_identical_pr_evidence():
