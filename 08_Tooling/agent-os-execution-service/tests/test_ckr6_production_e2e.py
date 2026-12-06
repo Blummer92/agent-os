@@ -59,6 +59,21 @@ WORKER = textwrap.dedent("""
 """)
 
 
+def stage_worker_script(script, source=WORKER):
+    shutil.copy(worker_client.__file__, script.with_name("worker_client.py"))
+    script.write_text(source)
+    return script
+
+
+def assert_observation_and_worker_requests(sim, service, observation):
+    # Task observation is advisory; the worker makes one fresh admission.
+    assert sim.posts == 2
+    (worker_post,) = [e["comment_id"] for e in service.gateway.trace_log if e["event"] == "request-posted"]
+    assert worker_post != observation.request_comment_id
+    requests = {c["id"] for c in sim.comments if c["body"].startswith(bridge.COMMAND_PREFIX)}
+    assert requests == {observation.request_comment_id, worker_post}
+
+
 def plain_subprocess_spawner(argv, *, pass_fds, env):
     """Stands in for spawn_isolated_worker on hosts that cannot isolate (env is still allow-listed)."""
     assert set(env) == {"AOS_GATEWAY_FD"}
@@ -186,9 +201,7 @@ def test_full_production_path_host_to_fulfillment(stack):
     assert sim.posts == 1
 
     # 2. worker as a separate OS process; its only capability is the gateway RPC fd
-    shutil.copy(worker_client.__file__, tmp_path / "worker_client.py")
-    script = tmp_path / "worker.py"
-    script.write_text(WORKER)
+    script = stage_worker_script(tmp_path / "worker.py")
     # The prompt originates from the trusted host, never from a worker RPC frame.
     proc, _server = host.spawn_worker(
         "task-e2e", [sys.executable, "-I", str(script)],
@@ -206,6 +219,7 @@ def test_full_production_path_host_to_fulfillment(stack):
     assert report["replay"]["reason"] == "one-shot-pilot-already-used"
     assert report["spoof"]["admitted"] is False
     assert report["spoof"]["reason"] == "bad-frame"
+    assert_observation_and_worker_requests(sim, service, session.observation)
 
     # 3. provider received exactly one TLS call with the composed, receipt-bound context
     assert len(provider.prompts) == 1 and GUIDANCE in provider.prompts[0]

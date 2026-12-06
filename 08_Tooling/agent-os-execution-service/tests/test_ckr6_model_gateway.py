@@ -1945,7 +1945,8 @@ def test_privileged_witness_capability_failure_is_not_skipped(monkeypatch):
 
 
 def test_isolated_worker_one_shot_guidance_pilot(tmp_path, monkeypatch):
-    from agent_os_execution_service.ckr6_model_gateway import supervisor, worker_client
+    from agent_os_execution_service.ckr6_model_gateway import supervisor
+    from test_ckr6_production_e2e import assert_observation_and_worker_requests, stage_worker_script
     from test_ckr6_production_gateway import production
     from test_ckr6_trusted_host import meta
 
@@ -1974,9 +1975,7 @@ print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
     with tempfile.TemporaryDirectory(prefix="aos-host-witness-") as directory:
         stage = Path(directory)
         stage.chmod(0o755)  # synthetic worker files only; config stays in the private fixture
-        script = stage / "worker.py"
-        script.write_text(source)
-        shutil.copy(worker_client.__file__, stage / "worker_client.py")
+        script = stage_worker_script(stage / "worker.py", source)
         for file in stage.iterdir():
             file.chmod(0o644)
         for match in (True, False):
@@ -1989,6 +1988,7 @@ print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
                 session = host.start_task(task)
                 assert session.observation.reason == "result-consumed"
                 assert session.observation.completed_no_match is not match
+                assert sim.posts == 1
                 proc, _ = host.spawn_worker(
                     task.task_id, [sys.executable, "-I", str(script)], prompt_binding="Check the exact task.")
                 try:
@@ -2004,7 +2004,8 @@ print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
                 worker_uids.add(seen["uid"])
                 assert {"PATH", "AOS_GATEWAY_FD"} <= set(seen["env_keys"]) <= {"PATH", "AOS_GATEWAY_FD", "LC_CTYPE"}
                 assert seen["admitted"] is match and seen["repeat"] == "one-shot-pilot-already-used"
-                assert sim.posts == 1 and len(provider.prompts) == int(match)
+                assert_observation_and_worker_requests(sim, service, session.observation)
+                assert len(provider.prompts) == int(match)
                 composed = [event["context_sha256"] for event in service.gateway.trace_log
                             if event["event"] == "advisory-guidance-composed"]
                 assert composed == [sha256_text(prompt) for prompt in provider.prompts]

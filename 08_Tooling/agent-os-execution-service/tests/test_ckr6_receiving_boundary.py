@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 import sys
 
 import pytest
@@ -23,7 +22,9 @@ import pytest
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
 from ckr_v2_fixtures import GUIDANCE, lesson, selected_reader
-from test_ckr6_production_e2e import WORKER, plain_subprocess_spawner, stack  # noqa: F401  (stack is a fixture)
+from test_ckr6_production_e2e import (
+    assert_observation_and_worker_requests, plain_subprocess_spawner, stack, stage_worker_script,  # noqa: F401
+)
 from test_ckr6_trusted_host import meta
 
 GUARDRAIL = "Never leak a patched clock across tests."  # the lesson() fixture's guardrail text
@@ -37,17 +38,16 @@ def _independent_identity_sha256(selected):
 
 
 def _run_worker(host, task_id, tmp_path):
-    src = str(Path(bridge.__file__).resolve().parent.parent)
-    script = tmp_path / f"{task_id}-worker.py"
-    script.write_text(WORKER)
-    proc, _server = host.spawn_worker(task_id, [sys.executable, "-I", str(script), src],
+    script = stage_worker_script(tmp_path / f"{task_id}-worker.py")
+    proc, _server = host.spawn_worker(task_id, [sys.executable, "-I", str(script)],
                                       prompt_binding="Write the patch now.")
     out, err = proc.communicate(timeout=120)
     assert proc.returncode == 0, err
     return json.loads(out)
 
 
-def _audit(tmp_path):
+def _audit(service, tmp_path):
+    assert service.observer.wait_for_output(2), "audit writer did not drain"
     lines = (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text().splitlines()
     return [json.loads(line) for line in lines]
 
@@ -81,7 +81,7 @@ def test_receiving_boundary_binds_selected_guidance_identity_to_the_exact_receiv
     assert service.gateway.stats.snapshot()["backend_calls"] == 1
 
     # The text-free audit binds both, recomputed independently of the production helpers.
-    records = _audit(tmp_path)
+    records = _audit(service, tmp_path)
     (gate,) = [r for r in records if r["kind"] == "ckr6-gateway" and r["admitted"]]
     (composed,) = [e for e in gate["events"] if e["event"] == "advisory-guidance-composed"]
     assert composed["lesson_count"] == 1
@@ -122,7 +122,10 @@ def test_stop_at_the_receiving_boundary_dispatches_zero_provider_calls(stack, mo
     assert provider.prompts == []
     stats = service.gateway.stats.snapshot()
     assert stats["backend_calls"] == 0 and stats["receipts_issued"] == 0
-    for record in _audit(tmp_path):
+    records = _audit(service, tmp_path)
+    (denial,) = [r for r in records if r["kind"] == "ckr6-gateway"]
+    assert denial["admitted"] is False and code in denial["reason"]
+    for record in records:
         names = {e["event"] for e in record.get("events", ())}
         assert not names & {"advisory-guidance-composed", "receipt-issued", "model-call-started"}
         assert all("guidance_identity_sha256" not in e for e in record.get("events", ()))
@@ -133,8 +136,10 @@ def test_completed_no_match_delivers_no_lesson_and_dispatches_zero_provider_call
     service, sim, provider, clock, tmp_path = stack
     sim.notion.rows = []  # nothing applicable in the Lessons Learned source
     host = service.host(spawn_worker=plain_subprocess_spawner)
-    assert host.start_task(meta(task_id="task-none")).observation.completed_no_match
+    observation = host.start_task(meta(task_id="task-none")).observation
+    assert observation.completed_no_match
     report = _run_worker(host, "task-none", tmp_path)
     assert report["first"]["admitted"] is False
+    assert_observation_and_worker_requests(sim, service, observation)
     assert provider.prompts == []
     assert service.gateway.stats.snapshot()["backend_calls"] == 0
