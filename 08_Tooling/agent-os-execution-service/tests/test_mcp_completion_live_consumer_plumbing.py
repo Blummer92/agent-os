@@ -26,6 +26,7 @@ def _admissible_kwargs() -> dict[str, object]:
         "capable_route_available": True,
         "subordinate_writes_only": False,
         "canonical_pr_readback_binding": "readback-digest:canonical-pr:2765",
+        "assignment_goal": "draft-pr-delivery",
     }
 
 
@@ -37,6 +38,7 @@ def _pr_lane(issue: int, pr: int) -> dict[str, object]:
         "implementation_authorized": True,
         "pr_required": "yes",
         "pr_number": pr,
+        "assignment_goal": "draft-pr-delivery",
         "remaining_owner": "GitHub Service Agent",
         "branch_exists": True,
         "implementation_commit_count": 1,
