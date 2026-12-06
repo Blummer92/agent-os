@@ -340,7 +340,16 @@ def plan_agent_os_continuation_tool(repository: str, issue_number: int, canonica
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    return dict(plan_agent_os_continuation(repository=repository, issue_number=issue_number, canonical_handoff_id=canonical_handoff_id))
+    from .production_host_composition import read_production_handoff_descriptor
+
+    return dict(
+        plan_agent_os_continuation(
+            repository=repository,
+            issue_number=issue_number,
+            canonical_handoff_id=canonical_handoff_id,
+            read_handoff_descriptor=read_production_handoff_descriptor,
+        )
+    )
 
 
 @mcp.tool()

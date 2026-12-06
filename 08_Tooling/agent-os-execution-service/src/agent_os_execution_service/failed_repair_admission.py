@@ -286,7 +286,9 @@ def evaluate_failed_repair_admission(
         reasons.append("required-check-configuration-unresolved")
     elif required_check_configuration_state == "drifted":
         reasons.append("required-check-configuration-drift")
-    if check_state in {"pending", "missing", "unknown"}:
+    if check_state == "green":
+        reasons.append("failed-check-not-proven")
+    elif check_state in {"pending", "missing", "unknown"}:
         reasons.append("check-state-unresolved")
     if review_state in {"requested-changes", "blocking-thread", "unknown"}:
         reasons.append("review-state-blocking-or-unresolved")

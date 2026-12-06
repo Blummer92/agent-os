@@ -17,6 +17,7 @@ from agent_memory_context_manager.repair_lesson_activation import activate_repai
 from agent_os_execution_service.execution_surface_availability import ExecutionSurfaceAvailabilityOutcome
 from agent_os_execution_service.issue_start_lesson_preflight import selected_lesson_provenance
 from agent_os_execution_service.failed_repair_admission import evaluate_failed_repair_admission
+from scripts.agent_os_execution_checkpoint.invocation_descriptor import GovernedInvocationDescriptor
 from scripts.agent_os_execution_interface.continuation_driver import (
     ContinuationDecision as DriverDecision,
     completion_continuation_payload,
@@ -74,19 +75,48 @@ def _handoff_id(value: object | None) -> str | None:
     return value
 
 
-def plan_agent_os_continuation(*, repository: str, issue_number: int, canonical_handoff_id: str | None = None) -> AgentOsContinuationPlan:
-    repo = _repository(repository); issue = _issue_number(issue_number); handoff = _handoff_id(canonical_handoff_id)
-    if handoff is None:
-        plan: AgentOsContinuationPlan = {"status": "agent-os-route", "repository": repo, "issue_number": issue, "next_operation": "discover-current-handoff", "handoff_id": None, "ingress": None, "execution_authorized": False, "github_writes_authorized": False, "scheduler_invoked": False, "side_effects_performed": False, "agent_os_continuation": {}}
-    else:
-        plan = {"status": "agent-os-route", "repository": repo, "issue_number": issue, "next_operation": "resume-existing-handoff", "handoff_id": handoff, "ingress": f"/agent-os resume {handoff}", "execution_authorized": False, "github_writes_authorized": False, "scheduler_invoked": False, "side_effects_performed": False, "agent_os_continuation": {}}
-    # #3485 R1: attach the canonical non-authorizing payload like every sibling
-    # continuation site. This plan is route discovery only (nothing executed,
-    # nothing invoked), so the projection is never terminal and never blocked;
-    # its action mirrors the plan's own next_operation vocabulary.
-    plan["agent_os_continuation"] = completion_continuation_payload(terminal=False, blocked=False, next_action=plan["next_operation"], reason_codes=())
-    return plan
-
+def plan_agent_os_continuation(
+    *,
+    repository: str,
+    issue_number: int,
+    canonical_handoff_id: str | None = None,
+    read_handoff_descriptor: Callable[[str], GovernedInvocationDescriptor] | None = None,
+) -> AgentOsContinuationPlan:
+    repo = _repository(repository)
+    issue = _issue_number(issue_number)
+    requested = _handoff_id(canonical_handoff_id)
+    handoff = None
+    if requested is not None and read_handoff_descriptor is not None:
+        try:
+            descriptor = read_handoff_descriptor(requested)
+        except (LookupError, RuntimeError, ValueError, TypeError, OSError):
+            descriptor = None
+        if (
+            type(descriptor) is GovernedInvocationDescriptor
+            and descriptor.handoff_id == requested
+            and descriptor.repository.casefold() == repo.casefold()
+            and descriptor.issue_number == issue
+        ):
+            handoff = requested
+    action: Literal["discover-current-handoff", "resume-existing-handoff"] = (
+        "resume-existing-handoff" if handoff else "discover-current-handoff"
+    )
+    reasons = ("handoff-lineage-not-proven",) if requested is not None and handoff is None else ()
+    return {
+        "status": "agent-os-route",
+        "repository": repo,
+        "issue_number": issue,
+        "next_operation": action,
+        "handoff_id": handoff,
+        "ingress": f"/agent-os resume {handoff}" if handoff else None,
+        "execution_authorized": False,
+        "github_writes_authorized": False,
+        "scheduler_invoked": False,
+        "side_effects_performed": False,
+        "agent_os_continuation": completion_continuation_payload(
+            terminal=False, blocked=False, next_action=action, reason_codes=reasons
+        ),
+    }
 
 def activate_agent_os_failed_repair(*, repository: str, issue_number: int, attempt_id: str, failed_hypothesis: str, result_summary: str, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, execute_read: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None, repair_context: str = "failed-pr-repair") -> dict[str, object]:
     repo = _repository(repository); issue = _issue_number(issue_number)

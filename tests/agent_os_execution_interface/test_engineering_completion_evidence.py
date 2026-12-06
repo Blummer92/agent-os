@@ -1,105 +1,167 @@
-"""Engineering completion must not be confused with draft delivery."""
-from scripts.agent_os_execution_interface.mission_completion_admission import evaluate_mission_completion_admission
-from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+"""Exercise each criterion, assignment and head binding independently."""
+
+import pytest
+
+from scripts.agent_os_execution_interface import mission_completion_admission as gate
 from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
+from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
 
 REPO = "Blummer92/agent-os"
 HEAD = "a" * 40
+OLD_HEAD = "b" * 40
 ISSUE_BODY = "## Acceptance criteria\n- [ ] producer\n- [ ] consumer\n"
 BODY = issue_body_digest(ISSUE_BODY)
 IDENTITIES = tuple(x.identity for x in parse_criteria_section(ISSUE_BODY))
+DRAFT_BODY = "assignment_goal: draft-pr-delivery\n"
+DELIVERED = "canonical-implementation-delivery-proven"
+REACQUIRE = "reacquire-current-acceptance-evidence"
 
-def satisfaction(*states):
+
+def satisfaction(*states, body=ISSUE_BODY):
+    entries = parse_criteria_section(body) or parse_criteria_section(ISSUE_BODY)
     return {
-        "repository": REPO, "issue_number": 4400, "issue_body_digest": BODY,
-        "status": "complete" if states and all(s == "satisfied" for s in states) else "incomplete",
+        "repository": REPO, "issue_number": 4400, "issue_body_digest": issue_body_digest(body),
+        "status": "complete" if all(s == "satisfied" for s in states) else "incomplete",
         "criteria": [
-            {"index": i, "identity": IDENTITIES[i - 1], "disposition": state,
+            {"index": i, "identity": entries[i - 1].identity, "disposition": state,
              "reason_code": "criterion-satisfied" if state == "satisfied" else "evidence-missing",
              "evidence": ["current-pr-criterion-verdict" if state == "satisfied" else "missing-reason"]}
             for i, state in enumerate(states, 1)
-        ]
+        ],
     }
+
 
 def classify(**changes):
     values = {
         "repository": REPO, "issue_number": 4400, "branch_exists": True,
         "implementation_commit_count": 1, "draft_pr_exists": True,
-        "canonical_pr_readback_verified": True, "canonical_pr_readback_binding": "readback:4400",
+        "canonical_pr_readback_verified": True,
+        "canonical_pr_readback_binding": "readback-digest:canonical-pr:4400",
         "capable_route_available": True, "subordinate_writes_only": False,
-        "satisfaction": satisfaction("satisfied", "missing"), "current_issue_body_digest": BODY,
+        "satisfaction": satisfaction("satisfied", "satisfied"), "current_issue_body_digest": BODY,
         "canonical_issue_body": ISSUE_BODY,
         "current_pr_head_sha": HEAD, "satisfaction_head_sha": HEAD,
         "validation_status": "passed", "validation_head_sha": HEAD,
         "independent_qa_status": "passed", "independent_qa_head_sha": HEAD,
     }
-    values.update(changes)
-    return evaluate_mission_completion_admission(**values)
+    return gate.evaluate_mission_completion_admission(**(values | changes))
 
-def test_identical_pr_and_evidence_only_assignment_goal_changes_terminal():
-    draft = classify(assignment_goal="draft-pr-delivery")
-    full = classify(assignment_goal="engineering-verified")
-    assert draft.completion_admissible is False
-    assert "assignment-goal-not-canonical" in draft.reason_codes
-    assert full.completion_admissible is False
-    assert full.unresolved_criteria == (f"2:{IDENTITIES[1]}:missing",)
-    assert full.next_action == "reconcile-unresolved-assignment-criteria"
 
-def test_default_engineering_goal_fails_closed_without_satisfaction():
-    result = classify(satisfaction=None)
-    assert not result.completion_admissible
-    assert "assignment-criterion-evidence-missing" in result.reason_codes
-
-def test_all_criteria_current_validation_and_qa_finish_engineering_goal():
-    result = classify(satisfaction=satisfaction("satisfied", "satisfied"))
+def test_independent_delivery_and_engineering_controls():
+    result = classify()
     assert result.completion_admissible is True
+    assert result.reason_codes == (DELIVERED, "engineering-assignment-verified")
     assert result.next_action == "report-engineering-assignment-verified"
+    assert result.unresolved_criteria == ()
+    assert not any((result.github_writes_authorized, result.merge_authorized,
+                    result.issue_closure_authorized, result.workflow_authorized,
+                    result.production_authorized, result.external_system_write_authorized))
 
-def test_stale_issue_revision_or_pr_lineage_refuses_completion():
-    for kwargs, code in (
-        ({"current_issue_body_digest": "c" * 64}, "assignment-criterion-issue-revision-stale"),
-        ({"satisfaction_head_sha": "c" * 40}, "assignment-criterion-pr-lineage-not-current"),
-        ({"validation_head_sha": "c" * 40}, "required-validation-head-not-current"),
-        ({"independent_qa_head_sha": "c" * 40}, "independent-qa-head-not-current"),
-    ):
-        result = classify(satisfaction=satisfaction("satisfied", "satisfied"), **kwargs)
-        assert result.completion_admissible is False
-        assert code in result.reason_codes
+    result = classify(
+        assignment_goal="draft-pr-delivery", canonical_issue_body=DRAFT_BODY,
+        current_issue_body_digest=issue_body_digest(DRAFT_BODY), satisfaction=None,
+        current_pr_head_sha=None, satisfaction_head_sha=None, validation_status="unknown",
+        validation_head_sha=None, independent_qa_status="unknown", independent_qa_head_sha=None,
+    )
+    assert result.completion_admissible is True
+    assert result.reason_codes == (DELIVERED,)
+    assert result.next_action == "report-canonically-verified-draft-pr-delivery"
 
-def test_failed_tests_or_required_qa_cannot_complete():
-    complete = satisfaction("satisfied", "satisfied")
-    failed_tests = classify(satisfaction=complete, validation_status="failed")
-    failed_qa = classify(satisfaction=complete, independent_qa_status="failed")
-    assert failed_tests.next_action == "repair-or-rerun-required-validation"
-    assert failed_qa.next_action == "repair-or-reconcile-independent-qa"
-    assert not failed_tests.completion_admissible
-    assert not failed_qa.completion_admissible
 
-def test_no_grants_of_authority_on_engineering_completion():
-    done = classify(satisfaction=satisfaction("satisfied", "satisfied"))
-    assert done.completion_admissible
-    assert not done.github_writes_authorized
-    assert not done.merge_authorized
-    assert not done.issue_closure_authorized
+@pytest.mark.parametrize(("field", "value", "expected", "action"), [
+    ("canonical_issue_body", None, ("canonical-assignment-unavailable",), REACQUIRE),
+    ("assignment_goal", "draft-pr-delivery", ("assignment-goal-not-canonical",), REACQUIRE),
+    ("independent_qa_required", False, ("assignment-qa-requirement-not-canonical",), REACQUIRE),
+    ("satisfaction", None, ("assignment-criterion-evidence-missing",), REACQUIRE),
+    ("satisfaction", {}, ("assignment-criterion-evidence-invalid",), REACQUIRE),
+    ("satisfaction_head_sha", None, ("assignment-criterion-pr-lineage-not-current",), REACQUIRE),
+    ("satisfaction_head_sha", OLD_HEAD, ("assignment-criterion-pr-lineage-not-current",), REACQUIRE),
+    ("current_pr_head_sha", None, ("current-pr-head-not-proven", "assignment-criterion-pr-lineage-not-current",
+                                  "required-validation-head-not-current", "independent-qa-head-not-current"), REACQUIRE),
+    ("current_issue_body_digest", "c" * 64, ("canonical-assignment-revision-mismatch",
+                                            "assignment-criterion-issue-revision-stale"), REACQUIRE),
+    ("current_issue_body_digest", None, ("canonical-assignment-revision-mismatch",
+                                        "assignment-criterion-issue-revision-stale",
+                                        "current-issue-revision-not-proven"), REACQUIRE),
+    ("validation_status", "failed", ("required-validation-not-passed",), "repair-or-rerun-required-validation"),
+    ("validation_head_sha", OLD_HEAD, ("required-validation-head-not-current",), "repair-or-rerun-required-validation"),
+    ("independent_qa_status", "failed", ("independent-qa-not-passed",), "repair-or-reconcile-independent-qa"),
+    ("independent_qa_head_sha", OLD_HEAD, ("independent-qa-head-not-current",), "repair-or-reconcile-independent-qa"),
+])
+def test_each_engineering_field_has_exact_failure(field, value, expected, action):
+    result = classify(**{field: value})
+    assert result.completion_admissible is False
+    assert result.reason_codes == expected
+    assert result.next_action == action
 
-def test_omitted_consumer_with_same_issue_revision_and_head_is_nonterminal():
-    only_producer = satisfaction("satisfied")
-    result = classify(satisfaction=only_producer)
-    assert not result.completion_admissible
-    assert "assignment-criterion-population-mismatch" in result.reason_codes
-    assert f"2:{IDENTITIES[1]}:missing" in result.unresolved_criteria
 
-def test_caller_cannot_downgrade_qa_or_draft_goal_against_canonical_assignment():
-    qa = classify(satisfaction=satisfaction("satisfied", "satisfied"),
-                  independent_qa_required=False)
-    draft = classify(assignment_goal="draft-pr-delivery")
-    assert not qa.completion_admissible
-    assert "assignment-qa-requirement-not-canonical" in qa.reason_codes
-    assert not draft.completion_admissible
-    assert "assignment-goal-not-canonical" in draft.reason_codes
+@pytest.mark.parametrize(("field", "value", "reason"), [
+    ("repository", "other/agent-os", "assignment-criterion-issue-mismatch"),
+    ("issue_number", 4401, "assignment-criterion-issue-mismatch"),
+    ("issue_body_digest", "d" * 64, "assignment-criterion-issue-revision-stale"),
+])
+def test_snapshot_identity_is_independent_of_current_head(field, value, reason):
+    result = classify(satisfaction=satisfaction("satisfied", "satisfied") | {field: value})
+    assert result.completion_admissible is False
+    assert result.reason_codes == (reason,)
 
-def test_draft_only_goal_must_be_in_original_assignment():
-    body = "assignment_goal: draft-pr-delivery\n## Acceptance criteria\n- [ ] deliver draft\n"
-    result = classify(assignment_goal="draft-pr-delivery", canonical_issue_body=body,
-                      current_issue_body_digest=issue_body_digest(body))
-    assert result.completion_admissible
+
+@pytest.mark.parametrize(("change", "expected", "unresolved"), [
+    ("omission", ("assignment-criterion-population-mismatch", "assignment-criteria-incomplete"), "missing"),
+    ("identity", ("assignment-criterion-identity-mismatch", "assignment-criteria-incomplete"), "missing"),
+    ("disposition", ("assignment-criteria-incomplete",), "missing"),
+    ("index-zero", ("assignment-criterion-evidence-invalid",), None),
+    ("index-negative", ("assignment-criterion-evidence-invalid",), None),
+])
+def test_snapshot_must_cover_original_population(change, expected, unresolved):
+    snapshot = satisfaction("satisfied", "missing" if change == "disposition" else "satisfied")
+    if change == "omission":
+        snapshot["criteria"].pop()
+    elif change == "identity":
+        snapshot["criteria"][1]["identity"] = IDENTITIES[0]
+    elif change.startswith("index-"):
+        snapshot["criteria"][1]["index"] = 0 if change == "index-zero" else -1
+    result = classify(satisfaction=snapshot)
+    assert result.completion_admissible is False
+    assert result.reason_codes == expected
+    assert result.unresolved_criteria == ((f"2:{IDENTITIES[1]}:{unresolved}",) if unresolved else ())
+
+
+@pytest.mark.parametrize(("body", "reason"), [
+    (DRAFT_BODY + ISSUE_BODY, "assignment-goal-not-canonical"),
+    ("## Scope\nNo criteria\n", "canonical-assignment-criteria-unavailable"),
+    (ISSUE_BODY.replace("- [ ] consumer", "Malformed criterion"), "canonical-assignment-criteria-unparsable"),
+    ("independent_qa: required\nindependent_qa: required\n" + ISSUE_BODY,
+     "assignment-qa-requirement-not-canonical"),
+    ("independent_qa: unknown\n" + ISSUE_BODY, "assignment-qa-requirement-not-canonical"),
+])
+def test_canonical_assignment_controls(body, reason):
+    result = classify(canonical_issue_body=body, current_issue_body_digest=issue_body_digest(body),
+                      satisfaction=satisfaction("satisfied", "satisfied", body=body))
+    assert result.completion_admissible is False
+    assert result.reason_codes == (reason,)
+
+
+def test_explicit_optional_qa_positive_control():
+    body = "independent_qa: not-required\n" + ISSUE_BODY
+    result = classify(canonical_issue_body=body, current_issue_body_digest=issue_body_digest(body),
+                      satisfaction=satisfaction("satisfied", "satisfied", body=body),
+                      independent_qa_required=False, independent_qa_status="unknown", independent_qa_head_sha=None)
+    assert result.completion_admissible is True
+    assert result.reason_codes == (DELIVERED, "engineering-assignment-verified")
+
+
+@pytest.mark.parametrize("field", ["issue_body_digest", "parse_criteria_section"])
+def test_malformed_canonical_body_fails_closed(monkeypatch, field):
+    def invalid_body(_body):
+        raise ValueError("invalid body")
+    monkeypatch.setattr(gate, field, invalid_body)
+    result = classify()
+    assert result.completion_admissible is False
+    assert result.reason_codes == ("canonical-assignment-malformed",)
+
+
+def test_invalid_utf8_body_fails_closed_without_exception():
+    result = classify(canonical_issue_body=ISSUE_BODY + "\ud800")
+    assert result.completion_admissible is False
+    assert result.reason_codes == ("canonical-assignment-malformed",)

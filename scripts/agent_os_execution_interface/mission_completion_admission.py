@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from scripts.agent_os_issue_acceptance.satisfaction_snapshot import validate_satisfaction_snapshot
 from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
 from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
-import re
 
 _DRAFT_ONLY = re.compile(r"(?im)^assignment_goal:[ \t]*draft-pr-delivery[ \t]*$")
 _QA_OPTIONAL = re.compile(r"(?im)^independent_qa:[ \t]*not-required[ \t]*$")
+_QA_REQUIRED = re.compile(r"(?im)^independent_qa:[ \t]*required[ \t]*$")
+_ENGINEERING = re.compile(r"(?im)^assignment_goal:[ \t]*engineering-verified[ \t]*$")
 
 
 LIVE_CONSUMER_OBSERVATION = "live-consumer-observation"
@@ -171,33 +173,43 @@ def evaluate_mission_completion_admission(
     if type(canonical_issue_body) is not str:
         reasons.append("canonical-assignment-unavailable")
     else:
-        if not _sha(current_issue_body_digest, 64) or issue_body_digest(canonical_issue_body) != current_issue_body_digest:
-            reasons.append("canonical-assignment-revision-mismatch")
-        declared_goals = re.findall(r"(?im)^assignment_goal:[^\n]*$", canonical_issue_body)
-        draft_only = len(declared_goals) == 1 and bool(_DRAFT_ONLY.fullmatch(declared_goals[0]))
-        expected_goal = "draft-pr-delivery" if draft_only else "engineering-verified"
-        if assignment_goal != expected_goal:
-            reasons.append("assignment-goal-not-canonical")
-        qa_declarations = re.findall(r"(?im)^independent_qa:[^\n]*$", canonical_issue_body)
-        qa_optional = len(qa_declarations) == 1 and bool(_QA_OPTIONAL.fullmatch(qa_declarations[0]))
-        if independent_qa_required != (not qa_optional):
-            reasons.append("assignment-qa-requirement-not-canonical")
-        original = parse_criteria_section(canonical_issue_body)
-        if expected_goal == "engineering-verified" and (not original or len(original) > 128):
-            reasons.append("canonical-assignment-criteria-unavailable")
-        if original is not None and any(not entry.parsable for entry in original):
-            reasons.append("canonical-assignment-criteria-unparsable")
+        try:
+            body_digest = issue_body_digest(canonical_issue_body)
+            original = parse_criteria_section(canonical_issue_body)
+        except (TypeError, ValueError):
+            reasons.append("canonical-assignment-malformed")
+        else:
+            if not _sha(current_issue_body_digest, 64) or body_digest != current_issue_body_digest:
+                reasons.append("canonical-assignment-revision-mismatch")
+            declared_goals = re.findall(r"(?im)^assignment_goal:[^\n]*$", canonical_issue_body)
+            draft_only = len(declared_goals) == 1 and bool(_DRAFT_ONLY.fullmatch(declared_goals[0]))
+            expected_goal = "draft-pr-delivery" if draft_only else "engineering-verified"
+            if assignment_goal != expected_goal or (
+                declared_goals and not draft_only
+                and (len(declared_goals) != 1 or not _ENGINEERING.fullmatch(declared_goals[0]))
+            ):
+                reasons.append("assignment-goal-not-canonical")
+            qa_declarations = re.findall(r"(?im)^independent_qa:[^\n]*$", canonical_issue_body)
+            qa_optional = len(qa_declarations) == 1 and bool(_QA_OPTIONAL.fullmatch(qa_declarations[0]))
+            if independent_qa_required != (not qa_optional) or (
+                qa_declarations and not qa_optional
+                and (len(qa_declarations) != 1 or not _QA_REQUIRED.fullmatch(qa_declarations[0]))
+            ):
+                reasons.append("assignment-qa-requirement-not-canonical")
+            if expected_goal == "engineering-verified" and (not original or len(original) > 128):
+                reasons.append("canonical-assignment-criteria-unavailable")
+            if original is not None and any(not entry.parsable for entry in original):
+                reasons.append("canonical-assignment-criteria-unparsable")
     if not branch_exists:
         reasons.append("implementation-branch-not-proven")
     if implementation_commit_count == 0:
         reasons.append("implementation-not-started")
     if not draft_pr_exists:
         reasons.append("draft-pr-not-proven")
-    if draft_pr_exists and not canonical_pr_readback_verified:
-        reasons.append("canonical-pr-readback-not-proven")
-    if canonical_pr_readback_verified and canonical_pr_readback_binding is None:
-        # Narration is not evidence: a bare asserted True with no digest binding
-        # the claim to a reacquired canonical readback observation fails closed.
+    if (draft_pr_exists and not canonical_pr_readback_verified) or (
+        canonical_pr_readback_verified
+        and canonical_pr_readback_binding != f"readback-digest:canonical-pr:{issue_number}"
+    ):
         reasons.append("canonical-pr-readback-not-proven")
     if subordinate_writes_only:
         reasons.append("subordinate-write-is-not-parent-completion")
@@ -205,63 +217,46 @@ def evaluate_mission_completion_admission(
         reasons.append("required-implementation-pr-not-proven")
 
     if live_consumer_required:
-        if live_consumer_requirement_source is None:
+        # Requirement source identifies this issue; observation source is
+        # provenance only and cannot replace an issue-bound observation.
+        if live_consumer_requirement_source != f"issue-contract:#{issue_number}":
             reasons.append("required-live-consumer-contract-source-not-proven")
 
-        successor_claimed = any(
-            (
-                successor_issue_number is not None,
-                successor_current,
-                successor_owns_residual_live_acceptance,
-            )
-        )
-        successor_delegation_proven = (
-            successor_issue_number is not None
-            and successor_current
-            and successor_owns_residual_live_acceptance
-        )
+        direct_reasons: list[str] = []
+        if not live_consumer_reachability_proven:
+            direct_reasons.append("required-live-consumer-reachability-not-proven")
+        else:
+            if live_consumer_identity is None:
+                direct_reasons.append("required-live-consumer-identity-not-proven")
+            if live_consumer_observation_binding is None or (
+                live_consumer_identity is not None
+                and live_consumer_observation_binding
+                != f"observation-digest:live-consumer:{live_consumer_identity}:{issue_number}"
+            ):
+                direct_reasons.append("required-live-consumer-reachability-not-proven")
+            if live_consumer_evidence_source is None:
+                direct_reasons.append("required-live-consumer-evidence-source-not-proven")
+            if not live_consumer_evidence_current:
+                direct_reasons.append("required-live-consumer-evidence-not-current")
+            if live_consumer_evidence_kind != LIVE_CONSUMER_OBSERVATION:
+                direct_reasons.append("required-live-consumer-evidence-not-live-observation")
 
-        if successor_claimed and not successor_delegation_proven:
+        if successor_issue_number == issue_number:
+            reasons.append("residual-live-successor-identity-not-proven")
+        elif not direct_reasons:
+            success_reasons.append("required-live-consumer-current-observation-proven")
+        elif any((successor_issue_number is not None, successor_current,
+                  successor_owns_residual_live_acceptance)):
             if successor_issue_number is None:
                 reasons.append("residual-live-successor-identity-not-proven")
             if not successor_current:
                 reasons.append("residual-live-successor-currentness-not-proven")
             if not successor_owns_residual_live_acceptance:
                 reasons.append("residual-live-successor-ownership-not-proven")
-        elif successor_delegation_proven:
-            success_reasons.append(
-                "residual-live-acceptance-owned-by-current-successor"
-            )
+            if successor_issue_number is not None and successor_current and successor_owns_residual_live_acceptance:
+                success_reasons.append("residual-live-acceptance-owned-by-current-successor")
         else:
-            if not live_consumer_reachability_proven:
-                reasons.append("required-live-consumer-reachability-not-proven")
-            else:
-                if live_consumer_observation_binding is None:
-                    # Narration is not evidence: a bare asserted True with no
-                    # digest binding the claim to a reacquired live observation
-                    # fails closed, even when the supplied fields look complete.
-                    reasons.append(
-                        "required-live-consumer-reachability-not-proven"
-                    )
-                if live_consumer_identity is None:
-                    reasons.append("required-live-consumer-identity-not-proven")
-                if live_consumer_evidence_source is None:
-                    reasons.append(
-                        "required-live-consumer-evidence-source-not-proven"
-                    )
-                if not live_consumer_evidence_current:
-                    reasons.append("required-live-consumer-evidence-not-current")
-                if live_consumer_evidence_kind != LIVE_CONSUMER_OBSERVATION:
-                    reasons.append(
-                        "required-live-consumer-evidence-not-live-observation"
-                    )
-                if not any(
-                    reason.startswith("required-live-consumer-")
-                    for reason in reasons
-                ):
-                    success_reasons.append(
-                        "required-live-consumer-current-observation-proven"
-                    )
+            reasons.extend(direct_reasons)
 
     # Reuse the strict #3680 criterion validator rather than accepting a
     # caller-asserted completion flag. All currentness inputs are readback
@@ -297,7 +292,7 @@ def evaluate_mission_completion_admission(
                 if len(snapshot.criteria) != len(original):
                     reasons.append("assignment-criterion-population-mismatch")
                 if any(
-                    item.index > len(original)
+                    not 1 <= item.index <= len(original)
                     or item.identity != original[item.index - 1].identity
                     for item in snapshot.criteria
                 ):
@@ -349,7 +344,8 @@ def evaluate_mission_completion_admission(
             if subordinate_writes_only:
                 next_action = "continue-same-lineage-on-capable-implementation-route"
             elif draft_pr_exists and any(
-                code.startswith("canonical-assignment-") for code in reasons
+                code.startswith(("canonical-assignment-", "assignment-goal-", "assignment-qa-"))
+                for code in reasons
             ):
                 next_action = "reacquire-current-acceptance-evidence"
             elif draft_pr_exists and "assignment-criteria-incomplete" in reasons:
@@ -428,6 +424,11 @@ def evaluate_parallel_mission_completion_admission(
     if any(type(lane) is not MissionCompletionAdmission for lane in lanes):
         raise TypeError("every lane must be an exact MissionCompletionAdmission")
 
+    if len({lane.repository for lane in lanes}) != 1:
+        raise ValueError("all lanes must belong to the same repository")
+    if len({lane.issue_number for lane in lanes}) != len(lanes):
+        raise ValueError("lane issue numbers must be unique")
+
     reasons: list[str] = []
     next_actions: list[str] = []
     terminal_count = 0
@@ -458,7 +459,10 @@ def evaluate_parallel_mission_completion_admission(
 
 
 def _validate_identity(repository: str, issue_number: int) -> None:
-    if type(repository) is not str or "/" not in repository or not repository.strip():
+    if (
+        type(repository) is not str or repository.count("/") != 1
+        or not all(repository.split("/")) or any(ch.isspace() for ch in repository)
+    ):
         raise ValueError("repository must be non-empty owner/name text")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive built-in integer")

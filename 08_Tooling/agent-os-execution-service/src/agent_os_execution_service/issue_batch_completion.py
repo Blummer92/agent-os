@@ -198,6 +198,10 @@ def _classify_lane(repository: str, value: object, canonical_issue_bodies: dict[
         result["reason_codes"] = ["authorized-repository-gap-cannot-use-no-pr-terminal"]
         return result
 
+    if _optional_bool(value.get("live_consumer_required"), "live_consumer_required"):
+        result["reason_codes"] = ["no-pr-lane-live-consumer-required"]
+        return result
+
     no_pr_reason = value.get("no_pr_reason")
     if type(no_pr_reason) is not str or no_pr_reason not in _NO_PR_REASONS:
         result["reason_codes"] = ["finite-no-pr-reason-not-proven"]
@@ -223,7 +227,7 @@ def _repository(value: object) -> str:
     if type(value) is not str or value.count("/") != 1:
         raise ValueError("repository must use bounded owner/name syntax")
     owner, name = value.split("/", 1)
-    if not owner or not name or owner.strip() != owner or name.strip() != name:
+    if not owner or not name or any(ch.isspace() for ch in value):
         raise ValueError("repository must use bounded owner/name syntax")
     return value
 
