@@ -6,12 +6,16 @@ provisional lessons as selected or issuing an admission.
 """
 from __future__ import annotations
 
+from functools import partial
+
 import dataclasses
 import json
 
 import pytest
 
 from agent_memory_context_manager import lesson_activation_bridge as amcm_bridge
+from ckr_v2_fixtures import currentness_lesson_row
+
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
 from agent_os_execution_service.issue_start_lesson_preflight import (
@@ -23,28 +27,7 @@ MATERIALITY = "coding-knowledge-materiality:"
 REVISION = "2026-11-15T00:46:00.000Z"
 
 
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def _row(number, *, title="Recheck currentness before routing"):
-    return {
-        "object": "page",
-        "url": f"https://www.notion.so/lesson-{number}",
-        "last_edited_time": REVISION,
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": title}]},
-            "Status": {"type": "select", "select": {"name": "Applied"}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": {"name": "Testing"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Notion"}]},
-            "Learning Type": {"type": "select", "select": {"name": "Testing lesson"}},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/520"},
-            "Guardrail": _rt("Never reuse stale evidence."),
-            "What To Do Next Time": _rt("Reacquire evidence after head advances."),
-        },
-    }
+_row = partial(currentness_lesson_row, revision=REVISION, applies_to=("Notion",))
 
 
 def _reader(rows, calls=None):
@@ -132,6 +115,58 @@ def test_n2_completed_no_match_is_no_relevant_signal():
     assert result["selected_lesson_ids"] == []
     assert result["substantial_hypothesis_admissible"] is False
     assert _basis_facts(result) == [FACT + "no-relevant-signal"]
+
+
+def test_4101_complete_no_match_reports_controlled_signal_misses_without_admission(tmp_path):
+    # Synthetic 87-row read; this does not certify any real Notion lesson.
+    result = _run(
+        [_row(n) for n in range(10, 97)],
+        ecosystem_hints=("agent-os",),
+        language_hints=("python",),
+        capability_keywords=(
+            "atomic create-once reservation", "write response loss",
+            "Notion lesson writer", "CKR2 relevance qualification",
+            "exact-head regression testing",
+        ),
+        library_hints=("Notion API", "GitHub Git References API", "pytest"),
+        target_path_hints=("scripts/agent_os_notion_lessons_write/live.py",),
+    )
+    assert result["lesson_retrieval_status"] == "insufficient"
+    assert result["selection_reason_codes"] == ["no-relevant-candidate"]
+    assert result["selected_lesson_ids"] == []
+    assert result["substantial_hypothesis_admissible"] is False
+    diag = result["retrieval_diagnostics"]
+    assert diag["read_count"] == 1
+    assert diag["normalized_rows"] == 87
+    assert diag["skipped_rows"] == 0
+    assert diag["selection_basis"] == "no-relevant-signal"
+    assert diag["miss_ecosystem_rows"] == 87
+    assert diag["miss_capability_rows"] == 0
+    assert diag["miss_exact_library_rows"] == 0
+    assert diag["miss_target_path_rows"] == 0
+    assert diag["miss_library_hints_not_named"] == 3
+    projected = bridge.retrieval_diagnostics_projection(result)
+    assert projected is not None
+    target = tmp_path / "retrieval-diagnostics.json"
+    assert bridge.write_retrieval_diagnostics_artifact(projected, target)
+    artifact = json.loads(target.read_text(encoding="utf-8"))
+    assert artifact["miss_capability_rows"] == 0
+    assert artifact["miss_library_hints_not_named"] == 3
+    text = target.read_text(encoding="utf-8")
+    assert "Notion API" not in text
+    assert "atomic create-once reservation" not in text
+
+
+def test_4101_generic_notion_tag_does_not_satisfy_required_libraries():
+    result = _run(
+        [_row(n) for n in (10, 11, 12)],
+        capability_keywords=("Notion",),
+        library_hints=("Notion API", "GitHub Git References API", "pytest"),
+    )
+    assert result["lesson_retrieval_status"] == "insufficient"
+    assert result["selection_reason_codes"] == ["required-library-uncovered"]
+    assert result["substantial_hypothesis_admissible"] is False
+    assert result["retrieval_diagnostics"]["selection_basis"] == "generic-unique"
 
 
 # --- not-evaluated vs no-relevant-signal control matrix (owner decision 2026-11-18) ---

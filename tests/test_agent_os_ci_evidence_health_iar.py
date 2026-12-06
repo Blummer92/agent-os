@@ -49,11 +49,12 @@ def test_failed_step_outcome_is_scanner_error() -> None:
     assert classify_stream(obs) == "REJECT_SCANNER_ERROR"
 
 
-def test_generate_outcome_failure_overrides_stale_report(tmp_path) -> None:
+def test_generate_outcome_failure_marks_scanner_error_when_identity_matches(tmp_path) -> None:
     out_dir = tmp_path / "out"
     health_dir = tmp_path / "health"
     out_dir.mkdir()
-    report = {"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": "ok", "head_sha": HEAD}
+    report = {"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": "ok", "head_sha": HEAD,
+              "candidate_count": 0, "candidates": []}
     (out_dir / "pyan3-advisory.json").write_text(json.dumps(report), encoding="utf-8")
     rc = main(["--tool", "pyan3", "--output-dir", str(out_dir), "--report", "pyan3-advisory.json",
                "--head", HEAD, "--generate-outcome", "failure", "--health-dir", str(health_dir)])
@@ -61,3 +62,24 @@ def test_generate_outcome_failure_overrides_stale_report(tmp_path) -> None:
     receipt = json.loads((health_dir / "pyan3-health.json").read_text(encoding="utf-8"))
     assert receipt["classification"] == "REJECT_SCANNER_ERROR"
     assert receipt["generate_outcome"] == "failure"
+
+
+def test_health_cli_refuses_escaping_or_symlink_input(tmp_path):
+    source = tmp_path / "source.json"
+    source.write_text("{}")
+    root = tmp_path / "out"
+    root.mkdir()
+    (root / "link.json").symlink_to(source)
+    for name in (str(source), "../source.json", "link.json"):
+        assert main(["--tool","jscpd","--output-dir",str(root),"--report",name,
+                     "--head",HEAD,"--generate-outcome","failure","--health-dir",str(tmp_path/"health")]) == 0
+        result = json.loads((tmp_path/"health/jscpd-health.json").read_text())
+        assert result["classification"] == "REJECT_SCHEMA"
+        assert result["report_present"] is False
+
+
+def test_issue_acceptance_requires_one_verdict_and_normalizes_manual_review():
+    for value in ("manual review","MANUAL_REVIEW","manual-review"):
+        assert classify_issue_acceptance(f"Overall result: {value}\n",workflow_conclusion="success")["checker_verdict"] == "manual-review"
+    result = classify_issue_acceptance("Overall result: pass\nOverall result: pass\n",workflow_conclusion="success")
+    assert (result["checker_verdict"],result["acceptance_pass"]) == ("unverified",False)

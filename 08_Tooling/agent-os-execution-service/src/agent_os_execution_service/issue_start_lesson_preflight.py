@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
-from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
+from agent_memory_context_manager.coding_knowledge_selection import (
+    CodingKnowledgeRequest,
+    StructuralFinding,
+)
 from agent_memory_context_manager.lesson_activation_bridge import (
     SELECTION_BASIS_VALUES,
     LessonActivationSkip,
@@ -39,23 +42,47 @@ _ADMISSIBLE = frozenset(
 )
 
 
-def selected_lesson_provenance(result: Any) -> list[dict[str, object]]:
-    """Exact identity + revision + selection reasons for each selected lesson.
+def guidance_digest(lesson_id: str, source_revision: str, what_to_do_next_time: str, guardrail: str) -> str:
+    """SHA-256 of canonical UTF-8 JSON of the normalized selected guidance."""
+    # Import here because gateway admission loads the bridge that imports this module.
+    from .ckr6_model_gateway.contract import canonical_json, sha256_text
 
-    #3418: a later application receipt is valid only against these exact
-    (lesson_id, source_revision) pairs, so retrieval alone never proves use.
-    """
+    payload = {
+        "lesson_id": lesson_id,
+        "source_revision": source_revision,
+        "what_to_do_next_time": what_to_do_next_time,
+        "guardrail": guardrail,
+    }
+    return sha256_text(canonical_json(payload))
+
+
+def selected_lesson_provenance(
+    result: Any, *, include_guidance_digest: bool = False,
+) -> list[dict[str, object]]:
+    """Project the exact selected snapshot without a second lesson read."""
     selection = getattr(result, "selection", None)
     if selection is None:
         return []
-    return [
-        {
-            "lesson_id": item.candidate.knowledge_id,
-            "source_revision": item.candidate.source_revision,
+    selected = []
+    for item in selection.selected:
+        candidate = item.candidate
+        record: dict[str, object] = {
+            "lesson_id": candidate.knowledge_id,
+            "source_revision": candidate.source_revision,
             "selection_reason_codes": list(item.reason_codes),
         }
-        for item in selection.selected
-    ]
+        # The canonical Notion projection supplies recommendation and guardrail,
+        # in that order. Do not attest unknown sources or projection shapes.
+        if (
+            include_guidance_digest
+            and candidate.source_system == "notion-lessons-learned"
+            and len(candidate.use_when) == 2
+        ):
+            record["guidance_sha256"] = guidance_digest(
+                candidate.knowledge_id, candidate.source_revision, *candidate.use_when
+            )
+        selected.append(record)
+    return selected
 
 
 def _eligibility_skip_reason(evidence: LessonRecordEvidence) -> str | None:
@@ -126,6 +153,21 @@ def _requested_lesson_skips(
             break
 
 
+def resolve_issue_start_materiality(
+    specialized_knowledge_required: bool | None,
+    *,
+    known_knowledge_refs: tuple[str, ...],
+    library_hints: tuple[str, ...],
+) -> tuple[bool, str]:
+    """Keep #2780's issue-start policy shared by the producer and classifier."""
+    if specialized_knowledge_required is None:
+        material = bool(known_knowledge_refs or library_hints)
+        return material, "inferred-material" if material else "inferred-not-material"
+    return specialized_knowledge_required, (
+        "caller-asserted-material" if specialized_knowledge_required else "caller-asserted-not-material"
+    )
+
+
 def activate_issue_start_lesson_preflight(
     *,
     repository: str,
@@ -139,7 +181,9 @@ def activate_issue_start_lesson_preflight(
     canonical_rule_refs: tuple[str, ...] = (),
     known_knowledge_refs: tuple[str, ...] = (),
     specialized_knowledge_required: bool | None = None,
+    structural_findings: tuple[StructuralFinding, ...] = (),
     execute_read: ReadExecutor | None = None,
+    include_guidance_digest: bool = False,
 ) -> dict[str, object]:
     """Resolve CKR6 before the first substantial Agent OS hypothesis.
 
@@ -154,19 +198,9 @@ def activate_issue_start_lesson_preflight(
     if type(task_reference) is not str or not task_reference.strip():
         raise ValueError("task_reference must be non-empty exact text")
 
-    # #2780: ordinary issue scope metadata is matching context, not proof
-    # that advisory Lessons Learned are material. Preserve explicit caller
-    # decisions and use only deterministic issue-start positive signals when
-    # the tri-state was omitted.
-    issue_start_materiality = specialized_knowledge_required
-    if issue_start_materiality is None:
-        issue_start_materiality = bool(known_knowledge_refs or library_hints)
-        # #3418/#2425: the #2780 default is unchanged, but an inferred decision
-        # is reported as inferred so omitted materiality never silently reads
-        # as a caller-asserted not-needed.
-        materiality_source = "inferred-" + ("material" if issue_start_materiality else "not-material")
-    else:
-        materiality_source = "caller-asserted-" + ("material" if issue_start_materiality else "not-material")
+    issue_start_materiality, materiality_source = resolve_issue_start_materiality(
+        specialized_knowledge_required, known_knowledge_refs=known_knowledge_refs, library_hints=library_hints,
+    )
 
     request = CodingKnowledgeRequest(
         task_reference=task_reference,
@@ -178,6 +212,7 @@ def activate_issue_start_lesson_preflight(
         canonical_rule_refs=canonical_rule_refs,
         known_knowledge_refs=known_knowledge_refs,
         specialized_knowledge_required=issue_start_materiality,
+        structural_findings=structural_findings,
     )
     wanted = frozenset(f"LL-{n}" for n in known_lesson_numbers(known_knowledge_refs))
     skipped: list[dict[str, str]] = []
@@ -225,7 +260,9 @@ def activate_issue_start_lesson_preflight(
         "issue_number": issue_number,
         "lesson_retrieval_status": result.lesson_retrieval_status.value,
         "selected_lesson_ids": list(result.selected_lesson_ids),
-        "selected_lessons": selected_lesson_provenance(result),
+        "selected_lessons": selected_lesson_provenance(
+            result, include_guidance_digest=include_guidance_digest,
+        ),
         "rejected_candidate_provenance": rejected,
         "materiality_source": materiality_source,
         "selection_reason_codes": list(result.selection_reason_codes),
@@ -242,4 +279,4 @@ def activate_issue_start_lesson_preflight(
     }
 
 
-__all__ = ["activate_issue_start_lesson_preflight", "selected_lesson_provenance"]
+__all__ = ["activate_issue_start_lesson_preflight", "guidance_digest", "resolve_issue_start_materiality", "selected_lesson_provenance"]

@@ -13,6 +13,8 @@ LL93_METADATA_REQUEST_ID = "ll-93-descriptive-metadata-2026-10-08"
 LL87_GUARDRAIL_REQUEST_ID = "ll-87-guardrail-refinement-2026-10-10"
 CONTINUATION_CONSUMER_REQUEST_ID = "continuation-live-consumer-2026-10-30"
 CKR6_SELECTION_SUFFICIENCY_REQUEST_ID = "ckr6-selection-sufficiency-2026-11-18"
+FIXTURE_RETIREMENT_PROOF_REQUEST_ID = "fixture-retirement-proof-2026-11-27"
+SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID = "scanner-findings-exact-source-2026-11-29"
 
 # Narrative fields are required on every reviewed entry.
 NARRATIVE_TYPES = MappingProxyType({
@@ -29,6 +31,7 @@ NARRATIVE_TYPES = MappingProxyType({
 # exact-revision binding; it never activates a lesson, never substitutes
 # for the primary Source Link, and never changes Status / Surface Before
 # Work? (both stay in PROTECTED_FIELDS).
+SUPPORTING_CASES = "Supporting Cases"
 SUPPORTING_SOURCE_LINKS = "Supporting Source Links"
 MAX_SUPPORTING_REFS = 5
 DESCRIPTIVE_TYPES = MappingProxyType({
@@ -37,6 +40,7 @@ DESCRIPTIVE_TYPES = MappingProxyType({
     "Applies To": "multi_select",
     "Source Link": "url",
     SUPPORTING_SOURCE_LINKS: "rich_text",
+    SUPPORTING_CASES: "rich_text",
 })
 WRITABLE_TYPES = MappingProxyType({**NARRATIVE_TYPES, **DESCRIPTIVE_TYPES})
 # Activation/readiness fields stay separately governed, per-action approved.
@@ -646,20 +650,114 @@ LESSONS = MappingProxyType({
             ),
         }),
     }),
+    # #4026: reviewed tie-coverage candidate; creation requires a separate owner command.
+    "ckr2-explicit-library-tie-coverage": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Never promote a lower relevance bucket or bypass provenance to gain coverage. Keep the existing candidate and selection limits. If reordering changes which lesson IDs make the cutoff, replay the original shortlist in its original order. Keep any prior refusal unless missing required-library coverage was the only reason.",
+            "Learning Type": "Testing lesson",
+            "Lesson Learned": "Preserve explicitly requested library coverage within lesson-ranking ties",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4026",
+            "What Happened": "Several tied lessons for one requested library can fill a bounded shortlist and displace the only equally relevant lesson for another requested library. Diagnosis: Selecting by tie order alone ignores distinct explicit-library coverage before the shortlist is cut.",
+            "What To Do Next Time": "Within the same relevance bucket, preserve the widest coverage of explicitly requested libraries before truncating. Keep the existing deterministic order when coverage is equal.",
+            "Area": "Governance",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/pull/4097",),
+        }),
+    }),
+    # #4026: reviewed reversed-instruction matcher-test candidate; creation requires a separate owner command.
+    "ckr2-reversed-instruction-lexical-match": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "A keyword hit is not evidence that guidance recommends the right action. Keep provenance, eligibility and write authority separate from relevance.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Test the opposite instruction when qualifying lexical lesson matches",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4114",
+            "What Happened": "The Notion executor matcher accepted guidance that marked dispatch complete despite an error, or handled the error after completion. Three native selector cases and one writer-qualification case failed with the old predicate. The repaired predicate passed focused CI. Diagnosis: Independent failure and completion keywords showed topic overlap but did not establish the direction or order of the recommended action.",
+            "What To Do Next Time": "Pair a real positive with hard negatives that keep the same topic words but reverse the action or ordering. Assert that the reversed advice does not earn a contextual match or pass writer qualification.",
+            "Area": "Governance",
+            "Supporting Source Links": (
+                "https://github.com/Blummer92/agent-os/issues/4026",
+                "https://github.com/Blummer92/agent-os/pull/4115",
+            ),
+        }),
+    }),
+    # Draft from PR #4144; Instinct checked the live catalog for duplicates.
+    FIXTURE_RETIREMENT_PROOF_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Never treat a green mutant as retirement evidence if the transform was not applied, the dependency remains importable, or the selected tests changed.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Prove fixture removal before counting a green deletion test",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4144",
+            "What Happened": "A deletion test passed because one edit missed its target and PYTHONPATH could still supply omitted helpers. In isolation, all five verified removals failed. Diagnosis: The removal and import isolation were not verified.",
+            "What To Do Next Time": "Read back the intended removal, run in disposable isolated imports without the original checkout on PYTHONPATH, compare exact collected test IDs and run a control that must fail.",
+            "Area": "Testing",
+        }),
+    }),
+    # #4174: reviewed CKR6 candidate; creation requires a separate owner command.
+    SCANNER_FINDINGS_EXACT_SOURCE_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Keep rejected rows with their reason and verified coordinates. Never treat an incomplete scanner report as clean, and never use a green aggregate as proof that an advisory report is valid.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Verify scanner findings against exact source, even when the tool completes",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4174",
+            "What Happened": "jscpd 4.0.5 scanned the same 165 committed files in mild and strict modes. The validator rejected 16 of 55 mild rows and 25 of 111 strict rows. Rejected rows included unequal in-range spans, not just impossible coordinates. Both advisory reports were incomplete despite a passing aggregate.",
+            "What To Do Next Time": "Compare scanner modes or versions on identical pinned inputs. Verify both spans against the exact source blobs, interpret reported lengths according to the scanner version's convention, and count impossible coordinates separately from unequal but in-range spans.",
+            "Area": "Testing",
+        }),
+    }),
+    # CKR result https://github.com/Blummer92/agent-os/pull/4202#issuecomment-7369127101.
+    # Catalog review covers these exact fields. The writer checks live duplicates.
+    "ckr-4202-copy-versus-rename-scope": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Test copies separately from renames when comparing changed-file scope",
+            "What Happened": "Review on PR #4202 found that projecting both paths for a copied file counted an unchanged source. Git without rename detection counts only the copy destination. The pinned copy and rename tests distinguish the cases.",
+            "What To Do Next Time": "When comparing provider file rows with Git’s changed-path set, test a rename and a copy whose source is unchanged. Include both rename endpoints, but only the copy destination. Reuse the existing rename-only rule.",
+            "Guardrail": "Keep exact-set comparison; never widen approved scope to hide a projection mismatch. This does not apply to display-only file history.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4202",
+            SUPPORTING_CASES: "Compare provider copy and rename rows with Git changed paths; Do not apply to display-only file history",
+            SUPPORTING_SOURCE_LINKS: ("https://github.com/Blummer92/agent-os/issues/4056",),
+        }),
+    }),
 })
+
+
+_CASE_EXCLUSION = re.compile(
+    r"^(?:(?:do|must|should|shall) not|don't|never|not applicable|does not apply|excludes)\b",
+    re.IGNORECASE,
+)
+
+
+def valid_supporting_cases(value: object) -> bool:
+    """Bounded authored clauses, not links, notes, or property instructions."""
+    if (type(value) is not str or not value or len(value) > MAX_TEXT
+            or any(not ch.isprintable() for ch in value) or "://" in value):
+        return False
+    cases = tuple(case.strip() for case in value.split(";"))
+    return (1 <= len(cases) <= 8 and all(re.search(r"[A-Za-z]", case) for case in cases)
+            and len(set(map(str.casefold, cases))) == len(cases)
+            and any(not _CASE_EXCLUSION.match(case) and ":" not in case for case in cases))
 
 
 def _valid_value(name: str, value: object) -> bool:
     kind = WRITABLE_TYPES[name]
+    if name == SUPPORTING_CASES:
+        return valid_supporting_cases(value)
     if kind == "multi_select":
+        # Validate element types before hashing to make even unhashable values
+        # a finite reviewed-entry refusal rather than an unexpected TypeError.
         return (type(value) is tuple and 0 < len(value) <= MAX_APPLIES_TO
-                and len(set(value)) == len(value)
                 and all(type(item) is str and item.strip() == item and 0 < len(item) <= 100
-                        for item in value))
+                        for item in value)
+                and len(set(value)) == len(value))
     if name == SUPPORTING_SOURCE_LINKS:
         return (type(value) is tuple and 0 < len(value) <= MAX_SUPPORTING_REFS
-                and len(set(value)) == len(value)
-                and all(type(item) is str and _valid_supporting_ref(item) for item in value))
+                and all(type(item) is str and _valid_supporting_ref(item) for item in value)
+                and len(set(value)) == len(value))
     if type(value) is not str or not value.strip() or len(value) > MAX_TEXT:
         return False
     if kind == "url":

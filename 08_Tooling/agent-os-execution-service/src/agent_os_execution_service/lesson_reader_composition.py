@@ -18,15 +18,30 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Mapping
+from uuid import uuid4
 
-from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+from agent_memory_context_manager.lesson_activation_bridge import (
+    build_known_reference_query,
+    normalize_lesson_row,
+)
+from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
+from workflow_scheduler.adapters.notion_readonly_adapter import (
+    NotionReadOnlyAdapter,
+    NotionReadOnlyAdapterError,
+    data_source_query_bounds,
+)
 from workflow_scheduler.models import Task
 
 LESSONS_LEARNED_DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
+_SELECTED_LESSON_ID = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}-[1-9][0-9]{0,8}")
+_UTC_REVISION = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z"
+)
 
 _HTTP_FAILURE_RE = re.compile(r"^Notion API returned HTTP ([1-5][0-9]{2}):")
 
@@ -39,17 +54,10 @@ class LessonReadUnavailableError(RuntimeError):
     """
 
 
-def _notion_provider_failure_code(message: object) -> str | None:
-    """Project one raw provider message into a bounded non-secret reason code.
-
-    Returns ``None`` when the message carries no recognizable provider failure
-    signature, so callers keep their existing handling for non-provider
-    failures instead of collapsing them into a generic code. The returned
-    code never embeds raw provider text.
-    """
-
+def _notion_failure_code(message: object, fallback: str) -> str:
+    """Map provider messages to stable reason codes without exposing the text."""
     if not isinstance(message, str):
-        return None
+        return fallback
     match = _HTTP_FAILURE_RE.match(message)
     if match:
         return f"notion-http-{match.group(1)}"
@@ -77,13 +85,34 @@ def _notion_provider_failure_code(message: object) -> str | None:
         or "must be an integer" in message
     ):
         return "notion-adapter-contract-error"
-    return None
+    return fallback
 
 
-def _sanitized_notion_failure_reason(result: Mapping[str, Any]) -> str:
-    """Project one adapter failure into a bounded non-secret reason code."""
+def _read_notion_output(notion: NotionReadOnlyAdapter, task: Task) -> Mapping[str, Any]:
+    status = message = output = None
+    try:
+        result = notion.execute(task)
+        if isinstance(result, Mapping):
+            status = result.get("status")
+            message = result.get("message")
+            output = result.get("output")
+    except TimeoutError:
+        # Keep the preflight orchestrator's established typed classification.
+        raise TimeoutError("request timed out") from None
+    except ConnectionError:
+        raise ConnectionError("connection failed") from None
+    except Exception as exc:
+        detail = exc.args[0] if len(exc.args) == 1 else None
+        code = _notion_failure_code(detail, "lesson-read-runtime-error")
+        raise LessonReadUnavailableError(code) from None
 
-    return _notion_provider_failure_code(result.get("message")) or "notion-read-failure"
+    if not isinstance(result, Mapping):
+        raise LessonReadUnavailableError("notion-malformed-response")
+    if type(status) is not str or status != "success":
+        raise LessonReadUnavailableError(_notion_failure_code(message, "notion-read-failure"))
+    if not isinstance(output, Mapping):
+        raise LessonReadUnavailableError("notion-malformed-output")
+    return output
 
 
 class LessonReadRouteStatus(str, Enum):
@@ -138,6 +167,11 @@ def resolve_lesson_read_route(
 ) -> LessonReadRouteResolution:
     """Resolve the canonical reader without conflating local binding and source state."""
 
+    if data_source_id is not None and type(data_source_id) is not str:
+        raise TypeError("data_source_id must be a string or None")
+    if type(governed_route_available) is not bool:
+        raise TypeError("governed_route_available must be a boolean")
+
     resolved_data_source_id = (
         data_source_id
         if data_source_id is not None
@@ -156,51 +190,36 @@ def resolve_lesson_read_route(
             reason_code="connector-surface-unavailable",
         )
 
-    notion = adapter or NotionReadOnlyAdapter()
+    notion = adapter if adapter is not None else NotionReadOnlyAdapter()
     source_id = resolved_data_source_id.strip()
 
     def execute_read(query: Mapping[str, Any]) -> Mapping[str, Any]:
         if not isinstance(query, Mapping):
             raise TypeError("lesson query must be a mapping")
 
-        payload = {"action": "query_data_source", "data_source_id": source_id}
-        payload.update(dict(query))
-        page_size = payload.get("page_size", 5)
-        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size < 1:
-            raise ValueError("lesson query page_size must be a positive integer")
+        action = "query_data_source"
+        payload = dict(query)
+        payload.update(action=action, data_source_id=source_id)
+        payload.setdefault("page_size", 5)
         payload.setdefault("max_pages", 1)
-        payload.setdefault("max_results", page_size)
+        payload.setdefault("max_results", payload["page_size"])
+        try:
+            data_source_query_bounds(payload)
+        except NotionReadOnlyAdapterError:
+            raise LessonReadUnavailableError("notion-adapter-contract-error") from None
 
+        # These synchronous reads are separate requests, not one queued task.
+        identity = f"agent-os-lessons-learned-read-{uuid4().hex}"
         task = Task(
-            id="agent-os-lessons-learned-read",
+            id=identity,
             workflow_id="agent-os-lessons-learned",
             type="read",
             owner="agent-os-execution-service",
-            action="query_data_source",
-            idempotency_key="agent-os-lessons-learned-read",
+            action=action,
+            idempotency_key=identity,
             payload=payload,
         )
-        try:
-            result = notion.execute(task)
-        except LessonReadUnavailableError:
-            raise
-        except Exception as exc:
-            # #3032: the adapter contract returns controlled result dicts, but a
-            # raised provider failure still speaks the same bounded provider
-            # vocabulary. Project it into the same finite reason code instead of
-            # letting the orchestrator collapse it to a generic runtime error.
-            # Non-provider failures re-raise unchanged, preserving the existing
-            # timeout/connection handling and fail-closed behavior.
-            code = _notion_provider_failure_code(str(exc))
-            if code is not None:
-                raise LessonReadUnavailableError(code) from exc
-            raise
-        if result.get("status") != "success":
-            raise LessonReadUnavailableError(_sanitized_notion_failure_reason(result))
-        output = result.get("output")
-        if not isinstance(output, Mapping):
-            raise LessonReadUnavailableError("notion-malformed-output")
-        return output
+        return _read_notion_output(notion, task)
 
     return LessonReadRouteResolution(
         status=LessonReadRouteStatus.CONFIGURED_CANONICAL_READER,
@@ -222,11 +241,73 @@ def build_lesson_read_executor(
     ).execute_read
 
 
+def validate_selected_lesson_rows(lesson_id: str, rows: object) -> LessonRecordEvidence | None:
+    """Accept an empty result or exactly one active page for this selected ID."""
+    if type(rows) not in (list, tuple):
+        raise LessonReadUnavailableError("selected-lesson-output-invalid")
+    if not rows:
+        return None
+    if len(rows) != 1:
+        raise LessonReadUnavailableError("selected-lesson-nonunique")
+    row = rows[0]
+    if not isinstance(row, Mapping) or row.get("object") != "page":
+        raise LessonReadUnavailableError("selected-lesson-row-invalid")
+    if row.get("archived", False) is not False or row.get("in_trash", False) is not False:
+        raise LessonReadUnavailableError("selected-lesson-inactive")
+    lesson = normalize_lesson_row(row)
+    if not isinstance(lesson, LessonRecordEvidence):
+        raise LessonReadUnavailableError("selected-lesson-row-invalid")
+    if lesson.lesson_id != lesson_id:
+        raise LessonReadUnavailableError("selected-lesson-identity-mismatch")
+    if not _UTC_REVISION.fullmatch(lesson.source_revision):
+        raise LessonReadUnavailableError("selected-lesson-revision-invalid")
+    try:
+        datetime.fromisoformat(lesson.source_revision)
+    except ValueError:
+        raise LessonReadUnavailableError("selected-lesson-revision-invalid") from None
+    return lesson
+
+
+@dataclass(frozen=True, slots=True)
+class SelectedLessonRowReader:
+    """Canonical bounded readback, constructed by the trusted host."""
+
+    _execute_read: ReadExecutor
+
+    def __post_init__(self) -> None:
+        if not callable(self._execute_read):
+            raise TypeError("selected lesson reader requires a bound read executor")
+
+    def __call__(self, lesson_id: str) -> tuple[Mapping[str, Any], ...]:
+        if type(lesson_id) is not str or not _SELECTED_LESSON_ID.fullmatch(lesson_id):
+            raise LessonReadUnavailableError("selected-lesson-id-invalid")
+        query = build_known_reference_query((lesson_id,))
+        query.update(page_size=2, max_pages=1, max_results=2)
+        raw = self._execute_read(query)
+        if not isinstance(raw, Mapping):
+            raise LessonReadUnavailableError("selected-lesson-output-invalid")
+        if raw.get("has_more") is not False or "next_cursor" not in raw or raw["next_cursor"] is not None:
+            raise LessonReadUnavailableError("selected-lesson-pagination-incomplete")
+        rows = raw.get("results")
+        if not isinstance(rows, list):
+            raise LessonReadUnavailableError("selected-lesson-output-invalid")
+        validate_selected_lesson_rows(lesson_id, rows)
+        return tuple(rows)
+
+
+def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLessonRowReader:
+    """Bind the trusted host's existing canonical read executor for guidance."""
+    return SelectedLessonRowReader(execute_read)
+
+
 __all__ = [
     "LESSONS_LEARNED_DATA_SOURCE_ENV",
     "LessonReadRouteResolution",
     "LessonReadRouteStatus",
     "LessonReadUnavailableError",
+    "SelectedLessonRowReader",
+    "bind_selected_lesson_row_reader",
     "build_lesson_read_executor",
     "resolve_lesson_read_route",
+    "validate_selected_lesson_rows",
 ]
