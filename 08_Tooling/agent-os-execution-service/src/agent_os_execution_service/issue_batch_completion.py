@@ -35,6 +35,7 @@ def classify_issue_batch_completion(
     repository: str,
     issue_number: int,
     lane_evidence: list[dict[str, object]],
+    canonical_issue_bodies: dict[int, str] | None = None,
 ) -> dict[str, object]:
     """Require a canonical PR or finite evidence-backed no-PR proof per lane."""
     repo = _repository(repository)
@@ -42,7 +43,7 @@ def classify_issue_batch_completion(
     if type(lane_evidence) is not list or not lane_evidence:
         raise ValueError("lane_evidence must be a non-empty list")
 
-    lanes = tuple(_classify_lane(repo, value) for value in lane_evidence)
+    lanes = tuple(_classify_lane(repo, value, canonical_issue_bodies) for value in lane_evidence)
     lane_numbers = tuple(int(item["issue_number"]) for item in lanes)
     if len(set(lane_numbers)) != len(lane_numbers):
         raise ValueError("lane issue numbers must be unique")
@@ -76,7 +77,7 @@ def classify_issue_batch_completion(
     }
 
 
-def _classify_lane(repository: str, value: object) -> dict[str, object]:
+def _classify_lane(repository: str, value: object, canonical_issue_bodies: dict[int, str] | None = None) -> dict[str, object]:
     if not isinstance(value, Mapping):
         raise TypeError("lane evidence entries must be mappings")
     issue = _issue_number(value.get("issue_number"), "lane issue_number")
@@ -131,6 +132,7 @@ def _classify_lane(repository: str, value: object) -> dict[str, object]:
             ),
             implementation_pr_required=True,
             assignment_goal=value.get("assignment_goal", "engineering-verified"),
+            canonical_issue_body=(canonical_issue_bodies or {}).get(issue),
             satisfaction=value.get("satisfaction"),
             current_issue_body_digest=value.get("current_issue_body_digest"),
             current_pr_head_sha=value.get("current_pr_head_sha"),
