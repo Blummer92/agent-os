@@ -348,6 +348,10 @@ def evaluate_mission_completion_admission(
         elif capable_route_available:
             if subordinate_writes_only:
                 next_action = "continue-same-lineage-on-capable-implementation-route"
+            elif draft_pr_exists and any(
+                code.startswith("canonical-assignment-") for code in reasons
+            ):
+                next_action = "reacquire-current-acceptance-evidence"
             elif draft_pr_exists and "assignment-criteria-incomplete" in reasons:
                 next_action = "reconcile-unresolved-assignment-criteria"
             elif draft_pr_exists and any(
