@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from scripts.agent_os_issue_acceptance.satisfaction_snapshot import validate_satisfaction_snapshot
+
 
 LIVE_CONSUMER_OBSERVATION = "live-consumer-observation"
 
@@ -43,6 +45,8 @@ class MissionCompletionAdmission:
     workflow_authorized: bool = field(default=False, init=False)
     production_authorized: bool = field(default=False, init=False)
     external_system_write_authorized: bool = field(default=False, init=False)
+    assignment_goal: str = "engineering-verified"
+    unresolved_criteria: tuple[str, ...] = ()
 
 
 def evaluate_mission_completion_admission(
@@ -68,11 +72,22 @@ def evaluate_mission_completion_admission(
     successor_owns_residual_live_acceptance: bool = False,
     canonical_pr_readback_binding: str | None = None,
     live_consumer_observation_binding: str | None = None,
+    assignment_goal: str = "engineering-verified",
+    satisfaction: dict[str, object] | None = None,
+    current_issue_body_digest: str | None = None,
+    current_pr_head_sha: str | None = None,
+    satisfaction_head_sha: str | None = None,
+    validation_status: str = "unknown",
+    validation_head_sha: str | None = None,
+    independent_qa_required: bool = True,
+    independent_qa_status: str = "unknown",
+    independent_qa_head_sha: str | None = None,
 ) -> MissionCompletionAdmission:
     """Project whether bounded repository delivery may be represented as complete.
 
     The caller supplies already-reacquired canonical evidence. Repository delivery
-    remains sufficient for repository-only issues. When the issue contract itself
+    is sufficient only for explicit draft delivery. Engineering completion
+    requires current criterion, validation, and independent QA evidence. When the issue contract itself
     requires a live host/runtime/connector consumer, a completion claim additionally
     needs current source-specific live observation tied to the exact consumer
     identity, unless the issue is only the repository child and current evidence
@@ -133,8 +148,15 @@ def evaluate_mission_completion_admission(
             "successor_issue_number must be None or a positive built-in integer"
         )
 
+    if type(assignment_goal) is not str or assignment_goal not in (
+        "draft-pr-delivery", "engineering-verified"
+    ):
+        raise ValueError("assignment_goal must be draft-pr-delivery or engineering-verified")
+    if type(independent_qa_required) is not bool:
+        raise TypeError("independent_qa_required must be built-in bool")
     reasons: list[str] = []
     success_reasons: list[str] = []
+    unresolved_criteria: tuple[str, ...] = ()
     if not branch_exists:
         reasons.append("implementation-branch-not-proven")
     if implementation_commit_count == 0:
@@ -211,11 +233,56 @@ def evaluate_mission_completion_admission(
                         "required-live-consumer-current-observation-proven"
                     )
 
+    # Reuse the strict #3680 criterion validator rather than accepting a
+    # caller-asserted completion flag. All currentness inputs are readback
+    # evidence supplied by the host, not authorization granted by this seam.
+    if assignment_goal == "engineering-verified":
+        snapshot = None
+        if satisfaction is None:
+            reasons.append("assignment-criterion-evidence-missing")
+        else:
+            try:
+                snapshot = validate_satisfaction_snapshot(satisfaction)
+            except (TypeError, ValueError):
+                reasons.append("assignment-criterion-evidence-invalid")
+        if snapshot is not None:
+            if snapshot.repository != repository or snapshot.issue_number != issue_number:
+                reasons.append("assignment-criterion-issue-mismatch")
+            if snapshot.issue_body_digest != current_issue_body_digest:
+                reasons.append("assignment-criterion-issue-revision-stale")
+            if not snapshot.complete:
+                reasons.append("assignment-criteria-incomplete")
+                unresolved_criteria = tuple(
+                    f"{item.index}:{item.identity}:{item.disposition}"
+                    for item in snapshot.unsatisfied_criteria
+                )
+        if not _sha(current_issue_body_digest, 64):
+            reasons.append("current-issue-revision-not-proven")
+        if not _sha(current_pr_head_sha, 40):
+            reasons.append("current-pr-head-not-proven")
+        if not _sha(satisfaction_head_sha, 40) or satisfaction_head_sha != current_pr_head_sha:
+            reasons.append("assignment-criterion-pr-lineage-not-current")
+        if validation_status != "passed":
+            reasons.append("required-validation-not-passed")
+        if not _sha(validation_head_sha, 40) or validation_head_sha != current_pr_head_sha:
+            reasons.append("required-validation-head-not-current")
+        if independent_qa_required:
+            if independent_qa_status != "passed":
+                reasons.append("independent-qa-not-passed")
+            if not _sha(independent_qa_head_sha, 40) or independent_qa_head_sha != current_pr_head_sha:
+                reasons.append("independent-qa-head-not-current")
+
     if not reasons:
         completion_admissible = True
-        next_action = "report-canonically-verified-draft-pr-delivery"
+        next_action = (
+            "report-engineering-assignment-verified"
+            if assignment_goal == "engineering-verified"
+            else "report-canonically-verified-draft-pr-delivery"
+        )
         reasons.extend(success_reasons)
         reasons.append("canonical-implementation-delivery-proven")
+        if assignment_goal == "engineering-verified":
+            reasons.append("engineering-assignment-verified")
     else:
         completion_admissible = False
         if any(
@@ -225,7 +292,19 @@ def evaluate_mission_completion_admission(
         ):
             next_action = "reconcile-live-consumer-or-successor-evidence"
         elif capable_route_available:
-            next_action = "continue-same-lineage-on-capable-implementation-route"
+            if draft_pr_exists and "assignment-criteria-incomplete" in reasons:
+                next_action = "reconcile-unresolved-assignment-criteria"
+            elif draft_pr_exists and any(
+                code.startswith(("assignment-criterion-", "current-issue-", "current-pr-head-"))
+                for code in reasons
+            ):
+                next_action = "reacquire-current-acceptance-evidence"
+            elif draft_pr_exists and any(code.startswith("required-validation-") for code in reasons):
+                next_action = "repair-or-rerun-required-validation"
+            elif draft_pr_exists and any(code.startswith("independent-qa-") for code in reasons):
+                next_action = "repair-or-reconcile-independent-qa"
+            else:
+                next_action = "continue-same-lineage-on-capable-implementation-route"
         else:
             next_action = (
                 "report-exact-patch-capability-blocker-without-completion-claim"
@@ -257,6 +336,8 @@ def evaluate_mission_completion_admission(
         next_action=next_action,
         canonical_pr_readback_binding=canonical_pr_readback_binding,
         live_consumer_observation_binding=live_consumer_observation_binding,
+        assignment_goal=assignment_goal,
+        unresolved_criteria=unresolved_criteria,
     )
 
 
@@ -321,3 +402,10 @@ def _validate_identity(repository: str, issue_number: int) -> None:
         raise ValueError("repository must be non-empty owner/name text")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive built-in integer")
+
+def _sha(value: object, length: int) -> bool:
+    return (
+        type(value) is str
+        and len(value) == length
+        and all(ch in "0123456789abcdef" for ch in value)
+    )
