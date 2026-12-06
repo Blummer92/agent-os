@@ -3,6 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from scripts.agent_os_issue_acceptance.satisfaction_snapshot import validate_satisfaction_snapshot
+from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
+from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+import re
+
+_DRAFT_ONLY = re.compile(r"(?im)^assignment_goal:[ \t]*draft-pr-delivery[ \t]*$")
+_QA_OPTIONAL = re.compile(r"(?im)^independent_qa:[ \t]*not-required[ \t]*$")
 
 
 LIVE_CONSUMER_OBSERVATION = "live-consumer-observation"
@@ -73,6 +79,7 @@ def evaluate_mission_completion_admission(
     canonical_pr_readback_binding: str | None = None,
     live_consumer_observation_binding: str | None = None,
     assignment_goal: str = "engineering-verified",
+    canonical_issue_body: str | None = None,
     satisfaction: dict[str, object] | None = None,
     current_issue_body_digest: str | None = None,
     current_pr_head_sha: str | None = None,
@@ -157,6 +164,29 @@ def evaluate_mission_completion_admission(
     reasons: list[str] = []
     success_reasons: list[str] = []
     unresolved_criteria: tuple[str, ...] = ()
+    # A digest supplied by the caller does not prove that the criterion
+    # population is complete. The host must supply the original issue body
+    # from its authenticated read, not from a caller-selected sublist.
+    original = None
+    if type(canonical_issue_body) is not str:
+        reasons.append("canonical-assignment-unavailable")
+    else:
+        if not _sha(current_issue_body_digest, 64) or issue_body_digest(canonical_issue_body) != current_issue_body_digest:
+            reasons.append("canonical-assignment-revision-mismatch")
+        declared_goals = re.findall(r"(?im)^assignment_goal:[^\n]*$", canonical_issue_body)
+        draft_only = len(declared_goals) == 1 and bool(_DRAFT_ONLY.fullmatch(declared_goals[0]))
+        expected_goal = "draft-pr-delivery" if draft_only else "engineering-verified"
+        if assignment_goal != expected_goal:
+            reasons.append("assignment-goal-not-canonical")
+        qa_declarations = re.findall(r"(?im)^independent_qa:[^\n]*$", canonical_issue_body)
+        qa_optional = len(qa_declarations) == 1 and bool(_QA_OPTIONAL.fullmatch(qa_declarations[0]))
+        if independent_qa_required != (not qa_optional):
+            reasons.append("assignment-qa-requirement-not-canonical")
+        original = parse_criteria_section(canonical_issue_body)
+        if expected_goal == "engineering-verified" and (not original or len(original) > 128):
+            reasons.append("canonical-assignment-criteria-unavailable")
+        if original is not None and any(not entry.parsable for entry in original):
+            reasons.append("canonical-assignment-criteria-unparsable")
     if not branch_exists:
         reasons.append("implementation-branch-not-proven")
     if implementation_commit_count == 0:
@@ -250,12 +280,36 @@ def evaluate_mission_completion_admission(
                 reasons.append("assignment-criterion-issue-mismatch")
             if snapshot.issue_body_digest != current_issue_body_digest:
                 reasons.append("assignment-criterion-issue-revision-stale")
-            if not snapshot.complete:
-                reasons.append("assignment-criteria-incomplete")
+            # Reconcile the *entire* original criterion population. A
+            # self-consistent, one-item "complete" snapshot cannot erase the
+            # second, unsupplied criterion from the canonical issue.
+            if original:
+                submitted = {item.index: item for item in snapshot.criteria}
+                pending = []
+                for entry in original:
+                    candidate = submitted.get(entry.index)
+                    if candidate is None or candidate.identity != entry.identity:
+                        pending.append(f"{entry.index}:{entry.identity}:missing")
+                    elif candidate.disposition != "satisfied":
+                        pending.append(
+                            f"{entry.index}:{entry.identity}:{candidate.disposition}"
+                        )
+                if len(snapshot.criteria) != len(original):
+                    reasons.append("assignment-criterion-population-mismatch")
+                if any(
+                    item.index > len(original)
+                    or item.identity != original[item.index - 1].identity
+                    for item in snapshot.criteria
+                ):
+                    reasons.append("assignment-criterion-identity-mismatch")
+                unresolved_criteria = tuple(pending)
+            else:
                 unresolved_criteria = tuple(
                     f"{item.index}:{item.identity}:{item.disposition}"
                     for item in snapshot.unsatisfied_criteria
                 )
+            if not snapshot.complete or unresolved_criteria:
+                reasons.append("assignment-criteria-incomplete")
         if not _sha(current_issue_body_digest, 64):
             reasons.append("current-issue-revision-not-proven")
         if not _sha(current_pr_head_sha, 40):
@@ -292,7 +346,9 @@ def evaluate_mission_completion_admission(
         ):
             next_action = "reconcile-live-consumer-or-successor-evidence"
         elif capable_route_available:
-            if draft_pr_exists and "assignment-criteria-incomplete" in reasons:
+            if subordinate_writes_only:
+                next_action = "continue-same-lineage-on-capable-implementation-route"
+            elif draft_pr_exists and "assignment-criteria-incomplete" in reasons:
                 next_action = "reconcile-unresolved-assignment-criteria"
             elif draft_pr_exists and any(
                 code.startswith(("assignment-criterion-", "current-issue-", "current-pr-head-"))
