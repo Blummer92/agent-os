@@ -16,7 +16,7 @@ from scripts.agent_os_notion_read_request.models import (
 from scripts.agent_os_notion_read_request.projection import reject_credential_keys
 from scripts.agent_os_notion_read_request.runner import MAX_TRANSPORT_BYTES, main
 
-from .notion_read_support import transport
+from .notion_read_support import CANONICAL_UNIT_REQUEST, RecordingExecutor, transport
 
 REPO = "Blummer92/agent-os"
 ACTOR = "32861845"
@@ -37,7 +37,11 @@ def _run_main(tmp_path: Path, transport_bytes: bytes, capsys) -> tuple[int, dict
     code = main(argv)
     captured = capsys.readouterr()
     receipt = json.loads(output.read_text(encoding="utf-8"))
-    assert json.loads(captured.out.strip().splitlines()[-1]) == receipt
+    assert captured.err == ""
+    if code == 0:
+        assert captured.out == ""
+    else:
+        assert json.loads(captured.out) == receipt
     return code, receipt
 
 
@@ -151,6 +155,29 @@ def test_refused_request_keeps_success_receipt_shape(tmp_path, capsys) -> None:
     assert receipt["dispatch_status"] == "blocked"
     assert "failure" not in receipt
     reject_credential_keys(receipt, "evidence")
+
+
+def test_completed_read_publishes_receipt_without_logging_result(tmp_path, capsys, verified_catalog):
+    from scripts.agent_os_notion_read_request import runner
+
+    request = tmp_path / "transport.json"
+    request.write_text(json.dumps(transport(request_id=CANONICAL_UNIT_REQUEST)), encoding="utf-8")
+    output = tmp_path / "result.json"
+    executor = RecordingExecutor()
+    with patch.object(runner, "load_catalog", return_value=verified_catalog), patch.object(
+        runner, "build_live_notion_executor_factory", return_value=executor.factory,
+    ):
+        code = main([
+            "--transport", str(request), "--repository", REPO,
+            "--allowed-actor", "Blummer92", "--generated-at", GENERATED_AT,
+            "--output", str(output), "--live-notion",
+        ])
+
+    assert code == 0
+    receipt = json.loads(output.read_text(encoding="utf-8"))
+    assert receipt["dispatch_status"] == "completed"
+    assert receipt["result"]["request_id"] == CANONICAL_UNIT_REQUEST
+    assert capsys.readouterr() == ("", "")
 
 
 def test_transport_invalid_utf8_has_bounded_decode_reason(tmp_path, capsys) -> None:

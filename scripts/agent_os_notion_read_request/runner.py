@@ -325,7 +325,6 @@ def main(argv: list[str] | None = None) -> int:
             exc=exc,
             phase="write",
         )
-    print(payload)
     return 0
 
 
