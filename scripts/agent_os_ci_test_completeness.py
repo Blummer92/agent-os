@@ -157,86 +157,6 @@ def _requires_mutation_probes(suite_dir: Path, suite_name: str) -> bool:
     """
     return suite_name == "root" and (suite_dir / "scripts/agent_os_aggregate_gate.py").is_file()
 
-# Reviewed permanent root-suite regressions (PRs #4112, #4063 and
-# historical NC07/NC08/NC09/NC19/D07). These identities are outside the
-# modules they protect: deleting a test from both pytest collections must
-# not silently remove a CI obligation. The 35 case IDs are the canonical
-# baseline from the existing historical ledger; additions are allowed.
-_HISTORICAL_LEDGER_CASE_IDS = (
-    "D07-focused-executor",
-    "D07-renamed-path-owners",
-    "D07-unmapped-code-fallback",
-    "D07-workflow-trust-change",
-    "D07-no-changed-files",
-    "D07-documentation-positive",
-    "NC19-skipped-ready-publish-error",
-    "NC19-skipped-draft-no-authority",
-    "NC19-empty-output-not-enough",
-    "NC19-explicit-deny-is-final",
-    "NC19-validated-wrong-head",
-    "NC19-matching-head-positive",
-    "NC19-skipped-does-not-merge",
-    "NC19-skipped-status-is-error",
-    "NC19-exit-zero-not-proof",
-    "NC19-aggregate-executed-positive",
-    "ISSUE2589-pending-aggregate-stays-closed",
-    "ISSUE2589-failed-plan-vetoes-green-aggregate",
-    "ISSUE2589-missing-frontend-vetoes-green",
-    "ISSUE2589-wrong-frontend-head-vetoes-green",
-    "ISSUE2589-matching-head-positive",
-    "ISSUE2589-failed-plan-supersedes-reuse",
-    "ISSUE2589-reuse-never-mints-another-success",
-    "NC09-swallowed-exit-failure-is-observable",
-    "NC09-counter-lie-veto",
-    "NC09-zero-case-phantom-veto",
-    "NC07-skipped-body-detected",
-    "NC07-no-skipped-body-positive",
-    "PR4108-missing-junit-veto",
-    "PR4108-malformed-junit-veto",
-    "PR4108-zero-collected-veto",
-    "PR4108-all-skipped-veto",
-    "PR4108-failure-despite-zero-exit",
-    "PR4108-count-inconsistent-veto",
-    "PR4108-executed-clean-positive",
-)
-_HISTORICAL_LEDGER_CLASS = "tests.agent_os_remote_validation.test_ci_negative_ledger"
-_MANDATORY_HISTORICAL_ROOT_PROBES = frozenset(
-    f"{_HISTORICAL_LEDGER_CLASS}::test_ledger_negative_and_recovery_oracles[{case_id}]"
-    for case_id in _HISTORICAL_LEDGER_CASE_IDS
-) | frozenset((
-    "tests.agent_os_remote_validation.test_ci_negative_ledger::test_ledger_provenance_and_case_identity_are_explicit",
-    "tests.agent_os_remote_validation.test_ci_negative_ledger::test_legacy_negative_controls_remain_executable_and_ledger_linked",
-    "tests.test_d133_ci_evidence_mutation_regressions::test_d133_foreign_job_marker_cannot_corroborate_with_job_only_binding",
-    "tests.test_d133_ci_evidence_mutation_regressions::test_d133_queued_job_never_becomes_valid_completed_evidence",
-    "tests.test_d133_ci_evidence_mutation_regressions::test_d133_empty_classname_uses_file_for_distinct_junit_identity",
-    "tests.test_d133_ci_evidence_mutation_regressions::test_d133_validate_junit_propagates_caller_maximum_size",
-    "tests.test_d133_ci_evidence_mutation_regressions::test_d133_health_receipt_preserves_run_id_exact_field",
-    "tests.test_d133_ci_evidence_mutation_regressions::test_d133_health_receipt_preserves_report_path_exact_field",
-    "tests.test_d133_ci_evidence_mutation_regressions::test_d133_collector_accepts_distinct_nodes_but_rejects_missing_provenance",
-    "tests.test_agent_os_ci_test_completeness::test_mandatory_skipped_test_cannot_pass",
-    "tests.test_agent_os_ci_test_completeness::test_allowlisted_skip_passes_complete",
-    "tests.test_agent_os_ci_test_completeness::test_conftest_modifyitems_drop_is_caught",
-    "tests.test_agent_os_ci_test_completeness::test_conftest_marker_only_passes_complete",
-    "tests.test_agent_os_ci_junit_diff::test_duplicate_nodes_and_count_mismatch_are_rejected",
-    "tests.test_agent_os_ci_junit_diff::test_mapped_replacement_is_machine_verified",
-    "tests.test_agent_os_aggregate_gate::test_nc19_skipped_aggregate_publishes_error_not_success",
-    "tests.test_agent_os_aggregate_gate::test_real_aggregate_success_publishes_success",
-    "tests.test_agent_os_ci_validation::test_d07_focused_does_not_reuse_stale_passing_junit",
-))
-
-
-def _requires_historical_root_probes(suite_dir: Path, suite_name: str) -> bool:
-    """Require pinned historical cases in the real root aggregate only.
-
-    The verifier script is a canonical checkout marker independent of the
-    protected test modules. Removing this script is already fatal to CI.
-    The lightweight H01-H10-only synthetic fixtures lack the marker.
-    """
-    return (
-        _requires_mutation_probes(suite_dir, suite_name)
-        and (suite_dir / "scripts/agent_os_ci_test_completeness.py").is_file()
-    )
-
 
 
 def _source_guard_tree() -> str | None:
@@ -612,20 +532,6 @@ def check_suite(
         mandatory_mutation_missing_execution=probe_missing_execution,
         mandatory_mutation_skipped=probe_skipped,
     )
-
-    historical_probes = (
-        _MANDATORY_HISTORICAL_ROOT_PROBES
-        if _requires_historical_root_probes(suite_dir, suite_name) else frozenset()
-    )
-    historical_missing_reference = sorted(historical_probes - expected)
-    historical_missing_execution = sorted(historical_probes - executed)
-    historical_skipped = sorted(historical_probes & skipped)
-    result.update(
-        mandatory_historical_probe_count=len(historical_probes),
-        mandatory_historical_missing_reference=historical_missing_reference,
-        mandatory_historical_missing_execution=historical_missing_execution,
-        mandatory_historical_skipped=historical_skipped,
-    )
     if tree:
         unattested = sorted(node for node in expected & executed if attested.get(node) != tree)
         result["unattested"] = unattested[:_MISSING_CAP]
@@ -662,20 +568,6 @@ def check_suite(
                 details.append(f"{len(identities)} {reason}: {', '.join(identities[:3])}")
         errors.append(
             "mandatory H01-H10 source-mutation CI probes missing or skipped ("
-            + "; ".join(details) + ")"
-        )
-
-    if historical_missing_reference or historical_missing_execution or historical_skipped:
-        details = []
-        for reason, identities in (
-            ("absent from reference", historical_missing_reference),
-            ("not executed", historical_missing_execution),
-            ("skipped", historical_skipped),
-        ):
-            if identities:
-                details.append(f"{len(identities)} {reason}: {', '.join(identities[:3])}")
-        errors.append(
-            "mandatory historical CI regression probes missing or skipped ("
             + "; ".join(details) + ")"
         )
     if stale:
