@@ -130,6 +130,16 @@ def _classify_lane(repository: str, value: object) -> dict[str, object]:
                 value.get("subordinate_writes_only"), "subordinate_writes_only"
             ),
             implementation_pr_required=True,
+            assignment_goal=value.get("assignment_goal", "engineering-verified"),
+            satisfaction=value.get("satisfaction"),
+            current_issue_body_digest=value.get("current_issue_body_digest"),
+            current_pr_head_sha=value.get("current_pr_head_sha"),
+            satisfaction_head_sha=value.get("satisfaction_head_sha"),
+            validation_status=value.get("validation_status", "unknown"),
+            validation_head_sha=value.get("validation_head_sha"),
+            independent_qa_required=value.get("independent_qa_required", True),
+            independent_qa_status=value.get("independent_qa_status", "unknown"),
+            independent_qa_head_sha=value.get("independent_qa_head_sha"),
             live_consumer_required=_optional_bool(
                 value.get("live_consumer_required"), "live_consumer_required"
             ),
@@ -178,6 +188,8 @@ def _classify_lane(repository: str, value: object) -> dict[str, object]:
         result["pr_number"] = pr_number
         result["terminal"] = admission.completion_admissible
         result["reason_codes"] = list(admission.reason_codes)
+        result["unresolved_criteria"] = list(admission.unresolved_criteria)
+        result["next_action"] = admission.next_action
         return result
 
     if repository_gap == "yes" and implementation_authorized:
