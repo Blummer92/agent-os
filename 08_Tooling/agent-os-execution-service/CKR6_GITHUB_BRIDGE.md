@@ -211,14 +211,14 @@ an explicit kill-switch, not an optional helper. It is composed only by
 - The linked issue comes only from `TrustedTaskMetadata`, never from task
   prose; only host-approved public task signals are sent, never lesson text.
 - In `enforce` mode every model call additionally goes through the
-  guidance-enforcing `ModelGateway`; landing is decided by the CI
-  lesson-fulfillment check (`agent-os-ckr6-lesson-fulfillment.yml`).
+  guidance-enforcing `ModelGateway`. The fulfillment verifier is not wired
+  to a protected CI launcher; the runtime does not decide landing.
 - The kill-switch mode file returns the system to `observe` (task start
   only observes; the gateway refuses) or `off` without a code deploy.
 
 A consumed observation is still not a confirmed no-match, verified
-guidance, or fulfillment by itself; those are decided by the gateway and
-the CI check respectively.
+guidance, or fulfillment by itself. The gateway verifies guidance;
+independent fulfillment still needs a protected launcher and authenticated producer evidence.
 
 ### Named CKR6 relevance hint
 

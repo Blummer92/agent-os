@@ -158,7 +158,7 @@ class AuditLog:
         self._lock = threading.Lock()
         os.makedirs(self._directory, mode=0o700, exist_ok=True)
         self._verify_directory()
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
             self._verify_fd(fd)
         finally:
@@ -172,7 +172,7 @@ class AuditLog:
         line = (json.dumps(dict(record), sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
         with self._lock:
             self._verify_directory()
-            fd = os.open(self._path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
+            fd = os.open(self._path, os.O_WRONLY | os.O_NONBLOCK | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
             try:
                 self._verify_fd(fd)
                 os.write(fd, line)

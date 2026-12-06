@@ -1,6 +1,7 @@
 """Durable TaskRequestJournal: atomic claims, persistence, concurrency, crash safety."""
 from __future__ import annotations
 
+import fcntl
 import json
 import multiprocessing
 import os
@@ -108,9 +109,11 @@ def test_concurrent_threads_produce_exactly_one_winner(tmp_path):
     assert sorted(results, key=lambda r: (r is None, r)) == [0] + [None] * 15
 
 
-def _claim_in_process(directory: str, queue) -> None:
+def _claim_in_process(directory: str, barrier, queue) -> None:
     from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal as J
-    queue.put(J(directory, task_id=f"p{os.getpid()}").claim(4026, BODY))
+    journal = J(directory, task_id=f"p{os.getpid()}")
+    barrier.wait(timeout=30)
+    queue.put(journal.claim(4026, BODY))
 
 
 def test_concurrent_processes_produce_exactly_one_winner(tmp_path):
@@ -118,7 +121,9 @@ def test_concurrent_processes_produce_exactly_one_winner(tmp_path):
     queue = ctx.Queue()
     directory = str(tmp_path / "j")
     FileTaskRequestJournal(directory, task_id="init")
-    procs = [ctx.Process(target=_claim_in_process, args=(directory, queue)) for _ in range(6)]
+    barrier = ctx.Barrier(6)
+    procs = [ctx.Process(target=_claim_in_process, args=(directory, barrier, queue))
+             for _ in range(6)]
     for p in procs:
         p.start()
     for p in procs:
@@ -126,6 +131,16 @@ def test_concurrent_processes_produce_exactly_one_winner(tmp_path):
         assert p.exitcode == 0
     got = [queue.get(timeout=10) for _ in procs]
     assert got.count(0) == 1 and got.count(None) == 5
+
+
+def test_journal_holds_kernel_lock_through_critical_section(tmp_path):
+    j = journal(tmp_path)
+    assert j.state(4026, BODY) == "absent"
+    with (tmp_path / "j" / ".journal.lock").open("rb") as other:
+        with j._locked():
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 CRASH_SCRIPT = textwrap.dedent("""

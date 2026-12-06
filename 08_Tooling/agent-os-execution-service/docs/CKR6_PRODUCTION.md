@@ -19,7 +19,7 @@ authority. Every authority flag CKR6 produces stays `False`.
 | Model gateway | `ckr6_model_gateway/gateway.py` | guidance policy always configured by the factory |
 | Provider | `ckr6_model_gateway/provider.py` | credential only in the gateway process |
 | Worker channel | `ckr6_model_gateway/rpc.py`, `supervisor.py` | worker env is exactly `PATH` + `AOS_GATEWAY_FD` |
-| Landing check | `ckr6_fulfillment_ci.py`, `.github/workflows/agent-os-ckr6-lesson-fulfillment.yml` | protected policy in `ckr6_policy/` |
+| Fulfillment verifier (not wired to CI) | `ckr6_fulfillment_ci.py` | protected policy in `ckr6_policy/`; requires a protected launcher and authenticated producer evidence |
 | Observability | `ckr6_production/observability.py` | finite codes and bounded ints only; cannot change outcomes |
 
 ## Configuration
@@ -132,9 +132,9 @@ blocked:
 2. **Non-material work under enforce.** The guidance gateway deliberately
    refuses `not-needed` results (`guidance-selection-not-sufficient`); under
    `enforce`, model calls for tasks that need no lesson are refused.
-3. **Required check.** Making `agent-os-ckr6-lesson-fulfillment` (and the
-   mutation gate) required, and protecting `ckr6_policy/` and
-   `ckr6_fulfillment_ci.py` via CODEOWNERS, are branch-protection decisions.
+3. **Required check.** The fulfillment verifier has no protected launcher
+   or authenticated producer reader. Wiring those and designating any
+   required check are separate owner decisions.
 4. **Requirement plans.** `ckr6_policy/lesson_requirements.json` ships empty;
    each selected lesson needs an owner-approved plan for its exact revision
    and digest.
