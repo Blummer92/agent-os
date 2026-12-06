@@ -13,8 +13,28 @@ and require each reference test to appear as a ``<testcase>`` in the suite's
 real JUnit report (read with ``agent_os_ci_junit_diff.node_ids``). The
 reference collection must exit 0: a collection error that the candidate
 hides (``--ignore``, ``norecursedirs``) fails it, so hidden broken modules
-are caught too. Tests whose parameters are regenerated on every collection
-(``secrets.token_urlsafe``) are paired by base id.
+are caught too.
+
+Case identity (PR #4194 hosted campaign): a reference test is matched only by
+its full node id, parameter id included. Earlier versions paired a missing
+parameter case with any executed case of the same test function ("regenerated
+parameters"), which accepted ``[1, 2]`` being replaced by ``[3, 4]`` and an
+explicit ``id="required-fail"`` being replaced by ``id="replacement-pass"``.
+Equal base names and counts do not make cases equivalent, so a missing case is
+missing. pytest derives a generated id from a primitive parameter value, so for
+those values an equal id means an equal value rendering; an explicit
+``pytest.param(..., id=...)`` is the author's declared identity and is how a
+test whose value is regenerated per process (``secrets.token_urlsafe``) keeps
+a stable case identity. ``substituted_param_count`` reports how many missing
+cases had their test function executed under other parameter ids. Not
+covered: a different value behind the same explicit id, or behind a generated
+positional id (``value0``) of an object pytest cannot render.
+
+Source provenance: when ``validate-all.sh`` runs under
+``agent_os_ci_source_guard`` (``AGENT_OS_SOURCE_GUARD_DIR`` set), both reference
+collections load the guard too, and every executed reference test must carry
+the guard's ``agent_os_source_tree`` JUnit property naming the certified
+``HEAD`` tree; a test without it was not executed under the guard (ERROR).
 
 ``validate-all.sh`` also runs suites with ``-p no:setuponly -p no:setupplan``
 so pytest itself rejects ``--setup-only`` / ``--setup-plan`` (which write
@@ -26,8 +46,8 @@ Skipped bodies (NC07, hosted 2026-11-08): a ``<testcase>`` with a
 passes even though the body never ran. A skipped identity therefore vetoes
 ``COMPLETE`` unless it is on the committed per-suite skip allowlist
 (``agent_os_ci_skipped_allowlist.json`` next to this script), seeded from the
-trusted baseline. Identities are compared by base id (parameters stripped),
-the same pairing the regenerated-parameter reconciliation uses. A missing
+trusted baseline. Allowlist identities are compared by base id (parameters
+stripped): an entry approves skipping any case of that test function. A missing
 allowlist file means no skip is allowed (any skip vetoes); a malformed file
 or an allowlist entry that appears in neither the reference collection nor
 the executed report is stale and fails closed with ERROR. A candidate that
@@ -58,8 +78,8 @@ covered: plugins loaded in both collection paths (e.g. installed entry-point
 plugins or plugins loaded by test modules), or a candidate that edits this
 check (or its runner) itself; the check is not CI trust certification. Focused runs are explicit selections and are not checked.
 
-Cost: the reference collection runs twice per suite (root ~+15s measured;
-all other suites add <=3s each).
+Cost: the reference collection runs twice per suite; the two collections run
+concurrently, so the wall cost is roughly the slower of the two.
 
 NC09: failed or errored executed JUnit outcomes veto a pass, even when pytest's
 exit status was swallowed. This check uses the same XML bytes as NC07.
@@ -76,7 +96,7 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
-from agent_os_ci_junit_diff import junit_outcomes, node_ids, skipped_node_ids
+from agent_os_ci_junit_diff import junit_outcomes, node_ids, skipped_node_ids, testcase_property
 
 SCHEMA = "agent-os-ci-test-completeness/1"
 SKIP_ALLOWLIST_SCHEMA = "agent-os-ci-skipped-allowlist/1"
@@ -110,6 +130,44 @@ _NOCONFTEST_PATHS = (
     "08_Tooling/visual-asset-notion-writer/src",
 )
 _MISSING_CAP = 100
+SOURCE_GUARD_ENV = "AGENT_OS_SOURCE_GUARD_DIR"
+SOURCE_GUARD_PLUGIN = "agent_os_ci_source_guard"
+SOURCE_GUARD_PROPERTY = "agent_os_source_tree"
+
+# Named CI obligation (hosted H01-H10 campaign, PRs #4222-#4232).
+# The ordinary dual-reference/JUnit completeness check detects selection
+# narrowing, but it cannot see a test deleted from BOTH collections. Anchor
+# these eleven identities to the canonical root aggregate itself instead of
+# to the test module (whose deletion must remain detectable).
+_MUTATION_PROBE_CLASS = "tests.agent_os_remote_validation.test_ci_historical_source_mutation_kills"
+_MANDATORY_MUTATION_PROBES = frozenset(
+    [f"{_MUTATION_PROBE_CLASS}::test_historical_ci_source_mutation_is_killed[H{i:02d}]"
+     for i in range(1, 11)]
+    + [f"{_MUTATION_PROBE_CLASS}::test_mutation_campaign_uses_ten_distinct_ledger_cases"]
+)
+
+
+def _requires_mutation_probes(suite_dir: Path, suite_name: str) -> bool:
+    """Require the probes in Agent OS's root aggregate, not fixture repositories.
+
+    The canonical aggregate gate source is present in real Agent OS checkouts,
+    including when the mutation test module itself is removed. Tiny external
+    fixture repositories copy this helper but not that aggregate implementation.
+    Removing the aggregate implementation is already an independent CI failure.
+    """
+    return suite_name == "root" and (suite_dir / "scripts/agent_os_aggregate_gate.py").is_file()
+
+
+
+def _source_guard_tree() -> str | None:
+    """The certified HEAD tree when the run is under the source guard, else None."""
+    directory = os.environ.get(SOURCE_GUARD_ENV)
+    if not directory:
+        return None
+    tree = json.loads((Path(directory) / "prepared.json").read_text(encoding="utf-8"))["tree"]
+    if not isinstance(tree, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", tree):
+        raise ValueError("source guard record names no tree")
+    return tree
 
 
 def _identity(nodeid: str) -> str:
@@ -172,9 +230,140 @@ def reference_argv(python_bin: str, suite_name: str) -> list[str]:
         "norecursedirs=" + " ".join(norecurse),
     ]
     argv = [python_bin, "-m", "pytest", "tests", "--collect-only", "-q", "-p", "no:cacheprovider"]
+    if os.environ.get(SOURCE_GUARD_ENV):
+        argv += ["-p", SOURCE_GUARD_PLUGIN]
     for reset in resets:
         argv += ["-o", reset]
     return argv
+
+
+def _start_collection(
+    argv: list[str], cwd: Path, env: dict[str, str]
+) -> subprocess.Popen[str] | OSError:
+    """Launch one reference collection; a launch failure is returned, not raised."""
+    try:
+        return subprocess.Popen(
+            argv, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+    except OSError as exc:
+        return exc
+
+
+def _finish_collection(
+    started: subprocess.Popen[str] | OSError, argv: list[str], timeout: int
+) -> subprocess.CompletedProcess[str]:
+    """Wait like ``subprocess.run(timeout=...)``: kill on timeout, re-raise errors."""
+    if isinstance(started, OSError):
+        raise started
+    try:
+        stdout, stderr = started.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        started.kill()
+        started.communicate()
+        raise subprocess.TimeoutExpired(argv, timeout) from None
+    return subprocess.CompletedProcess(argv, started.returncode, stdout, stderr)
+
+
+def _abandon_collection(started: subprocess.Popen[str] | OSError) -> None:
+    """Stop a collection whose result can no longer change the verdict."""
+    if isinstance(started, subprocess.Popen):
+        started.kill()
+        started.communicate()
+
+
+def _reference_environments() -> tuple[dict[str, str], dict[str, str]]:
+    """Environments of the ordinary and the --noconftest reference collections."""
+    env = {key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"}
+    # Independent reference (NC08): the same collection with no conftest
+    # loaded. A hook that narrows collection identically for both runs shows
+    # up here as a disagreement between the two reference sets.
+    repo_root = Path(__file__).resolve().parents[1]
+    noconftest_env = dict(env)
+    noconftest_paths = [str(repo_root / rel) for rel in _NOCONFTEST_PATHS]
+    if noconftest_env.get("PYTHONPATH"):
+        noconftest_paths.append(noconftest_env["PYTHONPATH"])
+    noconftest_env["PYTHONPATH"] = os.pathsep.join(noconftest_paths)
+    return env, noconftest_env
+
+
+RECORD_SCHEMA = "agent-os-ci-reference-collections/2"
+
+
+def record_references(
+    python_bin: str, suite_dir: Path, suite_name: str, destination: Path, *,
+    run_id: str, timeout: int = 300
+) -> None:
+    """Run both reference collections now and save their raw results.
+
+    Lets ``validate-all.sh`` collect while the suite itself is still executing, so
+    the completeness verdict is not a serial tail after every suite. Nothing is
+    judged here. ``check_suite(..., recorded_reference=destination)`` later applies
+    the identical verdict code to these exact results; a record that does not match
+    the current runner invocation, command, directory and suite is ignored and the
+    collections are run afresh. A matching record is consumed once.
+    """
+    argv = reference_argv(python_bin, suite_name)
+    noconftest_argv = argv + ["--noconftest"]
+    env, noconftest_env = _reference_environments()
+    started = {
+        "ordinary": (_start_collection(argv, suite_dir, env), argv),
+        "noconftest": (_start_collection(noconftest_argv, suite_dir, noconftest_env), noconftest_argv),
+    }
+    record: dict = {
+        "schema": RECORD_SCHEMA, "run_id": run_id, "suite_name": suite_name, "cwd": str(suite_dir),
+        "argv": argv, "noconftest_argv": noconftest_argv,
+    }
+    for label, (handle, command) in started.items():
+        try:
+            done = _finish_collection(handle, command, timeout)
+            record[label] = {"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr}
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            record[label] = {"error": str(exc)}
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    temporary.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(temporary, destination)
+
+
+def _load_recorded(
+    path: Path | None, suite_dir: Path, suite_name: str, argv: list[str],
+    noconftest_argv: list[str], run_id: str | None,
+) -> dict | None:
+    if path is None or not run_id:
+        return None
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        valid = (
+            record["schema"] == RECORD_SCHEMA and record.get("run_id") == run_id
+            and record["suite_name"] == suite_name
+            and record["cwd"] == str(suite_dir) and record["argv"] == argv
+            and record["noconftest_argv"] == noconftest_argv
+        )
+        for label in ("ordinary", "noconftest"):
+            entry = record[label]
+            valid = valid and (
+                type(entry.get("error")) is str
+                or (type(entry.get("returncode")) is int
+                    and type(entry.get("stdout")) is str and type(entry.get("stderr")) is str)
+            )
+        if not valid:
+            return None
+        # A matching record belongs to one check in the private run directory.
+        # If already consumed (or removal fails), use a fresh collection.
+        path.unlink()
+        return record
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+class _RecordedFailure(Exception):
+    """A recorded collection that did not run (launch failure or timeout)."""
+
+
+def _recorded_result(entry: dict, argv: list[str]) -> subprocess.CompletedProcess[str]:
+    if "error" in entry:
+        raise _RecordedFailure(entry["error"])
+    return subprocess.CompletedProcess(argv, entry["returncode"], entry["stdout"], entry["stderr"])
 
 
 def check_suite(
@@ -185,6 +374,8 @@ def check_suite(
     *,
     timeout: int = 300,
     skip_allowlist: Path | None = None,
+    recorded_reference: Path | None = None,
+    reference_run_id: str | None = None,
 ) -> dict:
     argv = reference_argv(python_bin, suite_name)
     result: dict = {
@@ -198,7 +389,9 @@ def check_suite(
         "executed_count": None,
         "missing_count": 0,
         "missing": [],
-        "regenerated_param_count": 0,
+        "substituted_param_count": 0,
+        "source_tree": None,
+        "unattested": [],
         "skipped_count": 0,
         "skipped_allowlisted": [],
         "skipped_mandatory": [],
@@ -211,7 +404,6 @@ def check_suite(
         "reference_only": [],
         "reference_noconftest_only": [],
     }
-    env = {key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"}
     if skip_allowlist is None:
         skip_allowlist = Path(__file__).resolve().parent / SKIP_ALLOWLIST_FILENAME
     try:
@@ -225,42 +417,52 @@ def check_suite(
         result["error"] = str(exc)
         return result
     try:
-        proc = subprocess.run(
-            argv, cwd=suite_dir, env=env, text=True, capture_output=True, timeout=timeout, check=False
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        result["error"] = f"reference collection did not run: {exc}"
+        tree = _source_guard_tree()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result["error"] = f"source guard record unusable: {exc}"
         return result
+    result["source_tree"] = tree
+    env, noconftest_env = _reference_environments()
+    noconftest_argv = argv + ["--noconftest"]
+    recorded = _load_recorded(
+        recorded_reference, suite_dir, suite_name, argv, noconftest_argv, reference_run_id
+    )
+    if recorded is not None:
+        # Collected earlier by record_references(): same commands, same verdict code below.
+        try:
+            proc = _recorded_result(recorded["ordinary"], argv)
+        except _RecordedFailure as exc:
+            result["error"] = f"reference collection did not run: {exc}"
+            return result
+        independent = None
+    else:
+        # Both collections are independent read-only subprocesses with their own
+        # environment, so they run concurrently; each keeps its own timeout, and
+        # results are still judged in the original order (reference first).
+        started = _start_collection(argv, suite_dir, env)
+        independent = _start_collection(noconftest_argv, suite_dir, noconftest_env)
+        try:
+            proc = _finish_collection(started, argv, timeout)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            _abandon_collection(independent)
+            result["error"] = f"reference collection did not run: {exc}"
+            return result
     result["reference_returncode"] = proc.returncode
     if proc.returncode != 0:
+        _abandon_collection(independent)
         tail = (proc.stdout + proc.stderr)[-500:].strip()
         result["error"] = (
             f"reference collection exited {proc.returncode} (collection error, hidden broken "
             f"module, or unreadable config); completeness cannot be established: {tail}"
         )
         return result
-    # Independent reference (NC08): the same collection with no conftest
-    # loaded. A hook that narrows collection identically for both runs shows
-    # up here as a disagreement between the two reference sets.
-    repo_root = Path(__file__).resolve().parents[1]
-    noconftest_env = dict(env)
-    noconftest_paths = [str(repo_root / rel) for rel in _NOCONFTEST_PATHS]
-    if noconftest_env.get("PYTHONPATH"):
-        noconftest_paths.append(noconftest_env["PYTHONPATH"])
-    noconftest_env["PYTHONPATH"] = os.pathsep.join(noconftest_paths)
-    noconftest_argv = argv + ["--noconftest"]
     result["reference_noconftest_command"] = " ".join(noconftest_argv)
     try:
-        noconftest_proc = subprocess.run(
-            noconftest_argv,
-            cwd=suite_dir,
-            env=noconftest_env,
-            text=True,
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        if recorded is not None:
+            noconftest_proc = _recorded_result(recorded["noconftest"], noconftest_argv)
+        else:
+            noconftest_proc = _finish_collection(independent, noconftest_argv, timeout)
+    except (OSError, subprocess.TimeoutExpired, _RecordedFailure) as exc:
         result["error"] = f"independent reference collection did not run: {exc}"
         return result
     result["reference_noconftest_returncode"] = noconftest_proc.returncode
@@ -299,25 +501,46 @@ def check_suite(
         executed = node_ids(junit_bytes)
         skipped = skipped_node_ids(junit_bytes)
         outcome = junit_outcomes(junit_bytes)
+        attested = testcase_property(junit_bytes, SOURCE_GUARD_PROPERTY) if tree else {}
     except ValueError as exc:
         result["error"] = f"executed JUnit report rejected: {exc}"
         return result
     result["outcome"] = outcome
     expected = {_identity(line) for line in proc.stdout.splitlines() if _NODE_LINE.match(line)}
-    missing, extra = sorted(expected - executed), sorted(executed - expected)
-    # A reference test missing from the report is only explained by an executed test
-    # on the same base id (regenerated parameter), counted one for one.
-    gone = Counter(node.split("[", 1)[0] for node in missing)
-    new = Counter(node.split("[", 1)[0] for node in extra)
-    unpaired = {base: count - new[base] for base, count in gone.items() if count > new[base]}
-    omitted = [node for node in missing if node.split("[", 1)[0] in unpaired]
+    # Exact case identity: an executed case with another parameter id of the same
+    # test function does not stand in for a missing one (see module docstring).
+    missing = sorted(expected - executed)
+    executed_bases = {_base_id(node) for node in executed - expected}
     result.update(
         expected_count=len(expected),
         executed_count=len(executed),
-        missing_count=sum(unpaired.values()),
-        missing=omitted[:_MISSING_CAP],
-        regenerated_param_count=len(missing) - sum(unpaired.values()),
+        missing_count=len(missing),
+        missing=missing[:_MISSING_CAP],
+        substituted_param_count=sum(_base_id(node) in executed_bases for node in missing),
     )
+    # Even when both reference collectors and the real JUnit agree, these
+    # historical mutation regressions must remain *present and executed*.
+    # This is a named obligation inside the existing completeness verdict,
+    # not a second aggregate job or a parallel status publisher.
+    mandatory_probes = _MANDATORY_MUTATION_PROBES if _requires_mutation_probes(suite_dir, suite_name) else frozenset()
+    probe_missing_reference = sorted(mandatory_probes - expected)
+    probe_missing_execution = sorted(mandatory_probes - executed)
+    probe_skipped = sorted(mandatory_probes & skipped)
+    result.update(
+        mandatory_mutation_probe_count=len(mandatory_probes),
+        mandatory_mutation_missing_reference=probe_missing_reference,
+        mandatory_mutation_missing_execution=probe_missing_execution,
+        mandatory_mutation_skipped=probe_skipped,
+    )
+    if tree:
+        unattested = sorted(node for node in expected & executed if attested.get(node) != tree)
+        result["unattested"] = unattested[:_MISSING_CAP]
+        if unattested:
+            result["error"] = (
+                f"{len(unattested)} executed test(s) carry no source-provenance attestation for "
+                f"tree {tree}; they were not executed under the source guard: {', '.join(unattested[:5])}"
+            )
+            return result
     # NC07 skip veto, by base id: a skipped body never ran, so it is an
     # omission unless the committed allowlist names it. An allowlist entry
     # in neither the reference collection nor the executed report is stale
@@ -334,6 +557,19 @@ def check_suite(
     result["skip_allowlist_stale"] = stale[:_MISSING_CAP]
     # Verdict precedence: ERROR > OUTCOME_FAILED > INCOMPLETE > COMPLETE.
     errors: list[str] = []
+    if probe_missing_reference or probe_missing_execution or probe_skipped:
+        details = []
+        for reason, identities in (
+            ("absent from reference", probe_missing_reference),
+            ("not executed", probe_missing_execution),
+            ("skipped", probe_skipped),
+        ):
+            if identities:
+                details.append(f"{len(identities)} {reason}: {', '.join(identities[:3])}")
+        errors.append(
+            "mandatory H01-H10 source-mutation CI probes missing or skipped ("
+            + "; ".join(details) + ")"
+        )
     if stale:
         result["verdict"] = "ERROR"
         result["error"] = (
@@ -348,10 +584,12 @@ def check_suite(
             f"{outcome['errors']} error(s); outcome vetoes runner exit 0"
         )
         return result
-    if unpaired:
+    if missing:
+        substituted = result["substituted_param_count"]
         errors.append(
-            f"{result['missing_count']} test(s) in the reference collection were not "
+            f"{len(missing)} test(s) in the reference collection were not "
             "executed by the suite run; test selection is narrowed or execution suppressed"
+            + (f" ({substituted} parameter case(s) replaced by other parameter ids)" if substituted else "")
         )
     if mandatory:
         errors.append(
@@ -370,12 +608,33 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite-dir", required=True, type=Path)
     parser.add_argument("--suite-name", required=True)
-    parser.add_argument("--junit", required=True, type=Path)
+    parser.add_argument("--junit", type=Path, default=None)
     parser.add_argument("--python-bin", default="python3")
     parser.add_argument("--receipt", type=Path, default=None)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--skip-allowlist", type=Path, default=None)
+    parser.add_argument(
+        "--record-reference", type=Path, default=None,
+        help="only run both reference collections now and save their raw results here; no verdict",
+    )
+    parser.add_argument(
+        "--recorded-reference", type=Path, default=None,
+        help="judge using reference collections saved earlier by --record-reference",
+    )
+    parser.add_argument("--reference-run-id", help="id of the current validate-all invocation")
     args = parser.parse_args(argv)
+    if args.record_reference is not None:
+        if args.junit is not None or args.receipt is not None or args.recorded_reference is not None:
+            parser.error("--record-reference runs collections only; it takes no --junit, --receipt or --recorded-reference")
+        if not args.reference_run_id:
+            parser.error("--record-reference requires --reference-run-id")
+        record_references(
+            args.python_bin, args.suite_dir, args.suite_name, args.record_reference,
+            run_id=args.reference_run_id, timeout=args.timeout,
+        )
+        return 0
+    if args.junit is None:
+        parser.error("--junit is required unless --record-reference is given")
     result = check_suite(
         args.python_bin,
         args.suite_dir,
@@ -383,6 +642,8 @@ def main(argv: list[str] | None = None) -> int:
         args.junit,
         timeout=args.timeout,
         skip_allowlist=args.skip_allowlist,
+        recorded_reference=args.recorded_reference,
+        reference_run_id=args.reference_run_id,
     )
     text = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.receipt is not None:

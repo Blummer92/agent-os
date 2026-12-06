@@ -23,6 +23,8 @@ from agent_os_execution_service.ckr6_model_gateway import (
     StopBoundary,
 )
 
+from ckr_v2_fixtures import FakeClock, RecordingProvider
+
 REPO = "Blummer92/agent-os"
 ISSUE = 4001
 T0 = datetime(2026, 11, 12, 12, 0, 0, tzinfo=timezone.utc)
@@ -31,17 +33,6 @@ HINTS = {
     "language_hints": ("python",),
     "capability_keywords": ("validators",),
 }
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.t = T0
-
-    def now(self) -> datetime:
-        return self.t
-
-    def sleep(self, seconds: float) -> None:
-        self.t += timedelta(seconds=seconds)
 
 
 def iso(dt: datetime) -> str:
@@ -136,7 +127,7 @@ class FakeGitHub:
     def add_result(self, body, *, at=None, login="github-actions[bot]", uid=41898282,
                    utype="Bot", repo=REPO, issue=ISSUE):
         return self._record(body, login=login, uid=uid, utype=utype,
-                            at=at or self.clock.now(), repo=repo, issue=issue)
+                            at=at or self.clock(), repo=repo, issue=issue)
 
     # -- transport protocol used by the gateway ---------------------------------
     def post_issue_comment(self, repository, issue_number, body):
@@ -146,7 +137,7 @@ class FakeGitHub:
         with self.lock:
             self.posts += 1
             rec = self._record(body, login=self.request_author, uid=1, utype="User",
-                               at=self.clock.now(), repo=repository, issue=issue_number)
+                               at=self.clock(), repo=repository, issue=issue_number)
         if self.tamper_after_post is not None:
             self.tamper_after_post(rec)
         if self.producer is not None and body.startswith(bridge.COMMAND_PREFIX):
@@ -155,7 +146,7 @@ class FakeGitHub:
             if result is not None:
                 self.add_result(
                     bridge.serialize_ckr6_result_comment(result, request_comment_id=rec["id"]),
-                    at=self.clock.now() + timedelta(seconds=self.result_delay),
+                    at=self.clock() + timedelta(seconds=self.result_delay),
                     repo=repository, issue=issue_number)
         return rec["id"]
 
@@ -172,34 +163,21 @@ class FakeGitHub:
             raise self.list_error
         if self.list_hook is not None:
             self.list_hook(self.lists)
-        now = self.clock.now()
+        now = self.clock()
         return [copy.deepcopy(r) for r in self.records
                 if self.no_time_filter or datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")) <= now]
 
 
-class CountingBackend:
-    """Fake provider reachable only through the gateway in the in-process tests."""
-
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    def complete(self, prompt: str) -> str:
-        self.calls.append(prompt)
-        return "model:" + prompt
-
-    def stream(self, prompt: str):
-        self.calls.append(prompt)
-        for token in ("a", "b", "c"):
-            yield token
+GATEWAY_PROVIDER_OUTPUT = {"reply": lambda prompt: "model:" + prompt, "chunks": ("a", "b", "c")}
 
 
 def build(producer=sufficient_result, *, backend=None, clock=None, **gateway_kwargs):
-    clock = clock or FakeClock()
+    clock = clock or FakeClock(T0)
     store = FakeGitHub(clock, producer=producer)
-    backend = backend or CountingBackend()
+    backend = backend or RecordingProvider(**GATEWAY_PROVIDER_OUTPUT)
     config = GatewayConfig(allowed_repositories=(REPO,), request_author_login="Blummer92")
     gateway_kwargs.setdefault("verify_failed_attempt", lambda request: True)
-    gateway = ModelGateway(store, backend, config=config, clock=clock.now,
+    gateway = ModelGateway(store, backend, config=config, clock=clock,
                            sleep=clock.sleep, **gateway_kwargs)
     return gateway, store, backend, clock
 
@@ -226,6 +204,47 @@ def test_no_admission_means_zero_backend_calls():
     assert gateway.stats.backend_calls == 0
     assert gateway.stats.receipts_issued == 0
     assert "model-call-started" not in events(out)
+
+
+@pytest.mark.parametrize(
+    ("entry", "seam"),
+    [
+        ("invoke", "admit"),
+        ("invoke", "_consume"),
+        ("open_session", "admit"),
+        ("gate_launch", "_consume"),
+        ("invoke_stream", "_issue_receipt"),
+        ("invoke_stream", "_consume"),
+    ],
+)
+def test_unexpected_pre_dispatch_failure_is_terminal(monkeypatch, entry, seam):
+    gateway, store, backend, _ = build()
+    req = request()
+    fail_calls = []
+    launches = []
+
+    def fail(*args, **kwargs):
+        fail_calls.append(seam)
+        raise RuntimeError("internal diagnostic must not escape")
+
+    target = gateway._admitter if seam == "admit" else gateway
+    monkeypatch.setattr(target, seam, fail)
+    call = getattr(gateway, entry)
+    if entry == "invoke_stream":
+        with pytest.raises(StopBoundary, match="^admission-internal-error$"):
+            next(call(req))
+        replay = gateway.invoke(req)
+    else:
+        kwargs = {}
+        if entry == "gate_launch":
+            kwargs = dict(binding_sha256="a" * 64, launcher=lambda: launches.append(True))
+        outcome = call(req, **kwargs)
+        assert outcome.admitted is False and outcome.reason == "admission-internal-error"
+        replay = call(req, **kwargs)
+    assert replay.replayed and not replay.admitted and replay.reason == "admission-internal-error"
+    assert fail_calls == [seam]
+    assert backend.calls == launches == []
+    assert store.posts == (0 if seam == "admit" else 1)
 
 
 # --------------------------------------------------------------------------- P02
@@ -548,7 +567,7 @@ def test_result_after_the_absolute_deadline_never_admits():
 
 def test_cancellation_while_waiting_stops_before_any_backend_call():
     cancel = threading.Event()
-    clock = FakeClock()
+    clock = FakeClock(T0)
     orig = clock.sleep
     clock.sleep = lambda s: (cancel.set(), orig(s))[1]
     gateway, store, backend, _ = build(producer=lambda e, r: None, clock=clock)
@@ -583,9 +602,9 @@ def test_two_distinct_trusted_results_for_one_request_are_ambiguous():
         store.add_result(bridge.serialize_ckr6_result_comment(
             sufficient_result(env, rid, selected_lesson_ids=["LL-9"], selected_lessons=[
                 {"lesson_id": "LL-9", "source_revision": "r", "selection_reason_codes": []}]),
-            request_comment_id=rid), at=clock.now() + timedelta(seconds=10))
+            request_comment_id=rid), at=clock() + timedelta(seconds=10))
         return sufficient_result(env, rid)
-    clock = FakeClock()
+    clock = FakeClock(T0)
     gateway, store, backend, _ = build(producer=producer, clock=clock)
     out = gateway.invoke(request())
     assert (out.admitted, out.reason) == (False, "result-ambiguous") and backend.calls == []
@@ -594,9 +613,9 @@ def test_two_distinct_trusted_results_for_one_request_are_ambiguous():
 def test_result_for_another_issue_cannot_be_replayed_across_issues():
     def producer(env, rid):
         store.add_result(bridge.serialize_ckr6_result_comment(sufficient_result(env, rid), request_comment_id=rid),
-                         issue=ISSUE + 1, at=clock.now() + timedelta(seconds=5))
+                         issue=ISSUE + 1, at=clock() + timedelta(seconds=5))
         return None
-    clock = FakeClock()
+    clock = FakeClock(T0)
     gateway, store, backend, _ = build(producer=producer, clock=clock)
     out = gateway.invoke(request())
     assert (out.admitted, out.reason) == (False, "bounded-wait-expired") and backend.calls == []
@@ -818,11 +837,11 @@ def test_a_forged_receipt_id_is_refused():
 
 
 def test_backend_failure_after_admission_is_reported_and_never_retried():
-    class Boom(CountingBackend):
+    class Boom(RecordingProvider):
         def complete(self, prompt):
             self.calls.append(prompt)
             raise RuntimeError("provider down")
-    gateway, store, backend, _ = build(backend=Boom())
+    gateway, store, backend, _ = build(backend=Boom(**GATEWAY_PROVIDER_OUTPUT))
     out = gateway.invoke(request())
     assert out.admitted is True and out.reason == "admitted-model-failed:RuntimeError" and out.output is None
     assert len(backend.calls) == 1
@@ -930,12 +949,12 @@ def test_denied_stream_never_reaches_the_provider():
 
 
 def test_partial_stream_failure_is_not_retried_and_closes_the_session():
-    class Flaky(CountingBackend):
+    class Flaky(RecordingProvider):
         def stream(self, prompt):
             self.calls.append(prompt)
             yield "first"
             raise ConnectionError("dropped")
-    gateway, store, backend, _ = build(backend=Flaky())
+    gateway, store, backend, _ = build(backend=Flaky(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     got = []
     with pytest.raises(StopBoundary, match="stream-aborted-no-retry"):
@@ -944,6 +963,35 @@ def test_partial_stream_failure_is_not_retried_and_closes_the_session():
     assert got == ["first"] and len(backend.calls) == 1
     assert gateway.session_turn(s.session, "normal", "again", idempotency_key="s2").reason == "unknown-session"
     assert len(backend.calls) == 1
+
+
+@pytest.mark.parametrize("session_mode", [False, True], ids=["one-shot", "session"])
+def test_eager_provider_stream_failure_is_a_terminal_provider_stop(monkeypatch, session_mode):
+    gateway, store, backend, _ = build()
+    attempts = []
+
+    def fail_before_iterator(prompt):
+        attempts.append(prompt)
+        raise TimeoutError("synthetic provider startup failure")
+
+    monkeypatch.setattr(backend, "stream", fail_before_iterator)
+    req = request()
+    token = gateway.open_session(req).session if session_mode else None
+
+    def start():
+        if session_mode:
+            return gateway.session_stream(token, "prompt", idempotency_key="only")
+        return gateway.invoke_stream(req)
+
+    with pytest.raises(StopBoundary, match="^stream-aborted-no-retry$"):
+        next(start())
+    if session_mode:
+        assert gateway.session_turn(token, "normal", "next", idempotency_key="next").reason == "unknown-session"
+    else:
+        with pytest.raises(StopBoundary, match="^stream-invocation-id-already-used$"):
+            next(start())
+    assert len(attempts) == store.posts == gateway.stats.receipts_consumed == 1
+    assert backend.calls == []
 
 
 def test_stream_cancellation_stops_delivery():
@@ -1001,7 +1049,7 @@ def test_rpc_open_is_rate_limited_so_a_worker_cannot_spam_github():
 
 
 def test_rpc_trusted_side_cancel_stops_a_waiting_worker():
-    clock = FakeClock()
+    clock = FakeClock(T0)
     holder = {}
     orig = clock.sleep
     clock.sleep = lambda s: (holder["server"].cancel.set(), orig(s))[1]
@@ -1479,7 +1527,7 @@ def test_B1_a_denied_stream_is_never_later_reported_as_admitted():
     assert after.admitted is False and backend.calls == []
 
 
-class SlowBackend(CountingBackend):
+class SlowBackend(RecordingProvider):
     def complete(self, prompt):
         import time
         time.sleep(0.05)
@@ -1493,7 +1541,7 @@ class SlowBackend(CountingBackend):
 
 
 def test_B2_concurrent_streams_cannot_overspend_the_session_budget():
-    gateway, store, backend, _ = build(backend=SlowBackend())
+    gateway, store, backend, _ = build(backend=SlowBackend(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     for i in range(7):
         assert gateway.session_turn(s.session, "normal", f"t{i}", idempotency_key=f"t{i}").admitted
@@ -1513,7 +1561,7 @@ def test_B2_concurrent_streams_cannot_overspend_the_session_budget():
 
 
 def test_B3_concurrent_turns_with_one_idempotency_key_make_exactly_one_provider_call():
-    gateway, store, backend, _ = build(backend=SlowBackend())
+    gateway, store, backend, _ = build(backend=SlowBackend(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     outs, barrier = [], threading.Barrier(6)
 
@@ -1615,7 +1663,11 @@ def test_B8b_records_without_updated_at_are_refused_because_an_edit_could_hide()
                 rec.pop("updated_at", None)
     store.list_hook = hook
     out = gateway.invoke(request())
-    assert (out.admitted, out.reason) == (False, "result-record-missing-or-edited-updated_at") and backend.calls == []
+    # The shared R07 consumer now owns producer-record unedited proof: a result
+    # record without updated_at is never selected, so the request is never
+    # answered and the gateway stops at its bounded wait. Still refused, and
+    # the backend is never reached.
+    assert (out.admitted, out.reason) == (False, "bounded-wait-expired") and backend.calls == []
 
 
 def test_C1_hostile_json_nesting_does_not_kill_the_rpc_connection():

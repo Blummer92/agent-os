@@ -17,16 +17,19 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from dataclasses import asdict, dataclass
 import json
 import os
 import re
 from typing import Iterable, Mapping
 from urllib.parse import quote
 
-from .ckr6_github_bridge import parse_ckr6_result_comment
+from .ckr6_github_bridge import CKR6_PRODUCER_ACCOUNT_ID, CKR6_PRODUCER_LOGIN, _utc, parse_ckr6_result_comment
+from .ckr6_task_start import TaskStartObservation
 from .lesson_learning_loop import (
     LESSON_ID,
     REFINEMENT_SIGNAL_REASONS,
+    TRUSTED_RECEIPT_AUTHOR,
     parse_receipt_comment,
     receipt_key,
     verify_receipt_against_result,
@@ -44,6 +47,33 @@ _PR_URL = re.compile(r"https://github\.com/Blummer92/agent-os/pull/([1-9][0-9]{0
 
 MAX_ISSUES = 50
 MAX_PAGES_PER_ISSUE = 10
+
+
+# Server-assigned numeric id of the TRUSTED_RECEIPT_AUTHOR account (GitHub REST users/Blummer92,
+# read 2026-11-25). A login can be renamed and re-registered; the numeric id cannot. Pinning it
+# mirrors CKR6_PRODUCER_ACCOUNT_ID. Account identity is not workflow/job provenance, and an owner
+# receipt remains a self-report, never independently verified use.
+TRUSTED_RECEIPT_AUTHOR_ACCOUNT_ID = 32861845
+
+
+def _trusted_record(comment: Mapping[str, object], *, login: str, account_id: int | None = None) -> bool:
+    """Server-assigned author identity plus unedited proof, as the R07 consumer requires.
+
+    An absent ``updated_at`` cannot prove the record is unedited, so it fails
+    exactly like an edited record. This is account-level provenance only: it
+    does not identify which workflow or job posted a bot comment.
+    """
+    user = comment.get("user")
+    if not isinstance(user, Mapping) or user.get("login") != login:
+        return False
+    if account_id is not None and (type(user.get("id")) is not int or user.get("id") != account_id):
+        return False
+    created, updated = comment.get("created_at"), comment.get("updated_at")
+    try:
+        # Same strict ISO-8601-with-offset rule the R07 consumer applies to result records.
+        return _utc(created, "created_at") == _utc(updated, "updated_at") and created == updated
+    except (TypeError, ValueError):
+        return False
 
 
 def _collect_results_and_receipts(
@@ -64,11 +94,21 @@ def _collect_results_and_receipts(
             if type(body) is not str or type(comment_id) is not int:
                 continue
             if body.startswith("<!-- agent-os-ckr6-result:v1 -->"):
+                # CKR v2 WP-F: only the CKR6 producer's unedited record is a result;
+                # a marker-shaped comment from anyone else is counted, never trusted.
+                if not _trusted_record(comment, login=CKR6_PRODUCER_LOGIN, account_id=CKR6_PRODUCER_ACCOUNT_ID):
+                    malformed["untrusted-ckr6-result"] += 1
+                    continue
                 try:
                     results[comment_id] = parse_ckr6_result_comment(body)
                 except (TypeError, ValueError):
                     malformed["ckr6-result"] += 1
             elif body.startswith("<!-- agent-os-lesson-receipt:v1 -->"):
+                # Receipts are owner-authored claims (same rule as the CKR7 barrier).
+                if not _trusted_record(comment, login=TRUSTED_RECEIPT_AUTHOR,
+                                       account_id=TRUSTED_RECEIPT_AUTHOR_ACCOUNT_ID):
+                    malformed["untrusted-receipt"] += 1
+                    continue
                 try:
                     receipts.append(parse_receipt_comment(body))
                 except (TypeError, ValueError):
@@ -349,6 +389,242 @@ def derive_lesson_metrics(comments_by_issue: Mapping[int, Iterable[Mapping[str, 
         "refinement_signals": refinement_signals,
         "malformed_markers": dict(sorted(malformed.items())),
         "causality_inferred": False,
+        "authority_created": False,
+    }
+
+
+OUTCOME_PROJECTION_SCHEMA_VERSION = "1.0"
+OUTCOME_STATES = ("verified-pass", "verified-fail", "conflicted", "stale", "wrong-identity", "incomplete",
+                  "not-observed", "unavailable")
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_BINDING = ("repository", "pr_number", "head_sha", "attempt_id")
+_ATTEMPT_FIELDS = (*_BINDING, "invariant_id")
+_PROVENANCE_INTS = ("workflow_run_id", "run_attempt", "job_id")
+_PROVENANCE_HASHES = ("artifact_sha256", "verifier_sha256")
+_PROVENANCE_FIELDS = _PROVENANCE_INTS + _PROVENANCE_HASHES
+
+
+@dataclass(frozen=True, slots=True)
+class AttemptKey:
+    """One invariant observed on one exact head of one attempt of one pull request."""
+
+    repository: str
+    pr_number: int
+    head_sha: str
+    attempt_id: str
+    invariant_id: str
+
+    def __post_init__(self) -> None:
+        if (type(self.repository) is not str or not self.repository or type(self.pr_number) is not int
+                or self.pr_number < 1 or type(self.head_sha) is not str or not _HEX40.fullmatch(self.head_sha)
+                or type(self.attempt_id) is not str or not self.attempt_id
+                or type(self.invariant_id) is not str or not self.invariant_id):
+            raise ValueError("invalid attempt key")
+
+    def bind(self, record: Mapping[str, object], *, with_invariant: bool = False) -> str:
+        """``same``; ``stale`` (same attempt, another head); or ``wrong-identity``."""
+        fields = _ATTEMPT_FIELDS if with_invariant else _BINDING
+        if not isinstance(record, Mapping):
+            return "wrong-identity"
+        for name in fields:
+            if name == "head_sha":
+                continue
+            expected = getattr(self, name)
+            if type(record.get(name)) is not type(expected) or record[name] != expected:
+                return "wrong-identity"
+        if record.get("head_sha") == self.head_sha:
+            return "same"
+        return "stale"
+
+
+
+def guidance_identity_digest(selected: Iterable[Mapping[str, object]]) -> str:
+    """Digest of ``(lesson_id, source_revision, guidance_sha256)`` in selection order (same form as PR-6's audit)."""
+    from .ckr6_model_gateway.contract import canonical_json, sha256_text
+
+    fields = ("lesson_id", "source_revision", "guidance_sha256")
+    return sha256_text(canonical_json([{name: row[name] for name in fields} for row in selected]))
+
+
+def _bound_records(key, records, *, empty, with_invariant=False):
+    """Return matching records and the fallback state if none match."""
+    bindings = [(key.bind(record, with_invariant=with_invariant), record) for record in records]
+    same = [record for binding, record in bindings if binding == "same"]
+    fallback = "stale" if any(binding == "stale" for binding, _ in bindings) else "wrong-identity" if bindings else empty
+    return same, fallback
+
+
+def _selection(key: AttemptKey, selections: Iterable[Mapping[str, object]]) -> tuple[dict[str, object], list]:
+    same, fallback = _bound_records(key, selections, empty="missing")
+    if not same:
+        return {"state": fallback}, []
+    observations = [s.get("observation") for s in same]
+    if not all(isinstance(o, TaskStartObservation) for o in observations):
+        return {"state": "incomplete"}, []
+    observation = observations[0]
+    if any(other != observation for other in observations[1:]):
+        return {"state": "conflicted"}, []
+    result = observation.result
+    if (not isinstance(result, Mapping) or observation.reason != "result-consumed"
+            or type(observation.request_comment_id) is not int or observation.request_comment_id < 1):
+        return {"state": "incomplete"}, []
+    if "repository" not in result or type(result.get("request_comment_id")) is not int:
+        return {"state": "incomplete"}, []
+    if result["repository"] != key.repository or result["request_comment_id"] != observation.request_comment_id:
+        return {"state": "wrong-identity"}, []
+    if observation.completed_no_match:
+        return {"state": "complete-zero-selection", "request_comment_id": observation.request_comment_id}, []
+    from .ckr6_fulfillment_ci import _selected_from_result
+
+    selected = _selected_from_result(result)
+    if selected is None:
+        return {"state": "incomplete"}, []
+    return {"state": "selected", "lesson_ids": [item.lesson_id for item in selected],
+            "request_comment_id": observation.request_comment_id}, result["selected_lessons"]
+
+
+def _delivery(key: AttemptKey, selection_state: str, selected: list,
+              deliveries: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    same = [d for d in deliveries if key.bind(d) == "same"]
+    if selection_state != "selected":
+        return {"state": "unexpected-delivery" if same else "not-applicable"}
+    if not same:
+        return {"state": "not-observed"}
+    expected = guidance_identity_digest(selected)
+    if all(d.get("guidance_identity_sha256") == expected for d in same):
+        return {"state": "unavailable"}  # A matching digest does not prove gateway delivery.
+    return {"state": "identity-mismatch"}
+
+
+def _reported_use(key: AttemptKey, receipts: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    # The #4122 receipt contract binds a lesson revision to a task and result.
+    # Its schema has no head or attempt. Caller-added fields cannot supply that binding.
+    same, _ = _bound_records(key, receipts, empty="none")
+    comments = {}
+    if any(type(r.get("id")) is not int or r["id"] < 1 for r in same):
+        return {"state": "invalid", "self_reported": True, "counts_as_outcome": False}
+    for record in same:
+        comment_id = record.get("id")
+        if comments.setdefault(comment_id, record) != record:
+            return {"state": "conflicted", "self_reported": True, "counts_as_outcome": False}
+    results, parsed, malformed = _collect_results_and_receipts({key.pr_number: comments.values()})
+    if not same:
+        state = "none"
+    elif (malformed or not parsed
+          or any(result.get("repository") != key.repository for result in results.values())
+          or any(r["task_ref"] != f"https://github.com/{key.repository}/pull/{key.pr_number}" for r in parsed)):
+        state = "invalid"
+    else:
+        _, invalid, _, conflicts = _verify_receipts(results, parsed)
+        state = "invalid" if invalid else "conflicted" if conflicts else "unavailable"
+    return {"state": state, "self_reported": True, "counts_as_outcome": False}
+
+
+def _verdict_complete(verdict: Mapping[str, object]) -> bool:
+    provenance = verdict.get("provenance")
+    return (verdict.get("verdict") in ("passed", "failed") and isinstance(provenance, Mapping)
+            and all(type(provenance.get(n)) is int and provenance[n] > 0 for n in _PROVENANCE_INTS)
+            and all(type(provenance.get(n)) is str and _HEX64.fullmatch(provenance[n]) for n in _PROVENANCE_HASHES))
+
+
+def _outcome(key: AttemptKey, verdicts: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    same, fallback = _bound_records(key, verdicts, empty="not-observed", with_invariant=True)
+    if not same:
+        return {"state": fallback}
+    # Compare asserted facts only to identify disagreement. No acquiring reader
+    # binds these inputs to an authenticated producer, artifact and verifier.
+    claims = {(v["verdict"], *(v["provenance"][name] for name in _PROVENANCE_FIELDS))
+              for v in same if _verdict_complete(v)}
+    incomplete = any(not _verdict_complete(v) for v in same)
+    if len(claims) > 1:
+        return {"state": "conflicted", "incomplete": incomplete}
+    outcome: dict[str, object] = {"state": "incomplete" if incomplete else "unavailable"}
+    if claims:
+        outcome["unverified_claim"] = list(claims.pop())
+    return outcome
+
+
+def project_attempt_outcome(key: AttemptKey, *, selections: Iterable[Mapping[str, object]] = (),
+                            deliveries: Iterable[Mapping[str, object]] = (),
+                            receipts: Iterable[Mapping[str, object]] = (),
+                            verdicts: Iterable[Mapping[str, object]] = ()) -> dict[str, object]:
+    """Project one attempt's selection, delivery, reported use and independent outcome as separate facts."""
+    selection, selected = _selection(key, selections)
+    outcome = _outcome(key, verdicts)
+    identity = asdict(key)
+    return {
+        "schema_version": OUTCOME_PROJECTION_SCHEMA_VERSION,
+        "key": identity,
+        "selection": selection,
+        "delivery": _delivery(key, selection["state"], selected, deliveries),
+        "reported_use": _reported_use(key, receipts),
+        "independent_outcome": outcome,
+        "gap_review_candidate": None,
+        "causality_inferred": False,
+        "learning_effectiveness_claimed": False,
+        "authority_created": False,
+    }
+
+
+def aggregate_attempt_outcomes(records: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    """Counts only; unknown outcomes stay in the denominator and are never folded into pass or fail."""
+    by_attempt = {}
+    allowed = {
+        "selection": {"missing", "stale", "wrong-identity", "incomplete", "conflicted", "complete-zero-selection", "selected"},
+        "delivery": {"unavailable", "not-observed", "identity-mismatch", "unexpected-delivery", "not-applicable"},
+        "reported_use": {"unavailable", "none", "invalid", "conflicted"},
+        "independent_outcome": set(OUTCOME_STATES) - {"verified-pass", "verified-fail"},
+    }
+    for record in records:
+        try:
+            if record["schema_version"] != OUTCOME_PROJECTION_SCHEMA_VERSION:
+                raise ValueError("invalid projection version")
+            key = AttemptKey(**record["key"])
+            observations = by_attempt.setdefault(key, {name: set() for name in allowed})
+            for name in allowed:
+                value = record[name]
+                state = value["state"]
+                if type(state) is not str:
+                    raise ValueError("invalid projection state")
+                if state not in allowed[name]:
+                    state = "unavailable"
+                observations[name].add((state, json.dumps(value, sort_keys=True, allow_nan=False)))
+        except (KeyError, TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("invalid attempt projection") from exc
+    totals = {name: Counter() for name in allowed}
+    incomplete_attempts = 0
+    for observations in by_attempt.values():
+        for name, values in observations.items():
+            states = {state for state, _ in values}
+            state = next(iter(states)) if len(values) == 1 else "conflicted"
+            if name == "independent_outcome":
+                details = [(observed, json.loads(payload)) for observed, payload in values]
+                incomplete = any(
+                    observed == "incomplete" or (observed == "conflicted" and detail.get("incomplete") is True)
+                    for observed, detail in details
+                )
+                incomplete_attempts += incomplete
+                claims = {json.dumps(detail["unverified_claim"], sort_keys=True)
+                          for _, detail in details if "unverified_claim" in detail}
+                if "conflicted" in states or len(claims) > 1:
+                    state = "conflicted"
+                elif states <= {"unavailable", "incomplete"}:
+                    state = "incomplete" if incomplete else "unavailable"
+            totals[name][state] += 1
+    return {
+        "schema_version": OUTCOME_PROJECTION_SCHEMA_VERSION,
+        "attempts": len(by_attempt),
+        "independent_outcomes": {state: totals["independent_outcome"][state] for state in OUTCOME_STATES},
+        "independent_incomplete_attempts": incomplete_attempts,
+        "verified": 0,
+        "unknown": len(by_attempt),
+        "selection": dict(sorted(totals["selection"].items())),
+        "delivery": dict(sorted(totals["delivery"].items())),
+        "reported_use_self_reported": dict(sorted(totals["reported_use"].items())),
+        "gap_review_candidates": 0,
+        "causality_inferred": False,
+        "learning_effectiveness_claimed": False,
         "authority_created": False,
     }
 

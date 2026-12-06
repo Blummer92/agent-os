@@ -27,7 +27,26 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def _restore_process_import_state():
+    """Keep this module's deliberate cold imports from leaking into later tests.
+
+    The cold-import proofs below evict every ``workflow_scheduler`` and
+    ``scripts`` module from ``sys.modules`` and re-import them, which replaces
+    class objects that other test modules already hold. Restoring the exact
+    prior ``sys.modules`` mapping afterwards keeps each proof unchanged while
+    making later tests independent of whether this module ran first.
+    """
+    saved = dict(sys.modules)
+    yield
+    for name in [name for name in sys.modules if name not in saved]:
+        del sys.modules[name]
+    sys.modules.update(saved)
 CANONICAL_PACKAGE_ROOT = (
     ROOT / "08_Tooling" / "workflow-scheduler" / "src" / "workflow_scheduler"
 ).resolve()

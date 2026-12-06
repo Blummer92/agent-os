@@ -11,7 +11,8 @@ PRs (#3461).
 A candidate check run is authoritative main-health evidence only when its
 originating workflow run is:
 
-* a ``push`` to main, or
+* a ``push`` to main,
+* a scheduled recovery from the registered validator on main, or
 * a ``workflow_dispatch`` diagnostic issued by the validation workflow itself
   (``github-actions[bot]``) bound to the exact main SHA — the sanctioned
   "Recover missing exact-current main aggregate evidence" path.
@@ -52,6 +53,8 @@ _RUN_ID_RE = re.compile(r"actions/runs/(\d+)")
 # The only sanctioned non-push origin of main-health evidence: a diagnostic
 # dispatch issued by the validation workflow itself via its GITHUB_TOKEN.
 SANCTIONED_DISPATCH_ACTOR = "github-actions[bot]"
+VALIDATION_WORKFLOW_ID = 314047915
+VALIDATION_WORKFLOW_PATH = ".github/workflows/agent-os-validation.yml"
 
 
 def extract_run_id(details_url: object) -> str | None:
@@ -75,7 +78,7 @@ def fetch_run_provenance(repo: str, run_id: str) -> Mapping[str, Any] | None:
                 "api",
                 f"/repos/{repo}/actions/runs/{run_id}",
                 "--jq",
-                "{event, head_sha, actor: .triggering_actor.login}",
+                "{event, head_sha, head_branch, workflow_id, path, run_attempt, actor: .triggering_actor.login}",
             ],
             capture_output=True,
             text=True,
@@ -104,15 +107,69 @@ def is_authoritative(
     event = provenance.get("event")
     if event == "push":
         return True
+    if event == "schedule":
+        return (
+            provenance.get("workflow_id") == VALIDATION_WORKFLOW_ID
+            and provenance.get("path") == VALIDATION_WORKFLOW_PATH
+            and provenance.get("head_branch") == "main"
+        )
     if event == "workflow_dispatch" and provenance.get("actor") == SANCTIONED_DISPATCH_ACTOR:
         return True
     return False
+
+
+def _scheduled_success_ran_tests(
+    job: Mapping[str, Any] | None,
+    run_id: str,
+    provenance: Mapping[str, Any],
+    main_sha: str,
+) -> bool:
+    if (
+        not isinstance(job, Mapping)
+        or str(job.get("run_id")) != run_id
+        or type(provenance.get("run_attempt")) is not int
+        or job.get("run_attempt") != provenance["run_attempt"]
+        or job.get("head_sha") != main_sha
+        or job.get("name") != CHECK_NAME
+        or job.get("status") != "completed"
+        or job.get("conclusion") != "success"
+        or not isinstance(job.get("steps"), list)
+    ):
+        return False
+    return all(
+        [step.get("conclusion") for step in job["steps"]
+         if isinstance(step, Mapping) and step.get("name") == name] == ["success"]
+        for name in ("Verify aggregate checkout identity", CHECK_NAME, "Upload aggregate JUnit evidence")
+    )
+
+
+def fetch_validation_job(repo: str, details_url: object) -> Mapping[str, Any] | None:
+    if not isinstance(details_url, str):
+        return None
+    match = re.fullmatch(
+        rf"https://github\.com/{re.escape(repo)}/actions/runs/[1-9][0-9]*/job/([1-9][0-9]*)",
+        details_url,
+    )
+    if not match:
+        return None
+    try:
+        completed = subprocess.run(
+            ["gh", "api", f"/repos/{repo}/actions/jobs/{match[1]}"],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+        if completed.returncode:
+            return None
+        job = json.loads(completed.stdout)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return None
+    return job if isinstance(job, dict) and str(job.get("id")) == match[1] else None
 
 
 def authoritative_checks(
     check_runs: Sequence[Mapping[str, Any]],
     main_sha: str,
     resolve_run: Callable[[str], Mapping[str, Any] | None],
+    resolve_job: Callable[[object], Mapping[str, Any] | None] | None = None,
 ) -> list[Mapping[str, Any]]:
     """Return every candidate check run that is authoritative main evidence."""
     authoritative: list[Mapping[str, Any]] = []
@@ -127,8 +184,18 @@ def authoritative_checks(
             continue
         if run_id not in provenance_cache:
             provenance_cache[run_id] = resolve_run(run_id)
-        if not is_authoritative(provenance_cache[run_id], main_sha):
+        provenance = provenance_cache[run_id]
+        if provenance is None or not is_authoritative(provenance, main_sha):
             continue
+        if provenance.get("event") == "schedule":
+            if check.get("conclusion") == "skipped":
+                continue
+            if check.get("conclusion") == "success" and (
+                resolve_job is None or not _scheduled_success_ran_tests(
+                    resolve_job(check.get("details_url")), run_id, provenance, main_sha
+                )
+            ):
+                continue
         authoritative.append(check)
     return authoritative
 
@@ -137,6 +204,7 @@ def select_authoritative_check(
     check_runs: Sequence[Mapping[str, Any]],
     main_sha: str,
     resolve_run: Callable[[str], Mapping[str, Any] | None],
+    resolve_job: Callable[[object], Mapping[str, Any] | None] | None = None,
 ) -> Mapping[str, Any] | None:
     """Select the newest authoritative check run, or None when there is none.
 
@@ -144,7 +212,7 @@ def select_authoritative_check(
     returned by :func:`fetch_run_provenance`); it is a parameter so the pure
     selection logic stays testable without subprocesses.
     """
-    candidates = authoritative_checks(check_runs, main_sha, resolve_run)
+    candidates = authoritative_checks(check_runs, main_sha, resolve_run, resolve_job)
     if not candidates:
         return None
     # Same ordering as the previous inline jq: ascending by started_at, take last.
@@ -184,20 +252,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             "reporting no evidence (fail-closed)",
             file=sys.stderr,
         )
-        selected: Mapping[str, Any] | None = None
-        authoritative_total = 0
+        output = 0 if args.count else {}
     else:
-
         def resolve_run(run_id: str) -> Mapping[str, Any] | None:
             return fetch_run_provenance(repo, run_id)
 
-        authoritative = authoritative_checks(check_runs, main_sha, resolve_run)
-        authoritative_total = len(authoritative)
-        selected = select_authoritative_check(check_runs, main_sha, resolve_run)
-    if args.count:
-        print(authoritative_total)
-    else:
-        print(json.dumps(dict(selected) if selected is not None else {}))
+        def resolve_job(details_url: object) -> Mapping[str, Any] | None:
+            return fetch_validation_job(repo, details_url)
+
+        output = (
+            len(authoritative_checks(check_runs, main_sha, resolve_run, resolve_job))
+            if args.count
+            else select_authoritative_check(check_runs, main_sha, resolve_run, resolve_job) or {}
+        )
+    print(json.dumps(output))
     return 0
 
 
