@@ -57,7 +57,7 @@ def test_mcp_rejects_omitted_consumer_even_with_matching_caller_digest(monkeypat
     )
     from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
     from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
-    body = "## Acceptance criteria\\n- [ ] producer\\n- [ ] consumer\\n"
+    body = "## Acceptance criteria\n- [ ] producer\n- [ ] consumer\n"
     entries = parse_criteria_section(body)
     digest = issue_body_digest(body)
     class Reader:
@@ -98,7 +98,7 @@ def test_mcp_cannot_disable_required_qa_or_forge_pass(monkeypatch):
     )
     from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
     from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
-    body = "## Acceptance criteria\\n- [ ] producer\\n"
+    body = "## Acceptance criteria\n- [ ] producer\n"
     entry = parse_criteria_section(body)[0]
     digest = issue_body_digest(body)
     class Reader:
