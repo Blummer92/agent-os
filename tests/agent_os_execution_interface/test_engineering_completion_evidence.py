@@ -39,7 +39,8 @@ def classify(**changes):
 def test_identical_pr_and_evidence_only_assignment_goal_changes_terminal():
     draft = classify(assignment_goal="draft-pr-delivery")
     full = classify(assignment_goal="engineering-verified")
-    assert draft.completion_admissible is True
+    assert draft.completion_admissible is False
+    assert "assignment-goal-not-canonical" in draft.reason_codes
     assert full.completion_admissible is False
     assert full.unresolved_criteria == (f"2:{IDENTITIES[1]}:missing",)
     assert full.next_action == "reconcile-unresolved-assignment-criteria"
