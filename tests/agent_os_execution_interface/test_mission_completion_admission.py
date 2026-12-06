@@ -1,7 +1,11 @@
+from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
 from scripts.agent_os_execution_interface.mission_completion_admission import (
     LIVE_CONSUMER_OBSERVATION,
     evaluate_mission_completion_admission,
 )
+
+
+_DRAFT_ISSUE_BODY = "assignment_goal: draft-pr-delivery\n## Acceptance criteria\n- [ ] deliver draft PR\n"
 
 
 def admission(**overrides):
@@ -25,7 +29,9 @@ def admission(**overrides):
         "successor_current": False,
         "successor_owns_residual_live_acceptance": False,
         "canonical_pr_readback_binding": "readback-digest:canonical-pr:1985",
-        "assignment_goal": "engineering-verified",
+        "assignment_goal": "draft-pr-delivery",
+        "canonical_issue_body": _DRAFT_ISSUE_BODY,
+        "current_issue_body_digest": issue_body_digest(_DRAFT_ISSUE_BODY),
         "live_consumer_observation_binding": None,
     }
     values.update(overrides)
