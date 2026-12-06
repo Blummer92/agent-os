@@ -22,12 +22,11 @@ import pytest
 
 from agent_os_execution_service import ckr6_fulfillment_ci as ci
 from agent_os_execution_service.ckr6_lesson_fulfillment import (
-    ApprovedCriterion, LandingSubject, RequirementPlan, check_lesson_fulfillment,
+    LandingSubject, check_lesson_fulfillment,
 )
 from agent_os_execution_service.ckr6_production.http import HttpResponse, HttpTransportError
-from agent_os_execution_service.ckr_guidance_delivery import SelectedLesson
 from test_ckr6_mutation_gate import _envelope, _request_record
-from test_ckr6_result_consumption import ISSUE, REPOSITORY, REQUEST_AT, REQUEST_ID, _comment, _result
+from test_ckr6_result_consumption import ISSUE, REPOSITORY, REQUEST_ID, _comment, _result
 
 API = "https://api.github.com"
 PR = 4188
@@ -49,12 +48,13 @@ REAL_POLICY = Path(__file__).resolve().parents[1] / "ckr6_policy"
 def _zip(xml: bytes) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("exec.xml", xml)
+        archive.writestr(zipfile.ZipInfo("exec.xml"), xml)
     return buffer.getvalue()
 
 
 PASSING_XML = (b'<testsuite><testcase classname="tests.test_clock" name="test_restores_clock"/>'
                b'<testcase classname="tests.test_other" name="test_x"><failure/></testcase></testsuite>')
+PASSING_ZIP = _zip(PASSING_XML)
 FAILING_XML = b'<testsuite><testcase classname="tests.test_clock" name="test_restores_clock"><failure/></testcase></testsuite>'
 
 
@@ -110,9 +110,8 @@ def _runs(head=HEAD, validation_conclusion="success", extra=(), attempt=ATTEMPT)
     return {"total_count": 2 + len(extra), "workflow_runs": [gate, validation, *extra]}
 
 
-def build_routes(*, result=None, head=HEAD, request_head=HEAD, pr_body=f"Closes #{ISSUE}", zip_bytes=None,
+def build_routes(*, result=None, head=HEAD, request_head=HEAD, pr_body=f"Closes #{ISSUE}", zip_bytes=PASSING_ZIP,
                  job_conclusion="success", validation_conclusion="success", artifact_digest=True, attempt=ATTEMPT):
-    zip_bytes = _zip(PASSING_XML) if zip_bytes is None else zip_bytes
     request = _request_record(_envelope(task_reference=f"Implement PR #{PR} at head {request_head}"))
     comments = [request, _comment(result if result is not None else _selected_result())]
     artifact = {"id": ARTIFACT_ID, "name": f"junit-plan-focused-{attempt}", "expired": False,
@@ -200,7 +199,7 @@ def test_a_selected_lesson_with_verified_criterion_on_current_head_passes(tmp_pa
     assert (check.passed, check.reason) == (True, "all-criteria-independently-verified")
     proof, = check.proofs
     assert (proof.workflow_run_id, proof.run_attempt, proof.job_id, proof.artifact_id) == (RUN_ID, ATTEMPT, JOB_ID, ARTIFACT_ID)
-    assert proof.artifact_sha256 == hashlib.sha256(_zip(PASSING_XML)).hexdigest()
+    assert proof.artifact_sha256 == hashlib.sha256(PASSING_ZIP).hexdigest()
     assert proof.lookup.subject == subject and subject.head_sha == HEAD and subject.linked_issue_numbers == (ISSUE,)
     assert subject.task_id == f"pr-{PR}"
 
@@ -269,7 +268,7 @@ def _no_proof_routes(case):
     elif case == "digest-mismatch":
         routes[f"{API}/repos/{REPOSITORY}/actions/runs/{RUN_ID}/artifacts?per_page=100&name=junit-plan-focused-1"] = \
             _r(200, {"artifacts": [{"id": ARTIFACT_ID, "name": "junit-plan-focused-1", "expired": False,
-                                    "size_in_bytes": len(_zip(PASSING_XML)), "digest": "sha256:" + "0" * 64,
+                                    "size_in_bytes": len(PASSING_ZIP), "digest": "sha256:" + "0" * 64,
                                     "workflow_run": {"id": RUN_ID, "head_sha": HEAD}}]})
     elif case == "selection-without-digest":
         routes = build_routes(result=_result())  # selected lesson lacks guidance_sha256
@@ -375,7 +374,7 @@ def test_newer_failed_validation_run_blocks_older_success(tmp_path):
 def test_redirect_to_non_https_is_red(tmp_path):
     routes = build_routes()
     routes[f"{API}/repos/{REPOSITORY}/actions/artifacts/{ARTIFACT_ID}/zip"] = _r(302, headers={"Location": "http://blob.example.test/a.zip"}, body=b"")
-    routes["http://blob.example.test/a.zip"] = _r(200, body=_zip(PASSING_XML))
+    routes["http://blob.example.test/a.zip"] = _r(200, body=PASSING_ZIP)
     check, _, seam = run(tmp_path, routes)
     assert check.passed is False
     assert all(not url.startswith("http://") for _, url, _ in seam.calls)
@@ -401,7 +400,7 @@ def test_oversized_artifact_is_red(tmp_path):
 
 def test_downloaded_size_must_match_reported_size(tmp_path):
     routes = build_routes()
-    routes[BLOB] = _r(200, body=_zip(PASSING_XML) + b"x")
+    routes[BLOB] = _r(200, body=PASSING_ZIP + b"x")
     assert run(tmp_path, routes)[0].passed is False
 
 
@@ -553,32 +552,26 @@ def test_real_tls_http_client_end_to_end(tmp_path):
     from ckr6_tls_server import CA_FILE, tls_server
     from agent_os_execution_service.ckr6_production.http import UrllibHttpClient
 
-    holder = {}
+    routes = build_routes()
 
-    def route(method, path, headers, body):
-        base = holder["base"]
-        routes = build_routes()
-        key = API + path if (API + path) in routes else None
-        if path == "/blob":
-            response = routes[BLOB]
-        elif key is None:
+    def route(_method, path, headers, _body):
+        response = routes.get(BLOB if path == "/blob" else API + path)
+        if response is None:
             return 404, {}, b"{}"
-        else:
-            response = routes[key]
-            if path.endswith("/zip"):
-                return 302, {"Location": base + "/blob"}, b""
-            if headers.get("authorization") != "Bearer " + TOKEN:
-                return 401, {}, b"{}"
-        if path == "/blob" and "authorization" in headers:
-            return 400, {}, b"{}"
+        if path == "/blob":
+            if "authorization" in headers:
+                return 400, {}, b"{}"
+        elif path.endswith("/zip"):
+            return 302, {"Location": base + "/blob"}, b""
+        elif headers.get("authorization") != "Bearer " + TOKEN:
+            return 401, {}, b"{}"
         return response.status, dict(response.headers), response.body
 
     with tls_server(route) as base:
-        holder["base"] = base
         client = UrllibHttpClient(timeout=10, max_response_bytes=1 << 20, ca_file=CA_FILE)
         check, subject = ci._run_fulfillment(client, TOKEN, repository=REPOSITORY, event=_event(),
                                              policy_root=write_policy(tmp_path / "policy"), api_base=base,
-                                             producer=synthetic_producer(build_routes()))
+                                             producer=synthetic_producer(routes))
     assert (check.passed, check.reason) == (True, "all-criteria-independently-verified")
 
 
@@ -605,7 +598,7 @@ def test_artifact_from_other_head_is_red(tmp_path):
     routes = build_routes()
     key = f"{API}/repos/{REPOSITORY}/actions/runs/{RUN_ID}/artifacts?per_page=100&name=junit-plan-focused-1"
     routes[key] = _r(200, {"artifacts": [{"id": ARTIFACT_ID, "name": "junit-plan-focused-1", "expired": False,
-                                          "size_in_bytes": len(_zip(PASSING_XML)),
+                                          "size_in_bytes": len(PASSING_ZIP),
                                           "workflow_run": {"id": RUN_ID, "head_sha": OLD_HEAD}}]})
     assert run(tmp_path, routes)[0].reason == "criterion-not-independently-verified"
 
@@ -620,7 +613,7 @@ def test_job_from_other_head_is_red(tmp_path):
 
 def test_downloaded_size_mismatch_is_red_even_without_reported_digest(tmp_path):
     routes = build_routes(artifact_digest=False)
-    routes[BLOB] = _r(200, body=_zip(PASSING_XML) + b"x")
+    routes[BLOB] = _r(200, body=PASSING_ZIP + b"x")
     assert run(tmp_path, routes)[0].reason == "criterion-not-independently-verified"
 
 
@@ -688,7 +681,7 @@ def test_exact_synthetic_binding_is_the_only_positive(tmp_path):
     assert (check.passed, check.reason) == (True, "all-criteria-independently-verified")
     proof, = check.proofs
     assert (proof.job_id, proof.artifact_id, proof.artifact_sha256) == (
-        JOB_ID, ARTIFACT_ID, hashlib.sha256(_zip(PASSING_XML)).hexdigest())
+        JOB_ID, ARTIFACT_ID, hashlib.sha256(PASSING_ZIP).hexdigest())
     assert producer.calls == [(REPOSITORY, RUN_ID, ATTEMPT, ARTIFACT_ID)]
 
 
