@@ -12,7 +12,7 @@ def pr_lane(issue: int, pr: int) -> dict[str, object]:
         "repository_gap": "yes",
         "implementation_authorized": True,
         "pr_required": "yes",
-        "assignment_goal": "draft-pr-delivery",
+        "assignment_goal": "engineering-verified",
         "pr_number": pr,
         "remaining_owner": "GitHub Service Agent",
         "branch_exists": True,
