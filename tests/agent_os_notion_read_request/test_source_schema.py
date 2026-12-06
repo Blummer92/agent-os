@@ -410,3 +410,25 @@ def test_runner_schema_rejected_before_dispatch(schema_catalog) -> None:
     assert evidence["dispatch_reason"] == "source-unverified"
     assert evidence["result"] is None
     assert executor.calls == []
+
+
+@pytest.mark.parametrize("observed_source_id", [None, "ds-unrelated"], ids=["missing", "different"])
+def test_executor_requires_admitted_data_source_identity(schema_catalog, observed_source_id):
+    executor = SchemaExecutor()
+
+    def execute(payload):
+        result = executor.execute(payload)
+        result["output"]["id"] = observed_source_id
+        return result
+
+    with pytest.raises(NotionReadRequestError, match="source schema identity mismatch"):
+        execute_source_schema(
+            admitted_val_decision(schema_catalog), catalog=schema_catalog,
+            scheduler_task_executor_factory=lambda: execute,
+        )
+
+
+def test_scheduler_success_with_error_does_not_cross_bounded_read_boundary():
+    bounded = _bounded_read_task_executor(lambda _: {"status": "success", "error": "synthetic-error"})
+    with pytest.raises(NotionReadRequestError, match="execution-returned-non-success"):
+        bounded({"action": "get_data_source", "data_source_id": VAL_DATA_SOURCE_ID})

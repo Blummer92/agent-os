@@ -115,7 +115,7 @@ class RecordingExecutor:
         self.calls.append(copy.deepcopy(dict(payload)))
         if payload["action"] == "get_page":
             return {"status": "success", "output": copy.deepcopy(self._page)}
-        return {"status": "success", "output": {"results": copy.deepcopy(self._assets)}}
+        return {"status": "success", "output": {"results": copy.deepcopy(self._assets), "has_more": False, "next_cursor": None}}
 
     @property
     def actions(self) -> list[str]:

@@ -108,7 +108,7 @@ class OptionsExecutor:
         assert payload["action"] == "get_data_source"
         return {
             "status": "success",
-            "output": {"properties": copy.deepcopy(self._properties)},
+            "output": {"id": payload["data_source_id"], "properties": copy.deepcopy(self._properties)},
         }
 
 
@@ -262,9 +262,6 @@ def test_bound_property_oversized_options_fails_closed(schema_catalog) -> None:
 
 
 def test_error_responses_carry_no_option_data(schema_catalog) -> None:
-    properties = {
-        "Reuse status": _reuse_status_property([{"id": "s3cr3t", "name": "tok-abc"}])
-    }
     # Well-formed here; the point is error paths never interpolate values.
     bad = _reuse_status_property([{"id": "opt-1"}])  # missing name -> error
     with pytest.raises(NotionReadRequestError) as excinfo:
