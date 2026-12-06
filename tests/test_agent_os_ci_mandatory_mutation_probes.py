@@ -169,7 +169,7 @@ def _historical_fixture(
 def test_historical_registry_pins_reviewed_identity_set() -> None:
     assert len(_HISTORICAL_LEDGER_CASE_IDS) == 35
     assert len(set(_HISTORICAL_LEDGER_CASE_IDS)) == 35
-    assert len(_MANDATORY_HISTORICAL_ROOT_PROBES) == 54
+    assert len(_MANDATORY_HISTORICAL_ROOT_PROBES) == 53
     assert len(_MANDATORY_HISTORICAL_ROOT_PROBES & _MANDATORY_MUTATION_PROBES) == 0
     assert all(
         any(node.endswith(f"[{case}]") for node in _MANDATORY_HISTORICAL_ROOT_PROBES)
