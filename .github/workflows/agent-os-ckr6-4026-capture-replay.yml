@@ -79,7 +79,7 @@ on:
         default: dry-run
         required: true
       dry_run_receipt_sha256:
-        description: "Full mode only: sha256 of the owner-approved dry-run manifest (runs/dry-run/manifest.json in the private repo). The run stops before capture if it does not match."
+        description: "Full mode only: sha256 of the owner-approved dry-run manifest (runs/dry-run/manifest.json in the private repo). The run stops before capture if it does not match the exact rehearsed checkout and workflow."
         type: string
         required: false
 
@@ -147,6 +147,7 @@ jobs:
           EXPECTED_RECEIPT_SHA256: ${{ inputs.dry_run_receipt_sha256 }}
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 - <<'PYBLOCK'
           import hashlib, json, os
           from pathlib import Path
@@ -158,6 +159,7 @@ jobs:
                   or m.get("schema") != "ckr6-4026-dry-run-manifest/v1"
                   or m.get("mode") != "dry-run" or m.get("issue") != 4026
                   or m.get("selector_commit") != "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5"
+                  or m.get("workflow_commit") != os.environ["GITHUB_SHA"]
                   or m.get("workflow_sha") != os.environ["GITHUB_WORKFLOW_SHA"]
                   or not str(m.get("run_id", "")).isdecimal()
                   or m.get("run_attempt") != "1"
@@ -283,8 +285,8 @@ jobs:
           gh auth setup-git
           cd "$RUNNER_TEMP/ckr6-4026-private"
           git pull --ff-only
-          rm -rf runs/dry-run
-          mkdir -p runs/dry-run
+          mkdir -p runs
+          mkdir runs/dry-run
           cp "$RUNNER_TEMP/ckr6-4026/export/predictions.jsonl" "$RUNNER_TEMP/ckr6-4026/export/diagnostics.jsonl" "$RUNNER_TEMP/ckr6-4026/export/manifest.json" runs/dry-run/
           git add runs/dry-run
           git -c user.name="agent-os-ckr6-4026" -c user.email="ckr6-4026@users.noreply.github.com" commit -m "CKR6 #4026 dry-run receipt (run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT})"
@@ -297,6 +299,25 @@ jobs:
               "repos/$PRIVATE_REPO/contents/runs/dry-run/$name?ref=$published" | sha256sum | cut -d ' ' -f 1)"
             test "$actual" = "$expected"
           done
+
+      - name: Reserve one full capture in the private destination
+        if: ${{ inputs.mode == 'full' }}
+        env:
+          GH_TOKEN: ${{ secrets.CKR6_4026_PRIVATE_TOKEN }}
+          PRIVATE_REPO: ${{ vars.CKR6_4026_PRIVATE_REPO }}
+        run: |
+          set -euo pipefail
+          test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          gh auth setup-git
+          cd "$RUNNER_TEMP/ckr6-4026-private"
+          # Stay on the verified input checkout. A moved destination or an
+          # existing reservation fails closed; never rebase or retry this push.
+          mkdir -p runs
+          mkdir runs/full-reservation
+          printf '%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" > runs/full-reservation/claim
+          git add -- runs/full-reservation/claim
+          git -c user.name="agent-os-ckr6-4026" -c user.email="ckr6-4026@users.noreply.github.com" commit -m "Reserve CKR6 #4026 full capture"
+          git push
 
       - name: Capture canonical catalog snapshot (full mode only)
         if: ${{ inputs.mode == 'full' }}
@@ -321,6 +342,7 @@ jobs:
             --arms "$RUNNER_TEMP/ckr6-4026-private/inputs/LL122_WORDING_ARMS.json" \
             --drafts "$RUNNER_TEMP/ckr6-4026-private/inputs/NEW_PROPOSALS_OFFLINE_ONLY.json" \
             --snapshot "$RUNNER_TEMP/ckr6-4026/snapshot" \
+            --current-only \
             --out "$RUNNER_TEMP/ckr6-4026/replay"
 
       - name: Freeze predictions and export to private destination (full mode only)
@@ -352,7 +374,23 @@ jobs:
 
           preds = [json.loads(line) for line in (replay_dir / "predictions.jsonl").read_text().splitlines() if line.strip()]
           report = [json.loads(line) for line in (replay_dir / "selection_report.jsonl").read_text().splitlines() if line.strip()]
-          assert len(preds) == 7500, f"expected 7500 prediction rows, got {len(preds)}"
+          frozen = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026-private/inputs/requests.jsonl"
+          cases = {json.loads(line)["case_id"] for line in frozen.read_text().splitlines()}
+          expected = {
+              (case, view, arm)
+              for case in cases
+              for view in ("retrospective", "draft")
+              for arm in ("baseline", "V5.71", "V5.73", "V5.74", "V5.77")
+          }
+
+          def key(row):
+              return row["case_id"], row["view"], row["arm"]
+
+          if len(cases) != 500 or len(preds) != 5000 or {key(row) for row in preds} != expected:
+              raise SystemExit("full predictions must cover the frozen 500-case, two-view matrix")
+          if (len(report) != len(preds)
+                  or any((key(p), p["status"]) != (key(r), r["status"]) for p, r in zip(preds, report))):
+              raise SystemExit("full prediction and diagnostics rows disagree")
           # No arm key anywhere in this job: predictions keep arm names; the
           # coordinator masks them after receipt, before any reviewer sees
           # them. ZIP B never enters the runner.
@@ -363,6 +401,7 @@ jobs:
               "schema": "ckr6-4026-capture-replay-manifest/v1",
               "issue": 4026,
               "mode": "full",
+              "historical_view": "not-run-no-verified-runtime-snapshots",
               "selector_commit": "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5",
               "workflow_commit": os.environ["GITHUB_SHA"],
               "workflow_sha": os.environ["GITHUB_WORKFLOW_SHA"],

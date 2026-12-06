@@ -27,7 +27,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "agent-os-ckr6-4026-capture-replay.y
 
 EXPECTED_CODE = {
     "capture_snapshot.py": "072bf22dca2c05f86a53a17dff48d7ebfefadc87aecf0a1454b38da6b082e96d",
-    "replay.py": "30c815f64e78920a0ed2ca7fdddcb162046a475938d92e1d4f0ab35385f517a0",
+    "replay.py": "2ca9f0a472ad037866c3f6db7472eaf08cd70782b85ec81b7b829f0886ee2ff8",
 }
 
 EXPECTED_INPUT_HASHES = {
@@ -122,7 +122,10 @@ def test_preflight_gate_precedes_capture():
     names = [s["name"] for s in steps]
     preflight = next(i for i, n in enumerate(names) if n.startswith("Preflight gate"))
     capture = next(i for i, n in enumerate(names) if n.startswith("Capture canonical"))
-    assert preflight < capture, "preflight gate must run before capture"
+    reserve = next(i for i, n in enumerate(names) if n.startswith("Reserve one"))
+    assert preflight < reserve < capture
+    assert steps[reserve]["if"] == "${{ inputs.mode == 'full' }}"
+    assert "NOTION_TOKEN" not in steps[reserve].get("env", {})
     dry_run = next(i for i, n in enumerate(names) if n.startswith("Dry-run"))
     assert dry_run < capture, "dry-run must run before capture"
     freeze_dry = next(i for i, n in enumerate(names) if n.startswith("Freeze dry-run"))
@@ -134,6 +137,7 @@ def test_replay_step_carries_no_token():
     steps = wf["jobs"]["capture-replay"]["steps"]
     replay = next(s for s in steps if s["name"].startswith("Run frozen retrospective"))
     env = replay.get("env", {})
+    assert "--current-only" in replay["run"] and "--historical-map" not in replay["run"]
     assert "NOTION_TOKEN" not in env
     assert "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID" not in env
     dry = next(s for s in steps if s["name"].startswith("Dry-run"))
@@ -183,16 +187,14 @@ def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
         {"complete": True, "total_rows": 1, "pages": [{}], "captured_utc": "fixture"}
     ))
     for mode, name, count in (
-        ("dry-run", "Freeze dry-run", 15), ("full", "Freeze predictions", 7500),
+        ("dry-run", "Freeze dry-run", 15), ("full", "Freeze predictions", 5000),
     ):
         if mode == "dry-run":
             counts = _dry_output(replay)
         else:
-            counts = [{"view": "retrospective", "status": "complete", "count": count}]
-            (replay / "predictions.jsonl").write_text(
-                '{"view":"retrospective","status":"complete"}\n' * count
-            )
-            (replay / "selection_report.jsonl").write_text("")
+            _full_output(replay)
+            counts = [{"view": v, "status": "complete", "count": 2500}
+                      for v in ("draft", "retrospective")]
         _run_python_step(name, monkeypatch, tmp_path)
         export = root / "export"
         payload = (export / "manifest.json").read_bytes()
@@ -202,6 +204,8 @@ def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
             "by_view_status": counts,
         }
         assert receipt["mode"] == mode
+        if mode == "full":
+            assert receipt["historical_view"] == "not-run-no-verified-runtime-snapshots"
         assert receipt["exports"] == {
             name: hashlib.sha256((export / name).read_bytes()).hexdigest()
             for name in ("predictions.jsonl", "diagnostics.jsonl")
@@ -216,10 +220,91 @@ def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path,
                                  EXPECTED_RECEIPT_SHA256=sha, GITHUB_WORKFLOW_SHA="wrong")
             with pytest.raises(SystemExit, match="did not verify"):
+                _run_python_step("Preflight gate", monkeypatch, tmp_path,
+                                 EXPECTED_RECEIPT_SHA256=sha, GITHUB_SHA="different-checkout")
+            with pytest.raises(SystemExit, match="did not verify"):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path, EXPECTED_RECEIPT_SHA256="0" * 64)
             (received / "predictions.jsonl").write_text("unexpected contents")
             with pytest.raises(SystemExit, match="did not verify"):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path, EXPECTED_RECEIPT_SHA256=sha)
+
+
+def _full_output(replay, defect=None):
+    frozen = replay.parents[1] / "ckr6-4026-private" / "inputs" / "requests.jsonl"
+    frozen.parent.mkdir(parents=True)
+    cases = [f"case-{n}" for n in range(500)]
+    frozen.write_text("".join(json.dumps({"case_id": case}) + "\n" for case in cases))
+    rows = [{"case_id": case, "view": view, "arm": arm, "status": "complete"}
+            for case in cases for view in ("retrospective", "draft")
+            for arm in ("baseline", "V5.71", "V5.73", "V5.74", "V5.77")]
+    report = rows.copy()
+    if defect == "missing":
+        report.pop()
+    if defect == "wrong-status":
+        report[0] = dict(report[0], status="unavailable")
+    if defect == "wrong-key":
+        report[0] = report[1]
+    if defect == "duplicate-prediction":
+        rows[0] = report[0] = rows[1]
+    for name, items in (("predictions", rows), ("selection_report", report)):
+        (replay / f"{name}.jsonl").write_text("".join(json.dumps(row) + "\n" for row in items))
+
+
+@pytest.mark.parametrize("defect,message", [
+    ("missing", "rows disagree"), ("wrong-status", "rows disagree"),
+    ("wrong-key", "rows disagree"), ("duplicate-prediction", "frozen 500-case"),
+])
+def test_full_export_refuses_inconsistent_rows(tmp_path, monkeypatch, defect, message):
+    root = tmp_path / "ckr6-4026"
+    replay = root / "replay"
+    replay.mkdir(parents=True)
+    (root / "snapshot").mkdir()
+    (root / "snapshot" / "receipt.json").write_text(json.dumps(
+        {"complete": True, "total_rows": 1, "pages": [{}], "captured_utc": "fixture"}
+    ))
+    _full_output(replay, defect)
+    with pytest.raises(SystemExit, match=message):
+        _run_python_step("Freeze predictions", monkeypatch, tmp_path)
+    assert not (root / "export" / "manifest.json").exists()
+
+
+def test_full_reservation_is_single_use(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    def git(*args, cwd=tmp_path):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    git("init", "--bare", "--initial-branch=main", "private.git")
+    git("clone", "private.git", "seed")
+    seed = tmp_path / "seed"
+    git("-c", "user.name=test", "-c", "user.email=test@example.invalid",
+        "commit", "--allow-empty", "-m", "input preimage", cwd=seed)
+    git("push", "origin", "main", cwd=seed)
+    # Local stand-in verifies Git exclusion; it does not verify a hosted route.
+    gh = tmp_path / "gh"
+    gh.write_text('#!/bin/sh\nif [ "$1" = repo ]; then echo owner/private; fi\n')
+    gh.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    steps = _workflow()["jobs"]["capture-replay"]["steps"]
+    code = next(s["run"] for s in steps if s["name"].startswith("Reserve one"))
+    for name in ("first", "stale"):
+        (tmp_path / name).mkdir()
+        git("clone", str(tmp_path / "private.git"), "ckr6-4026-private", cwd=tmp_path / name)
+
+    def reserve(name, run_id):
+        return subprocess.run(["bash", "-c", code], capture_output=True, env=dict(
+            os.environ, RUNNER_TEMP=str(tmp_path / name), PRIVATE_REPO="owner/private",
+            GITHUB_RUN_ID=run_id, GITHUB_RUN_ATTEMPT="1", GITHUB_SHA="checkout",
+        ))
+
+    assert reserve("first", "123").returncode == 0
+    stale = reserve("stale", "456")
+    assert stale.returncode != 0 and b"rejected" in stale.stderr
+    (tmp_path / "new").mkdir()
+    git("clone", str(tmp_path / "private.git"), "ckr6-4026-private", cwd=tmp_path / "new")
+    assert reserve("new", "789").returncode != 0
+    assert (tmp_path / "new/ckr6-4026-private/runs/full-reservation/claim").read_text() == "123\n1\ncheckout\n"
 
 
 def _dry_output(replay, defect=None):
@@ -268,6 +353,7 @@ def test_dry_run_has_no_frozen_inputs_and_reads_back_after_push():
     dry = next(s for s in steps if s["name"].startswith("Dry-run"))
     assert all(name not in dry["run"] for name in EXPECTED_INPUT_HASHES)
     export = next(s for s in steps if s["name"].startswith("Freeze dry-run"))["run"]
+    assert "mkdir runs/dry-run" in export and "rm -rf runs/dry-run" not in export
     assert export.index("git push") < export.index("gh api")
     assert "ref=$published" in export and 'test "$actual" = "$expected"' in export
 

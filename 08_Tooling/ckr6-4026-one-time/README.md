@@ -15,10 +15,10 @@ code, a synthetic fixture, a validation test, and the workflow itself.
 
 | File | What it is | SHA-256 |
 |---|---|---|
-| `capture_snapshot.py` | Canonical capture (pinned selector) | `fd564330…1532` |
-| `replay.py` | Blind replay harness (pinned selector `cd068fc9…`) | `30c815f6…17a0` |
+| `capture_snapshot.py` | Canonical capture (pinned selector) | `072bf22dca2c05f86a53a17dff48d7ebfefadc87aecf0a1454b38da6b082e96d` |
+| `replay.py` | Blind replay harness (pinned selector `cd068fc9…`) | `2ca9f0a472ad037866c3f6db7472eaf08cd70782b85ec81b7b829f0886ee2ff8` |
 | `dry-run-fixture/` | Synthetic one-case request + synthetic snapshot (no real data) | — |
-| `test_package.py` | Pytest validation (9 tests) | — |
+| `test_package.py` | Pytest package validation (use pytest --collect-only for the count) | — |
 
 Private inputs (NOT in this repo; fetched at run time, hash-verified):
 
@@ -26,7 +26,7 @@ Private inputs (NOT in this repo; fetched at run time, hash-verified):
 |---|---|
 | `inputs/requests.jsonl` (500 frozen requests) | `31705f53…9a41` |
 | `inputs/LL122_WORDING_ARMS.json` (5 arms) | `6e83415e…01f` |
-| `inputs/COHORT_500_SOURCE_INDEX.csv` (500 PRs) | `5b722510…637` |
+| `inputs/COHORT_500_SOURCE_INDEX.csv` (500 PRs; provenance only, not replay input) | `5b722510…637` |
 | `inputs/NEW_PROPOSALS_OFFLINE_ONLY.json` (14 drafts) | `1aa45393…fcf1` |
 
 How the run works (workflow `.github/workflows/agent-os-ckr6-4026-capture-replay.yml`):
@@ -42,13 +42,18 @@ How the run works (workflow `.github/workflows/agent-os-ckr6-4026-capture-replay
    diagnostics. The workflow reads back each export at the pushed commit and
    checks its hash. The reviewer independently retrieves and verifies those bytes. `full` mode first verifies the owner-approved
    dry-run receipt (hash supplied at dispatch) and stops before the capture
-   if it is absent or mismatched.
+   unless the receipt and its exact checkout and workflow SHAs match.
 3. **Capture** the canonical catalog once (existing read-only Notion binding).
-   The raw snapshot never leaves the runner.
+   A non-force push reserves the sole capture before Notion is accessed.
+   The marker stays even if capture fails or is interrupted. The raw snapshot
+   never leaves the runner.
 4. **Replay** the frozen retrospective + draft views in a separate step
    without the Notion token. Predictions are exported with arm names intact;
    **ZIP B and the arm key are out of this job** — the coordinator masks the
-   predictions after receipt, before any reviewer sees them.
+   predictions after receipt, before any reviewer sees them. The full export
+   contains 5,000 prediction/diagnostic pairs (500 cases × 2 views × 5 arms),
+   including unscorable cases. Historical eligibility is not tested: no verified
+   run-time snapshots exist. The dry run still checks unavailable vs abstention.
 5. **Publish only a sanitized completion receipt** (step summary: counts,
    hashes, run ID). No artifact export. Retire the workflow and this
    directory after the run is verified.

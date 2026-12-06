@@ -206,7 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arms", required=True, type=Path)
     ap.add_argument("--drafts", required=True, type=Path)
     ap.add_argument("--snapshot", type=Path, help="canonical current snapshot dir (receipt.json + pages)")
-    ap.add_argument("--historical-map", type=Path, help="JSON {case_id: snapshot dir} of verified run-time snapshots")
+    views = ap.add_mutually_exclusive_group()
+    views.add_argument("--current-only", action="store_true", help="emit only retrospective and draft views")
+    views.add_argument("--historical-map", type=Path, help="JSON {case_id: snapshot dir} of verified run-time snapshots")
     ap.add_argument("--blocked-reason", default="catalog-snapshot-unavailable-on-approved-route")
     ap.add_argument("--cases", type=Path, help="optional newline list of case_ids (calibration)")
     ap.add_argument("--target-lesson", default="LL-122", help="arm target identity (self-test uses SYNTH-122)")
@@ -235,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     preds, report = [], []
     for req in requests:
-        for view in VIEWS:
+        for view in (VIEWS[1:] if args.current_only else VIEWS):
             if view == "historical":
                 hdir = hist_map.get(req["case_id"])
                 base_pages = load_snapshot(Path(hdir))[0] if hdir else None
