@@ -1117,7 +1117,26 @@ def classify_agent_os_issue_batch_completion_tool(repository: str, issue_number:
             issue_number=_lane_item.get("issue_number"),
             operation="read-issue",
         )
-    return classify_issue_batch_completion(repository=repository, issue_number=issue_number, lane_evidence=lane_evidence)
+    # Read the canonical body for every selected lane; no caller-provided
+    # body or declared subset can establish assignment completeness.
+    canonical_issue_bodies = {}
+    try:
+        from .host_github_read_transport import build_host_github_read_transport_from_environment
+        from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
+        reader = build_host_github_read_transport_from_environment()
+        for lane in lane_evidence:
+            lane_number = lane.get("issue_number")
+            if type(lane_number) is not int:
+                continue
+            observed = reader.get_issue(repository, lane_number)
+            if observed.outcome is SingleIssueTransportOutcome.OK and observed.item is not None:
+                body = observed.item.get("body")
+                number = observed.item.get("number")
+                if type(body) is str and type(number) is int and number == lane_number:
+                    canonical_issue_bodies[lane_number] = body
+    except (RuntimeError, ValueError, TypeError, OSError):
+        pass
+    return classify_issue_batch_completion(repository=repository, issue_number=issue_number, lane_evidence=lane_evidence, canonical_issue_bodies=canonical_issue_bodies)
 
 
 @mcp.tool()
