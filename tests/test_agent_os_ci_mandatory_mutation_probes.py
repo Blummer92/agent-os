@@ -190,7 +190,7 @@ def test_historical_clean_root_is_complete(tmp_path: Path) -> None:
     result = _verdict(root, junit)
     assert result["verdict"] == "COMPLETE", result
     assert result["mandatory_mutation_probe_count"] == 11
-    assert result["mandatory_historical_probe_count"] == 54
+    assert result["mandatory_historical_probe_count"] == len(_MANDATORY_HISTORICAL_ROOT_PROBES)
     assert not result["mandatory_historical_missing_reference"]
     assert not result["mandatory_historical_missing_execution"]
     assert not result["mandatory_historical_skipped"]
