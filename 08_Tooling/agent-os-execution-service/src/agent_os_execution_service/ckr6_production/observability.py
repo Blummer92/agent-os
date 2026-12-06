@@ -200,7 +200,9 @@ def sanitize_event(event: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 class Ckr6Observer:
-    """Fan-out sink for gateway outcomes and task-start observations."""
+    """Count decisions inline; deliver sanitized records on one bounded writer."""
+
+    _MAX_PENDING = 64
 
     def __init__(self, *, metrics: Metrics, audit: AuditLog | None, alerts: AlertEvaluator,
                  log: Callable[[str], None] | None = None,
@@ -211,6 +213,41 @@ class Ckr6Observer:
         self._log = log
         self._clock = clock
         self.observer_errors = 0
+        self._output_ready = threading.Condition()
+        self._pending: deque[Callable[[], None]] = deque()
+        self._writer_active = False
+
+    def defer_output(self, job: Callable[[], None]) -> bool:
+        """Queue best-effort output without waiting for a sink."""
+        with self._output_ready:
+            if len(self._pending) >= self._MAX_PENDING:
+                self.metrics.inc("ckr6_observer_dropped_total")
+                return False
+            if not self._writer_active:
+                self._writer_active = True
+                try:
+                    threading.Thread(target=self._write_pending, daemon=True, name="ckr6-observer").start()
+                except RuntimeError:
+                    self._writer_active = False
+                    self.observer_errors += 1
+                    return False
+            self._pending.append(job)
+            self._output_ready.notify()
+            return True
+
+    def _write_pending(self) -> None:
+        while True:
+            with self._output_ready:
+                if not self._output_ready.wait_for(lambda: self._pending, timeout=1.0):
+                    self._writer_active = False
+                    return
+                job = self._pending.popleft()
+            self._safe(job)
+
+    def wait_for_output(self, timeout: float) -> bool:
+        """Bounded drain for diagnostics and tests, never on a response path."""
+        done = threading.Event()
+        return self.defer_output(done.set) and done.wait(timeout)
 
     def _safe(self, fn: Callable[[], None]) -> None:
         try:
@@ -219,11 +256,17 @@ class Ckr6Observer:
             self.observer_errors += 1
 
     def _emit(self, record: dict[str, Any]) -> None:
+        if self.audit is None and self._log is None:
+            return
         record = {"ts": self._clock().isoformat(), **record}
-        if self.audit is not None:
-            self.audit.write(record)
-        if self._log is not None:
-            self._log(json.dumps(record, sort_keys=True, separators=(",", ":")))
+
+        def write() -> None:
+            if self.audit is not None:
+                self._safe(lambda: self.audit.write(record))
+            if self._log is not None:
+                self._log(json.dumps(record, sort_keys=True, separators=(",", ":")))
+
+        self.defer_output(write)
 
     def gateway_outcome(self, *, entry: str, admitted: bool, reason: str, events: Iterable[Mapping[str, Any]],
                         invocation_id: str | None = None, attempt_id: str | None = None,

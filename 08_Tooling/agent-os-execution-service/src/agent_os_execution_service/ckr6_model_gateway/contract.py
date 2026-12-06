@@ -10,6 +10,7 @@ import json
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime
+from time import monotonic_ns
 from typing import Any, Callable, Mapping
 
 OPERATIONS = frozenset({"issue-start", "failed-repair"})
@@ -192,6 +193,7 @@ class Trace:
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     # Trusted diagnostic correlation only. Never included in emitted trace events.
     invocation_id: str | None = field(default=None, repr=False)
+    started_ns: int = field(default_factory=monotonic_ns, init=False, repr=False, compare=False)
 
     def record(self, event: str, **meta: Any) -> None:
         with self._lock:

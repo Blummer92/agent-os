@@ -13,7 +13,7 @@ from agent_os_execution_service import ckr6_mutation_gate
 from agent_os_execution_service.ckr6_mutation_gate import evaluate_mutation_boundary
 from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
 from agent_os_execution_service.ckr6_production.host import (
-    TaskNotStarted, TrustedTaskMetadata, WorkerRefused, link_pr_description,
+    TaskNotStarted, TrustedCoderHost, TrustedTaskMetadata, WorkerRefused, link_pr_description,
 )
 
 from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
@@ -245,6 +245,7 @@ def test_default_disabled_config_builds_with_no_io_objects(tmp_path):
 def test_task_start_observation_is_audited_without_text(tmp_path):
     service, sim, _ = build(tmp_path)
     service.host().start_task(meta())
+    assert service.observer.wait_for_output(2)
     audit = (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text()
     assert '"kind":"ckr6-task-start"' in audit and '"reason":"result-consumed"' in audit
     for forbidden in (TASK_REF, "ghs_test_token", "Restore the patched", "task-1"):
@@ -504,11 +505,42 @@ def test_task_start_retries_only_a_known_prewrite_failure(tmp_path):
     assert host.start_task(meta()) is second and sim.posts == 1
 
 
+def test_bare_task_start_and_pr_refresh_export_metrics(tmp_path):
+    service, sim, clock = build(tmp_path)
+    host = service.host()
+    assert host.start_task(meta()).observation.reason == "result-consumed"
+    assert service.observer.wait_for_output(2)
+    exported = tmp_path / "ckr6" / "metrics.json"
+    assert json.loads(exported.read_text())["counters"]["ckr6_task_start_total{result-consumed}"] == 1
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    assert host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == "result-consumed"
+    assert service.observer.wait_for_output(2)
+    assert json.loads(exported.read_text())["counters"]["ckr6_task_start_total{result-consumed}"] == 2
+
+
+def test_worker_rpc_exit_queues_metrics_after_socket_close():
+    order = []
+    observer = SimpleNamespace(defer_output=lambda job: order.append(job))
+    service = SimpleNamespace(observer=observer, flush_metrics=lambda: None,
+                              config=SimpleNamespace(enabled=True, metrics_path="metrics.json"))
+    host = TrustedCoderHost(service)
+    sock = SimpleNamespace(close=lambda: order.append("closed"))
+
+    def fail(_sock):
+        raise OSError("worker stopped")
+
+    with pytest.raises(OSError, match="worker stopped"):
+        host._serve(SimpleNamespace(serve=fail), sock)
+    assert order == ["closed", service.flush_metrics]
+
+
 def test_normal_host_run_flushes_metrics_without_touching_gateway_result(tmp_path):
     service, sim, _ = build(tmp_path)
     host = service.host()
     outcome = host.run(meta(), lambda _, session: session.observation.reason)
     assert outcome == "result-consumed"
+    assert service.observer.wait_for_output(2)
     exported = json.loads((tmp_path / "ckr6" / "metrics.json").read_text())
     assert exported["counters"]["ckr6_task_start_total{result-consumed}"] == 1
     assert sim.posts == 1
@@ -519,4 +551,5 @@ def test_host_metrics_failure_cannot_override_work_result(tmp_path, monkeypatch)
     host = service.host()
     monkeypatch.setattr(service, "flush_metrics", lambda: (_ for _ in ()).throw(OSError("full")))
     assert host.run(meta(), lambda _h, _s: "work-finished") == "work-finished"
-    assert service.observer.observer_errors == 1
+    assert service.observer.wait_for_output(2)
+    assert service.observer.observer_errors >= 1

@@ -193,6 +193,7 @@ class TrustedCoderHost:
             with self._lock:
                 self._sessions[task_id] = session
                 self.events.append(("task-start-completed", task_id))
+            self._queue_metrics()
             return session
         finally:
             with self._lock:
@@ -265,7 +266,10 @@ class TrustedCoderHost:
         def guarded_post(issue_number: int, body: str) -> int:
             return transport.post_pr_request(issue_number, body, verify_current=verify_current)
 
-        observation = self._run_task_start(bound, post_comment=guarded_post, key_by_task=True).observation
+        try:
+            observation = self._run_task_start(bound, post_comment=guarded_post, key_by_task=True).observation
+        finally:
+            self._queue_metrics()
         try:
             if current_ref() != ref:
                 return TaskStartObservation("pr-head-not-current")
@@ -371,17 +375,17 @@ class TrustedCoderHost:
         self._write_file(path, data)
 
     def run(self, metadata: TrustedTaskMetadata, work: Callable[["TrustedCoderHost", TaskSession], Any]) -> Any:
-        """Normal task lifecycle; persist metrics after work, not on a gateway response."""
+        """Normal task lifecycle; schedule metrics export after work."""
         try:
             session = self.start_task(metadata)
             return work(self, session)
         finally:
-            # Diagnostics cannot override a task outcome (including exceptions).
-            # This is a host lifecycle boundary, never the model result path.
-            try:
-                self._service.flush_metrics()
-            except Exception:  # noqa: BLE001 - observability must not change work results
-                self._service.observer.observer_errors += 1
+            self._queue_metrics()
+
+    def _queue_metrics(self) -> None:
+        service = self._service
+        if service.config.enabled and service.config.metrics_path is not None:
+            service.observer.defer_output(service.flush_metrics)
 
     # ------------------------------------------------------------------ worker
     def spawn_worker(self, task_id: str, argv: Sequence[str], *, prompt_binding: str = "") -> tuple[Any, GatewayRpcServer]:
@@ -419,12 +423,12 @@ class TrustedCoderHost:
             self.events.append(("worker-spawned", task_id))
         return proc, server
 
-    @staticmethod
-    def _serve(server: GatewayRpcServer, sock: socket.socket) -> None:
+    def _serve(self, server: GatewayRpcServer, sock: socket.socket) -> None:
         try:
             server.serve(sock)
         finally:
             sock.close()
+            self._queue_metrics()
 
 
 def _write_file(path: str, data: bytes) -> None:

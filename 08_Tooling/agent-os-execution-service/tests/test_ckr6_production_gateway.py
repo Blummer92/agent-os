@@ -185,6 +185,7 @@ def test_observer_failure_never_changes_an_outcome(tmp_path):
             raise OSError("disk full")
         service.observer.audit.write = boom
         outcome = service.gateway.invoke(issue_start())
+        assert service.observer.wait_for_output(2)
     assert outcome.admitted and len(provider.prompts) == 1
     assert service.observer.observer_errors >= 1
 
@@ -193,6 +194,7 @@ def test_audit_trail_records_admission_chain_without_text_or_secrets(tmp_path):
     with production(tmp_path) as (service, sim, provider, clock, pager, logs):
         outcome = service.gateway.invoke(issue_start())
         service.flush_metrics()
+        assert service.observer.wait_for_output(2)
     records = [r for r in audit_lines(tmp_path) if r["kind"] == "ckr6-gateway"]
     assert len(records) == 1
     rec = records[0]
@@ -246,6 +248,7 @@ def test_provider_credential_never_reaches_trace_audit_or_repr(tmp_path):
     with production(tmp_path) as (service, sim, provider, *_):
         service.gateway.invoke(issue_start())
         blob = repr(service.gateway._backend) + json.dumps(service.gateway.trace_log, default=str)
+        assert service.observer.wait_for_output(2)
     blob += (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text()
     assert PROVIDER_CREDENTIAL not in blob
 
@@ -293,7 +296,7 @@ def test_observer_receives_only_outcome_fields():
                       mode_gate=lambda: True, observer=lambda **kw: seen.append(kw))
     out = gw.invoke(issue_start())
     (record,) = seen
-    assert set(record) == {"admitted", "reason", "events", "request_comment_id", "result_sha256", "attempt_id", "invocation_id"}
+    assert set(record) == {"admitted", "reason", "events", "request_comment_id", "result_sha256", "attempt_id", "invocation_id", "latency_ms"}
     assert record["invocation_id"] == "inv-1"
     assert record["request_comment_id"] == out.admission.request_comment_id and record["admitted"] is True
     assert "Write the patch now." not in json.dumps(record, default=str)
