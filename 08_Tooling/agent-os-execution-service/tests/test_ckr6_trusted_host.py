@@ -13,7 +13,7 @@ from agent_os_execution_service import ckr6_mutation_gate
 from agent_os_execution_service.ckr6_mutation_gate import evaluate_mutation_boundary
 from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
 from agent_os_execution_service.ckr6_production.host import (
-    TaskNotStarted, TrustedCoderHost, TrustedTaskMetadata, WorkerRefused, link_pr_description,
+    TaskNotStarted, TrustedTaskMetadata, WorkerRefused, link_pr_description,
 )
 
 from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
@@ -477,10 +477,31 @@ def test_pr_refresh_refuses_unapproved_posting_identity(tmp_path):
     service, sim, clock = build(tmp_path)
     publish_pr_head(sim, clock, HEAD_A)
     clock.advance(1)
+    owner = sim.authenticated_actor["id"]
     sim.authenticated_actor["id"] += 1
-    result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
-    assert result.reason == "request-post-unconfirmed"
+    host = service.host()
+    result = host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert result.reason == "request-post-not-attempted"
     assert not any(method == "POST" for method, _ in sim.requests)
+    sim.authenticated_actor["id"] = owner
+    assert host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == "result-consumed"
+    assert sim.posts == 1
+
+
+def test_task_start_retries_only_a_known_prewrite_failure(tmp_path):
+    service, sim, _ = build(tmp_path)
+    owner = sim.authenticated_actor["id"]
+    sim.authenticated_actor["id"] += 1
+    host = service.host()
+    first = host.start_task(meta())
+    assert first.observation.reason == "request-post-not-attempted"
+    assert first.journal_state == "absent" and sim.posts == 0
+    with pytest.raises(TaskNotStarted, match="task-id-binding-mismatch"):
+        host.start_task(replace(meta(), task_reference="Unrelated task"))
+    sim.authenticated_actor["id"] = owner
+    second = host.start_task(meta())
+    assert second.observation.reason == "result-consumed" and sim.posts == 1
+    assert host.start_task(meta()) is second and sim.posts == 1
 
 
 def test_normal_host_run_flushes_metrics_without_touching_gateway_result(tmp_path):

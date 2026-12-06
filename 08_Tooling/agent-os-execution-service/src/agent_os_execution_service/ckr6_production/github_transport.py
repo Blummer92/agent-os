@@ -34,6 +34,7 @@ from ..ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES,
     PaginatedIssueCommentReader, read_bounded_comment_pages,
 )
+from ..ckr6_task_start import RequestWriteNotAttempted
 from .http import HttpClient, HttpTransportError
 
 GITHUB_API_BASE_URL = "https://api.github.com"
@@ -46,6 +47,10 @@ class GitHubTransportError(RuntimeError):
     @property
     def reason_code(self) -> str:
         return str(self.args[0]) if self.args else "github-transport-failed"
+
+
+class GitHubPreWriteError(GitHubTransportError, RequestWriteNotAttempted):
+    """A bounded provenance or transport refusal before comment POST."""
 
 
 def env_token_source(env: Mapping[str, str] | None = None) -> Callable[[], str]:
@@ -166,12 +171,21 @@ class GitHubRestTransport:
 
     def post_pr_request(self, issue: int, body: str, *, verify_current: Callable[[], None]) -> int:
         """Post only with the same credential whose owner was independently read."""
-        token = self._verified_owner_token()
-        verify_current()
-        return self._post_comment(issue, body, token=token)
+        return self._post_comment(issue, body, token=self._prepare_write(verify_current))
 
     def post_comment(self, issue: int, body: str) -> int:
-        return self._post_comment(issue, body, token=self._verified_owner_token())
+        return self._post_comment(issue, body, token=self._prepare_write())
+
+    def _prepare_write(self, verify_current: Callable[[], None] | None = None) -> str:
+        try:
+            token = self._verified_owner_token()
+            if verify_current is not None:
+                verify_current()
+        except GitHubTransportError as exc:
+            raise GitHubPreWriteError(exc.reason_code) from None
+        except (ValueError, OSError, HttpTransportError):
+            raise GitHubPreWriteError("github-write-preflight-unavailable") from None
+        return token
 
     def _post_comment(self, issue: int, body: str, *, token: str) -> int:
         """Exactly one POST. Any failure is an uncertain write (never retried)."""

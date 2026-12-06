@@ -3,8 +3,8 @@
 This is the trusted task-init seam. It runs in the trusted host process only.
 Ordering is enforced in code, not documentation:
 
-* ``start_task`` runs ``observe_task_start`` exactly once per task (a second call
-  returns the recorded session and performs no I/O);
+* ``start_task`` reuses its recorded session, except after a proven pre-POST
+  failure with the journal claim safely released;
 * ``edit`` and ``spawn_worker`` raise ``TaskNotStarted`` until ``start_task``
   has completed for that task, so neither the host nor a worker can change the
   workspace before CKR6 has run;
@@ -168,7 +168,8 @@ class TrustedCoderHost:
             if existing is not None:
                 if existing.metadata != metadata:
                     raise TaskNotStarted("task-id-binding-mismatch")
-                return existing
+                if existing.observation.reason != "request-post-not-attempted":
+                    return existing
             starting = self._starting.get(task_id)
             owner = starting is None
             if starting is None:
@@ -301,7 +302,8 @@ class TrustedCoderHost:
                 enabled=True, verified_linked_issues=metadata.linked_issue_numbers, request=request,
                 read_issue=transport.read_issue, post_comment=post_comment or transport.post_comment,
                 read_comment=transport.read_comment, read_comment_page=transport.read_comment_page,
-                request_journal=journal, now=service.monotonic, wait=service.wait,
+                request_journal=journal, release_unposted=journal.release_unposted,
+                now=service.monotonic, wait=service.wait,
                 max_polls=service.config.max_polls, poll_spacing_seconds=service.config.poll_spacing_seconds,
                 deadline_seconds=service.config.deadline_seconds)
 

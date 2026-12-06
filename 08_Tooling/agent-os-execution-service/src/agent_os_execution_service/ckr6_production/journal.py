@@ -32,6 +32,7 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterator, Mapping, Sequence
+from uuid import uuid4
 
 _LOCK_NAME = ".journal.lock"
 _VERSION = 1
@@ -62,6 +63,7 @@ class FileTaskRequestJournal:
         self._key_by_task = key_by_task
         self._clock = clock
         self._thread_lock = _process_lock(self._dir)
+        self._fresh_claim = threading.local()
         try:
             os.makedirs(self._dir, mode=0o700, exist_ok=True)
             st = os.lstat(self._dir)
@@ -138,6 +140,9 @@ class FileTaskRequestJournal:
         finally:
             os.close(fd)
         os.replace(tmp, self._path(key))
+        self._sync_directory()
+
+    def _sync_directory(self) -> None:
         dfd = os.open(self._dir, os.O_RDONLY | os.O_CLOEXEC)
         try:
             os.fsync(dfd)
@@ -155,17 +160,35 @@ class FileTaskRequestJournal:
             except JournalUnavailable:
                 return None  # corrupt or unreadable: uncertain, STOP
             if entry is None:
+                claim_id = uuid4().hex
                 self._write(key, {
                     "version": _VERSION, "key": key, "state": "pending", "issue": issue,
                     "body_sha256": _body_sha256(body), "comment_id": None, "task_id": self._task_id,
-                    "claimed_at": self._clock().isoformat(),
+                    "claimed_at": self._clock().isoformat(), "claim_id": claim_id,
                 })
+                self._fresh_claim.identity = (key, claim_id)
                 return 0
             if entry.get("issue") != issue or entry.get("body_sha256") != _body_sha256(body):
                 return None
             if entry["state"] == "recorded":
                 return int(entry["comment_id"])
             return None  # pending: in flight or uncertain; never expires into a new write
+
+    def release_unposted(self, issue: int, body: str) -> bool:
+        """Release only this thread's fresh claim after a proven pre-write refusal."""
+        identity = getattr(self._fresh_claim, "identity", None)
+        key = self._key(issue, body)
+        if identity is None or identity[0] != key:
+            return False
+        with self._locked():
+            entry = self._read(key)
+            if (entry is None or entry["state"] != "pending" or entry.get("claim_id") != identity[1]
+                    or entry.get("issue") != issue or entry.get("body_sha256") != _body_sha256(body)):
+                return False
+            os.unlink(self._path(key))
+            self._fresh_claim.identity = None
+            self._sync_directory()
+            return True
 
     def record(self, issue: int, body: str, comment_id: int) -> None:
         if type(issue) is not int or issue < 1 or type(body) is not str or not body:

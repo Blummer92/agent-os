@@ -1,12 +1,12 @@
 """Finite host-side CKR6 task-start handoff over the host's GitHub connector.
 
 Registered by ``ckr6_production.host.TrustedCoderHost.start_task``, which runs it
-exactly once per task in the trusted host process, through the durable
+in the trusted host process through the durable
 ``FileTaskRequestJournal`` and the production ``GitHubRestTransport``, before
 any edit or worker is allowed. It is never callable from a worker. CKR6 stays
 off unless the production config enables it. An observation carries neither
-launch admission nor PR landing authority: provider access is decided by the
-gateway and landing by the CI lesson-fulfillment check.
+launch admission nor PR landing authority. Provider access is decided by the
+gateway; a landing decision requires separate verification.
 """
 from __future__ import annotations
 
@@ -35,6 +35,10 @@ Record = Mapping[str, object]
 
 class _ClockUnavailable(RuntimeError):
     pass
+
+
+class RequestWriteNotAttempted(RuntimeError):
+    """Raised by trusted transport only before it calls the write endpoint."""
 
 
 class TaskRequestJournal(Protocol):
@@ -91,6 +95,7 @@ def observe_task_start(
     read_comment_page: Callable[[int, int], list[Record]],
     resume_request_comment_id: int | None = None,
     request_journal: TaskRequestJournal | None = None,
+    release_unposted: Callable[[int, str], bool] | None = None,
     now: Callable[[], float] = monotonic,
     wait: Callable[[float], None] = sleep,
     max_polls: int = _MAX_POLLS,
@@ -202,6 +207,14 @@ def observe_task_start(
     if comment_id is None:
         try:
             comment_id = post_comment(issue, body)
+        except RequestWriteNotAttempted:
+            if request_journal is not None:
+                try:
+                    if release_unposted is None or not release_unposted(issue, body):
+                        return TaskStartObservation("request-state-unconfirmed")
+                except Exception:
+                    return TaskStartObservation("request-state-unconfirmed")
+            return TaskStartObservation("request-post-not-attempted")
         except Exception:
             return TaskStartObservation("request-post-unconfirmed")
         if type(comment_id) is not int or comment_id < 1:
