@@ -1944,50 +1944,71 @@ def test_privileged_witness_capability_failure_is_not_skipped(monkeypatch):
     _assert_privileged_witness_isolation_available(available=True)
 
 
-def test_isolated_worker_one_shot_guidance_pilot(request):
-    import os
-    import sys
-    from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    from agent_os_execution_service.ckr6_model_gateway.supervisor import isolation_available
+def test_isolated_worker_one_shot_guidance_pilot(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_model_gateway import supervisor, worker_client
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import meta
 
     if os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
         assert os.geteuid() == 0, "privileged child marker without root"
-        # Dropped worker UIDs must be able to traverse the Python interpreter.
-        # The test interpreter remains the installed hosted Python environment.
+        # The dropped UID must be able to traverse the worker interpreter path.
         assert os.path.isfile("/usr/bin/python3")
-        sys.executable = "/usr/bin/python3"
-    available = isolation_available()
+        monkeypatch.setattr(sys, "executable", "/usr/bin/python3")
+    available = supervisor.isolation_available()
     _assert_privileged_witness_isolation_available(available=available)
     if not available:
         return _run_one_shot_on_hosted_privileged_runner()
-    provider = request.getfixturevalue("provider_process")
+    # Isolate test allocator state; the production host and spawner are unmodified.
+    monkeypatch.setattr(supervisor, "_DEFAULT_ALLOCATOR", make_allocator())
     source = r"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from worker_client import GatewayClient
-response = GatewayClient(int(os.environ["AOS_GATEWAY_FD"])).invoke()
-print(json.dumps({"uid": os.getuid(), "admitted": response["admitted"]}))
+client = GatewayClient(int(os.environ["AOS_GATEWAY_FD"]))
+first, repeat = client.invoke(), client.invoke()
+print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
+                  "admitted": first["admitted"], "repeat": repeat["reason"],
+                  "env_keys": sorted(os.environ)}))
 """
-    for match, expected_calls in ((True, 1), (False, 1)):
-        rows = [lesson()] if match else [
-            notion_row(9, title="Unrelated deployment lesson", area="Automation", learning_type="Deployment lesson"),
-        ]
-        clock, github = env(rows)
-        gateway = ModelGateway(
-            github, HttpProviderBackend(provider.host, provider.port, provider.credential, scheme="http"),
-            config=CFG, clock=clock, sleep=clock.sleep,
-            guidance_read_rows=selected_reader(rows), guidance_host_instructions=HOST,
-        )
-        seen = run_worker(gateway, issue_start(), provider, source=source, one_shot_pilot=True)
-        assert seen is not None, "isolation refused to launch the worker on the pilot host"
-        assert seen["uid"] not in (0, os.getuid()) and seen["admitted"] is match
-        stats = provider.stats()
-        assert stats["authenticated_calls"] == expected_calls
-        if match:
-            event, = [event for event in gateway.trace_log if event["event"] == "advisory-guidance-composed"]
-            assert stats["events"][0]["prompt_sha256"] == event["context_sha256"]
-        else:
-            assert not any(event["event"] == "advisory-guidance-composed" for event in gateway.trace_log)
+    worker_uids = set()
+    with tempfile.TemporaryDirectory(prefix="aos-host-witness-") as directory:
+        stage = Path(directory)
+        stage.chmod(0o755)  # synthetic worker files only; config stays in the private fixture
+        script = stage / "worker.py"
+        script.write_text(source)
+        shutil.copy(worker_client.__file__, stage / "worker_client.py")
+        for file in stage.iterdir():
+            file.chmod(0o644)
+        for match in (True, False):
+            case = tmp_path / str(match)
+            case.mkdir()
+            rows = [lesson()] if match else []
+            with production(case, rows=rows) as (service, sim, provider, *_):
+                host = service.host()
+                task = meta(task_id=f"witness-{match}")
+                session = host.start_task(task)
+                assert session.observation.reason == "result-consumed"
+                assert session.observation.completed_no_match is not match
+                proc, _ = host.spawn_worker(
+                    task.task_id, [sys.executable, "-I", str(script)], prompt_binding="Check the exact task.")
+                try:
+                    stdout, stderr = proc.communicate(timeout=60)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+                    pytest.fail("isolated host worker timed out")
+                assert proc.returncode == 0, stderr.decode()
+                seen = json.loads(stdout)
+                assert seen["uid"] == seen["euid"] == seen["gid"] == proc.aos_uid
+                assert seen["uid"] not in {0, os.geteuid(), *worker_uids}
+                worker_uids.add(seen["uid"])
+                assert {"PATH", "AOS_GATEWAY_FD"} <= set(seen["env_keys"]) <= {"PATH", "AOS_GATEWAY_FD", "LC_CTYPE"}
+                assert seen["admitted"] is match and seen["repeat"] == "one-shot-pilot-already-used"
+                assert sim.posts == 1 and len(provider.prompts) == int(match)
+                composed = [event["context_sha256"] for event in service.gateway.trace_log
+                            if event["event"] == "advisory-guidance-composed"]
+                assert composed == [sha256_text(prompt) for prompt in provider.prompts]
+
 
 def test_rpc_one_shot_requires_configured_guidance_and_host_bound_prompt():
     from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer

@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -23,6 +24,7 @@ import pytest
 
 from agent_os_execution_service import ckr6_fulfillment_ci as ci
 from agent_os_execution_service import ckr6_github_bridge as bridge
+from agent_os_execution_service.ckr6_model_gateway import worker_client
 from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
 from agent_os_execution_service.ckr6_production.http import HttpResponse, UrllibHttpClient
 from agent_os_execution_service.ckr6_request_composer import compose_request_comment
@@ -46,8 +48,8 @@ API = "https://api.github.com"
 
 WORKER = textwrap.dedent("""
     import json, os, sys
-    sys.path.insert(0, sys.argv[1])
-    from agent_os_execution_service.ckr6_model_gateway.worker_client import GatewayClient
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from worker_client import GatewayClient
     client = GatewayClient(int(os.environ["AOS_GATEWAY_FD"]))
     out = {"env_keys": sorted(os.environ), "first": client.invoke(),
            "replay": client.invoke(),
@@ -184,12 +186,12 @@ def test_full_production_path_host_to_fulfillment(stack):
     assert sim.posts == 1
 
     # 2. worker as a separate OS process; its only capability is the gateway RPC fd
-    src = os.path.dirname(os.path.dirname(bridge.__file__))
+    shutil.copy(worker_client.__file__, tmp_path / "worker_client.py")
     script = tmp_path / "worker.py"
     script.write_text(WORKER)
     # The prompt originates from the trusted host, never from a worker RPC frame.
     proc, _server = host.spawn_worker(
-        "task-e2e", [sys.executable, "-I", str(script), src],
+        "task-e2e", [sys.executable, "-I", str(script)],
         prompt_binding="Write the patch now.",
     )
     out, err = proc.communicate(timeout=120)
@@ -236,6 +238,7 @@ def test_full_production_path_host_to_fulfillment(stack):
     assert not stale.passed
 
     # 8. the audit trail covers task start and the admitted call, with no secrets or text
+    assert service.observer.wait_for_output(2)
     audit = (tmp_path / "ckr6" / "audit" / "audit.jsonl").read_text()
     assert '"kind":"ckr6-task-start"' in audit and '"kind":"ckr6-gateway"' in audit
     for secret in (GITHUB_TOKEN, PROVIDER_CREDENTIAL, GUIDANCE):
