@@ -45,6 +45,7 @@ from .pr_branch_refresh import (
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 _TOPOLOGY_COMMIT_MESSAGE = "Agent OS governed PR refresh candidate"
 _MAX_MERGE_HISTORY = 32
+_MAX_LINEAGE_COMMITS = 256
 # #3127: GitHub computes `mergeable` asynchronously after the base branch
 # moves, so the first PR read after main advances commonly reports
 # `mergeable=None` ("unknown"). A bounded warm-up gives GitHub a chance to
@@ -320,9 +321,10 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
     ) -> str | None:
         """Reject PR diff paths that exist only because of merge-shaped lineage.
 
-        A legitimate PR path must be attributable to at least one non-merge
-        commit after the merge base. This prevents a hand-built merge commit
-        from silently importing stale content for a path the PR never changed.
+        A PR path must be attributable to a non-merge commit after the merge
+        base, including commits brought in from a side branch. Merge trees
+        must still match Git's deterministic result; path attribution alone
+        is not proof that a merge preserved its parents' changes.
         """
         diff = self.runner.run(
             (self.git_binary, "diff", "--name-only", "--no-renames", merge_base_sha, expected_head_sha),
@@ -335,7 +337,8 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
         if net_paths != tuple(sorted(admitted_paths)):
             return "lineage-integrity.admitted-scope-mismatch"
         commits = self.runner.run(
-            (self.git_binary, "rev-list", "--first-parent", "--no-merges", f"{merge_base_sha}..{expected_head_sha}"),
+            (self.git_binary, "rev-list", "--no-merges", f"--max-count={_MAX_LINEAGE_COMMITS + 1}",
+             f"{merge_base_sha}..{expected_head_sha}"),
             cwd=self.repository_root,
             env=dict(self.environment),
         )
@@ -344,7 +347,9 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
         commit_shas = tuple(line.strip() for line in commits.stdout.splitlines() if line.strip())
         if any(_SHA40_RE.fullmatch(sha) is None for sha in commit_shas):
             return "lineage-integrity.commit-history-malformed"
-        touched: set[str] = set()
+        if len(commit_shas) > _MAX_LINEAGE_COMMITS:
+            return "lineage-integrity.commit-history-too-large"
+        unattributed = set(net_paths)
         for commit_sha in commit_shas:
             paths = self.runner.run(
                 (self.git_binary, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "--no-renames", commit_sha),
@@ -354,8 +359,8 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
             exact = _exact_paths(paths)
             if exact is None:
                 return "lineage-integrity.commit-paths-unavailable"
-            touched.update(exact)
-        if set(net_paths) - touched:
+            unattributed.difference_update(exact)
+        if unattributed:
             return "lineage-integrity.merge-only-path"
 
         merges = self.runner.run(
