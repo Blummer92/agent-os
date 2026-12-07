@@ -192,7 +192,7 @@ def verify_guidance_delivery(claim: Mapping[str, Any], provider_received: Sequen
     """
     try:
         return _verify_delivery(claim, provider_received, guidance)
-    except (TypeError, ValueError, AttributeError, KeyError):
+    except (TypeError, ValueError, AttributeError, KeyError, RecursionError):
         return "evidence-malformed"
 
 
