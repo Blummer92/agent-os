@@ -147,11 +147,17 @@ class ExecutionAuthorizationCommentSnapshot:
     author_login: str
     created_at: str
     body: str
+    author_account_id: int | None = None
+    updated_at: str | None = None
 
     def __post_init__(self) -> None:
         _positive_int(self.comment_id, "comment_id")
         _comment_author_login(self.author_login)
         _timestamp(self.created_at, "created_at")
+        if self.updated_at is not None:
+            _timestamp(self.updated_at, "updated_at")
+        if self.author_account_id is not None:
+            _positive_int(self.author_account_id, "author_account_id")
         if type(self.body) is not str or len(self.body.encode("utf-8")) > MAX_COMMENT_BYTES:
             raise ValueError("comment body is outside bounds")
 
@@ -164,12 +170,15 @@ class ExecutionAuthorizationSourceSnapshot:
     owner_type: str
     comments_complete: bool
     comments: tuple[ExecutionAuthorizationCommentSnapshot, ...]
+    owner_account_id: int | None = None
 
     def __post_init__(self) -> None:
         _repository(self.repository)
         _positive_int(self.issue_number, "issue_number")
         _identifier(self.owner_login, "owner_login")
         _text(self.owner_type, "owner_type")
+        if self.owner_account_id is not None:
+            _positive_int(self.owner_account_id, "owner_account_id")
         if type(self.comments_complete) is not bool:
             raise TypeError("comments_complete must be an exact boolean")
         if type(self.comments) is not tuple or len(self.comments) > MAX_COMMENTS:
@@ -216,6 +225,8 @@ def _read_authorization_snapshot(
         return None, ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS
     if snapshot.owner_type != "User":
         return None, ExecutionAuthorizationSourceReason.OWNER_UNSUPPORTED
+    if snapshot.owner_account_id is None:
+        return None, ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE
     if not snapshot.comments_complete:
         return None, ExecutionAuthorizationSourceReason.SOURCE_INCOMPLETE
     comment_ids = [item.comment_id for item in snapshot.comments]
@@ -234,6 +245,18 @@ class _ParsedAuthorizationRecord:
     evidence: ExecutionAuthorizationEvidence
     source_comment_id: int
     source_created_at: str
+
+
+def _is_unedited_owner_authorization(
+    comment: ExecutionAuthorizationCommentSnapshot,
+    snapshot: ExecutionAuthorizationSourceSnapshot,
+) -> bool:
+    """Require immutable numeric owner identity, not a matching login alone."""
+    return (
+        comment.author_account_id == snapshot.owner_account_id
+        and comment.updated_at is not None
+        and comment.updated_at == comment.created_at
+    )
 
 
 def _validate_read_result_header(
@@ -509,6 +532,14 @@ def reacquire_execution_authorization(
     for comment in sorted(snapshot.comments, key=lambda item: (item.created_at, item.comment_id)):
         if comment.author_login.casefold() != snapshot.owner_login.casefold():
             continue
+        if not comment.body.startswith(EXECUTION_AUTHORIZATION_COMMENT_MARKER + "\n"):
+            continue
+        if not _is_unedited_owner_authorization(comment, snapshot):
+            return _result(
+                ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
+                (ExecutionAuthorizationSourceReason.TRUSTED_RECORD_MALFORMED,),
+                expected_authorization_id=expected_authorization_id,
+            )
         try:
             record = _parse_trusted_comment(comment)
         except (TypeError, ValueError, json.JSONDecodeError, RecursionError):
@@ -847,6 +878,14 @@ def reacquire_live_operation_execution_authorization(
     for comment in sorted(snapshot.comments, key=lambda item: (item.created_at, item.comment_id)):
         if comment.author_login.casefold() != snapshot.owner_login.casefold():
             continue
+        if not comment.body.startswith(LIVE_OPERATION_EXECUTION_AUTHORIZATION_COMMENT_MARKER + "\n"):
+            continue
+        if not _is_unedited_owner_authorization(comment, snapshot):
+            return _live_result(
+                ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
+                (ExecutionAuthorizationSourceReason.TRUSTED_RECORD_MALFORMED,),
+                expected_authorization_id=expected_authorization_id,
+            )
         try:
             record = _parse_trusted_live_comment(comment)
         except (TypeError, ValueError, json.JSONDecodeError, RecursionError):
