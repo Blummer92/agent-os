@@ -1,0 +1,18 @@
+# CKR6 Autonomous Execution & Contract Architecture — source-to-test matrix
+
+Reference: issue #4254; PR #4255 at `7b55d669f28d868d99b2ddc8224b1d37bd990e62`. Tests below identify source-owned tests, **not** a claim that the new head's complete suite or hosted acceptance passed.
+
+| ID | Contract / responsible method | Source | Existing test | Gap / required independent acceptance |
+| --- | --- | --- | --- | --- |
+| C01 | Original approval is authenticated and bounded: `ScopedTaskApproval`, `seal_intake_approval()` | `ckr6_production/task_approval.py` | `tests/test_ckr6_task_approval.py` | Confirm real original-intake issuer, full canonical criteria, and key custody in deployed host. |
+| C02 | Registration and revocation are durable: `ProtectedApprovalState.publish_active()`, `.revoke()`, `.read_active()` | `ckr6_production/protected_state.py` | `tests/test_ckr6_protected_state.py` (local only) | Host integration, missing-store fail-closed, true deletion/revocation races, whole-volume rollback witness. |
+| C03 | Every head binds current PR, issue, scope and full SHA: `bind_current_task_head()` | `ckr6_production/task_approval.py` | `tests/test_ckr6_task_approval.py` | Independently rerun actual package against live GitHub transport at exact head. |
+| C04 | Accepted-head progression is monotonic: `.require_progression()`, `.record_published_head()` | `ckr6_production/protected_state.py` | `tests/test_ckr6_protected_state.py` (local only) | Concurrent B/C, forced rewind, sibling branch, duplicate status and status/CAS split failure. |
+| C05 | New head wakes an autonomous producer | `.github/workflows/agent-os-ckr6-hosted-refresh.yml`; `ckr6_hosted_refresh.py` | `tests/test_ckr6_hosted_refresh.py` (observer only) | **MISSING** trusted hosted producer invocation; no manual `/agent-os ckr6` for A or B. |
+| C06 | Producer reuses canonical CKR6 engine and generates authenticated head-specific evidence | `ckr6_github_bridge.py` (engine); producer integration **MISSING** | Existing bridge tests do not qualify hosted producer | Prove producer identity, materiality, sufficient/not-needed distinction, no privileged PR-code execution. |
+| C07 | Independent aggregate verifies producer, grant, revocation, head and receipt | Aggregate integration **MISSING** | **MISSING** | Check A never passes B; status proof authenticated and independently read back. |
+| C08 | Status publication and cursor update are reconciled after crash | `protected_state.py` CAS port; consumer **MISSING** | Local fail/duplicate tests only | Fault injection before/after GitHub write, CAS conflict, retry, rollback, network partitions, restart. |
+| C09 | Unrecoverable missing/ambiguous/revoked authorization blocks; transient faults retry boundedly | Durable orchestrator **MISSING** | **MISSING** | Hosted durable queue and single-current-head behavior; no success from unknown outcomes. |
+| C10 | One owner grant automatically evaluates A and then B, aggregate consumes B | Issue #4254 acceptance criteria | **MISSING hosted A/B** | Separately approved hosted two-commit test, independent QA, exact SHA and Actions/status artifacts. |
+
+**Rules:** Architecture does not grant execution, code-write, merge, deployment or issue-closure authority. A green manual CKR6 mutation gate is not proof of automated producer/aggregate lifecycle. All target integration remains explicit and unqualified until independent hosted evidence exists.
