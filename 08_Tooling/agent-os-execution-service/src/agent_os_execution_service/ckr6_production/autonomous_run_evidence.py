@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Callable, Mapping
 
 from .autonomous_producer import (
@@ -79,7 +80,7 @@ def verify_producer_run_artifact(
                 or run.get("conclusion") != "success"
                 or run.get("event") not in ("workflow_dispatch", "repository_dispatch", "pull_request_target")
                 or type(run.get("head_sha")) is not str
-                or len(run["head_sha"]) != 40):
+                or re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]) is None):
             raise ValueError
     except Exception:
         raise RunEvidenceBlocked("ckr6-run-provider-untrusted") from None
