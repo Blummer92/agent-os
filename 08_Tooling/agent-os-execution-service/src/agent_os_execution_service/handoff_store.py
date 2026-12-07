@@ -20,10 +20,10 @@ Scheduler admission.
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from scripts.agent_os_execution_checkpoint import identity
 from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
 from scripts.agent_os_execution_checkpoint.store import (
     CheckpointStoreCapacityExceeded,
@@ -41,8 +41,6 @@ MAX_EXECUTOR_HANDOFF_BYTES = 64 * 1024
 MAX_EXECUTOR_HANDOFFS = 4096
 MAX_EXECUTOR_HANDOFF_STORE_BYTES = 64 * 1024 * 1024
 
-_EXECUTOR_HANDOFF_ID_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
-
 
 class ExecutorHandoffNotFound(LookupError):
     """Raised when no persisted full handoff exists for one exact handoff_id."""
@@ -56,20 +54,16 @@ class AppendExecutorHandoffOutcome:
 
 
 def _canonical_handoff_id(value: object) -> str:
-    if type(value) is not str or not _EXECUTOR_HANDOFF_ID_RE.fullmatch(value):
+    try:
+        return identity.canonical_handoff_id(value)
+    except (TypeError, ValueError):
         raise TypeError(
             "handoff_id must be the canonical executor-handoff:<64-lowercase-hex> identity"
-        )
-    return value
+        ) from None
 
 
 def _executor_handoff_directory(store_root: Path | str) -> Path:
     return Path(store_root) / "executor-handoffs"
-
-
-def _filename_for_handoff_id(handoff_id: str) -> str:
-    canonical = _canonical_handoff_id(handoff_id)
-    return f"{canonical.rsplit(':', 1)[-1]}.json"
 
 
 def append_executor_handoff(
@@ -82,7 +76,7 @@ def append_executor_handoff(
     directory = _executor_handoff_directory(store_root)
     _reject_symlink(directory)
     _ensure_dir(directory)
-    filename = _filename_for_handoff_id(handoff.handoff_id)
+    filename = identity.handoff_filename(_canonical_handoff_id(handoff.handoff_id))
     payload = canonical_json_bytes(handoff.to_dict())
     if len(payload) > MAX_EXECUTOR_HANDOFF_BYTES:
         raise CheckpointStoreCapacityExceeded(
@@ -108,7 +102,7 @@ def load_executor_handoff(store_root: Path | str, handoff_id: str) -> ExecutorHa
     canonical = _canonical_handoff_id(handoff_id)
     directory = _executor_handoff_directory(store_root)
     _reject_symlink(directory)
-    path = directory / _filename_for_handoff_id(canonical)
+    path = directory / identity.handoff_filename(canonical)
     _reject_symlink(path)
     try:
         payload = path.read_bytes()
@@ -132,7 +126,7 @@ def load_executor_handoff(store_root: Path | str, handoff_id: str) -> ExecutorHa
         raise CheckpointStoreIntegrityConflict(
             "persisted executor handoff does not match requested handoff identity"
         )
-    if path.name != _filename_for_handoff_id(handoff.handoff_id):
+    if path.name != identity.handoff_filename(handoff.handoff_id):
         raise CheckpointStoreIntegrityConflict(
             "handoff-keyed filename does not match executor handoff identity"
         )

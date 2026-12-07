@@ -117,6 +117,7 @@ def test_restart_capsule_round_trips_and_is_idempotent(tmp_path, monkeypatch):
     loaded = capsule_module.load_restart_capsule(tmp_path, capsule.handoff_id)
 
     assert first.capsule_id == capsule.capsule_id
+    assert first.path == tmp_path / "governed-resume-restart-capsules" / f"{capsule.handoff_id.split(':', 1)[1]}.json"
     assert first.already_present is False
     assert second.already_present is True
     assert loaded == capsule
