@@ -249,23 +249,50 @@ def test_provider_failure_is_finite_and_not_retried(monkeypatch):
     assert "sample provider diagnostic" not in str(outcome.trace)
 
 
-def test_failed_repair_without_selection_digest_cannot_claim_delivery():
+@pytest.mark.parametrize("legacy_result", [False, True], ids=["exact-guidance", "legacy-no-digest"])
+def test_verified_failed_repair_requires_exact_guidance(monkeypatch, legacy_result):
     clock, github = env([lesson()])
     provider = RecordingProvider()
-    gateway = ModelGateway(
-        github, provider, config=CFG, clock=clock, sleep=clock.sleep,
-        verify_failed_attempt=lambda _request: True,
-        guidance_read_rows=selected_reader([lesson()]), guidance_host_instructions=HOST,
-    )
     request = InvocationRequest(
         invocation_id="inv-repair-1", operation="failed-repair", repository=REPO, issue_number=4026,
         task_reference="Repair failing scheduler fixture tests", prompt="Try a different fix.",
         attempt_id="attempt-1", failed_hypothesis="clock not restored", result_summary="CI red: 2 tests failed",
         ecosystem_hints=("python",), capability_keywords=("testing",), known_knowledge_refs=("LL-1",),
     )
+    gateway = ModelGateway(
+        github, provider, config=CFG, clock=clock, sleep=clock.sleep,
+        verify_failed_attempt=lambda candidate: candidate == request,
+        guidance_read_rows=selected_reader([lesson()]), guidance_host_instructions=HOST,
+    )
+    if legacy_result:
+        execute = github.bridge._execute_with_read_route
+
+        def without_digest(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            assert result["status"] == "sufficient"
+            for item in result["selected_lessons"]:
+                item.pop("guidance_sha256", None)
+            return result
+
+        monkeypatch.setattr(github.bridge, "_execute_with_read_route", without_digest)
     outcome = gateway.invoke(request)
-    assert not outcome.admitted and outcome.reason == "guidance-selection-lacks-guidance-digest"
-    assert github.posts == 1 and provider.prompts == [] and gateway.stats.receipts_issued == 0
+    assert github.posts == 1
+    if legacy_result:
+        assert not outcome.admitted and outcome.reason == "guidance-selection-lacks-guidance-digest"
+        assert provider.prompts == [] and gateway.stats.receipts_issued == 0
+    else:
+        assert outcome.admitted, outcome.reason
+        assert outcome.admission.attempt_id == request.attempt_id
+        [prompt] = provider.prompts
+        assert gateway.stats.receipts_issued == gateway.stats.receipts_consumed == 1
+        [result_record] = [row for row in github.comments if row["user"]["login"] == github.bridge.CKR6_PRODUCER_LOGIN]
+        result = github.bridge.parse_ckr6_result_comment(result_record["body"])
+        assert result["attempt_id"] == request.attempt_id
+        [lesson_record] = result["selected_lessons"]
+        assert lesson_record["lesson_id"] == "LL-1"
+        assert lesson_record["source_revision"] == "2026-11-20T10:00:00.000Z"
+        assert "Restore the patched scheduler clock in teardown." in prompt
+        assert lesson_record["guidance_sha256"] in prompt
 
 
 def test_configured_guidance_refuses_not_needed_without_provider_or_receipt():

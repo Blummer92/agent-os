@@ -19,7 +19,8 @@ Ordering is enforced in code, not documentation:
 In ``off`` mode task start records ``disabled`` and does no I/O. In ``observe``
 mode it posts one request and observes the result without gating work. In
 ``enforce`` mode the same observation runs, and model access additionally goes
-through the admitted gateway; neither mode blocks Coder from editing.
+through the admitted gateway. An explicitly configured strict preflight
+also blocks work in enforce mode until the task result is verified.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
-from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from ..ckr6_github_bridge import GITHUB_REPOSITORY, ckr6_result_admits_boundary
 from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationRequest
 from ..ckr6_model_gateway.rpc import GatewayRpcServer
 from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
@@ -416,8 +417,29 @@ class TrustedCoderHost:
             raise TaskNotStarted("task-start-required-before-edit")
         return session
 
+    def _require_preflight(self, session: TaskSession) -> None:
+        service = self._service
+        if not service.config.require_verified_task_preflight:
+            return
+        if service.mode.current() is not Ckr6Mode.ENFORCE:
+            raise TaskNotStarted("task-preflight-not-enforcing")
+        obs = session.observation
+        result = obs.result
+        if (
+            obs.reason != "result-consumed"
+            or type(obs.request_comment_id) is not int or obs.request_comment_id < 1
+            or not isinstance(result, Mapping)
+            or result.get("request_comment_id") != obs.request_comment_id
+            or result.get("repository") != session.metadata.repository
+            or (result.get("issue_number"),) != session.metadata.linked_issue_numbers
+            or result.get("operation") != "issue-start"
+            or result.get("status") not in ("sufficient", "not-needed")
+            or not ckr6_result_admits_boundary(result)
+        ):
+            raise TaskNotStarted("task-preflight-not-admitted")
+
     def edit(self, task_id: str, path: str, data: bytes) -> None:
-        self._session(task_id)
+        self._require_preflight(self._session(task_id))
         with self._lock:
             self.events.append(("edit", task_id))
         self._write_file(path, data)
@@ -426,6 +448,7 @@ class TrustedCoderHost:
         """Normal task lifecycle; schedule metrics export after work."""
         try:
             session = self.start_task(metadata)
+            self._require_preflight(session)
             return work(self, session)
         finally:
             self._queue_metrics()
@@ -442,6 +465,7 @@ class TrustedCoderHost:
         service = self._service
         if service.gateway is None or service.mode.current() is not Ckr6Mode.ENFORCE:
             raise WorkerRefused("ckr6-not-enforcing")
+        self._require_preflight(session)
         meta = session.metadata
         if len(meta.linked_issue_numbers) != 1:
             raise WorkerRefused("issue-link-not-unique")
@@ -454,7 +478,20 @@ class TrustedCoderHost:
             issue_number=meta.linked_issue_numbers[0], task_reference=meta.task_reference, prompt=prompt_binding,
             **{name: tuple(meta.hints.get(name, ())) for name in HINT_FIELDS})
         binding.validate()
-        server = GatewayRpcServer(service.gateway, binding, one_shot_pilot=True)
+        # The worker cannot supply a request ID. The gateway independently
+        # revalidates the owner, exact envelope, thread and fresh result.
+        request_id = session.observation.request_comment_id
+        if type(request_id) is not int or request_id < 1:
+            raise WorkerRefused("task-start-receipt-unavailable")
+        server = GatewayRpcServer(
+            service.gateway, binding, one_shot_pilot=True, staged_issue_start_id=request_id,
+            allow_staged_nonmaterial=(
+                service.config.allow_verified_nonmaterial_issue_start
+                and session.observation.reason == "result-consumed"
+                and session.observation.result is not None
+                and session.observation.result.get("status") == "not-needed"
+            ),
+        )
         parent, child = socket.socketpair()
         try:
             child_fd = child.fileno()
