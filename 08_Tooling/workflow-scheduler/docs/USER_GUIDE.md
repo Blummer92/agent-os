@@ -98,7 +98,9 @@ events; an unreadable audit history exits 1 with `audit_log_read_failed`.
 
 New task events record their workflow ID. Older events are not rewritten or
 backfilled: a task event without a workflow ID remains available unfiltered
-or by task ID, but does not match a workflow filter.
+or by task ID, but does not match a workflow filter. Newly written audit
+envelopes carry a version marker; historical unversioned event envelopes
+and raw legacy detail objects remain readable without migration.
 
 ## Task Configuration
 

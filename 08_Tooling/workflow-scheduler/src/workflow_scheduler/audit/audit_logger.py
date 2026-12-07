@@ -8,6 +8,9 @@ from workflow_scheduler.models import Task, TaskStatus, WorkflowPlan, WorkflowSt
 from workflow_scheduler.time_utils import utc_now, utc_storage_string
 
 
+_AUDIT_ENVELOPE_VERSION_KEY = "__workflow_scheduler_audit_envelope_version__"
+
+
 class AuditHistoryError(ValueError):
     """Persisted audit data cannot be decoded without losing evidence."""
 
@@ -42,26 +45,40 @@ class AuditEvent:
 
         status_before = status_after = None
         fields = cls.__dataclass_fields__.keys()
-        # An envelope with a missing field must not silently become raw details.
-        envelope = {"timestamp", "event_type", "details"} <= payload.keys() or (
-            len(fields & payload.keys()) >= len(fields) - 1
-        )
-        if envelope:
+        if _AUDIT_ENVELOPE_VERSION_KEY in payload:
+            # New records are explicitly marked, so missing fields cannot be
+            # reinterpreted as opaque legacy details.
+            if (type(payload[_AUDIT_ENVELOPE_VERSION_KEY]) is not int
+                    or payload[_AUDIT_ENVELOPE_VERSION_KEY] != 1):
+                raise AuditHistoryError("Unsupported persisted audit event envelope version")
+            decoded = {
+                key: value for key, value in payload.items()
+                if key != _AUDIT_ENVELOPE_VERSION_KEY
+            }
+            is_envelope = True
+        else:
+            decoded = payload
+            # Earlier versions wrote unmarked seven-field AuditEvent objects.
+            # A complete or nearly complete signature may be a damaged old
+            # envelope; three ordinary names in raw legacy details are not.
+            is_envelope = len(fields & payload.keys()) >= len(fields) - 1
+
+        if is_envelope:
             if (
-                payload.keys() != fields
-                or any(payload[key] != value for key, value in identity.items())
-                or not isinstance(payload["timestamp"], str)
-                or not isinstance(payload["details"], dict)
+                decoded.keys() != fields
+                or any(decoded[key] != value for key, value in identity.items())
+                or not isinstance(decoded["timestamp"], str)
+                or not isinstance(decoded["details"], dict)
                 or any(
-                    payload[key] is not None and not isinstance(payload[key], str)
+                    decoded[key] is not None and not isinstance(decoded[key], str)
                     for key in ("status_before", "status_after")
                 )
             ):
                 raise AuditHistoryError("Invalid persisted audit event envelope")
-            timestamp = payload["timestamp"]
-            status_before = payload["status_before"]
-            status_after = payload["status_after"]
-            payload = payload["details"]
+            timestamp = decoded["timestamp"]
+            status_before = decoded["status_before"]
+            status_after = decoded["status_after"]
+            payload = decoded["details"]
 
         return cls(
             timestamp=timestamp,
@@ -116,7 +133,7 @@ class AuditLogger:
                 event_type=event_type,
                 task_id=event.task_id,
                 workflow_id=event.workflow_id,
-                details=event.to_dict(),
+                details={_AUDIT_ENVELOPE_VERSION_KEY: 1, **event.to_dict()},
             )
         self.events.append(event)
 

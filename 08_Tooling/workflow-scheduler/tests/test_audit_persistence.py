@@ -130,6 +130,49 @@ def test_legacy_rows_reopen_without_rewriting_history(tmp_path):
         reader.close()
 
 
+
+def test_legacy_raw_details_with_envelope_like_keys_remain_opaque(tmp_path):
+    db = tmp_path / "legacy-keys.db"
+    writer = SQLiteRepository(str(db))
+    raw_details = {
+        "timestamp": "a result field, not an audit timestamp",
+        "event_type": "a result field, not an audit event",
+        "details": {"nested": True},
+        "task_id": "application-owned-field",
+        "status_after": "application-owned-field",
+    }
+    try:
+        writer.log_event("task_completed", task_id="old", details=raw_details)
+    finally:
+        writer.close()
+
+    before = _db_rows(db)
+    code, result = _cli(db, "audit", "--task-id", "old")
+    assert (code, result["event_count"]) == (0, 1)
+    assert result["events"][0]["details"] == raw_details
+    assert result["events"][0]["status_before"] is None
+    assert result["events"][0]["status_after"] is None
+    assert _db_rows(db) == before
+
+
+def test_new_envelopes_are_versioned_and_readable_by_fresh_process(tmp_path):
+    db = tmp_path / "versioned.db"
+    repo = SQLiteRepository(str(db))
+    task = _task()
+    try:
+        AuditLogger(repo).log_task_completed(task, result={"ok": True})
+    finally:
+        repo.close()
+
+    with sqlite3.connect(db) as conn:
+        persisted = json.loads(conn.execute("SELECT details FROM audit_log").fetchone()[0])
+    assert persisted["__workflow_scheduler_audit_envelope_version__"] == 1
+    assert persisted["task_id"] == task.id
+    code, result = _cli(db, "audit", "--task-id", task.id)
+    assert (code, result["event_count"]) == (0, 1)
+    assert result["events"][0]["details"] == {"result": {"ok": True}}
+
+
 def test_workflow_attribution_uses_task_owner_and_rejects_conflicts(tmp_path):
     repo = SQLiteRepository(str(tmp_path / "identity.db"))
     workflow = WorkflowPlan(workflow_id="audit-workflow", title="QA", created_by="test")
@@ -149,6 +192,29 @@ def test_workflow_attribution_uses_task_owner_and_rejects_conflicts(tmp_path):
         with pytest.raises(ValueError):
             logger.log_task_completed(replace(task, workflow_id=other.workflow_id))
         assert len(repo.get_audit_log()) == 1
+    finally:
+        repo.close()
+
+
+
+def test_repository_rejects_null_workflow_for_known_task(tmp_path):
+    repo = SQLiteRepository(str(tmp_path / "null-identity.db"))
+    task = _task()
+    try:
+        repo.create_workflow(WorkflowPlan(workflow_id=task.workflow_id, title="QA", created_by="test"))
+        repo.create_task(task)
+        with pytest.raises(ValueError, match="audit identities disagree"):
+            repo.log_event("task_completed", task_id=task.id, workflow_id=None, details={"result": {}})
+        assert repo.get_audit_log() == []
+
+        # Unknown historical tasks may still be recorded without ownership;
+        # the same task with its known owner must also be accepted.
+        repo.log_event("legacy_unknown", task_id="old", workflow_id=None)
+        repo.log_event("owned_task", task_id=task.id, workflow_id=task.workflow_id)
+        assert {(row["event_type"], row["workflow_id"]) for row in repo.get_audit_log()} == {
+            ("legacy_unknown", None),
+            ("owned_task", task.workflow_id),
+        }
     finally:
         repo.close()
 
@@ -211,7 +277,10 @@ def test_concurrent_reads_track_only_committed_distinct_events(tmp_path):
         repo.close()
 
 
-@pytest.mark.parametrize("defect", ["missing-status", "conflicting-envelope", "invalid-json"])
+@pytest.mark.parametrize("defect", [
+    "missing-status", "conflicting-envelope", "invalid-json",
+    "versioned-missing-status", "unsupported-version",
+])
 def test_cli_does_not_present_corrupt_persisted_events_as_legacy_details(tmp_path, defect):
     db = tmp_path / "envelope.db"
     repo = SQLiteRepository(str(db))
@@ -228,6 +297,11 @@ def test_cli_does_not_present_corrupt_persisted_events_as_legacy_details(tmp_pat
         del payload["status_after"]
     elif defect == "conflicting-envelope":
         payload["task_id"] = "other"
+    elif defect == "versioned-missing-status":
+        payload["__workflow_scheduler_audit_envelope_version__"] = 1
+        del payload["status_after"]
+    elif defect == "unsupported-version":
+        payload["__workflow_scheduler_audit_envelope_version__"] = 2
     repo.log_event("task_completed", task_id="old", details=payload)
     repo.close()
     if defect == "invalid-json":

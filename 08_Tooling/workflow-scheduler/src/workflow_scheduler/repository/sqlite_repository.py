@@ -897,7 +897,7 @@ class SQLiteRepository:
                     SELECT :now, :event_type, :task_id, :workflow_id, :details, :now
                     WHERE NOT EXISTS (
                         SELECT 1 FROM tasks
-                        WHERE id = :task_id AND workflow_id != :workflow_id
+                        WHERE id = :task_id AND workflow_id IS NOT :workflow_id
                     )
                     """,
                     {
