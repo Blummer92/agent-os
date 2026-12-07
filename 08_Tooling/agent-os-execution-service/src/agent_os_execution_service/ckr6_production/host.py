@@ -43,7 +43,7 @@ from ..ckr6_mutation_gate import (
 )
 from ..ckr6_task_start import TaskStartObservation, observe_task_start
 from .config import Ckr6Mode
-from .github_transport import GitHubTransportError
+from .github_transport import GitHubTransportError, PullRequestBinding, bind_live_pull_request
 from .http import HttpTransportError
 from .journal import FileTaskRequestJournal, JournalUnavailable
 from .task_approval import (
@@ -281,28 +281,15 @@ class TrustedCoderHost:
         sha = event_head_sha.lower()
         transport = self._service.transport
 
-        def current_ref() -> str:
-            pull = transport.read_pull(pr_number)
-            head, base = pull.get("head"), pull.get("base")
-            if not isinstance(head, Mapping) or not isinstance(base, Mapping):
-                raise ValueError("pr-identity-invalid")
-            if pull.get("number") != pr_number or pull.get("state") != "open" or any(
-                not isinstance(side.get("repo"), Mapping) or side["repo"].get("full_name") != metadata.repository
-                for side in (head, base)
-            ):
-                raise ValueError("pr-identity-invalid")
-            if head.get("sha") != sha:
-                raise ValueError("pr-head-not-current")
-            if _linked_issue_from_pr_body(pull.get("body")) != issue:
-                raise ValueError("pr-issue-mismatch")
-            ref = head.get("ref")
-            if type(ref) is not str or not ref.strip():
-                raise ValueError("pr-identity-invalid")
-            return ref
+        def current_binding() -> PullRequestBinding:
+            return bind_live_pull_request(
+                transport.read_pull(pr_number), repository=metadata.repository,
+                pr_number=pr_number, head_sha=sha, issue_number=issue,
+            )
 
         try:
-            ref = current_ref()
-            observed_at = transport.read_pr_head_observed_at(pr_number, ref, sha)
+            initial = current_binding()
+            observed_at = transport.read_pr_head_observed_at(pr_number, initial.head_ref, sha)
             # GitHub timestamps have second precision and the gate is strict.
             if observed_at is None or int(self._service.clock().timestamp()) <= _parse_github_ts(observed_at).timestamp():
                 return TaskStartObservation("pr-head-not-observed")
@@ -321,7 +308,7 @@ class TrustedCoderHost:
         bound = replace(metadata, task_id=f"pr:{pr_number}:{sha}", task_reference=task_reference)
 
         def verify_current() -> None:
-            if self._service.mode.current() is Ckr6Mode.OFF or current_ref() != ref:
+            if self._service.mode.current() is Ckr6Mode.OFF or current_binding() != initial:
                 raise ValueError("pr-write-no-longer-eligible")
 
         def guarded_post(issue_number: int, body: str) -> int:
@@ -332,8 +319,8 @@ class TrustedCoderHost:
         finally:
             self._queue_metrics()
         try:
-            if current_ref() != ref:
-                return TaskStartObservation("pr-head-not-current")
+            if current_binding() != initial:
+                return TaskStartObservation("pr-binding-changed")
         except (GitHubTransportError, ValueError):
             return TaskStartObservation("pr-binding-changed")
         return observation

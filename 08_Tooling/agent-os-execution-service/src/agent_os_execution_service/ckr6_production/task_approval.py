@@ -29,8 +29,8 @@ from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_
 from scripts.agent_os_issue_labels.pr_branch_refresh_provider import project_github_changed_paths
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
-from ..ckr6_mutation_gate import _linked_issue_from_pr_body
-from .github_transport import GitHubRestTransport, GitHubTransportError
+from ..ckr6_mutation_gate import ISSUE_LINK_AMBIGUOUS, ISSUE_LINK_MISSING
+from .github_transport import GitHubRestTransport, GitHubTransportError, bind_live_pull_request
 
 _DOMAIN = "agent-os.ckr6-task-approval"
 _MAX_RECORD = 65536
@@ -178,24 +178,23 @@ def _read_provider(read: Callable[..., dict], *args: object) -> dict:
 
 def _read_target(transport: GitHubRestTransport, a: ScopedTaskApproval, head: str) -> int:
     pr = _read_provider(transport.read_pull, a.pr_number)
-    _require(
-        type(pr.get("number")) is int and pr["number"] == a.pr_number and pr.get("state") == "open",
-        "ckr6-task-approval-pr-mismatch",
-    )
-    for side, ref in (("head", a.head_ref), ("base", a.base_ref)):
-        record = pr.get(side)
-        repo = record.get("repo") if isinstance(record, Mapping) else None
-        _require(
-            isinstance(repo, Mapping) and repo.get("full_name") == a.repository and record.get("ref") == ref,
-            "ckr6-task-approval-pr-mismatch",
-        )
-    _require(pr["head"].get("sha") == head, "ckr6-task-approval-head-stale")
-    _require(pr["base"].get("sha") == a.base_sha, "ckr6-task-approval-base-changed")
     try:
-        linked_issue = _linked_issue_from_pr_body(pr.get("body"))
-    except ValueError:
-        raise TaskApprovalBlocked("ckr6-task-approval-issue-link-mismatch") from None
-    _require(linked_issue == a.issue_number, "ckr6-task-approval-issue-link-mismatch")
+        binding = bind_live_pull_request(
+            pr, repository=a.repository, pr_number=a.pr_number,
+            head_sha=head, issue_number=a.issue_number,
+        )
+    except ValueError as exc:
+        code = str(exc)
+        if code == "pr-head-not-current":
+            reason = "ckr6-task-approval-head-stale"
+        elif code in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS, "pr-issue-mismatch"):
+            reason = "ckr6-task-approval-issue-link-mismatch"
+        else:
+            reason = "ckr6-task-approval-pr-mismatch"
+        raise TaskApprovalBlocked(reason) from None
+    _require((binding.head_ref, binding.base_ref) == (a.head_ref, a.base_ref),
+             "ckr6-task-approval-pr-mismatch")
+    _require(binding.base_sha == a.base_sha, "ckr6-task-approval-base-changed")
     count = pr.get("changed_files")
     _require(type(count) is int and 0 < count <= _MAX_PATHS, "ckr6-task-approval-change-evidence-invalid")
     return count

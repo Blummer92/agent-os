@@ -29,11 +29,11 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, NamedTuple
 
 from ..ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES,
-    PaginatedIssueCommentReader, read_bounded_comment_pages,
+    PaginatedIssueCommentReader, _HEAD_SHA_RE, _linked_issue_from_pr_body, read_bounded_comment_pages,
 )
 from ..ckr6_task_start import RequestWriteNotAttempted
 from .http import HttpClient, HttpTransportError
@@ -63,6 +63,38 @@ def env_token_source(env: Mapping[str, str] | None = None) -> Callable[[], str]:
             raise GitHubTransportError("github-token-unavailable")
         return token
     return read
+
+
+class PullRequestBinding(NamedTuple):
+    head_ref: str
+    base_ref: str
+    base_sha: str
+
+
+def bind_live_pull_request(
+    pull: Mapping[str, object], *, repository: str, pr_number: int, head_sha: str, issue_number: int,
+) -> PullRequestBinding:
+    """Check a live provider read, not event payload or prior CKR6 results."""
+    if type(pull.get("number")) is not int or pull["number"] != pr_number or pull.get("state") != "open":
+        raise ValueError("pr-identity-invalid")
+    head, base = pull.get("head"), pull.get("base")
+    if not isinstance(head, Mapping) or not isinstance(base, Mapping):
+        raise ValueError("pr-identity-invalid")
+    for side in (head, base):
+        repo, ref = side.get("repo"), side.get("ref")
+        if (
+            not isinstance(repo, Mapping) or repo.get("full_name") != repository
+            or type(ref) is not str or not ref or ref.strip() != ref
+        ):
+            raise ValueError("pr-identity-invalid")
+    if head.get("sha") != head_sha:
+        raise ValueError("pr-head-not-current")
+    base_sha = base.get("sha")
+    if type(base_sha) is not str or not _HEAD_SHA_RE.fullmatch(base_sha):
+        raise ValueError("pr-identity-invalid")
+    if _linked_issue_from_pr_body(pull.get("body")) != issue_number:
+        raise ValueError("pr-issue-mismatch")
+    return PullRequestBinding(head["ref"], base["ref"], base_sha)
 
 
 class GitHubRestTransport:
