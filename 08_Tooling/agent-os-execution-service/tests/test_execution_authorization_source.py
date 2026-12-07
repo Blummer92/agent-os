@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -305,3 +306,89 @@ def test_v2_source_fail_closed_semantics_and_single_transport_read() -> None:
     transport = _Transport(_snapshot((_comment(text=body),)))
     reacquire_live_operation_execution_authorization(transport=transport, repository="Blummer92/agent-os", issue_number=1226, expected_subject_id=SUBJECT, expected_approval_id=APPROVAL, expected_approval_revision=REVISION, expected_projection_id=PROJECTION, expected_run_id="run-c4b-1", expected_task_id="task-c4b-1", expected_attempt_number=0, expected_operation=INSTRUCTIONAL_MATERIALS_LIVE_OPERATION, evaluated_at="2026-08-17T18:00:00Z")
     assert transport.calls == 1
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "reason"),
+    (
+        (None, ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE),
+        (object(), ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE),
+        (_snapshot(owner_type="Bot"), ExecutionAuthorizationSourceReason.OWNER_UNSUPPORTED),
+        (_snapshot(complete=False), ExecutionAuthorizationSourceReason.SOURCE_INCOMPLETE),
+        (
+            _snapshot((_comment(1), _comment(1))),
+            ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,
+        ),
+        (
+            ExecutionAuthorizationSourceSnapshot(
+                repository="Other/repo",
+                issue_number=1226,
+                owner_login="Blummer92",
+                owner_type="User",
+                comments_complete=True,
+                comments=(),
+            ),
+            ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,
+        ),
+        (
+            ExecutionAuthorizationSourceSnapshot(
+                repository="Blummer92/agent-os",
+                issue_number=1227,
+                owner_login="Blummer92",
+                owner_type="User",
+                comments_complete=True,
+                comments=(),
+            ),
+            ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,
+        ),
+    ),
+)
+def test_shared_snapshot_preflight_refuses_both_versions_identically(
+    snapshot: object, reason: ExecutionAuthorizationSourceReason
+) -> None:
+    """Read-side consolidation must preserve each version's fail-closed result."""
+    transport = _Transport(snapshot)
+    v1 = _read(_snapshot(), transport=transport)
+    v2 = _live_read((), transport=transport)
+    assert transport.calls == 2
+    for result in (v1, v2):
+        assert result.status is ExecutionAuthorizationSourceStatus.NEEDS_DECISION
+        assert result.reason_codes == (reason,)
+        assert result.evidence is None
+        assert result.side_effects_performed is False
+
+
+def test_shared_snapshot_preflight_maps_transport_failure_in_both_versions() -> None:
+    class FailingRead:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def read_authorization_source(self, repository: str, issue_number: int):
+            self.calls += 1
+            raise OSError("read temporarily unavailable")
+
+    transport = FailingRead()
+    v1 = _read(_snapshot(), transport=transport)
+    v2 = _live_read((), transport=transport)
+    assert transport.calls == 2
+    for result in (v1, v2):
+        assert result.status is ExecutionAuthorizationSourceStatus.NEEDS_DECISION
+        assert result.reason_codes == (ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,)
+
+
+def test_shared_result_header_keeps_exact_types_and_domain_evidence() -> None:
+    """The shared tuple invariant must not unify v1 and v2 authority evidence."""
+    v1 = _read(_snapshot((_comment(),)))
+    v2 = _live_read((_comment(text=_live_body()),))
+    assert v1.status is v2.status is ExecutionAuthorizationSourceStatus.CURRENT
+    for result in (v1, v2):
+        with pytest.raises(TypeError, match="status must be exact"):
+            replace(result, status="current")
+        with pytest.raises(TypeError, match="reason_codes contain unsupported"):
+            replace(result, reason_codes=("current",))
+        with pytest.raises(ValueError, match="reason_codes must be sorted and unique"):
+            replace(result, reason_codes=(ExecutionAuthorizationSourceReason.CURRENT,) * 2)
+    with pytest.raises(TypeError, match="evidence must be exact ExecutionAuthorizationEvidence"):
+        replace(v1, evidence=v2.evidence)
+    with pytest.raises(TypeError, match="evidence must be exact live-operation"):
+        replace(v2, evidence=v1.evidence)
