@@ -21,7 +21,7 @@ def test_caller_reuses_existing_owners_and_delegates_once() -> None:
     assert "reconstruct_authorized_validation_lifecycle_request(payload)" in source
     assert "pilot_reconstruction_evidence(request)" in source
     assert "reacquire_execution_authorization(" in source
-    assert "prepare_candidate_packet(" in source
+    assert "_prepare_current_candidate_packet(" in source
     assert "runtime.verify(pilot)" in source
 
 
@@ -56,3 +56,14 @@ def test_complete_pilot_input_is_not_serialized_or_persisted() -> None:
     assert "persist_single_issue" not in source
     assert "json.dump" not in source
     assert "json.dumps" not in source
+
+
+def test_all_host_entrypoints_share_candidate_preparation() -> None:
+    from agent_os_execution_service import production_handoff_publication as publication
+    from agent_os_execution_service import first_publication_host_observation as observation
+
+    assert caller._prepare_current_candidate_packet is publication._prepare_current_candidate_packet
+    assert observation._prepare_current_candidate_packet is publication._prepare_current_candidate_packet
+    assert inspect.getsource(publication._prepare_current_candidate_packet).count("prepare_candidate_packet(") == 1
+    assert "_prepare_current_candidate_packet(" in inspect.getsource(observation.activate_first_publication_from_host)
+    assert "_prepare_current_candidate_packet(" in inspect.getsource(caller.run_production_authorized_validation)
