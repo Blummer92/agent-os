@@ -19,7 +19,7 @@ from .github_transport import bind_live_pull_request
 
 _REPO = "Blummer92/agent-os"
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
-_RUN = re.compile(r"[a-zA-Z0-9._:-]{1,128}\Z")
+_RUN = re.compile(r"[1-9][0-9]{0,19}\Z")
 _SCHEMA = "agent-os-ckr6-direct-receipt/v1"
 _DOMAIN = b"agent-os.ckr6.direct-receipt.v1\0"
 
