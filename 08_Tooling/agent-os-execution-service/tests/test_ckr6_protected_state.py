@@ -244,3 +244,29 @@ def test_conflicting_record_on_restart_denied(build):
     original["active"] = False
     with pytest.raises(Blocked, match="ckr6-protected-intake-revoked"):
         state2.snapshot(REPO, PR)
+
+def test_status_readback_supersedes_head_before_cursor_commit(build):
+    """Do not advance A when B becomes live during exact-head status readback."""
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    live = {"head": A}
+    calls = []
+
+    def verify_live():
+        calls.append("live")
+        return live["head"] == A
+
+    def verify_status():
+        calls.append("status")
+        live["head"] = B
+        return True
+
+    with pytest.raises(Blocked, match="ckr6-protected-publication-unverified"):
+        state.record_published_head(
+            REPO, PR, A, expected_record=RECORD,
+            compare=forward(), reverify_current=verify_live,
+            verify_published=verify_status,
+        )
+    assert calls[-1] == "live"
+    assert state.snapshot(REPO, PR).latest_accepted_head is None
+
