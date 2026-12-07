@@ -1050,3 +1050,85 @@ def test_standard_issue_primary_still_reads_two_threads(monkeypatch):
     assert reader.reads == [4054, 4092]
     assert captured[0]["issue_comments"] == [{"id": 4054}]
     assert captured[0]["pr_comments"] == [{"id": 4092}]
+
+
+def test_cli_unlinked_pr_uses_authenticated_pr_thread(monkeypatch, capsys):
+    """Unlinked PRs still require trusted exact-head CKR6 evidence."""
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    event = {
+        "pull_request": {
+            "number": 4250,
+            "body": "GOV-SIMPLIFY work, no issue-primary claim.",
+            "head": {
+                "sha": "a" * 40,
+                "ref": "gov-simplify/ckr6-pr-thread-routing",
+                "repo": {"full_name": REPOSITORY},
+            },
+        },
+    }
+    observed = {}
+
+    def run(**kwargs):
+        observed.update(kwargs)
+        return gate.GateDecision(False, gate.REQUEST_MISSING)
+
+    monkeypatch.setattr(gate, "_load_event", lambda _path: event)
+    monkeypatch.setattr(gate, "run_gate", run)
+    result = gate.main(["--event", "unused.json", "--repository", REPOSITORY])
+    assert result == 1
+    assert observed["issue_number"] == 4250
+    assert observed["pr_number"] == 4250
+    assert observed["head_sha"] == "a" * 40
+    assert json.loads(capsys.readouterr().out)["reason_code"] == gate.REQUEST_MISSING
+
+
+def test_cli_ambiguous_link_does_not_fallback_to_pr_thread(monkeypatch, capsys):
+    """Conflicting claims cannot be silently replaced by a PR-only request."""
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    event = {
+        "pull_request": {
+            "number": 4250,
+            "body": "Part of #3690\\nPart of #3691",
+            "head": {
+                "sha": "a" * 40,
+                "ref": "gov-simplify/ckr6-pr-thread-routing",
+                "repo": {"full_name": REPOSITORY},
+            },
+        },
+    }
+    monkeypatch.setattr(gate, "_load_event", lambda _path: event)
+    monkeypatch.setattr(
+        gate, "run_gate",
+        lambda **_kwargs: pytest.fail("ambiguous issue claims reached admission"),
+    )
+    assert gate.main(["--event", "unused.json", "--repository", REPOSITORY]) == 1
+    assert json.loads(capsys.readouterr().out)["reason_code"] == gate.ISSUE_LINK_AMBIGUOUS
+
+
+def test_cli_explicit_parent_link_preserves_parent_issue_routing(monkeypatch):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    event = {
+        "pull_request": {
+            "number": 4250,
+            "body": "Part of #3690",
+            "head": {
+                "sha": "a" * 40,
+                "ref": "gov-simplify/ckr6-pr-thread-routing",
+                "repo": {"full_name": REPOSITORY},
+            },
+        },
+    }
+    observed = {}
+
+    def run(**kwargs):
+        observed.update(kwargs)
+        return gate.GateDecision(False, gate.REQUEST_MISSING)
+
+    monkeypatch.setattr(gate, "_load_event", lambda _path: event)
+    monkeypatch.setattr(gate, "run_gate", run)
+    assert gate.main(["--event", "unused.json", "--repository", REPOSITORY]) == 1
+    assert observed["issue_number"] == 3690
+    assert observed["pr_number"] == 4250
