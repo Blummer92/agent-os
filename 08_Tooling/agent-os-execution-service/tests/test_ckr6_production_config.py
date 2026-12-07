@@ -224,3 +224,11 @@ def test_metrics_parent_requires_owner_access(tmp_path, mode):
         assert parent.stat().st_mode & 0o777 == mode
     finally:
         parent.chmod(0o700)
+
+
+def test_mode_file_rejects_valid_prefix_with_trailing_bytes(tmp_path):
+    env = write_config(tmp_path)
+    config = load_config(env)
+    mode = tmp_path / "ckr6" / "mode"
+    mode.write_bytes(b"enforce" + b" " * (33 - len(b"enforce")) + b"junk")
+    assert ModeSwitch(config).current() is Ckr6Mode.OFF
