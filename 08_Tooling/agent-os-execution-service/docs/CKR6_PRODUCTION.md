@@ -163,3 +163,33 @@ This adapter does not register a production Coder or GitHub event
 subscriber. Registration and the existing approved request identity must be
 qualified in staging. Do not copy owner credentials into a worker or
 workflow to use the adapter.
+
+## GitHub-hosted PR refresh observation
+
+`agent-os-ckr6-hosted-refresh.yml` is a separate **read-only** event lane.
+The existing issue-comment bridge, its credentials and gate revalidation
+remain unchanged. The observer defaults off. A separately approved
+staging run can opt in with the repository variable
+`AGENT_OS_CKR6_HOSTED_REFRESH_OBSERVE=true` after the workflow is available
+on the default branch. It needs no owner token, Notion binding, Mac or
+Codespace. It checks out only the trusted base revision, never PR code.
+
+For same-repository PRs targeting the default branch, it rereads the PR,
+parses the existing non-closing issue link, checks the gate's first
+observation of the exact head and uses the existing gate to classify the
+current result. A prior acknowledged owner request is context, not
+authorization: the observer constructs a candidate in memory only when
+the previous exact head was admitted. It then rechecks the PR binding.
+It does not log the candidate text, publish a comment, create an approval,
+rerun CI or access the lesson catalog. Missing first requests, current
+requests, failed-repair attempts and missing or conflicting evidence are
+reported without automatically issuing anything.
+
+Actual unattended publication remains off. Before implementing its write
+adapter, qualify an already approved GitHub identity at the bridge,
+verify a trusted assignment/standing scope for automated issue-start,
+and use a durable once-per-PR/head request and interrupted-write
+reconciliation across runner restarts. Do not substitute GitHub runner
+filesystem state for that journal. Do not broaden the bridge allowlist or
+install an owner credential from this observer. Engineering task-start
+preflight remains with the existing trusted task dispatcher.
