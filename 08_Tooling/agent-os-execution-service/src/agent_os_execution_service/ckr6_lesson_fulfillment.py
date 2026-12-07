@@ -34,6 +34,19 @@ class LandingSubject:
     pr_number: int
     head_sha: str
     task_id: str
+    pr_thread_only: bool = False
+
+    @property
+    def ckr6_thread_number(self) -> int | None:
+        """Discriminate verified PR-only routing from unresolved issue linkage."""
+        issues = self.linked_issue_numbers
+        if type(issues) is not tuple or type(self.pr_thread_only) is not bool:
+            return None
+        if self.pr_thread_only:
+            return self.pr_number if not issues and _positive(self.pr_number) else None
+        if len(issues) == 1 and _positive(issues[0]) and issues[0] != self.pr_number:
+            return issues[0]
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,8 +141,7 @@ def check_lesson_fulfillment(
     """
     if type(subject) is not LandingSubject:
         return LessonCheck(False, "invalid-subject")
-    issues = subject.linked_issue_numbers
-    if type(issues) is not tuple or len(issues) != 1 or not _positive(issues[0]):
+    if subject.ckr6_thread_number is None:
         return LessonCheck(False, "missing-or-ambiguous-issue")
     if (
         not _matches(_REPO, subject.repository)

@@ -895,6 +895,22 @@ class _EnvTokenProvider:
         return token if token.strip() else None
 
 
+def _pr_parent_issue(pull: Mapping[str, object], pr_number: int) -> int | None:
+    """Resolve a parent from a trusted PR record; None denotes the PR thread."""
+    body = pull.get("body")
+    if "body" not in pull or (body is not None and type(body) is not str):
+        raise ValueError("pull_request body must be text or null")
+    try:
+        parent = _linked_issue_from_pr_body(body)
+    except ValueError as exc:
+        if str(exc) != ISSUE_LINK_MISSING:
+            raise
+        return None
+    if parent == pr_number:
+        raise ValueError(ISSUE_LINK_AMBIGUOUS)
+    return parent
+
+
 def _load_event(path: str) -> Mapping[str, object]:
     if os.path.getsize(path) > _MAX_EVENT_BYTES:
         raise ValueError("event payload exceeds the bounded size")
@@ -915,8 +931,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--issue-number",
         type=int,
         default=None,
-        help="Linked issue number; when omitted, the single closing-keyword "
-        "target of the PR body is used",
+        help="Explicit request thread. The trusted workflow may use the PR "
+        "thread only after verifying the exact-file Draft grant. Without an "
+        "override, one authoritative linked issue is required.",
     )
     parser.add_argument("--allowed-actor", required=False, default=DEFAULT_ALLOWED_ACTOR)
     args = parser.parse_args(argv)
@@ -944,7 +961,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError("event pull_request head repo must be exact owner/name text")
         issue_number = args.issue_number
         if issue_number is None:
-            issue_number = _linked_issue_from_pr_body(pull_request.get("body"))
+            parent = _pr_parent_issue(pull_request, pr_number)
+            if parent is None:
+                raise ValueError(ISSUE_LINK_MISSING)
+            issue_number = parent
+        elif issue_number == pr_number:
+            if pull_request.get("draft") is not True:
+                raise ValueError("PR-thread override requires a Draft")
+            if _pr_parent_issue(pull_request, pr_number) is not None:
+                raise ValueError(ISSUE_LINK_AMBIGUOUS)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         code = str(exc) if str(exc) in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
         decision = GateDecision(False, code, detail=str(exc) if code == EVENT_INVALID else "")

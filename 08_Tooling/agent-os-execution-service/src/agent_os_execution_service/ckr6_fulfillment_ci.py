@@ -35,11 +35,14 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import quote, urlsplit
+
+from scripts.agent_os_issue_acceptance import exact_file_draft_route
 
 from . import ckr6_github_bridge as bridge
 from .ckr6_github_reader import GITHUB_API_BASE_URL, GitHubIssueCommentReadUnavailable
@@ -50,7 +53,7 @@ from .ckr6_lesson_fulfillment import (
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr6_mutation_gate import (
     ADMITTED, BOUNDARY_BLOCKED, DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, ISSUE_LINK_AMBIGUOUS,
-    ISSUE_LINK_MISSING, PaginatedIssueCommentReader, _linked_issue_from_pr_body, _trusted_boundary_requests,
+    PaginatedIssueCommentReader, _pr_parent_issue, _trusted_boundary_requests,
     run_gate,
 )
 from .ckr6_production.http import HttpClient, HttpResponse, HttpTransportError, UrllibHttpClient
@@ -130,10 +133,12 @@ class _GitHubApi:
         except HttpTransportError as exc:
             raise FulfillmentUnavailable("github-" + exc.reason_code) from None
 
-    def get_json(self, path: str) -> Any:
+    def get_json(self, path: str, *, max_bytes: int | None = None) -> Any:
         response = self.get_raw(path)
         if response.status != 200:
             raise FulfillmentUnavailable("github-http-error")
+        if max_bytes is not None and len(response.body) > max_bytes:
+            raise FulfillmentUnavailable("github-response-oversized")
         try:
             return json.loads(response.body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
@@ -183,6 +188,32 @@ def _event_identity(event: Mapping[str, Any]) -> tuple[int, str]:
     return number, sha
 
 
+def _verify_exact_file_subject(
+    api: _GitHubApi, *, number: int, head_sha: str, pull: Mapping[str, object],
+) -> None:
+    """Reuse the existing grant and Git verifier, bound to our PR snapshot."""
+    prefix = f"{GITHUB_API_BASE_URL}/repos/{exact_file_draft_route.REPO}/"
+    pull_url = f"{prefix}pulls/{number}"
+
+    def read(url: str) -> Mapping[str, object]:
+        if not url.startswith(prefix):
+            raise FulfillmentUnavailable("exact-file-route-unverified")
+        payload = api.get_json(url.removeprefix(GITHUB_API_BASE_URL), max_bytes=512 * 1024)
+        if not isinstance(payload, Mapping):
+            raise FulfillmentUnavailable("exact-file-route-unverified")
+        if url == pull_url and any(
+            payload.get(key) != pull.get(key)
+            for key in ("number", "state", "draft", "title", "body", "head", "base")
+        ):
+            raise FulfillmentUnavailable("pr-observation-changed")
+        return payload
+
+    try:
+        exact_file_draft_route.verify(number, read, expected_head=head_sha)
+    except (exact_file_draft_route.VerificationFailure, subprocess.TimeoutExpired, OSError) as exc:
+        raise FulfillmentUnavailable("exact-file-route-unverified") from exc
+
+
 def _acquire(api: _GitHubApi, *, repository: str, event: Mapping[str, Any]) -> tuple[LandingSubject, _PullRecord]:
     if repository != bridge.GITHUB_REPOSITORY:
         raise FulfillmentUnavailable("repository-not-allowed")
@@ -207,13 +238,19 @@ def _acquire(api: _GitHubApi, *, repository: str, event: Mapping[str, Any]) -> t
     if type(head_ref) is not str or not head_ref.strip() or type(head_repository) is not str:
         raise FulfillmentUnavailable("pull-request-invalid")
     try:
-        linked: tuple[int, ...] = (_linked_issue_from_pr_body(pull.get("body")),)
+        parent = _pr_parent_issue(pull, number)
     except ValueError as exc:
-        if str(exc) not in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS):
+        if str(exc) != ISSUE_LINK_AMBIGUOUS:
             raise FulfillmentUnavailable("pull-request-invalid") from None
-        linked = ()  # check_lesson_fulfillment turns this into missing-or-ambiguous-issue
+        linked, pr_thread_only = (), False
+    else:
+        linked = () if parent is None else (parent,)
+        pr_thread_only = False
+        if parent is None and number in exact_file_draft_route.WORKSTREAMS:
+            _verify_exact_file_subject(api, number=number, head_sha=head_sha, pull=pull)
+            pr_thread_only = True
     subject = LandingSubject(repository=repository, linked_issue_numbers=linked, pr_number=number,
-                             head_sha=head_sha, task_id=f"pr-{number}")
+                             head_sha=head_sha, task_id=f"pr-{number}", pr_thread_only=pr_thread_only)
     return subject, _PullRecord(head_ref, head_repository)
 
 
@@ -281,9 +318,12 @@ class _Lookup:
         self._pull = pull
 
     def _select(self, reader: PaginatedIssueCommentReader, subject: LandingSubject,
-                request_comment_id: int) -> tuple[int, dict[str, object]]:
+                request_comment_id: int, issue_number: int) -> tuple[int, dict[str, object]]:
         trusted = []
-        for kind, number in (("issue", subject.linked_issue_numbers[0]), ("pr", subject.pr_number)):
+        threads = (("pr", subject.pr_number),)
+        if issue_number != subject.pr_number:
+            threads = (("issue", issue_number), *threads)
+        for kind, number in threads:
             comments = reader.read_issue_comments(subject.repository, number)
             trusted.extend(r for r in _trusted_boundary_requests(
                 comments, repository=subject.repository, thread_number=number, target_kind=kind,
@@ -301,18 +341,18 @@ class _Lookup:
 
     def __call__(self, subject: LandingSubject) -> LookupEvidence | None:
         try:
-            if type(subject) is not LandingSubject or len(subject.linked_issue_numbers) != 1:
+            if type(subject) is not LandingSubject or (issue_number := subject.ckr6_thread_number) is None:
                 return None
             reader = self._api.comment_reader()
             decision = run_gate(
-                reader=reader, repository=subject.repository, issue_number=subject.linked_issue_numbers[0],
+                reader=reader, repository=subject.repository, issue_number=issue_number,
                 pr_number=subject.pr_number, head_repository=self._pull.head_repository,
                 head_branch=self._pull.head_ref, head_sha=subject.head_sha,
             )
             if decision.reason_code not in (ADMITTED, BOUNDARY_BLOCKED) or not _positive(decision.request_comment_id):
                 return None
-            thread_number, first = self._select(reader, subject, decision.request_comment_id)
-            second_thread, second = self._select(reader, subject, decision.request_comment_id)
+            thread_number, first = self._select(reader, subject, decision.request_comment_id, issue_number)
+            second_thread, second = self._select(reader, subject, decision.request_comment_id, issue_number)
             digest = sha256_text(canonical_json(first))
             if second_thread != thread_number or sha256_text(canonical_json(second)) != digest:
                 return None
