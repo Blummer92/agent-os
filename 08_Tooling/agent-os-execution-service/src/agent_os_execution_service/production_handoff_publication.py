@@ -210,29 +210,12 @@ def publish_production_handoff(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = prepare_candidate_packet(
-            repository=packet.repository,
-            issue_number=packet.issue_number,
+        prepared = _prepare_current_candidate_packet(
+            packet=packet,
             issue_reader=issue_reader,
             repository_reader=repository_reader,
-            observed_at=now,
-            base_branch=packet.base_branch,
-            evaluated_repository_sha=observation.base_sha,
-            invocation_id=packet.invocation_id,
-            evaluator_sha=packet.evaluator_sha,
-            # #3413 point 3: canonical dependency identities from the structured
-            # IssuePlan depends_on governed field; None keeps the fail-closed
-            # dependency-identity.not-supplied path.
-            dependency_identity_evidence=post_approval_dependency_identity_evidence(
-                issue_reader=issue_reader,
-                repository=packet.repository,
-                issue_number=packet.issue_number,
-                observed_at=now,
-            ),
-            repository_observation=observation,
-            requested_phase=CandidatePacketPhase.APPROVAL_READY,
-            external_build_sha=packet.external_build_sha,
-            compiler_evaluated_at=now,
+            observation=observation,
+            now=now,
         )
         approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
             prepared, packet, capsule, now, observation
@@ -424,6 +407,38 @@ def _repository_observation(*, config, packet, capsule, payload, evaluated_at, r
         proposed_pr_sha=None,
         synthetic_merge_sha=None,
         external_build_sha=packet.external_build_sha,
+    )
+
+
+def _prepare_current_candidate_packet(*, packet, issue_reader, repository_reader, observation, now):
+    """Reuse the exact current-issue candidate rebuild for each trusted host path.
+
+    Issue/dependency reads and packet construction remain with their existing
+    canonical owners. This wrapper grants no execution or publication authority.
+    """
+    return prepare_candidate_packet(
+        repository=packet.repository,
+        issue_number=packet.issue_number,
+        issue_reader=issue_reader,
+        repository_reader=repository_reader,
+        observed_at=now,
+        base_branch=packet.base_branch,
+        evaluated_repository_sha=observation.base_sha,
+        invocation_id=packet.invocation_id,
+        evaluator_sha=packet.evaluator_sha,
+        # #3413 point 3: canonical dependency identities from the structured
+        # IssuePlan depends_on governed field; None keeps the fail-closed
+        # dependency-identity.not-supplied path.
+        dependency_identity_evidence=post_approval_dependency_identity_evidence(
+            issue_reader=issue_reader,
+            repository=packet.repository,
+            issue_number=packet.issue_number,
+            observed_at=now,
+        ),
+        repository_observation=observation,
+        requested_phase=CandidatePacketPhase.APPROVAL_READY,
+        external_build_sha=packet.external_build_sha,
+        compiler_evaluated_at=now,
     )
 
 
