@@ -1,7 +1,8 @@
 """Audit logger for task and workflow state transitions."""
 
-import json
+from copy import deepcopy
 from dataclasses import dataclass, asdict
+import json
 from typing import Any, Dict, List, Optional
 
 from workflow_scheduler.models import Task, TaskStatus, WorkflowPlan, WorkflowStatus
@@ -30,6 +31,10 @@ class AuditEvent:
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return asdict(self)
+
+    def to_record_details(self) -> Dict[str, Any]:
+        """Encode the versioned envelope for durable audit history."""
+        return {_AUDIT_ENVELOPE_VERSION_KEY: 1, **self.to_dict()}
 
     @classmethod
     def from_record(cls, record: Dict[str, Any]) -> "AuditEvent":
@@ -130,14 +135,14 @@ class AuditLogger:
             workflow_id=workflow_id,
             status_before=status_before,
             status_after=status_after,
-            details=details or {},
+            details=deepcopy(details) if details is not None else {},
         )
         if self.repository is not None:
             self.repository.log_event(
                 event_type=event_type,
                 task_id=event.task_id,
                 workflow_id=event.workflow_id,
-                details={_AUDIT_ENVELOPE_VERSION_KEY: 1, **event.to_dict()},
+                details=event.to_record_details(),
             )
         self.events.append(event)
 
@@ -438,4 +443,4 @@ class AuditLogger:
             events = [e for e in events if e.task_id == task_id]
         if workflow_id:
             events = [e for e in events if e.workflow_id == workflow_id]
-        return events
+        return deepcopy(events)
