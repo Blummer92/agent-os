@@ -169,37 +169,29 @@ def evaluate_mission_completion_admission(
     # A digest supplied by the caller does not prove that the criterion
     # population is complete. The host must supply the original issue body
     # from its authenticated read, not from a caller-selected sublist.
-    original = None
-    if type(canonical_issue_body) is not str:
-        reasons.append("canonical-assignment-unavailable")
-    else:
-        try:
-            body_digest = issue_body_digest(canonical_issue_body)
-            original = parse_criteria_section(canonical_issue_body)
-        except (TypeError, ValueError):
-            reasons.append("canonical-assignment-malformed")
-        else:
-            if not _sha(current_issue_body_digest, 64) or body_digest != current_issue_body_digest:
-                reasons.append("canonical-assignment-revision-mismatch")
-            declared_goals = re.findall(r"(?im)^assignment_goal:[^\n]*$", canonical_issue_body)
-            draft_only = len(declared_goals) == 1 and bool(_DRAFT_ONLY.fullmatch(declared_goals[0]))
-            expected_goal = "draft-pr-delivery" if draft_only else "engineering-verified"
-            if assignment_goal != expected_goal or (
-                declared_goals and not draft_only
-                and (len(declared_goals) != 1 or not _ENGINEERING.fullmatch(declared_goals[0]))
-            ):
-                reasons.append("assignment-goal-not-canonical")
-            qa_declarations = re.findall(r"(?im)^independent_qa:[^\n]*$", canonical_issue_body)
-            qa_optional = len(qa_declarations) == 1 and bool(_QA_OPTIONAL.fullmatch(qa_declarations[0]))
-            if independent_qa_required != (not qa_optional) or (
-                qa_declarations and not qa_optional
-                and (len(qa_declarations) != 1 or not _QA_REQUIRED.fullmatch(qa_declarations[0]))
-            ):
-                reasons.append("assignment-qa-requirement-not-canonical")
-            if expected_goal == "engineering-verified" and (not original or len(original) > 128):
-                reasons.append("canonical-assignment-criteria-unavailable")
-            if original is not None and any(not entry.parsable for entry in original):
-                reasons.append("canonical-assignment-criteria-unparsable")
+    parsed, original, canonical_reasons = _read_canonical_criteria(
+        canonical_issue_body, current_issue_body_digest
+    )
+    reasons.extend(canonical_reasons)
+    if parsed and type(canonical_issue_body) is str:
+        declared_goals = re.findall(r"(?im)^assignment_goal:[^\n]*$", canonical_issue_body)
+        draft_only = len(declared_goals) == 1 and bool(_DRAFT_ONLY.fullmatch(declared_goals[0]))
+        expected_goal = "draft-pr-delivery" if draft_only else "engineering-verified"
+        if assignment_goal != expected_goal or (
+            declared_goals and not draft_only
+            and (len(declared_goals) != 1 or not _ENGINEERING.fullmatch(declared_goals[0]))
+        ):
+            reasons.append("assignment-goal-not-canonical")
+        qa_declarations = re.findall(r"(?im)^independent_qa:[^\n]*$", canonical_issue_body)
+        qa_optional = len(qa_declarations) == 1 and bool(_QA_OPTIONAL.fullmatch(qa_declarations[0]))
+        if independent_qa_required != (not qa_optional) or (
+            qa_declarations and not qa_optional
+            and (len(qa_declarations) != 1 or not _QA_REQUIRED.fullmatch(qa_declarations[0]))
+        ):
+            reasons.append("assignment-qa-requirement-not-canonical")
+        reasons.extend(
+            _criteria_population_reasons(original, expected_goal == "engineering-verified")
+        )
     if not branch_exists:
         reasons.append("implementation-branch-not-proven")
     if implementation_commit_count == 0:
@@ -262,49 +254,14 @@ def evaluate_mission_completion_admission(
     # caller-asserted completion flag. All currentness inputs are readback
     # evidence supplied by the host, not authorization granted by this seam.
     if assignment_goal == "engineering-verified":
-        snapshot = None
-        if satisfaction is None:
-            reasons.append("assignment-criterion-evidence-missing")
-        else:
-            try:
-                snapshot = validate_satisfaction_snapshot(satisfaction)
-            except (TypeError, ValueError):
-                reasons.append("assignment-criterion-evidence-invalid")
-        if snapshot is not None:
-            if snapshot.repository != repository or snapshot.issue_number != issue_number:
-                reasons.append("assignment-criterion-issue-mismatch")
-            if snapshot.issue_body_digest != current_issue_body_digest:
-                reasons.append("assignment-criterion-issue-revision-stale")
-            # Reconcile the *entire* original criterion population. A
-            # self-consistent, one-item "complete" snapshot cannot erase the
-            # second, unsupplied criterion from the canonical issue.
-            if original:
-                submitted = {item.index: item for item in snapshot.criteria}
-                pending = []
-                for entry in original:
-                    candidate = submitted.get(entry.index)
-                    if candidate is None or candidate.identity != entry.identity:
-                        pending.append(f"{entry.index}:{entry.identity}:missing")
-                    elif candidate.disposition != "satisfied":
-                        pending.append(
-                            f"{entry.index}:{entry.identity}:{candidate.disposition}"
-                        )
-                if len(snapshot.criteria) != len(original):
-                    reasons.append("assignment-criterion-population-mismatch")
-                if any(
-                    not 1 <= item.index <= len(original)
-                    or item.identity != original[item.index - 1].identity
-                    for item in snapshot.criteria
-                ):
-                    reasons.append("assignment-criterion-identity-mismatch")
-                unresolved_criteria = tuple(pending)
-            else:
-                unresolved_criteria = tuple(
-                    f"{item.index}:{item.identity}:{item.disposition}"
-                    for item in snapshot.unsatisfied_criteria
-                )
-            if not snapshot.complete or unresolved_criteria:
-                reasons.append("assignment-criteria-incomplete")
+        snapshot_reasons, unresolved_criteria = reconcile_criterion_snapshot(
+            satisfaction,
+            repository=repository,
+            issue_number=issue_number,
+            current_issue_body_digest=current_issue_body_digest,
+            original=original,
+        )
+        reasons.extend(snapshot_reasons)
         if not _sha(current_issue_body_digest, 64):
             reasons.append("current-issue-revision-not-proven")
         if not _sha(current_pr_head_sha, 40):
@@ -395,6 +352,123 @@ def evaluate_mission_completion_admission(
         assignment_goal=assignment_goal,
         unresolved_criteria=unresolved_criteria,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class CanonicalCriterionEvidence:
+    """Criterion evidence reconciled against the authenticated canonical issue."""
+
+    reason_codes: tuple[str, ...]
+    unresolved_criteria: tuple[str, ...]
+
+
+def evaluate_canonical_criterion_evidence(
+    *,
+    repository: str,
+    issue_number: int,
+    canonical_issue_body: str | None,
+    current_issue_body_digest: str | None,
+    satisfaction: dict[str, object] | None,
+) -> CanonicalCriterionEvidence:
+    """Bind a criterion snapshot to the current canonical issue scope.
+
+    This is the same parse, revision, population and identity reconciliation
+    the engineering completion gate uses, exposed for paths that terminate
+    without a PR. ``assignment-criteria-incomplete`` alone means the evidence
+    is bound and complete in population but some criteria are not satisfied;
+    every other reason code means the evidence is not bound to the current
+    issue scope. Performs no reads and grants no authority.
+    """
+    _validate_identity(repository, issue_number)
+    parsed, original, reasons = _read_canonical_criteria(
+        canonical_issue_body, current_issue_body_digest
+    )
+    if parsed:
+        reasons.extend(_criteria_population_reasons(original, True))
+    snapshot_reasons, unresolved = reconcile_criterion_snapshot(
+        satisfaction,
+        repository=repository,
+        issue_number=issue_number,
+        current_issue_body_digest=current_issue_body_digest,
+        original=original,
+    )
+    reasons.extend(snapshot_reasons)
+    return CanonicalCriterionEvidence(tuple(reasons), unresolved)
+
+
+def _read_canonical_criteria(canonical_issue_body, current_issue_body_digest):
+    """Return (parsed, criteria-or-None, parse/revision reasons) for the canonical body."""
+    if type(canonical_issue_body) is not str:
+        return False, None, ["canonical-assignment-unavailable"]
+    try:
+        body_digest = issue_body_digest(canonical_issue_body)
+        original = parse_criteria_section(canonical_issue_body)
+    except (TypeError, ValueError):
+        return False, None, ["canonical-assignment-malformed"]
+    if not _sha(current_issue_body_digest, 64) or body_digest != current_issue_body_digest:
+        return True, original, ["canonical-assignment-revision-mismatch"]
+    return True, original, []
+
+
+def _criteria_population_reasons(original, engineering: bool) -> list[str]:
+    reasons = []
+    if engineering and (not original or len(original) > 128):
+        reasons.append("canonical-assignment-criteria-unavailable")
+    if original is not None and any(not entry.parsable for entry in original):
+        reasons.append("canonical-assignment-criteria-unparsable")
+    return reasons
+
+
+def reconcile_criterion_snapshot(
+    satisfaction, *, repository, issue_number, current_issue_body_digest, original
+) -> tuple[list[str], tuple[str, ...]]:
+    """Reconcile a #3680 snapshot with the *entire* canonical criterion population."""
+    reasons: list[str] = []
+    unresolved_criteria: tuple[str, ...] = ()
+    snapshot = None
+    if satisfaction is None:
+        reasons.append("assignment-criterion-evidence-missing")
+    else:
+        try:
+            snapshot = validate_satisfaction_snapshot(satisfaction)
+        except (TypeError, ValueError):
+            reasons.append("assignment-criterion-evidence-invalid")
+    if snapshot is not None:
+        if snapshot.repository != repository or snapshot.issue_number != issue_number:
+            reasons.append("assignment-criterion-issue-mismatch")
+        if snapshot.issue_body_digest != current_issue_body_digest:
+            reasons.append("assignment-criterion-issue-revision-stale")
+        # Reconcile the *entire* original criterion population. A
+        # self-consistent, one-item "complete" snapshot cannot erase the
+        # second, unsupplied criterion from the canonical issue.
+        if original:
+            submitted = {item.index: item for item in snapshot.criteria}
+            pending = []
+            for entry in original:
+                candidate = submitted.get(entry.index)
+                if candidate is None or candidate.identity != entry.identity:
+                    pending.append(f"{entry.index}:{entry.identity}:missing")
+                elif candidate.disposition != "satisfied":
+                    pending.append(
+                        f"{entry.index}:{entry.identity}:{candidate.disposition}"
+                    )
+            if len(snapshot.criteria) != len(original):
+                reasons.append("assignment-criterion-population-mismatch")
+            if any(
+                not 1 <= item.index <= len(original)
+                or item.identity != original[item.index - 1].identity
+                for item in snapshot.criteria
+            ):
+                reasons.append("assignment-criterion-identity-mismatch")
+            unresolved_criteria = tuple(pending)
+        else:
+            unresolved_criteria = tuple(
+                f"{item.index}:{item.identity}:{item.disposition}"
+                for item in snapshot.unsatisfied_criteria
+            )
+        if not snapshot.complete or unresolved_criteria:
+            reasons.append("assignment-criteria-incomplete")
+    return reasons, unresolved_criteria
 
 
 @dataclass(frozen=True, slots=True)

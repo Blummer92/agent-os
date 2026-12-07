@@ -244,7 +244,11 @@ def authenticated_checks(monkeypatch):
 
     def install(values, *, batch, mutation=None, body=ENGINEERING):
         payload_claims = {**values, "implementation_pr_required": True} if batch else values
-        bound = engineering_completion_subject(REPO, ISSUE, pr, HEAD, base, body, payload_claims)
+        # Evidence produced for another base, or another PR at the same head commit,
+        # must not certify the PR the host reads.
+        produced_base = "e" * 40 if mutation == "producer-base-differs" else base
+        produced_pr = pr + 1 if mutation == "producer-pr-differs" else pr
+        bound = engineering_completion_subject(REPO, ISSUE, produced_pr, HEAD, produced_base, body, payload_claims)
         raw = [
             {
                 "id": index,
@@ -268,6 +272,8 @@ def authenticated_checks(monkeypatch):
                 return {"number": ISSUE, "body": revision}
             if path.endswith(f"/pulls/{pr}"):
                 head = "c" * 40 if mutation == "pr-moved" and calls.count(path) > 1 else HEAD
+                if mutation == "stale-claimed-head":
+                    head = "c" * 40  # PR already advanced; caller still claims the green HEAD
                 return {
                     "number": pr if mutation != "wrong-pr" else pr + 1,
                     "state": "open",
@@ -346,7 +352,7 @@ def test_registered_route_accepts_only_host_observed_ci_and_qa(authenticated_che
         "wrong-validation-app", "wrong-qa-app", "wrong-check-head", "stale-qa",
         "negative-qa", "ambiguous", "skipped", "partial", "issue-moved", "pr-moved",
         "same-pin", "generic-actions", "missing-pins", "wrong-policy-repo", "wrong-pr", "altered-criterion",
-        "altered-live-evidence",
+        "altered-live-evidence", "producer-base-differs", "producer-pr-differs", "stale-claimed-head",
     ],
 )
 def test_forged_stale_or_incomplete_provider_evidence_stays_nonterminal(
@@ -424,3 +430,99 @@ def test_public_batch_refuses_duplicate_lane_before_issue_read(read_issues):
     with pytest.raises(ValueError, match="lane issue numbers must be unique"):
         _batch(_engineering(), _engineering())
     assert calls == []
+
+
+def _no_pr(issue=ISSUE, reason="current-main-satisfies", *dispositions, body=ENGINEERING, **overrides):
+    return {
+        "issue_number": issue,
+        "current_state": "open",
+        "repository_gap": "no",
+        "implementation_authorized": False,
+        "pr_required": "no",
+        "no_pr_reason": reason,
+        "canonical_no_pr_evidence_verified": True,
+        "remaining_owner": "ChatGPT Orchestrator",
+        "current_issue_body_digest": issue_body_digest(body),
+        "satisfaction": _snapshot(issue, body, *(dispositions or ("satisfied", "satisfied"))),
+        **overrides,
+    }
+
+
+def _no_pr_batch(*lanes):
+    return mcp_server.classify_agent_os_issue_batch_completion_tool(
+        repository=REPO, issue_number=4402, lane_evidence=list(lanes)
+    )
+
+
+CONSUMER = parse_criteria_section(ENGINEERING)[1].identity
+REACQUIRE = "reacquire-current-acceptance-evidence"
+
+
+@pytest.mark.parametrize("reason, dispositions, codes", [
+    ("current-main-satisfies", ("satisfied", "satisfied"), ["no-pr-terminal:current-main-satisfies"]),
+    ("external-only", ("satisfied", "unsatisfied"),
+     ["no-pr-terminal:external-only", "no-pr-residual-criteria-owned-by-remaining-owner"]),
+    ("authorization-blocked", ("unsatisfied", "unsatisfied"),
+     ["no-pr-terminal:authorization-blocked", "no-pr-residual-criteria-owned-by-remaining-owner"]),
+])
+def test_mcp_no_pr_lane_bound_to_canonical_scope_stays_terminal(read_issues, reason, dispositions, codes):
+    calls = read_issues({ISSUE: ENGINEERING})
+    result = _no_pr_batch(_no_pr(ISSUE, reason, *dispositions))
+    assert calls == [(REPO, ISSUE)]
+    assert result["terminal"] is True and result["agent_os_continuation"]["terminal"] is True
+    residual = reason != "current-main-satisfies"
+    assert result["residual_criteria_issue_numbers"] == ([ISSUE] if residual else [])
+    assert result["reason_codes"] == ["all-selected-lanes-terminal"] + (
+        ["no-pr-residual-criteria-remain"] if residual else []
+    )
+    lane = result["lanes"][0]
+    assert lane["reason_codes"] == codes
+    expected = [f"{i}:{e.identity}:unsatisfied" for (i, e), d in
+                zip(enumerate(parse_criteria_section(ENGINEERING), 1), dispositions) if d != "satisfied"]
+    assert lane["unresolved_criteria"] == expected
+
+
+@pytest.mark.parametrize("case, bodies, overrides, codes, action", [
+    ("caller-boolean-only", {ISSUE: ENGINEERING}, {"satisfaction": None},
+     ["assignment-criterion-evidence-missing"], REACQUIRE),
+    ("omitted-criterion", {ISSUE: ENGINEERING},
+     {"satisfaction": {**_snapshot(ISSUE, ENGINEERING, "satisfied"), "status": "complete"}},
+     ["assignment-criterion-population-mismatch", "assignment-criteria-incomplete"], REACQUIRE),
+    ("unfinished-consumer-relabelled-no-pr", {ISSUE: ENGINEERING},
+     {"satisfaction": _snapshot(ISSUE, ENGINEERING, "satisfied", "missing")},
+     ["assignment-criteria-incomplete"], "reconcile-unresolved-assignment-criteria"),
+    ("cross-issue-evidence", {ISSUE: ENGINEERING},
+     {"satisfaction": _snapshot(ISSUE + 1, ENGINEERING, "satisfied", "satisfied")},
+     ["assignment-criterion-issue-mismatch"], REACQUIRE),
+    ("body-changed-after-evidence", {ISSUE: ENGINEERING + "- [ ] docs\n"}, {},
+     ["canonical-assignment-revision-mismatch", "assignment-criterion-population-mismatch",
+      "assignment-criteria-incomplete"], REACQUIRE),
+    ("canonical-issue-unavailable", {}, {}, ["canonical-assignment-unavailable"], REACQUIRE),
+    ("no-criteria-section", {ISSUE: DRAFT}, {"current_issue_body_digest": issue_body_digest(DRAFT)},
+     ["canonical-assignment-criteria-unavailable", "assignment-criterion-issue-revision-stale"], REACQUIRE),
+])
+def test_mcp_no_pr_lane_cannot_hide_canonical_criteria(read_issues, case, bodies, overrides, codes, action):
+    read_issues(bodies)
+    result = _no_pr_batch(_no_pr(**overrides))
+    assert result["terminal"] is False
+    assert result["unfinished_issue_numbers"] == [ISSUE]
+    # Actionable, not blocked: the driver must keep working the lane.
+    continuation = result["agent_os_continuation"]
+    assert (continuation["terminal"], continuation["blocked"]) == (False, False)
+    assert continuation["action"] == "continue-incomplete-issue-lanes"
+    assert not any(value for key, value in result.items() if key.endswith("_authorized"))
+    lane = result["lanes"][0]
+    assert lane["terminal"] is False
+    assert lane["reason_codes"] == codes
+    assert lane["next_action"] == action
+
+
+def test_mcp_terminal_no_pr_sibling_cannot_hide_unfinished_no_pr_lane(read_issues):
+    read_issues({ISSUE: ENGINEERING, ISSUE + 1: ENGINEERING})
+    result = _no_pr_batch(
+        _no_pr(ISSUE, "external-only", "satisfied", "unsatisfied"),
+        _no_pr(ISSUE + 1, "current-main-satisfies", "satisfied", "missing"),
+    )
+    assert result["terminal"] is False
+    assert result["unfinished_issue_numbers"] == [ISSUE + 1]
+    assert result["lanes"][1]["unresolved_criteria"] == [f"2:{CONSUMER}:missing"]

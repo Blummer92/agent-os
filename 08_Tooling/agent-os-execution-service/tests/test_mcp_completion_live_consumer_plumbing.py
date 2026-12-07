@@ -8,10 +8,12 @@ from scripts.agent_os_candidate_packet_live_input import (
     SingleIssueTransportOutcome,
     SingleIssueTransportResult,
 )
+from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
 from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
 
 REPOSITORY = "Blummer92/agent-os"
 DRAFT_BODY = "assignment_goal: draft-pr-delivery\n"
+_NO_PR_BODY = "## Acceptance criteria\n- [ ] diagnostic packet\n- [ ] live host mutation\n"
 ISSUE = 2765
 IDENTITY = "chatgpt-host:agent-os"
 DELIVERED = "canonical-implementation-delivery-proven"
@@ -20,6 +22,30 @@ DELEGATED = "residual-live-acceptance-owned-by-current-successor"
 LIVE_UNPROVEN = "required-live-consumer-reachability-not-proven"
 PR_UNPROVEN = "canonical-pr-readback-not-proven"
 NEXT_ACTION_PROSE = "report-canonically-verified-draft-pr-delivery"
+
+
+def _no_pr_evidence(issue: int, body: str) -> dict[str, object]:
+    """Canonical no-PR binding (#2607): repository packet met, external step residual."""
+    entries = parse_criteria_section(body)
+    return {
+        "current_issue_body_digest": issue_body_digest(body),
+        "satisfaction": {
+            "repository": "Blummer92/agent-os",
+            "issue_number": issue,
+            "issue_body_digest": issue_body_digest(body),
+            "status": "incomplete",
+            "criteria": [
+                {
+                    "index": entry.index,
+                    "identity": entry.identity,
+                    "disposition": state,
+                    "reason_code": "criterion-satisfied" if state == "satisfied" else "evidence-missing",
+                    "evidence": ["criterion-source-observation"],
+                }
+                for entry, state in zip(entries, ("satisfied", "unsatisfied"))
+            ],
+        },
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +57,7 @@ def canonical_issue_reader(monkeypatch):
             calls.append((repository, number))
             return SingleIssueTransportResult(
                 outcome=SingleIssueTransportOutcome.OK,
-                item={"number": number, "body": DRAFT_BODY},
+                item={"number": number, "body": _NO_PR_BODY if number == 1386 else DRAFT_BODY},
             )
 
     monkeypatch.setattr(
@@ -242,11 +268,14 @@ def test_mcp_batch_no_pr_lane_cannot_ignore_required_live_consumer():
         "no_pr_reason": "external-only",
         "canonical_no_pr_evidence_verified": True,
         "remaining_owner": "ChatGPT Orchestrator",
+        **_no_pr_evidence(1386, _NO_PR_BODY),
     }
     reference = _batch(lane)
     assert reference["terminal"] is True
     assert reference["unfinished_issue_numbers"] == []
-    assert reference["lanes"][0]["reason_codes"] == ["no-pr-terminal:external-only"]
+    assert reference["lanes"][0]["reason_codes"] == [
+        "no-pr-terminal:external-only", "no-pr-residual-criteria-owned-by-remaining-owner",
+    ]
 
     result = _batch({**lane, **_direct(1386)})
     assert result["terminal"] is False

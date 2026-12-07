@@ -3,7 +3,8 @@
 This is a thin host projection over the existing #2220 single-issue mission
 completion admission. It creates no scheduler, persistence, retry, readiness,
 or write authority. PR-required lanes delegate to the canonical single-issue
-gate; no-PR lanes terminate only from finite caller-supplied canonical evidence.
+gate; no-PR lanes terminate only from finite canonical evidence bound to the
+authenticated issue scope and to that lane's remaining acceptance criteria.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from scripts.agent_os_execution_interface.continuation_driver import (
     completion_continuation_payload,
 )
 from scripts.agent_os_execution_interface.mission_completion_admission import (
+    evaluate_canonical_criterion_evidence,
     evaluate_mission_completion_admission,
 )
 
@@ -54,17 +56,26 @@ def classify_issue_batch_completion(
 
     terminal = all(bool(item["terminal"]) for item in lanes)
     unfinished = tuple(item["issue_number"] for item in lanes if not item["terminal"])
+    residual = tuple(
+        item["issue_number"] for item in lanes
+        if item["terminal"] and item.get("no_pr_reason") and item.get("unresolved_criteria")
+    )
     reasons = (
         ("all-selected-lanes-terminal",)
         if terminal
         else tuple(f"lane-{number}-not-terminal" for number in unfinished)
     )
+    if terminal and residual:
+        # #2607 rule 5: a terminal batch must not read as fully delivered when
+        # no-PR lanes leave named criteria with a non-repository owner.
+        reasons += ("no-pr-residual-criteria-remain",)
     return {
         "repository": repo,
         "issue_number": batch_issue,
         "lanes": list(lanes),
         "terminal": terminal,
         "unfinished_issue_numbers": list(unfinished),
+        "residual_criteria_issue_numbers": list(residual),
         "reason_codes": list(reasons),
         "agent_os_continuation": completion_continuation_payload(
             terminal=terminal,
@@ -221,9 +232,35 @@ def _classify_lane(repository: str, value: object, canonical_issue_bodies: dict[
         result["reason_codes"] = ["remaining-owner-not-proven"]
         return result
 
+    # #2607: a no-PR classification is insufficient unless it is bound to the
+    # current canonical issue scope and the lane's remaining criteria. Reuse the
+    # completion gate's reconciliation; a caller boolean cannot stand in for it.
+    evidence = evaluate_canonical_criterion_evidence(
+        repository=repository,
+        issue_number=issue,
+        canonical_issue_body=(canonical_issue_bodies or {}).get(issue),
+        current_issue_body_digest=value.get("current_issue_body_digest"),
+        satisfaction=value.get("satisfaction"),
+    )
+    result["unresolved_criteria"] = list(evidence.unresolved_criteria)
+    if any(code != "assignment-criteria-incomplete" for code in evidence.reason_codes):
+        result["reason_codes"] = list(evidence.reason_codes)
+        result["next_action"] = "reacquire-current-acceptance-evidence"
+        return result
+    if evidence.unresolved_criteria and no_pr_reason == "current-main-satisfies":
+        # Only this reason claims the repository contract is already met.
+        result["reason_codes"] = ["assignment-criteria-incomplete"]
+        result["next_action"] = "reconcile-unresolved-assignment-criteria"
+        return result
+
     result["no_pr_reason"] = no_pr_reason
     result["terminal"] = True
-    result["reason_codes"] = [f"no-pr-terminal:{no_pr_reason}"]
+    terminal_codes = [f"no-pr-terminal:{no_pr_reason}"]
+    if evidence.unresolved_criteria:
+        # Terminal for this lane only; the residual criteria stay named and
+        # owned by remaining_owner rather than disappearing into the batch.
+        terminal_codes.append("no-pr-residual-criteria-owned-by-remaining-owner")
+    result["reason_codes"] = terminal_codes
     return result
 
 

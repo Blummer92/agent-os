@@ -134,6 +134,9 @@ def test_snapshot_must_cover_original_population(change, expected, unresolved):
     ("independent_qa: required\nindependent_qa: required\n" + ISSUE_BODY,
      "assignment-qa-requirement-not-canonical"),
     ("independent_qa: unknown\n" + ISSUE_BODY, "assignment-qa-requirement-not-canonical"),
+    ("assignment_goal: engineering-verified\nassignment_goal: engineering-verified\n" + ISSUE_BODY,
+     "assignment-goal-not-canonical"),
+    ("assignment_goal: engineering\n" + ISSUE_BODY, "assignment-goal-not-canonical"),
 ])
 def test_canonical_assignment_controls(body, reason):
     result = classify(canonical_issue_body=body, current_issue_body_digest=issue_body_digest(body),

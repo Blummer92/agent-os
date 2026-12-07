@@ -11,10 +11,36 @@ from scripts.agent_os_candidate_packet_live_input import (
     SingleIssueTransportOutcome,
     SingleIssueTransportResult,
 )
+from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
 from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
 
 _DRAFT_BODY = "assignment_goal: draft-pr-delivery\n"
 _DRAFT_DIGEST = issue_body_digest(_DRAFT_BODY)
+_NO_PR_BODY = "## Acceptance criteria\n- [ ] diagnostic packet\n- [ ] live host mutation\n"
+
+
+def _no_pr_evidence(issue: int, body: str) -> dict[str, object]:
+    """Canonical no-PR binding (#2607): repository packet met, external step residual."""
+    entries = parse_criteria_section(body)
+    return {
+        "current_issue_body_digest": issue_body_digest(body),
+        "satisfaction": {
+            "repository": "Blummer92/agent-os",
+            "issue_number": issue,
+            "issue_body_digest": issue_body_digest(body),
+            "status": "incomplete",
+            "criteria": [
+                {
+                    "index": entry.index,
+                    "identity": entry.identity,
+                    "disposition": state,
+                    "reason_code": "criterion-satisfied" if state == "satisfied" else "evidence-missing",
+                    "evidence": ["criterion-source-observation"],
+                }
+                for entry, state in zip(entries, ("satisfied", "unsatisfied"))
+            ],
+        },
+    }
 
 
 @pytest.fixture
@@ -26,7 +52,7 @@ def read_draft_assignment(monkeypatch):
             calls.append((repository, number))
             return SingleIssueTransportResult(
                 outcome=SingleIssueTransportOutcome.OK,
-                item={"number": number, "body": _DRAFT_BODY},
+                item={"number": number, "body": _NO_PR_BODY if number == 1386 else _DRAFT_BODY},
             )
 
     monkeypatch.setattr(
@@ -642,16 +668,18 @@ def test_issue_batch_completion_tool_requires_pr_or_explicit_no_pr_terminal_proo
                 "no_pr_reason": "external-only",
                 "canonical_no_pr_evidence_verified": True,
                 "remaining_owner": "ChatGPT Orchestrator",
+                **_no_pr_evidence(1386, _NO_PR_BODY),
             },
         ],
     )
     assert read_draft_assignment == [("Blummer92/agent-os", 2600), ("Blummer92/agent-os", 1386)]
     assert result["terminal"] is True
     assert result["unfinished_issue_numbers"] == []
-    assert result["reason_codes"] == ["all-selected-lanes-terminal"]
+    assert result["reason_codes"] == ["all-selected-lanes-terminal", "no-pr-residual-criteria-remain"]
+    assert result["residual_criteria_issue_numbers"] == [1386]
     assert [(lane["terminal"], lane["reason_codes"]) for lane in result["lanes"]] == [
         (True, ["canonical-implementation-delivery-proven"]),
-        (True, ["no-pr-terminal:external-only"]),
+        (True, ["no-pr-terminal:external-only", "no-pr-residual-criteria-owned-by-remaining-owner"]),
     ]
     assert result["agent_os_continuation"]["terminal"] is True
     assert result["github_writes_authorized"] is False
