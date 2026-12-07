@@ -240,7 +240,11 @@ class ProtectedApprovalState:
         if old.record != expected_record:
             raise ProtectedStateBlocked("ckr6-protected-record-changed")
         try:
-            if reverify_current() is not True or verify_published() is not True:
+            # Status readback can take time while the PR advances to a new head.
+            # Check currentness AFTER the readback so a superseded head cannot
+            # advance the protected cursor merely because it was current before
+            # the remote status proof was fetched.
+            if verify_published() is not True or reverify_current() is not True:
                 raise ProtectedStateBlocked("ckr6-protected-publication-unverified")
         except ProtectedStateBlocked:
             raise
