@@ -1,0 +1,249 @@
+"""Independent local adversarial tests for the protected CKR6 state port."""
+from __future__ import annotations
+
+import importlib.util
+import os
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+source = Path(__file__).with_name("protected_state.py")
+spec = importlib.util.spec_from_file_location("protected_state", source)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+ProtectedApprovalState = module.ProtectedApprovalState
+Blocked = module.ProtectedStateBlocked
+
+REPO = "Blummer92/agent-os"
+PR = 4255
+A, B, C, D, F = (character * 40 for character in "abcdf")
+RECORD = b'acknowledged-signed-intake-record'
+
+
+@pytest.fixture
+def build(tmp_path):
+    directory = tmp_path / "trusted"
+    directory.mkdir(mode=0o700)
+    db = directory / "ckr6.db"
+    original = {"active": True, "record": RECORD}
+
+    def current(record):
+        return original["active"] and record == original["record"]
+
+    state = ProtectedApprovalState(db, original_is_active=current)
+    state.bootstrap()
+    return state, db, original, current
+
+
+def forward(*pairs):
+    allowed = set(pairs)
+
+    def compare(base, head):
+        if (base, head) not in allowed:
+            return {"status": "diverged", "merge_base_commit": {"sha": A}, "base_commit": {"sha": base}}
+        return {"status": "ahead", "merge_base_commit": {"sha": base}, "base_commit": {"sha": base}}
+
+    return compare
+
+
+def accept(state, head, *, compare=None, reverify=None, published=None):
+    state.record_published_head(
+        REPO, PR, head, expected_record=RECORD,
+        compare=compare or forward((A, B), (B, C), (A, C)),
+        reverify_current=reverify or (lambda: True),
+        verify_published=published or (lambda: True),
+    )
+
+
+def test_bootstrap_read_and_registration_survive_restart(build):
+    state, db, original, current = build
+    assert state.read_active(REPO, PR) is None
+    state.publish_active(REPO, PR, RECORD)
+    state.publish_active(REPO, PR, RECORD)
+    restarted = ProtectedApprovalState(db, original_is_active=current)
+    assert restarted.read_active(REPO, PR) == RECORD
+    assert restarted.snapshot(REPO, PR).latest_accepted_head is None
+
+
+def test_revoke_persists_and_cannot_restore(build):
+    state, db, original, current = build
+    state.publish_active(REPO, PR, RECORD)
+    state.revoke(REPO, PR)
+    assert state.read_active(REPO, PR) is None
+    restarted = ProtectedApprovalState(db, original_is_active=current)
+    assert restarted.read_active(REPO, PR) is None
+    with pytest.raises(Blocked, match="ckr6-protected-revoked"):
+        restarted.publish_active(REPO, PR, RECORD)
+    restarted.revoke(REPO, PR)  # repeat is idempotent
+
+
+def test_revoke_before_install_prevents_resurrection(build):
+    state, _, _, _ = build
+    state.revoke(REPO, PR)
+    with pytest.raises(Blocked, match="ckr6-protected-revoked"):
+        state.publish_active(REPO, PR, RECORD)
+
+
+def test_changed_original_intake_fails_closed(build):
+    state, db, original, current = build
+    state.publish_active(REPO, PR, RECORD)
+    original["active"] = False
+    with pytest.raises(Blocked, match="ckr6-protected-intake-revoked"):
+        state.read_active(REPO, PR)
+    with pytest.raises(Blocked, match="ckr6-protected-intake-revoked"):
+        state.publish_active(REPO, PR, RECORD)
+    with pytest.raises(Blocked, match="ckr6-protected-intake-revoked"):
+        state.record_published_head(REPO, PR, A, expected_record=RECORD,
+                                    compare=forward(), reverify_current=lambda: True,
+                                    verify_published=lambda: True)
+
+
+def test_conflicting_record_cannot_overwrite_original(build):
+    state, _, original, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    original["record"] = b"different-active-record"
+    with pytest.raises(Blocked, match="ckr6-protected-record-conflict"):
+        state.publish_active(REPO, PR, original["record"])
+
+
+def test_rewind_and_divergence_rejected_after_b_accepted(build):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    accept(state, A)
+    accept(state, B, compare=forward((A, B)))
+    with pytest.raises(Blocked, match="ckr6-protected-head-not-forward"):
+        accept(state, A)
+    with pytest.raises(Blocked, match="ckr6-protected-head-not-forward"):
+        accept(state, F)
+    accept(state, C, compare=forward((B, C)))
+    assert state.snapshot(REPO, PR).latest_accepted_head == C
+
+
+def test_duplicate_delivery_is_idempotent(build):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    accept(state, A)
+    accept(state, A, compare=lambda *_: pytest.fail("no compare for same head"))
+    assert state.snapshot(REPO, PR).latest_accepted_head == A
+
+
+def test_cas_refuses_concurrent_new_accepted_head(build):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    accept(state, A)
+
+    def race():
+        accept(state, B, compare=forward((A, B)))
+        return True
+
+    with pytest.raises(Blocked, match="ckr6-protected-state-changed"):
+        accept(state, C, compare=forward((A, C)), published=race)
+    assert state.snapshot(REPO, PR).latest_accepted_head == B
+
+
+def test_revoke_race_refuses_commit(build):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+
+    def race():
+        state.revoke(REPO, PR)
+        return True
+
+    with pytest.raises(Blocked, match="ckr6-protected-state-changed"):
+        accept(state, A, published=race)
+    assert state.read_active(REPO, PR) is None
+
+
+@pytest.mark.parametrize("proof_name", ["reverify", "published"])
+def test_missing_proof_refused(build, proof_name):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    kwargs = {"reverify": lambda: False} if proof_name == "reverify" else {"published": lambda: False}
+    with pytest.raises(Blocked, match="ckr6-protected-publication-unverified"):
+        accept(state, A, **kwargs)
+    assert state.snapshot(REPO, PR).latest_accepted_head is None
+
+
+def test_forged_expected_record_fails(build):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    with pytest.raises(Blocked, match="ckr6-protected-record-changed"):
+        state.record_published_head(REPO, PR, A, expected_record=b"forged",
+                                    compare=forward(), reverify_current=lambda: True,
+                                    verify_published=lambda: True)
+
+
+def test_store_missing_after_restart_is_not_empty_approval(build):
+    state, db, _, current = build
+    state.publish_active(REPO, PR, RECORD)
+    db.unlink()
+    with pytest.raises(Blocked, match="ckr6-protected-source-unavailable"):
+        ProtectedApprovalState(db, original_is_active=current).read_active(REPO, PR)
+
+
+def test_untrusted_file_permissions_refused(build):
+    state, db, _, _ = build
+    os.chmod(db, 0o644)
+    with pytest.raises(Blocked, match="ckr6-protected-file-untrusted"):
+        state.read_active(REPO, PR)
+
+
+def test_corrupt_record_fails_closed(build):
+    state, db, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    with sqlite3.connect(db) as con:
+        con.execute("UPDATE approvals SET record = ? WHERE repository=? AND pr_number=?", (b"tampered", REPO, PR))
+    with pytest.raises(Blocked, match="ckr6-protected-record-corrupt"):
+        state.read_active(REPO, PR)
+
+
+def test_bad_compare_and_missing_store_guards(build):
+    state, _, _, _ = build
+    with pytest.raises(Blocked, match="ckr6-protected-approval-missing"):
+        state.require_progression(REPO, PR, A, compare=forward())
+    state.publish_active(REPO, PR, RECORD)
+    accept(state, A)
+    with pytest.raises(Blocked, match="ckr6-protected-progression-unavailable"):
+        state.require_progression(REPO, PR, B, compare=lambda *_: (_ for _ in ()).throw(OSError("private")))
+    with pytest.raises(Blocked, match="ckr6-protected-head-not-forward"):
+        state.require_progression(REPO, PR, B, compare=lambda *_: {"status": "ahead", "base_commit": {"sha": A}, "merge_base_commit": {"sha": F}})
+
+
+def test_init_requires_private_directory(tmp_path):
+    directory = tmp_path / "untrusted"
+    directory.mkdir(mode=0o755)
+    with pytest.raises(Blocked, match="ckr6-protected-directory-untrusted"):
+        ProtectedApprovalState(directory / "db", original_is_active=lambda r: True).bootstrap()
+
+
+def test_forged_progression_proof_denied(build):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    accept(state, A)
+    with pytest.raises(Blocked, match="ckr6-protected-head-not-forward"):
+        state.require_progression(REPO, PR, B, compare=lambda *_: {"status": "ahead", "base_commit": {"sha": A}})
+
+
+def test_missing_pub_proof_callback_denied(build):
+    state, _, _, _ = build
+    state.publish_active(REPO, PR, RECORD)
+    with pytest.raises(Blocked, match="ckr6-protected-publication-unavailable"):
+        state.record_published_head(
+            REPO, PR, A, expected_record=RECORD,
+            compare=forward(), reverify_current=None,
+            verify_published=lambda: True,
+        )
+
+
+def test_conflicting_record_on_restart_denied(build):
+    state, db, original, current = build
+    state.publish_active(REPO, PR, RECORD)
+    state.record_published_head(REPO, PR, A, expected_record=RECORD,
+                                compare=forward(), reverify_current=lambda: True,
+                                verify_published=lambda: True)
+    state2 = ProtectedApprovalState(db, original_is_active=current)
+    assert state2.snapshot(REPO, PR).latest_accepted_head == A
+    original["active"] = False
+    with pytest.raises(Blocked, match="ckr6-protected-intake-revoked"):
+        state2.snapshot(REPO, PR)
