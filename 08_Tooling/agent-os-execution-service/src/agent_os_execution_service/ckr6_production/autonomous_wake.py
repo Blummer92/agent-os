@@ -6,7 +6,7 @@ choose protected state, run code, or publish a verdict.
 """
 from __future__ import annotations
 
-import hashlib
+from dataclasses import dataclass
 import hmac
 import json
 import re
@@ -16,13 +16,30 @@ from .autonomous_runner import CycleOutcome, enqueue_live_pr
 
 _REPO = "Blummer92/agent-os"
 _SIG = re.compile(r"sha256=[0-9a-f]{64}\Z")
-_EVENTS = frozenset({"opened", "synchronize", "reopened"})
+_EVENTS = frozenset({"opened", "synchronize", "reopened", "edited"})
 _MAX_PAYLOAD = 256 * 1024
 _MAX_ASSIGNMENTS = 100
 
 
 class WakeBlocked(ValueError):
     """Finite reason; no event body, credential or provider text exposed."""
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedPrAssignment:
+    """A trusted registry enumeration record, never a webhook-derived grant."""
+    repository: str
+    pr_number: int
+    linked_issue_numbers: tuple[int, ...]
+
+    def validate(self):
+        if (self.repository != _REPO or type(self.pr_number) is not int
+                or self.pr_number < 1
+                or type(self.linked_issue_numbers) is not tuple
+                or len(self.linked_issue_numbers) != 1
+                or type(self.linked_issue_numbers[0]) is not int
+                or self.linked_issue_numbers[0] < 1):
+            raise WakeBlocked("ckr6-wake-assignment-invalid")
 
 
 def _json(body: bytes) -> dict:
@@ -60,7 +77,7 @@ def receive_pr_webhook(
     if not hmac.compare_digest(signature, expected):
         raise WakeBlocked("ckr6-wake-unauthenticated")
     event = _json(body)
-    if event.get("action") not in _EVENTS:
+    if type(event.get("action")) is not str or event["action"] not in _EVENTS:
         return CycleOutcome("ignored", None)
     repo = event.get("repository")
     pull = event.get("pull_request")
