@@ -360,6 +360,13 @@ def test_human_approval_custody_ignores_bot_approval_command() -> None:
     assert result.source_comment_id == 500
 
 
+def test_numeric_owner_provenance_preserves_case_insensitive_login() -> None:
+    owner = _owner_item()
+    owner["user"]["login"] = OWNER.lower()
+    result = _through_host([owner])
+    assert result.status is Status.CURRENT
+
+
 def test_513_untrusted_comments_do_not_exhaust_authorization_snapshot() -> None:
     items = _bot_items(513) + [_owner_item(comment_id=8000)]
     reader = _Reader(items)
