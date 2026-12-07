@@ -48,11 +48,11 @@ def _body(**changes: object) -> str:
 
 
 def _comment(comment_id: int = 1, *, author: str = "Blummer92", text: str | None = None, created_at: str = "2026-08-17T17:01:00Z") -> ExecutionAuthorizationCommentSnapshot:
-    return ExecutionAuthorizationCommentSnapshot(comment_id=comment_id, author_login=author, created_at=created_at, body=_body() if text is None else text)
+    return ExecutionAuthorizationCommentSnapshot(comment_id=comment_id, author_login=author, author_account_id=32861845 if author == "Blummer92" else 101, created_at=created_at, updated_at=created_at, body=_body() if text is None else text)
 
 
 def _snapshot(comments: tuple[ExecutionAuthorizationCommentSnapshot, ...] = (), *, complete: bool = True, owner: str = "Blummer92", owner_type: str = "User") -> ExecutionAuthorizationSourceSnapshot:
-    return ExecutionAuthorizationSourceSnapshot(repository="Blummer92/agent-os", issue_number=1226, owner_login=owner, owner_type=owner_type, comments_complete=complete, comments=comments)
+    return ExecutionAuthorizationSourceSnapshot(repository="Blummer92/agent-os", issue_number=1226, owner_login=owner, owner_account_id=32861845, owner_type=owner_type, comments_complete=complete, comments=comments)
 
 
 class _Transport:
@@ -324,6 +324,7 @@ def test_v2_source_fail_closed_semantics_and_single_transport_read() -> None:
                 repository="Other/repo",
                 issue_number=1226,
                 owner_login="Blummer92",
+                owner_account_id=32861845,
                 owner_type="User",
                 comments_complete=True,
                 comments=(),
@@ -335,6 +336,7 @@ def test_v2_source_fail_closed_semantics_and_single_transport_read() -> None:
                 repository="Blummer92/agent-os",
                 issue_number=1227,
                 owner_login="Blummer92",
+                owner_account_id=32861845,
                 owner_type="User",
                 comments_complete=True,
                 comments=(),
