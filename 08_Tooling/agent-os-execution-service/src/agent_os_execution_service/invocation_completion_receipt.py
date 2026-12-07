@@ -575,14 +575,21 @@ class InvocationCompletionStore:
             raise TypeError("timeout_seconds must be a number")
         if not math.isfinite(timeout_seconds) or timeout_seconds < 0:
             raise ValueError("timeout_seconds must be finite and >= 0")
+        if not isinstance(poll_interval_seconds, (int, float)) or isinstance(
+            poll_interval_seconds, bool
+        ):
+            raise TypeError("poll_interval_seconds must be a number")
+        if not math.isfinite(poll_interval_seconds) or poll_interval_seconds <= 0:
+            raise ValueError("poll_interval_seconds must be finite and > 0")
         deadline = time.monotonic() + float(timeout_seconds)
         while True:
             found = self.find_completed(handoff_id)
             if found is not None:
                 return found
-            if time.monotonic() >= deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 return None
-            time.sleep(poll_interval_seconds)
+            time.sleep(min(poll_interval_seconds, remaining))
 
     def verify_writable(self) -> None:
         """Fail fast when the receipts or claims directory cannot be written.

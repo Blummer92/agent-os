@@ -369,3 +369,40 @@ def test_wait_for_completed_rejects_infinite_timeout(tmp_path):
     for timeout in (float("inf"), float("-inf")):
         with pytest.raises(ValueError, match="finite"):
             store.wait_for_completed(H, timeout_seconds=timeout)
+
+
+def test_receipt_poll_never_sleeps_past_remaining_wait_budget(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from agent_os_execution_service import invocation_completion_receipt as receipt_module
+
+    store = _store(tmp_path)
+    clock = [0.0]
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(
+        receipt_module, "time",
+        SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep),
+    )
+    assert store.wait_for_completed(H, timeout_seconds=0.125, poll_interval_seconds=10) is None
+    assert sleeps == [0.125]
+
+
+@pytest.mark.parametrize("interval,error", [
+    (0, ValueError), (-1, ValueError), (float("inf"), ValueError),
+    (float("nan"), ValueError), (True, TypeError), ("0.05", TypeError),
+])
+def test_receipt_poll_rejects_invalid_interval_before_read(
+    tmp_path, monkeypatch, interval, error
+):
+    store = _store(tmp_path)
+
+    def unexpected_read(_):
+        pytest.fail("invalid polling policy reached the store")
+
+    monkeypatch.setattr(store, "find_completed", unexpected_read)
+    with pytest.raises(error, match="poll_interval_seconds"):
+        store.wait_for_completed(H, timeout_seconds=0, poll_interval_seconds=interval)
