@@ -23,7 +23,12 @@ from agent_os_execution_service.ckr6_model_gateway import (
     StopBoundary,
 )
 
-from ckr_v2_fixtures import FakeClock, RecordingProvider
+from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+
+from ckr_v2_fixtures import (
+    CFG, HOST, FakeClock, RecordingProvider, env, guidance_gateway, issue_start,
+    lesson, notion_row, selected_reader,
+)
 
 REPO = "Blummer92/agent-os"
 ISSUE = 4001
@@ -376,7 +381,7 @@ print(json.dumps(out))
 
 @pytest.fixture()
 def provider_process():
-    from agent_os_execution_service.ckr6_model_gateway.fake_provider import FakeProviderProcess
+    from ckr6_fake_provider_process import FakeProviderProcess
     provider = FakeProviderProcess.start()
     try:
         yield provider
@@ -384,7 +389,7 @@ def provider_process():
         provider.stop()
 
 
-def run_worker(gateway, binding, provider, *, source=None):
+def run_worker(gateway, binding, provider, *, source=None, one_shot_pilot=False):
     from agent_os_execution_service.ckr6_model_gateway import worker_client
     from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer
     from agent_os_execution_service.ckr6_model_gateway.supervisor import (
@@ -396,7 +401,7 @@ def run_worker(gateway, binding, provider, *, source=None):
     for p in workdir.iterdir():
         os.chmod(p, 0o644)
     parent_sock, child_sock = socket.socketpair()
-    server = GatewayRpcServer(gateway, binding)
+    server = GatewayRpcServer(gateway, binding, one_shot_pilot=one_shot_pilot)
     thread = threading.Thread(target=server.serve, args=(parent_sock,), daemon=True)
     thread.start()
     try:
@@ -418,7 +423,7 @@ def run_worker(gateway, binding, provider, *, source=None):
 
 def test_direct_provider_access_is_impossible_for_an_isolated_worker(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=lambda env, rid: None, backend=backend)
     binding = request(prompt="")
     seen = run_worker(gateway, binding, provider_process)
@@ -444,7 +449,7 @@ def test_direct_provider_access_is_impossible_for_an_isolated_worker(provider_pr
 
 def test_admitted_scenario_reaches_the_provider_only_through_the_gateway(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=sufficient_result, backend=backend)
     seen = run_worker(gateway, request(prompt=""), provider_process)
     stats = provider_process.stats()
@@ -505,7 +510,7 @@ print(json.dumps(out))
 
 def test_continuation_stream_and_subagent_reach_the_provider_only_through_receipted_gateway_calls(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=sufficient_result, backend=backend)
     seen = run_worker(gateway, request(prompt=""), provider_process, source=FULL_WORKER_SOURCE)
     stats = provider_process.stats()
@@ -1012,13 +1017,15 @@ def rpc_pair(gateway, binding=None, **kw):
     a, b = socket.socketpair()
     server = GatewayRpcServer(gateway, binding or request(prompt=""), **kw)
     threading.Thread(target=server.serve, args=(a,), daemon=True).start()
-    return server, GatewayClient(os.dup(b.fileno()))
+    # Transfer the worker fd to the client rather than leaving a second handle.
+    return server, GatewayClient(b.detach())
 
 
 def test_rpc_rejects_malformed_oversized_extra_field_and_foreign_frames():
     gateway, store, backend, _ = build()
     server, client = rpc_pair(gateway)
     assert client.raw({"method": "nope"})["reason"] == "bad-frame"
+    assert client.invoke()["reason"] == "one-shot-pilot-not-enabled"
     assert client.raw({"method": "open", "session": "x"})["reason"] == "bad-frame"
     assert client.raw({"method": "open", "task_reference": "other task"})["reason"] == "bad-frame"  # no identity override
     assert client.raw({"method": "open", "repository": "Other/repo"})["reason"] == "bad-frame"
@@ -1827,3 +1834,292 @@ def test_supervisor_missing_readiness_kills_and_reaps_child(monkeypatch, tmp_pat
             if child.poll() is None:
                 os.killpg(child.pid, signal.SIGKILL)
                 child.wait()
+
+
+def _hosted_privileged_pythonpath(service: Path) -> str:
+    """Pin only checkout import roots; never inherit a caller's PYTHONPATH.
+
+    The repo root is needed for 'scripts.agent_os_candidate_packet', imported
+    transitively while collecting the one-shot isolation test.
+    """
+    repository = service.parents[1]
+    return os.pathsep.join((str(repository), str(service / "src"),
+                            str(repository / "src")))
+
+
+def test_hosted_privileged_pythonpath_includes_repo_without_inheriting_loader_hooks(monkeypatch):
+    service = Path(__file__).resolve().parents[1]
+    repository = service.parents[1]
+    monkeypatch.setenv("PYTHONPATH", "/tmp/unsafe-inherited-import-hook")
+    assert _hosted_privileged_pythonpath(service).split(os.pathsep) == [
+        str(repository), str(service / "src"), str(repository / "src"),
+    ]
+    assert "/tmp/unsafe-inherited-import-hook" not in _hosted_privileged_pythonpath(service)
+
+
+def _run_one_shot_on_hosted_privileged_runner() -> None:
+    """Run the REAL isolated worker test, never downgrade a hosted skip to a pass.
+
+    GitHub-hosted Linux has passwordless sudo, but the aggregate suite runs as
+    an ordinary user. Isolate the single root test in a sanitized subprocess
+    and validate its independent JUnit result. No GitHub/provider credentials
+    are inherited by that child. Other environments retain the fail-closed
+    skip; the CI completeness gate decides whether a skip is permitted.
+    """
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
+    if (os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"):
+        pytest.skip("one-shot worker witness requires a qualified isolation host")
+    if shutil.which("sudo") is None:
+        pytest.fail("github-hosted-privileged-witness-sudo-missing")
+
+    service = Path(__file__).resolve().parents[1]
+    repo = service.parents[1]
+    python = Path(sys.executable).resolve()
+    libdir = python.parents[1] / "lib"
+    with tempfile.TemporaryDirectory(prefix="ckr6-privileged-junit-") as tmp:
+        junit = Path(tmp) / "one-shot-privileged.xml"
+        env_args = [
+            "PATH=/usr/bin:/bin",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1",
+            f"PYTHONPATH={_hosted_privileged_pythonpath(service)}",
+            "AOS_CKR6_CI_PRIVILEGED_WITNESS=1",
+        ]
+        if libdir.is_dir():
+            env_args.append(f"LD_LIBRARY_PATH={libdir}")
+        command = [
+            "sudo", "-n", "-H", "/usr/bin/env", "-i", *env_args,
+            str(python), "-m", "pytest", "-q", "-rs",
+            "-p", "no:cacheprovider", "-o", "addopts=",
+            str(Path(__file__).resolve()) + "::test_isolated_worker_one_shot_guidance_pilot",
+            f"--junitxml={junit}",
+        ]
+        try:
+            result = subprocess.run(
+                command, cwd=service, text=True, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, timeout=120, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            pytest.fail(f"privileged-witness-not-executed:{type(exc).__name__}")
+        assert result.returncode == 0, result.stdout[-6000:]
+        assert junit.is_file(), "privileged witness did not produce JUnit"
+        root = ET.parse(junit).getroot()
+        suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+        assert len(suites) == 1, "privileged witness JUnit shape invalid"
+        counts = suites[0].attrib
+        assert (int(counts.get("tests", -1)) == 1
+                and int(counts.get("failures", -1)) == 0
+                and int(counts.get("errors", -1)) == 0
+                and int(counts.get("skipped", -1)) == 0), (
+                    "privileged witness must execute exactly one passing test: "
+                    + str(counts)
+        )
+
+
+def _assert_privileged_witness_isolation_available(*, available: bool) -> None:
+    """A sanitized privileged child must fail explicitly, never recurse into a skip."""
+    if not available and os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
+        from agent_os_execution_service.ckr6_model_gateway import supervisor
+        pytest.fail(
+            "privileged-witness-isolation-unavailable:"
+            f"root={os.geteuid() == 0};"
+            f"unshare={hasattr(os, 'unshare')};"
+            f"worker-uid-mapped={supervisor._uid_mapped(supervisor._DEFAULT_WORKER_UID_START)}"
+        )
+
+
+def test_privileged_witness_capability_failure_is_not_skipped(monkeypatch):
+    """Never count an unavailable privileged worker as a skipped witness."""
+    monkeypatch.setenv("AOS_CKR6_CI_PRIVILEGED_WITNESS", "1")
+    with pytest.raises(pytest.fail.Exception, match="privileged-witness-isolation-unavailable"):
+        _assert_privileged_witness_isolation_available(available=False)
+    _assert_privileged_witness_isolation_available(available=True)
+
+
+def test_isolated_worker_one_shot_guidance_pilot(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_model_gateway import supervisor
+    from test_ckr6_production_e2e import assert_observation_and_worker_requests, stage_worker_script
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import meta
+
+    if os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
+        assert os.geteuid() == 0, "privileged child marker without root"
+        # The dropped UID must be able to traverse the worker interpreter path.
+        assert os.path.isfile("/usr/bin/python3")
+        monkeypatch.setattr(sys, "executable", "/usr/bin/python3")
+    available = supervisor.isolation_available()
+    _assert_privileged_witness_isolation_available(available=available)
+    if not available:
+        return _run_one_shot_on_hosted_privileged_runner()
+    # Isolate test allocator state; the production host and spawner are unmodified.
+    monkeypatch.setattr(supervisor, "_DEFAULT_ALLOCATOR", make_allocator())
+    source = r"""
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from worker_client import GatewayClient
+client = GatewayClient(int(os.environ["AOS_GATEWAY_FD"]))
+first, repeat = client.invoke(), client.invoke()
+print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
+                  "admitted": first["admitted"], "repeat": repeat["reason"],
+                  "env_keys": sorted(os.environ)}))
+"""
+    worker_uids = set()
+    with tempfile.TemporaryDirectory(prefix="aos-host-witness-") as directory:
+        stage = Path(directory)
+        stage.chmod(0o755)  # synthetic worker files only; config stays in the private fixture
+        script = stage_worker_script(stage / "worker.py", source)
+        for file in stage.iterdir():
+            file.chmod(0o644)
+        for match in (True, False):
+            case = tmp_path / str(match)
+            case.mkdir()
+            rows = [lesson()] if match else []
+            with production(case, rows=rows) as (service, sim, provider, *_):
+                host = service.host()
+                task = meta(task_id=f"witness-{match}")
+                session = host.start_task(task)
+                assert session.observation.reason == "result-consumed"
+                assert session.observation.completed_no_match is not match
+                assert sim.posts == 1
+                proc, _ = host.spawn_worker(
+                    task.task_id, [sys.executable, "-I", str(script)], prompt_binding="Check the exact task.")
+                try:
+                    stdout, stderr = proc.communicate(timeout=60)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+                    pytest.fail("isolated host worker timed out")
+                assert proc.returncode == 0, stderr.decode()
+                seen = json.loads(stdout)
+                assert seen["uid"] == seen["euid"] == seen["gid"] == proc.aos_uid
+                assert seen["uid"] not in {0, os.geteuid(), *worker_uids}
+                worker_uids.add(seen["uid"])
+                assert {"PATH", "AOS_GATEWAY_FD"} <= set(seen["env_keys"]) <= {"PATH", "AOS_GATEWAY_FD", "LC_CTYPE"}
+                assert seen["admitted"] is match and seen["repeat"] == "one-shot-pilot-already-used"
+                assert_observation_and_worker_requests(sim, service, session.observation)
+                assert len(provider.prompts) == int(match)
+                composed = [event["context_sha256"] for event in service.gateway.trace_log
+                            if event["event"] == "advisory-guidance-composed"]
+                assert composed == [sha256_text(prompt) for prompt in provider.prompts]
+
+
+def test_rpc_one_shot_requires_configured_guidance_and_host_bound_prompt():
+    from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer
+
+    clock, github = env([lesson()])
+    provider = RecordingProvider()
+    unconfigured = ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep)
+    with pytest.raises(ValueError, match="^one-shot-pilot-requires-guidance$"):
+        GatewayRpcServer(unconfigured, issue_start(), one_shot_pilot=True)
+    configured, _, _ = guidance_gateway([lesson()], fetch=selected_reader([lesson()]))
+    with pytest.raises(ValueError, match="^one-shot-pilot-requires-bound-issue-start$"):
+        GatewayRpcServer(configured, issue_start(prompt=""), one_shot_pilot=True)
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_rpc_one_shot_keeps_the_host_binding_and_is_single_use(matches):
+    rows = [lesson()] if matches else [
+        notion_row(9, title="Unrelated deployment lesson", area="Automation", learning_type="Deployment lesson")
+    ]
+    gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
+    task = issue_start(prompt="Verify the bound scheduler task.")
+    _, client = rpc_pair(gateway, task, one_shot_pilot=True)
+    try:
+        assert client.open()["reason"] == "one-shot-pilot-only"
+        assert client.raw({"method": "invoke", "prompt": "Unbound sample."})["reason"] == "bad-frame"
+        assert provider.prompts == [] and github.posts == 0
+        outcome = client.invoke()
+        assert outcome["admitted"] is matches
+        assert outcome["output"] == ("model-output-1" if matches else None)
+        assert client.invoke()["reason"] == "one-shot-pilot-already-used"
+    finally:
+        client._file.close()
+        client._sock.close()
+
+    assert github.posts == 1
+    if matches:
+        prompt, = provider.prompts
+        assert prompt.endswith("TASK:\n" + task.prompt)
+        event, = [event for event in gateway.trace_log if event["event"] == "advisory-guidance-composed"]
+        assert event["context_sha256"] == sha256_text(prompt)
+    else:
+        assert provider.prompts == []
+
+
+def test_rpc_one_shot_does_not_send_unadorned_prompt_when_guidance_not_needed():
+    rows = [lesson()]
+    gateway, provider, _ = guidance_gateway(rows, fetch=selected_reader(rows))
+    task = issue_start(prompt="Fix a typo.").with_(
+        task_reference="Fix a typo.", known_knowledge_refs=(), capability_keywords=(), ecosystem_hints=(),
+    )
+    _, client = rpc_pair(gateway, task, one_shot_pilot=True)
+    try:
+        assert client.invoke()["reason"] == "one-shot-pilot-guidance-required"
+    finally:
+        client._file.close()
+        client._sock.close()
+    assert provider.prompts == []
+    assert gateway.stats.receipts_issued == 0
+
+
+def test_stream_observer_reports_success_after_completion_event():
+    gateway, store, backend, _ = build()
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    assert list(gateway.invoke_stream(request())) == ["a", "b", "c"]
+    assert seen[-1]["reason"] == "stream-finished" and seen[-1]["admitted"] is True
+    assert seen[-1]["invocation_id"] == request().invocation_id
+    assert any(item["event"] == "model-stream-completed" for item in seen[-1]["events"])
+
+
+def test_stream_observer_reports_failure_after_partial_provider_exception():
+    class Flaky(RecordingProvider):
+        def stream(self, prompt):
+            self.calls.append(prompt)
+            yield "partial"
+            raise ConnectionError("failed")
+    gateway, store, backend, _ = build(backend=Flaky())
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    with pytest.raises(StopBoundary, match="stream-aborted-no-retry"):
+        list(gateway.invoke_stream(request()))
+    assert seen[-1]["reason"] == "stream-aborted-no-retry" and seen[-1]["admitted"] is False
+    assert not any(item["event"] == "model-stream-completed" for item in seen[-1]["events"])
+
+
+def test_stream_cleanup_failure_is_not_reported_as_completion():
+    class FailingCleanup:
+        def __iter__(self):
+            return iter(("last chunk",))
+
+        def close(self):
+            raise OSError("cannot close stream")
+
+    class CleanupBackend(RecordingProvider):
+        def stream(self, prompt):
+            self.calls.append(prompt)
+            return FailingCleanup()
+
+    gateway, _, backend, _ = build(backend=CleanupBackend())
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    stream = gateway.invoke_stream(request())
+    assert next(stream) == "last chunk"
+    with pytest.raises((StopBoundary, OSError)) as failure:
+        next(stream)
+    assert len(backend.calls) == 1
+    assert [(row["admitted"], row["reason"]) for row in seen] == [
+        (False, "stream-aborted-no-retry"),
+    ]
+    assert isinstance(failure.value, StopBoundary)
+    assert failure.value.reason == "stream-aborted-no-retry"
+    terminal = [e["event"] for e in seen[0]["events"] if e["event"].startswith("model-stream-")]
+    assert terminal == ["model-stream-started", "model-stream-failed-after-partial"]

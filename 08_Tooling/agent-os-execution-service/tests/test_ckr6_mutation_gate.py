@@ -16,9 +16,11 @@ insufficient result must block, not admit.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from agent_os_execution_service import ckr6_mutation_gate
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_github_reader import (GitHubIssueCommentReader, GitHubIssueCommentReadUnavailable)
 from agent_os_execution_service.ckr6_mutation_gate import (
@@ -908,6 +910,7 @@ def test_head_observation_uses_exact_provider_run_not_unrelated_runs():
         _run_record("2026-11-11T08:00:00Z", head="0" * 40),
         _run_record("2026-11-11T08:30:00Z", branch="other-branch"),
         _run_record("2026-11-11T08:45:00Z", number=999),
+        _run_record("2026-11-11T08:50:00Z") | {"path": ".github/workflows/unrelated.yml"},
         relevant,
     ]
     http_get, calls = _run_http([_run_listing(wrong)])
@@ -935,6 +938,19 @@ def test_head_observation_without_run_fails_closed():
     http_get, _ = _run_http([_run_listing([])])
     reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
     assert reader.read_head_observed_at(REPOSITORY, HEAD_BRANCH, HEAD_SHA, ISSUE + 10) is None
+
+
+def test_head_observation_refuses_workflow_decoder_depth_error(monkeypatch):
+    http_get, _ = _run_http([_run_listing([])])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+
+    def depth_error(_text):
+        raise RecursionError
+
+    monkeypatch.setattr(ckr6_mutation_gate, "json",
+                        SimpleNamespace(loads=depth_error, JSONDecodeError=json.JSONDecodeError))
+    with pytest.raises(GitHubIssueCommentReadUnavailable, match="invalid workflow run JSON"):
+        reader.read_head_observed_at(REPOSITORY, HEAD_BRANCH, HEAD_SHA, ISSUE + 10)
 
 
 @pytest.mark.parametrize("record", [

@@ -1,8 +1,12 @@
-"""Finite host-side Stage A CKR6 handoff using the existing GitHub connector.
+"""Finite host-side CKR6 task-start handoff over the host's GitHub connector.
 
-Install this at the trusted task start, not inside a worker or tool callable by
-the worker. Adapters must use the host's existing authorized GitHub connector.
-An observation carries neither launch admission nor PR landing authority.
+Registered by ``ckr6_production.host.TrustedCoderHost.start_task``, which runs it
+in the trusted host process through the durable
+``FileTaskRequestJournal`` and the production ``GitHubRestTransport``, before
+any edit or worker is allowed. It is never callable from a worker. CKR6 stays
+off unless the production config enables it. An observation carries neither
+launch admission nor PR landing authority. Provider access is decided by the
+gateway; a landing decision requires separate verification.
 """
 from __future__ import annotations
 
@@ -31,6 +35,10 @@ Record = Mapping[str, object]
 
 class _ClockUnavailable(RuntimeError):
     pass
+
+
+class RequestWriteNotAttempted(RuntimeError):
+    """Raised by trusted transport only before it calls the write endpoint."""
 
 
 class TaskRequestJournal(Protocol):
@@ -87,8 +95,12 @@ def observe_task_start(
     read_comment_page: Callable[[int, int], list[Record]],
     resume_request_comment_id: int | None = None,
     request_journal: TaskRequestJournal | None = None,
+    release_unposted: Callable[[int, str], bool] | None = None,
     now: Callable[[], float] = monotonic,
     wait: Callable[[float], None] = sleep,
+    max_polls: int = _MAX_POLLS,
+    poll_spacing_seconds: int = _POLL_INTERVAL,
+    deadline_seconds: int = _DEADLINE,
 ) -> TaskStartObservation:
     """Run once per trusted task initialization, before Coder's first edit.
 
@@ -111,6 +123,9 @@ def observe_task_start(
     """
     if enabled is not True:
         return TaskStartObservation("disabled")
+    if any(type(value) is not int or value < 1
+           for value in (max_polls, poll_spacing_seconds, deadline_seconds)):
+        return TaskStartObservation("task-start-bounds-invalid")
     if request_journal is not None and resume_request_comment_id is not None:
         return TaskStartObservation("request-state-conflict")
     if resume_request_comment_id is not None and (
@@ -174,7 +189,7 @@ def observe_task_start(
     if issue_snapshot(record) is None:
         return TaskStartObservation("issue-link-inconsistent")
     try:
-        deadline = clock() + _DEADLINE
+        deadline = clock() + deadline_seconds
     except _ClockUnavailable:
         return TaskStartObservation("request-clock-unavailable")
     comment_id = resume_request_comment_id
@@ -192,6 +207,14 @@ def observe_task_start(
     if comment_id is None:
         try:
             comment_id = post_comment(issue, body)
+        except RequestWriteNotAttempted:
+            if request_journal is not None:
+                try:
+                    if release_unposted is None or not release_unposted(issue, body):
+                        return TaskStartObservation("request-state-unconfirmed")
+                except Exception:
+                    return TaskStartObservation("request-state-unconfirmed")
+            return TaskStartObservation("request-post-not-attempted")
         except Exception:
             return TaskStartObservation("request-post-unconfirmed")
         if type(comment_id) is not int or comment_id < 1:
@@ -226,7 +249,7 @@ def observe_task_start(
         return read_comment_page(issue, page)
 
     try:
-        polls = 1 if resuming else _MAX_POLLS
+        polls = 1 if resuming else max_polls
         for attempt in range(polls):
             if clock() >= deadline:
                 break
@@ -262,9 +285,9 @@ def observe_task_start(
                 return outcome("result-consumed", result)
             if resuming:
                 return outcome("result-pending")
-            if attempt + 1 < polls and clock() + _POLL_INTERVAL < deadline:
+            if attempt + 1 < polls and clock() + poll_spacing_seconds < deadline:
                 try:
-                    wait(_POLL_INTERVAL)
+                    wait(poll_spacing_seconds)
                 except Exception:
                     return outcome("result-timeout" if clock() >= deadline else "result-wait-unavailable")
             else:

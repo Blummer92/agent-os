@@ -122,6 +122,34 @@ def _escape(text: str) -> str:
     return text
 
 
+# Structural separators between the host block, the advisory section and the task. One definition, shared by
+# composition and by the independent delivery verifier so the two can never drift apart.
+_ADVISORY_LEAD = f"\n{_AUTHORIZATION}\n\n{_ADVISORY_HEADER}\n"
+_TASK_LEAD = f"\n\n{_TASK_HEADER}\n"
+
+
+def _render_advisory(guidance: Sequence[ResolvedGuidance]) -> str:
+    return "\n".join(
+        f"{_OPEN} id={g.lesson_id} revision={g.source_revision} digest={g.digest}\n"
+        f"{_RECOMMENDATION_LABEL} {_escape(g.what_to_do_next_time)}\n"
+        f"{_GUARDRAIL_LABEL} {_escape(g.guardrail)}\n{_CLOSE}"
+        for g in guidance
+    )
+
+
+def guidance_identity_sha256(identities: Sequence[tuple[str, str, str]]) -> str:
+    """Text-free digest of the delivered guidance identity, in delivery order.
+
+    Each item is ``(lesson_id, source_revision, guidance_sha256)``. An independent witness recomputes it from the
+    public CKR6 result's ``selected_lessons`` and compares it with the receiving-boundary audit record, which never
+    carries lesson text.
+    """
+    return sha256_text(canonical_json([
+        {"lesson_id": lesson_id, "source_revision": revision, "guidance_sha256": digest}
+        for lesson_id, revision, digest in identities
+    ]))
+
+
 def compose_context(host_instructions: str, task_prompt: str, guidance: Sequence[ResolvedGuidance]) -> str:
     """Render only the resolved selection; the gateway binds this text to its receipt."""
     if type(host_instructions) is not str or not host_instructions.strip():
@@ -130,18 +158,78 @@ def compose_context(host_instructions: str, task_prompt: str, guidance: Sequence
         raise DeliveryRefused("task-prompt-invalid")
     if not guidance:
         raise DeliveryRefused("guidance-missing")
-    advisory = "\n".join(
-        f"{_OPEN} id={g.lesson_id} revision={g.source_revision} digest={g.digest}\n"
-        f"{_RECOMMENDATION_LABEL} {_escape(g.what_to_do_next_time)}\n"
-        f"{_GUARDRAIL_LABEL} {_escape(g.guardrail)}\n{_CLOSE}"
-        for g in guidance
-    )
+    advisory = _render_advisory(guidance)
     if len(advisory.encode("utf-8")) > MAX_GUIDANCE_BLOCK_BYTES:
         raise DeliveryRefused("guidance-too-large")
     text = (
-        f"{_HOST_HEADER}\n{host_instructions.strip()}\n{_AUTHORIZATION}\n\n"
-        f"{_ADVISORY_HEADER}\n{advisory}\n\n{_TASK_HEADER}\n{task_prompt}"
+        f"{_HOST_HEADER}\n{host_instructions.strip()}{_ADVISORY_LEAD}{advisory}{_TASK_LEAD}{task_prompt}"
     )
     if len(text.encode("utf-8")) > MAX_PROMPT_BYTES:
         raise DeliveryRefused("context-too-large")
     return text
+
+
+_CLAIM_EVENT = "advisory-guidance-composed"
+_CLAIM_REQUIRED = frozenset({"event", "lesson_count", "context_sha256", "guidance_identity_sha256",
+                             "selection_provenance"})
+_CLAIM_KEYS = _CLAIM_REQUIRED | {"seq", "ts"}
+_OVERCLAIM_KEYS = frozenset({"applied", "outcome_improved", "claims"})
+
+
+def verify_guidance_delivery(claim: Mapping[str, Any], provider_received: Sequence[str],
+                             guidance: Sequence[ResolvedGuidance]) -> str | None:
+    """Check the gateway's text-free composition claim against an independent provider observation.
+
+    ``claim`` is the ``advisory-guidance-composed`` event (trace or audit form). ``provider_received`` is the
+    provider's own record of the prompts it received; it must not be derived from the claim. ``guidance`` is the
+    exact selected guidance, in selection order. Returns None only when the provider observed exactly one
+    submission whose bytes hash to the claimed context and whose advisory section is exactly the selected blocks
+    (recommendation and guardrail included, in order, nothing else) between the host authority block and the task.
+    Otherwise returns one finite reason and never raises on malformed evidence.
+
+    A pass proves delivery of the selected guidance only. It never proves the guidance was applied or that an
+    outcome improved, and a claim that asserts either is refused.
+    """
+    try:
+        return _verify_delivery(claim, provider_received, guidance)
+    except (TypeError, ValueError, AttributeError, KeyError, RecursionError):
+        return "evidence-malformed"
+
+
+def _verify_delivery(claim: Any, provider_received: Any, guidance: Any) -> str | None:
+    if not isinstance(claim, Mapping):
+        return "claim-malformed"
+    if _OVERCLAIM_KEYS & set(claim):
+        return "claim-overclaims-application"
+    if (set(claim) - _CLAIM_KEYS or not _CLAIM_REQUIRED <= set(claim) or claim["event"] != _CLAIM_EVENT
+            or claim["selection_provenance"] != "verified" or not _is_digest(claim["context_sha256"])
+            or not _is_digest(claim["guidance_identity_sha256"]) or type(claim["lesson_count"]) is not int
+            or ("seq" in claim and type(claim["seq"]) is not int)):
+        return "claim-malformed"
+    if not isinstance(guidance, (list, tuple)) or not guidance:
+        return "guidance-missing" if isinstance(guidance, (list, tuple)) else "guidance-malformed"
+    for g in guidance:
+        fields = (g.lesson_id, g.source_revision, g.what_to_do_next_time, g.guardrail, g.digest) \
+            if type(g) is ResolvedGuidance else ()
+        if not fields or not all(type(v) is str for v in fields):
+            return "guidance-malformed"
+    if len({g.lesson_id for g in guidance}) != len(guidance):
+        return "guidance-duplicate-lesson"
+    for g in guidance:
+        if guidance_digest(g.lesson_id, g.source_revision, g.what_to_do_next_time, g.guardrail) != g.digest:
+            return "guidance-digest-mismatch"
+    identity = guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest) for g in guidance])
+    if claim["lesson_count"] != len(guidance) or claim["guidance_identity_sha256"] != identity:
+        return "claim-lessons-mismatch"
+    if not isinstance(provider_received, (list, tuple)) or not all(type(t) is str for t in provider_received):
+        return "provider-log-malformed"
+    matches = [text for text in provider_received if sha256_text(text) == claim["context_sha256"]]
+    if len(matches) != 1:
+        return "context-not-delivered" if not matches else "context-delivered-more-than-once"
+    host, lead, rest = matches[0].partition(_ADVISORY_LEAD)
+    advisory, task_lead, _task = rest.partition(_TASK_LEAD)
+    if not lead or not task_lead or not host.startswith(f"{_HOST_HEADER}\n"):
+        return "context-structure-invalid"
+    if advisory != _render_advisory(guidance):
+        return "guidance-not-in-delivered-context"
+    return None
