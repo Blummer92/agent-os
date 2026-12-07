@@ -1,19 +1,16 @@
 """Independent local adversarial tests for the protected CKR6 state port."""
 from __future__ import annotations
 
-import importlib.util
 import os
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-source = Path(__file__).with_name("protected_state.py")
-spec = importlib.util.spec_from_file_location("protected_state", source)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-ProtectedApprovalState = module.ProtectedApprovalState
-Blocked = module.ProtectedStateBlocked
+from agent_os_execution_service.ckr6_production.protected_state import (
+    ProtectedApprovalState,
+    ProtectedStateBlocked as Blocked,
+)
 
 REPO = "Blummer92/agent-os"
 PR = 4255
