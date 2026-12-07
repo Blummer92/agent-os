@@ -334,8 +334,10 @@ class ModeSwitch:
         try:
             fd = _open_trusted_regular(self._path)
             with os.fdopen(fd, "rb") as handle:
-                text = handle.read(33).decode("ascii").strip()
-            requested = Ckr6Mode(text)
+                raw = handle.read(34)  # detect any trailing content beyond the accepted limit
+            if len(raw) > 33:
+                return Ckr6Mode.OFF
+            requested = Ckr6Mode(raw.decode("ascii").strip())
         except (OSError, UnicodeDecodeError, ValueError):
             return Ckr6Mode.OFF  # unknown or untrusted switch fails closed
         return requested if requested.rank <= self._ceiling.rank else self._ceiling
