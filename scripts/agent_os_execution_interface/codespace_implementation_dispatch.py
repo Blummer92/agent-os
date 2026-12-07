@@ -188,7 +188,7 @@ def dispatch_admitted_operation_to_codespace(
     operating_mode_decision_id: str,
     executable_lane_selection_id: str,
     autonomous_host_required: bool = False,
-    invalidation_conditions: tuple[str, ...] = (),
+    invalidation_conditions: tuple[str, ...] | None = None,
     external_fallback_available: bool = False,
     external_fallback_explicitly_permitted: bool = False,
     external_fallback_capabilities: tuple[ExecutorCapability, ...] | None = None,
@@ -206,10 +206,12 @@ def dispatch_admitted_operation_to_codespace(
     base_sha_or_none: str | None = None,
     workdir_or_none: str | None = None,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    execution_mode_or_none: str | None = None,
     list_candidates: Callable[
         [], tuple[CodespaceCandidate, ...]
     ] = default_list_candidates,
     run: Callable[..., tuple[int, str, str]] = default_run,
+    run_local: Callable[..., tuple[int, str, str]] | None = None,
 ) -> CodespaceDispatchOutcome:
     """Dispatch one admitted bounded operation to the current qualified Codespace.
 
@@ -240,6 +242,18 @@ def dispatch_admitted_operation_to_codespace(
         )
 
     route_inputs = executor_route_inputs(preference)
+    if invalidation_conditions is None:
+        invalidation_conditions = tuple(sorted({
+            execution_service_request_fingerprint,
+            operating_mode_decision_id,
+            executable_lane_selection_id,
+            *(value for value in (
+                base_sha_or_none,
+                validation_command_plan_id_or_none,
+                route_inputs.get("environment_profile_id_or_none"),
+                route_inputs.get("environment_health_evidence_id_or_none"),
+            ) if value is not None),
+        }))
     decision = select_executor_route(
         repository=REPOSITORY,
         issue_or_handoff_identity=issue_identity,
@@ -292,12 +306,14 @@ def dispatch_admitted_operation_to_codespace(
         base_sha_or_none=base_sha_or_none,
         workdir_or_none=workdir_or_none,
         timeout_seconds=timeout_seconds,
+        execution_mode_or_none=execution_mode_or_none,
         execution_profile_or_none=selected.environment_profile_id,
         environment_health_evidence_or_none=selected.environment_health_evidence_id,
     )
-    result = run_codespace_transport(
-        request, list_candidates=list_candidates, run=run
-    )
+    transport_kwargs = {"list_candidates": list_candidates, "run": run}
+    if run_local is not None:
+        transport_kwargs["run_local"] = run_local
+    result = run_codespace_transport(request, **transport_kwargs)
     return CodespaceDispatchOutcome(
         status=DispatchStatus.DISPATCHED,
         reason_codes=(DispatchReason.OK,),

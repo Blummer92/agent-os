@@ -45,6 +45,7 @@ from .pr_branch_refresh import (
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 _TOPOLOGY_COMMIT_MESSAGE = "Agent OS governed PR refresh candidate"
 _MAX_MERGE_HISTORY = 32
+_MAX_LINEAGE_COMMITS = 256
 # #3127: GitHub computes `mergeable` asynchronously after the base branch
 # moves, so the first PR read after main advances commonly reports
 # `mergeable=None` ("unknown"). A bounded warm-up gives GitHub a chance to
@@ -104,7 +105,9 @@ class GitHubPullRequestBranchRefreshBackingProvider(PullRequestBranchRefreshBack
                 branch_state = "behind"
             else:
                 branch_state = "unknown"
-            changed_paths = tuple(sorted({str(item.filename) for item in pr.get_files() if getattr(item, "filename", None)}))
+            changed_paths = project_github_changed_paths(
+                pr.get_files(), expected_row_count=getattr(pr, "changed_files", None)
+            )
             return PullRequestBranchSnapshot(
                 repository=repository,
                 pr_number=pr_number,
@@ -252,11 +255,15 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
             if rebase.timed_out or not rebase.termination_confirmed:
                 return _ambiguous(expected_head_sha, "rebase-outcome-uncertain")
             if rebase.return_code != 0:
-                return _blocked(expected_head_sha, "rebase-rejected")
-            head = self.runner.run((self.git_binary, "rev-parse", "--verify", "HEAD^{commit}"), cwd=self.repository_root, env=dict(self.environment))
-            proposed_head_sha = _exact_head(head)
-            if proposed_head_sha is None:
-                return _blocked(expected_head_sha, "rebased-head-unavailable")
+                fallback = self._rebase_rejected_fallback(expected_head_sha=expected_head_sha, current_main_sha=current_main_sha, admitted_paths=snapshot.changed_paths)
+                if isinstance(fallback, BranchRefreshMutationResult):
+                    return fallback
+                proposed_head_sha = fallback
+            else:
+                head = self.runner.run((self.git_binary, "rev-parse", "--verify", "HEAD^{commit}"), cwd=self.repository_root, env=dict(self.environment))
+                proposed_head_sha = _exact_head(head)
+                if proposed_head_sha is None:
+                    return _blocked(expected_head_sha, "rebased-head-unavailable")
 
         if proposed_head_sha == expected_head_sha:
             return _blocked(expected_head_sha, "rebased-head-unchanged")
@@ -283,6 +290,28 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
             return _ambiguous(expected_head_sha, f"transport.{update.reason}")
         return _blocked(expected_head_sha, f"transport.{update.reason}")
 
+    def _rebase_rejected_fallback(self, *, expected_head_sha: str, current_main_sha: str, admitted_paths: tuple[str, ...]) -> str | BranchRefreshMutationResult:
+        """#3772: a rejected intermediate replay does not imply a final-tree conflict.
+
+        Linear history keeps rebase-first preparation so clean replays preserve
+        the original commits. When the replay conflicts but the final tree
+        reconciles cleanly with current main, restore the working tree and
+        reuse the existing bounded merge-tree candidate preparation within the
+        same single mutation attempt. Failure of both routes stays blocked with
+        the reconciliation reason; an uncertain restore stays ambiguous. No
+        retry, alternate remote path, or second mutation is introduced. The
+        candidate preparation verifies its own checkout, head, and scope, so a
+        confirmed abort is sufficient restore evidence here.
+        """
+        abort = self.runner.run((self.git_binary, "rebase", "--abort"), cwd=self.repository_root, env=dict(self.environment))
+        if not abort.started:
+            return _blocked(expected_head_sha, "rebase-abort-not-started")
+        if abort.timed_out or not abort.termination_confirmed:
+            return _ambiguous(expected_head_sha, "rebase-abort-outcome-uncertain")
+        if abort.return_code != 0:
+            return _blocked(expected_head_sha, "rebase-abort-rejected")
+        return self._prepare_merge_shaped_candidate(expected_head_sha=expected_head_sha, current_main_sha=current_main_sha, admitted_paths=admitted_paths)
+
     def _lineage_integrity_blocker(
         self,
         *,
@@ -292,9 +321,10 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
     ) -> str | None:
         """Reject PR diff paths that exist only because of merge-shaped lineage.
 
-        A legitimate PR path must be attributable to at least one non-merge
-        commit after the merge base. This prevents a hand-built merge commit
-        from silently importing stale content for a path the PR never changed.
+        A PR path must be attributable to a non-merge commit after the merge
+        base, including commits brought in from a side branch. Merge trees
+        must still match Git's deterministic result; path attribution alone
+        is not proof that a merge preserved its parents' changes.
         """
         diff = self.runner.run(
             (self.git_binary, "diff", "--name-only", "--no-renames", merge_base_sha, expected_head_sha),
@@ -307,7 +337,8 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
         if net_paths != tuple(sorted(admitted_paths)):
             return "lineage-integrity.admitted-scope-mismatch"
         commits = self.runner.run(
-            (self.git_binary, "rev-list", "--first-parent", "--no-merges", f"{merge_base_sha}..{expected_head_sha}"),
+            (self.git_binary, "rev-list", "--no-merges", f"--max-count={_MAX_LINEAGE_COMMITS + 1}",
+             f"{merge_base_sha}..{expected_head_sha}"),
             cwd=self.repository_root,
             env=dict(self.environment),
         )
@@ -316,7 +347,9 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
         commit_shas = tuple(line.strip() for line in commits.stdout.splitlines() if line.strip())
         if any(_SHA40_RE.fullmatch(sha) is None for sha in commit_shas):
             return "lineage-integrity.commit-history-malformed"
-        touched: set[str] = set()
+        if len(commit_shas) > _MAX_LINEAGE_COMMITS:
+            return "lineage-integrity.commit-history-too-large"
+        unattributed = set(net_paths)
         for commit_sha in commit_shas:
             paths = self.runner.run(
                 (self.git_binary, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "--no-renames", commit_sha),
@@ -326,8 +359,8 @@ class ProductionPullRequestBranchRefreshProvider(PullRequestBranchRefreshProvide
             exact = _exact_paths(paths)
             if exact is None:
                 return "lineage-integrity.commit-paths-unavailable"
-            touched.update(exact)
-        if set(net_paths) - touched:
+            unattributed.difference_update(exact)
+        if unattributed:
             return "lineage-integrity.merge-only-path"
 
         merges = self.runner.run(
@@ -485,6 +518,69 @@ def _require_sha40(value: str, name: str) -> str:
     if _SHA40_RE.fullmatch(normalized) is None:
         raise ValueError(f"{name} must be a full lowercase commit SHA")
     return normalized
+
+
+def _github_file_field(row: object, name: str) -> object:
+    """Read one field from a GitHub file row, whether mapping or attribute."""
+    if isinstance(row, Mapping):
+        return row.get(name)
+    return getattr(row, name, None)
+
+
+def project_github_changed_paths(
+    file_rows: object, *, expected_row_count: int | None = None
+) -> tuple[str, ...]:
+    """Project raw GitHub PR file rows to the exact ``git diff --no-renames`` path set.
+
+    GitHub reports one row per changed file, named by its new path. Git with
+    ``--no-renames`` reports a rename as two paths: the deleted previous path
+    and the added new path. The governed refresh compares Git output against
+    the GitHub-derived scope exactly, so a rename-only difference (45 GitHub
+    rows, 47 Git paths on PR #4189) must not read as a scope mismatch, and
+    must not silently widen the admitted scope either.
+
+    Completeness is counted in raw rows, before expansion: when
+    ``expected_row_count`` (the PR's ``changed_files``) is known, the number
+    of rows must equal it exactly, so a truncated file list fails closed
+    instead of projecting a partial scope. Each rename row must carry its
+    previous path; a rename without a source fails closed. Non-rename rows
+    contribute only their filename. The result is the sorted, deduplicated
+    union of new paths and rename sources, matching ``--no-renames`` output
+    for ordinary adds, modifications, deletions, and renames (including a
+    rename whose source is also another row's new path, as in a swap).
+
+    This is the one shared projection for the Actions runner and this
+    provider: both must derive the same scope from the same rows, or the
+    refresh blocks. It grants no authority; callers keep the exact head,
+    main, and scope comparisons that consume its result.
+    """
+    if expected_row_count is not None and type(expected_row_count) is not int:
+        raise TypeError("expected_row_count must be an exact integer when present")
+    if expected_row_count is not None and expected_row_count < 0:
+        raise ValueError("expected_row_count must not be negative")
+    try:
+        rows = list(file_rows)  # type: ignore[arg-type]
+    except TypeError:
+        raise TypeError("file_rows must be an iterable of GitHub file rows") from None
+    if expected_row_count is not None and len(rows) != expected_row_count:
+        raise ValueError("github file list is incomplete")
+    filenames: list[str] = []
+    expanded: set[str] = set()
+    for row in rows:
+        filename = _github_file_field(row, "filename")
+        if type(filename) is not str or not filename or "\x00" in filename:
+            raise ValueError("github file row is missing its filename")
+        filenames.append(filename)
+        expanded.add(filename)
+        status = _github_file_field(row, "status")
+        previous = _github_file_field(row, "previous_filename")
+        if status == "renamed":
+            if type(previous) is not str or not previous or "\x00" in previous or previous == filename:
+                raise ValueError("renamed github file row is missing its previous path")
+            expanded.add(previous)
+    if len(set(filenames)) != len(filenames):
+        raise ValueError("github file list contains a duplicate filename")
+    return tuple(sorted(expanded))
 
 
 def _exact_head(observation: object) -> str | None:

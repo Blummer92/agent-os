@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 from dataclasses import asdict
+from datetime import datetime
 
 from mcp.server import MCPServer
 
@@ -59,8 +60,9 @@ from scripts.agent_os_issue_labels.connected_issue_creation import (
     DuplicateCandidateEvidence,
     DuplicateComparisonOutcome,
 )
-from .issue_batch_completion import classify_issue_batch_completion
+from .issue_batch_completion import classify_issue_batch_completion, require_distinct_lane_issues
 from .issue_start_lesson_preflight import activate_issue_start_lesson_preflight
+from agent_memory_context_manager.structural_context import parse_structural_findings
 from .lesson_reader_composition import resolve_lesson_read_route
 from .mcp_facade import (
     activate_agent_os_failed_repair,
@@ -68,6 +70,19 @@ from .mcp_facade import (
     classify_agent_os_continuation,
     classify_agent_os_mission_completion,
     plan_agent_os_continuation,
+)
+from .ckr6_github_bridge import (
+    COMMAND_PREFIX,
+    MAX_COMMENT_BYTES,
+    _command_payload,
+    parse_envelope,
+    ckr6_result_admits_boundary,
+    select_ckr6_result_comment,
+)
+from .ckr6_github_reader import (
+    ALLOWED_REPOSITORY,
+    GitHubIssueCommentReadUnavailable,
+    get_github_issue_comment_reader,
 )
 from scripts.agent_os_issue_acceptance.zero_job_validation_recovery import ZeroJobAdmissionEvidence
 from agent_os_execution_service.failed_repair_admission import DiagnosticSurfaceEvidence
@@ -173,7 +188,7 @@ def _github_target_entry_guard(
 
 def _lesson_route(lesson_rows: list[dict[str, object]] | None):
     if lesson_rows is not None:
-        return (lambda _query: {"results": lesson_rows}, "diagnostic-override", "diagnostic-lesson-rows", False)
+        return (lambda _query: {"results": lesson_rows, "has_more": False, "next_cursor": None}, "diagnostic-override", "diagnostic-lesson-rows", False)
     route = resolve_lesson_read_route()
     return (route.execute_read, route.status.value, route.reason_code, route.canonical_source_unavailable)
 
@@ -325,7 +340,16 @@ def plan_agent_os_continuation_tool(repository: str, issue_number: int, canonica
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    return dict(plan_agent_os_continuation(repository=repository, issue_number=issue_number, canonical_handoff_id=canonical_handoff_id))
+    from .production_host_composition import read_production_handoff_descriptor
+
+    return dict(
+        plan_agent_os_continuation(
+            repository=repository,
+            issue_number=issue_number,
+            canonical_handoff_id=canonical_handoff_id,
+            read_handoff_descriptor=read_production_handoff_descriptor,
+        )
+    )
 
 
 @mcp.tool()
@@ -410,17 +434,25 @@ def admit_agent_os_batch_pr_packaging_tool(issue_evidence: list[dict[str, object
 
 
 @mcp.tool()
-def activate_agent_os_issue_start_lessons_tool(repository: str, issue_number: int, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, lesson_rows: list[dict[str, object]] | None = None) -> dict[str, object]:
+def activate_agent_os_issue_start_lessons_tool(repository: str, issue_number: int, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, lesson_rows: list[dict[str, object]] | None = None, structural_findings: list[dict[str, object]] | None = None) -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
+    # Strict parse first: malformed structural context raises ValueError
+    # before any retrieval, exactly like the lesson_rows precedent below.
+    # Only verified findings (support "verified") ever reach the request.
+    parsed_findings = (
+        parse_structural_findings(structural_findings)
+        if structural_findings is not None
+        else ()
+    )
     if lesson_rows is not None:
         execute_read, route_status, reason_code, source_unavailable = _lesson_route(lesson_rows)
-        result = activate_issue_start_lesson_preflight(repository=repository, issue_number=issue_number, task_reference=task_reference, ecosystem_hints=ecosystem_hints, language_hints=language_hints, library_hints=library_hints, capability_keywords=capability_keywords, target_path_hints=target_path_hints, canonical_rule_refs=canonical_rule_refs, known_knowledge_refs=known_knowledge_refs, specialized_knowledge_required=specialized_knowledge_required, execute_read=execute_read)
+        result = activate_issue_start_lesson_preflight(repository=repository, issue_number=issue_number, task_reference=task_reference, ecosystem_hints=ecosystem_hints, language_hints=language_hints, library_hints=library_hints, capability_keywords=capability_keywords, target_path_hints=target_path_hints, canonical_rule_refs=canonical_rule_refs, known_knowledge_refs=known_knowledge_refs, specialized_knowledge_required=specialized_knowledge_required, structural_findings=parsed_findings, execute_read=execute_read)
         return _with_lesson_route(result, route_status, reason_code, source_unavailable)
 
     execute_read, route_state = _deferred_lesson_read()
-    result = activate_issue_start_lesson_preflight(repository=repository, issue_number=issue_number, task_reference=task_reference, ecosystem_hints=ecosystem_hints, language_hints=language_hints, library_hints=library_hints, capability_keywords=capability_keywords, target_path_hints=target_path_hints, canonical_rule_refs=canonical_rule_refs, known_knowledge_refs=known_knowledge_refs, specialized_knowledge_required=specialized_knowledge_required, execute_read=execute_read)
+    result = activate_issue_start_lesson_preflight(repository=repository, issue_number=issue_number, task_reference=task_reference, ecosystem_hints=ecosystem_hints, language_hints=language_hints, library_hints=library_hints, capability_keywords=capability_keywords, target_path_hints=target_path_hints, canonical_rule_refs=canonical_rule_refs, known_knowledge_refs=known_knowledge_refs, specialized_knowledge_required=specialized_knowledge_required, structural_findings=parsed_findings, execute_read=execute_read)
     return _with_lesson_route(
         result,
         str(route_state["status"]),
@@ -440,8 +472,434 @@ def activate_agent_os_failed_repair_tool(repository: str, issue_number: int, att
 
 
 @mcp.tool()
-def admit_agent_os_failed_repair_tool(activation_result: dict[str, object], check_state: str, required_check_configuration_state: str, review_state: str, branch_freshness: str, mergeability: str, *, current: RecoverySemanticEvidence | None = None, prior: RecoverySemanticEvidence | None = None, prior_transition_fingerprint: str | None = None, zero_job: ZeroJobAdmissionEvidence | None = None, diagnostics: DiagnosticSurfaceEvidence | None = None, validation_head: ValidationSupersessionEvidence | None = None, validation_failure: ValidationFailureEvidence | None = None) -> dict[str, object]:
-    return admit_agent_os_failed_repair(activation_result=activation_result, check_state=check_state, required_check_configuration_state=required_check_configuration_state, review_state=review_state, branch_freshness=branch_freshness, mergeability=mergeability, current=current, prior=prior, prior_transition_fingerprint=prior_transition_fingerprint, zero_job=zero_job, diagnostics=diagnostics, validation_head=validation_head, validation_failure=validation_failure)
+def admit_agent_os_failed_repair_tool(activation_result: dict[str, object], check_state: str, required_check_configuration_state: str, review_state: str, branch_freshness: str, mergeability: str, failed_repair_attempt_id: str, *, current: RecoverySemanticEvidence | None = None, prior: RecoverySemanticEvidence | None = None, prior_transition_fingerprint: str | None = None, zero_job: ZeroJobAdmissionEvidence | None = None, diagnostics: DiagnosticSurfaceEvidence | None = None, validation_head: ValidationSupersessionEvidence | None = None, validation_failure: ValidationFailureEvidence | None = None) -> dict[str, object]:
+    return admit_agent_os_failed_repair(activation_result=activation_result, failed_repair_attempt_id=failed_repair_attempt_id, check_state=check_state, required_check_configuration_state=required_check_configuration_state, review_state=review_state, branch_freshness=branch_freshness, mergeability=mergeability, current=current, prior=prior, prior_transition_fingerprint=prior_transition_fingerprint, zero_job=zero_job, diagnostics=diagnostics, validation_head=validation_head, validation_failure=validation_failure)
+
+
+def _parse_ckr6_timestamp(value: object, name: str) -> None:
+    """Require an ISO-8601 timestamp carrying a UTC offset, else raise ValueError."""
+    if type(value) is not str or not value.strip():
+        raise ValueError(f"{name} must be an ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError(f"{name} must be an ISO-8601 timestamp") from None
+    if parsed.tzinfo is None:
+        raise ValueError(f"{name} must carry a UTC offset")
+
+
+def _ckr6_result_decision(
+    *,
+    repository: str,
+    issue_number: int,
+    operation: str,
+    request_comment_id: int,
+    attempt_id: str | None,
+    admits: bool,
+    status: str,
+    reason_codes: list[str],
+    selected_lesson_ids: list[str],
+    substantial_hypothesis_admissible: bool,
+    mutation_admissible: bool,
+    host_read_path_available: bool,
+    selected_lessons: list[dict[str, object]] | None = None,
+    handoff_projection: dict[str, list[str]] | None = None,
+) -> dict[str, object]:
+    """Project one CKR6 boundary decision. All authority flags are literal False.
+
+    ``True`` here means only "this consumed result admits its own CKR6
+    boundary"; it grants no execution, GitHub write, merge, closure, or
+    side-effect authority.
+    """
+    return {
+        "repository": repository,
+        "issue_number": issue_number,
+        "operation": operation,
+        "request_comment_id": request_comment_id,
+        "attempt_id": attempt_id,
+        "ckr6_admits_boundary": admits,
+        "status": status,
+        "reason_codes": list(reason_codes),
+        "selected_lesson_ids": list(selected_lesson_ids),
+        # The existing CKR2 projection and #3418 identity/revision fields.
+        # Empty on STOP: blocked results never leak an apparently usable lesson.
+        "selected_lessons": list(selected_lessons or []),
+        "handoff_projection": dict(handoff_projection or {
+            "known_facts": [], "prior_decisions": [],
+            "allowed_inspect_first": [], "stop_conditions": [],
+        }),
+        "source_authority": "advisory-only",
+        "substantial_hypothesis_admissible": substantial_hypothesis_admissible,
+        "mutation_admissible": mutation_admissible,
+        "host_read_path_available": host_read_path_available,
+        "execution_authorized": False,
+        "github_writes_authorized": False,
+        "merge_authorized": False,
+        "closure_authorized": False,
+        "side_effects_performed": False,
+    }
+
+
+def _ckr6_stop(
+    *,
+    repository: str,
+    issue_number: int,
+    operation: str,
+    request_comment_id: int,
+    attempt_id: str | None,
+    reason_code: str,
+    host_read_path_available: bool,
+) -> dict[str, object]:
+    """STOP decision for a read/selection failure: one named reason code, no admit."""
+    return _ckr6_result_decision(
+        repository=repository,
+        issue_number=issue_number,
+        operation=operation,
+        request_comment_id=request_comment_id,
+        attempt_id=attempt_id,
+        admits=False,
+        status="manual-review",
+        reason_codes=[reason_code],
+        selected_lesson_ids=[],
+        substantial_hypothesis_admissible=False,
+        mutation_admissible=False,
+        host_read_path_available=host_read_path_available,
+    )
+
+
+
+# The canonical CKR2 handoff already has this four-key vocabulary. Do not
+# invent a second context-packet schema or return raw Notion provider records.
+_CKR6_HANDOFF_FIELDS = frozenset({
+    "known_facts", "prior_decisions", "allowed_inspect_first", "stop_conditions",
+})
+_CKR6_SELECTED_PROVENANCE_FIELDS = frozenset({
+    "lesson_id", "source_revision", "selection_reason_codes",
+})
+
+
+def _verified_ckr6_lesson_handoff(
+    consumed: dict[str, object],
+) -> tuple[list[dict[str, object]], dict[str, list[str]]]:
+    """Project canonical lesson context only after trusted R07 consumption.
+
+    The R07 adapter authenticates the result before this function is called.
+    This adds a narrow structural binding so a status='sufficient' result
+    cannot admit a host that lacks the selected lessons' exact revisions or
+    the usable context projection. Any inconsistency is a STOP, not an empty
+    but supposedly successful handoff.
+    """
+    projection = consumed.get("handoff_projection")
+    if not isinstance(projection, dict) or set(projection) != _CKR6_HANDOFF_FIELDS:
+        raise ValueError("CKR6 handoff projection missing or malformed")
+    clean_projection: dict[str, list[str]] = {}
+    for key in _CKR6_HANDOFF_FIELDS:
+        values = projection[key]
+        if (
+            type(values) is not list or len(values) > 32
+            or any(type(item) is not str or len(item) > 2048 for item in values)
+        ):
+            raise ValueError("CKR6 handoff projection contains invalid values")
+        clean_projection[key] = list(values)
+
+    selected = consumed.get("selected_lesson_ids")
+    provenance = consumed.get("selected_lessons")
+    if type(selected) is not list or type(provenance) is not list:
+        raise ValueError("CKR6 selected lesson provenance unavailable")
+    if len(selected) > 5 or len(provenance) > 5:
+        raise ValueError("CKR6 lesson handoff exceeds selection bound")
+    clean_provenance: list[dict[str, object]] = []
+    for record in provenance:
+        if (
+            not isinstance(record, dict)
+            or set(record).difference({"guidance_sha256"}) != _CKR6_SELECTED_PROVENANCE_FIELDS
+        ):
+            raise ValueError("CKR6 lesson provenance fields invalid")
+        if "guidance_sha256" in record:
+            digest = record["guidance_sha256"]
+            if (
+                type(digest) is not str or len(digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in digest)
+            ):
+                raise ValueError("CKR6 lesson guidance digest invalid")
+        # This legacy handoff does not verify or forward runtime guidance.
+        lesson_id = record.get("lesson_id")
+        revision = record.get("source_revision")
+        reasons = record.get("selection_reason_codes")
+        if (
+            type(lesson_id) is not str or not lesson_id.strip()
+            or type(revision) is not str or not revision.strip() or len(revision) > 128
+            or type(reasons) is not list or len(reasons) > 16
+            or any(type(reason) is not str or len(reason) > 128 for reason in reasons)
+        ):
+            raise ValueError("CKR6 lesson provenance values invalid")
+        clean_provenance.append({
+            "lesson_id": lesson_id,
+            "source_revision": revision,
+            "selection_reason_codes": list(reasons),
+        })
+    selected_ids = [record["lesson_id"] for record in clean_provenance]
+    if selected_ids != selected or len(set(selected_ids)) != len(selected_ids):
+        raise ValueError("CKR6 lesson IDs do not bind to selected revisions")
+    if consumed.get("status") == "sufficient" and not selected_ids:
+        raise ValueError("CKR6 sufficient result lacks lesson revisions")
+    if consumed.get("status") == "sufficient" and not clean_projection["known_facts"]:
+        raise ValueError("CKR6 sufficient result lacks usable handoff context")
+    return clean_provenance, clean_projection
+
+
+@mcp.tool()
+def consume_agent_os_ckr6_result_tool(repository: str, issue_number: int, expected_operation: str, expected_request_comment_id: int, expected_request_created_at: str, expected_attempt_id: str | None = None) -> dict[str, object]:
+    """Consume the trusted CKR6 result comment answering a pending request (#2425).
+
+    Thin R07 adapter over ``select_ckr6_result_comment`` +
+    ``ckr6_result_admits_boundary``. The comment records come only from the
+    server-installed read-only GitHub issue-comment reader
+    (``ckr6_github_reader``): this tool accepts NO comment body, record, or
+    caller-asserted producer identity as an argument, so caller-pasted JSON
+    can never establish provenance. The pending request comment itself is
+    independently re-read from the same authenticated fetch — its GitHub
+    ``created_at`` is the timing bound, and the caller-supplied timestamp
+    is only cross-checked against it. Without an installed reader it returns
+    ``HOST_READ_PATH_UNAVAILABLE`` STOP; forged, stale, mismatched, or
+    ambiguous evidence also returns STOP, never an admit. The returned
+    decision is execution-order only and grants no GitHub write, merge,
+    closure, or side-effect authority.
+    """
+    # A syntactically valid but out-of-scope repository is a bounded STOP,
+    # not a transport exception. Never reach the token-bearing reader.
+    if repository != ALLOWED_REPOSITORY:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-repository-out-of-scope",
+            host_read_path_available=False,
+        )
+    _github_target_entry_guard(
+        repository=repository, issue_number=issue_number, operation="read-issue"
+    )
+    if expected_operation not in ("issue-start", "failed-repair"):
+        raise ValueError("expected_operation must be 'issue-start' or 'failed-repair'")
+    if type(expected_request_comment_id) is not int or isinstance(expected_request_comment_id, bool) or expected_request_comment_id < 1:
+        raise ValueError("expected_request_comment_id must be a positive integer")
+    _parse_ckr6_timestamp(expected_request_created_at, "expected_request_created_at")
+    if expected_operation == "failed-repair":
+        if type(expected_attempt_id) is not str or not expected_attempt_id.strip():
+            raise ValueError("failed-repair result requires expected_attempt_id")
+    elif expected_attempt_id is not None:
+        raise ValueError("expected_attempt_id must be None for issue-start")
+    reader = get_github_issue_comment_reader()
+    if reader is None:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="HOST_READ_PATH_UNAVAILABLE",
+            host_read_path_available=False,
+        )
+    try:
+        records = reader.read_issue_comments(repository, issue_number)
+    except ValueError:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-repository-out-of-scope",
+            host_read_path_available=False,
+        )
+    except GitHubIssueCommentReadUnavailable as exc:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code=exc.reason_code,
+            host_read_path_available=False,
+        )
+    # Independently re-read the pending request comment from the same
+    # authenticated fetch. The caller's expected_request_created_at is only
+    # a cross-check: the timing bound used by select_ckr6_result_comment
+    # comes from GitHub's own record, never from the caller alone. A
+    # caller-supplied timestamp that disagrees with GitHub's record, or a
+    # request comment absent from the issue, is STOP — never an admit.
+    request_record = next(
+        (
+            record
+            for record in records
+            if isinstance(record, dict) and record.get("id") == expected_request_comment_id
+        ),
+        None,
+    )
+    if request_record is None:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-request-not-returned",
+            host_read_path_available=True,
+        )
+    # The GitHub timestamp is meaningful only for a real pending CKR6
+    # request, not for an arbitrary comment with a matching id. Reuse the
+    # canonical bridge parser rather than accepting caller-asserted identity.
+    try:
+        request_body = request_record.get("body")
+        if type(request_body) is not str or len(request_body.encode("utf-8")) > MAX_COMMENT_BYTES:
+            raise ValueError("invalid request body")
+        if not request_body.startswith(COMMAND_PREFIX):
+            raise ValueError("not a CKR6 command")
+        payload = _command_payload(request_body[len(COMMAND_PREFIX):])
+        if type(payload) is not dict:
+            raise ValueError("request payload is not an object")
+        envelope = parse_envelope(payload)
+        if (envelope.repository != repository or envelope.issue_number != issue_number
+                or envelope.operation != expected_operation
+                or envelope.attempt_id != expected_attempt_id):
+            raise ValueError("request envelope does not match pending request")
+        if (request_record.get("issue_url") !=
+                f"https://api.github.com/repos/{repository}/issues/{issue_number}"
+                or request_record.get("html_url") !=
+                f"https://github.com/{repository}/issues/{issue_number}#issuecomment-{expected_request_comment_id}"
+                or request_record.get("updated_at") != request_record.get("created_at")):
+            raise ValueError("request location or edit identity mismatch")
+    except (ValueError, TypeError, UnicodeError):
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-request-identity-mismatch",
+            host_read_path_available=True,
+        )
+    request_created_at = request_record.get("created_at")
+    try:
+        _parse_ckr6_timestamp(request_created_at, "request created_at")
+        caller_created = datetime.fromisoformat(
+            expected_request_created_at.replace("Z", "+00:00")
+        )
+        github_created = datetime.fromisoformat(
+            str(request_created_at).replace("Z", "+00:00")
+        )
+    except ValueError:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-request-identity-mismatch",
+            host_read_path_available=True,
+        )
+    if caller_created != github_created:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-request-identity-mismatch",
+            host_read_path_available=True,
+        )
+    try:
+        consumed = select_ckr6_result_comment(
+            records,
+            expected_request_comment_id=expected_request_comment_id,
+            expected_request_created_at=str(request_created_at),
+            expected_issue_number=issue_number,
+            expected_repository=repository,
+            expected_operation=expected_operation,
+            expected_attempt_id=expected_attempt_id,
+        )
+    except ValueError as exc:
+        message = str(exc)
+        if message == "CKR6 result not returned for the pending request":
+            reason_code = "ckr6-result-not-returned"
+        elif message == "ambiguous CKR6 result for the pending request":
+            reason_code = "ckr6-result-ambiguous"
+        else:
+            reason_code = message
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code=reason_code,
+            host_read_path_available=True,
+        )
+    except TypeError:
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="github-api-failure",
+            host_read_path_available=True,
+        )
+    admits = ckr6_result_admits_boundary(consumed)
+    reason_codes = consumed.get("reason_codes")
+    selected = consumed.get("selected_lesson_ids")
+    # A consumed-but-not-admitted result is STOP, full stop: project it as
+    # one. Echoing the payload's own status (e.g. "sufficient" for a
+    # sufficient-with-empty-selection result the bridge refused) alongside
+    # admits=False would let a host keying on status alone misread a refusal
+    # as an admission. Only an admitted result keeps the payload's fields.
+    if not admits:
+        return _ckr6_result_decision(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            admits=False,
+            status="manual-review",
+            reason_codes=list(reason_codes) if isinstance(reason_codes, list) else [],
+            selected_lesson_ids=[],
+            substantial_hypothesis_admissible=False,
+            mutation_admissible=False,
+            host_read_path_available=True,
+        )
+    try:
+        selected_lessons, handoff_projection = _verified_ckr6_lesson_handoff(consumed)
+    except ValueError:
+        # A trusted sufficient result without an intact advisory projection
+        # cannot be used by the next agent. No partial/empty projection admit.
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-lesson-handoff-invalid",
+            host_read_path_available=True,
+        )
+    return _ckr6_result_decision(
+        repository=repository,
+        issue_number=issue_number,
+        operation=expected_operation,
+        request_comment_id=expected_request_comment_id,
+        attempt_id=expected_attempt_id,
+        admits=True,
+        status=str(consumed.get("status")),
+        reason_codes=list(reason_codes) if isinstance(reason_codes, list) else [],
+        selected_lesson_ids=list(selected) if isinstance(selected, list) else [],
+        selected_lessons=selected_lessons,
+        handoff_projection=handoff_projection,
+        substantial_hypothesis_admissible=consumed.get("substantial_hypothesis_admissible") is True,
+        mutation_admissible=consumed.get("mutation_admissible") is True,
+        host_read_path_available=True,
+    )
 
 
 def _ready_review_closure_admissions(
@@ -634,12 +1092,47 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
     }
 
 
+def _completion_readback(reader, repository, issue_number, canonical_body, claims):
+    from .host_github_read_transport import HostGitHubReadTransport
+
+    if (
+        type(reader) is not HostGitHubReadTransport
+        or type(canonical_body) is not str
+        or claims.get("assignment_goal", "engineering-verified") != "engineering-verified"
+    ):
+        return None
+    return reader.get_engineering_completion(repository, issue_number, canonical_body, claims)
+
+
 @mcp.tool()
-def classify_agent_os_mission_completion_tool(repository: str, issue_number: int, branch_exists: bool, implementation_commit_count: int, draft_pr_exists: bool, canonical_pr_readback_verified: bool, capable_route_available: bool, subordinate_writes_only: bool, implementation_pr_required: bool = False, live_consumer_required: bool = False, live_consumer_requirement_source: str | None = None, live_consumer_reachability_proven: bool = False, live_consumer_identity: str | None = None, live_consumer_evidence_source: str | None = None, live_consumer_evidence_current: bool = False, live_consumer_evidence_kind: str | None = None, successor_issue_number: int | None = None, successor_current: bool = False, successor_owns_residual_live_acceptance: bool = False, canonical_pr_readback_binding: str | None = None, live_consumer_observation_binding: str | None = None) -> dict[str, object]:
+def classify_agent_os_mission_completion_tool(repository: str, issue_number: int, branch_exists: bool, implementation_commit_count: int, draft_pr_exists: bool, canonical_pr_readback_verified: bool, capable_route_available: bool, subordinate_writes_only: bool, implementation_pr_required: bool = False, live_consumer_required: bool = False, live_consumer_requirement_source: str | None = None, live_consumer_reachability_proven: bool = False, live_consumer_identity: str | None = None, live_consumer_evidence_source: str | None = None, live_consumer_evidence_current: bool = False, live_consumer_evidence_kind: str | None = None, successor_issue_number: int | None = None, successor_current: bool = False, successor_owns_residual_live_acceptance: bool = False, canonical_pr_readback_binding: str | None = None, live_consumer_observation_binding: str | None = None, assignment_goal: str = "engineering-verified", satisfaction: dict[str, object] | None = None, current_issue_body_digest: str | None = None, current_pr_head_sha: str | None = None, satisfaction_head_sha: str | None = None, validation_status: str = "unknown", validation_head_sha: str | None = None, independent_qa_required: bool = True, independent_qa_status: str = "unknown", independent_qa_head_sha: str | None = None, pr_number: int | None = None) -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    return classify_agent_os_mission_completion(repository=repository, issue_number=issue_number, branch_exists=branch_exists, implementation_commit_count=implementation_commit_count, draft_pr_exists=draft_pr_exists, canonical_pr_readback_verified=canonical_pr_readback_verified, capable_route_available=capable_route_available, subordinate_writes_only=subordinate_writes_only, implementation_pr_required=implementation_pr_required, live_consumer_required=live_consumer_required, live_consumer_requirement_source=live_consumer_requirement_source, live_consumer_reachability_proven=live_consumer_reachability_proven, live_consumer_identity=live_consumer_identity, live_consumer_evidence_source=live_consumer_evidence_source, live_consumer_evidence_current=live_consumer_evidence_current, live_consumer_evidence_kind=live_consumer_evidence_kind, successor_issue_number=successor_issue_number, successor_current=successor_current, successor_owns_residual_live_acceptance=successor_owns_residual_live_acceptance, canonical_pr_readback_binding=canonical_pr_readback_binding, live_consumer_observation_binding=live_consumer_observation_binding)
+    if pr_number is not None:
+        _github_target_entry_guard(
+            repository=repository, pr_number=pr_number, operation="read-pull-request"
+        )
+    # Never accept canonical assignment content from the MCP caller.
+    # Reuse the production authenticated GitHub read transport.
+    canonical_issue_body = None
+    reader = None
+    try:
+        from .host_github_read_transport import build_host_github_read_transport_from_environment
+        from .engineering_completion_readback import observed_issue_body
+        reader = build_host_github_read_transport_from_environment()
+        canonical_issue_body = observed_issue_body(reader.get_issue(repository, issue_number), issue_number)
+    except (RuntimeError, ValueError, TypeError, OSError):
+        pass
+    # The caller selects a PR and offers claims; only the provider-owned
+    # observations may establish passing outcomes.
+    readback = _completion_readback(reader, repository, issue_number, canonical_issue_body, locals())
+    validation_status = "passed" if readback is not None else "unknown"
+    independent_qa_status = "passed" if readback is not None and readback.qa_passed else "unknown"
+    if readback is not None:
+        current_pr_head_sha = validation_head_sha = readback.head_sha
+        independent_qa_head_sha = readback.head_sha if readback.qa_passed else None
+    return classify_agent_os_mission_completion(repository=repository, issue_number=issue_number, canonical_issue_body=canonical_issue_body, branch_exists=branch_exists, implementation_commit_count=implementation_commit_count, draft_pr_exists=draft_pr_exists, canonical_pr_readback_verified=canonical_pr_readback_verified, capable_route_available=capable_route_available, subordinate_writes_only=subordinate_writes_only, implementation_pr_required=implementation_pr_required, live_consumer_required=live_consumer_required, live_consumer_requirement_source=live_consumer_requirement_source, live_consumer_reachability_proven=live_consumer_reachability_proven, live_consumer_identity=live_consumer_identity, live_consumer_evidence_source=live_consumer_evidence_source, live_consumer_evidence_current=live_consumer_evidence_current, live_consumer_evidence_kind=live_consumer_evidence_kind, successor_issue_number=successor_issue_number, successor_current=successor_current, successor_owns_residual_live_acceptance=successor_owns_residual_live_acceptance, canonical_pr_readback_binding=canonical_pr_readback_binding, live_consumer_observation_binding=live_consumer_observation_binding, assignment_goal=assignment_goal, satisfaction=satisfaction, current_issue_body_digest=current_issue_body_digest, current_pr_head_sha=current_pr_head_sha, satisfaction_head_sha=satisfaction_head_sha, validation_status=validation_status, validation_head_sha=validation_head_sha, independent_qa_required=independent_qa_required, independent_qa_status=independent_qa_status, independent_qa_head_sha=independent_qa_head_sha)
 
 
 @mcp.tool()
@@ -654,7 +1147,47 @@ def classify_agent_os_issue_batch_completion_tool(repository: str, issue_number:
             issue_number=_lane_item.get("issue_number"),
             operation="read-issue",
         )
-    return classify_issue_batch_completion(repository=repository, issue_number=issue_number, lane_evidence=lane_evidence)
+        if _lane_item.get("pr_number") is not None:
+            _github_target_entry_guard(
+                repository=repository, pr_number=_lane_item["pr_number"], operation="read-pull-request"
+            )
+    require_distinct_lane_issues(lane["issue_number"] for lane in lane_evidence)
+    # Read the canonical body for every selected lane; no caller-provided
+    # body or declared subset can establish assignment completeness.
+    canonical_issue_bodies = {}
+    reader = None
+    try:
+        from .host_github_read_transport import build_host_github_read_transport_from_environment
+        from .engineering_completion_readback import observed_issue_body
+        reader = build_host_github_read_transport_from_environment()
+        for lane in lane_evidence:
+            lane_number = lane.get("issue_number")
+            if type(lane_number) is not int:
+                continue
+            body = observed_issue_body(reader.get_issue(repository, lane_number), lane_number)
+            if body is not None:
+                canonical_issue_bodies[lane_number] = body
+    except (RuntimeError, ValueError, TypeError, OSError):
+        pass
+    # Each lane needs its own exact provider observation.
+    safe_lanes = []
+    for lane in lane_evidence:
+        safe_lane = dict(lane)
+        safe_lane["validation_status"] = "unknown"
+        safe_lane["independent_qa_status"] = "unknown"
+        lane_number = lane.get("issue_number")
+        if type(lane_number) is int and lane.get("pr_required") == "yes":
+            readback = _completion_readback(
+                reader, repository, lane_number, canonical_issue_bodies.get(lane_number),
+                {**lane, "implementation_pr_required": True},
+            )
+            if readback is not None:
+                safe_lane["current_pr_head_sha"] = safe_lane["validation_head_sha"] = readback.head_sha
+                safe_lane["validation_status"] = "passed"
+                safe_lane["independent_qa_head_sha"] = readback.head_sha if readback.qa_passed else None
+                safe_lane["independent_qa_status"] = "passed" if readback.qa_passed else "unknown"
+        safe_lanes.append(safe_lane)
+    return classify_issue_batch_completion(repository=repository, issue_number=issue_number, lane_evidence=safe_lanes, canonical_issue_bodies=canonical_issue_bodies)
 
 
 @mcp.tool()
@@ -1060,6 +1593,45 @@ _CHATGPT_PUBLICATION_TOOLS = frozenset(
     }
 )
 
+# #2425: one additional opt-in profile exposing exactly the CKR6 tools plus
+# the thin R07 consumption wrapper. The five-tool chatgpt-governance
+# surface above is unchanged; the two profiles are disjoint and neither
+# widens the other.
+_CHATGPT_CKR6_OPT_IN_PROFILE = "chatgpt-ckr6-opt-in"
+_CHATGPT_CKR6_OPT_IN_TOOLS = frozenset(
+    {
+        "activate_agent_os_issue_start_lessons_tool",
+        "activate_agent_os_failed_repair_tool",
+        "admit_agent_os_failed_repair_tool",
+        "consume_agent_os_ckr6_result_tool",
+    }
+)
+
+_MCP_PUBLICATION_PROFILES: dict[str, frozenset[str]] = {
+    _CHATGPT_PUBLICATION_PROFILE: _CHATGPT_PUBLICATION_TOOLS,
+    _CHATGPT_CKR6_OPT_IN_PROFILE: _CHATGPT_CKR6_OPT_IN_TOOLS,
+}
+
+
+def _apply_publication_profile(server: MCPServer, profile: str) -> None:
+    """Fail closed unless this server can expose exactly the profile's tools.
+
+    Same list_tools/remove_tool pattern as the governance profile; the
+    allowlist comes from ``_MCP_PUBLICATION_PROFILES``, never from caller
+    input. Unknown profile names raise KeyError; ``main()`` guards first
+    and refuses startup for them instead.
+    """
+    tools = _MCP_PUBLICATION_PROFILES[profile]
+    registered = {tool.name for tool in asyncio.run(server.list_tools())}
+    missing = tools - registered
+    if missing:
+        raise RuntimeError("Agent OS publication missing approved tools: " + ", ".join(sorted(missing)))
+    for name in sorted(registered - tools):
+        server.remove_tool(name)
+    exposed = {tool.name for tool in asyncio.run(server.list_tools())}
+    if exposed != tools:
+        raise RuntimeError("Agent OS publication tool containment failed")
+
 
 def _apply_chatgpt_publication_profile(server: MCPServer) -> None:
     """Fail closed unless this server can expose exactly the approved five tools.
@@ -1067,22 +1639,27 @@ def _apply_chatgpt_publication_profile(server: MCPServer) -> None:
     Use the supported MCP SDK list_tools/remove_tool API, before listening.
     Existing in-process contracts and the normal local registration are unchanged.
     """
-    registered = {tool.name for tool in asyncio.run(server.list_tools())}
-    missing = _CHATGPT_PUBLICATION_TOOLS - registered
-    if missing:
-        raise RuntimeError("Agent OS publication missing approved tools: " + ", ".join(sorted(missing)))
-    for name in sorted(registered - _CHATGPT_PUBLICATION_TOOLS):
-        server.remove_tool(name)
-    exposed = {tool.name for tool in asyncio.run(server.list_tools())}
-    if exposed != _CHATGPT_PUBLICATION_TOOLS:
-        raise RuntimeError("Agent OS publication tool containment failed")
+    _apply_publication_profile(server, _CHATGPT_PUBLICATION_PROFILE)
 
 
 def main() -> None:
     profile = os.environ.get("AGENT_OS_MCP_TOOL_PROFILE")
-    if profile == _CHATGPT_PUBLICATION_PROFILE:
-        _apply_chatgpt_publication_profile(mcp)
-    elif profile is not None:
+    if profile is None:
+        pass
+    elif profile == "local-ast-grep":
+        from .ast_grep_tool import TOOL, register_ast_grep_tool
+
+        # Start a separate, single-tool instance. Other publication surfaces
+        # and repository-local default registration remain byte-for-byte unchanged.
+        local = MCPServer("Agent OS Structural Context")
+        register_ast_grep_tool(local)
+        if {tool.name for tool in asyncio.run(local.list_tools())} != {TOOL}:
+            raise RuntimeError("Agent OS structural profile tool containment failed")
+        local.run(transport="stdio")
+        return
+    elif profile in _MCP_PUBLICATION_PROFILES:
+        _apply_publication_profile(mcp, profile)
+    else:
         raise RuntimeError("Unrecognized AGENT_OS_MCP_TOOL_PROFILE; refusing MCP startup")
     mcp.run(transport="stdio")
 

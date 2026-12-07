@@ -3,8 +3,62 @@ from __future__ import annotations
 import inspect
 import re
 
-from agent_os_execution_service import mcp_server
+import pytest
+
+from agent_os_execution_service import host_github_read_transport, mcp_server
 from agent_os_execution_service.lesson_reader_composition import LESSONS_LEARNED_DATA_SOURCE_ENV
+from scripts.agent_os_candidate_packet_live_input import (
+    SingleIssueTransportOutcome,
+    SingleIssueTransportResult,
+)
+from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
+from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+
+_DRAFT_BODY = "assignment_goal: draft-pr-delivery\n"
+_DRAFT_DIGEST = issue_body_digest(_DRAFT_BODY)
+_NO_PR_BODY = "## Acceptance criteria\n- [ ] diagnostic packet\n- [ ] live host mutation\n"
+
+
+def _no_pr_evidence(issue: int, body: str) -> dict[str, object]:
+    """Canonical no-PR binding (#2607): repository packet met, external step residual."""
+    entries = parse_criteria_section(body)
+    return {
+        "current_issue_body_digest": issue_body_digest(body),
+        "satisfaction": {
+            "repository": "Blummer92/agent-os",
+            "issue_number": issue,
+            "issue_body_digest": issue_body_digest(body),
+            "status": "incomplete",
+            "criteria": [
+                {
+                    "index": entry.index,
+                    "identity": entry.identity,
+                    "disposition": state,
+                    "reason_code": "criterion-satisfied" if state == "satisfied" else "evidence-missing",
+                    "evidence": ["criterion-source-observation"],
+                }
+                for entry, state in zip(entries, ("satisfied", "unsatisfied"))
+            ],
+        },
+    }
+
+
+@pytest.fixture
+def read_draft_assignment(monkeypatch):
+    calls = []
+
+    class Reader:
+        def get_issue(self, repository, number):
+            calls.append((repository, number))
+            return SingleIssueTransportResult(
+                outcome=SingleIssueTransportOutcome.OK,
+                item={"number": number, "body": _NO_PR_BODY if number == 1386 else _DRAFT_BODY},
+            )
+
+    monkeypatch.setattr(
+        host_github_read_transport, "build_host_github_read_transport_from_environment", Reader
+    )
+    return calls
 
 EXPECTED_TOOLS = frozenset(
     {
@@ -17,6 +71,7 @@ EXPECTED_TOOLS = frozenset(
         "activate_agent_os_issue_start_lessons_tool",
         "activate_agent_os_failed_repair_tool",
         "admit_agent_os_failed_repair_tool",
+        "consume_agent_os_ckr6_result_tool",
         "admit_agent_os_ready_for_review_tool",
         "classify_agent_os_mission_completion_tool",
         "classify_agent_os_issue_batch_completion_tool",
@@ -60,20 +115,23 @@ def test_mcp_server_contains_no_execution_or_store_primitives() -> None:
 
 
 
-def test_2981_mcp_tool_exposes_pr_delivery_requirement() -> None:
+def test_2981_mcp_tool_exposes_pr_delivery_requirement(read_draft_assignment) -> None:
     result = mcp_server.classify_agent_os_mission_completion_tool(
         repository="Blummer92/agent-os",
         issue_number=2981,
+        assignment_goal="draft-pr-delivery",
+        current_issue_body_digest=_DRAFT_DIGEST,
         branch_exists=True,
         implementation_commit_count=1,
         draft_pr_exists=False,
         canonical_pr_readback_verified=False,
         capable_route_available=True,
-        subordinate_writes_only=True,
+        subordinate_writes_only=False,
         implementation_pr_required=True,
     )
     assert result["completion_admissible"] is False
-    assert "required-implementation-pr-not-proven" in result["reason_codes"]
+    assert result["reason_codes"] == ["draft-pr-not-proven", "required-implementation-pr-not-proven"]
+    assert read_draft_assignment == [("Blummer92/agent-os", 2981)]
     assert result["agent_os_continuation"]["terminal"] is False
 
 def _request_interpretation_payload() -> dict[str, object]:
@@ -516,7 +574,9 @@ def test_diagnostic_rows_do_not_depend_on_current_surface_binding(monkeypatch) -
     monkeypatch.delenv(LESSONS_LEARNED_DATA_SOURCE_ENV, raising=False)
     execute_read, status, reason, source_unavailable = mcp_server._lesson_route([{"id": "fixture"}])
     assert execute_read is not None
-    assert execute_read({}) == {"results": [{"id": "fixture"}]}
+    # Well-formed terminal page: the override must satisfy the orchestrator's
+    # pagination mandate (has_more + next_cursor), not just return raw rows.
+    assert execute_read({}) == {"results": [{"id": "fixture"}], "has_more": False, "next_cursor": None}
     assert status == "diagnostic-override"
     assert reason == "diagnostic-lesson-rows"
     assert source_unavailable is False
@@ -574,13 +634,17 @@ def test_2781_required_issue_start_resolves_lesson_route_once(monkeypatch) -> No
     assert result["lesson_read_route_status"] == "configured-canonical-reader"
 
 
-def test_issue_batch_completion_tool_requires_pr_or_explicit_no_pr_terminal_proof() -> None:
+def test_issue_batch_completion_tool_requires_pr_or_explicit_no_pr_terminal_proof(
+    read_draft_assignment,
+) -> None:
     result = mcp_server.classify_agent_os_issue_batch_completion_tool(
         repository="Blummer92/agent-os",
         issue_number=2607,
         lane_evidence=[
             {
                 "issue_number": 2600,
+                "assignment_goal": "draft-pr-delivery",
+                "current_issue_body_digest": _DRAFT_DIGEST,
                 "current_state": "open-ready",
                 "repository_gap": "yes",
                 "implementation_authorized": True,
@@ -604,10 +668,19 @@ def test_issue_batch_completion_tool_requires_pr_or_explicit_no_pr_terminal_proo
                 "no_pr_reason": "external-only",
                 "canonical_no_pr_evidence_verified": True,
                 "remaining_owner": "ChatGPT Orchestrator",
+                **_no_pr_evidence(1386, _NO_PR_BODY),
             },
         ],
     )
+    assert read_draft_assignment == [("Blummer92/agent-os", 2600), ("Blummer92/agent-os", 1386)]
     assert result["terminal"] is True
+    assert result["unfinished_issue_numbers"] == []
+    assert result["reason_codes"] == ["all-selected-lanes-terminal", "no-pr-residual-criteria-remain"]
+    assert result["residual_criteria_issue_numbers"] == [1386]
+    assert [(lane["terminal"], lane["reason_codes"]) for lane in result["lanes"]] == [
+        (True, ["canonical-implementation-delivery-proven"]),
+        (True, ["no-pr-terminal:external-only", "no-pr-residual-criteria-owned-by-remaining-owner"]),
+    ]
     assert result["agent_os_continuation"]["terminal"] is True
     assert result["github_writes_authorized"] is False
 

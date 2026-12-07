@@ -117,6 +117,39 @@ response. Concurrency with external Notion clients is not atomic CAS. Titles tha
 have been renamed or semantically similar lessons require human reconciliation.
 Public evidence contains only bounded status, identifiers and revision.
 
+## Independent live persisted-state verification (reviewed addition)
+
+The owner-authorized `/agent-os notion-write` job performs one governed
+Notion create/update and an immediate canonical GET. Offline unit tests
+exercise an injected fake client; they do **not** prove a live Notion write.
+
+The existing **single credential-bearing execute step** now also performs a
+second, read-only canonical GET through the same trusted adapter boundary.
+No second secret-bearing workflow step or separate verification CLI exists.
+The verifier requires the same-run writer receipt with `status=persisted`,
+strict integer `write_attempts=1`, `readback_verified=true`, and the
+admitted catalog request ID. It verifies the exact page, source, Lesson ID,
+revision, and every reviewed catalog property. Any drift or read failure
+returns `unverified` and fails that job without a write retry.
+
+A successful second read reports `verified-current-state` and
+`persisted_state_verified=true`. This is **independent state-consistency
+evidence**, not proof that this run caused the mutation: a pre-existing
+identical page can satisfy a forged persisted receipt. The verifier explicitly
+reports `write_causality_established=false` and never claims a new write
+solely from a page GET. An unchanged writer receipt yields `no-new-write`
+and `persisted_state_verified=false`, with no extra provider call.
+
+The workflow's public summary shows only bounded status codes and booleans,
+not provider data or credentials. Activation fields, write authority,
+reviewed catalog, concurrency, permissions, and owner admission are unchanged.
+The verifier creates no new Notion write route, does not call create/update,
+and never authorizes lesson activation or CKR6 reuse.
+
+A live canary still requires its own reviewed catalog entry, explicit owner
+command, hosted workflow evidence and authenticated Notion readback.
+CI with an injected fake client cannot establish live persistence.
+
 ## Persistence versus CKR6 use
 
 A successful readback proves persistence only. The existing consumer additionally
@@ -126,6 +159,26 @@ GitHub Source Link for sufficient evidence. Task signals must match the lesson.
 Reviewed entries may now supply Area, Learning Type, Applies To and Source Link
 (D1); Status and `Surface Before Work?` remain separately governed, per-action
 owner decisions outside this writer.
+
+For `persisted` and `unchanged` results the writer also returns
+`activation_prerequisites`, derived from the same canonical readback:
+`required_fields_present`, `missing_owner_activation` (Status,
+`Surface Before Work?`) and `missing_reviewed_metadata` (Area, Learning Type, Source
+Link). It reports presence only, writes nothing and grants no authority. It is a
+necessary condition, not eligibility, and it checks non-blank presence of those five
+fields only. A present but unrecognized Area, Learning Type or Status, Status "Archived
+note", a Source Link the reader will not accept (anything but `https://github.com/` or a
+repo-relative governance path, or over 512 characters), or a missing narrative field
+the reader also needs still reads as present while CKR6 rejects the page, because the
+reader alone judges values. `test_lessons_write_to_ckr6_readiness.py` pins that, with
+recognized values and a canonical Source Link, the field matches CKR6 `sufficient`
+exactly, and that blank values read as missing on both sides. The workflow's step
+summary prints `required_fields_present` and the two `missing_*` lists, limited to
+those five field names (at most five per list); nothing else from the result is added
+by that step. It is `null`
+for any result without a verified readback. A `persisted` result with
+`required_fields_present: false` is not usable by CKR6 yet; `true` still needs the
+reader's confirmation.
 
 Offline tests exercise missing metadata rejection and selection with synthetic
 owner-supplied metadata; they do not prove live activation. Any live metadata repair

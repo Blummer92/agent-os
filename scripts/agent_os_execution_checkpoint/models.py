@@ -11,11 +11,17 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Literal
+from typing import Literal, cast
 
 from scripts.agent_os_issue_acceptance.issue_operational_state import LifecycleStage
 
-from .identity import canonical_json_bytes, compute_checkpoint_id, compute_reuse_key
+from .identity import (
+    canonical_identifier,
+    canonical_json_bytes,
+    compute_checkpoint_id,
+    compute_reuse_key,
+    parse_canonical_utc,
+)
 
 CHECKPOINT_SCHEMA_NAME = "agent-os.execution-checkpoint"
 CHECKPOINT_SCHEMA_VERSION = "1.0"
@@ -32,9 +38,7 @@ _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SHA256_ID_RE = re.compile(r"^[a-z][a-z0-9.-]{1,63}:[0-9a-f]{64}$")
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$")
-_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _EVIDENCE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
-_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -210,10 +214,12 @@ def _optional_hex64(value: object, name: str) -> str | None:
 
 
 def _token(value: object, name: str) -> str:
-    text = _exact_text(value, name, MAX_TOKEN_CHARS)
-    if not _TOKEN_RE.fullmatch(text):
-        raise ValueError(f"{name} is malformed")
-    return text
+    try:
+        return canonical_identifier(value, max_length=MAX_TOKEN_CHARS, allow_namespace=False)
+    except TypeError as exc:
+        raise TypeError(f"{name} must be a built-in string") from exc
+    except ValueError as exc:
+        raise ValueError(f"{name} is malformed") from exc
 
 
 def _branch(value: object, name: str = "branch") -> str:
@@ -235,10 +241,13 @@ def _optional_sha256_id(value: object, name: str) -> str | None:
 
 
 def _timestamp(value: object, name: str = "recorded_at") -> str:
-    text = _exact_text(value, name, 20)
-    if not _TIMESTAMP_RE.fullmatch(text):
-        raise ValueError(f"{name} must use YYYY-MM-DDTHH:MM:SSZ")
-    return text
+    try:
+        parse_canonical_utc(value)
+    except TypeError as exc:
+        raise TypeError(f"{name} must be a built-in string") from exc
+    except ValueError as exc:
+        raise ValueError(f"{name} must use YYYY-MM-DDTHH:MM:SSZ") from exc
+    return cast(str, value)
 
 
 def _enum(value: object, enum_type: type[Enum], name: str) -> Enum:

@@ -12,6 +12,8 @@ tests/agent_os_issue_acceptance/test_architecture_boundaries.py.
 import ast
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 PRODUCTION_ROOTS = ("scripts", "08_Tooling", "src")
@@ -81,10 +83,19 @@ def _collect():
     return definitions, calls
 
 
-_DEFINITIONS, _CALLS = _collect()
+@pytest.fixture(scope="module")
+def production_index():
+    """Parse production source when these tests run, not at collection.
+
+    Collection-only passes (including the aggregate's two completeness
+    reference collections) never read the index, so they no longer pay for
+    a full production parse. The tests still see one fresh parse.
+    """
+    return _collect()
 
 
-def test_every_required_classifier_is_defined_in_its_canonical_module():
+def test_every_required_classifier_is_defined_in_its_canonical_module(production_index):
+    _DEFINITIONS, _CALLS = production_index
     for name, module in REQUIRED_CLASSIFIERS.items():
         definers = _DEFINITIONS.get(name, [])
         assert any(
@@ -92,7 +103,8 @@ def test_every_required_classifier_is_defined_in_its_canonical_module():
         ), f"{name} is not defined in {module}; definers: {definers}"
 
 
-def test_every_required_classifier_retains_a_production_call_site():
+def test_every_required_classifier_retains_a_production_call_site(production_index):
+    _DEFINITIONS, _CALLS = production_index
     for name, module in REQUIRED_CLASSIFIERS.items():
         definers = {d for d in _DEFINITIONS.get(name, []) if d.endswith(module)}
         call_sites = [
@@ -105,7 +117,8 @@ def test_every_required_classifier_retains_a_production_call_site():
         )
 
 
-def test_retired_classifiers_have_no_production_definition_or_call_site():
+def test_retired_classifiers_have_no_production_definition_or_call_site(production_index):
+    _DEFINITIONS, _CALLS = production_index
     for name in RETIRED_CLASSIFIERS:
         assert name not in _DEFINITIONS, (
             f"{name} was retired under #2826 but is defined in production: "

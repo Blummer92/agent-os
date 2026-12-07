@@ -1,5 +1,9 @@
 from pathlib import Path
 
+import yaml
+
+from tests.ci_aggregate_contract import assert_single_hosted_aggregate
+
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/agent-os-validation.yml"
@@ -18,20 +22,13 @@ def test_draft_aggregate_profile_requires_explicit_final_candidate_admission():
     branch protection. Draft deferral is unchanged, and remains the only way
     the automatic aggregate is withheld.
 
-    The condition no longer carries an `always() &&` prefix. That prefix existed
-    only to survive the `needs: plan` edge -- it forced `validate` to run when
-    the plan job failed or was skipped. With the edge removed, `validate` has no
-    upstream job and its own `if` is the whole admission rule, so the draft
-    deferral pinned here is the same predicate on the same inputs. Dropping
-    `always()` additionally lets the job honour run cancellation instead of
-    starting during it, which withholds no evidence: a cancelled run never
-    produces the passing exact-head aggregate the Ready gate requires.
+    The scheduled-only branch must not change Draft and Ready admission.
     """
     content = _workflow()
-    assert (
-        "if: ${{ github.event_name != 'pull_request' || "
-        "github.event.pull_request.draft == false }}"
-    ) in content
+    condition = yaml.safe_load(content)["jobs"]["validate"]["if"]
+    assert "github.event_name != 'schedule'" in condition
+    assert "(github.event_name != 'pull_request' || github.event.pull_request.draft == false)" in condition
+    assert "!cancelled()" in condition
     assert "Admit exact-head Draft final candidate" in content
     assert "if: ${{ github.event_name == 'workflow_dispatch' }}" in content
 
@@ -60,7 +57,7 @@ def test_push_to_main_and_authoritative_aggregate_identity_are_preserved():
     assert "main" in push
     assert "name: Agent OS Validation Gate" in content
     assert "name: Run aggregate validation" in content
-    assert content.count("./scripts/validate-all.sh") == 1
+    assert_single_hosted_aggregate(ROOT)
 
 
 def test_aggregate_profile_summary_states_draft_deferral():

@@ -39,3 +39,20 @@ def test_explicit_semantic_stall_stops_finitely():
     result = drive_governed_continuation(adapter, lambda _: ContinuationDecision("retry-validation", stalled=True))
     assert result.status == "recovery-stalled"
     assert adapter.actions == []
+
+
+
+def test_continuation_payload_is_a_typed_adapter_not_a_duck_type():
+    from types import SimpleNamespace
+
+    import pytest
+
+    from scripts.agent_os_execution_interface.continuation_driver import continuation_payload
+
+    result = continuation_payload(ContinuationDecision("continue"))
+    assert result["action"] == "continue"
+    assert result["execution_authorized"] is False
+    imitation = SimpleNamespace(action="continue", terminal=False, blocked=False,
+                               stalled=False, reason_codes=())
+    with pytest.raises(TypeError, match="decision must be an exact ContinuationDecision"):
+        continuation_payload(imitation)

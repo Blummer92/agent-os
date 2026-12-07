@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from ._stdout_frame import extract_framed_payload
 from .dev_validation import (
     DevValidationRequest,
     REPOSITORY,
@@ -26,6 +27,7 @@ from .dev_validation import (
     build_dev_validation_request,
 )
 from .github_issue_comment_ingress import IssueCommentIngressResult
+from .dev_validation_profiles import RunnerKind, get_profile, profile_argv
 
 APPROVED_CODESPACE_PROFILE_ID = "agent-os-codespaces-v1"
 APPROVED_OWNER = "Blummer92"
@@ -338,6 +340,19 @@ def select_codespaces_dev_validation(
     request = _request_from_ingress(ingress)
     if request.validation_id not in SUPPORTED_VALIDATION_IDS:
         return _route(False, "codespaces-profile-not-qualified"), request
+    # Reuse the existing canonical profile contract, but do not equate a
+    # catalog entry with Codespaces runtime qualification. The fixed remote
+    # runner below executes only this exact target and pytest identity.
+    profile = get_profile(request.profile_id)
+    if (
+        profile.runner_kind is not RunnerKind.PYTEST_TARGETS
+        or profile.profile_id != "remote-validation"
+        or profile.fixed_targets != ("tests/agent_os_remote_validation",)
+        or profile.runtime_id != "python-pytest-8.3.5"
+        or profile_argv(profile.profile_id)
+        != ("python", "-m", "pytest", "tests/agent_os_remote_validation")
+    ):
+        return _route(False, "codespaces-profile-not-qualified"), request
     selection = resolve_current_codespace(run)
     return (
         _route(
@@ -347,22 +362,6 @@ def select_codespaces_dev_validation(
             codespace_name=selection.codespace_name,
         ),
         request,
-    )
-
-
-def _extract_framed_payload(stdout: object) -> str | None:
-    if (
-        type(stdout) is not str
-        or stdout.count(_FRAME_START) != 1
-        or stdout.count(_FRAME_END) != 1
-    ):
-        return None
-    start = stdout.find(_FRAME_START)
-    end = stdout.find(_FRAME_END)
-    return (
-        stdout[start + len(_FRAME_START) : end].strip()
-        if start >= 0 and end > start
-        else None
     )
 
 
@@ -441,7 +440,9 @@ def run_dev_validation_over_codespaces(
             }
         )
         return evidence
-    framed = _extract_framed_payload(completed.stdout)
+    framed = extract_framed_payload(
+        completed.stdout, frame_start=_FRAME_START, frame_end=_FRAME_END
+    )
     if framed is None:
         return _unobserved_failure(request, "dev-validation-codespaces-frame-invalid", codespace_name)
     try:

@@ -557,6 +557,14 @@ def test_malformed_termination_metadata_rejects_read(shipped_catalog, has_more) 
         )
 
 
+def test_missing_has_more_through_adapter_rejects_read(shipped_catalog) -> None:
+    # #4016 R-1: the adapter fails the read on missing termination metadata;
+    # the lesson-content layer reports the adapter failure, never a complete read.
+    http = FakeNotionHttp([{"results": [_lesson(1)]}])
+    with pytest.raises(NotionReadRequestError, match="not successful"):
+        _execute(shipped_catalog, http)
+
+
 @pytest.mark.parametrize("transient", [True, False], ids=["retryable", "failure"])
 def test_adapter_failure_during_continuation_rejects_read(shipped_catalog, transient) -> None:
     http = FakeNotionHttp(
@@ -610,6 +618,9 @@ def test_incomplete_read_publishes_no_lessons_in_receipt(tmp_path, shipped_catal
     assert code == 1
     assert receipt["dispatch_status"] == "failed"
     assert receipt["result"] is None
-    assert "incomplete" in receipt["failure"]["detail"]
+    assert receipt["dispatch_reason"] == "notion-read-request-error"
+    assert receipt["failure"]["reason_code"] == "notion-read-request-error"
+    assert receipt["failure"]["detail"] is None
+    assert receipt["failure"]["phase"] == "run"
     for marker in ("target 1", "focus 1", "evidence 1", _page_id(1)):
         assert marker not in json.dumps(receipt)

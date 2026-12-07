@@ -164,7 +164,7 @@ def test_plan_without_handoff_attaches_nonterminal_discovery_payload() -> None:
     assert payload["reason_codes"] == []
 
 
-def test_plan_with_handoff_attaches_resume_payload_and_preserves_fields() -> None:
+def test_plan_with_unverified_handoff_requires_discovery() -> None:
     handoff = "executor-handoff:" + "a" * 64
     result = plan_agent_os_continuation(repository="Blummer92/agent-os", issue_number=1233, canonical_handoff_id=handoff)
     pre_existing = {key: value for key, value in result.items() if key != "agent_os_continuation"}
@@ -172,18 +172,19 @@ def test_plan_with_handoff_attaches_resume_payload_and_preserves_fields() -> Non
         "status": "agent-os-route",
         "repository": "Blummer92/agent-os",
         "issue_number": 1233,
-        "next_operation": "resume-existing-handoff",
-        "handoff_id": handoff,
-        "ingress": f"/agent-os resume {handoff}",
+        "next_operation": "discover-current-handoff",
+        "handoff_id": None,
+        "ingress": None,
         "execution_authorized": False,
         "github_writes_authorized": False,
         "scheduler_invoked": False,
         "side_effects_performed": False,
     }
     payload = _assert_canonical(result["agent_os_continuation"])
-    assert payload["action"] == "resume-existing-handoff"
+    assert payload["action"] == "discover-current-handoff"
     assert payload["terminal"] is False
     assert payload["blocked"] is False
+    assert payload["reason_codes"] == ["handoff-lineage-not-proven"]
 
 
 def test_continuation_named_facade_functions_share_the_canonical_payload() -> None:
@@ -209,6 +210,7 @@ def test_continuation_named_facade_functions_share_the_canonical_payload() -> No
                 "selected_lesson_ids": ["63"],
                 "mutation_admissible": True,
             },
+            failed_repair_attempt_id="attempt-1",
             check_state="red",
             required_check_configuration_state="current",
             review_state="clear",
