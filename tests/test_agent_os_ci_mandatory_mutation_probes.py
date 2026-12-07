@@ -12,11 +12,7 @@ from pathlib import Path
 
 import pytest
 
-# agent_os_ci_test_completeness imports its sibling agent_os_ci_junit_diff as a
-# top-level module (it also runs as `python scripts/...`). Put scripts/ on the
-# path here so collection does not depend on which module ran first in a lane.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from scripts.agent_os_ci_test_completeness import (  # noqa: E402
+from scripts.agent_os_ci_test_completeness import (
     _MANDATORY_MUTATION_PROBES,
     _requires_mutation_probes,
     check_suite,
