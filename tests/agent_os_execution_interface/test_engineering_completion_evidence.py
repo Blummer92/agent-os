@@ -168,3 +168,23 @@ def test_invalid_utf8_body_fails_closed_without_exception():
     result = classify(canonical_issue_body=ISSUE_BODY + "\ud800")
     assert result.completion_admissible is False
     assert result.reason_codes == ("canonical-assignment-malformed",)
+
+
+
+@pytest.mark.parametrize("goal", ["staging", 1])
+def test_unsupported_assignment_goal_cannot_be_interpreted_as_engineering(goal):
+    assert classify().reason_codes == (DELIVERED, "engineering-assignment-verified")
+    with pytest.raises(ValueError, match="assignment_goal must be draft-pr-delivery or engineering-verified"):
+        classify(assignment_goal=goal)
+
+
+def test_stale_issue_revision_still_reports_noncanonical_assignment():
+    actual = "assignment_goal: draft-pr-delivery\n" + ISSUE_BODY
+    evidence = satisfaction("satisfied", "satisfied", body=actual)
+    result = classify(canonical_issue_body=actual, satisfaction=evidence)
+    assert result.completion_admissible is False
+    assert result.reason_codes == (
+        "canonical-assignment-revision-mismatch",
+        "assignment-goal-not-canonical",
+        "assignment-criterion-issue-revision-stale",
+    )

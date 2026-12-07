@@ -242,13 +242,15 @@ def authenticated_checks(monkeypatch):
     base = "b" * 40
     pr = ISSUE + 50
 
-    def install(values, *, batch, mutation=None, body=ENGINEERING):
+    def install(values, *, batch, mutation=None, body=ENGINEERING, external_id=None):
         payload_claims = {**values, "implementation_pr_required": True} if batch else values
         # Evidence produced for another base, or another PR at the same head commit,
         # must not certify the PR the host reads.
         produced_base = "e" * 40 if mutation == "producer-base-differs" else base
         produced_pr = pr + 1 if mutation == "producer-pr-differs" else pr
-        bound = engineering_completion_subject(REPO, ISSUE, produced_pr, HEAD, produced_base, body, payload_claims)
+        bound = external_id
+        if bound is None:
+            bound = engineering_completion_subject(REPO, ISSUE, produced_pr, HEAD, produced_base, body, payload_claims)
         raw = [
             {
                 "id": index,
@@ -278,7 +280,9 @@ def authenticated_checks(monkeypatch):
                     "number": pr if mutation != "wrong-pr" else pr + 1,
                     "state": "open",
                     "head": {"sha": head, "repo": repo},
-                    "base": {"sha": base, "repo": repo},
+                    "base": [] if mutation == "malformed-base" else {
+                        "repo": repo, **({} if mutation == "missing-base" else {"sha": base}),
+                    },
                 }
             assert path.endswith(f"/commits/{HEAD}/check-runs")
             assert parameters == {"filter": "all", "per_page": 100, "page": 1}
@@ -291,6 +295,8 @@ def authenticated_checks(monkeypatch):
         monkeypatch.setenv("AGENT_OS_ENGINEERING_QA_APP_ID", "4322")
         if mutation == "wrong-validation-app":
             raw[0]["app"]["id"] = 4322
+        elif mutation == "malformed-app":
+            raw[0]["app"] = []
         elif mutation == "wrong-qa-app":
             raw[1]["app"]["id"] = 4321
         elif mutation == "wrong-check-head":
@@ -350,6 +356,7 @@ def test_registered_route_accepts_only_host_observed_ci_and_qa(authenticated_che
     "mutation",
     [
         "wrong-validation-app", "wrong-qa-app", "wrong-check-head", "stale-qa",
+        "malformed-base", "malformed-app",
         "negative-qa", "ambiguous", "skipped", "partial", "issue-moved", "pr-moved",
         "same-pin", "generic-actions", "missing-pins", "wrong-policy-repo", "wrong-pr", "altered-criterion",
         "altered-live-evidence", "producer-base-differs", "producer-pr-differs", "stale-claimed-head",
@@ -401,26 +408,51 @@ def test_canonical_qa_optional_does_not_mask_a_trusted_negative(authenticated_ch
     assert _verdict(values, batch) == (False, ["required-validation-not-passed"])
 
 
-def test_sdk_dispatches_verified_engineering_completion(authenticated_checks):
+# Frozen producer v1 vectors for the _engineering() fixture, generated independently
+# using the documented canonical JSON shape and its "base_sha" field. The batch
+# request differs only by the mandatory implementation_pr_required claim.
+_PRODUCER_V1 = (
+    "agent-os-engineering-completion:3ee197078b3cd72f696ea482359df9389c22d265332a4f1645590d04b183aa98",
+    "agent-os-engineering-completion:38050a1fa08bcb35ff2501709872ec83e63eede29a0da5b468c366505cf39351",
+)
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+@pytest.mark.parametrize("case", ["exact", "missing-base"])
+def test_sdk_dispatches_against_frozen_producer_contract(authenticated_checks, batch, case):
     import anyio
     from mcp import Client
 
     async def probe():
         values = _engineering()
-        authenticated_checks(values, batch=False)
+        authenticated_checks(values, batch=batch, mutation=case, external_id=_PRODUCER_V1[batch])
+        if batch:
+            tool = "classify_agent_os_issue_batch_completion_tool"
+            arguments = {"repository": REPO, "issue_number": 4402, "lane_evidence": [{
+                **values, "current_state": "open-ready", "repository_gap": "yes",
+                "implementation_authorized": True, "pr_required": "yes",
+                "pr_number": ISSUE + 50, "remaining_owner": "GitHub Service Agent",
+            }]}
+        else:
+            tool = "classify_agent_os_mission_completion_tool"
+            arguments = {"repository": REPO, **values, "pr_number": ISSUE + 50}
         async with Client(mcp_server.mcp) as client:
-            response = await client.call_tool(
-                "classify_agent_os_mission_completion_tool",
-                {"repository": REPO, **values, "pr_number": ISSUE + 50},
-            )
+            response = await client.call_tool(tool, arguments)
         assert not response.is_error
         result = response.structured_content
-        assert result["completion_admissible"] is True
-        assert result["reason_codes"] == [
+        terminal = case == "exact"
+        assert result["agent_os_continuation"]["terminal"] is terminal
+        if batch:
+            assert result["terminal"] is terminal
+            assert result["unfinished_issue_numbers"] == ([] if terminal else [ISSUE])
+            verdict = result["lanes"][0]
+        else:
+            assert result["completion_admissible"] is terminal
+            verdict = result
+        assert verdict["reason_codes"] == ([
             "canonical-implementation-delivery-proven",
             "engineering-assignment-verified",
-        ]
-        assert result["agent_os_continuation"]["terminal"] is True
+        ] if terminal else UNVERIFIED)
 
     anyio.run(probe)
 
@@ -526,3 +558,147 @@ def test_mcp_terminal_no_pr_sibling_cannot_hide_unfinished_no_pr_lane(read_issue
     assert result["terminal"] is False
     assert result["unfinished_issue_numbers"] == [ISSUE + 1]
     assert result["lanes"][1]["unresolved_criteria"] == [f"2:{CONSUMER}:missing"]
+
+
+
+@pytest.mark.parametrize("count", [128, 129])
+def test_registered_routes_respect_criterion_population_limit(authenticated_checks, count):
+    body = "## Acceptance criteria\n" + "".join(f"- [ ] evidence {n}\n" for n in range(count))
+    values = _engineering(
+        current_issue_body_digest=issue_body_digest(body),
+        satisfaction=_snapshot(ISSUE, body, *("satisfied",) * count),
+    )
+    if count == 128:
+        for batch in (False, True):
+            authenticated_checks(values, batch=batch, body=body)
+            assert _verdict(values, batch) == (True, [
+                "canonical-implementation-delivery-proven", "engineering-assignment-verified",
+            ])
+    else:
+        readback = authenticated_checks(values, batch=True, body=body, external_id="unused")
+        result = _no_pr_batch(_no_pr(ISSUE, "current-main-satisfies", *("satisfied",) * count, body=body))
+        assert result["unfinished_issue_numbers"] == [ISSUE]
+        assert result["lanes"][0]["reason_codes"] == ["canonical-assignment-criteria-unavailable"]
+        assert readback == [f"/repos/{REPO}/issues/{ISSUE}"]
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_producer_subject_honors_exact_claim_size_bound(length):
+    from agent_os_execution_service.engineering_completion_readback import engineering_completion_subject
+
+    values = _engineering(live_consumer_identity="x" * length)
+    args = (REPO, ISSUE, ISSUE + 50, HEAD, "b" * 40, ENGINEERING, values)
+    if length == 1025:
+        with pytest.raises(ValueError, match="^engineering-claim-invalid$"):
+            engineering_completion_subject(*args)
+    else:
+        assert engineering_completion_subject(*args).startswith("agent-os-engineering-completion:")
+
+
+def test_16_digit_safely_representable_check_owners_remain_supported(monkeypatch):
+    monkeypatch.setattr(host_github_read_transport, "build_token_client", lambda *a, **k: object())
+    monkeypatch.setattr(host_github_read_transport, "build_pygithub_json_reader", lambda _: lambda *a: None)
+    env = {
+        "AGENT_OS_ENGINEERING_EVIDENCE_REPOSITORY": REPO,
+        "AGENT_OS_ENGINEERING_VALIDATION_APP_ID": "1000000000000000",
+        "AGENT_OS_ENGINEERING_QA_APP_ID": "1000000000000001",
+    }
+    owners = host_github_read_transport.build_host_github_read_transport_from_environment(
+        environ=env,
+    ).engineering_check_owners
+    assert owners is not None, "valid 16-digit producer pins must remain configured"
+    assert (owners.repository, owners.validation_app_id, owners.qa_app_id) == (
+        REPO, 10**15, 10**15 + 1,
+    )
+
+
+def test_completed_draft_is_not_blocked_when_no_more_work_can_run(read_issues):
+    read_issues({ISSUE: DRAFT})
+    result = _single({
+        **_proof(body=DRAFT),
+        "assignment_goal": "draft-pr-delivery",
+        "capable_route_available": False,
+    })
+    assert result["reason_codes"] == ["canonical-implementation-delivery-proven"]
+    assert result["agent_os_continuation"]["terminal"] is True
+    assert result["agent_os_continuation"]["blocked"] is False
+
+
+def test_producer_will_not_issue_subject_from_stale_snapshot():
+    from agent_os_execution_service.engineering_completion_readback import engineering_completion_subject
+
+    values = _engineering()
+    args = (REPO, ISSUE, ISSUE + 50, HEAD, "b" * 40, ENGINEERING)
+    assert engineering_completion_subject(*args, values)
+    with pytest.raises(ValueError, match="^engineering-criterion-binding-invalid$"):
+        engineering_completion_subject(*args, {**values, "satisfaction_head_sha": "c" * 40})
+
+
+def test_producer_requires_typed_optional_claims():
+    from agent_os_execution_service.engineering_completion_readback import engineering_completion_subject
+
+    args = (REPO, ISSUE, ISSUE + 50, HEAD, "b" * 40, ENGINEERING)
+    assert engineering_completion_subject(*args, _engineering(live_consumer_identity="validation-host"))
+    with pytest.raises(ValueError, match="^engineering-claim-invalid$"):
+        engineering_completion_subject(*args, _engineering(live_consumer_identity=["validation-host"]))
+
+
+@pytest.mark.parametrize("repository", [9, "malformed"])
+def test_pinned_check_owner_rejects_invalid_repository(repository):
+    from agent_os_execution_service.engineering_completion_readback import EngineeringCheckOwners
+
+    assert EngineeringCheckOwners(REPO, 4321, 4322).repository == REPO
+    with pytest.raises(ValueError, match="^engineering-check-repository-invalid$"):
+        EngineeringCheckOwners(repository, 4321, 4322)
+
+
+@pytest.mark.parametrize("pr_number, raw_pr", [(0, None), (4450, {"number": 4450})])
+def test_evidence_reader_refuses_missing_pr_identity_without_fetching_checks(pr_number, raw_pr):
+    from types import SimpleNamespace
+
+    from agent_os_execution_service.engineering_completion_readback import (
+        EngineeringCheckOwners,
+        read_engineering_completion,
+    )
+
+    paths = []
+
+    def read(path, _):
+        paths.append(path)
+        return raw_pr
+
+    reader = SimpleNamespace(read_json=read)
+    owners = EngineeringCheckOwners(REPO, 4321, 4322)
+    values = _engineering(pr_number=pr_number)
+    assert read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, values) is None
+    assert paths == ([] if pr_number == 0 else [f"/repos/{REPO}/pulls/{pr_number}"])
+
+
+def test_missing_repository_pin_disables_observation_without_raising(monkeypatch):
+    monkeypatch.setattr(host_github_read_transport, "build_token_client", lambda *a, **k: object())
+    monkeypatch.setattr(host_github_read_transport, "build_pygithub_json_reader", lambda _: lambda *a: None)
+    env = {
+        "AGENT_OS_ENGINEERING_VALIDATION_APP_ID": "4321",
+        "AGENT_OS_ENGINEERING_QA_APP_ID": "4322",
+    }
+    transport = host_github_read_transport.build_host_github_read_transport_from_environment(environ=env)
+    assert transport.engineering_check_owners is None
+
+
+def test_facade_without_explicit_live_freshness_stays_open():
+    from agent_os_execution_service.mcp_facade import classify_agent_os_mission_completion
+
+    values = {**_proof(body=DRAFT), **_live(ISSUE), "assignment_goal": "draft-pr-delivery"}
+    values.pop("live_consumer_evidence_current")
+    result = classify_agent_os_mission_completion(repository=REPO, canonical_issue_body=DRAFT, **values)
+    assert result["agent_os_continuation"]["terminal"] is False
+    assert result["reason_codes"] == ["required-live-consumer-evidence-not-current"]
+
+
+def test_facade_defaults_to_requiring_independent_qa():
+    from agent_os_execution_service.mcp_facade import classify_agent_os_mission_completion
+
+    values = _engineering(independent_qa_status="unknown", independent_qa_head_sha=None)
+    result = classify_agent_os_mission_completion(repository=REPO, canonical_issue_body=ENGINEERING, **values)
+    assert result["agent_os_continuation"]["terminal"] is False
+    assert result["reason_codes"] == ["independent-qa-not-passed", "independent-qa-head-not-current"]

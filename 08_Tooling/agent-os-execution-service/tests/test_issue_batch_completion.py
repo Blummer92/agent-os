@@ -242,3 +242,27 @@ def test_direct_caller_without_canonical_bodies_cannot_terminate_no_pr_lane() ->
     assert result["terminal"] is False
     assert result["lanes"][0]["reason_codes"][0] == "canonical-assignment-unavailable"
     assert result["lanes"][0]["next_action"] == "reacquire-current-acceptance-evidence"
+
+
+
+@pytest.mark.parametrize("repository", [1, "/agent-os", "Blummer 92/agent-os"])
+def test_batch_rejects_malformed_repository_before_lane_processing(repository):
+    with pytest.raises(ValueError, match="repository must use bounded owner/name syntax"):
+        classify_issue_batch_completion(repository=repository, issue_number=1241, lane_evidence=[{}])
+
+
+def test_batch_rejects_a_non_mapping_lane_as_a_boundary_error():
+    with pytest.raises(TypeError, match="lane evidence entries must be mappings"):
+        classify_issue_batch_completion(repository=REPOSITORY, issue_number=1241, lane_evidence=[None])
+
+
+@pytest.mark.parametrize("field, value, message", [
+    ("repository_gap", "unmapped", "repository_gap is unsupported"),
+    ("pr_required", "maybe", "pr_required is unsupported"),
+    ("implementation_commit_count", True, "implementation_commit_count must be a non-negative built-in integer"),
+])
+def test_batch_rejects_invalid_lane_values_instead_of_projecting_them(field, value, message):
+    control = pr_lane(2600, 2606)
+    assert _classify(repository=REPOSITORY, issue_number=1241, lane_evidence=[control])["terminal"]
+    with pytest.raises(ValueError, match=message):
+        _classify(repository=REPOSITORY, issue_number=1241, lane_evidence=[{**control, field: value}])

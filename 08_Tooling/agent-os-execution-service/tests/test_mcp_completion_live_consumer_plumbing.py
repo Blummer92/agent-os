@@ -182,15 +182,20 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("evidence, reasons", [
-    pytest.param(lambda issue: {}, [DELIVERED], id="default-repository-only"),
-    pytest.param(_direct, [OBSERVED, DELIVERED], id="direct-live"),
-    pytest.param(_successor, [DELEGATED, DELIVERED], id="delegated-live"),
+@pytest.mark.parametrize("evidence, reasons, provenance", [
+    pytest.param(lambda issue: {}, [DELIVERED], (False, None, False), id="default-repository-only"),
+    pytest.param(_direct, [OBSERVED, DELIVERED], (True, "live-consumer-observation", False),
+                 id="direct-live"),
+    pytest.param(_successor, [DELEGATED, DELIVERED], (False, None, True), id="delegated-live"),
 ])
-def test_mcp_completion_tool_admits_bound_draft(canonical_issue_reader, evidence, reasons):
+def test_mcp_completion_tool_admits_bound_draft(canonical_issue_reader, evidence, reasons, provenance):
     result = _single({**_delivery(ISSUE), **evidence(ISSUE)})
     assert result["completion_admissible"] is True
     assert result["reason_codes"] == reasons
+    # The single-route result exposes these independently of the verdict.
+    assert result["live_consumer_evidence_current"] is provenance[0]
+    assert result["live_consumer_evidence_kind"] == provenance[1]
+    assert result["successor_owns_residual_live_acceptance"] is provenance[2]
     assert result["next_action"] == NEXT_ACTION_PROSE
     assert result["agent_os_continuation"]["terminal"] is True
     assert canonical_issue_reader == [(REPOSITORY, ISSUE)]
