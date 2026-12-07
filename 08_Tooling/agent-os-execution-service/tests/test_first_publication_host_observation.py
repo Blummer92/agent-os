@@ -24,21 +24,50 @@ def test_only_caller_identity_is_one_content_addressed_source_capsule() -> None:
 
 
 def test_acceptance_criteria_are_bounded_to_exact_canonical_section() -> None:
-    body = """# Contract
-
-## Acceptance criteria
-- [ ] first exact criterion
-- second exact criterion
-
-## Authorization
-not acceptance
-"""
+    body = (
+        "# Contract\r\n"
+        "### Acceptance criteria and definition of done\r\n"
+        "- [ ] first exact criterion\r\n"
+        "- [X] second exact criterion\r\n"
+        "### Authorization\r\n"
+        "- [ ] not acceptance\r\n"
+    )
     assert observation._acceptance_criteria(body) == (
         "first exact criterion",
         "second exact criterion",
     )
-    with pytest.raises(observation.FirstPublicationHostObservationError):
-        observation._acceptance_criteria("# No acceptance section")
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (None, "issue-body-malformed"),
+        ("# No acceptance section", "acceptance-criteria-missing"),
+        ("## Acceptance criteria\n- [ ] A\n## Acceptance criteria\n- [ ] B", "acceptance-criteria-missing"),
+        ("## Acceptance criteria\n- [ ] A\n1. B", "acceptance-criteria-invalid"),
+        ("## Acceptance criteria\n- [ ] A\n- B", "acceptance-criteria-invalid"),
+        ("## Acceptance criteria\n- [ ] A\n### Detail\n- [ ] B", "acceptance-criteria-invalid"),
+        ("## Acceptance criteria\n- [ ] A\n- [ ] ", "acceptance-criteria-invalid"),
+        ("## Acceptance criteria\n- [ ] A\n- [x] A", "acceptance-criteria-duplicate"),
+        ("## Acceptance criteria\n", "acceptance-criteria-invalid"),
+    ],
+)
+def test_acceptance_criteria_refuse_incomplete_or_ambiguous_evidence(body, reason) -> None:
+    with pytest.raises(observation.FirstPublicationHostObservationError) as exc:
+        observation._acceptance_criteria(body)
+    assert exc.value.args == (reason,)
+
+
+@pytest.mark.parametrize("count", (64, 65))
+def test_acceptance_criteria_keep_the_host_count_limit(count: int) -> None:
+    criteria = tuple(f"criterion {i}" for i in range(count))
+    body = "## Acceptance criteria\n" + "\n".join(f"- [ ] {item}" for item in criteria)
+    if count == 64:
+        assert observation._acceptance_criteria(body) == criteria
+    else:
+        with pytest.raises(observation.FirstPublicationHostObservationError) as exc:
+            observation._acceptance_criteria(body)
+        assert exc.value.args == ("acceptance-criteria-invalid",)
 
 
 def test_host_command_surface_is_fixed_git_observation_only() -> None:
