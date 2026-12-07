@@ -96,7 +96,20 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
-from agent_os_ci_junit_diff import junit_outcomes, node_ids, skipped_node_ids, testcase_property
+if __package__:
+    from .agent_os_ci_junit_diff import (
+        junit_outcomes,
+        node_ids,
+        skipped_node_ids,
+        testcase_property,
+    )
+else:
+    from agent_os_ci_junit_diff import (
+        junit_outcomes,
+        node_ids,
+        skipped_node_ids,
+        testcase_property,
+    )
 
 SCHEMA = "agent-os-ci-test-completeness/1"
 SKIP_ALLOWLIST_SCHEMA = "agent-os-ci-skipped-allowlist/1"
