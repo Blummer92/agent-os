@@ -1,0 +1,108 @@
+// Agent OS CKR6 architecture, reviewed against PR #4255 at
+// 314ae6d743da82766a0a0a1fe7bbdbf9a87ffbe0.
+// CURRENT and TARGET views must not be confused: a green manual CKR6 gate
+// does not prove the TARGET hosted lifecycle exists.
+
+specification {
+  element actor
+  element system
+  element component
+}
+
+model {
+  owner = actor 'Engineering owner'
+
+  github = system 'GitHub and Actions' {
+    pr = component 'Pull request and live head'
+    comments = component 'Owner command and bot-result thread'
+    mutationGate = component 'Existing CKR6 mutation boundary gate'
+    observer = component 'Read-only hosted refresh observer'
+    producer = component 'Trusted default-branch CKR6 producer (TARGET)'
+    aggregate = component 'Existing aggregate plus CKR6 join (TARGET)'
+  }
+
+  trusted = system 'Trusted Agent OS runtime' {
+    intake = component 'Original authenticated engineering approval'
+    approvalStore = component 'Durable active grant and revocation source (TARGET)'
+    headBinder = component 'PR #4255 exact-head task binder'
+    progressFence = component 'Monotonic latest-accepted-head fence (TARGET)'
+    ckr6Engine = component 'Existing CKR6 lesson and materiality engine'
+  }
+
+  owner -> trusted.intake 'One original engineering authorization'
+  owner -> github.comments 'CURRENT: posts /agent-os ckr6 manually'
+  github.pr -> github.mutationGate 'Existing mutation boundary check'
+  github.mutationGate -> github.comments 'Validate owner request and authenticated bot result'
+  github.comments -> trusted.ckr6Engine 'Existing issue-comment bridge runs CKR6'
+  trusted.ckr6Engine -> github.comments 'Existing CKR6 result comment'
+  github.pr -> github.observer 'CURRENT: pull_request_target wake'
+  github.observer -> github.comments 'Inspects prior requests only; never publishes'
+  trusted.intake -> trusted.headBinder 'CURRENT: registration adapter interface only'
+  trusted.headBinder -> github.pr 'CURRENT: verify exact head, criteria, lineage and file scope'
+
+  trusted.intake -> trusted.approvalStore 'TARGET phase 1: atomic publish after authoritative intake check'
+  github.producer -> trusted.approvalStore 'TARGET: current grant, revocation state and version'
+  github.producer -> trusted.headBinder 'TARGET: authorize just this live PR head'
+  trusted.headBinder -> trusted.progressFence 'TARGET phase 2: compare accepted-head cursor'
+  trusted.progressFence -> trusted.approvalStore 'TARGET: atomic cursor and revocation check'
+  github.pr -> github.producer 'TARGET phase 3: trigger on every new head'
+  github.producer -> trusted.ckr6Engine 'TARGET: reuse engine, do not execute untrusted PR code'
+  github.producer -> github.aggregate 'TARGET phase 4: authenticated exact-head result'
+  github.aggregate -> trusted.approvalStore 'TARGET: independent current grant and revocation verification'
+  github.aggregate -> github.pr 'TARGET: publish exact-head check, fail closed when stale'
+}
+
+views {
+  view current {
+    title 'PR #4255 current integration - manual CKR6 still required'
+    description 'Current source and observed workflow. The protected adapter, producer, and aggregate join are not deployed by this PR.'
+    include owner
+    include github.pr
+    include github.comments
+    include github.mutationGate
+    include github.observer
+    include trusted.intake
+    include trusted.headBinder
+    include trusted.ckr6Engine
+  }
+
+  view target {
+    title 'TARGET: one grant, CKR6 on each PR head, independently verified'
+    description 'Proposed integration components. TARGET labels denote planned work, not currently operational security controls.'
+    include owner
+    include github.pr
+    include github.producer
+    include github.aggregate
+    include github.mutationGate
+    include trusted.intake
+    include trusted.approvalStore
+    include trusted.headBinder
+    include trusted.progressFence
+    include trusted.ckr6Engine
+  }
+
+  dynamic view two_heads {
+    variant sequence
+    title 'Target lifecycle: commit A, then commit B with no repeat owner command'
+
+    owner -> trusted.intake 'Authorize the full engineering assignment once'
+    trusted.intake -> trusted.approvalStore 'Register protected, revocable grant atomically'
+    github.pr -> github.producer 'PR head A event wakes trusted producer'
+    github.producer -> trusted.approvalStore 'Read current active approval and version'
+    github.producer -> trusted.headBinder 'Bind full criteria, scope and exact head A'
+    trusted.headBinder -> github.pr 'Reacquire live head A, issue and changed paths'
+    github.producer -> trusted.progressFence 'Check A follows latest accepted head'
+    github.producer -> trusted.ckr6Engine 'Evaluate A via existing CKR6 engine'
+    github.producer -> github.aggregate 'Submit verified result for A, bound to A'
+    github.aggregate -> trusted.approvalStore 'Recheck active grant and revocation'
+    github.aggregate -> github.pr 'Publish status for A only when A is still current'
+    github.pr -> github.producer 'Commit B event wakes trusted producer again'
+    github.producer -> trusted.approvalStore 'Read same still-active grant and version'
+    github.producer -> trusted.headBinder 'Bind same task to exact live head B'
+    github.producer -> trusted.progressFence 'Require monotonic A-to-B progression'
+    github.producer -> trusted.ckr6Engine 'Reevaluate B independently'
+    github.producer -> github.aggregate 'Submit authenticated B result, not A replay'
+    github.aggregate -> trusted.approvalStore 'Recheck revocation and cursor atomically'
+    github.aggregate -> github.pr 'Publish B status; reject stale or missing proof'
+  }
+}
