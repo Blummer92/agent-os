@@ -5,6 +5,8 @@ import inspect
 import sys
 from pathlib import Path
 
+import pytest
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 EXEC_SERVICE_SRC = REPOSITORY_ROOT / "08_Tooling/agent-os-execution-service/src"
 SCHEDULER_SRC = REPOSITORY_ROOT / "08_Tooling/workflow-scheduler/src"
@@ -56,3 +58,32 @@ def test_complete_pilot_input_is_not_serialized_or_persisted() -> None:
     assert "persist_single_issue" not in source
     assert "json.dump" not in source
     assert "json.dumps" not in source
+
+
+def test_production_cancellation_precedes_payload_reconstruction() -> None:
+    checkpoints = []
+
+    def cancel_at_entry(checkpoint):
+        checkpoints.append(checkpoint)
+        return checkpoint == "pre-lease"
+
+    with pytest.raises(caller.ProductionAuthorizedValidationCallerError, match="^validation-cancelled-before-reconstruction$"):
+        caller.run_production_authorized_validation(object(), cancelled=cancel_at_entry)
+    assert checkpoints == ["pre-lease"]
+
+
+def test_pre_runtime_view_uses_canonical_compiler_evidence(tmp_path) -> None:
+    from tests.agent_os_candidate_packet.test_compiler import valid_execution_candidate_input
+
+    evidence = valid_execution_candidate_input(tmp_path)
+    runtime = evidence.execution_packet_stage_result.runtime_configuration
+    approval = evidence.approval_stage_result.decision_revision
+    view = caller._PreRuntimeCapsuleView(runtime=runtime, approval_record=approval, invalidation_events=())
+    assert view.validation_plan_id == evidence.execution_packet_stage_result.validation_stage.validation_plan_id
+    assert view.validation_bundle_id == runtime.validation_bundle_id
+    assert view.approval_record.approval_id == runtime.approval_id
+
+    with pytest.raises(TypeError, match="^pre-runtime-configuration-invalid$"):
+        caller._PreRuntimeCapsuleView(runtime=object(), approval_record=approval, invalidation_events=())
+    with pytest.raises(ValueError, match="^invalidation_events must be unique$"):
+        caller._PreRuntimeCapsuleView(runtime=runtime, approval_record=approval, invalidation_events=("e", "e"))

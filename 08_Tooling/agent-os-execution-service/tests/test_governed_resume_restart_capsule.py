@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -13,6 +13,11 @@ from scripts.agent_os_execution_capabilities.dependencies import (
     RequiredEnvironmentSpec,
 )
 from scripts.agent_os_execution_checkpoint.store import CheckpointStoreIntegrityConflict
+
+from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes, domain_digest
+from workflow_scheduler.execution.single_issue_pilot import WorkspaceRequest, pilot_workspace_identity
+from scripts.agent_os_remote_validation.evidence_bundle import serialize_validation_evidence_bundle
+from tests.agent_os_remote_validation.test_pre_pr_evidence_bundle import _bundle, _plan
 
 _REQUIRED_TESTS = ("pytest-focused", "structural")
 
@@ -40,6 +45,11 @@ def _required_environment_spec(
 class FakeCandidatePacket:
     packet_id: str
     label: str
+    required_tests: tuple[str, ...] = _REQUIRED_TESTS
+    repository: str = "Blummer92/agent-os"
+    issue_number: int = 1320
+    invocation_id: str = "invocation:" + "e" * 64
+    candidate_sha: str = "5" * 40
 
 
 @dataclass(frozen=True)
@@ -72,23 +82,14 @@ def _patch_nested_transports(monkeypatch):
     )
 
 
-def _bundle_json(bundle_id: str) -> str:
-    return json.dumps(
-        {
-            "bundle_id": bundle_id,
-            "authoritative": False,
-            "execution_authorized": False,
-            "merge_authorized": False,
-            "attestation_verified": False,
-            "side_effects_performed": False,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+def _bundle_json() -> str:
+    return canonical_json_bytes(serialize_validation_evidence_bundle(_bundle(_plan()))).decode()
 
 
 def _capsule(monkeypatch):
     _patch_nested_transports(monkeypatch)
+    bundle_json = _bundle_json()
+    bundle = json.loads(bundle_json)
     return capsule_module.GovernedResumeRestartCapsule(
         schema_name=capsule_module.CAPSULE_SCHEMA_NAME,
         schema_version=capsule_module.CAPSULE_SCHEMA_VERSION,
@@ -96,9 +97,9 @@ def _capsule(monkeypatch):
         candidate_packet=FakeCandidatePacket("candidate-packet:" + "b" * 64, "current"),
         approval_record=FakeApprovalRecord("approval:" + "c" * 64),
         required_environment_spec=_required_environment_spec(),
-        validation_bundle_json=_bundle_json("validation-evidence-bundle:" + "d" * 64),
-        validation_plan_id="validation-plan:" + "e" * 64,
-        validation_bundle_id="validation-evidence-bundle:" + "d" * 64,
+        validation_bundle_json=bundle_json,
+        validation_plan_id=bundle["plan_id"],
+        validation_bundle_id=bundle["bundle_id"],
         advisory_result_id="advisory-evidence:" + "f" * 64,
         advisory_render_id="advisory-render:" + "1" * 64,
         candidate_branch="agent/1303-test",
@@ -139,29 +140,58 @@ def test_restart_capsule_tamper_fails_closed(tmp_path, monkeypatch):
 
 
 def test_restart_capsule_rejects_authority_in_validation_payload(monkeypatch):
-    _patch_nested_transports(monkeypatch)
-    bundle = json.loads(_bundle_json("validation-evidence-bundle:" + "d" * 64))
+    capsule = _capsule(monkeypatch)
+    bundle = json.loads(capsule.validation_bundle_json)
     bundle["execution_authorized"] = True
-    with pytest.raises(ValueError, match="execution_authorized"):
-        capsule_module.GovernedResumeRestartCapsule(
-            schema_name=capsule_module.CAPSULE_SCHEMA_NAME,
-            schema_version=capsule_module.CAPSULE_SCHEMA_VERSION,
-            handoff_id="executor-handoff:" + "a" * 64,
-            candidate_packet=FakeCandidatePacket("candidate-packet:" + "b" * 64, "current"),
-            approval_record=FakeApprovalRecord("approval:" + "c" * 64),
-            required_environment_spec=_required_environment_spec(),
-            validation_bundle_json=json.dumps(bundle),
-            validation_plan_id="validation-plan:" + "e" * 64,
-            validation_bundle_id="validation-evidence-bundle:" + "d" * 64,
-            advisory_result_id="advisory-evidence:" + "f" * 64,
-            advisory_render_id="advisory-render:" + "1" * 64,
-            candidate_branch="agent/1303-test",
-            workspace_request_id="workspace-request:test",
-            invalidation_events=(),
-            created_at="2026-08-20T20:00:00Z",
-            expires_at="2026-08-20T22:00:00Z",
-            evaluated_at="2026-08-20T20:30:00Z",
-        )
+    with pytest.raises(ValueError, match="pre-PR validation evidence bundle is noncanonical"):
+        replace(capsule, validation_bundle_json=canonical_json_bytes(bundle).decode(), capsule_id="")
+
+
+@pytest.mark.parametrize(
+    ("key", "reason"),
+    [("plan_id", "capsule-plan-id-mismatch"), ("bundle_id", "capsule-bundle-id-mismatch")],
+)
+def test_restart_capsule_load_requires_both_bundle_ids(tmp_path, monkeypatch, key, reason):
+    capsule = _capsule(monkeypatch)
+    outcome = capsule_module.append_restart_capsule(tmp_path, capsule)
+    payload = json.loads(outcome.path.read_bytes())
+    bundle = json.loads(payload["validation_bundle_json"])
+    bundle[key] = "other:" + "d" * 64
+    payload["validation_bundle_json"] = canonical_json_bytes(bundle).decode()
+    del payload["capsule_id"]
+    payload["capsule_id"] = domain_digest(
+        "agent-os-governed-resume-restart-capsule", payload
+    ).removeprefix("agent-os-")
+    outcome.path.write_bytes(canonical_json_bytes(payload))
+    with pytest.raises(CheckpointStoreIntegrityConflict, match=reason):
+        capsule_module.load_restart_capsule(tmp_path, capsule.handoff_id)
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement", "reason"),
+    [
+        ("source_ref", "refs/heads/agent/other", "branch binding drifted"),
+        ("workspace_identity", "pilot-workspace:" + "f" * 64, "workspace binding drifted"),
+        ("candidate_packet_id", "candidate-packet:" + "f" * 64, "candidate packet binding drifted"),
+        ("invocation_id", "invocation:other", "invocation binding drifted"),
+        ("issue_number", 1321, "issue binding drifted"),
+    ],
+)
+def test_spec_reader_checks_capsule_subject_before_returning_spec(
+    tmp_path, monkeypatch, field, replacement, reason
+):
+    capsule = _capsule(monkeypatch)
+    capsule_module.append_restart_capsule(tmp_path, capsule)
+    read = capsule_module.build_required_environment_spec_reader(tmp_path)
+    assert read(_descriptor()) == capsule.required_environment_spec
+    with pytest.raises(CheckpointStoreIntegrityConflict, match=reason):
+        read(_descriptor(**{field: replacement}))
+
+
+def test_restart_capsule_expiry_order(monkeypatch):
+    capsule = _capsule(monkeypatch)
+    with pytest.raises(ValueError, match="capsule-expiry-not-after-creation"):
+        replace(capsule, expires_at=capsule.created_at, capsule_id="")
 
 
 def _descriptor(**overrides):
@@ -175,7 +205,7 @@ def _descriptor(**overrides):
         "route_decision_id": "route-decision:" + "2" * 64,
         "execution_service_request_fingerprint": "request:" + "3" * 64,
         "authorization_id": "authorization:" + "4" * 64,
-        "source_ref": "refs/heads/agent/1320-structured-evidence-spec",
+        "source_ref": "refs/heads/agent/1303-test",
         "source_sha": "5" * 40,
         "checkpoint_id": "checkpoint:" + "6" * 64,
         "resume_plan_id": "resume-plan:" + "7" * 64,
@@ -184,7 +214,12 @@ def _descriptor(**overrides):
         "required_environment_id": _required_environment_spec().required_environment_id,
         "dependency_readiness_evidence_id": "dependency-readiness:" + "0" * 64,
         "execution_surface_id": "execution-surface:test",
-        "workspace_identity": "workspace:test",
+        "workspace_identity": pilot_workspace_identity(WorkspaceRequest(
+            workspace_request_id="workspace-request:test",
+            repository="Blummer92/agent-os",
+            branch="agent/1303-test",
+            expected_revision="5" * 40,
+        )),
         "workflow_runtime_identity": "workflow-runtime:test",
         "candidate_packet_id": "candidate-packet:" + "b" * 64,
         "runtime_configuration_fingerprint": "runtime-configuration:" + "c" * 64,
@@ -253,7 +288,7 @@ def test_capsule_rejects_a_non_canonical_required_environment(monkeypatch):
             candidate_packet=FakeCandidatePacket("candidate-packet:" + "b" * 64, "current"),
             approval_record=FakeApprovalRecord("approval:" + "c" * 64),
             required_environment_spec={"required_environment_id": "required-environment:x"},
-            validation_bundle_json=_bundle_json("validation-evidence-bundle:" + "d" * 64),
+            validation_bundle_json=_bundle_json(),
             validation_plan_id="validation-plan:" + "e" * 64,
             validation_bundle_id="validation-evidence-bundle:" + "d" * 64,
             advisory_result_id="advisory-evidence:" + "f" * 64,

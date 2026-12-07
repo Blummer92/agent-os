@@ -75,7 +75,7 @@ def _readiness(spec: RequiredEnvironmentSpec, **changes) -> DependencyReadinessE
         ecosystem=spec.ecosystem,
         runtime_version="3.11.15",
         package_manager_version="25.2",
-        declared_dependency_identity="declared:" + "c" * 64,
+        declared_dependency_identity=spec.dependency_manifest_identity.sha256,
         lock_or_constraints_identity=None,
         install_mode=spec.install_mode,
         source_or_registry_identity="pypi.org/simple",
@@ -273,7 +273,7 @@ def test_readiness_declaring_a_different_package_root_fails_closed() -> None:
     result = reader.read_dependency_evidence(_REPOSITORY, _ISSUE_NUMBER)
 
     assert result.status is EvidenceStatus.UNAVAILABLE
-    assert result.reason_codes == (DEPENDENCY_ENVIRONMENT_MISMATCH_REASON,)
+    assert result.reason_codes == ("dependency.package-root-mismatch",)
 
 
 def test_expired_readiness_evidence_is_not_current_and_fails_closed() -> None:

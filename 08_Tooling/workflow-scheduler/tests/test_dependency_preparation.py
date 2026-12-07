@@ -450,6 +450,34 @@ def test_missing_resolved_environment_evidence_fails_closed() -> None:
     assert evidence.reason_codes == ("dependency.resolved-evidence-missing",)
 
 
+def test_successful_preparation_with_unknown_cache_cannot_emit_ready() -> None:
+    @dataclass
+    class Runner:
+        calls: int = 0
+
+        def run(
+            self, argv: tuple[str, ...], *, workspace_identity: str
+        ) -> DependencyCommandObservation:
+            self.calls += 1
+            return DependencyCommandObservation(
+                attempted=True, succeeded=True,
+                resolved_dependency_identity="sha256:" + hashlib.sha256(b"resolved").hexdigest(),
+            )
+
+    runner = Runner()
+    evidence = execute_dependency_preparation(
+        python_spec(),
+        observation(cache_state=DependencyCacheState.UNKNOWN),
+        runner,
+        evaluated_at="2026-08-15T20:00:00Z",
+        expires_at="2026-08-15T21:00:00Z",
+    )
+    assert runner.calls == 1
+    assert evidence.preparation_status is DependencyPreparationStatus.FAILED
+    assert evidence.reason_codes == ("dependency.cache-incomplete",)
+    assert evidence.resolved_dependency_identity is None
+
+
 def test_missing_package_manager_or_manifest_drift_blocks_before_runner() -> None:
     assert plan_dependency_preparation(
         python_spec(),

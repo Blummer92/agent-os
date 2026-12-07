@@ -38,6 +38,7 @@ from scripts.agent_os_execution_capabilities.dependencies import (
     DependencyPreparationStatus,
     DependencyReadinessEvidence,
     RequiredEnvironmentSpec,
+    readiness_matches_spec,
 )
 from scripts.agent_os_remote_validation.advisory_gate import AdvisoryEvidenceResult
 
@@ -168,19 +169,17 @@ class LiveRepositoryEvidenceReader:
                 status=EvidenceStatus.UNAVAILABLE,
                 reason_codes=(DEPENDENCY_NO_STRUCTURED_SOURCE_REASON,),
             )
-        if (
-            readiness.required_environment_id != spec.required_environment_id
-            or readiness.ecosystem is not spec.ecosystem
-            or readiness.package_root != spec.package_root
-            or readiness.install_mode is not spec.install_mode
-        ):
+        try:
+            readiness_matches_spec(spec, readiness)
+        except ValueError as error:
             return DependencyEvidence(
                 status=EvidenceStatus.UNAVAILABLE,
-                reason_codes=(DEPENDENCY_ENVIRONMENT_MISMATCH_REASON,),
-                details=(
-                    f"required-environment-id={spec.required_environment_id}",
-                    f"evidence-required-environment-id={readiness.required_environment_id}",
-                ),
+                reason_codes=(str(error),),
+            )
+        except TypeError:
+            return DependencyEvidence(
+                status=EvidenceStatus.UNAVAILABLE,
+                reason_codes=(DEPENDENCY_EVIDENCE_MALFORMED_REASON,),
             )
         try:
             current = readiness.is_current(self.evaluated_at)

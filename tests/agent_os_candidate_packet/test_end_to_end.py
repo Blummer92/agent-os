@@ -250,9 +250,9 @@ def _runtime_inputs(evidence, tmp_path, **overrides) -> CandidateRuntimeInputs:
         evaluated_at="2026-08-14T00:09:00Z",
         repository_root=str(repository_root.resolve()),
         workspace_parent=str(workspace_parent.resolve()),
-        validation_bundle_id="validation-bundle:prior-evidence",
-        advisory_result_id="advisory-result:prior-evidence",
-        advisory_render_id="advisory-render:prior-evidence",
+        validation_bundle_id="validation-evidence-bundle:" + "a" * 64,
+        advisory_result_id="advisory-evidence:" + "a" * 64,
+        advisory_render_id="advisory-render:" + "a" * 64,
         execution_authorization_present=True,
     )
     values.update(overrides)

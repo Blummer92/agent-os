@@ -787,7 +787,7 @@ def _bound_hid(prefix: str, label: str) -> str:
     return f"{prefix}:{hashlib.sha256(label.encode()).hexdigest()}"
 
 
-def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-01-01T00:00:00Z"):
+def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2026-10-14T13:00:00Z"):
     """Build a real checkpoint store with mutually consistent records."""
     from scripts.agent_os_candidate_packet.models import (
         CandidatePacket,
@@ -827,6 +827,13 @@ def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-
         ExecutorRouteDecision,
         ExecutorRouteReason,
     )
+    from agent_os_execution_service import production_governed_resume_factory
+
+    monkeypatch.setattr(
+        production_governed_resume_factory,
+        "canonical_evaluated_at",
+        lambda: "2026-10-14T12:00:00Z",
+    )
     from agent_os_execution_service.governed_resume_restart_capsule import (
         GovernedResumeRestartCapsule,
     )
@@ -839,6 +846,8 @@ def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-
         RuntimeExecutionRequest,
         append_runtime_execution_request,
     )
+    from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
+    from workflow_scheduler.execution.single_issue_pilot import WorkspaceRequest, pilot_workspace_identity
     from scripts.agent_os_issue_acceptance.approval_records import (
         ApprovalBinding,
         ApprovalKind,
@@ -903,20 +912,26 @@ def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-
         dependency_manifest_identity=DependencyArtifactIdentity(
             relative_path="pyproject.toml", sha256="0" * 64),
         lock_or_constraints_identity=None, install_mode=DependencyInstallMode.NORMAL,
-        approved_source_identity="pypi", required_validation_command_ids=("pytest",),
+        approved_source_identity="pypi", required_validation_command_ids=(),
     )
+    workspace = pilot_workspace_identity(WorkspaceRequest(
+        workspace_request_id="workspace-3333-probe",
+        repository=_BOUND_REPO,
+        branch="agent/3333-probe",
+        expected_revision=_BOUND_SHA,
+    ))
     readiness = DependencyReadinessEvidence(
         execution_surface_id="codespace:" + _BOUND_CODESPACE,
-        workspace_identity="pilot-workspace:test", source_sha=_BOUND_SHA,
+        workspace_identity=workspace, source_sha=_BOUND_SHA,
         required_environment_id=spec.required_environment_id, package_root=".",
         ecosystem=DependencyEcosystem.PYTHON_PIP, runtime_version="3.12",
-        package_manager_version="pip", declared_dependency_identity="deps:test",
+        package_manager_version="pip", declared_dependency_identity=spec.dependency_manifest_identity.sha256,
         lock_or_constraints_identity=None, install_mode=DependencyInstallMode.NORMAL,
         source_or_registry_identity="pypi", cache_state=DependencyCacheState.CURRENT_COMPLETE,
         preparation_status=DependencyPreparationStatus.READY,
         resolved_dependency_identity="resolved:test",
-        environment_health_evidence_id="environment-health:test",
-        observed_at="2026-01-01T00:00:00Z", expires_at=readiness_expires,
+        environment_health_evidence_id=_bound_hid("environment-health", "health"),
+        observed_at="2026-10-14T11:00:00Z", expires_at=readiness_expires,
         reproducibility_level=ReproducibilityLevel.LOCKED,
     )
 
@@ -1027,9 +1042,9 @@ def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-
     capsule = GovernedResumeRestartCapsule(
         schema_name="agent-os-governed-resume-restart-capsule", schema_version="1.1",
         handoff_id=handoff.handoff_id, candidate_packet=packet, approval_record=approval,
-        required_environment_spec=spec, validation_bundle_json=json.dumps(payload, sort_keys=True),
+        required_environment_spec=spec, validation_bundle_json=canonical_json_bytes(payload).decode(),
         validation_plan_id=plan_id, validation_bundle_id=bundle.bundle_id,
-        advisory_result_id=advisory.result_id, advisory_render_id="advisory-render:test",
+        advisory_result_id=advisory.result_id, advisory_render_id=_bound_hid("advisory-render", "render"),
         candidate_branch="agent/3333-probe", workspace_request_id="workspace-3333-probe",
         invalidation_events=(), created_at="2026-08-21T12:00:00Z",
         expires_at="2030-01-01T00:00:00Z", evaluated_at="2026-08-21T12:00:00Z",
@@ -1048,7 +1063,7 @@ def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-
         required_environment_id=spec.required_environment_id,
         dependency_readiness_evidence_id=readiness.dependency_readiness_evidence_id,
         execution_surface_id="codespace:" + _BOUND_CODESPACE,
-        workspace_identity="pilot-workspace:test",
+        workspace_identity=workspace,
         workflow_runtime_identity=route.workflow_runtime_identity_or_none,
         candidate_packet_id=packet.packet_id,
         runtime_configuration_fingerprint=_bound_hid("concrete-adapters", "configuration"),
@@ -1498,7 +1513,7 @@ def test_descriptor_and_capsule_subject_binding_rejects_mismatch(tmp_path, monke
 
 def test_bound_reader_reports_expired_readiness_as_unavailable(tmp_path, monkeypatch) -> None:
     """Stale dependency readiness must not become RESOLVED_CLEAR evidence."""
-    bound = _bound_store(tmp_path, monkeypatch, readiness_expires="2026-01-02T00:00:00Z")
+    bound = _bound_store(tmp_path, monkeypatch, readiness_expires="2026-10-14T11:01:00Z")
     bootstrap = _build_bound_bootstrap(bound["envelope"], bound["configuration"])
     dependency = bootstrap.sources.repository_reader.read_dependency_evidence(_BOUND_REPO, 3333)
     assert str(dependency.status) == "EvidenceStatus.UNAVAILABLE"

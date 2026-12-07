@@ -14,11 +14,19 @@ from scripts.agent_os_candidate_packet.cli import prepare_candidate_packet
 from scripts.agent_os_candidate_packet.models import CandidatePacketPhase
 from scripts.agent_os_candidate_packet_live_input.issue_reader import LiveIssueReader
 from scripts.agent_os_candidate_packet_live_input.repository_reader import LiveRepositoryEvidenceReader
+from scripts.agent_os_execution_checkpoint.identity import canonical_content_id
+from scripts.agent_os_issue_acceptance.approval_records import ApprovalRecord
+from scripts.agent_os_issue_acceptance.evidence_compatibility import EvidenceCompatibilityDecision
 from scripts.agent_os_remote_validation import serialize_validation_evidence_bundle
+from workflow_scheduler.execution.frozen_test_validation_adapter import ChangedPathsInspector
+from workflow_scheduler.execution.git_worktree_adapter import GitRunner
+from workflow_scheduler.execution.runtime_configuration import ConcreteRuntimeConfiguration
 from workflow_scheduler.execution.single_issue_pilot import CancellationProbe
 
 from .authorized_validation import (
     AUTHORIZED_VALIDATION_VNEXT_SCHEMA_VERSION,
+    PilotReconstructionBindingError,
+    _invalidation_events,
     pilot_reconstruction_evidence,
     reconstruct_authorized_validation_lifecycle_request,
 )
@@ -53,16 +61,46 @@ class ProductionAuthorizedValidationCallerError(RuntimeError):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _PreRuntimeCapsuleView:
-    """In-memory compatibility view for existing pure reconstruction helpers."""
+    """Validated adapter for pre-publication reconstruction; no handoff exists yet."""
 
-    validation_plan_id: str
-    validation_bundle_id: str
-    advisory_result_id: str
-    advisory_render_id: str
-    approval_record: object
+    runtime: ConcreteRuntimeConfiguration
+    approval_record: ApprovalRecord
     invalidation_events: tuple[str, ...]
-    candidate_branch: str
-    workspace_request_id: str
+
+    def __post_init__(self) -> None:
+        if type(self.runtime) is not ConcreteRuntimeConfiguration:
+            raise TypeError("pre-runtime-configuration-invalid")
+        if type(self.approval_record) is not ApprovalRecord:
+            raise TypeError("pre-runtime-approval-invalid")
+        if self.runtime.approval_id != self.approval_record.approval_id:
+            raise ValueError("pre-runtime-approval-id-mismatch")
+        canonical_content_id(self.runtime.advisory_result_id, "advisory-evidence", "advisory_result_id")
+        canonical_content_id(self.runtime.advisory_render_id, "advisory-render", "advisory_render_id")
+        _invalidation_events(self.invalidation_events)
+
+    @property
+    def validation_plan_id(self) -> str:
+        return self.runtime.validation_plan_id
+
+    @property
+    def validation_bundle_id(self) -> str:
+        return self.runtime.validation_bundle_id
+
+    @property
+    def advisory_result_id(self) -> str:
+        return self.runtime.advisory_result_id
+
+    @property
+    def advisory_render_id(self) -> str:
+        return self.runtime.advisory_render_id
+
+    @property
+    def candidate_branch(self) -> str:
+        return self.runtime.branch
+
+    @property
+    def workspace_request_id(self) -> str:
+        return self.runtime.workspace_request_id
 
 
 def run_production_authorized_validation(
@@ -80,17 +118,37 @@ def run_production_authorized_validation(
 ):
     """Reacquire current truth, rebuild the pilot in memory, and call #1830 once."""
     try:
+        if not isinstance(cancelled, CancellationProbe):
+            raise ProductionAuthorizedValidationCallerError("cancellation-probe-invalid")
+        cancellation = cancelled("pre-lease")
+        if type(cancellation) is not bool:
+            raise ProductionAuthorizedValidationCallerError("cancellation-result-invalid")
+        if cancellation:
+            raise ProductionAuthorizedValidationCallerError("validation-cancelled-before-reconstruction")
+        if compatibility_decision is not None and type(compatibility_decision) is not EvidenceCompatibilityDecision:
+            raise ProductionAuthorizedValidationCallerError("compatibility-decision-invalid")
+        if git_runner is not None and not isinstance(git_runner, GitRunner):
+            raise ProductionAuthorizedValidationCallerError("git-runner-invalid")
+        if process_cancelled is not None and not callable(process_cancelled):
+            raise ProductionAuthorizedValidationCallerError("process-cancellation-probe-invalid")
+        if changed_paths_inspector is not None and not isinstance(changed_paths_inspector, ChangedPathsInspector):
+            raise ProductionAuthorizedValidationCallerError("changed-paths-inspector-invalid")
         request = reconstruct_authorized_validation_lifecycle_request(payload)
         if request.schema_version != AUTHORIZED_VALIDATION_VNEXT_SCHEMA_VERSION:
             raise ProductionAuthorizedValidationCallerError("authorized-validation-v1.1-required")
-        bundle, invalidation_events = pilot_reconstruction_evidence(request)
-        config = configuration or load_production_host_configuration()
+        try:
+            bundle, invalidation_events = pilot_reconstruction_evidence(request)
+        except PilotReconstructionBindingError as exc:
+            raise ProductionAuthorizedValidationCallerError(str(exc)) from exc
+        now = evaluated_at if evaluated_at is not None else canonical_evaluated_at()
+        parse_canonical_utc(now)
+        config = configuration if configuration is not None else load_production_host_configuration()
         if type(config) is not ProductionHostConfiguration:
             raise ProductionAuthorizedValidationCallerError("host-configuration-malformed")
-        now = evaluated_at or canonical_evaluated_at()
-        parse_canonical_utc(now)
-        github = transport or build_host_github_read_transport_from_environment()
-        verifier = run_verifier or build_subprocess_verifier_runner()
+        github = transport if transport is not None else build_host_github_read_transport_from_environment()
+        verifier = run_verifier if run_verifier is not None else build_subprocess_verifier_runner()
+        if not callable(verifier):
+            raise ProductionAuthorizedValidationCallerError("run-verifier-invalid")
 
         packet = request.candidate_packet
         runtime = request.execution_packet_stage.runtime_configuration
@@ -101,14 +159,9 @@ def run_production_authorized_validation(
             raise ProductionAuthorizedValidationCallerError("approval-record-missing")
 
         view = _PreRuntimeCapsuleView(
-            validation_plan_id=runtime.validation_plan_id,
-            validation_bundle_id=runtime.validation_bundle_id,
-            advisory_result_id=runtime.advisory_result_id,
-            advisory_render_id=runtime.advisory_render_id,
+            runtime=runtime,
             approval_record=approval,
             invalidation_events=invalidation_events,
-            candidate_branch=runtime.branch,
-            workspace_request_id=runtime.workspace_request_id,
         )
         bundle_payload = serialize_validation_evidence_bundle(bundle)
         advisory = _rebuild_advisory(packet, view, bundle_payload)
@@ -211,5 +264,5 @@ def run_production_authorized_validation(
         raise
     except (KeyboardInterrupt, SystemExit, GeneratorExit):
         raise
-    except (TypeError, ValueError, LookupError, OSError, RuntimeError) as exc:
+    except (TypeError, ValueError, LookupError, OSError, RuntimeError, AttributeError, AssertionError) as exc:
         raise ProductionAuthorizedValidationCallerError("production-authorized-validation-failed-closed") from exc

@@ -8,11 +8,17 @@ command, invokes a Scheduler lifecycle, or creates execution authority.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Literal, TYPE_CHECKING
+
+from agent_os_execution_service.models import (
+    MAX_INSPECTED_BYTE_COUNT,
+    MAX_INSPECTED_FILE_COUNT,
+    parse_canonical_utc,
+)
+from workflow_scheduler.execution.runtime_configuration import MAX_OUTPUT_BYTES, _directory
 
 from scripts.agent_os_execution_capabilities import (
     RepositoryIdentity,
@@ -28,6 +34,22 @@ from scripts.agent_os_remote_validation import (
     select_pre_pr_validation_plan,
     serialize_pre_pr_validation_plan,
 )
+from scripts.agent_os_execution_checkpoint.identity import canonical_content_id
+from scripts.agent_os_issue_acceptance.approved_execution_projection import (
+    ApprovedExecutionProjection,
+    serialize_approved_execution_projection,
+)
+from scripts.agent_os_remote_validation.models import (
+    PRE_PR_PER_COMMAND_TIMEOUT_SECONDS,
+    PRE_PR_TOTAL_VALIDATION_TIMEOUT_SECONDS,
+    _bounded_text,
+    _validate_command_identities,
+    _validate_identifier,
+    _validate_path,
+    _validate_ref,
+    _validate_sha40,
+    paths_overlap,
+)
 from scripts.agent_os_remote_validation.selector import deserialize_pre_pr_validation_plan
 
 from .approval_stage import (
@@ -36,10 +58,14 @@ from .approval_stage import (
 )
 from .stage_models import STAGE_SCHEMA_VERSION, require_exact_keys
 
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+if TYPE_CHECKING:
+    from .pre_validation_stage import PreValidationCandidateInputs
 
 
 class ValidationStageDisposition(str, Enum):
+    """GO: canonical plan; NO_GO: refused approval; BLOCKED: missing or invalid
+    evidence; NEEDS_DECISION: the upstream human approval decision is pending.
+    """
     GO = "GO"
     NO_GO = "NO-GO"
     BLOCKED = "BLOCKED"
@@ -78,11 +104,11 @@ class CandidateRuntimeInputs:
     request_revision: int = 1
     canonical_owner: str = "integration-manager"
     requesting_actor: str = "github-service-agent"
-    inspected_file_count_limit: int = 10_000
-    inspected_byte_limit: int = 50_000_000
-    per_command_timeout_seconds: int = 30
-    total_timeout_seconds: int = 300
-    max_output_bytes: int = 65_536
+    inspected_file_count_limit: int = MAX_INSPECTED_FILE_COUNT
+    inspected_byte_limit: int = MAX_INSPECTED_BYTE_COUNT
+    per_command_timeout_seconds: int = PRE_PR_PER_COMMAND_TIMEOUT_SECONDS
+    total_timeout_seconds: int = PRE_PR_TOTAL_VALIDATION_TIMEOUT_SECONDS
+    max_output_bytes: int = MAX_OUTPUT_BYTES
     runtime_capability_available: bool = True
     execution_authorization_present: bool = False
     required_environment_spec: RequiredEnvironmentSpec | None = None
@@ -92,59 +118,41 @@ class CandidateRuntimeInputs:
     side_effects_performed: Literal[False] = field(default=False, init=False)
 
     def __post_init__(self) -> None:
-        if type(self.repository_identity) is not RepositoryIdentity:
-            raise TypeError("repository_identity must be exact RepositoryIdentity")
-        if type(self.repository_state_evidence) is not RepositoryStateEvidence:
-            raise TypeError("repository_state_evidence must be exact RepositoryStateEvidence")
-        if self.repository_state_evidence.repository_identity != self.repository_identity:
-            raise ValueError("repository_state_evidence identity must match repository_identity")
-        if type(self.issue_number) is not int or self.issue_number <= 0:
-            raise TypeError("issue_number must be a positive exact integer")
+        _validate_candidate_facts(self)
         if type(self.request_revision) is not int or self.request_revision <= 0:
             raise TypeError("request_revision must be a positive exact integer")
-        for name in (
-            "invocation_id",
-            "candidate_branch",
-            "created_at",
-            "expires_at",
-            "evaluated_at",
-            "repository_root",
-            "workspace_parent",
-            "validation_bundle_id",
-            "advisory_result_id",
-            "advisory_render_id",
-            "canonical_owner",
-            "requesting_actor",
+        for name in ("canonical_owner", "requesting_actor"):
+            _validate_identifier(name, getattr(self, name))
+        created = parse_canonical_utc(self.created_at)
+        expires = parse_canonical_utc(self.expires_at)
+        parse_canonical_utc(self.evaluated_at)
+        if expires <= created:
+            raise ValueError("runtime-input-expiry-not-after-creation")
+        for name in ("repository_root", "workspace_parent"):
+            value = getattr(self, name)
+            if type(value) is not str:
+                raise TypeError(f"{name} must be exact text")
+            _directory(value, name, require_exists=False)
+        for name, prefix in (
+            ("validation_bundle_id", "validation-evidence-bundle"),
+            ("advisory_result_id", "advisory-evidence"),
+            ("advisory_render_id", "advisory-render"),
         ):
-            value = getattr(self, name)
-            if type(value) is not str or not value:
-                raise TypeError(f"{name} must be non-empty exact text")
-        for name in ("candidate_sha", "tested_sha", "evaluator_sha"):
-            value = getattr(self, name)
-            if type(value) is not str or not _SHA40_RE.fullmatch(value):
-                raise ValueError(f"{name} must be a full lowercase commit SHA")
-        for name in ("expected_changed_paths", "required_tests"):
-            value = getattr(self, name)
-            if type(value) is not tuple or not all(type(item) is str and item for item in value):
-                raise TypeError(f"{name} must be an exact tuple of non-empty strings")
-            if value != tuple(sorted(set(value))):
-                raise ValueError(f"{name} must be sorted and unique")
-        for name in (
-            "inspected_file_count_limit",
-            "inspected_byte_limit",
-            "per_command_timeout_seconds",
-            "total_timeout_seconds",
-            "max_output_bytes",
+            canonical_content_id(getattr(self, name), prefix, name)
+        for name, ceiling in (
+            ("inspected_file_count_limit", MAX_INSPECTED_FILE_COUNT),
+            ("inspected_byte_limit", MAX_INSPECTED_BYTE_COUNT),
+            ("per_command_timeout_seconds", PRE_PR_PER_COMMAND_TIMEOUT_SECONDS),
+            ("total_timeout_seconds", PRE_PR_TOTAL_VALIDATION_TIMEOUT_SECONDS),
+            ("max_output_bytes", MAX_OUTPUT_BYTES),
         ):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise TypeError(f"{name} must be a positive exact integer")
-        if self.per_command_timeout_seconds > 30:
-            raise ValueError("per-command timeout exceeds canonical 30-second ceiling")
-        if self.total_timeout_seconds > 300:
-            raise ValueError("total timeout exceeds canonical 300-second ceiling")
-        if self.max_output_bytes > 65_536:
-            raise ValueError("max_output_bytes exceeds canonical runtime ceiling")
+            if value > ceiling:
+                raise ValueError(f"{name} exceeds its canonical ceiling")
+        if self.per_command_timeout_seconds > self.total_timeout_seconds:
+            raise ValueError("per-command-timeout-exceeds-total-timeout")
         if type(self.runtime_capability_available) is not bool:
             raise TypeError("runtime_capability_available must be exact bool")
         if type(self.execution_authorization_present) is not bool:
@@ -164,6 +172,30 @@ class CandidateRuntimeInputs:
             raise ValueError(
                 "required_environment_spec validation commands must match required_tests"
             )
+
+
+def _validate_candidate_facts(self: CandidateRuntimeInputs | PreValidationCandidateInputs) -> None:
+    if type(self.repository_identity) is not RepositoryIdentity:
+        raise TypeError("repository_identity must be exact RepositoryIdentity")
+    if type(self.repository_state_evidence) is not RepositoryStateEvidence:
+        raise TypeError("repository_state_evidence must be exact RepositoryStateEvidence")
+    if self.repository_state_evidence.repository_identity != self.repository_identity:
+        raise ValueError("repository_state_evidence identity must match repository_identity")
+    if type(self.issue_number) is not int or self.issue_number <= 0:
+        raise TypeError("issue_number must be a positive exact integer")
+    _validate_identifier("invocation_id", self.invocation_id)
+    _validate_ref("candidate_branch", self.candidate_branch)
+    for name in ("candidate_sha", "tested_sha", "evaluator_sha"):
+        _validate_sha40(name, getattr(self, name))
+    if type(self.expected_changed_paths) is not tuple:
+        raise TypeError("expected_changed_paths must be an exact tuple")
+    for path in self.expected_changed_paths:
+        _validate_path(path)
+    _validate_command_identities(self.required_tests)
+    for name in ("expected_changed_paths", "required_tests"):
+        value = getattr(self, name)
+        if value != tuple(sorted(set(value))):
+            raise ValueError(f"{name} must be sorted and unique")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -190,14 +222,42 @@ class ValidationStageResult:
     def __post_init__(self) -> None:
         if type(self.disposition) is not ValidationStageDisposition:
             raise TypeError("disposition must be ValidationStageDisposition")
-        object.__setattr__(self, "reason_codes", tuple(sorted(set(self.reason_codes))))
-        if self.disposition is ValidationStageDisposition.GO:
-            if type(self.subject) is not PrePrValidationSubject or type(self.validation_plan) is not PrePrValidationPlan:
-                raise ValueError("GO requires canonical subject and validation plan")
-            if not self.subject_id or not self.validation_plan_id:
-                raise ValueError("GO requires subject and plan identities")
-        elif self.subject is not None or self.validation_plan is not None:
-            raise ValueError("non-GO validation results cannot carry partial canonical objects")
+        if type(self.reason_codes) is not tuple or not all(
+            _bounded_text(code) and code == code.strip() for code in self.reason_codes
+        ):
+            raise ValueError("reason_codes must be an exact tuple of non-empty bounded strings")
+        if self.reason_codes != tuple(sorted(set(self.reason_codes))):
+            raise ValueError("reason_codes must be sorted and unique")
+        if self.disposition is not ValidationStageDisposition.GO:
+            if not self.reason_codes:
+                raise ValueError("non-GO validation results require a reason code")
+            if any(getattr(self, name) is not None for name in (
+                "subject", "validation_plan", "subject_id", "validation_plan_id",
+                "repository", "issue_number", "invocation_id", "base_sha",
+                "source_sha", "tested_sha", "evaluator_sha", "candidate_sha",
+            )):
+                raise ValueError("non-GO validation results cannot carry partial canonical objects")
+            return
+        subject, plan = self.subject, self.validation_plan
+        if type(subject) is not PrePrValidationSubject or type(plan) is not PrePrValidationPlan:
+            raise ValueError("GO requires canonical subject and validation plan")
+        if plan.subject != subject:
+            raise ValueError("validation-plan-subject-mismatch")
+        _validate_sha40("evaluator_sha", self.evaluator_sha)
+        for name, expected in (
+            ("subject_id", pre_pr_validation_subject_id(subject)),
+            ("validation_plan_id", pre_pr_validation_plan_id(plan)),
+            ("repository", subject.repository),
+            ("issue_number", subject.issue_number),
+            ("invocation_id", subject.invocation_id),
+            ("base_sha", subject.base_sha),
+            ("source_sha", subject.expected_source_sha),
+            ("tested_sha", subject.tested_sha),
+            ("candidate_sha", subject.expected_source_sha),
+        ):
+            observed = getattr(self, name)
+            if type(observed) is not type(expected) or observed != expected:
+                raise ValueError(f"{name} does not match canonical validation evidence")
 
 
 _VALIDATION_STAGE_RESULT_PAYLOAD_KEYS = frozenset(
@@ -229,7 +289,7 @@ def validation_stage_result_to_dict(result: ValidationStageResult) -> dict[str, 
     copies. ``validation_plan`` is delegated whole to the canonical
     ``PrePrValidationPlan`` transport, which already embeds its subject.
     """
-    if not isinstance(result, ValidationStageResult):
+    if type(result) is not ValidationStageResult:
         raise TypeError("result must be a ValidationStageResult")
     payload = {
         "schema_version": STAGE_SCHEMA_VERSION,
@@ -284,9 +344,7 @@ def validation_stage_result_from_dict(payload: Mapping[str, Any]) -> ValidationS
     evaluator_sha = payload["evaluator_sha"]
 
     reason_codes = payload["reason_codes"]
-    if not isinstance(reason_codes, list) or not all(
-        isinstance(item, str) for item in reason_codes
-    ):
+    if type(reason_codes) is not list:
         raise ValueError("reason_codes must be a list of strings")
 
     if disposition is ValidationStageDisposition.GO:
@@ -299,22 +357,14 @@ def validation_stage_result_from_dict(payload: Mapping[str, Any]) -> ValidationS
             raise ValueError(
                 "GO disposition requires the canonical validation plan and identities"
             )
-        if type(evaluator_sha) is not str or not evaluator_sha:
-            raise ValueError("evaluator_sha must be non-empty text")
         plan = deserialize_pre_pr_validation_plan(plan_payload)
         subject = plan.subject
-        subject_id = pre_pr_validation_subject_id(subject)
-        plan_id = pre_pr_validation_plan_id(plan)
-        if subject_id != subject_id_payload:
-            raise ValueError("subject_id does not match the canonical validation subject")
-        if plan_id != plan_id_payload:
-            raise ValueError("validation_plan_id does not match the canonical validation plan")
         return ValidationStageResult(
             disposition=disposition,
             subject=subject,
             validation_plan=plan,
-            subject_id=subject_id,
-            validation_plan_id=plan_id,
+            subject_id=subject_id_payload,
+            validation_plan_id=plan_id_payload,
             repository=subject.repository,
             issue_number=subject.issue_number,
             invocation_id=subject.invocation_id,
@@ -364,21 +414,43 @@ def prepare_validation_stage(
     if type(candidate_runtime_inputs) is not CandidateRuntimeInputs:
         raise TypeError("candidate_runtime_inputs must be exact CandidateRuntimeInputs")
 
-    upstream = approval_projection_stage_result
+    return _prepare_candidate_validation(approval_projection_stage_result, candidate_runtime_inputs)
+
+
+def _prepare_candidate_validation(
+    upstream: ApprovalProjectionStageResult,
+    candidate_runtime_inputs: CandidateRuntimeInputs | PreValidationCandidateInputs,
+) -> ValidationStageResult:
+    """Construct the same subject and plan before or after prior evidence exists."""
+    if upstream.status is ApprovalProjectionStageStatus.NEEDS_DECISION:
+        return _blocked("upstream-projection-not-complete", ValidationStageDisposition.NEEDS_DECISION)
+    if upstream.status is ApprovalProjectionStageStatus.REJECTED:
+        return _blocked("upstream-approval-rejected", ValidationStageDisposition.NO_GO)
     if upstream.status is not ApprovalProjectionStageStatus.COMPLETE:
         return _blocked("upstream-projection-not-complete")
     projection = upstream.projection
-    if projection is None or not getattr(projection, "complete", False):
+    if type(projection) is not ApprovedExecutionProjection:
         return _blocked("upstream-projection-missing")
+    try:
+        serialize_approved_execution_projection(projection)
+    except (TypeError, ValueError):
+        return _blocked("projection-identity-invalid")
+    approval = upstream.decision_revision
+    if approval is None or (
+        projection.approval_id != approval.approval_id
+        or projection.approval_revision != approval.approval_revision
+        or projection.approval_revision_number != approval.revision_number
+    ):
+        return _blocked("projection-approval-binding-mismatch")
 
-    repository = getattr(projection, "repository", None)
-    base_branch = getattr(projection, "base_branch", None)
-    base_sha = getattr(projection, "evaluated_repository_sha", None)
-    tested_sha = getattr(projection, "tested_repository_sha", None)
-    evaluator_sha = getattr(projection, "evaluator_commit_sha", None)
-    allowed_files = tuple(getattr(projection, "allowed_files", ()))
-    forbidden_paths = tuple(getattr(projection, "forbidden_paths", ()))
-    required_tests = tuple(getattr(projection, "required_tests", ()))
+    repository = projection.repository
+    base_branch = projection.base_branch
+    base_sha = projection.evaluated_repository_sha
+    tested_sha = projection.tested_repository_sha
+    evaluator_sha = projection.evaluator_commit_sha
+    allowed_files = projection.allowed_files
+    forbidden_paths = projection.forbidden_paths
+    required_tests = projection.required_tests
 
     identity_repository = (
         f"{candidate_runtime_inputs.repository_identity.owner}/"
@@ -394,6 +466,21 @@ def prepare_validation_stage(
         return _blocked("required-tests-mismatch")
     if candidate_runtime_inputs.repository_state_evidence.tested_sha != tested_sha:
         return _blocked("repository-evidence-tested-sha-mismatch")
+    # The approval owner binds evaluated_repository_sha to the observed head
+    # and requested revision, not the observation's separate Git base_sha.
+    observed = candidate_runtime_inputs.repository_state_evidence
+    if observed.head_sha != base_sha or observed.requested_sha != base_sha:
+        return _blocked("repository-evidence-evaluated-sha-mismatch")
+    if observed.base_ref != base_branch:
+        return _blocked("repository-evidence-base-branch-mismatch")
+    if observed.evidence_id != projection.repository_state_evidence_id:
+        return _blocked("projection-repository-evidence-mismatch")
+    if any(
+        paths_overlap(path, forbidden)
+        for path in candidate_runtime_inputs.expected_changed_paths
+        for forbidden in forbidden_paths
+    ):
+        return _blocked("expected-changed-paths-forbidden")
     if any(path not in allowed_files for path in candidate_runtime_inputs.expected_changed_paths):
         return _blocked("expected-changed-paths-outside-allowlist")
 
@@ -410,19 +497,26 @@ def prepare_validation_stage(
             allowed_files=allowed_files,
             forbidden_paths=forbidden_paths,
             required_command_identities=required_tests,
-            approval_id=getattr(projection, "approval_id", ""),
-            approval_revision=getattr(projection, "approval_revision_number", 0),
-            projection_id=getattr(projection, "projection_id", ""),
-            implementation_contract_fingerprint=getattr(
-                projection, "implementation_contract_fingerprint", ""
-            ),
+            approval_id=projection.approval_id,
+            approval_revision=projection.approval_revision_number,
+            projection_id=projection.projection_id,
+            implementation_contract_fingerprint=projection.implementation_contract_fingerprint,
             expected_changed_paths=candidate_runtime_inputs.expected_changed_paths,
             execution_mode="validation-only",
             candidate_bound=True,
         )
-        plan = select_pre_pr_validation_plan(subject, load_rule_map())
     except (TypeError, ValueError):
-        return _blocked("canonical-validation-construction-failed")
+        return _blocked("validation-subject-invalid")
+    try:
+        rules = load_rule_map()
+    except (OSError, ValueError):
+        return _blocked("validation-rule-map-unavailable")
+    try:
+        plan = select_pre_pr_validation_plan(subject, rules)
+    except (TypeError, ValueError):
+        return _blocked("validation-plan-selection-failed")
+    if type(plan) is not PrePrValidationPlan or plan.subject != subject:
+        return _blocked("validation-plan-subject-mismatch")
 
     return ValidationStageResult(
         disposition=ValidationStageDisposition.GO,
@@ -441,9 +535,11 @@ def prepare_validation_stage(
     )
 
 
-def _blocked(reason: str) -> ValidationStageResult:
+def _blocked(
+    reason: str, disposition: ValidationStageDisposition = ValidationStageDisposition.BLOCKED
+) -> ValidationStageResult:
     return ValidationStageResult(
-        disposition=ValidationStageDisposition.BLOCKED,
+        disposition=disposition,
         subject=None,
         validation_plan=None,
         subject_id=None,

@@ -22,9 +22,7 @@ closed.
 
 from __future__ import annotations
 
-import hashlib
 import json
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
@@ -39,7 +37,13 @@ from scripts.agent_os_execution_capabilities.dependencies import (
     reconstruct_required_environment_spec,
     required_environment_spec_payload,
 )
-from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
+from scripts.agent_os_execution_checkpoint.identity import (
+    canonical_content_id,
+    canonical_handoff_id,
+    canonical_json_bytes,
+    domain_digest,
+    handoff_filename,
+)
 from scripts.agent_os_execution_checkpoint.invocation_descriptor import (
     GovernedInvocationDescriptor,
 )
@@ -61,22 +65,23 @@ from scripts.agent_os_remote_validation.advisory_gate import advisory_evidence_r
 from scripts.agent_os_remote_validation.advisory_render import advisory_render_result_id
 from scripts.agent_os_remote_validation.evidence_bundle import (
     MAX_BUNDLE_SERIALIZED_BYTES,
+    reconstruct_validation_evidence_bundle,
     serialize_validation_evidence_bundle,
     validation_evidence_bundle_id,
 )
-from workflow_scheduler.execution.single_issue_pilot import SingleIssuePilotInput
+from workflow_scheduler.execution.single_issue_pilot import (
+    SingleIssuePilotInput,
+    WorkspaceRequest,
+    pilot_workspace_identity,
+)
+
+from .models import parse_canonical_utc
 
 CAPSULE_SCHEMA_NAME = "agent-os-governed-resume-restart-capsule"
 CAPSULE_SCHEMA_VERSION = "1.1"
 MAX_CAPSULE_BYTES = 2 * 1024 * 1024
 MAX_CAPSULES = 4096
 MAX_CAPSULE_STORE_BYTES = 256 * 1024 * 1024
-
-_HANDOFF_ID_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
-_CAPSULE_ID_RE = re.compile(
-    r"^governed-resume-restart-capsule:[0-9a-f]{64}$", re.ASCII
-)
-
 
 class RestartCapsuleNotFound(LookupError):
     """Raised when one exact handoff has no persisted restart capsule."""
@@ -122,7 +127,7 @@ class GovernedResumeRestartCapsule:
     def __post_init__(self) -> None:
         if self.schema_name != CAPSULE_SCHEMA_NAME or self.schema_version != CAPSULE_SCHEMA_VERSION:
             raise ValueError("unsupported governed-resume restart capsule schema")
-        _handoff_id(self.handoff_id)
+        canonical_handoff_id(self.handoff_id)
         if type(self.candidate_packet) is not CandidatePacket:
             raise TypeError("candidate_packet must be an exact CandidatePacket")
         if type(self.approval_record) is not ApprovalRecord:
@@ -149,7 +154,16 @@ class GovernedResumeRestartCapsule:
             raise TypeError("validation_bundle_json must be non-empty exact text")
         if len(self.validation_bundle_json.encode("utf-8")) > MAX_BUNDLE_SERIALIZED_BYTES:
             raise ValueError("validation bundle exceeds its canonical size bound")
-        _validation_bundle_payload(self.validation_bundle_json, self.validation_bundle_id)
+        self.validation_bundle_payload()
+        canonical_content_id(self.advisory_result_id, "advisory-evidence", "advisory_result_id")
+        canonical_content_id(self.advisory_render_id, "advisory-render", "advisory_render_id")
+        if parse_canonical_utc(self.expires_at) <= parse_canonical_utc(self.created_at):
+            raise ValueError("capsule-expiry-not-after-creation")
+        parse_canonical_utc(self.evaluated_at)
+        if self.required_environment_spec.required_validation_command_ids != tuple(
+            sorted(self.candidate_packet.required_tests)
+        ):
+            raise ValueError("capsule-spec-validation-commands-mismatch")
         if type(self.invalidation_events) is not tuple or any(
             type(item) is not str or not item for item in self.invalidation_events
         ):
@@ -158,8 +172,7 @@ class GovernedResumeRestartCapsule:
             raise ValueError("invalidation_events must be unique")
         computed = restart_capsule_id(self)
         if self.capsule_id:
-            if not _CAPSULE_ID_RE.fullmatch(self.capsule_id):
-                raise ValueError("capsule_id is malformed")
+            canonical_content_id(self.capsule_id, "governed-resume-restart-capsule", "capsule_id")
             if self.capsule_id != computed:
                 raise ValueError("capsule_id does not match capsule content")
         object.__setattr__(self, "capsule_id", computed)
@@ -170,13 +183,8 @@ class GovernedResumeRestartCapsule:
         return _validation_bundle_payload(
             self.validation_bundle_json,
             self.validation_bundle_id,
+            self.validation_plan_id,
         )
-
-
-def _handoff_id(value: object) -> str:
-    if type(value) is not str or not _HANDOFF_ID_RE.fullmatch(value):
-        raise TypeError("handoff_id must be executor-handoff:<64-lowercase-hex>")
-    return value
 
 
 def _approval_payload(value: ApprovalRecord) -> dict[str, object]:
@@ -186,24 +194,26 @@ def _approval_payload(value: ApprovalRecord) -> dict[str, object]:
     return decoded
 
 
-def _validation_bundle_payload(payload_json: str, expected_id: str) -> dict[str, object]:
+def _validation_bundle_payload(
+    payload_json: str, expected_bundle_id: str, expected_plan_id: str
+) -> dict[str, object]:
     try:
         decoded = json.loads(payload_json)
-    except json.JSONDecodeError as exc:
-        raise ValueError("validation_bundle_json is not canonical JSON") from exc
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("capsule-bundle-json-invalid") from exc
     if type(decoded) is not dict:
-        raise ValueError("validation_bundle_json must encode an object")
-    if decoded.get("bundle_id") != expected_id:
-        raise ValueError("validation bundle identity does not match capsule")
-    for name in (
-        "authoritative",
-        "execution_authorized",
-        "merge_authorized",
-        "attestation_verified",
-        "side_effects_performed",
-    ):
-        if decoded.get(name) is not False:
-            raise ValueError(f"validation bundle {name} must remain false")
+        raise ValueError("capsule-bundle-json-invalid")
+    if decoded.get("bundle_id") != expected_bundle_id:
+        raise ValueError("capsule-bundle-id-mismatch")
+    if decoded.get("plan_id") != expected_plan_id:
+        raise ValueError("capsule-plan-id-mismatch")
+    bundle = reconstruct_validation_evidence_bundle(decoded)
+    if validation_evidence_bundle_id(bundle) != expected_bundle_id:
+        raise ValueError("capsule-bundle-id-mismatch")
+    if bundle.plan_id != expected_plan_id:
+        raise ValueError("capsule-plan-id-mismatch")
+    if canonical_json_bytes(decoded).decode("utf-8") != payload_json:
+        raise ValueError("capsule-bundle-json-noncanonical")
     return decoded
 
 
@@ -241,11 +251,9 @@ def _payload(value: GovernedResumeRestartCapsule, *, include_id: bool) -> dict[s
 
 
 def restart_capsule_id(value: GovernedResumeRestartCapsule) -> str:
-    digest = hashlib.sha256(
-        b"agent-os-governed-resume-restart-capsule:v1\0"
-        + canonical_json_bytes(_payload(value, include_id=False))
-    ).hexdigest()
-    return f"governed-resume-restart-capsule:{digest}"
+    return domain_digest(
+        "agent-os-governed-resume-restart-capsule", _payload(value, include_id=False)
+    ).removeprefix("agent-os-")
 
 
 def build_restart_capsule(
@@ -258,15 +266,17 @@ def build_restart_capsule(
     expires_at: str,
 ) -> GovernedResumeRestartCapsule:
     """Build the one bounded restart capsule from already-verified publication inputs."""
-    _handoff_id(handoff_id)
+    canonical_handoff_id(handoff_id)
     if type(candidate_packet) is not CandidatePacket:
         raise TypeError("candidate_packet must be an exact CandidatePacket")
-    if not isinstance(pilot_input, SingleIssuePilotInput):
+    if type(pilot_input) is not SingleIssuePilotInput:
         raise TypeError("pilot_input must be SingleIssuePilotInput")
     if type(required_environment_spec) is not RequiredEnvironmentSpec:
         raise TypeError(
             "required_environment_spec must be an exact RequiredEnvironmentSpec"
         )
+    if len(pilot_input.issue_numbers) != 1:
+        raise ValueError("capsule-pilot-issue-count-invalid")
     approval = pilot_input.approval_record
     if type(approval) is not ApprovalRecord:
         raise ValueError("runnable pilot input requires an exact approval record")
@@ -275,19 +285,11 @@ def build_restart_capsule(
         or candidate_packet.issue_number != pilot_input.issue_numbers[0]
         or candidate_packet.invocation_id != pilot_input.invocation_id
         or candidate_packet.candidate_sha != pilot_input.source_head_sha
-        or tuple(candidate_packet.allowed_files) != tuple(pilot_input.allowed_files)
-        or tuple(candidate_packet.forbidden_paths) != tuple(pilot_input.forbidden_paths)
-        or tuple(candidate_packet.required_tests) != tuple(pilot_input.required_tests)
+        or sorted(candidate_packet.allowed_files) != sorted(pilot_input.allowed_files)
+        or sorted(candidate_packet.forbidden_paths) != sorted(pilot_input.forbidden_paths)
+        or sorted(candidate_packet.required_tests) != sorted(pilot_input.required_tests)
     ):
         raise ValueError("candidate packet does not bind to pilot input")
-    if required_environment_spec.required_validation_command_ids != tuple(
-        sorted(candidate_packet.required_tests)
-    ):
-        raise ValueError(
-            "required environment validation-command identities do not bind to the "
-            "candidate packet"
-        )
-
     bundle_id = validation_evidence_bundle_id(pilot_input.evidence_bundle)
     advisory_id = advisory_evidence_result_id(pilot_input.advisory_result)
     render_id = advisory_render_result_id(pilot_input.advisory_render)
@@ -299,13 +301,7 @@ def build_restart_capsule(
     ):
         raise ValueError("pilot validation identities are not internally consistent")
     bundle_payload = serialize_validation_evidence_bundle(pilot_input.evidence_bundle)
-    bundle_json = json.dumps(
-        bundle_payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    )
+    bundle_json = canonical_json_bytes(bundle_payload).decode("utf-8")
     return GovernedResumeRestartCapsule(
         schema_name=CAPSULE_SCHEMA_NAME,
         schema_version=CAPSULE_SCHEMA_VERSION,
@@ -397,10 +393,6 @@ def _directory(store_root: Path | str) -> Path:
     return Path(store_root) / "governed-resume-restart-capsules"
 
 
-def _filename(handoff_id: str) -> str:
-    return f"{_handoff_id(handoff_id).rsplit(':', 1)[-1]}.json"
-
-
 def append_restart_capsule(
     store_root: Path | str,
     capsule: GovernedResumeRestartCapsule,
@@ -411,7 +403,7 @@ def append_restart_capsule(
     _reject_symlink(directory)
     _ensure_dir(directory)
     payload = serialize_restart_capsule(capsule)
-    destination = directory / _filename(capsule.handoff_id)
+    destination = directory / handoff_filename(capsule.handoff_id)
     if not destination.exists():
         count, total_bytes = _existing_records_footprint(directory)
         if count + 1 > MAX_CAPSULES or total_bytes + len(payload) > MAX_CAPSULE_STORE_BYTES:
@@ -429,10 +421,10 @@ def load_restart_capsule(
     store_root: Path | str,
     handoff_id: str,
 ) -> GovernedResumeRestartCapsule:
-    canonical = _handoff_id(handoff_id)
+    canonical = canonical_handoff_id(handoff_id)
     directory = _directory(store_root)
     _reject_symlink(directory)
-    path = directory / _filename(canonical)
+    path = directory / handoff_filename(canonical)
     _reject_symlink(path)
     try:
         payload = path.read_bytes()
@@ -444,33 +436,49 @@ def load_restart_capsule(
         capsule = deserialize_restart_capsule(payload)
     except (TypeError, ValueError) as exc:
         raise CheckpointStoreIntegrityConflict(str(exc)) from exc
-    if capsule.handoff_id != canonical or path.name != _filename(capsule.handoff_id):
+    if capsule.handoff_id != canonical or path.name != handoff_filename(capsule.handoff_id):
         raise CheckpointStoreIntegrityConflict(
             "persisted restart capsule does not match requested handoff identity"
         )
     return capsule
 
 
+def validate_capsule_descriptor_binding(
+    capsule: GovernedResumeRestartCapsule, descriptor: GovernedInvocationDescriptor
+) -> None:
+    packet = capsule.candidate_packet
+    bindings = (
+        ("handoff identity", capsule.handoff_id, descriptor.handoff_id),
+        ("repository binding", packet.repository.casefold(), descriptor.repository.casefold()),
+        ("issue binding", packet.issue_number, descriptor.issue_number),
+        ("invocation binding", packet.invocation_id, descriptor.invocation_id),
+        ("source binding", packet.candidate_sha, descriptor.source_sha),
+        ("candidate packet binding", packet.packet_id, descriptor.candidate_packet_id),
+        ("required-environment binding", capsule.required_environment_spec.required_environment_id,
+         descriptor.required_environment_id),
+        ("branch binding", capsule.candidate_branch, descriptor.source_ref.removeprefix("refs/heads/")),
+        ("workspace binding", pilot_workspace_identity(WorkspaceRequest(
+            workspace_request_id=capsule.workspace_request_id,
+            repository=packet.repository,
+            branch=capsule.candidate_branch,
+            expected_revision=packet.candidate_sha,
+        )), descriptor.workspace_identity),
+    )
+    for field, actual, expected in bindings:
+        if actual != expected:
+            raise CheckpointStoreIntegrityConflict(f"restart capsule {field} drifted")
+
+
 def load_required_environment_spec(
     store_root: Path | str,
     descriptor: GovernedInvocationDescriptor,
 ) -> RequiredEnvironmentSpec:
-    """Recover the immutable spec one descriptor asserts, or fail closed (#1320).
-
-    Declarative requirement data only. Recovering it proves nothing about current
-    runtime dependency readiness, which stays owned by #1185/#1197
-    ``DependencyReadinessEvidence`` and must be reacquired separately.
-    """
+    """Recover a descriptor's exact declarations, never dependency readiness."""
     if type(descriptor) is not GovernedInvocationDescriptor:
         raise TypeError("descriptor must be an exact GovernedInvocationDescriptor")
     capsule = load_restart_capsule(store_root, descriptor.handoff_id)
-    spec = capsule.required_environment_spec
-    if spec.required_environment_id != descriptor.required_environment_id:
-        raise CheckpointStoreIntegrityConflict(
-            "persisted required environment specification does not match the "
-            "invocation descriptor"
-        )
-    return spec
+    validate_capsule_descriptor_binding(capsule, descriptor)
+    return capsule.required_environment_spec
 
 
 if TYPE_CHECKING:  # pragma: no cover - import-cycle-free type hint only
@@ -492,18 +500,19 @@ def build_required_environment_spec_reader(
 
     def _read(descriptor: GovernedInvocationDescriptor) -> RequiredEnvironmentSpec:
         if runtime_request is not None:
+            from .runtime_execution_request import RuntimeExecutionRequest
+
+            if type(runtime_request) is not RuntimeExecutionRequest:
+                raise TypeError("runtime_request must be an exact RuntimeExecutionRequest")
             if runtime_request.handoff_id != descriptor.handoff_id:
-                from .current_invocation_resolver import CurrentInvocationResolutionError
-                raise CurrentInvocationResolutionError(
-                    "invocation descriptor does not match canonical runtime request"
-                )
-            spec = runtime_request.restart_capsule.required_environment_spec
-            if spec.required_environment_id != descriptor.required_environment_id:
-                raise CheckpointStoreIntegrityConflict(
-                    "persisted required environment specification does not match the "
-                    "invocation descriptor"
-                )
-            return spec
+                raise CheckpointStoreIntegrityConflict("runtime request handoff identity drifted")
+            if runtime_request.invocation_descriptor != descriptor:
+                raise CheckpointStoreIntegrityConflict("runtime request descriptor identity drifted")
+            capsule = runtime_request.restart_capsule
+            if type(capsule) is not GovernedResumeRestartCapsule:
+                raise TypeError("restart_capsule must be an exact GovernedResumeRestartCapsule")
+            validate_capsule_descriptor_binding(capsule, descriptor)
+            return capsule.required_environment_spec
         return load_required_environment_spec(root, descriptor)
 
     return _read

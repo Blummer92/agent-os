@@ -43,6 +43,8 @@ from scripts.agent_os_remote_validation.evidence_bundle import (
     validation_evidence_bundle_id,
 )
 
+from scripts.agent_os_remote_validation.selector import PrePrValidationPlan
+
 from .authorization import ExecutionAuthorizationEvidence
 from .models import parse_canonical_utc
 
@@ -532,6 +534,10 @@ def reconstruct_authorized_validation_lifecycle_request(
     )
 
 
+class PilotReconstructionBindingError(ValueError):
+    """The canonical bundle and deployment-independent runtime do not tally."""
+
+
 def pilot_reconstruction_evidence(
     request: AuthorizedValidationLifecycleRequest,
 ) -> tuple[ValidationEvidenceBundle, tuple[str, ...]]:
@@ -553,11 +559,26 @@ def pilot_reconstruction_evidence(
     if runtime is None:
         raise ValueError("runtime configuration is missing")
     if runtime.validation_bundle_id != bundle_id:
-        raise ValueError("validation bundle does not match runtime configuration")
+        raise PilotReconstructionBindingError("validation bundle does not match runtime configuration")
     if runtime.validation_plan_id != bundle.plan_id:
-        raise ValueError("validation plan does not match runtime configuration")
-    if request.candidate_packet.invocation_id != bundle.invocation_id:
-        raise ValueError("validation bundle invocation does not match candidate packet")
+        raise PilotReconstructionBindingError("validation plan does not match runtime configuration")
+    packet = request.candidate_packet
+    for actual, expected, reason in (
+        (bundle.invocation_id, packet.invocation_id, "validation-bundle-invocation-mismatch"),
+        (bundle.base_branch, packet.base_branch, "validation-bundle-base-branch-mismatch"),
+        (bundle.base_sha, packet.base_sha, "validation-bundle-base-sha-mismatch"),
+        (bundle.source_head_sha, packet.candidate_sha, "validation-bundle-candidate-sha-mismatch"),
+        (bundle.tested_sha, packet.tested_sha, "validation-bundle-tested-sha-mismatch"),
+        (bundle.approval_id, runtime.approval_id, "validation-bundle-approval-mismatch"),
+        (bundle.projection_id, runtime.projection_id, "validation-bundle-projection-mismatch"),
+    ):
+        if actual != expected:
+            raise PilotReconstructionBindingError(reason)
+    if type(bundle.validation_plan) is PrePrValidationPlan:
+        if bundle.validation_plan.subject.issue_number != packet.issue_number:
+            raise PilotReconstructionBindingError("validation-plan-issue-mismatch")
+        if bundle.validation_plan.subject.branch != runtime.branch:
+            raise PilotReconstructionBindingError("validation-plan-branch-mismatch")
     return bundle, _invalidation_events(request.invalidation_events)
 
 

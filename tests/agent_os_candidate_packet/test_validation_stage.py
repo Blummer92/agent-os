@@ -83,9 +83,9 @@ def _inputs(tmp_path, projection, repository_evidence, **overrides):
         evaluated_at=_EVALUATED,
         repository_root=str(repository_root.resolve()),
         workspace_parent=str(workspace_parent.resolve()),
-        validation_bundle_id="validation-bundle:prior-evidence",
-        advisory_result_id="advisory-result:prior-evidence",
-        advisory_render_id="advisory-render:prior-evidence",
+        validation_bundle_id="validation-evidence-bundle:" + "a" * 64,
+        advisory_result_id="advisory-evidence:" + "a" * 64,
+        advisory_render_id="advisory-render:" + "a" * 64,
     )
     values.update(overrides)
     return CandidateRuntimeInputs(**values)
@@ -182,7 +182,7 @@ def test_upstream_projection_not_complete_fails_closed(tmp_path) -> None:
     inputs = _inputs(tmp_path, approved.projection, repository_evidence)
     result = prepare_validation_stage(pending, inputs)
 
-    assert result.disposition is ValidationStageDisposition.BLOCKED
+    assert result.disposition is ValidationStageDisposition.NEEDS_DECISION
     assert result.reason_codes == ("upstream-projection-not-complete",)
     assert result.subject is None
     assert result.validation_plan is None
@@ -448,19 +448,137 @@ def test_side_effects_performed_set_true_is_rejected(tmp_path) -> None:
         validation_stage_result_from_dict(bad)
 
 
-def test_reason_codes_are_canonicalized(tmp_path) -> None:
+@pytest.mark.parametrize("reasons", [("zeta", "alpha"), ("alpha", "alpha"), ("",), ("   ",)])
+def test_noncanonical_reason_codes_are_rejected(tmp_path, reasons) -> None:
     approved, repository_evidence = _approved()
-    inputs = _inputs(tmp_path, approved.projection, repository_evidence)
-    result = replace(
-        prepare_validation_stage(approved, inputs),
-        reason_codes=("zeta", "alpha", "alpha"),
-    )
-
-    payload = validation_stage_result_to_dict(result)
-
-    assert payload["reason_codes"] == ["alpha", "zeta"]
+    result = prepare_validation_stage(approved, _inputs(tmp_path, approved.projection, repository_evidence))
+    assert result.disposition is ValidationStageDisposition.GO
+    with pytest.raises(ValueError, match="reason_codes"):
+        replace(result, reason_codes=reasons)
+    with pytest.raises(ValueError, match="reason_codes"):
+        validation_stage_result_from_dict({**validation_stage_result_to_dict(result), "reason_codes": list(reasons)})
 
 
 def test_a_foreign_object_is_rejected_at_serialization() -> None:
     with pytest.raises(TypeError):
         validation_stage_result_to_dict(_observation())
+
+@pytest.fixture
+def canonical_stage(tmp_path):
+    approved, repository_evidence = _approved()
+    inputs = _inputs(tmp_path, approved.projection, repository_evidence)
+    result = prepare_validation_stage(approved, inputs)
+    assert result.disposition is ValidationStageDisposition.GO
+    return approved, inputs, result
+
+
+@pytest.mark.parametrize(("field", "replacement"), [
+    ("subject_id", "pre-pr-validation-subject:" + "0" * 64),
+    ("validation_plan_id", "pre-pr-validation-plan:" + "0" * 64),
+    ("repository", "other/repository"),
+    ("issue_number", 755),
+    ("invocation_id", "other-invocation"),
+    ("base_sha", "0" * 40),
+    ("source_sha", "0" * 40),
+    ("tested_sha", "0" * 40),
+    ("candidate_sha", "0" * 40),
+])
+def test_direct_result_refuses_one_drifting_field(canonical_stage, field, replacement) -> None:
+    _, _, result = canonical_stage
+    with pytest.raises(ValueError, match=rf"^{field} does not match canonical validation evidence$"):
+        replace(result, **{field: replacement})
+
+
+def test_direct_result_requires_plan_subject_tally(canonical_stage) -> None:
+    _, _, result = canonical_stage
+    other_subject = replace(result.subject, invocation_id="other-canonical-invocation")
+    with pytest.raises(ValueError, match="^validation-plan-subject-mismatch$"):
+        replace(result, subject=other_subject)
+
+
+def test_transport_rejects_invalid_evaluator_sha(canonical_stage) -> None:
+    _, _, result = canonical_stage
+    payload = validation_stage_result_to_dict(result)
+    with pytest.raises(ValueError, match="^evaluator_sha must be a full lowercase commit SHA$"):
+        validation_stage_result_from_dict({**payload, "evaluator_sha": "AB" * 20})
+
+
+def test_non_go_requires_reason(canonical_stage) -> None:
+    approved, inputs, _ = canonical_stage
+    result = prepare_validation_stage(approved, replace(inputs, required_tests=("python -m pytest",)))
+    with pytest.raises(ValueError, match="^non-GO validation results require a reason code$"):
+        validation_stage_result_from_dict({**validation_stage_result_to_dict(result), "reason_codes": []})
+
+
+@pytest.mark.parametrize(("updates", "reason"), [
+    ({"head_sha": "0" * 40}, "repository-evidence-evaluated-sha-mismatch"),
+    ({"base_ref": "other"}, "repository-evidence-base-branch-mismatch"),
+    ({"correlation_id": "other-correlation"}, "projection-repository-evidence-mismatch"),
+])
+def test_projection_binds_each_repository_observation(canonical_stage, updates, reason) -> None:
+    approved, inputs, _ = canonical_stage
+    different_observation = replace(inputs.repository_state_evidence, evidence_id="", **updates)
+    result = prepare_validation_stage(approved, replace(inputs, repository_state_evidence=different_observation))
+    assert result.disposition is ValidationStageDisposition.BLOCKED
+    assert result.validation_plan is None
+    assert result.reason_codes == (reason,)
+
+
+def test_projection_rejects_forbidden_expected_change_even_if_allowlisted(canonical_stage) -> None:
+    approved, inputs, _ = canonical_stage
+    projection = replace(approved.projection, forbidden_paths=approved.projection.allowed_files, projection_id="")
+    approval_projection = replace(approved.projection_result, projection=projection)
+    result = prepare_validation_stage(replace(approved, projection=projection, projection_result=approval_projection), inputs)
+    assert result.disposition is ValidationStageDisposition.BLOCKED
+    assert result.validation_plan is None
+    assert result.reason_codes == ("expected-changed-paths-forbidden",)
+
+
+@pytest.mark.parametrize(("updates", "reason"), [
+    ({"created_at": "2026-08-11 12:00:00+00:00"}, "timestamp must be canonical UTC"),
+    ({"expires_at": _CREATED}, "runtime-input-expiry-not-after-creation"),
+    ({"repository_root": "relative"}, "repository_root must be an existing normalized absolute directory"),
+    ({"workspace_parent": "/tmp/../tmp"}, "workspace_parent must be an existing normalized absolute directory"),
+    ({"validation_bundle_id": "advisory-evidence:" + "a" * 64}, "validation_bundle_id must be"),
+    ({"advisory_result_id": "advisory-evidence:" + "A" * 64}, "advisory_result_id must be"),
+    ({"advisory_render_id": "advisory-render:"}, "advisory_render_id must be"),
+    ({"expected_changed_paths": ("outside/../file.py",)}, "path contains a non-canonical segment"),
+    ({"expected_changed_paths": ("z.py", "a.py")}, "expected_changed_paths must be sorted and unique"),
+    ({"invocation_id": "with space"}, "invocation_id must use bounded ASCII identifier syntax"),
+    ({"candidate_branch": "agent/../invalid"}, "candidate_branch is not canonical"),
+    ({"inspected_file_count_limit": 10_001}, "inspected_file_count_limit exceeds its canonical ceiling"),
+    ({"inspected_byte_limit": 50_000_001}, "inspected_byte_limit exceeds its canonical ceiling"),
+    ({"total_timeout_seconds": 29}, "per-command-timeout-exceeds-total-timeout"),
+])
+def test_runtime_inputs_require_canonical_format_and_bounds(canonical_stage, updates, reason) -> None:
+    _, inputs, _ = canonical_stage
+    with pytest.raises(ValueError, match=reason):
+        replace(inputs, **updates)
+
+
+def test_rejected_approval_retains_no_go(canonical_stage) -> None:
+    _, inputs, _ = canonical_stage
+    rejected = prepare_approval_projection(
+        _prepare(),
+        candidate_context=_context(),
+        approval_decision=_decision(ApprovalState.REJECTED),
+        evaluated_at="2026-08-06T04:15:00Z",
+        projected_at="2026-08-06T04:15:00Z",
+    )
+    assert rejected.status is ApprovalProjectionStageStatus.REJECTED
+    result = prepare_validation_stage(rejected, inputs)
+    assert result.disposition is ValidationStageDisposition.NO_GO
+    assert result.validation_plan is None
+    assert result.reason_codes == ("upstream-approval-rejected",)
+
+
+def test_projection_cannot_substitute_a_different_approval(canonical_stage) -> None:
+    approved, inputs, _ = canonical_stage
+    projection = replace(approved.projection, approval_id="approval:" + "0" * 64, projection_id="")
+    approval_projection = replace(approved.projection_result, projection=projection)
+    result = prepare_validation_stage(
+        replace(approved, projection=projection, projection_result=approval_projection), inputs
+    )
+    assert result.disposition is ValidationStageDisposition.BLOCKED
+    assert result.validation_plan is None
+    assert result.reason_codes == ("projection-approval-binding-mismatch",)

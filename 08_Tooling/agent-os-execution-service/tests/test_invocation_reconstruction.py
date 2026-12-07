@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,7 +23,14 @@ from agent_os_execution_service.invocation_reconstruction import (  # noqa: E402
 )
 from scripts.agent_os_candidate_packet.models import CandidatePacketPhase  # noqa: E402
 from scripts.agent_os_execution_capabilities.dependencies import (  # noqa: E402
+    DependencyArtifactIdentity,
+    DependencyCacheState,
+    DependencyEcosystem,
+    DependencyInstallMode,
     DependencyPreparationStatus,
+    DependencyReadinessEvidence,
+    ReproducibilityLevel,
+    RequiredEnvironmentSpec,
 )
 from scripts.agent_os_execution_checkpoint.invocation_descriptor import (  # noqa: E402
     INVOCATION_DESCRIPTOR_SCHEMA_NAME,
@@ -69,6 +77,33 @@ def _workspace_id(workspace_request_id: str = WORKSPACE_REQUEST_ID) -> str:
     )
 
 
+def _truthful_spec() -> RequiredEnvironmentSpec:
+    return RequiredEnvironmentSpec(
+        ecosystem=DependencyEcosystem.PYTHON_PIP, package_root=".",
+        runtime_requirement=">=3.11",
+        dependency_manifest_identity=DependencyArtifactIdentity(relative_path="requirements.txt", sha256="b" * 64),
+        lock_or_constraints_identity=None, install_mode=DependencyInstallMode.NORMAL,
+        approved_source_identity="pypi.org/simple", required_validation_command_ids=("focused",),
+    )
+
+
+def _truthful_readiness(
+    spec: RequiredEnvironmentSpec, *, workspace: str, health: str, surface: str, source_sha: str
+) -> DependencyReadinessEvidence:
+    return DependencyReadinessEvidence(
+        execution_surface_id=surface, workspace_identity=workspace, source_sha=source_sha,
+        required_environment_id=spec.required_environment_id, package_root=spec.package_root,
+        ecosystem=spec.ecosystem, runtime_version="3.12.1", package_manager_version="24.0",
+        declared_dependency_identity=spec.dependency_manifest_identity.sha256,
+        lock_or_constraints_identity=None, install_mode=spec.install_mode,
+        source_or_registry_identity=spec.approved_source_identity,
+        cache_state=DependencyCacheState.NOT_APPLICABLE, preparation_status=DependencyPreparationStatus.READY,
+        resolved_dependency_identity="resolved:fixture", environment_health_evidence_id=health,
+        observed_at="2026-08-17T10:00:00Z", expires_at="2026-08-17T12:00:00Z",
+        reproducibility_level=ReproducibilityLevel.RESOLVED,
+    )
+
+
 def _descriptor(**overrides: object) -> GovernedInvocationDescriptor:
     values: dict[str, object] = {
         "schema_name": INVOCATION_DESCRIPTOR_SCHEMA_NAME,
@@ -96,6 +131,15 @@ def _descriptor(**overrides: object) -> GovernedInvocationDescriptor:
         "execution_id": "execution-1218-a",
         "invocation_id": "invocation-1218-a",
     }
+    spec = _truthful_spec()
+    readiness = _truthful_readiness(
+        spec, workspace=values["workspace_identity"], health=values["environment_health_evidence_id"],
+        surface=values["execution_surface_id"], source_sha=values["source_sha"],
+    )
+    values.update(
+        required_environment_id=spec.required_environment_id,
+        dependency_readiness_evidence_id=readiness.dependency_readiness_evidence_id,
+    )
     values.update(overrides)
     return GovernedInvocationDescriptor(**values)
 
@@ -181,9 +225,7 @@ def _current_like(descriptor: GovernedInvocationDescriptor) -> SimpleNamespace:
         forbidden_paths=handoff.forbidden_paths,
         required_tests=("focused",),
     )
-    required_environment = SimpleNamespace(
-        required_environment_id=descriptor.required_environment_id
-    )
+    required_environment = _truthful_spec()
 
     class _Configuration(SimpleNamespace):
         def verify(self, _pilot) -> None:
@@ -197,16 +239,10 @@ def _current_like(descriptor: GovernedInvocationDescriptor) -> SimpleNamespace:
         invocation_id=descriptor.invocation_id,
         source_head_sha=descriptor.source_sha,
     )
-    readiness = SimpleNamespace(
-        dependency_readiness_evidence_id=descriptor.dependency_readiness_evidence_id,
-        required_environment_id=descriptor.required_environment_id,
-        environment_health_evidence_id=descriptor.environment_health_evidence_id,
-        execution_surface_id=descriptor.execution_surface_id,
-        workspace_identity=descriptor.workspace_identity,
-        source_sha=descriptor.source_sha,
-        preparation_status=DependencyPreparationStatus.READY,
-        observed_at="2026-08-17T10:00:00Z",
-        expires_at="2026-08-17T12:00:00Z",
+    readiness = _truthful_readiness(
+        required_environment, workspace=descriptor.workspace_identity,
+        health=descriptor.environment_health_evidence_id,
+        surface=descriptor.execution_surface_id, source_sha=descriptor.source_sha,
     )
     pilot = SimpleNamespace(
         repository=descriptor.repository,
@@ -234,7 +270,15 @@ def _current_like(descriptor: GovernedInvocationDescriptor) -> SimpleNamespace:
 
 def _set(current: SimpleNamespace, path: str, value: object) -> None:
     parent, name = path.split(".", 1)
-    setattr(getattr(current, parent), name, value)
+    if parent == "dependency_readiness":
+        changes = {name: value}
+        if name == "preparation_status" and value is not DependencyPreparationStatus.READY:
+            changes.update(reason_codes=("dependency.lock-required",), resolved_dependency_identity=None)
+        current.dependency_readiness = replace(
+            current.dependency_readiness, dependency_readiness_evidence_id="", **changes
+        )
+    else:
+        setattr(getattr(current, parent), name, value)
 
 
 def test_cross_check_accepts_fully_matching_reacquired_bindings(monkeypatch) -> None:

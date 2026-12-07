@@ -21,6 +21,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Literal
 
+from .identity import canonical_handoff_id, handoff_filename
 from .invocation_descriptor import (
     MAX_INVOCATION_DESCRIPTOR_BYTES,
     MAX_INVOCATION_DESCRIPTORS,
@@ -32,7 +33,6 @@ from .store import CheckpointStoreUnavailable, _reject_symlink
 HANDOFF_DISCOVERY_SCHEMA_NAME = "agent-os.invocation-handoff-discovery"
 HANDOFF_DISCOVERY_SCHEMA_VERSION = "1.0"
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
-_HANDOFF_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 
 
 class InvocationHandoffDiscoveryStatus(str, Enum):
@@ -100,8 +100,7 @@ class InvocationHandoffDiscoveryResult:
                 raise ValueError("found result must carry only the found reason")
             if self.matching_descriptor_count != 1:
                 raise ValueError("found result requires exactly one matching descriptor")
-            if type(self.handoff_id) is not str or _HANDOFF_RE.fullmatch(self.handoff_id) is None:
-                raise ValueError("found result requires a canonical handoff identity")
+            canonical_handoff_id(self.handoff_id)
         elif self.handoff_id is not None:
             raise ValueError("non-found result must not expose a handoff identity")
         if self.result_id != _result_id(
@@ -197,7 +196,7 @@ def _read_descriptor(path: Path) -> GovernedInvocationDescriptor:
     if len(payload) > MAX_INVOCATION_DESCRIPTOR_BYTES:
         raise ValueError("descriptor exceeds the bounded size")
     descriptor = deserialize_invocation_descriptor(payload)
-    expected_name = f"{descriptor.handoff_id.rsplit(':', 1)[-1]}.json"
+    expected_name = handoff_filename(descriptor.handoff_id)
     if path.name != expected_name:
         raise ValueError("descriptor filename does not match handoff identity")
     return descriptor

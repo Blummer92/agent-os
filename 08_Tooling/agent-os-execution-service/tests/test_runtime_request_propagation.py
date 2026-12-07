@@ -95,7 +95,12 @@ def runtime_request(descriptor):
     request.restart_capsule = capsule
     return request
 
-def test_canonical_present_performs_zero_standalone_reads(tmp_path, descriptor, runtime_request):
+def test_canonical_present_performs_zero_standalone_reads(tmp_path, monkeypatch):
+    from test_3333_gate2_production_controller import _bound_store
+
+    bound = _bound_store(tmp_path, monkeypatch)
+    runtime_request = bound["request"]
+    descriptor = bound["descriptor"]
     observation = RepositoryObservation(
         producer_adapter="test",
         producer_adapter_version="1.0",

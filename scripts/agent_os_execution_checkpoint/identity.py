@@ -11,10 +11,28 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 CHECKPOINT_ID_DOMAIN = "agent-os.execution-checkpoint"
 REUSE_KEY_DOMAIN = "agent-os.execution-checkpoint.reuse-key"
 RESUME_PLAN_ID_DOMAIN = "agent-os.execution-checkpoint.resume-plan"
+
+
+def canonical_content_id(value: object, prefix: str, name: str) -> str:
+    """Validate a typed, domain-prefixed SHA-256 identity without coercion."""
+    if type(value) is not str:
+        raise TypeError(f"{name} must be exact text")
+    if re.fullmatch(re.escape(prefix) + r":[0-9a-f]{64}", value) is None:
+        raise ValueError(f"{name} must be {prefix}:<64-lowercase-hex>")
+    return value
+
+
+def canonical_handoff_id(value: object) -> str:
+    return canonical_content_id(value, "executor-handoff", "handoff_id")
+
+
+def handoff_filename(handoff_id: object) -> str:
+    return canonical_handoff_id(handoff_id).split(":", 1)[1] + ".json"
 
 
 def canonical_json_bytes(payload: object) -> bytes:

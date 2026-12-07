@@ -14,6 +14,7 @@ from scripts.agent_os_execution_capabilities.dependencies import (
     DependencyPreparationStatus,
     DependencyReadinessEvidence,
     RequiredEnvironmentSpec,
+    readiness_matches_spec,
 )
 from scripts.agent_os_execution_checkpoint.construction import (
     AcceptanceCriteriaEvidence,
@@ -156,12 +157,14 @@ def _require_ready_dependencies(request: FirstPublicationProducerRequest) -> Non
         raise FirstPublicationProducerError("dependency-preparation-required")
     if not evidence.is_current(request.evaluated_at):
         raise FirstPublicationProducerError("dependency-readiness-stale")
-    if (
-        evidence.source_sha != request.execution.source_sha
-        or evidence.required_environment_id
-        != request.required_environment_spec.required_environment_id
-    ):
-        raise FirstPublicationProducerError("dependency-readiness-binding-mismatch")
+    if evidence.source_sha != request.execution.source_sha:
+        raise FirstPublicationProducerError("dependency-readiness-source-mismatch")
+    try:
+        readiness_matches_spec(request.required_environment_spec, evidence)
+    except ValueError as exc:
+        raise FirstPublicationProducerError(str(exc)) from exc
+    except TypeError as exc:
+        raise FirstPublicationProducerError("dependency-readiness-invalid") from exc
 
 
 def _select_route(

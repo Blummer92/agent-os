@@ -286,7 +286,7 @@ def _structured_repository_reader(
         ecosystem=spec.ecosystem,
         runtime_version="3.11.15",
         package_manager_version="25.2",
-        declared_dependency_identity="declared:" + "c" * 64,
+        declared_dependency_identity=spec.dependency_manifest_identity.sha256,
         lock_or_constraints_identity=None,
         install_mode=spec.install_mode,
         source_or_registry_identity="pypi.org/simple",
@@ -300,7 +300,8 @@ def _structured_repository_reader(
         environment_health_evidence_id="environment-health:" + "f" * 64,
         observed_at="2026-08-15T00:00:00Z",
         expires_at="2026-08-15T02:00:00Z",
-        reproducibility_level=ReproducibilityLevel.LOCKED,
+        reproducibility_level=ReproducibilityLevel.RESOLVED,
+        reason_codes=() if status is DependencyPreparationStatus.READY else ("dependency.lock-required",),
     )
     advisory = AdvisoryEvidenceResult(
         schema_name="agent-os.advisory-evidence",

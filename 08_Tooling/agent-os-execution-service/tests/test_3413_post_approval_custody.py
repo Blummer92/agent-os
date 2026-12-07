@@ -155,9 +155,9 @@ def _runtime_inputs(evidence, config: ProductionHostConfiguration, invocation_id
         evaluated_at="2026-10-08T00:09:00Z",
         repository_root=str(config.repository_root.resolve()),
         workspace_parent=str(config.workspace_parent.resolve()),
-        validation_bundle_id="validation-bundle:custody-3413",
-        advisory_result_id="advisory-result:custody-3413",
-        advisory_render_id="advisory-render:custody-3413",
+        validation_bundle_id="validation-evidence-bundle:" + "a" * 64,
+        advisory_result_id="advisory-evidence:" + "a" * 64,
+        advisory_render_id="advisory-render:" + "a" * 64,
         execution_authorization_present=True,
     )
 

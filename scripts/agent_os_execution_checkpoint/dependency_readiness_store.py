@@ -14,16 +14,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.agent_os_execution_capabilities.dependencies import (
-    DependencyCacheState,
-    DependencyEcosystem,
-    DependencyInstallMode,
-    DependencyPreparationStatus,
     DependencyReadinessEvidence,
-    ReproducibilityLevel,
     dependency_readiness_evidence_payload,
+    reconstruct_dependency_readiness_evidence,
 )
 
-from .identity import canonical_json_bytes
+from .identity import canonical_content_id, canonical_json_bytes
 from .store import (
     CheckpointStoreCapacityExceeded,
     CheckpointStoreIntegrityConflict,
@@ -71,48 +67,7 @@ def deserialize_dependency_readiness(payload: bytes | bytearray | memoryview | s
         decoded = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("dependency-readiness evidence is not canonical JSON") from exc
-    if type(decoded) is not dict:
-        raise ValueError("dependency-readiness evidence must be an exact object")
-    expected = {
-        "execution_surface_id", "workspace_identity", "source_sha",
-        "required_environment_id", "package_root", "ecosystem",
-        "runtime_version", "package_manager_version", "declared_dependency_identity",
-        "lock_or_constraints_identity", "install_mode", "source_or_registry_identity",
-        "cache_state", "preparation_status", "resolved_dependency_identity",
-        "environment_health_evidence_id", "observed_at", "expires_at",
-        "reproducibility_level", "reason_codes", "dependency_readiness_evidence_id",
-        "execution_authorized", "side_effects_authorized", "retry_attempted",
-    }
-    if set(decoded) != expected:
-        raise ValueError("dependency-readiness evidence contains unknown or missing fields")
-    for flag in ("execution_authorized", "side_effects_authorized", "retry_attempted"):
-        if decoded[flag] is not False:
-            raise ValueError(f"persisted readiness evidence cannot claim {flag}=true")
-    if type(decoded["reason_codes"]) is not list:
-        raise TypeError("reason_codes must be an exact JSON array")
-    evidence = DependencyReadinessEvidence(
-        execution_surface_id=decoded["execution_surface_id"],
-        workspace_identity=decoded["workspace_identity"],
-        source_sha=decoded["source_sha"],
-        required_environment_id=decoded["required_environment_id"],
-        package_root=decoded["package_root"],
-        ecosystem=DependencyEcosystem(decoded["ecosystem"]),
-        runtime_version=decoded["runtime_version"],
-        package_manager_version=decoded["package_manager_version"],
-        declared_dependency_identity=decoded["declared_dependency_identity"],
-        lock_or_constraints_identity=decoded["lock_or_constraints_identity"],
-        install_mode=DependencyInstallMode(decoded["install_mode"]),
-        source_or_registry_identity=decoded["source_or_registry_identity"],
-        cache_state=DependencyCacheState(decoded["cache_state"]),
-        preparation_status=DependencyPreparationStatus(decoded["preparation_status"]),
-        resolved_dependency_identity=decoded["resolved_dependency_identity"],
-        environment_health_evidence_id=decoded["environment_health_evidence_id"],
-        observed_at=decoded["observed_at"],
-        expires_at=decoded["expires_at"],
-        reproducibility_level=ReproducibilityLevel(decoded["reproducibility_level"]),
-        reason_codes=tuple(decoded["reason_codes"]),
-        dependency_readiness_evidence_id=decoded["dependency_readiness_evidence_id"],
-    )
+    evidence = reconstruct_dependency_readiness_evidence(decoded)
     if serialize_dependency_readiness(evidence) != raw:
         raise ValueError("dependency-readiness evidence is not canonical byte form")
     return evidence
@@ -123,13 +78,8 @@ def _directory(store_root: Path | str) -> Path:
 
 
 def _filename(evidence_id: str) -> str:
-    prefix = "dependency-readiness:"
-    if type(evidence_id) is not str or not evidence_id.startswith(prefix):
-        raise ValueError("evidence_id must be a canonical dependency-readiness identity")
-    digest = evidence_id[len(prefix):]
-    if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
-        raise ValueError("evidence_id must be a canonical dependency-readiness identity")
-    return f"{digest}.json"
+    canonical = canonical_content_id(evidence_id, "dependency-readiness", "evidence_id")
+    return f"{canonical.partition(':')[2]}.json"
 
 
 def append_dependency_readiness(store_root: Path | str, evidence: DependencyReadinessEvidence) -> AppendDependencyReadinessOutcome:

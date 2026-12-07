@@ -732,6 +732,13 @@ def _caller_case(tmp_path, monkeypatch, *, records, request_record=None):
     monkeypatch.setattr(caller, "reconstruct_authorized_validation_lifecycle_request", lambda _payload: request)
     monkeypatch.setattr(caller, "pilot_reconstruction_evidence", lambda _request: (object(), ()))
     monkeypatch.setattr(caller, "serialize_validation_evidence_bundle", lambda _bundle: {})
+    # This case exercises live authorization readback with a deliberately
+    # isolated legacy envelope. Typed pre-runtime evidence has its own controls.
+    monkeypatch.setattr(
+        caller,
+        "_PreRuntimeCapsuleView",
+        lambda **kwargs: SimpleNamespace(**kwargs),
+    )
     monkeypatch.setattr(caller, "_rebuild_advisory", lambda *_args: object())
     monkeypatch.setattr(caller, "LiveRepositoryEvidenceReader", lambda **_kwargs: object())
     monkeypatch.setattr(
@@ -770,7 +777,7 @@ def _caller_case(tmp_path, monkeypatch, *, records, request_record=None):
 def _run_caller(case):
     return caller.run_production_authorized_validation(
         {"envelope": "stubbed"},
-        cancelled=lambda: False,
+        cancelled=lambda _checkpoint: False,
         configuration=case.configuration,
         evaluated_at=NOW,
         transport=case.transport,

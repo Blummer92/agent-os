@@ -154,7 +154,7 @@ def test_evidence_ids_are_exact_and_fingerprint_sensitive(tmp_path) -> None:
 
     for field_name in ("validation_bundle_id", "advisory_result_id", "advisory_render_id"):
         changed_inputs = replace(
-            base_inputs, **{field_name: getattr(base_inputs, field_name) + "-changed"}
+            base_inputs, **{field_name: getattr(base_inputs, field_name).split(":")[0] + ":" + "b" * 64}
         )
         changed = prepare_execution_packet(approved, changed_inputs)
 

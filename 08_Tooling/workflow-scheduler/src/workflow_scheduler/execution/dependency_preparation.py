@@ -14,6 +14,7 @@ from scripts.agent_os_execution_capabilities.dependencies import (
     DependencyReadinessEvidence,
     ReproducibilityLevel,
     RequiredEnvironmentSpec,
+    readiness_matches_spec,
 )
 
 UNDECLARED_PACKAGE_SOURCE = "dependency.undeclared-package-source"
@@ -537,23 +538,18 @@ def plan_dependency_preparation(
         return _blocked(spec, observation, *observation.source_form_reason_codes)
 
     if existing is not None:
+        try:
+            spec_matched = readiness_matches_spec(spec, existing)
+        except (TypeError, ValueError):
+            spec_matched = False
         matches = (
-            existing.preparation_status is DependencyPreparationStatus.READY
-            and existing.required_environment_id == spec.required_environment_id
+            spec_matched
+            and existing.preparation_status is DependencyPreparationStatus.READY
             and existing.execution_surface_id == observation.execution_surface_id
             and existing.workspace_identity == observation.workspace_identity
             and existing.source_sha == observation.source_sha
-            and existing.source_or_registry_identity == spec.approved_source_identity
             and existing.runtime_version == observation.runtime_version
             and existing.package_manager_version == observation.package_manager_version
-            and existing.declared_dependency_identity
-            == spec.dependency_manifest_identity.sha256
-            and existing.lock_or_constraints_identity
-            == (
-                None
-                if spec.lock_or_constraints_identity is None
-                else spec.lock_or_constraints_identity.sha256
-            )
             and existing.environment_health_evidence_id
             == observation.environment_health_evidence_id
             and existing.cache_state == observation.cache_state
@@ -697,15 +693,23 @@ def execute_dependency_preparation(
         else (),
     )
     resolved = result.resolved_dependency_identity
-    if final.status is DependencyPreparationStatus.READY and not resolved:
-        failed = DependencyPreparationPlan(
-            status=DependencyPreparationStatus.FAILED,
-            argv=plan.argv,
-            source_identity=plan.source_identity,
-            cache_state=plan.cache_state,
-            reason_codes=("dependency.resolved-evidence-missing",),
-        )
-        return _evidence(spec, observation, failed, evaluated_at, expires_at, None)
+    if final.status is DependencyPreparationStatus.READY:
+        if not resolved:
+            reason = "dependency.resolved-evidence-missing"
+        elif final.cache_state not in (
+            DependencyCacheState.CURRENT_COMPLETE, DependencyCacheState.NOT_APPLICABLE
+        ):
+            reason = "dependency.cache-incomplete"
+        else:
+            reason = None
+        if reason is not None:
+            final = DependencyPreparationPlan(
+                status=DependencyPreparationStatus.FAILED,
+                argv=plan.argv,
+                source_identity=plan.source_identity,
+                cache_state=plan.cache_state,
+                reason_codes=(reason,),
+            )
     return _evidence(
         spec,
         observation,

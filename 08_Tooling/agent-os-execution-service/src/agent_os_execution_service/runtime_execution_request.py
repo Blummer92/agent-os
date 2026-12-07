@@ -25,7 +25,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
+from scripts.agent_os_execution_checkpoint.identity import (
+    canonical_handoff_id, canonical_json_bytes, handoff_filename,
+)
 from scripts.agent_os_execution_checkpoint.invocation_descriptor import (
     GovernedInvocationDescriptor,
     deserialize_invocation_descriptor,
@@ -52,6 +54,7 @@ from .governed_resume_restart_capsule import (
     deserialize_restart_capsule,
     load_restart_capsule,
     serialize_restart_capsule,
+    validate_capsule_descriptor_binding,
 )
 from .handoff_store import load_executor_handoff
 from .route_decision_store import load_route_decision
@@ -69,7 +72,6 @@ MAX_RUNTIME_EXECUTION_REQUEST_BYTES = 3 * 1024 * 1024
 MAX_RUNTIME_EXECUTION_REQUESTS = 4096
 MAX_RUNTIME_EXECUTION_REQUEST_STORE_BYTES = 512 * 1024 * 1024
 
-_HANDOFF_ID_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 _REQUEST_ID_RE = re.compile(r"^runtime-execution-request:[0-9a-f]{64}$", re.ASCII)
 
 
@@ -220,21 +222,10 @@ def _validate_bindings(value: RuntimeExecutionRequest) -> None:
         or handoff.repository.casefold() != route.repository.casefold()
     ):
         raise ValueError("runtime request repository binding drifted")
-    if packet.repository.casefold() != descriptor.repository.casefold():
-        raise ValueError("restart capsule repository binding drifted")
-    if packet.issue_number != descriptor.issue_number:
-        raise ValueError("restart capsule issue binding drifted")
-    if packet.invocation_id != descriptor.invocation_id:
-        raise ValueError("restart capsule invocation binding drifted")
-    if packet.candidate_sha != descriptor.source_sha:
-        raise ValueError("restart capsule source binding drifted: SHA mismatch")
-    if packet.packet_id != descriptor.candidate_packet_id:
-        raise ValueError("restart capsule candidate packet binding drifted")
-    if (
-        capsule.required_environment_spec.required_environment_id
-        != descriptor.required_environment_id
-    ):
-        raise ValueError("runtime request required-environment binding drifted")
+    try:
+        validate_capsule_descriptor_binding(capsule, descriptor)
+    except CheckpointStoreIntegrityConflict as exc:
+        raise ValueError(str(exc)) from exc
     if descriptor.issue_or_handoff_identity != handoff.issue_or_handoff_identity:
         raise ValueError("runtime request subject binding drifted")
     if (
@@ -499,16 +490,6 @@ def _directory(store_root: Path | str) -> Path:
     return Path(store_root) / "runtime-execution-requests"
 
 
-def _handoff_id(value: object) -> str:
-    if type(value) is not str or not _HANDOFF_ID_RE.fullmatch(value):
-        raise TypeError("handoff_id must be executor-handoff:<64-lowercase-hex>")
-    return value
-
-
-def _filename(handoff_id: str) -> str:
-    return f"{_handoff_id(handoff_id).rsplit(':', 1)[-1]}.json"
-
-
 def append_runtime_execution_request(
     store_root: Path | str,
     request: RuntimeExecutionRequest,
@@ -519,7 +500,7 @@ def append_runtime_execution_request(
     _reject_symlink(directory)
     _ensure_dir(directory)
     payload = serialize_runtime_execution_request(request)
-    destination = directory / _filename(request.handoff_id)
+    destination = directory / handoff_filename(request.handoff_id)
     if not destination.exists():
         count, total_bytes = _existing_records_footprint(directory)
         if (
@@ -542,10 +523,10 @@ def load_runtime_execution_request(
     store_root: Path | str,
     handoff_id: str,
 ) -> RuntimeExecutionRequest:
-    canonical = _handoff_id(handoff_id)
+    canonical = canonical_handoff_id(handoff_id)
     directory = _directory(store_root)
     _reject_symlink(directory)
-    path = directory / _filename(canonical)
+    path = directory / handoff_filename(canonical)
     _reject_symlink(path)
     try:
         payload = path.read_bytes()
@@ -565,7 +546,7 @@ def load_runtime_execution_request(
         raise RuntimeExecutionRequestIntegrityError(
             "persisted runtime request does not match requested handoff identity"
         )
-    if path.name != _filename(request.handoff_id):
+    if path.name != handoff_filename(request.handoff_id):
         raise CheckpointStoreIntegrityConflict(
             "runtime request filename does not match handoff identity"
         )

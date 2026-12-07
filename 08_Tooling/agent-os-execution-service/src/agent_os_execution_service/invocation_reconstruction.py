@@ -31,6 +31,7 @@ from scripts.agent_os_candidate_packet.models import (
 from scripts.agent_os_execution_capabilities.dependencies import (
     DependencyPreparationStatus,
     DependencyReadinessEvidence,
+    readiness_matches_spec,
 )
 from scripts.agent_os_execution_checkpoint.invocation_descriptor import (
     GovernedInvocationDescriptor,
@@ -518,10 +519,16 @@ def _cross_check(
         != descriptor.required_environment_id
     ):
         reasons.add(InvocationReconstructionReason.ENVIRONMENT_MISMATCH)
+    if required_environment is not None:
+        try:
+            readiness_matches_spec(required_environment, readiness)
+        except TypeError:
+            reasons.add(InvocationReconstructionReason.CURRENT_EVIDENCE_MALFORMED)
+        except ValueError:
+            reasons.add(InvocationReconstructionReason.DEPENDENCY_READINESS_MISMATCH)
     if (
         readiness.dependency_readiness_evidence_id
         != descriptor.dependency_readiness_evidence_id
-        or readiness.required_environment_id != descriptor.required_environment_id
         or readiness.environment_health_evidence_id
         != descriptor.environment_health_evidence_id
         or readiness.source_sha != descriptor.source_sha

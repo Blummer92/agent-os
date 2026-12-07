@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from workflow_scheduler.execution.single_issue_pilot import WorkspaceRequest, pilot_workspace_identity
+
 import agent_os_execution_service.runtime_execution_request as runtime_request
 
 
@@ -133,6 +135,14 @@ def _bind_fakes(monkeypatch):
     DESCRIPTOR.invocation_id = "invocation-1338"
 
     CAPSULE.handoff_id = HANDOFF.handoff_id
+    CAPSULE.candidate_branch = HANDOFF.source_ref_or_none.removeprefix("refs/heads/")
+    CAPSULE.workspace_request_id = "workspace-request:1338"
+    DESCRIPTOR.workspace_identity = pilot_workspace_identity(WorkspaceRequest(
+        workspace_request_id=CAPSULE.workspace_request_id,
+        repository=ROUTE.repository,
+        branch=CAPSULE.candidate_branch,
+        expected_revision=HANDOFF.source_sha_or_none,
+    ))
     CAPSULE.candidate_packet = SimpleNamespace(
         repository=ROUTE.repository,
         issue_number=1338,

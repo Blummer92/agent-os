@@ -6,8 +6,8 @@ existing #918 executor-routing capability vocabulary.  It does not select a new
 route, parse issue prose, install dependencies, invoke a runner, or create
 execution authority.
 
-Callers feed the returned ``required_capabilities`` and evidence flags directly
-into ``select_executor_route``.  A pre-PR developer loop therefore cannot appear
+Only current, consistent evidence yields capabilities for
+``select_executor_route``.  A pre-PR developer loop therefore cannot appear
 connector-native merely because GitHub read/write operations are available: the
 normalized checkout/runtime/test requirements remain explicit routing inputs.
 """
@@ -18,10 +18,14 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from agent_os_execution_service.executor_routing import ExecutorCapability
+from scripts.agent_os_execution_checkpoint.identity import canonical_content_id
 from scripts.agent_os_execution_capabilities.dependencies import (
     DependencyPreparationStatus,
     DependencyReadinessEvidence,
     RequiredEnvironmentSpec,
+    _utc_datetime,
+    _utc_text,
+    readiness_matches_spec,
 )
 
 
@@ -35,6 +39,16 @@ _PRE_PR_RUNTIME_CAPABILITIES = frozenset(
         ExecutorCapability.TEST_EXECUTION,
     }
 )
+
+# Only validation-related/read-only routing capabilities may accompany the
+# mandatory set. Installation is added by readiness, never by a READY caller.
+_PRE_PR_ALLOWED_CAPABILITIES = _PRE_PR_RUNTIME_CAPABILITIES | {
+    ExecutorCapability.COMPILE_OR_LINT,
+    ExecutorCapability.DEPENDENCY_INSTALLATION,
+    ExecutorCapability.GENERATED_ARTIFACT_INSPECTION,
+    ExecutorCapability.GITHUB_API_READ,
+}
+
 
 _CONTRADICTORY_PREPARATION_STATUSES = frozenset(
     {
@@ -63,14 +77,21 @@ class PrePrRuntimeCapabilityProjection:
     side_effects_performed: Literal[False] = field(default=False, init=False)
 
     def __post_init__(self) -> None:
-        for name in (
-            "required_environment_id",
-            "dependency_readiness_evidence_id",
-            "environment_health_evidence_id",
-        ):
-            value = getattr(self, name)
-            if type(value) is not str or not value:
-                raise ValueError(f"{name} must be non-empty exact text")
+        canonical_content_id(
+            self.required_environment_id, "required-environment", "required_environment_id"
+        )
+        canonical_content_id(
+            self.dependency_readiness_evidence_id, "dependency-readiness", "dependency_readiness_evidence_id"
+        )
+        # The environment health producer emits sha256:<digest>; persisted
+        # checkpoints also use the equivalent typed environment-health form.
+        health_prefix = (
+            "sha256"
+            if type(self.environment_health_evidence_id) is str
+            and self.environment_health_evidence_id.startswith("sha256:")
+            else "environment-health"
+        )
+        canonical_content_id(self.environment_health_evidence_id, health_prefix, "environment_health_evidence_id")
         if type(self.required_capabilities) is not tuple:
             raise TypeError("required_capabilities must be an exact tuple")
         if any(
@@ -87,6 +108,23 @@ class PrePrRuntimeCapabilityProjection:
         for name in ("evidence_stale", "evidence_contradictory"):
             if type(getattr(self, name)) is not bool:
                 raise TypeError(f"{name} must be an exact boolean")
+
+        capabilities = frozenset(self.required_capabilities)
+        contradictory = self.dependency_preparation_status in _CONTRADICTORY_PREPARATION_STATUSES
+        if contradictory and not self.evidence_contradictory:
+            raise ValueError("dependency.readiness-status-contradictory")
+        if self.evidence_stale or self.evidence_contradictory:
+            if capabilities:
+                raise ValueError("dependency.unusable-projection-capabilities")
+            return
+        if not _PRE_PR_RUNTIME_CAPABILITIES <= capabilities:
+            raise ValueError("dependency.mandatory-runtime-capabilities-missing")
+        if not capabilities <= _PRE_PR_ALLOWED_CAPABILITIES:
+            raise ValueError("dependency.non-validation-capability")
+        installation = ExecutorCapability.DEPENDENCY_INSTALLATION in capabilities
+        expected_install = self.dependency_preparation_status is DependencyPreparationStatus.PREPARATION_REQUIRED
+        if installation != expected_install:
+            raise ValueError("dependency.installation-capability-mismatch")
 
 
 def project_pre_pr_runtime_capabilities(
@@ -110,8 +148,9 @@ def project_pre_pr_runtime_capabilities(
         raise TypeError("required_environment must be exact RequiredEnvironmentSpec")
     if type(dependency_readiness) is not DependencyReadinessEvidence:
         raise TypeError("dependency_readiness must be exact DependencyReadinessEvidence")
-    if type(evaluated_at) is not str or not evaluated_at:
-        raise TypeError("evaluated_at must be non-empty exact text")
+    evaluation = _utc_datetime(evaluated_at, "evaluated_at")
+    if _utc_text(evaluation) != evaluated_at:
+        raise ValueError("dependency.evaluation-time-not-canonical")
     if type(base_required_capabilities) is not tuple:
         raise TypeError("base_required_capabilities must be an exact tuple")
     if any(type(item) is not ExecutorCapability for item in base_required_capabilities):
@@ -127,24 +166,23 @@ def project_pre_pr_runtime_capabilities(
             "pre-PR runtime compatibility requires normalized validation command identities"
         )
 
-    required = set(base_required_capabilities) | set(_PRE_PR_RUNTIME_CAPABILITIES)
-    if (
-        dependency_readiness.preparation_status
-        is DependencyPreparationStatus.PREPARATION_REQUIRED
-    ):
-        required.add(ExecutorCapability.DEPENDENCY_INSTALLATION)
+    readiness_matches_spec(required_environment, dependency_readiness)
+    if evaluation < _utc_datetime(dependency_readiness.observed_at, "observed_at"):
+        raise ValueError("dependency.readiness-observed-in-future")
+    if not dependency_readiness.is_current(evaluated_at):
+        raise ValueError("dependency.environment-stale")
 
-    evidence_contradictory = any(
-        (
-            dependency_readiness.required_environment_id
-            != required_environment.required_environment_id,
-            dependency_readiness.package_root != required_environment.package_root,
-            dependency_readiness.ecosystem is not required_environment.ecosystem,
-            dependency_readiness.install_mode is not required_environment.install_mode,
-            dependency_readiness.preparation_status
-            in _CONTRADICTORY_PREPARATION_STATUSES,
-        )
-    )
+    status = dependency_readiness.preparation_status
+    if status in _CONTRADICTORY_PREPARATION_STATUSES:
+        raise ValueError(f"dependency.readiness-{status.value}")
+    base = set(base_required_capabilities)
+    if not base <= _PRE_PR_ALLOWED_CAPABILITIES:
+        raise ValueError("dependency.non-validation-capability")
+    required = base | _PRE_PR_RUNTIME_CAPABILITIES
+    if status is DependencyPreparationStatus.PREPARATION_REQUIRED:
+        required.add(ExecutorCapability.DEPENDENCY_INSTALLATION)
+    elif ExecutorCapability.DEPENDENCY_INSTALLATION in base:
+        raise ValueError("dependency.installation-capability-mismatch")
 
     return PrePrRuntimeCapabilityProjection(
         required_environment_id=required_environment.required_environment_id,
@@ -156,6 +194,6 @@ def project_pre_pr_runtime_capabilities(
         ),
         required_capabilities=tuple(sorted(required, key=lambda item: item.value)),
         dependency_preparation_status=dependency_readiness.preparation_status,
-        evidence_stale=not dependency_readiness.is_current(evaluated_at),
-        evidence_contradictory=evidence_contradictory,
+        evidence_stale=False,
+        evidence_contradictory=False,
     )

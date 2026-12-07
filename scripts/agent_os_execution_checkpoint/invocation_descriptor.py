@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from .identity import canonical_json_bytes, domain_digest
+from .identity import canonical_handoff_id, canonical_json_bytes, domain_digest, handoff_filename
 from .store import (
     CheckpointStoreCapacityExceeded,
     CheckpointStoreIntegrityConflict,
@@ -45,7 +45,6 @@ MAX_INVOCATION_DESCRIPTOR_TEXT_BYTES = 4096
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
 _IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,511}$", re.ASCII)
-_HANDOFF_ID_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -101,13 +100,6 @@ def _source_sha(value: object) -> str:
     text = _bounded_text(value, "source_sha", 40)
     if not _SHA40_RE.fullmatch(text):
         raise ValueError("source_sha must be a full lowercase SHA-1 digest")
-    return text
-
-
-def _handoff_id(value: object) -> str:
-    text = _bounded_text(value, "handoff_id", 96)
-    if not _HANDOFF_ID_RE.fullmatch(text):
-        raise ValueError("handoff_id must be a canonical executor-handoff identity")
     return text
 
 
@@ -204,7 +196,7 @@ class GovernedInvocationDescriptor:
             raise ValueError("unsupported governed invocation descriptor schema")
         object.__setattr__(self, "repository", _repository(self.repository))
         _positive_issue(self.issue_number)
-        object.__setattr__(self, "handoff_id", _handoff_id(self.handoff_id))
+        object.__setattr__(self, "handoff_id", canonical_handoff_id(self.handoff_id))
         for name in (
             "issue_or_handoff_identity",
             "route_decision_id",
@@ -344,11 +336,6 @@ def _invocation_directory(store_root: Path | str) -> Path:
     return Path(store_root) / "invocations"
 
 
-def _filename_for_handoff_id(handoff_id: str) -> str:
-    canonical = _handoff_id(handoff_id)
-    return f"{canonical.rsplit(':', 1)[-1]}.json"
-
-
 def append_invocation_descriptor(
     store_root: Path | str,
     descriptor: GovernedInvocationDescriptor,
@@ -359,7 +346,7 @@ def append_invocation_descriptor(
     directory = _invocation_directory(store_root)
     _reject_symlink(directory)
     _ensure_dir(directory)
-    filename = _filename_for_handoff_id(descriptor.handoff_id)
+    filename = handoff_filename(descriptor.handoff_id)
     payload = serialize_invocation_descriptor(descriptor)
     destination = directory / filename
     if not destination.exists():
@@ -385,10 +372,10 @@ def load_invocation_descriptor(
     handoff_id: str,
 ) -> GovernedInvocationDescriptor:
     """Load one exact handoff-keyed descriptor, recomputing every identity."""
-    canonical_handoff = _handoff_id(handoff_id)
+    canonical_handoff = canonical_handoff_id(handoff_id)
     directory = _invocation_directory(store_root)
     _reject_symlink(directory)
-    path = directory / _filename_for_handoff_id(canonical_handoff)
+    path = directory / handoff_filename(canonical_handoff)
     _reject_symlink(path)
     try:
         payload = path.read_bytes()
@@ -406,7 +393,7 @@ def load_invocation_descriptor(
         raise InvocationDescriptorIntegrityError(
             "persisted descriptor does not match requested handoff identity"
         )
-    if path.name != _filename_for_handoff_id(descriptor.handoff_id):
+    if path.name != handoff_filename(descriptor.handoff_id):
         raise CheckpointStoreIntegrityConflict(
             "handoff-keyed descriptor filename does not match descriptor identity"
         )
