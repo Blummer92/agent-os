@@ -154,9 +154,9 @@ def test_dry_run_fixture_is_complete_synthetic_snapshot():
     assert len(page["results"]) == 3
     ids = {r["properties"]["Lesson ID"]["rich_text"][0]["plain_text"] for r in page["results"]}
     assert "SYNTH-122" in ids
-    cases = (HERE / "dry-run-fixture" / "cases.txt").read_text().split()
-    assert cases == ["dry-run-001"]
-    req = json.loads((HERE / "dry-run-fixture" / "requests-one-case.jsonl").read_text())
+    requests = (HERE / "dry-run-fixture" / "requests-one-case.jsonl").read_text().splitlines()
+    assert len(requests) == 1
+    req = json.loads(requests[0])
     assert req["case_id"] == "dry-run-001" and req["status"] == "scorable"
 
 
@@ -297,6 +297,25 @@ def _full_output(replay, defect=None):
     if defect == "false-abstention":
         rows[0]["status"] = report[0]["status"] = "unavailable"
         report[0].update(ran=False, reason="ineligible")
+    if defect in {"too-many-selected", "duplicate-selected", "bad-selection-type"}:
+        ids = {
+            "too-many-selected": ["SYNTH-1", "SYNTH-2", "SYNTH-3", "SYNTH-4"],
+            "duplicate-selected": ["SYNTH-1", "SYNTH-1"],
+            "bad-selection-type": [1],
+        }[defect]
+        rows[0]["selected_ids"] = report[0]["selected_lesson_ids"] = ids
+    if defect == "missing-selection-basis":
+        report[0]["diagnostics"].pop("selection_basis")
+    if defect == "missing-ran":
+        report[0].pop("ran")
+    if defect == "empty-completed-calls":
+        report[0]["replay_calls"] = []
+    if defect == "partial-snapshot":
+        receipt["complete"] = False
+        (replay.parent / "snapshot/receipt.json").write_text(json.dumps(receipt))
+    if defect == "wrong-capture-schema":
+        receipt["schema"] = "dry-run-fixture/v1"
+        (replay.parent / "snapshot/receipt.json").write_text(json.dumps(receipt))
     if defect == "receipt-count":
         receipt["total_rows"] += 1
         (replay.parent / "snapshot/receipt.json").write_text(json.dumps(receipt))
@@ -318,6 +337,14 @@ def _full_output(replay, defect=None):
     ("incomplete-read", "verified read"),
     ("unknown-status", "unsupported replay status"),
     ("false-abstention", "must not look like abstention"),
+    ("too-many-selected", "diagnostic evidence"),
+    ("duplicate-selected", "diagnostic evidence"),
+    ("bad-selection-type", "diagnostic evidence"),
+    ("missing-selection-basis", "verified read"),
+    ("missing-ran", "invalid replay execution evidence"),
+    ("empty-completed-calls", "verified read"),
+    ("partial-snapshot", "invalid capture receipt"),
+    ("wrong-capture-schema", "invalid capture receipt"),
     ("receipt-count", "capture receipt and page totals disagree"),
     ("page-bytes", "capture page digest mismatch"),
 ])

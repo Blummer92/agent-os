@@ -211,7 +211,6 @@ jobs:
             --drafts "$staged/synthetic-drafts.json" \
             --target-lesson SYNTH-122 \
             --snapshot "$fixture/snapshot" \
-            --cases "$fixture/cases.txt" \
             --out "$RUNNER_TEMP/ckr6-4026/replay"
 
       - name: Freeze dry-run output and export to private destination (dry-run mode only)
