@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Literal, Protocol, runtime_checkable
+from typing import Callable, Literal, Protocol, runtime_checkable
 
 from .authorization import ExecutionAuthorizationEvidence
 
@@ -421,6 +421,32 @@ def _result(
     )
 
 
+def _decide_authorization_status(
+    *,
+    execution_authorized: bool,
+    authorized_at: str,
+    expires_at: str,
+    evaluated: datetime,
+    binding_matches: Callable[[], bool],
+    authorization_id: str,
+    expected_authorization_id: str | None,
+) -> tuple[ExecutionAuthorizationSourceStatus, ExecutionAuthorizationSourceReason]:
+    """Preserve common revocation, time-window, binding and supersession order."""
+    if not execution_authorized:
+        return ExecutionAuthorizationSourceStatus.BLOCKED, ExecutionAuthorizationSourceReason.AUTHORIZATION_REVOKED
+    start = _timestamp(authorized_at, "authorized_at")
+    expires = _timestamp(expires_at, "expires_at")
+    if evaluated < start:
+        return ExecutionAuthorizationSourceStatus.STALE, ExecutionAuthorizationSourceReason.AUTHORIZATION_NOT_YET_ACTIVE
+    if evaluated >= expires:
+        return ExecutionAuthorizationSourceStatus.STALE, ExecutionAuthorizationSourceReason.AUTHORIZATION_EXPIRED
+    if not binding_matches():
+        return ExecutionAuthorizationSourceStatus.STALE, ExecutionAuthorizationSourceReason.BINDING_MISMATCH
+    if expected_authorization_id is not None and authorization_id != expected_authorization_id:
+        return ExecutionAuthorizationSourceStatus.STALE, ExecutionAuthorizationSourceReason.AUTHORIZATION_SUPERSEDED
+    return ExecutionAuthorizationSourceStatus.CURRENT, ExecutionAuthorizationSourceReason.CURRENT
+
+
 def reacquire_execution_authorization(
     *,
     transport: ExecutionAuthorizationSourceTransport,
@@ -494,63 +520,29 @@ def reacquire_execution_authorization(
             expected_authorization_id=expected_authorization_id,
         )
     current = records[-1]
-    if not current.evidence.execution_authorized:
-        return _result(
-            ExecutionAuthorizationSourceStatus.BLOCKED,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_REVOKED,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    start = _timestamp(current.evidence.authorized_at, "authorized_at")
-    expires = _timestamp(current.evidence.expires_at, "expires_at")
-    if evaluated < start:
-        return _result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_NOT_YET_ACTIVE,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    if evaluated >= expires:
-        return _result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_EXPIRED,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    if not all(
-        (
-            current.evidence.repository.casefold() == repository.casefold(),
-            current.issue_number == issue_number,
-            current.authorized_candidate_packet_id == expected_candidate_packet_id,
-            current.authorized_invocation_id == expected_invocation_id,
-            current.authorized_operation == expected_operation,
-            current.evidence.request_fingerprint == expected_request_fingerprint,
-            current.evidence.command_plan_id == expected_command_plan_id,
-            current.evidence.expected_sha == expected_sha,
-            current.authorizer_id.casefold() == snapshot.owner_login.casefold(),
-        )
-    ):
-        return _result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.BINDING_MISMATCH,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    if (
-        expected_authorization_id is not None
-        and current.evidence.authorization_id != expected_authorization_id
-    ):
-        return _result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_SUPERSEDED,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    return _result(
-        ExecutionAuthorizationSourceStatus.CURRENT,
-        (ExecutionAuthorizationSourceReason.CURRENT,),
-        record=current,
+    status, reason = _decide_authorization_status(
+        execution_authorized=current.evidence.execution_authorized,
+        authorized_at=current.evidence.authorized_at,
+        expires_at=current.evidence.expires_at,
+        evaluated=evaluated,
+        binding_matches=lambda: all(
+            (
+                current.evidence.repository.casefold() == repository.casefold(),
+                current.issue_number == issue_number,
+                current.authorized_candidate_packet_id == expected_candidate_packet_id,
+                current.authorized_invocation_id == expected_invocation_id,
+                current.authorized_operation == expected_operation,
+                current.evidence.request_fingerprint == expected_request_fingerprint,
+                current.evidence.command_plan_id == expected_command_plan_id,
+                current.evidence.expected_sha == expected_sha,
+                current.authorizer_id.casefold() == snapshot.owner_login.casefold(),
+            )
+        ),
+        authorization_id=current.evidence.authorization_id,
         expected_authorization_id=expected_authorization_id,
+    )
+    return _result(
+        status, (reason,), record=current, expected_authorization_id=expected_authorization_id
     )
 
 
@@ -896,57 +888,24 @@ def reacquire_live_operation_execution_authorization(
         )
     current = records[-1]
     evidence = current.evidence
-    if not evidence.execution_authorized:
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.BLOCKED,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_REVOKED,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    start = _timestamp(evidence.authorized_at, "authorized_at")
-    expires = _timestamp(evidence.expires_at, "expires_at")
-    if evaluated < start:
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_NOT_YET_ACTIVE,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    if evaluated >= expires:
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_EXPIRED,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    if not all(
-        (
-            evidence.authorized_subject_id == expected_subject_id,
-            evidence.authorized_approval_id == expected_approval_id,
-            evidence.authorized_approval_revision == expected_approval_revision,
-            evidence.authorized_projection_id == expected_projection_id,
-            evidence.authorizer_id.casefold() == snapshot.owner_login.casefold(),
-        )
-    ):
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.BINDING_MISMATCH,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    if (
-        expected_authorization_id is not None
-        and evidence.authorization_id != expected_authorization_id
-    ):
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.STALE,
-            (ExecutionAuthorizationSourceReason.AUTHORIZATION_SUPERSEDED,),
-            record=current,
-            expected_authorization_id=expected_authorization_id,
-        )
-    return _live_result(
-        ExecutionAuthorizationSourceStatus.CURRENT,
-        (ExecutionAuthorizationSourceReason.CURRENT,),
-        record=current,
+    status, reason = _decide_authorization_status(
+        execution_authorized=evidence.execution_authorized,
+        authorized_at=evidence.authorized_at,
+        expires_at=evidence.expires_at,
+        evaluated=evaluated,
+        binding_matches=lambda: all(
+            (
+                evidence.authorized_subject_id == expected_subject_id,
+                evidence.authorized_approval_id == expected_approval_id,
+                evidence.authorized_approval_revision == expected_approval_revision,
+                evidence.authorized_projection_id == expected_projection_id,
+                evidence.authorizer_id.casefold() == snapshot.owner_login.casefold(),
+            )
+        ),
+        authorization_id=evidence.authorization_id,
         expected_authorization_id=expected_authorization_id,
     )
+    return _live_result(
+        status, (reason,), record=current, expected_authorization_id=expected_authorization_id
+    )
+
