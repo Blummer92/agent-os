@@ -18,7 +18,7 @@ from .autonomous_producer import (
     _canonical, verify_direct_receipt,
 )
 from .autonomous_aggregate import (
-    AggregateBlocked, verify_aggregate_receipt, reconcile_aggregate_status,
+    _CONTEXT, AggregateBlocked, verify_aggregate_receipt, reconcile_aggregate_status,
 )
 
 _RETRYABLE = frozenset({
@@ -28,7 +28,10 @@ _RETRYABLE = frozenset({
     "ckr6-aggregate-pending-unconfirmed",
     "ckr6-aggregate-success-unconfirmed",
     "ckr6-dispatch-store-unavailable",
+    "ckr6-aggregate-producer-run-failed",
 })
+# The producer run completed unsuccessfully: request a NEW run, never reuse it.
+_REPRODUCE = frozenset({"ckr6-aggregate-producer-run-failed"})
 _MAX_RECEIPT_BYTES = 70000
 
 
@@ -83,14 +86,23 @@ def run_once(
     read_trusted_run: Callable[[str], Mapping[str, object]],
     publish_status: Callable[[str, str, str, str], None],
     read_status: Callable[[str, str, str, str], bool],
+    stage: str | None = None,
+    on_produced: Callable[[bytes], None] | None = None,
+    lease_seconds: int = 120,
+    max_attempts: int = 6,
 ) -> CycleOutcome:
     """One durable step; call again on a new event or scheduled recovery.
 
     Production and publication are separate invocations: the independent
     consumer must observe a *completed* provider-owned producer run and
     authenticated artifact. An in-flight run can never certify itself.
+    ``stage`` pins the step to ``produce`` (producer workflow) or ``publish``
+    (host aggregate). ``on_produced`` receives the durably stored receipt so the
+    producer run can attach exactly those bytes as its artifact.
     """
-    claim = dispatcher.claim(repository=repository, pr_number=pr_number, now=now)
+    claim = dispatcher.claim(repository=repository, pr_number=pr_number, now=now,
+                             lease_seconds=lease_seconds, max_attempts=max_attempts,
+                             stage=stage)
     if claim is None:
         return CycleOutcome("idle", None)
     try:
@@ -103,6 +115,8 @@ def run_once(
                 run_id=trusted_run_id, issued_at=clock(), clock=clock)
             encoded = _canonical({"payload": dict(receipt.payload), "mac": receipt.mac})
             dispatcher.produced(claim, encoded)
+            if on_produced is not None:
+                on_produced(encoded)
             return CycleOutcome("awaiting-independent-aggregate", claim.head_sha, claim.attempt)
         receipt = _decode_receipt(claim.receipt)
         verify_direct_receipt(receipt, receipt_key=receipt_key)
@@ -118,7 +132,6 @@ def run_once(
 
         def confirm():
             try:
-                from .autonomous_aggregate import _CONTEXT
                 snapshot = store.snapshot(repository, pr_number)
                 if snapshot is None or snapshot.latest_accepted_head != claim.head_sha:
                     return False
@@ -132,10 +145,19 @@ def run_once(
     except (DirectCkr6Blocked, AggregateBlocked, DispatchBlocked) as exc:
         reason = str(exc)
         retry = reason in _RETRYABLE
-        dispatcher.failed(claim, now=now, retryable=retry)
-        return CycleOutcome("retry-pending" if retry else "blocked",
-                            claim.head_sha, claim.attempt, reason)
+        return _fail(dispatcher, claim, now, reason, retry,
+                     discard=retry and claim.stage == "publish" and reason in _REPRODUCE)
     except Exception:
-        dispatcher.failed(claim, now=now, retryable=False)
-        return CycleOutcome("blocked", claim.head_sha, claim.attempt,
-                            "ckr6-autonomous-unexpected-error")
+        return _fail(dispatcher, claim, now, "ckr6-autonomous-unexpected-error", False)
+
+
+def _fail(dispatcher: DurableHeadDispatcher, claim: Any, now: int, reason: str,
+          retry: bool, discard: bool = False) -> CycleOutcome:
+    try:
+        dispatcher.failed(claim, now=now, retryable=retry, discard_receipt=discard)
+    except DispatchBlocked as exc:
+        # A newer generation or head owns this row (lease reclaimed or head
+        # superseded). The stale worker stops; it must never overwrite it.
+        return CycleOutcome("stale-claim", claim.head_sha, claim.attempt, str(exc))
+    return CycleOutcome("retry-pending" if retry else "blocked",
+                        claim.head_sha, claim.attempt, reason)

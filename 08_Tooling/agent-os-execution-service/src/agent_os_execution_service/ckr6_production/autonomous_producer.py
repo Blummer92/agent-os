@@ -15,9 +15,9 @@ import re
 from typing import Any, Mapping
 
 from .. import ckr6_github_bridge as bridge
+from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
 from .github_transport import bind_live_pull_request
 
-_REPO = "Blummer92/agent-os"
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _RUN = re.compile(r"[1-9][0-9]{0,19}\Z")
 _SCHEMA = "agent-os-ckr6-direct-receipt/v1"

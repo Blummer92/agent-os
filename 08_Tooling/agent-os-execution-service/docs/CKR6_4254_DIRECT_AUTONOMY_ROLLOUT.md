@@ -1,124 +1,101 @@
-# CKR6 issue #4254 — direct autonomy producer, independent evidence and durable recovery
+# CKR6 issue #4254 — direct autonomy under one owner authorization
 
-**Status (2026-12-07): implementation candidate, not a deployed/qualified hosted
-lifecycle. PR #4255 stays draft.** This source package does not change GitHub
-Actions permissions, branch protections, default-branch workflow, credentials,
-the existing canonical CKR6 engine, or merge/closure authorization.
+**Status (2026-12-07): the source-level lifecycle is connected end to end and
+proven only in an isolated local simulation of GitHub. It is NOT deployed or
+hosted-qualified. PR #4255 stays a Draft.** This change does not alter branch
+protection, rulesets, credentials, the canonical CKR6 engine, the Validation
+Gate / authoritative aggregate workflow, or merge/closure authority.
 
-## Source-level call chain
+## Responsibility owners (one each)
 
-1. An **authenticated trusted host** calls `autonomous_wake.receive_pr_webhook`
-   after verifying the GitHub `X-Hub-Signature-256` HMAC; or invokes the
-   bounded `reconcile_known_assignments` sweep using an authoritative intake
-   registry. Both paths independently read the actual current PR SHA; event
-   fields never authorize the task or select a head. They only enqueue work.
-2. `autonomous_dispatch.DurableHeadDispatcher` atomically stores one attempt
-   per repository/PR/head, supersedes stale work, prevents divergent or
-   rewound heads, and fences stale workers by a lease generation. It persists
-   signed result bytes before proceeding to publication. The queue and
-   approval database MUST live on protected shared durable storage, not
-   ephemeral GitHub runners. Missing stores fail closed.
-3. `TrustedCoderHost.run_ckr6_direct_head_once` invokes
-   `autonomous_runner.run_once` through a trusted host owner identity.
-   `autonomous_producer.produce_direct_head` independently rebinds the
-   original active approval, current issue criteria, changed paths and
-   latest-accepted-head cursor before **directly calling the existing**
-   `ckr6_github_bridge.classify_envelope` and `execute_envelope`.
-   This direct path posts **no** `/agent-os ckr6` comment, waits for no bot
-   postback and creates **no second CKR6 engine**. The old comment bridge
-   remains a separate compatibility path.
-4. Only completed `sufficient` or `not-needed` evaluations with canonical
-   false authority flags produce a `DirectCkr6Receipt`. A distinct 32-byte
-   producer-evidence key authenticates the exact full SHA, issue digest,
-   approval decision, result digest and **provider-issued numeric run ID**.
-   The receipt does not authorize work, status publication, merge or closure.
-5. A **separate completed producer workflow run**, from trusted default-branch
-   code, must expose an independently fetched GitHub run record and signed
-   canonical receipt artifact. `autonomous_run_evidence.verify_producer_run_artifact`
-   verifies the provider-owned run ID, known workflow path, main branch,
-   completion, attached artifact MAC and candidate head/result digests.
-   Merely asserting the GitHub Actions bot identity, returning a claim from the
-   producer, or copying an event payload is insufficient.
-6. `autonomous_aggregate.verify_aggregate_receipt` independently rereads
-   the run manifest, current PR/issue/scope/revocation and original grant.
-   `reconcile_aggregate_status` requires an **independently authenticated
-   existing authoritative status publisher** to publish a non-passing
-   `pending` status, confirm the exact head/context/receipt digest, CAS the
-   latest-accepted head under protected revocation lock, and only then publish
-   and confirm `success`. On retry, a confirmed success is not downgraded.
-   The aggregate integration must consume these CKR6 receipts; this module is
-   an adapter, **not a replacement aggregate engine or authority source**.
-7. The durable queue marks completion only after a final independent status
-   readback and protected cursor confirmation. Network failures can retry with
-   bounded backoff. A restart reclaims expired leases; missing original
-   authority, malformed receipts, diverged branches, missing producer artifacts
-   and uncertain proof are STOP, not success.
+| Responsibility | Owner |
+| --- | --- |
+| Original engineering authority | `execution_authorization_source` — an owner-authored `agent-os-execution-authorization/v1` record on the linked issue, read by the existing `HostGitHubReadTransport` |
+| Owner record → CKR6 intake | `ckr6_production/owner_authorization.OwnerAuthorizedIntake` (issues nothing; checks the owner record on every read) |
+| Protected grant copy, tombstones, accepted-head cursor | `ProtectedApprovalState` (host-private SQLite) |
+| Head detection | `autonomous_wake.receive_pr_webhook` (optional) and `Ckr6AutonomyService.reconcile` (provider poll) |
+| Durable per-head work, retry, supersession, restart | `DurableHeadDispatcher` |
+| CKR6 evaluation | `autonomous_producer.produce_direct_head` → canonical `ckr6_github_bridge.classify_envelope/execute_envelope` (no second engine, no comment) |
+| Producer evidence | GitHub Actions run of `.github/workflows/agent-os-ckr6-autonomous-producer.yml` on `main` + its `ckr6-direct-receipt` artifact |
+| Independent exact-head verification | `autonomous_run_evidence` + `autonomous_aggregate` |
+| GitHub I/O | `GitHubRestTransport` (single seam; reads, run/artifact, commit status, workflow dispatch) |
+| Composition | `ckr6_production/autonomous_service.Ckr6AutonomyService`, CLI `autonomous_cli` |
 
-## Missing deployment dependencies (hard blockers)
+## Lifecycle
 
-- Original engineering intake must be **authoritatively authenticated,
-  revocable and current**, with an independent anti-rollback witness for
-  deleted or restored approval-state volumes.
-- No approved webhook server, original-assignment registry adapter, periodic
-  host reconciliation schedule, protected persistent shared queue, producer
-  signing-key service, or source-run registry is deployed by this PR.
-- No configured `.github/workflows/agent-os-ckr6-autonomous-producer.yml`
-  currently produces the trusted receipt artifact. The run verifier will
-  therefore **fail closed** against unqualified hosted traffic.
-- The GitHub workflow-run API alone does not contain candidate SHA or result
-  digest. The trusted artifact reader must independently verify the artifact
-  belongs to the specific run, including artifact ownership, pagination,
-  source ref, and digest before returning the verified projection.
-- GitHub status publication and SQLite cursor CAS are NOT one distributed
-  transaction. A crash after `success` but before the dispatcher receipt
-  finalizes can be retried idempotently only for the **same** signed digest.
-  After external revocation or issue-criteria edits, a trusted invalidation
-  workflow must promptly publish a failing status and the existing
-  authoritative merge consumer must recheck original approval state at
-  decision time. This revocation notification/invalidation route is NOT yet
-  deployed.
-- The `pull_request_target` observer remains read-only and intentionally
-  lacks access to original approval/signing keys. Do not copy such secrets to
-  a PR checkout or grant owner-comment credentials to the default token.
+1. **One original authorization.** The trusted host builds a
+   `ScopedTaskApproval` proposal (PR, refs, base, first head, issue digest,
+   exact-file scope, ≤7-day window). `autonomous_cli owner-record` renders the
+   matching record; the **repository owner posts it once** on the linked
+   issue. Its `authorized_candidate_packet_id` is the scope digest, its
+   `authorized_operation` is `ckr6-pr-task-approval`, and its
+   `authorization_id` becomes the proposal's `decision_id`.
+2. `autonomous_cli register` installs the sealed approval only if
+   `reacquire_execution_authorization` returns CURRENT for exactly that
+   digest/plan/first head/window. Non-owner, wider-scope or missing records
+   are refused. Every later protected read repeats the check, so an owner
+   revocation record (`execution_authorized=false`), supersession, expiry or
+   unavailable source deactivates the approval.
+3. `autonomous_cli reconcile` (host timer; a signed webhook may also wake it)
+   reads the **live** PR head, enqueues it (forward-only, rewind/divergence
+   refused, older heads superseded) and dispatches the producer workflow with
+   only `pr_number`.
+4. The producer workflow (trusted self-hosted runner, `main` only) runs
+   `autonomous_cli produce`: claims the produce stage, rebinds grant, criteria,
+   scope and head before and after the canonical CKR6 call, stores the signed
+   receipt (bound to `GITHUB_RUN_ID`) and uploads exactly those bytes. It holds
+   no status credential.
+5. The next `reconcile` claims the publish stage, fetches the run and its
+   artifact from GitHub (token never forwarded to artifact storage), requires a
+   completed successful `workflow_dispatch` run of that workflow on `main`,
+   verifies the receipt MAC/head/result digests, re-verifies live grant and
+   head, publishes `pending`, reads it back (status creator must be the
+   configured writer), CASes the cursor, publishes and re-reads `success`.
+6. A new head repeats 3–5 with no owner action. Failed producer runs discard
+   the receipt and request a new run; in-progress runs and provider errors
+   retry with bounded backoff; expired leases are reclaimed after a crash.
 
-## Acceptance experiments — independently witnessed
+## Remaining external blockers (hosted autonomy is NOT claimed)
 
-- Real original engineering grant registered exactly once; full issue digest,
-  paths, expiry, and revocation state are documented and independently read.
-- Commit A produces a **direct canonical** CKR6 result automatically, with a
-  provider-owned trusted run ID and independently fetched signed artifact.
-  Existing authoritative aggregate accepts only A and publishes A status.
-- Commit B is pushed with NO owner `/agent-os ckr6` command or manual
-  reapproval; a distinct provider-run artifact proves B, the aggregate
-  consumes B and the protected cursor advances A -> B. A never stands in for B.
-- Negative tests: missing original grant; revoked before/after evaluation;
-  divergent/reversed SHA; issue digest and scope drift; corrupted/missing
-  signed artifact; wrong run/workflow; duplicate/unordered events; crash
-  between pending/CAS/success; status acknowledgement loss; queue restart
-  and lease fencing; delayed/superseded worker; whole-volume restore.
-- Verify independently in an **approved hosted test environment**, pinned to
-  exact current head and default-branch source. Attach workflow IDs, artifact
-  digests, immutable status IDs, exact Git SHAs and test logs. Run full
-  installed-package and existing aggregate tests before enabling any required
-  gate or merging the PR.
+1. **Authoritative aggregate integration** — `agent-os/ckr6-direct-aggregate`
+   is not consumed by the Validation Gate. `agent-os-validation.yml` and
+   `scripts/agent_os_aggregate_gate.py` are CI-authority paths
+   (`scripts/agent_os_trusted_status_publisher.AUTHORITY_PATHS`) and need an
+   independently governed change; requiring the context needs a separately
+   approved ruleset change.
+2. **Trusted runner** — runner group restricted to this workflow at
+   `refs/heads/main`, label `agent-os-ckr6-trusted`, with the protected state
+   volume (`AGENT_OS_CKR6_STATE_DIR`), 0600 key files and the installed
+   runtime. A workflow edited on another branch must not reach this runner.
+3. **Host process** — scheduled `reconcile` (e.g. every 5 minutes) with
+   `AGENT_OS_CKR6_AUTONOMY=enabled`, a read/dispatch credential
+   (`actions:write`) and a separate `statuses:write` credential plus its
+   login; optional webhook endpoint (no HTTP server ships here).
+4. **Key custody** — generation/rotation of the approval and receipt keys.
+   The receipt key is symmetric (producer and aggregate share it); aggregate
+   independence rests on the provider run/artifact check.
+5. **Revocation after success** — an existing `success` status is not
+   withdrawn when the owner revokes or the issue changes; the consumer must
+   recheck at decision time or an invalidation job must be added.
+6. **Whole-volume rollback** of the protected store is not detected; the
+   owner record still governs every read, but tombstones/cursor could roll back.
+7. **Hosted A→B qualification** — not run. Requires approval, real run IDs,
+   artifact digests, status IDs and exact SHAs.
 
-## New source tests
+## Local evidence (simulation, not hosted proof)
 
-- `tests/test_ckr6_autonomous_cycle.py` — 18 local direct producer,
-  aggregate, SHA, queue, retry and restart scenarios.
-- `tests/test_ckr6_autonomous_run_evidence.py` — 8 exact-run/artifact
-  authentication scenarios.
-- `tests/test_ckr6_autonomous_wake.py` — 10 signed webhook, replay,
-  registry, lost-event and protected enqueue scenarios.
+`tests/test_ckr6_autonomous_e2e.py` drives the production modules over an
+in-memory GitHub REST double: one owner record → head A → automatic CKR6 →
+head B → automatic CKR6 → independently re-verified B, with zero additional
+owner comments, plus revocation, missing/non-owner/wider records, supersession,
+stale prior-head receipts, rewind, divergence, out-of-scope heads, failed and
+in-progress runs, tampered artifacts, `pull_request_target` runs, foreign
+status writers, crash after success and restart from disk.
+`tests/test_ckr6_autonomous_cli.py` covers the kill switch, key-file trust and
+credential separation.
 
-These **36 test definitions are committed, not a claim of 34 passing tests**.
-No hosted A/B, deployed producer, independent aggregate or automatic
-revocation invalidation has been demonstrated by local source changes.
+## Rollback
 
-## Rollback and operations
-
-Fail closed by leaving the automatic host dispatcher disabled. Existing manual
-CKR6 and mutation/aggregate gates remain untouched. Roll back only the
-candidate Python modules and associated opt-in calls if independent QA fails;
-never clear protected revocation tombstones or reset the accepted-head cursor.
-All privileged deployment/ruleset changes require separate approval.
+Leave `AGENT_OS_CKR6_AUTONOMY` unset (every runtime command exits 3) and do not
+register the runner. Existing manual CKR6 and mutation/aggregate gates are
+untouched. Never clear protected revocation tombstones or reset the cursor.

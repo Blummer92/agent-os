@@ -17,6 +17,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
+from ..ckr6_github_bridge import GITHUB_REPOSITORY
+
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _MAX_RECORD = 65536
 
@@ -31,7 +33,7 @@ class ApprovalSnapshot(NamedTuple):
 
 
 def _target(repository: str, pr_number: int) -> None:
-    if (type(repository) is not str or repository != "Blummer92/agent-os"
+    if (type(repository) is not str or repository != GITHUB_REPOSITORY
             or type(pr_number) is not int or pr_number < 1):
         raise ProtectedStateBlocked("ckr6-protected-target-invalid")
 
@@ -197,6 +199,26 @@ class ProtectedApprovalState:
             raise
         except sqlite3.Error:
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
+
+    def active_targets(self, *, limit: int = 100) -> tuple[tuple[str, int], ...]:
+        """Enumerate installed, non-revoked approvals for the recovery sweep.
+
+        Enumeration is not authorization: every consumer still goes through
+        ``snapshot``, which re-checks the original owner grant.
+        """
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ProtectedStateBlocked("ckr6-protected-limit-invalid")
+        try:
+            with self._connect() as con:
+                rows = con.execute(
+                    """SELECT repository, pr_number FROM approvals WHERE revoked=0
+                       AND record IS NOT NULL ORDER BY pr_number LIMIT ?""",
+                    (limit + 1,)).fetchall()
+        except sqlite3.Error:
+            raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
+        if len(rows) > limit:
+            raise ProtectedStateBlocked("ckr6-protected-targets-oversized")
+        return tuple((r, n) for r, n in rows)
 
     def read_active(self, repository: str, pr_number: int) -> bytes | None:
         snapshot = self.snapshot(repository, pr_number)

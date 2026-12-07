@@ -25,6 +25,18 @@ class AggregateBlocked(ValueError):
     """Finite STOP; does not expose provider errors or secrets."""
 
 
+class RunEvidenceRejected(ValueError):
+    """Provider run/artifact evidence was read and does not match (terminal)."""
+
+
+class ProducerRunFailed(RuntimeError):
+    """The provider reports the producer run COMPLETED without success.
+
+    Distinct from an unavailable/in-progress run so the dispatcher can discard
+    the receipt and request a NEW trusted run instead of retrying a dead one.
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class AggregateReceipt:
     repository: str
@@ -47,6 +59,10 @@ def _verified_run(read_trusted_run: Callable[[str], Mapping[str, object]],
     """
     try:
         run = read_trusted_run(receipt["producer_run_id"])
+    except ProducerRunFailed:
+        raise AggregateBlocked("ckr6-aggregate-producer-run-failed") from None
+    except RunEvidenceRejected:
+        raise AggregateBlocked("ckr6-aggregate-run-untrusted") from None
     except Exception:
         raise AggregateBlocked("ckr6-aggregate-run-unavailable") from None
     if (not isinstance(run, Mapping)

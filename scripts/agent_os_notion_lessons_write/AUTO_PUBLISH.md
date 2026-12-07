@@ -61,28 +61,3 @@ other authorized writers. The exact-head fence can strand queued work; the
 automatic route intentionally does not relax it. Keep the policy off until
 exact review governance, durable dormant defaults, and authorized isolated
 publication/readback evidence are independently established.
-
-## Validation completion to a reviewable QA draft
-
-The existing QA readiness probe can bind a completed Validation Gate event to
-its authenticated run, attempt, and one open same-repository PR at the current
-head. This is not evidence that a lesson exists. Its hosted CLI still has no
-protected independent finding reader and reports
-`independent-lesson-finding-unavailable`.
-
-A protected host can call `prepare_completed_run_lesson_draft` in
-`qa_readiness.py` with a reader for the existing `VerifiedQAFinding` contract.
-That reader must establish independent authorship, public safety, and the exact
-validation run/attempt and PR/head binding; the type and IDs are not producer
-authentication. The function prefers no draft on lost or changing evidence,
-rereads GitHub before returning, and uses the same lesson projection as the
-dormant QA writer. A successful result is `lesson-draft-review-required`, a
-catalog proposal with no publication authority. Replaying the same evidence
-only produces the same proposal; it makes no write or reservation.
-
-Do not source this reader from caller JSON, ordinary comments, a successful
-validation result, or the name of an artifact. The production prerequisite is
-an independently authenticated QA producer and reader qualified on real
-current-head findings. Review, duplicate checks, protected enrollment,
-dormant defaults, Notion write/readback, and owner activation retain their
-existing separate boundaries.

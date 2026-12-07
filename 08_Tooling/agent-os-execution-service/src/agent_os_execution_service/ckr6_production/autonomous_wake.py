@@ -12,9 +12,9 @@ import json
 import re
 from typing import Any, Callable, Iterable, Mapping
 
+from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
 from .autonomous_runner import CycleOutcome, enqueue_live_pr
 
-_REPO = "Blummer92/agent-os"
 _SIG = re.compile(r"sha256=[0-9a-f]{64}\Z")
 _EVENTS = frozenset({"opened", "synchronize", "reopened", "edited"})
 _MAX_PAYLOAD = 256 * 1024

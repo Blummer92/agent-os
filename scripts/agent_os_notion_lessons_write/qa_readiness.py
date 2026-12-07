@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import os
 import re
 from functools import partial
-from typing import TYPE_CHECKING, Callable, ClassVar, Literal
 
-from .admission import REPOSITORY_ID, WORKFLOW_REF, WriteBlocked, _get
-
-if TYPE_CHECKING:
-    from .qa_draft import VerifiedQAFinding
+from .admission import REPOSITORY_ID, WORKFLOW_REF, _get
 
 VALIDATION_WORKFLOW_ID = 314047915
 VALIDATION_PATH = ".github/workflows/agent-os-validation.yml"
@@ -24,25 +19,7 @@ def _repo_id(record: dict, key: str) -> object:
     return value.get("id") if type(value) is dict else None
 
 
-@dataclass(frozen=True, slots=True)
-class CompletedValidationRun:
-    run_id: int
-    run_attempt: int
-    pr_number: int
-    head_sha: str
-
-
-@dataclass(frozen=True, slots=True)
-class LessonDraftReadiness:
-    reason_code: str
-    run: CompletedValidationRun | None = None
-    finding_id: str | None = None
-    catalog_entry_draft: dict | None = None
-    publication_authorized: ClassVar[Literal[False]] = False
-    approval_required: ClassVar[Literal[True]] = True
-
-
-def _read_current_run(event, *, event_name, workflow_ref, read) -> CompletedValidationRun | str:
+def inspect_completed_run(event, *, event_name, workflow_ref, read) -> str:
     if (event_name, workflow_ref) != ("workflow_run", WORKFLOW_REF):
         return "untrusted-workflow-context"
     if (
@@ -65,8 +42,7 @@ def _read_current_run(event, *, event_name, workflow_ref, read) -> CompletedVali
     try:
         source = read(f"/actions/runs/{run_id}")
         if (
-            type(source.get("id")) is not int or source.get("id") != run_id
-            or type(source.get("run_attempt")) is not int or source.get("run_attempt") != attempt
+            source.get("id") != run_id or source.get("run_attempt") != attempt
             or source.get("head_sha") != head or source.get("status") != "completed"
             or source.get("workflow_id") != VALIDATION_WORKFLOW_ID
             or source.get("path") != VALIDATION_PATH or source.get("event") != "pull_request"
@@ -91,66 +67,9 @@ def _read_current_run(event, *, event_name, workflow_ref, read) -> CompletedVali
             return "untrusted-or-stale-pr-head"
     except (AttributeError, KeyError, OSError, TypeError, ValueError):
         return "github-evidence-unavailable"
-    return CompletedValidationRun(run_id, attempt, pr_number, head)
-
-
-def prepare_completed_run_lesson_draft(
-    event, *, event_name, workflow_ref, read,
-    read_verified_finding: Callable[[CompletedValidationRun], VerifiedQAFinding | None] | None = None,
-) -> LessonDraftReadiness:
-    """Prepare a proposal, not a write. The host must authenticate the finding.
-
-    The reader must validate an independent, public-safe QA record against
-    this exact validation run/attempt and PR head. No event body, CI status,
-    arbitrary artifact, or PR comment is proof of a finding. The hosted probe
-    intentionally provides no reader until such a protected source exists.
-    """
-    run = _read_current_run(event, event_name=event_name, workflow_ref=workflow_ref, read=read)
-    if isinstance(run, str):
-        return LessonDraftReadiness(run)
-    if read_verified_finding is None:
-        return LessonDraftReadiness("independent-lesson-finding-unavailable", run)
-
-    # The hosted read-only CLI does not install the Coder package. Keep its
-    # import path independent of the optional protected composition.
-    from .qa_draft import VerifiedQAFinding, build_qa_draft, require_bound_qa_finding
-
-    try:
-        finding = read_verified_finding(run)
-    except Exception:
-        return LessonDraftReadiness("independent-lesson-finding-unavailable", run)
-    if type(finding) is not VerifiedQAFinding:
-        return LessonDraftReadiness("independent-lesson-finding-unavailable", run)
-    try:
-        bound = require_bound_qa_finding(
-            finding, pr_number=run.pr_number, expected_head=run.head_sha, finding_id=finding.finding_id,
-        )
-        if (
-            type(bound.validation_run_id) is not int or bound.validation_run_id != run.run_id
-            or type(bound.validation_run_attempt) is not int or bound.validation_run_attempt != run.run_attempt
-        ):
-            return LessonDraftReadiness("qa-draft-evidence-run-mismatch", run)
-        properties = build_qa_draft(bound)
-    except WriteBlocked as exc:
-        return LessonDraftReadiness(str(exc), run)
-    except (KeyError, TypeError, ValueError):
-        return LessonDraftReadiness("qa-draft-invalid", run)
-    # Refuse a draft for a head or attempt that advanced while reading the
-    # finding. An old proposal can never become publication authorization.
-    current = _read_current_run(event, event_name=event_name, workflow_ref=workflow_ref, read=read)
-    if current != run:
-        reason = current if isinstance(current, str) else "qa-draft-source-binding-changed"
-        return LessonDraftReadiness(reason, run)
-    return LessonDraftReadiness(
-        "lesson-draft-review-required", run, bound.finding_id,
-        {"target_lesson_id": None, "properties": properties},
-    )
-
-
-def inspect_completed_run(event, *, event_name, workflow_ref, read) -> str:
-    return prepare_completed_run_lesson_draft(
-        event, event_name=event_name, workflow_ref=workflow_ref, read=read,
-    ).reason_code
+    # Reaching this point only validates source-run identity. The current
+    # Validation Gate has no protected, independent lesson-finding record.
+    return "independent-lesson-finding-unavailable"
 
 
 def main() -> None:

@@ -145,12 +145,15 @@ def verified_run(receipt):
     }
 
 
-def attest(receipt, store, transport, *, read_run=None):
+def attest(receipt, store, transport, *, read_run=None, head_sha=None):
+    # The aggregate verifies a receipt for the head it was produced for; the
+    # live PR head is read independently through ``transport``.
     return aggregate.verify_aggregate_receipt(
         receipt=receipt, receipt_key=RECEIPT_KEY,
         approval_key=APPROVAL_KEY, store=store, transport=transport,
         read_trusted_run=read_run or (lambda _: verified_run(receipt)),
-        pr_number=PR, head_sha=transport.head, clock=lambda: NOW,
+        pr_number=PR, head_sha=head_sha or receipt.payload["head_sha"],
+        clock=lambda: NOW,
     )
 
 
@@ -214,8 +217,17 @@ def test_aggregate_refuses_superseded_head(env):
     _, store, transport = env
     receipt = make_receipt(store, transport)
     transport.head = B
+    # Receipt and requested head are A; the live PR head is now B.
     with pytest.raises(aggregate.AggregateBlocked, match="approval-or-head-changed"):
         attest(receipt, store, transport)
+
+
+def test_aggregate_refuses_receipt_for_a_different_requested_head(env):
+    _, store, transport = env
+    receipt = make_receipt(store, transport)
+    transport.head = B
+    with pytest.raises(aggregate.AggregateBlocked, match="head-mismatch"):
+        attest(receipt, store, transport, head_sha=B)
 
 
 def test_dispatch_enqueue_is_idempotent(env):

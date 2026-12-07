@@ -23,7 +23,7 @@ def provider_run():
         "id": int(RUN), "repository": {"full_name": REPO},
         "path": evidence._SOURCE, "head_branch": "main",
         "status": "completed", "conclusion": "success",
-        "event": "pull_request_target", "head_sha": "f" * 40,
+        "event": "workflow_dispatch", "head_sha": "f" * 40,
     }
 
 
@@ -91,6 +91,35 @@ def test_missing_run_or_artifact_fails_closed(env):
         verify(r, run={"id": int(RUN)})
     with pytest.raises(evidence.RunEvidenceBlocked, match="artifact-invalid"):
         verify(r, blob=b"untrusted")
+
+
+@pytest.mark.parametrize("event", ["pull_request_target", "repository_dispatch", "push"])
+def test_only_host_dispatched_runs_are_producer_evidence(env, event):
+    _, store, transport = env
+    r = make_receipt(store, transport)
+    with pytest.raises(evidence.RunEvidenceBlocked, match="provider-untrusted"):
+        verify(r, run={**provider_run(), "event": event})
+
+
+def test_in_progress_or_unreadable_run_is_retryable_not_rejected(env):
+    _, store, transport = env
+    r = make_receipt(store, transport)
+    with pytest.raises(evidence.RunEvidenceUnavailable, match="in-progress"):
+        verify(r, run={**provider_run(), "status": "in_progress", "conclusion": None})
+
+    def down(_):
+        raise RuntimeError("provider 502")
+    with pytest.raises(evidence.RunEvidenceUnavailable, match="provider-unavailable"):
+        evidence.verify_producer_run_artifact(
+            run_id=RUN, receipt_key=RECEIPT_KEY, fetch_provider_run=down,
+            fetch_run_artifact=lambda _: b"")
+
+
+def test_completed_failed_run_requests_reproduction(env):
+    _, store, transport = env
+    r = make_receipt(store, transport)
+    with pytest.raises(evidence.ProducerRunFailed):
+        verify(r, run={**provider_run(), "conclusion": "failure"})
 
 
 def test_bad_run_id_fails_before_network(env):

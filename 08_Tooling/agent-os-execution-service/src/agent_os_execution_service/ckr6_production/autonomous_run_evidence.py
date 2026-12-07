@@ -15,14 +15,21 @@ from typing import Callable, Mapping
 from .autonomous_producer import (
     DirectCkr6Blocked, DirectCkr6Receipt, _canonical, verify_direct_receipt,
 )
-from .autonomous_aggregate import _SOURCE
+from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
+from .autonomous_aggregate import _SOURCE, ProducerRunFailed, RunEvidenceRejected
 
-_REPO = "Blummer92/agent-os"
 _MAX = 70000
+# Only the trusted host dispatches the producer, on the default branch. A
+# pull_request_target or repository_dispatch run is never producer evidence.
+_EVENTS = frozenset({"workflow_dispatch"})
 
 
-class RunEvidenceBlocked(ValueError):
-    """Finite reason, never a raw artifact, credential or API error."""
+class RunEvidenceBlocked(RunEvidenceRejected):
+    """Evidence was read and REJECTED (terminal). Finite reason, no raw data."""
+
+
+class RunEvidenceUnavailable(RuntimeError):
+    """Evidence could not be read yet (provider error or run in progress); retryable."""
 
 
 def _parse_artifact(data: object) -> DirectCkr6Receipt:
@@ -67,6 +74,9 @@ def verify_producer_run_artifact(
         raise RunEvidenceBlocked("ckr6-run-id-invalid")
     try:
         run = fetch_provider_run(run_id)
+    except Exception:
+        raise RunEvidenceUnavailable("ckr6-run-provider-unavailable") from None
+    try:
         if not isinstance(run, Mapping):
             raise ValueError
         repository = run.get("repository")
@@ -76,16 +86,22 @@ def verify_producer_run_artifact(
                 or repository != _REPO
                 or run.get("path") != _SOURCE
                 or run.get("head_branch") != "main"
-                or run.get("status") != "completed"
-                or run.get("conclusion") != "success"
-                or run.get("event") not in ("workflow_dispatch", "repository_dispatch", "pull_request_target")
+                or run.get("event") not in _EVENTS
                 or type(run.get("head_sha")) is not str
                 or re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]) is None):
             raise ValueError
+        completed = run.get("status") == "completed"
     except Exception:
         raise RunEvidenceBlocked("ckr6-run-provider-untrusted") from None
+    if not completed:
+        raise RunEvidenceUnavailable("ckr6-run-in-progress")
+    if run.get("conclusion") != "success":
+        raise ProducerRunFailed("ckr6-run-producer-failed")
     try:
         blob = fetch_run_artifact(run_id)
+    except Exception:
+        raise RunEvidenceUnavailable("ckr6-run-artifact-unavailable") from None
+    try:
         receipt = _parse_artifact(blob)
         p = verify_direct_receipt(receipt, receipt_key=receipt_key)
     except RunEvidenceBlocked:

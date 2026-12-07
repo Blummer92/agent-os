@@ -21,12 +21,12 @@ model {
     comments = component 'Owner command and bot-result thread'
     mutationGate = component 'Existing CKR6 mutation boundary gate'
     observer = component 'Read-only hosted refresh observer'
-    producer = component 'Trusted default-branch CKR6 producer (TARGET)'
-    aggregate = component 'Existing aggregate plus CKR6 join (TARGET)'
+    producer = component 'agent-os-ckr6-autonomous-producer.yml on trusted runner (SOURCE-CONNECTED, not hosted)'
+    aggregate = component 'Existing aggregate plus CKR6 join (TARGET: governed CI-authority change)'
   }
 
   trusted = system 'Trusted Agent OS runtime' {
-    intake = component 'Original authenticated engineering approval'
+    intake = component 'Owner execution-authorization record via OwnerAuthorizedIntake (SOURCE-CONNECTED)'
     approvalStore = component 'Durable active grant and revocation source (TARGET)'
     headBinder = component 'PR #4255 exact-head task binder'
     progressFence = component 'Monotonic latest-accepted-head fence (TARGET)'
@@ -44,13 +44,13 @@ model {
   trusted.intake -> trusted.headBinder 'CURRENT: registration adapter interface only'
   trusted.headBinder -> github.pr 'CURRENT: verify exact head, criteria, lineage and file scope'
 
-  trusted.intake -> trusted.approvalStore 'TARGET phase 1: atomic publish after authoritative intake check'
+  trusted.intake -> trusted.approvalStore 'SOURCE-CONNECTED: register + original_is_active recheck the owner record'
   github.producer -> trusted.approvalStore 'TARGET: current grant, revocation state and version'
   github.producer -> trusted.headBinder 'TARGET: authorize just this live PR head'
   trusted.headBinder -> trusted.progressFence 'TARGET phase 2: compare accepted-head cursor'
   trusted.progressFence -> trusted.approvalStore 'TARGET: atomic cursor and revocation check'
-  github.pr -> github.producer 'TARGET phase 3: trigger on every new head'
-  github.producer -> trusted.ckr6Engine 'TARGET: reuse engine, do not execute untrusted PR code'
+  github.pr -> github.producer 'SOURCE-CONNECTED: host reconcile/webhook dispatches producer per live head'
+  github.producer -> trusted.ckr6Engine 'SOURCE-CONNECTED: canonical engine, no PR code executed'
   github.producer -> github.aggregate 'TARGET phase 4: authenticated exact-head result'
   github.aggregate -> trusted.approvalStore 'TARGET: independent current grant and revocation verification'
   github.aggregate -> github.pr 'TARGET: publish exact-head check, fail closed when stale'
@@ -115,7 +115,7 @@ model {
         limit 'publication proof callback requires independently verified implementation'
       }
     }
-    producer = component 'Trusted automatic producer (TARGET)' {
+    producer = component 'Trusted automatic producer (SOURCE-CONNECTED)' {
       metadata {
         responsibility 'on every new current head, invoke existing CKR6 engine'
         trust 'trusted default-branch code, no privileged PR-head execution'
@@ -128,20 +128,20 @@ model {
         rule 'one materiality and lessons implementation; no second engine'
       }
     }
-    receipt = component 'Exact-head result evidence (TARGET)' {
+    receipt = component 'Exact-head result evidence (SOURCE-CONNECTED)' {
       metadata {
         fields 'repository, pr_number, head_sha, approval_id, result_digest, producer_identity, evidence_refs'
         rule 'independently authenticated; not a PR comment assertion'
       }
     }
-    aggregate = component 'Independent aggregate adapter (TARGET)' {
+    aggregate = component 'Independent aggregate adapter (SOURCE-CONNECTED; Validation Gate join TARGET)' {
       metadata {
         checks 'producer, grant, issue criteria, revocation, live head, CKR6 evidence'
         method 'publish exact-head verdict, then finalize cursor with trusted proof'
         status 'not wired in PR #4255'
       }
     }
-    recovery = component 'Durable retry and supersession (TARGET)' {
+    recovery = component 'Durable retry and supersession (SOURCE-CONNECTED)' {
       metadata {
         key 'repository + PR number + full head SHA + grant version'
         retries 'bounded, idempotent, re-read authority and live head'
@@ -150,7 +150,7 @@ model {
     }
 
     event -> observer 'read current PR and prior request only'
-    event -> producer 'TARGET: wake per new head without manual command'
+    event -> producer 'SOURCE-CONNECTED: wake per new head without manual command'
     host -> grant 'get previously authenticated intake decision'
     host -> store 'register_pr_task_approval -> publish_active'
     producer -> store 'fresh active grant and revocation read'

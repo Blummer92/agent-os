@@ -1,0 +1,62 @@
+name: Agent OS CKR6 Autonomous Producer
+
+# Direct CKR6 producer for ONE owner-authorized assignment (#4254).
+#
+# Dispatched ONLY by the trusted CKR6 host (`autonomous_cli reconcile`) on the
+# default branch. It executes no PR code: the job runs the host-installed
+# runtime on the trusted self-hosted runner and evaluates the provider-read
+# live head through the canonical CKR6 engine. Its only output is the signed
+# receipt artifact; it holds no status-writer credential and posts nothing.
+#
+# DEPLOYMENT PREREQUISITES (not satisfied by merging this file):
+#   * a runner group restricted to THIS workflow on refs/heads/main, labelled
+#     agent-os-ckr6-trusted, with the protected state volume and key files;
+#   * AGENT_OS_CKR6_* configured in that runner's service environment;
+#   * the host's reconcile timer and status-writer credential.
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number registered with an owner authorization
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: agent-os-ckr6-autonomous-producer-${{ inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  produce:
+    name: Produce exact-head CKR6 receipt
+    if: github.ref == 'refs/heads/main' && github.repository == 'Blummer92/agent-os'
+    runs-on: [self-hosted, agent-os-ckr6-trusted]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Validate dispatch input
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: '[[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]'
+      - name: Evaluate live head with canonical CKR6
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          RUN_ID: ${{ github.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ckr6-direct-receipt"
+          rm -rf "$out" && mkdir -m 700 "$out"
+          python -m agent_os_execution_service.ckr6_production.autonomous_cli \
+            produce --pr "$PR_NUMBER" --run-id "$RUN_ID" --artifact "$out/receipt.json"
+      - name: Attach signed receipt to this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: ckr6-direct-receipt
+          path: ${{ runner.temp }}/ckr6-direct-receipt/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -15,10 +15,11 @@ import sqlite3
 import stat
 from typing import Any
 
+from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
 from .github_transport import bind_live_pull_request
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
-_REPO = "Blummer92/agent-os"
+_STAGES = ("produce", "publish")
 
 
 class DispatchBlocked(ValueError):
@@ -100,6 +101,7 @@ class DurableHeadDispatcher:
                     attempts INTEGER NOT NULL DEFAULT 0,
                     lease_until INTEGER NOT NULL DEFAULT 0,
                     next_retry INTEGER NOT NULL DEFAULT 0,
+                    dispatched_until INTEGER NOT NULL DEFAULT 0,
                     receipt BLOB,
                     UNIQUE(repository, pr_number, head_sha))""")
         except DispatchBlocked:
@@ -197,13 +199,55 @@ class DurableHeadDispatcher:
             raise DispatchBlocked("ckr6-dispatch-head-unavailable") from None
         return head
 
+    def due_stage(self, *, repository: str, pr_number: int, now: int) -> tuple[str, str] | None:
+        """Read-only: (head, stage) of the latest active head when a claim is due.
+
+        Lets the host decide WHERE a stage runs (producer workflow vs host
+        publisher) without taking a lease. Claim fencing still decides who wins.
+        """
+        self._target(repository, pr_number)
+        self._now(now)
+        with self._connect() as con:
+            row = con.execute(
+                """SELECT head_sha,status,lease_until,next_retry,receipt IS NOT NULL,
+                   dispatched_until FROM head_attempts WHERE repository=? AND pr_number=? AND status IN
+                   ('pending','working','produced','publishing')
+                   ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
+        if row is None:
+            return None
+        head, status, lease, due, has_receipt, dispatched = row
+        if due > now or (status in ("working", "publishing") and lease > now):
+            return None
+        if not has_receipt and dispatched > now:
+            return None  # a producer run was already requested for this head
+        return head, ("publish" if has_receipt else "produce")
+
+    def mark_dispatched(self, *, repository: str, pr_number: int, head_sha: str,
+                        until: int) -> None:
+        """Suppress duplicate producer requests; never affects claim fencing."""
+        self._target(repository, pr_number, head_sha)
+        self._now(until)
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(
+                """UPDATE head_attempts SET dispatched_until=? WHERE repository=?
+                   AND pr_number=? AND head_sha=? AND status='pending'""",
+                (until, repository, pr_number, head_sha))
+            con.execute("COMMIT")
+
     def claim(self, *, repository: str, pr_number: int, now: int,
-              lease_seconds: int = 120, max_attempts: int = 6) -> HeadClaim | None:
-        """Recover expired leases after restart; generation fences old workers."""
+              lease_seconds: int = 120, max_attempts: int = 6,
+              stage: str | None = None) -> HeadClaim | None:
+        """Recover expired leases after restart; generation fences old workers.
+
+        ``stage`` restricts the claim to one stage: the producer workflow only
+        produces and the host publisher only publishes. A mismatch takes no lease.
+        """
         self._target(repository, pr_number)
         self._now(now)
         if (type(lease_seconds) is not int or not 30 <= lease_seconds <= 3600
-                or type(max_attempts) is not int or not 1 <= max_attempts <= 20):
+                or type(max_attempts) is not int or not 1 <= max_attempts <= 20
+                or (stage is not None and stage not in _STAGES)):
             raise DispatchBlocked("ckr6-dispatch-policy-invalid")
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
@@ -225,7 +269,11 @@ class DurableHeadDispatcher:
                 con.execute("UPDATE head_attempts SET status='blocked' WHERE seq=?", (seq,))
                 con.execute("COMMIT")
                 raise DispatchBlocked("ckr6-dispatch-attempt-limit")
-            stage = "publish" if receipt is not None else "produce"
+            row_stage = "publish" if receipt is not None else "produce"
+            if stage is not None and stage != row_stage:
+                con.execute("COMMIT")
+                return None
+            stage = row_stage
             generation += 1
             con.execute(
                 """UPDATE head_attempts SET status=?,generation=?,attempts=?,
@@ -281,18 +329,30 @@ class DurableHeadDispatcher:
             con.execute("UPDATE head_attempts SET status='done',lease_until=0 WHERE seq=?", (claim.seq,))
             con.execute("COMMIT")
 
-    def failed(self, claim: HeadClaim, *, now: int, retryable: bool):
-        """Bounded backoff; revoked or ambiguous grants must never retry open."""
+    def failed(self, claim: HeadClaim, *, now: int, retryable: bool,
+               discard_receipt: bool = False):
+        """Bounded backoff; revoked or ambiguous grants must never retry open.
+
+        ``discard_receipt`` returns a publish-stage head to production when its
+        producer run conclusively failed, so a NEW trusted run re-evaluates it.
+        """
         self._now(now)
-        if type(retryable) is not bool:
+        if type(retryable) is not bool or type(discard_receipt) is not bool or (
+                discard_receipt and (not retryable or claim.stage != "publish")):
             raise DispatchBlocked("ckr6-dispatch-policy-invalid")
+        if not retryable:
+            status = "blocked"
+        elif claim.stage == "publish" and not discard_receipt:
+            status = "produced"
+        else:
+            status = "pending"
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             self._assert_claim(con, claim, "publishing" if claim.stage == "publish" else "working")
             con.execute(
-                """UPDATE head_attempts SET status=?,lease_until=0,next_retry=?
-                   WHERE seq=?""",
-                (("produced" if claim.stage == "publish" else "pending") if retryable else "blocked",
+                """UPDATE head_attempts SET status=?,lease_until=0,next_retry=?,
+                   dispatched_until=0,receipt=CASE WHEN ? THEN NULL ELSE receipt END WHERE seq=?""",
+                (status,
                  now + min(3600, 30 * 2 ** min(claim.attempt, 7)) if retryable else now,
-                 claim.seq))
+                 int(discard_receipt), claim.seq))
             con.execute("COMMIT")
