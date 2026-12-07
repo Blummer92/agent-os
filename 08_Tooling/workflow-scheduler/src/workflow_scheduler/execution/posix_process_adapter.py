@@ -50,6 +50,7 @@ from ._posix_process_primitives import (
     cgroup_delegation_available as _probe_cgroup_delegation,
     proc_filesystem_usable as _proc_filesystem_usable,
     read_proc_stat as _read_proc_stat,
+    live_group_members as _shared_live_group_members,
     resolve_rlimit_key as _resolve_shared_rlimit_key,
     rlimit_display_name as _shared_rlimit_display_name,
     validate_rlimits as _validate_shared_rlimits,
@@ -165,24 +166,13 @@ def _pgid_live_survivors(pgid: int) -> list[int]:
     be listed: survivor state that cannot be established is itself a
     fail-closed condition.
     """
-    survivors: list[int] = []
     try:
         entries = os.listdir("/proc")
     except OSError as exc:
         raise PosixProcessSurvivorError(
             f"survivor scan could not list /proc (errno={exc.errno})"
         ) from None
-    for entry in entries:
-        if not entry.isdigit():
-            continue
-        pid = int(entry)
-        stat = _read_proc_stat(pid)
-        if stat is None:
-            continue
-        pgrp, state = stat
-        if pgrp == pgid and state != "Z":
-            survivors.append(pid)
-    return sorted(survivors)
+    return _shared_live_group_members(entries, pgid, _read_proc_stat)
 
 
 def _assert_no_pgid_survivors(pgid: int, settle_seconds: float) -> None:
