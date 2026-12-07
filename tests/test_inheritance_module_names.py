@@ -94,12 +94,15 @@ def test_baseline_modules_remain_standalone_and_versioned() -> None:
 
 def test_common_overlay_declares_the_universal_baseline() -> None:
     content = COMMON_OVERLAY.read_text(encoding="utf-8")
-    assert "baseline for all overlays" in content
+    _, heading, body = content.partition("\n## Inherited Standards (baseline for all overlays)\n")
+    assert heading
+    baseline_lines = body.split("\n## ", 1)[0].splitlines()
     for module, version in BASELINE_MODULES.items():
-        assert f"- {module} {version}" in content
+        assert f"- {module} {version}" in baseline_lines
 
     canonical_version = _module_versions()["Agent Interaction Output Standard"]
-    assert f"- Agent Interaction Output Standard {canonical_version}" in content
+    aios_entries = [line for line in baseline_lines if line.startswith("- Agent Interaction Output Standard ")]
+    assert aios_entries == [f"- Agent Interaction Output Standard {canonical_version}"]
 
 
 def test_registry_documents_common_baseline_without_copying_policy() -> None:

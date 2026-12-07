@@ -366,8 +366,6 @@ def test_pointer_surfaces_reference_the_canonical_standard() -> None:
     assert "0.3.0" in section(FINAL_REPORT, "Version")
 
     overlay = normalized(COMMON_OVERLAY)
-    version = section(STANDARD, "Version").strip()
-    assert f"- Agent Interaction Output Standard {version}" in read(COMMON_OVERLAY).splitlines()
     assert CANONICAL_PATH in overlay
     assert "they do not restate its fields, profiles, or ordering" in overlay
 
