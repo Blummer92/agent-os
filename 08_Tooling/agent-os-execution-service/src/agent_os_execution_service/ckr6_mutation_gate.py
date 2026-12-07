@@ -944,7 +944,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError("event pull_request head repo must be exact owner/name text")
         issue_number = args.issue_number
         if issue_number is None:
-            issue_number = _linked_issue_from_pr_body(pull_request.get("body"))
+            try:
+                issue_number = _linked_issue_from_pr_body(pull_request.get("body"))
+            except ValueError as exc:
+                if str(exc) != ISSUE_LINK_MISSING:
+                    raise
+                # No parent is claimed. Use the authenticated PR event as
+                # the request/result thread, never an inferred issue from
+                # informational prose. Normal owner, exact-head and result
+                # verification still apply; absent evidence remains blocked.
+                issue_number = pr_number
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         code = str(exc) if str(exc) in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
         decision = GateDecision(False, code, detail=str(exc) if code == EVENT_INVALID else "")
