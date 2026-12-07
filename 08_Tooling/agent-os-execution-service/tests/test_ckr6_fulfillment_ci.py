@@ -26,6 +26,9 @@ from agent_os_execution_service.ckr6_lesson_fulfillment import (
 )
 from agent_os_execution_service.ckr6_production.http import HttpResponse, HttpTransportError
 from test_ckr6_mutation_gate import _envelope, _request_record
+from tests.agent_os_issue_acceptance.test_exact_file_draft_route import (
+    make_runner, main_record, owner_record, pull_record,
+)
 from test_ckr6_result_consumption import ISSUE, REPOSITORY, REQUEST_ID, _comment, _result
 
 API = "https://api.github.com"
@@ -256,39 +259,83 @@ def test_d_ambiguous_issue_link_is_red(tmp_path, body):
     assert [url for _, url, _ in seam.calls] == [f"{API}/repos/{REPOSITORY}/pulls/{PR}"]
 
 
-@pytest.mark.parametrize("body", [None, "See #2425 for background."])
-def test_unlinked_pr_fulfillment_uses_only_verified_pr_thread(body):
-    routes = build_routes(result=NO_MATCH, pr_body=body)
-    pr_path = f"{API}/repos/{REPOSITORY}/issues/{PR}/comments?per_page=100&page=1"
-    issue_path = f"{API}/repos/{REPOSITORY}/issues/{ISSUE}/comments?per_page=100&page=1"
-    request = _request_record(
-        _envelope(issue_number=PR, task_reference=f"Implement PR #{PR} at head {HEAD}"), target="pr",
-    )
-    request["issue_url"] = f"https://api.github.com/repos/{REPOSITORY}/issues/{PR}"
-    request["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{REQUEST_ID}"
-    result = _comment(NO_MATCH | {"issue_number": PR}, issue=PR)
-    result["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{result['id']}"
-    routes[pr_path] = _r(200, [request, result])
-
+@pytest.mark.parametrize("draft", [True, False])
+def test_unlinked_pr_without_verified_grant_stops_before_evidence(draft):
+    routes = build_routes(pr_body=None)
+    path = f"{API}/repos/{REPOSITORY}/pulls/{PR}"
+    pull = json.loads(routes[path].body) | {"draft": draft}
+    routes[path] = _r(200, pull)
     check, subject, seam = public_run(routes)
-    assert (check.passed, check.reason) == (True, "verified-complete-no-match")
-    assert subject.linked_issue_numbers == () and subject.pr_thread_only
-    assert sum(url == pr_path for _, url, _ in seam.calls) == 3
-    assert not any(url == issue_path for _, url, _ in seam.calls)
+    assert (check.passed, check.reason) == (False, "missing-or-ambiguous-issue")
+    assert subject.linked_issue_numbers == () and not subject.pr_thread_only
+    assert [url for _, url, _ in seam.calls] == [path]
 
-    # Routing a valid selection does not change the fixed policy or prove fulfillment.
-    selected = _comment(_selected_result(issue_number=PR), issue=PR)
-    selected["html_url"] = result["html_url"]
-    routes[pr_path] = _r(200, [request, selected])
-    check, _, _ = public_run(routes)
-    assert (check.passed, check.reason) == (False, "requirements-unavailable")
 
-    # Same authenticated PR and request; the PR thread no longer has its result.
-    routes[issue_path] = _r(200, [result])
-    routes[pr_path] = _r(200, [request])
-    check, _, seam = public_run(routes)
-    assert (check.passed, check.reason) == (False, "lookup-unavailable")
-    assert not any(url == issue_path for _, url, _ in seam.calls)
+@pytest.mark.parametrize("case, expected", [
+    ("verified", "verified-complete-no-match"),
+    ("not-draft", "exact-file-route-unverified"),
+    ("bad-digest", "exact-file-route-unverified"),
+    ("changed-pr", "pr-observation-changed"),
+    ("no-result", "lookup-unavailable"),
+])
+def test_exact_file_fulfillment_uses_verified_draft_route(monkeypatch, case, expected):
+    from scripts.agent_os_issue_acceptance import exact_file_draft_route as route
+
+    original = route.WORKSTREAMS[4092]
+    patch = b"canonical fixture patch"
+    work = dataclasses.replace(original, expected_patch_sha=hashlib.sha256(patch).hexdigest())
+    monkeypatch.setitem(route.WORKSTREAMS, work.pr_number, work)
+    pull = pull_record(work)
+    if case == "not-draft":
+        pull["draft"] = False
+    pr_number, head, branch = work.pr_number, pull["head"]["sha"], work.branch
+    pr_url = f"{API}/repos/{REPOSITORY}/pulls/{pr_number}"
+    pr_path = f"{API}/repos/{REPOSITORY}/issues/{pr_number}/comments?per_page=100&page=1"
+    request = _request_record(
+        _envelope(issue_number=pr_number, task_reference=f"Implement PR #{pr_number} at head {head}"),
+        target="pr",
+    )
+    request["issue_url"] = f"{API}/repos/{REPOSITORY}/issues/{pr_number}"
+    request["html_url"] = f"https://github.com/{REPOSITORY}/pull/{pr_number}#issuecomment-{REQUEST_ID}"
+    result = _comment(NO_MATCH | {"issue_number": pr_number}, issue=pr_number)
+    result["html_url"] = f"https://github.com/{REPOSITORY}/pull/{pr_number}#issuecomment-{result['id']}"
+    runs = _runs(head)
+    for item in runs["workflow_runs"]:
+        item.update(head_branch=branch, pull_requests=[{"number": pr_number}])
+    reads = 0
+
+    def read_pr():
+        nonlocal reads
+        reads += 1
+        if case == "changed-pr" and reads > 1:
+            return _r(200, pull | {"body": "Part of #3690"})
+        return _r(200, pull)
+
+    real_verify = route.verify
+    runner = make_runner(work, patch=b"different" if case == "bad-digest" else patch)
+
+    def verify(number, get_json, *, expected_head):
+        assert (number, expected_head) == (pr_number, head)
+        return real_verify(number, get_json, expected_head=expected_head, run=runner)
+
+    monkeypatch.setattr(route, "verify", verify)
+    routes = {
+        pr_url: read_pr, route.COMMENT_API: _r(200, owner_record(work)),
+        route.MAIN_API: _r(200, main_record()),
+        f"{API}/repos/{REPOSITORY}/actions/runs?head_sha={head}&event=pull_request&per_page=100&page=1":
+            _r(200, runs),
+        pr_path: _r(200, [request] if case == "no-result" else [request, result]),
+    }
+    check, subject, seam = public_run(
+        routes, event={"pull_request": {"number": pr_number, "head": {"sha": head}}},
+    )
+    assert (check.passed, check.reason) == (case == "verified", expected)
+    if case in {"verified", "no-result"}:
+        assert subject and subject.pr_thread_only and subject.linked_issue_numbers == ()
+        assert reads == 3
+    else:
+        assert subject is None
+        assert not any(url == pr_path for _, url, _ in seam.calls)
 
 
 def test_malformed_body_does_not_enable_pr_only_fulfillment():

@@ -35,11 +35,14 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import quote, urlsplit
+
+from scripts.agent_os_issue_acceptance import exact_file_draft_route
 
 from . import ckr6_github_bridge as bridge
 from .ckr6_github_reader import GITHUB_API_BASE_URL, GitHubIssueCommentReadUnavailable
@@ -130,10 +133,12 @@ class _GitHubApi:
         except HttpTransportError as exc:
             raise FulfillmentUnavailable("github-" + exc.reason_code) from None
 
-    def get_json(self, path: str) -> Any:
+    def get_json(self, path: str, *, max_bytes: int | None = None) -> Any:
         response = self.get_raw(path)
         if response.status != 200:
             raise FulfillmentUnavailable("github-http-error")
+        if max_bytes is not None and len(response.body) > max_bytes:
+            raise FulfillmentUnavailable("github-response-oversized")
         try:
             return json.loads(response.body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
@@ -183,6 +188,32 @@ def _event_identity(event: Mapping[str, Any]) -> tuple[int, str]:
     return number, sha
 
 
+def _verify_exact_file_subject(
+    api: _GitHubApi, *, number: int, head_sha: str, pull: Mapping[str, object],
+) -> None:
+    """Reuse the existing grant and Git verifier, bound to our PR snapshot."""
+    prefix = f"{GITHUB_API_BASE_URL}/repos/{exact_file_draft_route.REPO}/"
+    pull_url = f"{prefix}pulls/{number}"
+
+    def read(url: str) -> Mapping[str, object]:
+        if not url.startswith(prefix):
+            raise FulfillmentUnavailable("exact-file-route-unverified")
+        payload = api.get_json(url.removeprefix(GITHUB_API_BASE_URL), max_bytes=512 * 1024)
+        if not isinstance(payload, Mapping):
+            raise FulfillmentUnavailable("exact-file-route-unverified")
+        if url == pull_url and any(
+            payload.get(key) != pull.get(key)
+            for key in ("number", "state", "draft", "title", "body", "head", "base")
+        ):
+            raise FulfillmentUnavailable("pr-observation-changed")
+        return payload
+
+    try:
+        exact_file_draft_route.verify(number, read, expected_head=head_sha)
+    except (exact_file_draft_route.VerificationFailure, subprocess.TimeoutExpired, OSError) as exc:
+        raise FulfillmentUnavailable("exact-file-route-unverified") from exc
+
+
 def _acquire(api: _GitHubApi, *, repository: str, event: Mapping[str, Any]) -> tuple[LandingSubject, _PullRecord]:
     if repository != bridge.GITHUB_REPOSITORY:
         raise FulfillmentUnavailable("repository-not-allowed")
@@ -213,7 +244,11 @@ def _acquire(api: _GitHubApi, *, repository: str, event: Mapping[str, Any]) -> t
             raise FulfillmentUnavailable("pull-request-invalid") from None
         linked, pr_thread_only = (), False
     else:
-        linked, pr_thread_only = (() if parent is None else (parent,)), parent is None
+        linked = () if parent is None else (parent,)
+        pr_thread_only = False
+        if parent is None and number in exact_file_draft_route.WORKSTREAMS:
+            _verify_exact_file_subject(api, number=number, head_sha=head_sha, pull=pull)
+            pr_thread_only = True
     subject = LandingSubject(repository=repository, linked_issue_numbers=linked, pr_number=number,
                              head_sha=head_sha, task_id=f"pr-{number}", pr_thread_only=pr_thread_only)
     return subject, _PullRecord(head_ref, head_repository)

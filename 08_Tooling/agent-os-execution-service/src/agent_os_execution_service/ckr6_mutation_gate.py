@@ -931,9 +931,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--issue-number",
         type=int,
         default=None,
-        help="Override the request thread. By default use the single authoritative "
-        "linked issue, or the authenticated PR thread when no issue is linked. "
-        "Ambiguous linkage is rejected.",
+        help="Explicit request thread. The trusted workflow may use the PR "
+        "thread only after verifying the exact-file Draft grant. Without an "
+        "override, one authoritative linked issue is required.",
     )
     parser.add_argument("--allowed-actor", required=False, default=DEFAULT_ALLOWED_ACTOR)
     args = parser.parse_args(argv)
@@ -962,7 +962,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         issue_number = args.issue_number
         if issue_number is None:
             parent = _pr_parent_issue(pull_request, pr_number)
-            issue_number = pr_number if parent is None else parent
+            if parent is None:
+                raise ValueError(ISSUE_LINK_MISSING)
+            issue_number = parent
+        elif issue_number == pr_number:
+            if pull_request.get("draft") is not True:
+                raise ValueError("PR-thread override requires a Draft")
+            if _pr_parent_issue(pull_request, pr_number) is not None:
+                raise ValueError(ISSUE_LINK_AMBIGUOUS)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         code = str(exc) if str(exc) in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
         decision = GateDecision(False, code, detail=str(exc) if code == EVENT_INVALID else "")
