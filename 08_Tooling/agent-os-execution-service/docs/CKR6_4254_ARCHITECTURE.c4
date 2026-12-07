@@ -1,12 +1,16 @@
-// Agent OS CKR6 architecture, reviewed against PR #4255 at
-// 314ae6d743da82766a0a0a1fe7bbdbf9a87ffbe0.
-// CURRENT and TARGET views must not be confused: a green manual CKR6 gate
-// does not prove the TARGET hosted lifecycle exists.
+// CKR6 AUTONOMOUS EXECUTION AND CONTRACT ARCHITECTURE
+// Standalone, combined LikeC4 project file for issue #4254 / PR #4255.
+// Current-code facts pinned to 7b55d669f28d868d99b2ddc8224b1d37bd990e62.
+// CURRENT and CANDIDATE do not imply deployed. TARGET is not implemented.
+// Do not load with CKR6_4254_ARCHITECTURE.c4 or CKR6_AUTONOMOUS_EXECUTION.c4
+// in the same project: this combined edition contains the definitions of both.
 
 specification {
   element actor
   element system
   element component
+  deploymentNode environment
+  deploymentNode runtime
 }
 
 model {
@@ -50,6 +54,174 @@ model {
   github.producer -> github.aggregate 'TARGET phase 4: authenticated exact-head result'
   github.aggregate -> trusted.approvalStore 'TARGET: independent current grant and revocation verification'
   github.aggregate -> github.pr 'TARGET: publish exact-head check, fail closed when stale'
+
+  // Detailed autonomous execution contracts (source, proposed producer, trust)
+  contracts = system 'CKR6 autonomous execution contracts' {
+    event = component 'PR head wake (CURRENT)' {
+      metadata {
+        source '.github/workflows/agent-os-ckr6-hosted-refresh.yml'
+        input 'repository, PR number, event head SHA'
+        trust 'wake-up only; never an approval'
+      }
+    }
+    observer = component 'plan_refresh (CURRENT, read only)' {
+      metadata {
+        source 'ckr6_hosted_refresh.py'
+        method 'plan_refresh(event, default_branch, transport)'
+        output 'RefreshPlan; request_posted is false'
+      }
+    }
+    host = component 'TrustedCoderHost (CURRENT)' {
+      metadata {
+        source 'ckr6_production/host.py'
+        methods 'register_pr_task_approval; refresh_pr_request'
+        caveat 'no deployed authoritative intake adapter proven'
+      }
+    }
+    grant = component 'ScopedTaskApproval (CURRENT)' {
+      metadata {
+        source 'ckr6_production/task_approval.py'
+        fields 'decision_id, task_id, issue_digest, allowed_paths, first_head_sha, expires_at'
+        rule 'data object is not itself a new authorization'
+      }
+    }
+    store = component 'ProtectedApprovalState (CANDIDATE)' {
+      metadata {
+        source 'ckr6_production/protected_state.py'
+        methods 'publish_active, revoke, read_active, snapshot'
+        state 'record, digest, revoked, latest_head'
+        boundary 'private persistent store; original_is_active must be trusted'
+      }
+    }
+    binder = component 'bind_current_task_head (CURRENT)' {
+      metadata {
+        source 'ckr6_production/task_approval.py'
+        method 'bind_current_task_head(transport, read_active, key, repository, pr_number, event_head, clock)'
+        checks 'live PR, issue digest, criteria, allowed paths, expiry, first-head ancestry'
+      }
+    }
+    verified = component 'VerifiedTaskHead (CURRENT)' {
+      metadata {
+        source 'ckr6_production/task_approval.py'
+        fields 'task_approval_id, issue_number, pr_number, head_sha, issue_digest, criteria, changed_paths'
+        rule 'exact-head input, not a CKR6 verdict'
+      }
+    }
+    progression = component 'Accepted-head CAS (CANDIDATE)' {
+      metadata {
+        source 'ckr6_production/protected_state.py'
+        methods 'require_progression; record_published_head'
+        state 'latest_accepted_head; active record; revocation'
+        limit 'publication proof callback requires independently verified implementation'
+      }
+    }
+    producer = component 'Trusted automatic producer (TARGET)' {
+      metadata {
+        responsibility 'on every new current head, invoke existing CKR6 engine'
+        trust 'trusted default-branch code, no privileged PR-head execution'
+        status 'production caller and durable queue unverified'
+      }
+    }
+    engine = component 'Existing CKR6 engine (REUSE)' {
+      metadata {
+        source 'ckr6_github_bridge.py and current CKR6 engine'
+        rule 'one materiality and lessons implementation; no second engine'
+      }
+    }
+    receipt = component 'Exact-head result evidence (TARGET)' {
+      metadata {
+        fields 'repository, pr_number, head_sha, approval_id, result_digest, producer_identity, evidence_refs'
+        rule 'independently authenticated; not a PR comment assertion'
+      }
+    }
+    aggregate = component 'Independent aggregate adapter (TARGET)' {
+      metadata {
+        checks 'producer, grant, issue criteria, revocation, live head, CKR6 evidence'
+        method 'publish exact-head verdict, then finalize cursor with trusted proof'
+        status 'not wired in PR #4255'
+      }
+    }
+    recovery = component 'Durable retry and supersession (TARGET)' {
+      metadata {
+        key 'repository + PR number + full head SHA + grant version'
+        retries 'bounded, idempotent, re-read authority and live head'
+        stop 'revoke, lost grant, out of scope, stale or ambiguous result'
+      }
+    }
+
+    event -> observer 'read current PR and prior request only'
+    event -> producer 'TARGET: wake per new head without manual command'
+    host -> grant 'get previously authenticated intake decision'
+    host -> store 'register_pr_task_approval -> publish_active'
+    producer -> store 'fresh active grant and revocation read'
+    store -> binder 'read_active for canonical exact-head checks'
+    binder -> verified 'return scoped immutable head binding'
+    verified -> progression 'check forward movement from accepted head'
+    producer -> engine 'invoke existing CKR6 evaluator for THIS head'
+    engine -> receipt 'emit authenticated, sufficient evaluation evidence'
+    receipt -> aggregate 'pass exact-head evidence, not authorization'
+    aggregate -> store 'reverify original grant and revocation'
+    aggregate -> progression 'commit cursor only after independently verified status'
+    recovery -> producer 'retry newest eligible head after revalidation'
+  }
+
+  lifecycle = system 'State and authority ownership (TARGET)' {
+    original = component 'Original grant active or revoked' {
+      metadata { owner 'authenticated intake authority; external to PR' }
+    }
+    active = component 'Active record and tombstone' {
+      metadata { owner 'protected store; missing record does not imply grant' }
+    }
+    cursor = component 'Latest accepted head cursor' {
+      metadata { owner 'protected store; compare and swap only' }
+    }
+    pending = component 'Pending head attempt' {
+      metadata { owner 'durable producer queue; key includes full SHA' }
+    }
+    verdict = component 'Current-head verdict and status' {
+      metadata { owner 'authoritative aggregate and GitHub status' }
+    }
+    original -> active 'independent eligibility and revocation check'
+    active -> cursor 'revocation and cursor share atomic storage decision'
+    pending -> verdict 'only verified producer result for exact head'
+    verdict -> cursor 'commit progression after verified publication'
+  }
+
+  github.pr -> contracts.event 'opened/synchronize/reopened wake'
+  trusted.intake -> lifecycle.original 'source of authorization'
+  contracts.store -> lifecycle.active 'owns active record and revocation tombstone'
+  contracts.progression -> lifecycle.cursor 'owns last accepted head and atomic CAS'
+  contracts.producer -> lifecycle.pending 'owns idempotent attempt and retry identity (TARGET)'
+  contracts.aggregate -> lifecycle.verdict 'owns independently verified status (TARGET)'
+  contracts.binder -> github.pr 're-fetch live SHA, issue and changed paths'
+  contracts.engine -> trusted.ckr6Engine 'REUSE existing evaluator, not duplicate logic'
+  contracts.aggregate -> github.pr 'TARGET: independent exact-head check status'
+  contracts.observer -> github.comments 'CURRENT: inspect old requests; does not POST'
+}
+
+deployment {
+  environment ckr6_target 'TARGET deployment topology - NOT LIVE' {
+    runtime githubService 'GitHub repository and checks' {
+      instanceOf github.pr
+      instanceOf github.comments
+    }
+    runtime defaultBranchActions 'Trusted default-branch Actions' {
+      instanceOf github.observer
+      instanceOf github.producer
+    }
+    runtime trustedRuntime 'Trusted Agent OS host' {
+      instanceOf trusted.intake
+      instanceOf trusted.headBinder
+      instanceOf trusted.ckr6Engine
+    }
+    runtime persistentStore 'Protected persistent state service' {
+      instanceOf trusted.approvalStore
+      instanceOf trusted.progressFence
+    }
+    runtime statusConsumer 'Independent status consumer' {
+      instanceOf github.aggregate
+    }
+  }
 }
 
 views {
@@ -104,5 +276,61 @@ views {
     github.producer -> github.aggregate 'Submit authenticated B result, not A replay'
     github.aggregate -> trusted.approvalStore 'Recheck revocation and cursor atomically'
     github.aggregate -> github.pr 'Publish B status; reject stale or missing proof'
+  }
+
+  // Object, state, deployment, and failure-recovery contract views
+  view ckr6_object_contracts {
+    title '1. CKR6 objects, methods, variables and callers'
+    description 'CURRENT and CANDIDATE are source-level only; TARGET means integration is missing.'
+    include contracts.**
+  }
+
+  view ckr6_state_ownership {
+    title '2. CKR6 durable state, authority and cursor ownership'
+    description 'No PR field, bot comment, or worker assertion may mint or restore an approval.'
+    include lifecycle.**
+    include contracts.store
+    include contracts.progression
+    include contracts.producer
+    include contracts.aggregate
+    include trusted.intake
+  }
+
+  deployment view ckr6_hosted_privileges {
+    title '3. TARGET hosted placement and privilege boundaries (not deployed)'
+    description 'No privileged checkout of PR head, ephemeral approval DB, or automatic ruleset changes.'
+    include ckr6_target.**
+  }
+
+  dynamic view ckr6_failure_recovery {
+    variant sequence
+    title '4. Autonomous current-head evaluation and failure recovery (TARGET)'
+    description 'Specifies required calls and failure behavior, not an implemented workflow.'
+    github.pr -> contracts.event 'new head B arrives; event is only a wake-up'
+    contracts.event -> contracts.producer 'enqueue B idempotently using full SHA'
+    contracts.producer -> contracts.store 'read current authenticated grant + revocation'
+    alt {
+      when 'grant absent, revoked, or unverifiable' {
+        contracts.store -> contracts.recovery 'BLOCK: require genuine human authorization'
+      }
+      else 'grant active and verifiable' {
+        contracts.producer -> contracts.binder 'bind exact head B, original issue criteria, changed paths'
+        contracts.binder -> contracts.progression 'reject rewind, sibling or stale B'
+        contracts.producer -> contracts.engine 'evaluate B through canonical CKR6 engine'
+        contracts.engine -> contracts.aggregate 'send authenticated exact-B receipt'
+        contracts.aggregate -> contracts.store 'recheck intake, revocation, head and evidence'
+        alt {
+          when 'B is superseded by C or revocation occurs' {
+            contracts.aggregate -> contracts.recovery 'invalidate B; do not publish a passing B status'
+            contracts.recovery -> contracts.producer 'start C only if original grant still active'
+          }
+          else 'B still current and evidence sufficient' {
+            contracts.aggregate -> github.pr 'publish check bound to B only'
+            contracts.aggregate -> contracts.progression 'CAS latest accepted head after status readback'
+          }
+        }
+      }
+    }
+    contracts.recovery -> contracts.store 'on restart: reconcile queue and current authority'
   }
 }
