@@ -85,6 +85,25 @@ def cgroup_delegation_available(candidates: tuple[str, ...]) -> bool:
     return False
 
 
+def live_group_members(
+    entries: list[str],
+    pgid: int,
+    read_stat: Callable[[int], tuple[int, str] | None],
+) -> list[int]:
+    """Select live members of one exact pgid; zombies cannot count as survivors."""
+    survivors: list[int] = []
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        stat = read_stat(int(entry))
+        if stat is None:
+            continue
+        pgrp, state = stat
+        if pgrp == pgid and state != "Z":
+            survivors.append(int(entry))
+    return sorted(survivors)
+
+
 def proc_filesystem_usable() -> tuple[bool, str]:
     """/proc must be listable and contain a numeric pid; no fallback."""
     try:
