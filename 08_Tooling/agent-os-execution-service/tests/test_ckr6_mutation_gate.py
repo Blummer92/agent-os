@@ -1090,7 +1090,7 @@ def test_cli_ambiguous_link_does_not_fallback_to_pr_thread(monkeypatch, capsys):
     event = {
         "pull_request": {
             "number": 4250,
-            "body": "Part of #3690\\nPart of #3691",
+            "body": "Part of #3690\nPart of #3691",
             "head": {
                 "sha": "a" * 40,
                 "ref": "gov-simplify/ckr6-pr-thread-routing",
