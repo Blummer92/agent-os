@@ -67,7 +67,7 @@ def _record(**changes: object) -> str:
 
 
 def _item(comment_id: int, login: object, body: object, created_at: str) -> dict[str, object]:
-    return {"id": comment_id, "user": {"login": login}, "created_at": created_at, "body": body}
+    return {"id": comment_id, "user": {"login": login, "id": 32861845 if login == OWNER else 101}, "created_at": created_at, "updated_at": created_at, "body": body}
 
 
 def _bot_items(count: int = 6, *, start_id: int = 100) -> list[dict[str, object]]:
@@ -87,7 +87,7 @@ class _Reader:
 
     def __init__(self, comments: list[dict[str, object]], *, owner_login: object = OWNER, owner_type: object = "User", error: Exception | None = None) -> None:
         self.comments = comments
-        self.owner = {"login": owner_login, "type": owner_type}
+        self.owner = {"login": owner_login, "id": 32861845, "type": owner_type}
         self.error = error
         self.calls: list[str] = []
 
@@ -148,11 +148,12 @@ def test_owner_record_among_many_bot_comments_is_current() -> None:
     assert result.evidence.authorization_id == execution_authorization_id(**RECORD)
 
 
-def test_snapshot_keeps_every_bot_comment_rather_than_dropping_them() -> None:
+def test_snapshot_filters_nonowner_comments_without_losing_completeness() -> None:
     reader = _Reader(_bot_items() + [_owner_item()])
     snapshot = _transport(reader).read_authorization_source(REPOSITORY, ISSUE)
     assert snapshot.comments_complete is True
-    assert [item.author_login for item in snapshot.comments] == [BOT] * 6 + [OWNER]
+    assert [item.author_login for item in snapshot.comments] == [OWNER]
+    assert snapshot.owner_account_id == 32861845
 
 
 def test_bot_comments_spanning_pagination_are_read_completely() -> None:
@@ -197,10 +198,9 @@ def test_malformed_bot_marker_body_does_not_block_owner_record() -> None:
     "login",
     ["[bot]", "github-actions[bot][bot]", "github actions[bot]", "-actions[bot]", "github-actions[BOT]", "github-actions[bot", "bot]", "github-actions[app]", "", " Blummer92", None, 7],
 )
-def test_malformed_comment_author_fails_closed_as_source_unavailable(login: object) -> None:
+def test_malformed_nonowner_metadata_does_not_poison_owner_grant(login: object) -> None:
     result = _through_host([_owner_item(), _item(600, login, CKR6_BOT_BODY, "2026-10-15T11:02:00Z")])
-    assert result.status is Status.NEEDS_DECISION
-    assert result.reason_codes == (Reason.SOURCE_UNAVAILABLE,)
+    assert result.status is Status.CURRENT
 
 
 @pytest.mark.parametrize("login", ["[bot]", "x[bot][bot]", "x [bot]", "x[BOT]"])
@@ -243,16 +243,15 @@ def test_incomplete_pagination_needs_decision() -> None:
 
 
 def test_duplicate_comment_ids_need_decision() -> None:
-    result = _through_host([_item(500, BOT, CKR6_BOT_BODY, "2026-10-15T10:00:00Z"), _owner_item(500)])
+    result = _through_host([_owner_item(500), _owner_item(500, created_at="2026-10-15T11:02:00Z")])
     assert result.status is Status.NEEDS_DECISION
     assert result.reason_codes == (Reason.SOURCE_AMBIGUOUS,)
 
 
-def test_oversize_bot_comment_still_fails_closed() -> None:
+def test_oversize_nonowner_comment_cannot_exhaust_owner_snapshot() -> None:
     huge = "x" * (MAX_COMMENT_BYTES + 1)
     result = _through_host([_item(600, BOT, huge, "2026-10-15T10:00:00Z"), _owner_item()])
-    assert result.status is Status.NEEDS_DECISION
-    assert result.reason_codes == (Reason.SOURCE_UNAVAILABLE,)
+    assert result.status is Status.CURRENT
 
 
 @pytest.mark.parametrize(
@@ -359,3 +358,52 @@ def test_human_approval_custody_ignores_bot_approval_command() -> None:
     )
     assert result.authorizer_id == OWNER
     assert result.source_comment_id == 500
+
+
+def test_513_untrusted_comments_do_not_exhaust_authorization_snapshot() -> None:
+    items = _bot_items(513) + [_owner_item(comment_id=8000)]
+    reader = _Reader(items)
+    snapshot = _transport(reader).read_authorization_source(REPOSITORY, ISSUE)
+    assert snapshot.comments_complete is True
+    assert len(snapshot.comments) == 1
+    assert reader.calls.count(f"/repos/{REPOSITORY}/issues/{ISSUE}/comments") == 6
+    assert _reacquire(_transport(_Reader(items))).status is Status.CURRENT
+
+
+@pytest.mark.parametrize("tamper", ("edited", "missing-updated", "account-mismatch", "missing-account"))
+def test_owner_grant_provenance_failure_cannot_authorize(tamper: str) -> None:
+    owner = _owner_item()
+    if tamper == "edited":
+        owner["updated_at"] = "2026-10-15T11:03:00Z"
+    elif tamper == "missing-updated":
+        owner.pop("updated_at")
+    elif tamper == "account-mismatch":
+        owner["user"]["id"] = 101
+    else:
+        owner["user"].pop("id")
+    result = _through_host([owner])
+    assert result.status is Status.NEEDS_DECISION
+    assert result.reason_codes in (
+        (Reason.TRUSTED_RECORD_MALFORMED,),
+        (Reason.SOURCE_UNAVAILABLE,),
+    )
+    assert result.evidence is None
+
+
+def test_owner_approval_comment_edit_cannot_be_trusted() -> None:
+    provenance = "pre-publication-evidence:" + "a" * 64
+    owner = _owner_item(body=f"/agent-os approve-candidate {provenance}")
+    owner["updated_at"] = "2026-10-15T11:03:00Z"
+    with pytest.raises(human_approval_custody.HumanApprovalCustodyError, match="human-approval-provenance-unverified"):
+        human_approval_custody.reacquire_human_approval_decision(
+            transport=_transport(_Reader([owner])),
+            repository=REPOSITORY, issue_number=ISSUE,
+            candidate_provenance_id=provenance,
+        )
+
+
+def test_larger_than_default_old_read_limit_fails_closed_if_incomplete() -> None:
+    items = _bot_items(701) + [_owner_item(comment_id=9000)]
+    result = _reacquire(_transport(_Reader(items), max_comment_pages=6))
+    assert result.status is Status.NEEDS_DECISION
+    assert result.reason_codes == (Reason.SOURCE_INCOMPLETE,)
