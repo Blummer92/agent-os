@@ -80,7 +80,7 @@ class GatewayRpcServer:
                 line = reader.readline(MAX_FRAME_BYTES + 1)
                 if not line:
                     return
-                if len(line) > MAX_FRAME_BYTES and not line.endswith(b"\n"):
+                if len(line) > MAX_FRAME_BYTES:
                     while not line.endswith(b"\n"):  # discard the rest of the oversized frame: no desync
                         line = reader.readline(MAX_FRAME_BYTES)
                         if not line:
