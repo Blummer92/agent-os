@@ -46,6 +46,15 @@ from workflow_scheduler.execution.single_issue_pilot import (
     PilotExecutionRequest,
 )
 
+from ._posix_process_primitives import (
+    cgroup_delegation_available as _probe_cgroup_delegation,
+    proc_filesystem_usable as _proc_filesystem_usable,
+    read_proc_stat as _read_proc_stat,
+    resolve_rlimit_key as _resolve_shared_rlimit_key,
+    rlimit_display_name as _shared_rlimit_display_name,
+    validate_rlimits as _validate_shared_rlimits,
+)
+
 POSIX_SUPPORTED = os.name == "posix"
 
 MAX_ARGV_ITEMS = 64
@@ -114,54 +123,25 @@ class PosixProcessSurvivorError(RuntimeError):
 
 
 def _resolve_rlimit_key(key: object) -> int:
-    """Resolve an rlimit key to a ``resource.RLIMIT_*`` constant.
-
-    Accepts the constant itself or its exact name (``"RLIMIT_NPROC"``).
-    Anything else fails closed at launch time, never silently skipped.
-    """
-    if _resource is None:  # pragma: no cover - _require_posix already failed
-        raise PosixProcessAdapterError("the resource module is unavailable")
-    if isinstance(key, int) and not isinstance(key, bool):
-        return key
-    if isinstance(key, str):
-        resolved = getattr(_resource, key, None)
-        if isinstance(resolved, int) and not isinstance(resolved, bool):
-            return resolved
-    raise PosixProcessAdapterError(f"unknown rlimit key: {key!r}")
+    """Resolve an rlimit key with this adapter's exact pre-spawn error type."""
+    return _resolve_shared_rlimit_key(
+        key, resource_module=_resource, error_type=PosixProcessAdapterError
+    )
 
 
 def _validate_rlimits(
     rlimits: Mapping[object, tuple[int, int]] | None,
 ) -> dict[int, tuple[int, int]]:
-    """Validate the caller-supplied rlimit map before any process is spawned."""
-    if rlimits is None:
-        return {}
-    validated: dict[int, tuple[int, int]] = {}
-    for key, bounds in rlimits.items():
-        if (
-            not isinstance(bounds, (tuple, list))
-            or len(bounds) != 2
-            or not all(isinstance(v, int) and not isinstance(v, bool) for v in bounds)
-        ):
-            raise PosixProcessAdapterError(
-                f"rlimit {key!r} must map to a (soft, hard) int pair, got {bounds!r}"
-            )
-        soft, hard = int(bounds[0]), int(bounds[1])
-        if soft < -1 or hard < -1:
-            raise PosixProcessAdapterError(
-                f"rlimit {key!r} bounds must be >= -1 (RLIM_INFINITY), got {(soft, hard)}"
-            )
-        validated[_resolve_rlimit_key(key)] = (soft, hard)
-    return validated
+    """Validate all bounds before spawning, preserving the adapter's errors."""
+    return _validate_shared_rlimits(
+        rlimits, resolve_key=_resolve_rlimit_key, error_type=PosixProcessAdapterError
+    )
 
 
 def _rlimit_display_name(res: int) -> str:
-    """Best-effort ``RLIMIT_*`` name for a constant, for evidence records."""
+    """Preserve the adapter's original best-effort evidence labels."""
     assert _resource is not None
-    for name in dir(_resource):
-        if name.startswith("RLIMIT_") and getattr(_resource, name) == res:
-            return name
-    return str(res)
+    return _shared_rlimit_display_name(res, _resource)
 
 
 def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
@@ -174,31 +154,6 @@ def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
     assert _resource is not None
     for res, (soft, hard) in rlimits.items():
         _resource.setrlimit(res, (soft, hard))
-
-
-def _read_proc_stat(pid: int) -> tuple[int, str] | None:
-    """Return ``(pgrp, state)`` for a pid, or None if it vanished/unreadable.
-
-    A process in another uid's session can never share our fresh pgid, so
-    an unreadable entry is skipped rather than treated as a survivor; a
-    vanished pid is simply gone.
-    """
-    try:
-        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as handle:
-            text = handle.read()
-    except (FileNotFoundError, ProcessLookupError, PermissionError, OSError):
-        return None
-    # comm may contain spaces/parens; the fields after the last ')' are stable.
-    tail = text.rsplit(")", 1)
-    if len(tail) != 2:
-        return None
-    fields = tail[1].split()
-    if len(fields) < 4:
-        return None
-    try:
-        return int(fields[2]), fields[0]
-    except ValueError:
-        return None
 
 
 def _pgid_live_survivors(pgid: int) -> list[int]:
@@ -266,28 +221,8 @@ CGROUP2_MOUNT_CANDIDATES = ("/sys/fs/cgroup", "/sys/fs/cgroup/unified")
 
 
 def _cgroup_delegation_available() -> bool:
-    """Actively probe for a writable cgroup v2 subtree.
-
-    Reports True only if a cgroup2 mount exists AND a probe directory can
-    be created and removed inside it. In container venues (read-only
-    ``/sys/fs/cgroup``) this reports False -- which the attestation
-    records honestly instead of treating as fatal.
-    """
-    for candidate in CGROUP2_MOUNT_CANDIDATES:
-        controllers = os.path.join(candidate, "cgroup.controllers")
-        if not os.path.isfile(controllers):
-            continue
-        probe = os.path.join(candidate, f".agentos-pg-preflight-{os.getpid()}")
-        try:
-            os.mkdir(probe)
-        except OSError:
-            continue
-        try:
-            os.rmdir(probe)
-        except OSError:
-            pass
-        return True
-    return False
+    """Probe the same bounded cgroup candidates for venue attestation."""
+    return _probe_cgroup_delegation(CGROUP2_MOUNT_CANDIDATES)
 
 
 def _setpgid_probe() -> tuple[bool, str]:
@@ -316,17 +251,6 @@ def _setpgid_probe() -> tuple[bool, str]:
         return True, ""
     finally:
         _silent_kill(proc)
-
-
-def _proc_filesystem_usable() -> tuple[bool, str]:
-    """/proc must be listable: the survivor scan has no pgrep fallback."""
-    try:
-        entries = os.listdir("/proc")
-    except OSError as exc:
-        return False, f"/proc is not listable: {exc}"
-    if not any(entry.isdigit() for entry in entries):
-        return False, "/proc contains no numeric pid entries"
-    return True, ""
 
 
 def _os_name() -> str:
