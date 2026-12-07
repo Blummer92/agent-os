@@ -1307,7 +1307,7 @@ def _native_aggregate_present(pr: PullRequestMergeEvidence) -> bool:
 
 def _current_merge_binding(
     pr: PullRequestMergeEvidence,
- ) -> MergeAuthorizationBindingV2:
+) -> MergeAuthorizationBindingV2:
     """Build the canonical v1.2 binding from exact current PR facts."""
     return MergeAuthorizationBindingV2(
         repository=pr.repository,
