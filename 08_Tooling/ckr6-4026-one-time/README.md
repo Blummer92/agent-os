@@ -17,6 +17,7 @@ code, a synthetic fixture, a validation test, and the workflow itself.
 |---|---|---|
 | `capture_snapshot.py` | Canonical capture (pinned selector) | `072bf22dca2c05f86a53a17dff48d7ebfefadc87aecf0a1454b38da6b082e96d` |
 | `replay.py` | Blind replay harness (pinned selector `cd068fc9…`) | `2ca9f0a472ad037866c3f6db7472eaf08cd70782b85ec81b7b829f0886ee2ff8` |
+| `validate_export.py` | Capture and prediction/diagnostic integrity checks | `d94544d62c932e9138778b4958d22c5f0b337deafea192f8866921db788f28a7` |
 | `dry-run-fixture/` | Synthetic one-case request + synthetic snapshot (no real data) | — |
 | `test_package.py` | Pytest package validation (use pytest --collect-only for the count) | — |
 
@@ -39,10 +40,12 @@ How the run works (workflow `.github/workflows/agent-os-ckr6-4026-capture-replay
    paths with one fake case and no Notion token: the job fetches the inputs,
    runs the pinned selector on the synthetic fixture, and exports the
    one-case output only after verifying the expected synthetic selection and
-   diagnostics. The workflow reads back each export at the pushed commit and
-   checks its hash. The reviewer independently retrieves and verifies those bytes. `full` mode first verifies the owner-approved
-   dry-run receipt (hash supplied at dispatch) and stops before the capture
-   unless the receipt and its exact checkout and workflow SHAs match.
+   diagnostics. Each checkout gets its own immutable
+   `runs/dry-run/<checkout-sha>/` receipt. A main advance needs a new rehearsal
+   for the new SHA; it does not overwrite the prior receipt. Obtain the hash
+   from the private readback. Full mode verifies that receipt, its exported
+   bytes, exact checkout, workflow SHA and ref, and stable private repository
+   ID before reserving capture.
 3. **Capture** the canonical catalog once (existing read-only Notion binding).
    A non-force push reserves the sole capture before Notion is accessed.
    The marker stays even if capture fails or is interrupted. The raw snapshot
@@ -52,11 +55,18 @@ How the run works (workflow `.github/workflows/agent-os-ckr6-4026-capture-replay
    **ZIP B and the arm key are out of this job** — the coordinator masks the
    predictions after receipt, before any reviewer sees them. The full export
    contains 5,000 prediction/diagnostic pairs (500 cases × 2 views × 5 arms),
-   including unscorable cases. Historical eligibility is not tested: no verified
+   including unscorable cases. Before export it verifies the snapshot page
+   chain and totals, the full matrix, frozen request and selector identity,
+   and that completed rows have agreeing selections and read diagnostics.
+   This checks evidence consistency, not the relevance labels. Historical
+   eligibility is not tested: no verified
    run-time snapshots exist. The dry run still checks unavailable vs abstention.
 5. **Publish only a sanitized completion receipt** (step summary: counts,
-   hashes, run ID). No artifact export. Retire the workflow and this
-   directory after the run is verified.
+   hashes, run ID), only after reading back every exported file from the
+   exact private commit and checking its hash. Full export stays on the
+   reservation commit; a rejected push or missing readback is not success.
+   Do not reset a consumed reservation after interruption. No artifact
+   export. Retire the workflow and this directory after verification.
 
 Private route (owner to confirm): `vars.CKR6_4026_PRIVATE_REPO` (the private
 repo; inputs under `inputs/`, exports under `runs/`) and

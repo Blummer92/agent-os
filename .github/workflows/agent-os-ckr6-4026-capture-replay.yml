@@ -79,7 +79,7 @@ on:
         default: dry-run
         required: true
       dry_run_receipt_sha256:
-        description: "Full mode only: sha256 of the owner-approved dry-run manifest (runs/dry-run/manifest.json in the private repo). The run stops before capture if it does not match the exact rehearsed checkout and workflow."
+        description: "Full mode only: sha256 of the owner-approved dry-run manifest (runs/dry-run/<checkout-sha>/manifest.json in the private repo). The run stops before capture if it does not match the exact rehearsed checkout and workflow."
         type: string
         required: false
 
@@ -118,6 +118,9 @@ jobs:
           test -n "$PRIVATE_REPO"
           test -n "$GH_TOKEN"
           test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          private_id="$(gh api "repos/$PRIVATE_REPO" --jq '.id')"
+          [[ "$private_id" =~ ^[1-9][0-9]*$ ]]
+          printf 'CKR6_PRIVATE_REPO_ID=%s\n' "$private_id" >> "$GITHUB_ENV"
           gh repo clone "$PRIVATE_REPO" "$RUNNER_TEMP/ckr6-4026-private" -- --depth 1 --filter=blob:none --no-checkout
           cd "$RUNNER_TEMP/ckr6-4026-private"
           if [[ "$MODE" == dry-run ]]; then
@@ -151,7 +154,7 @@ jobs:
           python3 - <<'PYBLOCK'
           import hashlib, json, os
           from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026-private/runs/dry-run"
+          root = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026-private/runs/dry-run" / os.environ["GITHUB_SHA"]
           data = (root / "manifest.json").read_bytes()
           m = json.loads(data)
           names = ("predictions.jsonl", "diagnostics.jsonl")
@@ -161,6 +164,9 @@ jobs:
                   or m.get("selector_commit") != "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5"
                   or m.get("workflow_commit") != os.environ["GITHUB_SHA"]
                   or m.get("workflow_sha") != os.environ["GITHUB_WORKFLOW_SHA"]
+                  or m.get("workflow_ref") != os.environ["GITHUB_WORKFLOW_REF"]
+                  or m.get("source_repository") != os.environ["GITHUB_REPOSITORY"]
+                  or m.get("destination_repository_id") != os.environ["CKR6_PRIVATE_REPO_ID"]
                   or not str(m.get("run_id", "")).isdecimal()
                   or m.get("run_attempt") != "1"
                   or m.get("counts", {}).get("predictions_total") != 15
@@ -272,6 +278,9 @@ jobs:
               "selector_commit": "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5",
               "workflow_commit": os.environ["GITHUB_SHA"],
               "workflow_sha": os.environ["GITHUB_WORKFLOW_SHA"],
+              "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
+              "source_repository": os.environ["GITHUB_REPOSITORY"],
+              "destination_repository_id": os.environ["CKR6_PRIVATE_REPO_ID"],
               "run_id": os.environ["GITHUB_RUN_ID"],
               "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "counts": {"predictions_total": len(preds), "by_view_status": [{"view": v, "status": s, "count": n} for (v, s), n in sorted(Counter((r["view"], r["status"]) for r in preds).items())]},
@@ -284,21 +293,18 @@ jobs:
           PY
           gh auth setup-git
           cd "$RUNNER_TEMP/ckr6-4026-private"
-          git pull --ff-only
-          mkdir -p runs
-          mkdir runs/dry-run
-          cp "$RUNNER_TEMP/ckr6-4026/export/predictions.jsonl" "$RUNNER_TEMP/ckr6-4026/export/diagnostics.jsonl" "$RUNNER_TEMP/ckr6-4026/export/manifest.json" runs/dry-run/
-          git add runs/dry-run
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test ! -L runs && test ! -L runs/dry-run
+          mkdir -p runs/dry-run
+          DEST="runs/dry-run/$GITHUB_SHA"
+          mkdir "$DEST"
+          cp "$RUNNER_TEMP/ckr6-4026/export/predictions.jsonl" "$RUNNER_TEMP/ckr6-4026/export/diagnostics.jsonl" "$RUNNER_TEMP/ckr6-4026/export/manifest.json" "$DEST/"
+          git add -- "$DEST"
           git -c user.name="agent-os-ckr6-4026" -c user.email="ckr6-4026@users.noreply.github.com" commit -m "CKR6 #4026 dry-run receipt (run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT})"
           test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          test "$(gh api "repos/$PRIVATE_REPO" --jq '.id')" = "$CKR6_PRIVATE_REPO_ID"
           git push
-          published="$(git rev-parse HEAD)"
-          for name in predictions.jsonl diagnostics.jsonl manifest.json; do
-            expected="$(sha256sum "runs/dry-run/$name" | cut -d ' ' -f 1)"
-            actual="$(gh api -H 'Accept: application/vnd.github.raw+json' \
-              "repos/$PRIVATE_REPO/contents/runs/dry-run/$name?ref=$published" | sha256sum | cut -d ' ' -f 1)"
-            test "$actual" = "$expected"
-          done
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Reserve one full capture in the private destination
         if: ${{ inputs.mode == 'full' }}
@@ -308,6 +314,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          test "$(gh api "repos/$PRIVATE_REPO" --jq '.id')" = "$CKR6_PRIVATE_REPO_ID"
           gh auth setup-git
           cd "$RUNNER_TEMP/ckr6-4026-private"
           # Stay on the verified input checkout. A moved destination or an
@@ -358,39 +365,22 @@ jobs:
           import hashlib
           import json
           import os
+          import sys
           from collections import Counter
           from pathlib import Path
 
+          sys.path.insert(0, str(Path("08_Tooling/ckr6-4026-one-time").resolve()))
+          from validate_export import validate_full_export
+
           run = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026"
-          replay_dir = run / "replay"
+          frozen = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026-private/inputs/requests.jsonl"
+          preds, report, receipt = validate_full_export(run, frozen)
           export = run / "export"
-          export.mkdir(parents=True, exist_ok=True)
+          export.mkdir(parents=True, exist_ok=False)
 
           def sha256_file(path: Path) -> str:
               return hashlib.sha256(path.read_bytes()).hexdigest()
 
-          receipt = json.loads((run / "snapshot" / "receipt.json").read_text())
-          assert receipt["complete"] is True and receipt["total_rows"] > 0, "snapshot receipt is not complete"
-
-          preds = [json.loads(line) for line in (replay_dir / "predictions.jsonl").read_text().splitlines() if line.strip()]
-          report = [json.loads(line) for line in (replay_dir / "selection_report.jsonl").read_text().splitlines() if line.strip()]
-          frozen = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4026-private/inputs/requests.jsonl"
-          cases = {json.loads(line)["case_id"] for line in frozen.read_text().splitlines()}
-          expected = {
-              (case, view, arm)
-              for case in cases
-              for view in ("retrospective", "draft")
-              for arm in ("baseline", "V5.71", "V5.73", "V5.74", "V5.77")
-          }
-
-          def key(row):
-              return row["case_id"], row["view"], row["arm"]
-
-          if len(cases) != 500 or len(preds) != 5000 or {key(row) for row in preds} != expected:
-              raise SystemExit("full predictions must cover the frozen 500-case, two-view matrix")
-          if (len(report) != len(preds)
-                  or any((key(p), p["status"]) != (key(r), r["status"]) for p, r in zip(preds, report))):
-              raise SystemExit("full prediction and diagnostics rows disagree")
           # No arm key anywhere in this job: predictions keep arm names; the
           # coordinator masks them after receipt, before any reviewer sees
           # them. ZIP B never enters the runner.
@@ -405,6 +395,9 @@ jobs:
               "selector_commit": "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5",
               "workflow_commit": os.environ["GITHUB_SHA"],
               "workflow_sha": os.environ["GITHUB_WORKFLOW_SHA"],
+              "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
+              "source_repository": os.environ["GITHUB_REPOSITORY"],
+              "destination_repository_id": os.environ["CKR6_PRIVATE_REPO_ID"],
               "run_id": os.environ["GITHUB_RUN_ID"],
               "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "snapshot": {
@@ -427,21 +420,54 @@ jobs:
           PY
           gh auth setup-git
           cd "$RUNNER_TEMP/ckr6-4026-private"
-          git pull --ff-only
+          # Publish from the exact reserved commit; divergence is a failed export.
+          cmp -s runs/full-reservation/claim <(printf '%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA")
+          test ! -L runs
           DEST="runs/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-full"
-          mkdir -p "$DEST"
+          mkdir "$DEST"
           cp "$RUNNER_TEMP/ckr6-4026/export/predictions.jsonl" "$RUNNER_TEMP/ckr6-4026/export/diagnostics.jsonl" "$RUNNER_TEMP/ckr6-4026/export/receipt.json" "$RUNNER_TEMP/ckr6-4026/export/manifest.json" "$DEST/"
-          git add "$DEST"
+          git add -- "$DEST"
           git -c user.name="agent-os-ckr6-4026" -c user.email="ckr6-4026@users.noreply.github.com" commit -m "CKR6 #4026 full-run export (run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT})"
           test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          test "$(gh api "repos/$PRIVATE_REPO" --jq '.id')" = "$CKR6_PRIVATE_REPO_ID"
           git push
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify published private export at the pushed commit
+        id: verify-export
+        env:
+          GH_TOKEN: ${{ secrets.CKR6_4026_PRIVATE_TOKEN }}
+          PRIVATE_REPO: ${{ vars.CKR6_4026_PRIVATE_REPO }}
+          MODE: ${{ inputs.mode }}
+          PUBLISHED: ${{ steps.export-dry-run.outputs.commit || steps.export-full.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$PUBLISHED" =~ ^[0-9a-f]{40}$ ]]
+          test "$(gh repo view "$PRIVATE_REPO" --json nameWithOwner,visibility --jq 'select(.visibility == "PRIVATE") | .nameWithOwner')" = "$PRIVATE_REPO"
+          test "$(gh api "repos/$PRIVATE_REPO" --jq '.id')" = "$CKR6_PRIVATE_REPO_ID"
+          cd "$RUNNER_TEMP/ckr6-4026-private"
+          test "$(git rev-parse HEAD)" = "$PUBLISHED"
+          files=(predictions.jsonl diagnostics.jsonl manifest.json)
+          if [[ "$MODE" == dry-run ]]; then
+            DEST="runs/dry-run/$GITHUB_SHA"
+          elif [[ "$MODE" == full ]]; then
+            DEST="runs/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-full"
+            files+=(receipt.json)
+          else
+            exit 1
+          fi
+          for name in "${files[@]}"; do
+            expected="$(sha256sum "$DEST/$name" | cut -d ' ' -f 1)"
+            actual="$(gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$PRIVATE_REPO/contents/$DEST/$name?ref=$PUBLISHED" | sha256sum | cut -d ' ' -f 1)"
+            test "$actual" = "$expected"
+          done
 
       - name: Publish sanitized completion receipt
         if: ${{ always() }}
         env:
           INPUT_MODE: ${{ inputs.mode }}
-          EXPORT_DRY_OUTCOME: ${{ steps.export-dry-run.outcome }}
-          EXPORT_FULL_OUTCOME: ${{ steps.export-full.outcome }}
+          VERIFIED_EXPORT_OUTCOME: ${{ steps.verify-export.outcome }}
         run: |
           python3 - <<'PY'
           import json
@@ -453,7 +479,7 @@ jobs:
               summary.write("## Agent OS CKR6 #4026 one-time capture and replay\n\n")
               summary.write(f"Mode: `{os.environ.get('INPUT_MODE', 'unknown')}`\n\n")
               manifest_path = root / "manifest.json"
-              if "success" in (os.environ.get("EXPORT_DRY_OUTCOME"), os.environ.get("EXPORT_FULL_OUTCOME")) and manifest_path.exists():
+              if os.environ.get("VERIFIED_EXPORT_OUTCOME") == "success" and manifest_path.is_file():
                   m = json.loads(manifest_path.read_text())
                   if m["mode"] == "dry-run":
                       summary.write(f"Dry-run predictions exported: `{m['counts']['predictions_total']}`\n\n")

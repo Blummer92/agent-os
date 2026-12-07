@@ -26,6 +26,7 @@ ROOT = HERE.parents[1]  # the repo root (in the staging package: pr-package/)
 WORKFLOW = ROOT / ".github" / "workflows" / "agent-os-ckr6-4026-capture-replay.yml"
 
 EXPECTED_CODE = {
+    "validate_export.py": "d94544d62c932e9138778b4958d22c5f0b337deafea192f8866921db788f28a7",
     "capture_snapshot.py": "072bf22dca2c05f86a53a17dff48d7ebfefadc87aecf0a1454b38da6b082e96d",
     "replay.py": "2ca9f0a472ad037866c3f6db7472eaf08cd70782b85ec81b7b829f0886ee2ff8",
 }
@@ -163,9 +164,12 @@ def _run_python_step(name, monkeypatch, tmp_path, **extra):
     import re
 
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.syspath_prepend(str(HERE))
     for key, value in {
         "GITHUB_SHA": "fixture", "GITHUB_WORKFLOW_SHA": "fixture",
-        "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", **extra,
+        "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_REPOSITORY": "owner/source", "GITHUB_WORKFLOW_REF": "owner/source/workflow@main",
+        "CKR6_PRIVATE_REPO_ID": "1234", **extra,
     }.items():
         monkeypatch.setenv(key, value)
     steps = _workflow()["jobs"]["capture-replay"]["steps"]
@@ -183,9 +187,7 @@ def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
     replay.mkdir(parents=True)
     snapshot = root / "snapshot"
     snapshot.mkdir()
-    (snapshot / "receipt.json").write_text(json.dumps(
-        {"complete": True, "total_rows": 1, "pages": [{}], "captured_utc": "fixture"}
-    ))
+    _capture_fixture(snapshot)
     for mode, name, count in (
         ("dry-run", "Freeze dry-run", 15), ("full", "Freeze predictions", 5000),
     ):
@@ -212,32 +214,62 @@ def test_both_export_manifests_and_dry_run_gate(tmp_path, monkeypatch):
             + (("receipt.json",) if mode == "full" else ())
         }
         if mode == "dry-run":
-            received = tmp_path / "ckr6-4026-private/runs/dry-run"
+            received = tmp_path / "ckr6-4026-private/runs/dry-run/fixture"
             shutil.copytree(export, received)
             sha = hashlib.sha256(payload).hexdigest()
             _run_python_step("Preflight gate", monkeypatch, tmp_path, EXPECTED_RECEIPT_SHA256=sha)
             with pytest.raises(SystemExit, match="did not verify"):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path,
                                  EXPECTED_RECEIPT_SHA256=sha, GITHUB_WORKFLOW_SHA="wrong")
+            shutil.copytree(received, received.with_name("different-checkout"))
             with pytest.raises(SystemExit, match="did not verify"):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path,
                                  EXPECTED_RECEIPT_SHA256=sha, GITHUB_SHA="different-checkout")
             with pytest.raises(SystemExit, match="did not verify"):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path, EXPECTED_RECEIPT_SHA256="0" * 64)
+            for field in ("GITHUB_REPOSITORY", "GITHUB_WORKFLOW_REF", "CKR6_PRIVATE_REPO_ID"):
+                with pytest.raises(SystemExit, match="did not verify"):
+                    _run_python_step("Preflight gate", monkeypatch, tmp_path,
+                                     EXPECTED_RECEIPT_SHA256=sha, **{field: "different"})
             (received / "predictions.jsonl").write_text("unexpected contents")
             with pytest.raises(SystemExit, match="did not verify"):
                 _run_python_step("Preflight gate", monkeypatch, tmp_path, EXPECTED_RECEIPT_SHA256=sha)
+        shutil.rmtree(export)
+
+
+def _capture_fixture(snapshot):
+    page = {"has_more": False, "next_cursor": None, "results": [{}]}
+    raw = json.dumps(page).encode()
+    (snapshot / "page_000.json").write_bytes(raw)
+    receipt = {
+        "schema": "ckr500-canonical-snapshot/v1",
+        "selector_commit": "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5",
+        "complete": True, "total_rows": 1, "captured_utc": "2026-12-01T00:00:00Z",
+        "pages": [{"file": "page_000.json", "rows": 1, "sha256": hashlib.sha256(raw).hexdigest(),
+                   "has_more": False, "next_cursor_present": False}],
+    }
+    (snapshot / "receipt.json").write_text(json.dumps(receipt))
 
 
 def _full_output(replay, defect=None):
     frozen = replay.parents[1] / "ckr6-4026-private" / "inputs" / "requests.jsonl"
     frozen.parent.mkdir(parents=True)
     cases = [f"case-{n}" for n in range(500)]
-    frozen.write_text("".join(json.dumps({"case_id": case}) + "\n" for case in cases))
-    rows = [{"case_id": case, "view": view, "arm": arm, "status": "complete"}
+    frozen.write_text("".join(json.dumps({
+        "case_id": case, "status": "scorable", "pr": 1, "audited_head_sha": "a" * 40,
+    }) + "\n" for case in cases))
+    receipt = json.loads((replay.parent / "snapshot/receipt.json").read_text())
+    receipt_id = hashlib.sha256(json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    rows = [{"case_id": case, "view": view, "arm": arm, "status": "complete", "selected_ids": []}
             for case in cases for view in ("retrospective", "draft")
             for arm in ("baseline", "V5.71", "V5.73", "V5.74", "V5.77")]
-    report = rows.copy()
+    report = [dict(row, pr=1, audited_head_sha="a" * 40, selector_commit=receipt["selector_commit"],
+                   ran=True, corpus_sha256="b" * 64, snapshot_receipt_sha256=receipt_id,
+                   snapshot_rows=receipt["total_rows"], canonical_status="insufficient",
+                   reason_codes=["no-relevant-candidate"], replay_calls=["page-0"],
+                   diagnostics={"read_count": 1, "incomplete_reason_code": "none",
+                                "retrieval_reason_code": "none", "selection_basis": "no-relevant-signal"},
+                   selected_lesson_ids=[]) for row in rows]
     if defect == "missing":
         report.pop()
     if defect == "wrong-status":
@@ -245,7 +277,31 @@ def _full_output(replay, defect=None):
     if defect == "wrong-key":
         report[0] = report[1]
     if defect == "duplicate-prediction":
-        rows[0] = report[0] = rows[1]
+        rows[0], report[0] = rows[1], report[1]
+    if defect == "wrong-selection":
+        report[0]["selected_lesson_ids"] = ["SYNTH-122"]
+    if defect == "missing-evidence":
+        report[0].pop("corpus_sha256")
+    if defect == "wrong-provenance":
+        report[0]["audited_head_sha"] = "c" * 40
+    if defect == "wrong-selector":
+        report[0]["selector_commit"] = "c" * 40
+    if defect == "wrong-receipt":
+        report[0]["snapshot_receipt_sha256"] = "c" * 64
+    if defect == "inconsistent-corpus":
+        report[10]["corpus_sha256"] = "c" * 64
+    if defect == "incomplete-read":
+        report[0]["diagnostics"]["read_count"] = 0
+    if defect == "unknown-status":
+        report[0]["status"] = rows[0]["status"] = "unexpected"
+    if defect == "false-abstention":
+        rows[0]["status"] = report[0]["status"] = "unavailable"
+        report[0].update(ran=False, reason="ineligible")
+    if defect == "receipt-count":
+        receipt["total_rows"] += 1
+        (replay.parent / "snapshot/receipt.json").write_text(json.dumps(receipt))
+    if defect == "page-bytes":
+        (replay.parent / "snapshot/page_000.json").write_text("{}")
     for name, items in (("predictions", rows), ("selection_report", report)):
         (replay / f"{name}.jsonl").write_text("".join(json.dumps(row) + "\n" for row in items))
 
@@ -253,19 +309,28 @@ def _full_output(replay, defect=None):
 @pytest.mark.parametrize("defect,message", [
     ("missing", "rows disagree"), ("wrong-status", "rows disagree"),
     ("wrong-key", "rows disagree"), ("duplicate-prediction", "frozen 500-case"),
+    ("wrong-selection", "selections disagree"),
+    ("missing-evidence", "diagnostic evidence"),
+    ("wrong-provenance", "frozen request and selector"),
+    ("wrong-selector", "frozen request and selector"),
+    ("wrong-receipt", "diagnostic evidence"),
+    ("inconsistent-corpus", "diagnostic evidence"),
+    ("incomplete-read", "verified read"),
+    ("unknown-status", "unsupported replay status"),
+    ("false-abstention", "must not look like abstention"),
+    ("receipt-count", "capture receipt and page totals disagree"),
+    ("page-bytes", "capture page digest mismatch"),
 ])
 def test_full_export_refuses_inconsistent_rows(tmp_path, monkeypatch, defect, message):
     root = tmp_path / "ckr6-4026"
     replay = root / "replay"
     replay.mkdir(parents=True)
     (root / "snapshot").mkdir()
-    (root / "snapshot" / "receipt.json").write_text(json.dumps(
-        {"complete": True, "total_rows": 1, "pages": [{}], "captured_utc": "fixture"}
-    ))
+    _capture_fixture(root / "snapshot")
     _full_output(replay, defect)
-    with pytest.raises(SystemExit, match=message):
+    with pytest.raises(ValueError, match=message):
         _run_python_step("Freeze predictions", monkeypatch, tmp_path)
-    assert not (root / "export" / "manifest.json").exists()
+    assert not (root / "export").exists()
 
 
 def test_full_reservation_is_single_use(tmp_path, monkeypatch):
@@ -283,7 +348,7 @@ def test_full_reservation_is_single_use(tmp_path, monkeypatch):
     git("push", "origin", "main", cwd=seed)
     # Local stand-in verifies Git exclusion; it does not verify a hosted route.
     gh = tmp_path / "gh"
-    gh.write_text('#!/bin/sh\nif [ "$1" = repo ]; then echo owner/private; fi\n')
+    gh.write_text('#!/bin/sh\ncase "$1" in repo) echo owner/private;; api) echo 1234;; esac\n')
     gh.chmod(0o700)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     steps = _workflow()["jobs"]["capture-replay"]["steps"]
@@ -296,6 +361,7 @@ def test_full_reservation_is_single_use(tmp_path, monkeypatch):
         return subprocess.run(["bash", "-c", code], capture_output=True, env=dict(
             os.environ, RUNNER_TEMP=str(tmp_path / name), PRIVATE_REPO="owner/private",
             GITHUB_RUN_ID=run_id, GITHUB_RUN_ATTEMPT="1", GITHUB_SHA="checkout",
+            CKR6_PRIVATE_REPO_ID="1234",
         ))
 
     assert reserve("first", "123").returncode == 0
@@ -353,9 +419,13 @@ def test_dry_run_has_no_frozen_inputs_and_reads_back_after_push():
     dry = next(s for s in steps if s["name"].startswith("Dry-run"))
     assert all(name not in dry["run"] for name in EXPECTED_INPUT_HASHES)
     export = next(s for s in steps if s["name"].startswith("Freeze dry-run"))["run"]
-    assert "mkdir runs/dry-run" in export and "rm -rf runs/dry-run" not in export
-    assert export.index("git push") < export.index("gh api")
-    assert "ref=$published" in export and 'test "$actual" = "$expected"' in export
+    assert 'DEST="runs/dry-run/$GITHUB_SHA"' in export and 'mkdir "$DEST"' in export
+    assert "git push" in export and "git pull" not in export
+    readback = next(s for s in steps if s["name"].startswith("Verify published"))
+    assert "export-dry-run.outputs.commit || steps.export-full.outputs.commit" in readback["env"]["PUBLISHED"]
+    assert "ref=$PUBLISHED" in readback["run"] and 'test "$actual" = "$expected"' in readback["run"]
+    summary = next(s for s in steps if s["name"].startswith("Publish sanitized"))
+    assert summary["env"]["VERIFIED_EXPORT_OUTCOME"] == "${{ steps.verify-export.outcome }}"
 
 
 def test_capture_refuses_incomplete_terminal_provider_page():
