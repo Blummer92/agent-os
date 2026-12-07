@@ -1,0 +1,355 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="LikeC4" modified="2026-12-07T18:56:35.853Z" agent="LikeC4" version="1.0" etag="" type="device" pages="4">
+  <diagram name="Landscape view" id="likec4-index"><mxGraphModel dx="800" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;likec4ViewTitle=Landscape%20view;" vertex="1" parent="0">
+  <mxGeometry x="0" y="0" width="800" height="600" as="geometry" />
+</mxCell>
+<mxCell id="2" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Engineering owner&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=actor;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="335" y="-123" as="geometry" />
+</mxCell>
+<mxCell id="3" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;GitHub and Actions&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="145" y="219" as="geometry" />
+</mxCell>
+<mxCell id="4" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Trusted Agent OS runtime&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="293" y="544" as="geometry" />
+</mxCell>
+<mxCell id="5" value="CURRENT: posts /agent-
+os ckr6 manually" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.344;exitY=1;entryX=0.672;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="2" target="3">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="409" y="122"/><mxPoint x="377" y="179"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="6" value="One original engineering
+authorization" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.744;exitY=1;entryX=0.628;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="2" target="4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="583" y="72"/><mxPoint x="598" y="102"/><mxPoint x="607" y="128"/><mxPoint x="606" y="139"/><mxPoint x="589" y="249"/><mxPoint x="529" y="445"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="7" value="[...]" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.409;exitY=1;entryX=0.078;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="3" target="4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="272" y="421"/><mxPoint x="275" y="465"/><mxPoint x="290" y="498"/><mxPoint x="307" y="524"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="8" value="[...]" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.372;exitY=0;entryX=0.641;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="4" target="3">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="388" y="491"/><mxPoint x="363" y="435"/></Array></mxGeometry>
+</mxCell>
+      </root>
+    </mxGraphModel></diagram>
+  <diagram name="PR #4255 current integration - manual CKR6 still required" id="likec4-current"><mxGraphModel dx="800" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;likec4ViewTitle=PR%20%234255%20current%20integration%20-%20manual%20CKR6%20still%20required;likec4ViewDescription=Current%20source%20and%20observed%20workflow.%20The%20protected%20adapter%2C%20producer%2C%20and%20aggregate%20join%20are%20not%20deployed%20by%20this%20PR.;" vertex="1" parent="0">
+  <mxGeometry x="0" y="0" width="800" height="600" as="geometry" />
+</mxCell>
+<mxCell id="3" value="" style="align=left;verticalAlign=top;overflow=fill;whiteSpace=wrap;html=1;shape=rectangle;rounded=0;container=1;collapsible=0;startSize=0;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;strokeWidth=1;dashed=1;fillOpacity=15;likec4Opacity=15;likec4StrokeWidth=1;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="281" width="1414" x="-47" y="164" as="geometry" />
+</mxCell>
+<mxCell id="10000" value="Trusted Agent OS runtime" style="shape=text;html=1;fillColor=none;strokeColor=none;align=left;verticalAlign=top;fontSize=13;fontStyle=1;fontColor=#74c0fc;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" vertex="1" parent="3">
+  <mxGeometry x="8" y="8" width="192" height="18" as="geometry" />
+</mxCell>
+<mxCell id="4" value="" style="align=left;verticalAlign=top;overflow=fill;whiteSpace=wrap;html=1;shape=rectangle;rounded=0;container=1;collapsible=0;startSize=0;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;strokeWidth=1;dashed=1;fillOpacity=15;likec4Opacity=15;likec4StrokeWidth=1;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="974" width="830" x="-907" y="-187" as="geometry" />
+</mxCell>
+<mxCell id="10001" value="GitHub and Actions" style="shape=text;html=1;fillColor=none;strokeColor=none;align=left;verticalAlign=top;fontSize=13;fontStyle=1;fontColor=#74c0fc;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" vertex="1" parent="4">
+  <mxGeometry x="8" y="8" width="144" height="18" as="geometry" />
+</mxCell>
+<mxCell id="2" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Engineering owner&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=actor;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="1387" y="-126" as="geometry" />
+</mxCell>
+<mxCell id="5" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Original authenticated engineering approval&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="3">
+  
+  <mxGeometry height="180" width="320" x="624" y="61" as="geometry" />
+</mxCell>
+<mxCell id="6" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;PR #4255 exact-head task binder&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="3">
+  
+  <mxGeometry height="180" width="320" x="40" y="61" as="geometry" />
+</mxCell>
+<mxCell id="7" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Pull request and live head&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="405" y="61" as="geometry" />
+</mxCell>
+<mxCell id="8" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Existing CKR6 mutation boundary gate&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="470" y="412" as="geometry" />
+</mxCell>
+<mxCell id="9" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Read-only hosted refresh observer&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="40" y="412" as="geometry" />
+</mxCell>
+<mxCell id="10" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Owner command and bot-result thread&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="446" y="754" as="geometry" />
+</mxCell>
+<mxCell id="11" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Existing CKR6 lesson and materiality engine&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="3">
+  
+  <mxGeometry height="180" width="320" x="1054" y="61" as="geometry" />
+</mxCell>
+<mxCell id="12" value="CURRENT: posts /agent-
+os ckr6 manually" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.491;exitY=1;entryX=1;entryY=0.439;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="2" target="10">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1536" y="162"/><mxPoint x="1468" y="378"/><mxPoint x="1322" y="511"/><mxPoint x="361" y="616"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="13" value="Existing mutation boundary check" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.55;exitY=1;entryX=0.444;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="7" target="8">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-323" y="71"/><mxPoint x="-315" y="109"/><mxPoint x="-303" y="173"/><mxPoint x="-298" y="200"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="14" value="Validate owner request and
+authenticated bot result" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.481;exitY=1;entryX=0.522;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="8" target="10">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-286" y="439"/><mxPoint x="-292" y="519"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="15" value="CURRENT:
+pull_request_target wake" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.172;exitY=1;entryX=0.781;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="7" target="9">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-451" y="57"/><mxPoint x="-459" y="65"/><mxPoint x="-469" y="74"/><mxPoint x="-475" y="79"/><mxPoint x="-490" y="93"/><mxPoint x="-506" y="107"/><mxPoint x="-536" y="136"/><mxPoint x="-585" y="185"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="16" value="Inspects prior requests
+only; never publishes" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.831;exitY=1;entryX=0.144;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="9" target="10">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-582" y="421"/><mxPoint x="-546" y="451"/><mxPoint x="-479" y="508"/><mxPoint x="-435" y="544"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="17" value="One original engineering
+authorization" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.728;entryX=0.884;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="2" target="5">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1274" y="36"/><mxPoint x="1048" y="116"/><mxPoint x="930" y="175"/><mxPoint x="883" y="204"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="18" value="CURRENT: registration
+adapter interface only" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="5" target="6">
+  <mxGeometry relative="1" as="geometry" />
+</mxCell>
+<mxCell id="19" value="CURRENT: verify exact head,
+criteria, lineage and file scope" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.244;exitY=0.006;entryX=1;entryY=0.939;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="7">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="41" y="196"/><mxPoint x="-24" y="138"/><mxPoint x="-82" y="95"/><mxPoint x="-141" y="60"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="20" value="Existing issue-comment
+bridge runs CKR6" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.2;entryX=0.081;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="10" target="11">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-3" y="560"/><mxPoint x="289" y="485"/><mxPoint x="443" y="462"/><mxPoint x="501" y="459"/><mxPoint x="585" y="459"/><mxPoint x="637" y="461"/><mxPoint x="783" y="463"/><mxPoint x="914" y="457"/><mxPoint x="973" y="439"/><mxPoint x="1013" y="422"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="21" value="Existing CKR6 result comment" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.091;exitY=1;entryX=1;entryY=0.45;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="11" target="10">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1013" y="418"/><mxPoint x="971" y="438"/><mxPoint x="707" y="538"/><mxPoint x="127" y="631"/></Array></mxGeometry>
+</mxCell>
+      </root>
+    </mxGraphModel></diagram>
+  <diagram name="TARGET: one grant, CKR6 on each PR head, independently verified" id="likec4-target"><mxGraphModel dx="800" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;likec4ViewTitle=TARGET%3A%20one%20grant%2C%20CKR6%20on%20each%20PR%20head%2C%20independently%20verified;likec4ViewDescription=Proposed%20integration%20components.%20TARGET%20labels%20denote%20planned%20work%2C%20not%20currently%20operational%20security%20controls.;" vertex="1" parent="0">
+  <mxGeometry x="0" y="0" width="800" height="600" as="geometry" />
+</mxCell>
+<mxCell id="2" value="" style="align=left;verticalAlign=top;overflow=fill;whiteSpace=wrap;html=1;shape=rectangle;rounded=0;container=1;collapsible=0;startSize=0;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;strokeWidth=1;dashed=1;fillOpacity=15;likec4Opacity=15;likec4StrokeWidth=1;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="1017" width="1242" x="-913" y="-550" as="geometry" />
+</mxCell>
+<mxCell id="10000" value="GitHub and Actions" style="shape=text;html=1;fillColor=none;strokeColor=none;align=left;verticalAlign=top;fontSize=13;fontStyle=1;fontColor=#74c0fc;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" vertex="1" parent="2">
+  <mxGeometry x="8" y="8" width="144" height="18" as="geometry" />
+</mxCell>
+<mxCell id="4" value="" style="align=left;verticalAlign=top;overflow=fill;whiteSpace=wrap;html=1;shape=rectangle;rounded=0;container=1;collapsible=0;startSize=0;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;strokeWidth=1;dashed=1;fillOpacity=15;likec4Opacity=15;likec4StrokeWidth=1;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="1329" width="886" x="828" y="-178" as="geometry" />
+</mxCell>
+<mxCell id="10001" value="Trusted Agent OS runtime" style="shape=text;html=1;fillColor=none;strokeColor=none;align=left;verticalAlign=top;fontSize=13;fontStyle=1;fontColor=#74c0fc;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" vertex="1" parent="4">
+  <mxGeometry x="8" y="8" width="192" height="18" as="geometry" />
+</mxCell>
+<mxCell id="3" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Engineering owner&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=actor;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="1298" y="-468" as="geometry" />
+</mxCell>
+<mxCell id="5" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Pull request and live head&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="2">
+  
+  <mxGeometry height="180" width="320" x="420" y="82" as="geometry" />
+</mxCell>
+<mxCell id="6" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Trusted default-branch CKR6 producer (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="2">
+  
+  <mxGeometry height="180" width="320" x="882" y="455" as="geometry" />
+</mxCell>
+<mxCell id="7" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Existing CKR6 mutation boundary gate&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="2">
+  
+  <mxGeometry height="180" width="320" x="40" y="455" as="geometry" />
+</mxCell>
+<mxCell id="8" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Existing aggregate plus CKR6 join (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="2">
+  
+  <mxGeometry height="180" width="320" x="782" y="797" as="geometry" />
+</mxCell>
+<mxCell id="9" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Original authenticated engineering approval&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="470" y="83" as="geometry" />
+</mxCell>
+<mxCell id="10" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Existing CKR6 lesson and materiality engine&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="40" y="83" as="geometry" />
+</mxCell>
+<mxCell id="11" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;PR #4255 exact-head task binder&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="176" y="425" as="geometry" />
+</mxCell>
+<mxCell id="12" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Monotonic latest-accepted-head fence (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="176" y="767" as="geometry" />
+</mxCell>
+<mxCell id="13" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Durable active grant and revocation source (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="4">
+  
+  <mxGeometry height="180" width="320" x="176" y="1109" as="geometry" />
+</mxCell>
+<mxCell id="14" value="TARGET phase 3: trigger
+on every new head" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.847;exitY=1;entryX=0.128;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="5" target="6">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-172" y="-247"/><mxPoint x="-47" y="-148"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="15" value="TARGET phase 4: authenticated
+exact-head result" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.222;exitY=1;entryX=0.413;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="8">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="29" y="99"/><mxPoint x="12" y="129"/><mxPoint x="-1" y="165"/><mxPoint x="-3" y="212"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="16" value="TARGET: publish exact-head
+check, fail closed when stale" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.022;exitY=0;entryX=0.509;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="8" target="5">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-173" y="211"/><mxPoint x="-254" y="130"/><mxPoint x="-301" y="44"/><mxPoint x="-326" y="-164"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="17" value="Existing mutation boundary check" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.939;entryX=0.631;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="5" target="7">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-520" y="-284"/><mxPoint x="-567" y="-248"/><mxPoint x="-611" y="-204"/><mxPoint x="-653" y="-141"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="18" value="One original engineering
+authorization" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="3" target="9">
+  <mxGeometry relative="1" as="geometry" />
+</mxCell>
+<mxCell id="19" value="TARGET: current grant,
+revocation state and version" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.978;entryX=0;entryY=0.439;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="13">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="-83" y="116"/><mxPoint x="-164" y="199"/><mxPoint x="-220" y="317"/><mxPoint x="-223" y="407"/><mxPoint x="-20" y="736"/><mxPoint x="657" y="979"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="20" value="TARGET: independent current
+grant and revocation verification" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.95;exitY=1;entryX=0;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="8" target="13">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="287" y="498"/><mxPoint x="595" y="685"/><mxPoint x="836" y="829"/><mxPoint x="948" y="895"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="21" value="TARGET phase 1: atomic publish
+after authoritative intake check" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.541;exitY=1;entryX=0.928;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="9" target="13">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1494" y="275"/><mxPoint x="1455" y="710"/><mxPoint x="1337" y="884"/><mxPoint x="1314" y="911"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="22" value="TARGET: authorize
+just this live PR head" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.731;exitY=1;entryX=0;entryY=0.478;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="11">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="232" y="115"/><mxPoint x="298" y="169"/><mxPoint x="474" y="258"/><mxPoint x="824" y="324"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="23" value="CURRENT: registration
+adapter interface only" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.122;exitY=1;entryX=0.653;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="9" target="11">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1320" y="98"/><mxPoint x="1289" y="128"/><mxPoint x="1258" y="165"/><mxPoint x="1225" y="213"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="24" value="CURRENT: verify exact head,
+criteria, lineage and file scope" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.344;entryX=1;entryY=0.522;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="11" target="5">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="884" y="281"/><mxPoint x="672" y="173"/><mxPoint x="606" y="75"/><mxPoint x="605" y="2"/><mxPoint x="608" y="-142"/><mxPoint x="605" y="-220"/><mxPoint x="533" y="-301"/><mxPoint x="87" y="-367"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="25" value="TARGET phase 2: compare
+accepted-head cursor" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.453;exitY=1;entryX=0.441;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="11" target="12">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1146" y="444"/><mxPoint x="1142" y="473"/><mxPoint x="1140" y="507"/><mxPoint x="1142" y="553"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="26" value="TARGET: atomic cursor
+and revocation check" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="12" target="13">
+  <mxGeometry relative="1" as="geometry" />
+</mxCell>
+<mxCell id="27" value="TARGET: reuse engine, do not
+execute untrusted PR code" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.834;exitY=0;entryX=0.169;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="10">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="274" y="-124"/><mxPoint x="358" y="-169"/><mxPoint x="524" y="-218"/><mxPoint x="664" y="-218"/><mxPoint x="819" y="-167"/><mxPoint x="889" y="-127"/></Array></mxGeometry>
+</mxCell>
+      </root>
+    </mxGraphModel></diagram>
+  <diagram name="Target lifecycle: commit A, then commit B with no repeat owner command" id="likec4-two_heads"><mxGraphModel dx="800" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;likec4ViewTitle=Target%20lifecycle%3A%20commit%20A%2C%20then%20commit%20B%20with%20no%20repeat%20owner%20command;" vertex="1" parent="0">
+  <mxGeometry x="0" y="0" width="800" height="600" as="geometry" />
+</mxCell>
+<mxCell id="2" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Engineering owner&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=actor;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="-1169" y="530" as="geometry" />
+</mxCell>
+<mxCell id="3" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Original authenticated engineering approval&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="-509" y="530" as="geometry" />
+</mxCell>
+<mxCell id="4" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Durable active grant and revocation source (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="189" y="530" as="geometry" />
+</mxCell>
+<mxCell id="5" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Pull request and live head&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="189" y="223" as="geometry" />
+</mxCell>
+<mxCell id="6" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Trusted default-branch CKR6 producer (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="925" y="98" as="geometry" />
+</mxCell>
+<mxCell id="7" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;PR #4255 exact-head task binder&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="1650" y="-428" as="geometry" />
+</mxCell>
+<mxCell id="8" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Monotonic latest-accepted-head fence (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="1650" y="-79" as="geometry" />
+</mxCell>
+<mxCell id="9" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Existing CKR6 lesson and materiality engine&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="1650" y="279" as="geometry" />
+</mxCell>
+<mxCell id="10" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:&apos;IBM Plex Sans Variable&apos;,ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Existing aggregate plus CKR6 join (TARGET)&lt;/b&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+  
+  <mxGeometry height="180" width="320" x="1650" y="848" as="geometry" />
+</mxCell>
+<mxCell id="11" value="Authorize the full engineering 
+assignment once" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="2" target="3">
+  <mxGeometry relative="1" as="geometry" />
+</mxCell>
+<mxCell id="12" value="Register protected, revocable grant 
+atomically" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="3" target="4">
+  <mxGeometry relative="1" as="geometry" />
+</mxCell>
+<mxCell id="13" value="PR head A event wakes trusted producer" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.722;exitY=0;entryX=0;entryY=0.128;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="5" target="6">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="453" y="187"/><mxPoint x="528" y="128"/><mxPoint x="645" y="82"/><mxPoint x="824" y="94"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="14" value="Read current active approval and version" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.533;entryX=0.847;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="802" y="201"/><mxPoint x="604" y="236"/><mxPoint x="545" y="286"/><mxPoint x="531" y="326"/><mxPoint x="529" y="392"/><mxPoint x="523" y="433"/><mxPoint x="499" y="474"/><mxPoint x="474" y="506"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="15" value="Bind full criteria, scope and exact head 
+A" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.619;exitY=0;entryX=0;entryY=0.333;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="7">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1187" y="-56"/><mxPoint x="1293" y="-296"/><mxPoint x="1370" y="-350"/><mxPoint x="1545" y="-376"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="16" value="Reacquire live head A, issue and changed 
+paths" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.55;entryX=0.675;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="7" target="5">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1377" y="-304"/><mxPoint x="785" y="-144"/><mxPoint x="522" y="58"/><mxPoint x="439" y="159"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="17" value="Check A follows latest accepted head" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.809;exitY=0;entryX=0;entryY=0.4;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="8">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1213" y="76"/><mxPoint x="1274" y="41"/><mxPoint x="1378" y="5"/><mxPoint x="1549" y="-11"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="18" value="Evaluate A via existing CKR6 engine" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.997;exitY=0.722;entryX=0;entryY=0.267;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="9">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1284" y="238"/><mxPoint x="1381" y="262"/><mxPoint x="1475" y="286"/><mxPoint x="1510" y="295"/><mxPoint x="1572" y="310"/><mxPoint x="1619" y="322"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="19" value="Submit verified result for A, bound to A" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.675;exitY=1;entryX=0.309;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="10">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1179" y="334"/><mxPoint x="1261" y="436"/><mxPoint x="1341" y="508"/><mxPoint x="1403" y="542"/><mxPoint x="1490" y="578"/><mxPoint x="1552" y="613"/><mxPoint x="1632" y="684"/><mxPoint x="1713" y="786"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="20" value="Recheck active grant and revocation" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.103;exitY=0;entryX=1;entryY=0.517;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="10" target="4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1659" y="834"/><mxPoint x="1612" y="811"/><mxPoint x="1346" y="713"/><mxPoint x="771" y="632"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="21" value="Publish status for A only when A is 
+still current" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.511;entryX=0.828;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="10" target="5">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1365" y="935"/><mxPoint x="762" y="784"/><mxPoint x="555" y="575"/><mxPoint x="542" y="550"/><mxPoint x="530" y="514"/><mxPoint x="520" y="490"/><mxPoint x="497" y="459"/><mxPoint x="469" y="426"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="22" value="Commit B event wakes trusted producer 
+again" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.683;entryX=0.134;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="5" target="6">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="599" y="360"/><mxPoint x="785" y="359"/><mxPoint x="890" y="327"/><mxPoint x="941" y="301"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="23" value="Read same still-active grant and version" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.291;exitY=1;entryX=1;entryY=0.261;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="983" y="321"/><mxPoint x="905" y="397"/><mxPoint x="792" y="474"/><mxPoint x="611" y="550"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="24" value="Bind same task to exact live head B" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.691;exitY=0;entryX=0;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="7">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1180" y="51"/><mxPoint x="1262" y="-40"/><mxPoint x="1343" y="-104"/><mxPoint x="1405" y="-139"/><mxPoint x="1462" y="-161"/><mxPoint x="1483" y="-169"/><mxPoint x="1527" y="-186"/><mxPoint x="1567" y="-204"/><mxPoint x="1606" y="-225"/><mxPoint x="1629" y="-237"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="25" value="Require monotonic A-to-B progression" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.383;entryX=0;entryY=0.883;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="8">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1339" y="152"/><mxPoint x="1512" y="118"/><mxPoint x="1606" y="91"/><mxPoint x="1628" y="84"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="26" value="Reevaluate B independently" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.744;exitY=1;entryX=0;entryY=0.678;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="9">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1195" y="310"/><mxPoint x="1267" y="362"/><mxPoint x="1377" y="403"/><mxPoint x="1551" y="411"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="27" value="Submit authenticated B result, not A 
+replay" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.619;exitY=1;entryX=0;entryY=0.289;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="6" target="10">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1134" y="305"/><mxPoint x="1162" y="374"/><mxPoint x="1187" y="434"/><mxPoint x="1202" y="470"/><mxPoint x="1225" y="525"/><mxPoint x="1238" y="556"/><mxPoint x="1249" y="583"/><mxPoint x="1256" y="604"/><mxPoint x="1261" y="628"/><mxPoint x="1264" y="640"/><mxPoint x="1271" y="670"/><mxPoint x="1287" y="701"/><mxPoint x="1366" y="782"/><mxPoint x="1542" y="870"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="28" value="Recheck revocation and cursor atomically" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.783;entryX=0.613;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="10" target="4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1546" y="1019"/><mxPoint x="1339" y="1068"/><mxPoint x="1137" y="1093"/><mxPoint x="1029" y="1093"/><mxPoint x="898" y="1077"/><mxPoint x="850" y="1072"/><mxPoint x="789" y="1068"/><mxPoint x="752" y="1065"/><mxPoint x="693" y="1056"/><mxPoint x="615" y="1022"/><mxPoint x="508" y="941"/><mxPoint x="416" y="797"/></Array></mxGeometry>
+</mxCell>
+<mxCell id="29" value="Publish B status; reject stale or 
+missing proof" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.172;exitY=1;entryX=0.859;entryY=1;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="10" target="5">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1676" y="1050"/><mxPoint x="1617" y="1085"/><mxPoint x="1344" y="1205"/><mxPoint x="1111" y="1244"/><mxPoint x="779" y="1105"/><mxPoint x="654" y="971"/><mxPoint x="545" y="764"/><mxPoint x="536" y="692"/><mxPoint x="541" y="592"/><mxPoint x="531" y="520"/><mxPoint x="500" y="458"/><mxPoint x="477" y="426"/></Array></mxGeometry>
+</mxCell>
+      </root>
+    </mxGraphModel></diagram>
+</mxfile>
