@@ -15,6 +15,7 @@ from scripts.agent_os_execution_capabilities.models import (
 )
 
 from .evidence_bundle import (
+    _repository_payload,
     SuppliedCommandResult,
     ValidationEvidenceBundle,
     build_validation_evidence_bundle,
@@ -531,22 +532,6 @@ def _advisory_payload(result: AdvisoryEvidenceResult) -> dict[str, object]:
         "merge_authorized": False,
         "attestation_verified": False,
         "side_effects_performed": False,
-    }
-
-
-def _repository_payload(value: RepositoryIdentity | None) -> dict[str, object] | None:
-    if value is None:
-        return None
-    return {
-        "host": value.host,
-        "owner": value.owner,
-        "repository": value.repository,
-        "repository_id": value.repository_id,
-        "is_fork": value.is_fork,
-        "upstream_owner": value.upstream_owner,
-        "upstream_repository": value.upstream_repository,
-        "upstream_repository_id": value.upstream_repository_id,
-        "default_branch": value.default_branch,
     }
 
 

@@ -13,6 +13,9 @@ from agent_os_execution_service.handoff_store import (
     append_executor_handoff,
     load_executor_handoff,
 )
+from agent_os_execution_service.governed_resume_restart_capsule import load_restart_capsule
+from agent_os_execution_service.runtime_execution_request import load_runtime_execution_request
+from scripts.agent_os_execution_checkpoint.invocation_descriptor import load_invocation_descriptor
 from scripts.agent_os_execution_checkpoint.store import CheckpointStoreIntegrityConflict
 
 BASE = {
@@ -64,6 +67,7 @@ def test_append_and_load_round_trip_recomputes_identity(tmp_path) -> None:
     assert type(outcome) is AppendExecutorHandoffOutcome
     assert outcome.handoff_id == value.handoff_id
     assert outcome.already_present is False
+    assert outcome.path == tmp_path / "executor-handoffs" / f"{value.handoff_id.split(':', 1)[1]}.json"
 
     loaded = load_executor_handoff(tmp_path, value.handoff_id)
     assert loaded == value
@@ -94,9 +98,33 @@ def test_tampered_persisted_bytes_are_rejected_on_load(tmp_path) -> None:
         load_executor_handoff(tmp_path, value.handoff_id)
 
 
-def test_malformed_handoff_id_is_rejected(tmp_path) -> None:
-    with pytest.raises(TypeError):
-        load_executor_handoff(tmp_path, "not-a-canonical-id")
+@pytest.mark.parametrize(
+    ("handoff_id", "descriptor_error", "descriptor_message"),
+    [
+        (None, TypeError, "handoff_id must be non-empty control-free exact text"),
+        ("", TypeError, "handoff_id must be non-empty control-free exact text"),
+        ("executor-handoff:" + "a" * 64 + "\n", TypeError, "handoff_id must be non-empty control-free exact text"),
+        ("executor-handoff:" + "a" * 100, ValueError, "handoff_id exceeds its bounded byte length"),
+        ("executor-handoff:" + "A" * 64, ValueError, "handoff_id must be a canonical executor-handoff identity"),
+        ("executor-handoff:" + "a" * 63, ValueError, "handoff_id must be a canonical executor-handoff identity"),
+        ("other-handoff:" + "a" * 64, ValueError, "handoff_id must be a canonical executor-handoff identity"),
+    ],
+)
+def test_store_loaders_keep_their_malformed_handoff_errors(
+    tmp_path, handoff_id, descriptor_error, descriptor_message,
+) -> None:
+    for load, message in (
+        (load_executor_handoff, "handoff_id must be the canonical executor-handoff:<64-lowercase-hex> identity"),
+        (load_restart_capsule, "handoff_id must be executor-handoff:<64-lowercase-hex>"),
+        (load_runtime_execution_request, "handoff_id must be executor-handoff:<64-lowercase-hex>"),
+    ):
+        with pytest.raises(TypeError) as error:
+            load(tmp_path, handoff_id)
+        assert str(error.value) == message
+    with pytest.raises(descriptor_error) as error:
+        load_invocation_descriptor(tmp_path, handoff_id)
+    assert str(error.value) == descriptor_message
+    assert not list(tmp_path.iterdir())
 
 
 def test_append_rejects_non_exact_type(tmp_path) -> None:

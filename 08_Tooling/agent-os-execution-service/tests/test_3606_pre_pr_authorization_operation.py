@@ -642,8 +642,8 @@ def _producer_case(tmp_path, monkeypatch, *, records):
         producer, "_repository_observation", lambda **_kwargs: SimpleNamespace(base_sha=packet.base_sha)
     )
     monkeypatch.setattr(producer, "LiveIssueReader", lambda _transport: object())
-    monkeypatch.setattr(producer, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
-    monkeypatch.setattr(producer, "prepare_candidate_packet", lambda **_kwargs: object())
+    monkeypatch.setattr(publication, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
+    monkeypatch.setattr(publication, "prepare_candidate_packet", lambda **_kwargs: object())
     monkeypatch.setattr(
         producer, "_rebuild_approval", lambda *_args: (fixture.approval, object(), object(), object())
     )
@@ -738,8 +738,8 @@ def _caller_case(tmp_path, monkeypatch, *, records, request_record=None):
         caller, "_repository_observation", lambda **_kwargs: SimpleNamespace(base_sha=packet.base_sha)
     )
     monkeypatch.setattr(caller, "LiveIssueReader", lambda _github: object())
-    monkeypatch.setattr(caller, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
-    monkeypatch.setattr(caller, "prepare_candidate_packet", lambda **_kwargs: object())
+    monkeypatch.setattr(publication, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
+    monkeypatch.setattr(publication, "prepare_candidate_packet", lambda **_kwargs: object())
     monkeypatch.setattr(
         caller,
         "_rebuild_approval",
