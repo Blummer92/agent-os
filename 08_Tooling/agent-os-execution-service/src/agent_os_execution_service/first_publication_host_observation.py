@@ -18,8 +18,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Protocol
 
-from scripts.agent_os_candidate_packet.cli import prepare_candidate_packet
-from scripts.agent_os_candidate_packet.models import CandidatePacketPhase
 from scripts.agent_os_candidate_packet_live_input.issue_reader import (
     LiveIssueReader,
     SingleIssueTransportOutcome,
@@ -100,11 +98,9 @@ from .production_handoff_publication import (
     _bundle_payload,
     _rebuild_advisory,
     _rebuild_approval,
+    _prepare_current_candidate_packet,
     _repository_observation,
     _runtime_inputs,
-)
-from .post_approval_dependency_identities import (
-    post_approval_dependency_identity_evidence,
 )
 from .production_host_bootstrap import (
     ProductionHostConfiguration,
@@ -284,29 +280,12 @@ def activate_first_publication_from_host(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(issue_transport)
-        prepared = prepare_candidate_packet(
-            repository=packet.repository,
-            issue_number=packet.issue_number,
+        prepared = _prepare_current_candidate_packet(
+            packet=packet,
             issue_reader=issue_reader,
             repository_reader=repository_reader,
-            observed_at=now,
-            base_branch=packet.base_branch,
-            evaluated_repository_sha=observation.base_sha,
-            invocation_id=packet.invocation_id,
-            evaluator_sha=packet.evaluator_sha,
-            # #3413 point 3: canonical dependency identities from the structured
-            # IssuePlan depends_on governed field; None keeps the fail-closed
-            # dependency-identity.not-supplied path.
-            dependency_identity_evidence=post_approval_dependency_identity_evidence(
-                issue_reader=issue_reader,
-                repository=packet.repository,
-                issue_number=packet.issue_number,
-                observed_at=now,
-            ),
-            repository_observation=observation,
-            requested_phase=CandidatePacketPhase.APPROVAL_READY,
-            external_build_sha=packet.external_build_sha,
-            compiler_evaluated_at=now,
+            observation=observation,
+            now=now,
         )
         approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
             prepared, packet, source, now, observation
