@@ -227,3 +227,193 @@ def test_mcp_batch_keeps_live_evidence_and_strips_validation_and_qa_per_lane(rea
         "reconcile-live-consumer-or-successor-evidence",
         "reconcile-live-consumer-or-successor-evidence",
     ]
+
+
+@pytest.fixture
+def authenticated_checks(monkeypatch):
+    """Fake GitHub JSON only; use the production reader and configuration."""
+    from agent_os_execution_service.engineering_completion_readback import (
+        QA_CHECK,
+        VALIDATION_CHECK,
+        engineering_completion_subject,
+    )
+
+    repo = {"full_name": REPO}
+    base = "b" * 40
+    pr = ISSUE + 50
+
+    def install(values, *, batch, mutation=None, body=ENGINEERING):
+        payload_claims = {**values, "implementation_pr_required": True} if batch else values
+        bound = engineering_completion_subject(REPO, ISSUE, pr, HEAD, base, body, payload_claims)
+        raw = [
+            {
+                "id": index,
+                "app": {"id": app_id},
+                "url": f"https://api.github.com/repos/{REPO}/check-runs/{index}",
+                "name": name,
+                "check_suite": {"id": index + 100},
+                "external_id": bound,
+                "head_sha": HEAD,
+                "status": "completed",
+                "conclusion": "success",
+            }
+            for index, (app_id, name) in enumerate(((4321, VALIDATION_CHECK), (4322, QA_CHECK)), 1)
+        ]
+        calls = []
+
+        def read(path, parameters):
+            calls.append(path)
+            if path.endswith(f"/issues/{ISSUE}"):
+                revision = body + "\nChanged." if mutation == "issue-moved" and calls.count(path) > 1 else body
+                return {"number": ISSUE, "body": revision}
+            if path.endswith(f"/pulls/{pr}"):
+                head = "c" * 40 if mutation == "pr-moved" and calls.count(path) > 1 else HEAD
+                return {
+                    "number": pr if mutation != "wrong-pr" else pr + 1,
+                    "state": "open",
+                    "head": {"sha": head, "repo": repo},
+                    "base": {"sha": base, "repo": repo},
+                }
+            assert path.endswith(f"/commits/{HEAD}/check-runs")
+            assert parameters == {"filter": "all", "per_page": 100, "page": 1}
+            return {"total_count": len(raw) + (mutation == "partial"), "check_runs": raw}
+
+        monkeypatch.setattr(host_github_read_transport, "build_token_client", lambda *a, **k: object())
+        monkeypatch.setattr(host_github_read_transport, "build_pygithub_json_reader", lambda _: read)
+        monkeypatch.setenv("AGENT_OS_ENGINEERING_EVIDENCE_REPOSITORY", REPO)
+        monkeypatch.setenv("AGENT_OS_ENGINEERING_VALIDATION_APP_ID", "4321")
+        monkeypatch.setenv("AGENT_OS_ENGINEERING_QA_APP_ID", "4322")
+        if mutation == "wrong-validation-app":
+            raw[0]["app"]["id"] = 4322
+        elif mutation == "wrong-qa-app":
+            raw[1]["app"]["id"] = 4321
+        elif mutation == "wrong-check-head":
+            raw[0]["head_sha"] = "d" * 40
+        elif mutation == "negative-qa":
+            raw[1]["conclusion"] = "failure"
+        elif mutation == "no-qa":
+            raw.pop()
+        elif mutation == "stale-qa":
+            raw[1]["external_id"] = "old"
+        elif mutation == "ambiguous":
+            raw.append({**raw[0], "id": 3, "conclusion": "failure"})
+        elif mutation == "skipped":
+            raw[0]["conclusion"] = "skipped"
+        elif mutation == "same-pin":
+            monkeypatch.setenv("AGENT_OS_ENGINEERING_QA_APP_ID", "4321")
+        elif mutation == "generic-actions":
+            monkeypatch.setenv("AGENT_OS_ENGINEERING_VALIDATION_APP_ID", "15368")
+            raw[0]["app"]["id"] = 15368
+        elif mutation == "wrong-policy-repo":
+            monkeypatch.setenv("AGENT_OS_ENGINEERING_EVIDENCE_REPOSITORY", "other/repo")
+        elif mutation == "missing-pins":
+            monkeypatch.delenv("AGENT_OS_ENGINEERING_VALIDATION_APP_ID", raising=False)
+        return calls
+
+    return install
+
+
+def _verdict(values, batch):
+    if not batch:
+        result = _single({**values, "pr_number": ISSUE + 50})
+        return result["completion_admissible"], result["reason_codes"]
+    result = _batch(values)
+    assert result["unfinished_issue_numbers"] == ([] if result["terminal"] else [ISSUE])
+    return result["terminal"], result["lanes"][0]["reason_codes"]
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+def test_registered_route_accepts_only_host_observed_ci_and_qa(authenticated_checks, batch):
+    values = _engineering(
+        validation_status="failed", validation_head_sha=None,
+        independent_qa_status="failed", independent_qa_head_sha=None,
+    )
+    calls = authenticated_checks(values, batch=batch)
+    assert _verdict(values, batch) == (True, ["canonical-implementation-delivery-proven", "engineering-assignment-verified"])
+    assert calls == [
+        f"/repos/{REPO}/issues/{ISSUE}",
+        f"/repos/{REPO}/pulls/{ISSUE + 50}",
+        f"/repos/{REPO}/commits/{HEAD}/check-runs",
+        f"/repos/{REPO}/pulls/{ISSUE + 50}",
+        f"/repos/{REPO}/issues/{ISSUE}",
+    ]
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "wrong-validation-app", "wrong-qa-app", "wrong-check-head", "stale-qa",
+        "negative-qa", "ambiguous", "skipped", "partial", "issue-moved", "pr-moved",
+        "same-pin", "generic-actions", "missing-pins", "wrong-policy-repo", "wrong-pr", "altered-criterion",
+        "altered-live-evidence",
+    ],
+)
+def test_forged_stale_or_incomplete_provider_evidence_stays_nonterminal(
+    authenticated_checks, batch, mutation
+):
+    values = _engineering()
+    authenticated_checks(values, batch=batch, mutation=mutation)
+    if mutation == "altered-criterion":
+        values["satisfaction"]["criteria"][0]["evidence"] = ["different-observation"]
+    if mutation == "altered-live-evidence":
+        values.update(_live(ISSUE))
+    terminal, reasons = _verdict(values, batch)
+    expected = (
+        ["independent-qa-not-passed", "independent-qa-head-not-current"]
+        if mutation in ("wrong-qa-app", "stale-qa", "negative-qa") else UNVERIFIED
+    )
+    assert terminal is False
+    assert reasons == expected
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+def test_authenticated_validation_can_finish_canonical_qa_optional_assignment(
+    authenticated_checks, batch
+):
+    body = "independent_qa: not-required\n" + ENGINEERING
+    values = _engineering(
+        **{
+            "current_issue_body_digest": issue_body_digest(body),
+            "satisfaction": _snapshot(ISSUE, body, "satisfied", "satisfied"),
+            "independent_qa_required": False,
+        }
+    )
+    authenticated_checks(values, batch=batch, body=body, mutation="no-qa")
+    assert _verdict(values, batch) == (True, ["canonical-implementation-delivery-proven", "engineering-assignment-verified"])
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+def test_canonical_qa_optional_does_not_mask_a_trusted_negative(authenticated_checks, batch):
+    body = "independent_qa: not-required\n" + ENGINEERING
+    values = _engineering(
+        current_issue_body_digest=issue_body_digest(body),
+        satisfaction=_snapshot(ISSUE, body, "satisfied", "satisfied"),
+        independent_qa_required=False,
+    )
+    authenticated_checks(values, batch=batch, body=body, mutation="negative-qa")
+    assert _verdict(values, batch) == (False, ["required-validation-not-passed"])
+
+
+def test_sdk_dispatches_verified_engineering_completion(authenticated_checks):
+    import anyio
+    from mcp import Client
+
+    async def probe():
+        values = _engineering()
+        authenticated_checks(values, batch=False)
+        async with Client(mcp_server.mcp) as client:
+            response = await client.call_tool(
+                "classify_agent_os_mission_completion_tool",
+                {"repository": REPO, **values, "pr_number": ISSUE + 50},
+            )
+        assert not response.is_error
+        result = response.structured_content
+        assert result["completion_admissible"] is True
+        assert result["reason_codes"] == [
+            "canonical-implementation-delivery-proven",
+            "engineering-assignment-verified",
+        ]
+        assert result["agent_os_continuation"]["terminal"] is True
+
+    anyio.run(probe)

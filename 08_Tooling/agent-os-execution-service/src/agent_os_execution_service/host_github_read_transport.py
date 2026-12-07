@@ -18,6 +18,7 @@ from scripts.agent_os_candidate_packet_live_input import (
 from scripts.agent_os_github_issue_provider.auth import build_token_client
 from scripts.agent_os_github_issue_provider.request import GitHubRequestError, request_json
 
+from .engineering_completion_readback import EngineeringCheckOwners, read_engineering_completion
 from .execution_authorization_source import (
     ExecutionAuthorizationCommentSnapshot,
     ExecutionAuthorizationSourceSnapshot,
@@ -48,6 +49,7 @@ class HostGitHubReadTransport:
 
     read_json: JsonReader
     max_comment_pages: int = MAX_COMMENT_PAGES
+    engineering_check_owners: EngineeringCheckOwners | None = None
 
     def __post_init__(self) -> None:
         if not callable(self.read_json):
@@ -73,6 +75,17 @@ class HostGitHubReadTransport:
         return SingleIssueTransportResult(
             outcome=SingleIssueTransportOutcome.OK, item=dict(payload)
         )
+
+    def get_engineering_completion(self, repository, issue_number, body, claims):
+        owners = self.engineering_check_owners
+        if owners is None:
+            return None
+        try:
+            return read_engineering_completion(
+                self, owners, _repository(repository), _issue_number(issue_number), body, claims
+            )
+        except (HostGitHubReadError, OSError, RuntimeError, ValueError, TypeError):
+            return None
 
     def read_authorization_source(
         self, repository: str, issue_number: int
@@ -160,7 +173,27 @@ def build_host_github_read_transport_from_environment(
             "GITHUB_TOKEN or GH_TOKEN must be set for the host GitHub read "
             "transport; governed resume refuses to invent a credential source"
         ) from exc
-    return HostGitHubReadTransport(read_json=build_pygithub_json_reader(client))
+    # Read keys only from host configuration, never from MCP arguments. A
+    # missing, shared, or invalid owner configuration leaves completion off.
+    owners = None
+    try:
+        repository = source.get("AGENT_OS_ENGINEERING_EVIDENCE_REPOSITORY")
+        values = (
+            source.get("AGENT_OS_ENGINEERING_VALIDATION_APP_ID"),
+            source.get("AGENT_OS_ENGINEERING_QA_APP_ID"),
+        )
+        if type(repository) is str and all(
+               type(value) is str and value.isascii() and value.isdecimal()
+               and len(value) <= 16 for value in values):
+            owners = EngineeringCheckOwners(
+                repository,
+                *(int(value) for value in values),
+            )
+    except ValueError:
+        pass
+    return HostGitHubReadTransport(
+        read_json=build_pygithub_json_reader(client), engineering_check_owners=owners
+    )
 
 
 def _outcome_for_status(status: object) -> SingleIssueTransportOutcome:
