@@ -1,13 +1,14 @@
 """Worker ``invoke`` frames: one prompt -> one fresh full CKR6 admission (offline fakes)."""
 from __future__ import annotations
 
+import json
 import socket
 import threading
 
 import pytest
 
 from ckr_v2_fixtures import GUIDANCE, HOST, guidance_gateway, issue_start, lesson, selected_reader
-from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer
+from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer, MAX_FRAME_BYTES
 from agent_os_execution_service.ckr6_model_gateway.worker_client import GatewayClient
 
 GOOD = lesson()
@@ -202,3 +203,15 @@ def test_invoke_handler_ignores_frame_identity_even_if_the_frame_filter_were_byp
     (request,) = seen
     assert request == binding.with_(invocation_id=f"{binding.invocation_id}:conn:invoke:k", kind="retry", prompt="p")
     assert sent == [{"admitted": False, "reason": "recorded", "output": None, "replayed": False}]
+
+
+def test_oversized_complete_rpc_frame_is_refused_without_desynchronization():
+    gateway, provider, github = gateway_with_guidance()
+    _, client, _ = connect(gateway)
+    frame = {"method": "invoke", "kind": "normal", "prompt": "", "key": "oversized"}
+    frame["prompt"] = "x" * (MAX_FRAME_BYTES + 1 - len(json.dumps(frame).encode() + b"\n"))
+    assert len(json.dumps(frame).encode() + b"\n") == MAX_FRAME_BYTES + 1
+    assert client.raw(frame) == {"admitted": False, "reason": "bad-frame"}
+    assert github.posts == 0 and provider.prompts == []
+    assert client.invoke("normal", "safe", "next")["admitted"] is True
+    assert github.posts == 1
