@@ -135,7 +135,12 @@ class FileTaskRequestJournal:
         tmp = os.path.join(self._dir, f".{key}.{os.getpid()}.{threading.get_ident()}.tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
-            os.write(fd, data)
+            remaining = memoryview(data)
+            while remaining:
+                written = os.write(fd, remaining)
+                if written <= 0:
+                    raise JournalUnavailable("journal-entry-write-failed")
+                remaining = remaining[written:]
             os.fsync(fd)
         finally:
             os.close(fd)
