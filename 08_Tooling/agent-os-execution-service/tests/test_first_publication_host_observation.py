@@ -55,8 +55,10 @@ def test_composition_reuses_existing_owners_and_delegates_once() -> None:
     assert source.count("verify_exact_lineage(") == 1
     assert source.count("acquire_issue_operational_state(") == 1
     assert source.count("build_live_route_context(") == 1
-    assert source.count("project_pre_pr_runtime_capabilities(") == 1
-    assert source.count("select_executor_route(") == 1
+    assert source.count("_select_current_host_route(") == 1
+    join = inspect.getsource(observation._select_current_host_route)
+    assert join.count("project_pre_pr_runtime_capabilities(") == 1
+    assert join.count("select_executor_route(") == 1
     assert source.count("activate_first_publication_source(") == 1
 
 
