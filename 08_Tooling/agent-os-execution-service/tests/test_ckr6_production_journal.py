@@ -268,3 +268,13 @@ def test_recovery_obeys_the_inclusive_clock_window(tmp_path, claim_offset, comme
     if expected is None:
         assert j.state(4026, BODY) == "pending"
         assert entry.read_bytes() == before
+
+
+def test_short_journal_writes_persist_the_complete_claim(tmp_path, monkeypatch):
+    j = journal(tmp_path)
+    real_write = os.write
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "write", lambda fd, data: real_write(fd, data[:13]))
+        assert j.claim(4026, BODY) == 0
+    assert j.state(4026, BODY) == "pending"
+    assert journal(tmp_path).claim(4026, BODY) is None
