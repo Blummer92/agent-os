@@ -274,9 +274,9 @@ def append_checkpoint(store_root: Path | str, checkpoint: ExecutionCheckpoint) -
 
     Refuses (raises ``CheckpointStoreCapacityExceeded``) rather than
     auto-pruning when the per-issue record count or byte budget would be
-    exceeded by a genuinely new record. An idempotent duplicate write
-    (identical content already on disk) is always accepted regardless of
-    the current footprint, since it performs no new write.
+    exceeded by a genuinely new record. An idempotent duplicate of a
+    non-quarantined record is accepted regardless of the current footprint,
+    since it performs no new write.
     """
 
     if type(checkpoint) is not ExecutionCheckpoint:
@@ -284,8 +284,12 @@ def append_checkpoint(store_root: Path | str, checkpoint: ExecutionCheckpoint) -
 
     issue_dir = issue_store_dir(Path(store_root), checkpoint.issue_number)
     _reject_symlink(issue_dir)
+    # Revocation applies even to genesis checkpoints and identical replays.
+    # A successful append must not resurrect quarantined evidence.
+    loaded = load_checkpoints(store_root, checkpoint.issue_number)
+    if checkpoint.checkpoint_id in loaded.quarantined_checkpoint_ids:
+        raise CheckpointStoreIntegrityConflict("checkpoint is quarantined")
     if checkpoint.parent_checkpoint_id is not None:
-        loaded = load_checkpoints(store_root, checkpoint.issue_number)
         parent = next(
             (item.checkpoint for item in loaded.valid
              if item.checkpoint.checkpoint_id == checkpoint.parent_checkpoint_id),
@@ -682,9 +686,13 @@ def _read_quarantine_target(entry: Path, issue_number: int) -> str | None:
 def _load_quarantine(
     issue_dir: Path, issue_number: int,
 ) -> tuple[set[str], list[QuarantinedEntry]]:
-    """Keep independently authenticated facts; malformed facts have no trusted target."""
+    """Load verified revocations; corrupted revocation evidence blocks this issue.
+
+    A malformed quarantine record has no trustworthy target identity. Ignoring
+    it could silently restore eligibility to a previously quarantined
+    checkpoint and its descendants. Other issue stores remain independent.
+    """
     ids: set[str] = set()
-    malformed: list[QuarantinedEntry] = []
     quarantine_dir = _quarantine_dir(issue_dir)
     if quarantine_dir.exists():
         for entry in sorted(quarantine_dir.iterdir()):
@@ -693,13 +701,12 @@ def _load_quarantine(
             try:
                 checkpoint_id = _read_quarantine_target(entry, issue_number)
             except ValueError as exc:
-                malformed.append(
-                    QuarantinedEntry(None, entry, f"malformed quarantine record: {exc}")
-                )
-                continue
+                raise CheckpointStoreUnavailable(
+                    f"malformed quarantine record {entry}: {exc}"
+                ) from exc
             if checkpoint_id is not None:
                 ids.add(checkpoint_id)
-    return ids, malformed
+    return ids, []
 
 
 def store_is_available(store_root: Path | str) -> bool:

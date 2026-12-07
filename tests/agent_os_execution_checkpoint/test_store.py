@@ -477,30 +477,66 @@ def test_head_failure_leaves_no_residue_and_later_append_succeeds(
     assert not tuple(issue_dir.glob(".tmp-head-*"))
 
 
-def test_corrupt_quarantine_record_isolated_to_its_own_path(tmp_path: Path) -> None:
-    checkpoint = make_checkpoint()
+@pytest.mark.parametrize("corruption", ["unreadable", "changed-reason", "changed-target"])
+def test_corrupt_quarantine_record_cannot_restore_checkpoint_trust(
+    tmp_path: Path, corruption: str,
+) -> None:
+    root = tmp_path / "agent-os-checkpoints"
+    revoked = make_checkpoint()
     unrelated = make_checkpoint(execution_id="exe-unrelated")
-    blocked = make_checkpoint(execution_id="exe-blocked")
-    store.append_checkpoint(tmp_path, checkpoint)
-    store.append_checkpoint(tmp_path, unrelated)
-    blocked_path = store.append_checkpoint(tmp_path, blocked).path
+    another_issue = make_checkpoint(issue_number=896)
+    for checkpoint in (revoked, unrelated, another_issue):
+        store.append_checkpoint(root, checkpoint)
     path = store.write_quarantine_record(
-        tmp_path, 895, checkpoint.checkpoint_id, "manual quarantine for testing",
+        root, 895, revoked.checkpoint_id, "manual quarantine for testing",
     )
-    store.write_quarantine_record(tmp_path, 895, blocked.checkpoint_id, "verified quarantine")
-    path.write_bytes(b"{not valid json")
+    original = path.read_bytes()
+    if corruption == "unreadable":
+        damaged = b"{not valid json"
+    elif corruption == "changed-reason":
+        damaged = original.replace(
+            b"manual quarantine for testing", b"changed quarantine reason",
+        )
+    else:
+        damaged = original.replace(
+            revoked.checkpoint_id.encode("ascii"),
+            ("agent-os.execution-checkpoint:" + "0" * 64).encode("ascii"),
+        )
+    assert damaged != original
+    path.write_bytes(damaged)
 
-    result = store.load_checkpoints(tmp_path, 895)
+    # The target cannot be authenticated, so no record for this issue can
+    # safely be admitted as non-revoked. Read, lookup and append must refuse.
+    with pytest.raises(store.CheckpointStoreUnavailable, match="malformed quarantine record"):
+        store.load_checkpoints(root, 895)
+    with pytest.raises(store.CheckpointStoreUnavailable, match="malformed quarantine record"):
+        store.load_checkpoint_by_id(root, 895, revoked.checkpoint_id)
+    with pytest.raises(store.CheckpointStoreUnavailable, match="malformed quarantine record"):
+        store.load_checkpoint_by_id(root, 895, unrelated.checkpoint_id)
+    with pytest.raises(store.CheckpointStoreUnavailable, match="malformed quarantine record"):
+        store.append_checkpoint(root, make_mutating(parent_id=revoked.checkpoint_id))
+    with pytest.raises(store.CheckpointStoreUnavailable, match="malformed quarantine record"):
+        store.append_checkpoint(root, unrelated)
 
-    assert unrelated in [item.checkpoint for item in result.valid]
-    assert result.quarantined == (
-        store.QuarantinedEntry(None, path, "malformed quarantine record: unreadable"),
-        store.QuarantinedEntry(blocked.checkpoint_id, blocked_path, "previously quarantined"),
-    )
-    assert result.quarantined_checkpoint_ids == frozenset({blocked.checkpoint_id})
-    assert store.load_checkpoint_by_id(
-        tmp_path, 895, unrelated.checkpoint_id,
-    ) == unrelated
+    # Other issue stores are unaffected. Restoring an authentic revocation
+    # recovers unrelated records without reviving the quarantined checkpoint.
+    assert store.load_checkpoint_by_id(root, 896, another_issue.checkpoint_id) == another_issue
+    path.write_bytes(original)
+    recovered = store.load_checkpoints(root, 895)
+    assert revoked.checkpoint_id in recovered.quarantined_checkpoint_ids
+    assert revoked not in (item.checkpoint for item in recovered.valid)
+    assert unrelated in (item.checkpoint for item in recovered.valid)
+
+
+def test_quarantined_checkpoint_cannot_be_reappended_as_success(tmp_path: Path) -> None:
+    root = tmp_path / "agent-os-checkpoints"
+    checkpoint = make_checkpoint()
+    store.append_checkpoint(root, checkpoint)
+    store.write_quarantine_record(root, 895, checkpoint.checkpoint_id, "revoked")
+    with pytest.raises(store.CheckpointStoreIntegrityConflict, match="checkpoint is quarantined"):
+        store.append_checkpoint(root, checkpoint)
+    with pytest.raises(store.CheckpointQuarantined):
+        store.load_checkpoint_by_id(root, 895, checkpoint.checkpoint_id)
 
 
 def test_quarantine_cannot_poison_a_future_checkpoint(tmp_path: Path) -> None:
