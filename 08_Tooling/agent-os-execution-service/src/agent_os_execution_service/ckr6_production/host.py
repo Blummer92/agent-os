@@ -326,6 +326,26 @@ class TrustedCoderHost:
             return TaskStartObservation("pr-binding-changed")
         return observation
 
+    def evaluate_authorized_pr_head(
+        self, metadata: TrustedTaskMetadata, *,
+        protected_state: Any, pr_number: int, head_sha: str,
+        approval_key: bytes,
+    ):
+        """Trusted host-only handoff to canonical CKR6 and independent gate.
+
+        A PR event cannot call this without original authenticated task
+        metadata, the protected active-record store and the host-owned key.
+        The returned value is evidence, never approval to merge or publish.
+        """
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        from .authorized_head_lifecycle import evaluate_authorized_head
+        return evaluate_authorized_head(
+            host=self, metadata=metadata, store=protected_state,
+            transport=self._service.transport, key=approval_key,
+            clock=self._service.clock, pr_number=pr_number, head_sha=head_sha,
+        )
+
     def _run_task_start(
         self, metadata: TrustedTaskMetadata, *, post_comment: Callable[[int, str], int] | None = None,
         key_by_task: bool = False,
