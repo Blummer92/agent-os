@@ -1007,6 +1007,7 @@ def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-
         operating_mode_decision_id_or_none="operating-mode:3333-probe",
         executable_lane_selection_id_or_none="lane-selection:3333-probe",
         validation_command_plan_id_or_none="command-plan:3333-probe",
+        invalidation_conditions=("repository-head-changed",),
         created_at="2026-10-14T11:00:00Z", expires_at="2026-10-14T13:00:00Z",
     )
     handoff = ExecutorHandoff(
