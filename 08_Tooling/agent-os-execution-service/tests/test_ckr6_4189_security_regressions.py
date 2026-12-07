@@ -1,6 +1,7 @@
 """Regressions for PR #4189 fail-closed production review findings."""
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -57,3 +58,15 @@ def test_guidance_digest_mismatch_triggers_stale_binding_alert():
     alerts = AlertEvaluator()
     alerts.record("guidance-digest-mismatch", denied=True)
     assert "ckr6-stale-binding" in alerts.firing
+
+
+def test_short_audit_writes_produce_one_complete_record(tmp_path, monkeypatch):
+    path = tmp_path / "audit.jsonl"
+    audit = AuditLog(str(path))
+    real_write = os.write
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "write", lambda fd, data: real_write(fd, data[:7]))
+        audit.write({"event": "gateway", "reason": "many-bytes" * 9})
+    lines = path.read_text().splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0]) == {"event": "gateway", "reason": "many-bytes" * 9}
