@@ -26,7 +26,10 @@ def _valid_service_account_email(value: object) -> bool:
 
 
 def _run_json(run: Run, argv: Sequence[str], reason: str) -> object:
-    completed = run(tuple(argv), timeout=60)
+    try:
+        completed = run(tuple(argv), timeout=60)
+    except OSError as exc:
+        raise ValueError(reason) from exc
     if completed.returncode != 0:
         raise ValueError(reason)
     try:
