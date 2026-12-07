@@ -467,3 +467,51 @@ def test_shared_decision_preserves_binding_mismatch_over_expected_id_supersessio
     for result in (v1, v2):
         assert result.status is ExecutionAuthorizationSourceStatus.STALE
         assert result.reason_codes == (ExecutionAuthorizationSourceReason.BINDING_MISMATCH,)
+
+
+@pytest.mark.parametrize("version", ("v1", "v2"))
+@pytest.mark.parametrize(
+    "tamper",
+    ("json-whitespace", "unsupported-schema", "unknown-field", "bad-identity", "changed-authority", "extra-line"),
+)
+def test_canonical_authorization_envelope_mutations_fail_closed(
+    version: str, tamper: str
+) -> None:
+    """Shared canonical parsing must not admit altered v1 or v2 owner records."""
+    original = _body() if version == "v1" else _live_body()
+    marker, canonical = original.splitlines()
+    payload = json.loads(canonical)
+    if tamper == "unsupported-schema":
+        payload["schema_version"] = "999.0"
+    elif tamper == "unknown-field":
+        payload["untrusted"] = True
+    elif tamper == "bad-identity":
+        payload["authorization_id"] = "execution-authorization:" + "0" * 64
+    elif tamper == "changed-authority":
+        payload["execution_authorized"] = False
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    if tamper == "json-whitespace":
+        serialized = json.dumps(payload, sort_keys=True, separators=(", ", ": "))
+    elif tamper == "extra-line":
+        serialized += "\nextra"
+    comment = _comment(text=marker + "\n" + serialized)
+    result = (
+        _read(_snapshot((comment,)))
+        if version == "v1"
+        else _live_read((comment,))
+    )
+    assert result.status is ExecutionAuthorizationSourceStatus.NEEDS_DECISION
+    assert result.reason_codes == (
+        ExecutionAuthorizationSourceReason.TRUSTED_RECORD_MALFORMED,
+    )
+    assert result.evidence is None
+
+
+def test_versioned_authorization_envelopes_do_not_cross_admit() -> None:
+    v1 = _read(_snapshot((_comment(text=_live_body()),)))
+    v2 = _live_read((_comment(text=_body()),))
+    for result in (v1, v2):
+        assert result.status is ExecutionAuthorizationSourceStatus.BLOCKED
+        assert result.reason_codes == (
+            ExecutionAuthorizationSourceReason.AUTHORIZATION_MISSING,
+        )
