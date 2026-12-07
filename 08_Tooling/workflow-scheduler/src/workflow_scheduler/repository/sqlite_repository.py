@@ -889,15 +889,23 @@ class SQLiteRepository:
             now = utc_storage_string(utc_now())
 
             # Keep the ownership check at the write boundary. Legacy callers
-            # may log events without a known task, but may not contradict one.
+            # may omit a workflow ID: infer it atomically for known tasks,
+            # leave unknown historical tasks unattributed, and reject any
+            # explicit ownership contradiction.
             with conn:
                 cursor.execute(
                     """
                     INSERT INTO audit_log (timestamp, event_type, task_id, workflow_id, details, created_at)
-                    SELECT :now, :event_type, :task_id, :workflow_id, :details, :now
+                    SELECT :now, :event_type, :task_id,
+                           COALESCE(
+                               :workflow_id,
+                               (SELECT workflow_id FROM tasks WHERE id = :task_id)
+                           ), :details, :now
                     WHERE NOT EXISTS (
                         SELECT 1 FROM tasks
-                        WHERE id = :task_id AND workflow_id IS NOT :workflow_id
+                        WHERE id = :task_id
+                          AND :workflow_id IS NOT NULL
+                          AND workflow_id IS NOT :workflow_id
                     )
                     """,
                     {

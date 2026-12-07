@@ -60,8 +60,12 @@ class AuditEvent:
             decoded = payload
             # Earlier versions wrote unmarked seven-field AuditEvent objects.
             # A complete or nearly complete signature may be a damaged old
-            # envelope; three ordinary names in raw legacy details are not.
-            is_envelope = len(fields & payload.keys()) >= len(fields) - 1
+            # envelope; a legacy details object with an unrelated event_type
+            # must remain opaque even when it contains six or seven names.
+            is_envelope = (
+                len(fields & payload.keys()) >= len(fields) - 1
+                and payload.get("event_type") == identity["event_type"]
+            )
 
         if is_envelope:
             if (

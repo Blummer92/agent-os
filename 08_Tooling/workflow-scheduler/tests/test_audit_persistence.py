@@ -155,6 +155,31 @@ def test_legacy_raw_details_with_envelope_like_keys_remain_opaque(tmp_path):
     assert _db_rows(db) == before
 
 
+
+@pytest.mark.parametrize("six_or_seven", [6, 7])
+def test_legacy_raw_details_with_near_complete_envelope_names_remain_opaque(tmp_path, six_or_seven):
+    db = tmp_path / "legacy-near-envelope.db"
+    repo = SQLiteRepository(str(db))
+    details = {
+        "timestamp": "business timestamp, not audit metadata",
+        "event_type": "business result type, not the audit event",
+        "task_id": "business item key",
+        "status_before": "business previous value",
+        "status_after": "business new value",
+        "details": {"application_result": True},
+    }
+    if six_or_seven == 7:
+        details["workflow_id"] = "business workflow field"
+    try:
+        repo.log_event("task_completed", task_id="historic", details=details)
+    finally:
+        repo.close()
+    before = _db_rows(db)
+    code, result = _cli(db, "audit", "--task-id", "historic")
+    assert (code, result["event_count"]) == (0, 1)
+    assert result["events"][0]["details"] == details
+    assert _db_rows(db) == before
+
 def test_new_envelopes_are_versioned_and_readable_by_fresh_process(tmp_path):
     db = tmp_path / "versioned.db"
     repo = SQLiteRepository(str(db))
@@ -197,21 +222,28 @@ def test_workflow_attribution_uses_task_owner_and_rejects_conflicts(tmp_path):
 
 
 
-def test_repository_rejects_null_workflow_for_known_task(tmp_path):
+def test_repository_infers_known_task_owner_for_legacy_callers_and_rejects_conflicts(tmp_path):
     repo = SQLiteRepository(str(tmp_path / "null-identity.db"))
     task = _task()
     try:
         repo.create_workflow(WorkflowPlan(workflow_id=task.workflow_id, title="QA", created_by="test"))
         repo.create_task(task)
+        # Legacy direct callers omit the workflow; persist the known owner
+        # rather than storing an unattributed task row or breaking callers.
+        repo.log_event("task_completed", task_id=task.id, workflow_id=None, details={"result": {}})
+        assert [(row["event_type"], row["workflow_id"]) for row in repo.get_audit_log()] == [
+            ("task_completed", task.workflow_id),
+        ]
         with pytest.raises(ValueError, match="audit identities disagree"):
-            repo.log_event("task_completed", task_id=task.id, workflow_id=None, details={"result": {}})
-        assert repo.get_audit_log() == []
+            repo.log_event("conflicting_owner", task_id=task.id, workflow_id="other")
+        assert len(repo.get_audit_log()) == 1
 
         # Unknown historical tasks may still be recorded without ownership;
         # the same task with its known owner must also be accepted.
         repo.log_event("legacy_unknown", task_id="old", workflow_id=None)
         repo.log_event("owned_task", task_id=task.id, workflow_id=task.workflow_id)
         assert {(row["event_type"], row["workflow_id"]) for row in repo.get_audit_log()} == {
+            ("task_completed", task.workflow_id),
             ("legacy_unknown", None),
             ("owned_task", task.workflow_id),
         }
