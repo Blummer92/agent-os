@@ -30,6 +30,12 @@ _NO_PR_REASONS = {
 }
 
 
+def require_distinct_lane_issues(issue_numbers):
+    numbers = tuple(issue_numbers)
+    if len(set(numbers)) != len(numbers):
+        raise ValueError("lane issue numbers must be unique")
+
+
 def classify_issue_batch_completion(
     *,
     repository: str,
@@ -44,9 +50,7 @@ def classify_issue_batch_completion(
         raise ValueError("lane_evidence must be a non-empty list")
 
     lanes = tuple(_classify_lane(repo, value, canonical_issue_bodies) for value in lane_evidence)
-    lane_numbers = tuple(int(item["issue_number"]) for item in lanes)
-    if len(set(lane_numbers)) != len(lane_numbers):
-        raise ValueError("lane issue numbers must be unique")
+    require_distinct_lane_issues(item["issue_number"] for item in lanes)
 
     terminal = all(bool(item["terminal"]) for item in lanes)
     unfinished = tuple(item["issue_number"] for item in lanes if not item["terminal"])

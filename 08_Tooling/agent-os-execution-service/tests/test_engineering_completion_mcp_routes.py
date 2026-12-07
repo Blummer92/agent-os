@@ -417,3 +417,10 @@ def test_sdk_dispatches_verified_engineering_completion(authenticated_checks):
         assert result["agent_os_continuation"]["terminal"] is True
 
     anyio.run(probe)
+
+
+def test_public_batch_refuses_duplicate_lane_before_issue_read(read_issues):
+    calls = read_issues({ISSUE: ENGINEERING})
+    with pytest.raises(ValueError, match="lane issue numbers must be unique"):
+        _batch(_engineering(), _engineering())
+    assert calls == []

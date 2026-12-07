@@ -60,7 +60,7 @@ from scripts.agent_os_issue_labels.connected_issue_creation import (
     DuplicateCandidateEvidence,
     DuplicateComparisonOutcome,
 )
-from .issue_batch_completion import classify_issue_batch_completion
+from .issue_batch_completion import classify_issue_batch_completion, require_distinct_lane_issues
 from .issue_start_lesson_preflight import activate_issue_start_lesson_preflight
 from agent_memory_context_manager.structural_context import parse_structural_findings
 from .lesson_reader_composition import resolve_lesson_read_route
@@ -1119,15 +1119,9 @@ def classify_agent_os_mission_completion_tool(repository: str, issue_number: int
     reader = None
     try:
         from .host_github_read_transport import build_host_github_read_transport_from_environment
-        from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
+        from .engineering_completion_readback import observed_issue_body
         reader = build_host_github_read_transport_from_environment()
-        observed = reader.get_issue(repository, issue_number)
-        if (observed.outcome is SingleIssueTransportOutcome.OK and observed.item is not None
-                and "pull_request" not in observed.item):
-            body = observed.item.get("body")
-            number = observed.item.get("number")
-            if type(body) is str and type(number) is int and number == issue_number:
-                canonical_issue_body = body
+        canonical_issue_body = observed_issue_body(reader.get_issue(repository, issue_number), issue_number)
     except (RuntimeError, ValueError, TypeError, OSError):
         pass
     # The caller selects a PR and offers claims; only the provider-owned
@@ -1157,25 +1151,22 @@ def classify_agent_os_issue_batch_completion_tool(repository: str, issue_number:
             _github_target_entry_guard(
                 repository=repository, pr_number=_lane_item["pr_number"], operation="read-pull-request"
             )
+    require_distinct_lane_issues(lane["issue_number"] for lane in lane_evidence)
     # Read the canonical body for every selected lane; no caller-provided
     # body or declared subset can establish assignment completeness.
     canonical_issue_bodies = {}
     reader = None
     try:
         from .host_github_read_transport import build_host_github_read_transport_from_environment
-        from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
+        from .engineering_completion_readback import observed_issue_body
         reader = build_host_github_read_transport_from_environment()
         for lane in lane_evidence:
             lane_number = lane.get("issue_number")
             if type(lane_number) is not int:
                 continue
-            observed = reader.get_issue(repository, lane_number)
-            if (observed.outcome is SingleIssueTransportOutcome.OK and observed.item is not None
-                and "pull_request" not in observed.item):
-                body = observed.item.get("body")
-                number = observed.item.get("number")
-                if type(body) is str and type(number) is int and number == lane_number:
-                    canonical_issue_bodies[lane_number] = body
+            body = observed_issue_body(reader.get_issue(repository, lane_number), lane_number)
+            if body is not None:
+                canonical_issue_bodies[lane_number] = body
     except (RuntimeError, ValueError, TypeError, OSError):
         pass
     # Each lane needs its own exact provider observation.

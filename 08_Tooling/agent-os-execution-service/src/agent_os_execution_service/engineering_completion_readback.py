@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 
+from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
 from scripts.agent_os_execution_checkpoint.identity import domain_digest
 from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
 from scripts.agent_os_issue_acceptance.satisfaction_snapshot import validate_satisfaction_snapshot
@@ -162,6 +163,15 @@ def _check_state(rows, name, app_id, repository, sha, external_id):
     return "passed" if check.get("conclusion") == "success" else "not-passed"
 
 
+def observed_issue_body(observed, issue_number):
+    """Decode one current issue, never a PR returned by the issues endpoint."""
+    item = observed.item
+    if observed.outcome is not SingleIssueTransportOutcome.OK or item is None or "pull_request" in item:
+        return None
+    number, body = item.get("number"), item.get("body")
+    return body if type(number) is int and number == issue_number and type(body) is str else None
+
+
 def read_engineering_completion(reader, owners, repository, issue_number, body, claims):
     """Take a bounded, authenticated provider observation; never trust draft inputs."""
     if repository.casefold() != owners.repository.casefold():
@@ -195,16 +205,6 @@ def read_engineering_completion(reader, owners, repository, issue_number, body, 
     # edited issue body nor a changed PR head/base retains this observation.
     if _pr_identity(reader.read_json(endpoint, None), repository, pr_number) != identity:
         return None
-    from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
-
-    observed = reader.get_issue(repository, issue_number)
-    if (
-        observed.outcome is not SingleIssueTransportOutcome.OK
-        or observed.item is None
-        or "pull_request" in observed.item
-        or type(observed.item.get("number")) is not int
-        or observed.item["number"] != issue_number
-        or observed.item.get("body") != body
-    ):
+    if observed_issue_body(reader.get_issue(repository, issue_number), issue_number) != body:
         return None
     return EngineeringReadback(head_sha=claimed_head, qa_passed=qa == "passed")
