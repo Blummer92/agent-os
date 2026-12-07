@@ -139,28 +139,35 @@ class DurableHeadDispatcher:
                 head_sha=head, issue_number=issue_number)
         except Exception:
             raise DispatchBlocked("ckr6-dispatch-head-unavailable") from None
+        # Remote Git comparison must not hold the SQLite write lock: take
+        # a read snapshot, compare outside the transaction, then fence any
+        # concurrent queue movement under BEGIN IMMEDIATE before writing.
+        with self._connect() as con:
+            latest = con.execute(
+                """SELECT head_sha FROM head_attempts WHERE repository=?
+                   AND pr_number=? ORDER BY seq DESC LIMIT 1""",
+                (repository, pr_number)).fetchone()
+        if latest is not None and latest[0] != head:
+            try:
+                comparison = transport.read_base_comparison(latest[0], head)
+                base = comparison.get("base_commit")
+                merge = comparison.get("merge_base_commit")
+            except Exception:
+                raise DispatchBlocked("ckr6-dispatch-progression-unavailable") from None
+            if (not isinstance(comparison, dict)
+                    or comparison.get("status") != "ahead"
+                    or not isinstance(base, dict) or base.get("sha") != latest[0]
+                    or not isinstance(merge, dict) or merge.get("sha") != latest[0]):
+                raise DispatchBlocked("ckr6-dispatch-head-not-forward")
         with self._connect() as con:
             try:
                 con.execute("BEGIN IMMEDIATE")
-                # A delayed B webhook must never supersede already queued C.
-                # Require the newly observed head to descend from the newest
-                # stored head before changing any attempt status.
-                latest = con.execute(
+                latest_now = con.execute(
                     """SELECT head_sha FROM head_attempts WHERE repository=?
                        AND pr_number=? ORDER BY seq DESC LIMIT 1""",
                     (repository, pr_number)).fetchone()
-                if latest is not None and latest[0] != head:
-                    try:
-                        comparison = transport.read_base_comparison(latest[0], head)
-                        base = comparison.get("base_commit")
-                        merge = comparison.get("merge_base_commit")
-                    except Exception:
-                        raise DispatchBlocked("ckr6-dispatch-progression-unavailable") from None
-                    if (not isinstance(comparison, dict)
-                            or comparison.get("status") != "ahead"
-                            or not isinstance(base, dict) or base.get("sha") != latest[0]
-                            or not isinstance(merge, dict) or merge.get("sha") != latest[0]):
-                        raise DispatchBlocked("ckr6-dispatch-head-not-forward")
+                if latest_now != latest:
+                    raise DispatchBlocked("ckr6-dispatch-state-changed")
                 row = con.execute(
                     "SELECT status FROM head_attempts WHERE repository=? AND pr_number=? AND head_sha=?",
                     (repository, pr_number, head)).fetchone()
