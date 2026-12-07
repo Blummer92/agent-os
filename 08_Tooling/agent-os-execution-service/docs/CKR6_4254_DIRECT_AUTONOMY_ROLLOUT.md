@@ -104,14 +104,14 @@ the existing canonical CKR6 engine, or merge/closure authorization.
 
 ## New source tests
 
-- `tests/test_ckr6_autonomous_cycle.py` — 16 local direct producer,
+- `tests/test_ckr6_autonomous_cycle.py` — 18 local direct producer,
   aggregate, SHA, queue, retry and restart scenarios.
 - `tests/test_ckr6_autonomous_run_evidence.py` — 8 exact-run/artifact
   authentication scenarios.
 - `tests/test_ckr6_autonomous_wake.py` — 10 signed webhook, replay,
   registry, lost-event and protected enqueue scenarios.
 
-These **34 test definitions are committed, not a claim of 34 passing tests**.
+These **36 test definitions are committed, not a claim of 34 passing tests**.
 No hosted A/B, deployed producer, independent aggregate or automatic
 revocation invalidation has been demonstrated by local source changes.
 
