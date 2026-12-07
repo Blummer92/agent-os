@@ -188,6 +188,42 @@ class ExecutionAuthorizationSourceTransport(Protocol):
     ) -> ExecutionAuthorizationSourceSnapshot: ...
 
 
+def _read_authorization_snapshot(
+    transport: ExecutionAuthorizationSourceTransport,
+    repository: str,
+    issue_number: int,
+) -> tuple[
+    ExecutionAuthorizationSourceSnapshot | None,
+    ExecutionAuthorizationSourceReason | None,
+]:
+    """One bounded owner/source preflight for both versioned read-only contracts.
+
+    Return a reason rather than manufacturing either version's result. Both
+    callers retain their own evidence types, selectors and binding checks.
+    """
+    if not isinstance(transport, ExecutionAuthorizationSourceTransport):
+        raise TypeError("transport must satisfy ExecutionAuthorizationSourceTransport")
+    try:
+        snapshot = transport.read_authorization_source(repository, issue_number)
+    except (TypeError, ValueError, RuntimeError, OSError):
+        return None, ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE
+    if type(snapshot) is not ExecutionAuthorizationSourceSnapshot:
+        return None, ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE
+    if (
+        snapshot.repository.casefold() != repository.casefold()
+        or snapshot.issue_number != issue_number
+    ):
+        return None, ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS
+    if snapshot.owner_type != "User":
+        return None, ExecutionAuthorizationSourceReason.OWNER_UNSUPPORTED
+    if not snapshot.comments_complete:
+        return None, ExecutionAuthorizationSourceReason.SOURCE_INCOMPLETE
+    comment_ids = [item.comment_id for item in snapshot.comments]
+    if len(comment_ids) != len(set(comment_ids)):
+        return None, ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS
+    return snapshot, None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _ParsedAuthorizationRecord:
     issue_number: int
@@ -198,6 +234,22 @@ class _ParsedAuthorizationRecord:
     evidence: ExecutionAuthorizationEvidence
     source_comment_id: int
     source_created_at: str
+
+
+def _validate_read_result_header(
+    status: ExecutionAuthorizationSourceStatus,
+    reason_codes: tuple[ExecutionAuthorizationSourceReason, ...],
+) -> None:
+    """Shared wire-shape invariant; the two evidence types stay domain-specific."""
+    if type(status) is not ExecutionAuthorizationSourceStatus:
+        raise TypeError("status must be exact ExecutionAuthorizationSourceStatus")
+    if type(reason_codes) is not tuple or not reason_codes:
+        raise ValueError("reason_codes must be a non-empty exact tuple")
+    if any(type(item) is not ExecutionAuthorizationSourceReason for item in reason_codes):
+        raise TypeError("reason_codes contain unsupported values")
+    expected = tuple(sorted(set(reason_codes), key=lambda item: item.value))
+    if reason_codes != expected:
+        raise ValueError("reason_codes must be sorted and unique")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -215,18 +267,7 @@ class ExecutionAuthorizationReadResult:
     side_effects_performed: Literal[False] = field(default=False, init=False)
 
     def __post_init__(self) -> None:
-        if type(self.status) is not ExecutionAuthorizationSourceStatus:
-            raise TypeError("status must be exact ExecutionAuthorizationSourceStatus")
-        if type(self.reason_codes) is not tuple or not self.reason_codes:
-            raise ValueError("reason_codes must be a non-empty exact tuple")
-        if any(
-            type(item) is not ExecutionAuthorizationSourceReason
-            for item in self.reason_codes
-        ):
-            raise TypeError("reason_codes contain unsupported values")
-        expected = tuple(sorted(set(self.reason_codes), key=lambda item: item.value))
-        if self.reason_codes != expected:
-            raise ValueError("reason_codes must be sorted and unique")
+        _validate_read_result_header(self.status, self.reason_codes)
         if self.evidence is not None and type(self.evidence) is not ExecutionAuthorizationEvidence:
             raise TypeError("evidence must be exact ExecutionAuthorizationEvidence or None")
         if self.status is ExecutionAuthorizationSourceStatus.CURRENT and (
@@ -413,48 +454,13 @@ def reacquire_execution_authorization(
         or not _AUTHORIZATION_ID_RE.fullmatch(expected_authorization_id)
     ):
         raise ValueError("expected_authorization_id is malformed")
-    if not isinstance(transport, ExecutionAuthorizationSourceTransport):
-        raise TypeError("transport must satisfy ExecutionAuthorizationSourceTransport")
-    try:
-        snapshot = transport.read_authorization_source(repository, issue_number)
-    except (TypeError, ValueError, RuntimeError, OSError):
+    snapshot, source_problem = _read_authorization_snapshot(
+        transport, repository, issue_number
+    )
+    if source_problem is not None or snapshot is None:
         return _result(
             ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if type(snapshot) is not ExecutionAuthorizationSourceSnapshot:
-        return _result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if (
-        snapshot.repository.casefold() != repository.casefold()
-        or snapshot.issue_number != issue_number
-    ):
-        return _result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if snapshot.owner_type != "User":
-        return _result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.OWNER_UNSUPPORTED,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if not snapshot.comments_complete:
-        return _result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_INCOMPLETE,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    comment_ids = [item.comment_id for item in snapshot.comments]
-    if len(comment_ids) != len(set(comment_ids)):
-        return _result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,),
+            (source_problem or ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,),
             expected_authorization_id=expected_authorization_id,
         )
 
@@ -645,18 +651,7 @@ class LiveOperationExecutionAuthorizationReadResult:
     side_effects_performed: Literal[False] = field(default=False, init=False)
 
     def __post_init__(self) -> None:
-        if type(self.status) is not ExecutionAuthorizationSourceStatus:
-            raise TypeError("status must be exact ExecutionAuthorizationSourceStatus")
-        if type(self.reason_codes) is not tuple or not self.reason_codes:
-            raise ValueError("reason_codes must be a non-empty exact tuple")
-        if any(
-            type(item) is not ExecutionAuthorizationSourceReason
-            for item in self.reason_codes
-        ):
-            raise TypeError("reason_codes contain unsupported values")
-        expected = tuple(sorted(set(self.reason_codes), key=lambda item: item.value))
-        if self.reason_codes != expected:
-            raise ValueError("reason_codes must be sorted and unique")
+        _validate_read_result_header(self.status, self.reason_codes)
         if self.evidence is not None and type(self.evidence) is not LiveOperationExecutionAuthorizationEvidence:
             raise TypeError("evidence must be exact live-operation authorization evidence or None")
         if self.status is ExecutionAuthorizationSourceStatus.CURRENT and (
@@ -852,48 +847,13 @@ def reacquire_live_operation_execution_authorization(
         or not _AUTHORIZATION_ID_RE.fullmatch(expected_authorization_id)
     ):
         raise ValueError("expected_authorization_id is malformed")
-    if not isinstance(transport, ExecutionAuthorizationSourceTransport):
-        raise TypeError("transport must satisfy ExecutionAuthorizationSourceTransport")
-    try:
-        snapshot = transport.read_authorization_source(repository, issue_number)
-    except (TypeError, ValueError, RuntimeError, OSError):
+    snapshot, source_problem = _read_authorization_snapshot(
+        transport, repository, issue_number
+    )
+    if source_problem is not None or snapshot is None:
         return _live_result(
             ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if type(snapshot) is not ExecutionAuthorizationSourceSnapshot:
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if (
-        snapshot.repository.casefold() != repository.casefold()
-        or snapshot.issue_number != issue_number
-    ):
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if snapshot.owner_type != "User":
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.OWNER_UNSUPPORTED,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    if not snapshot.comments_complete:
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_INCOMPLETE,),
-            expected_authorization_id=expected_authorization_id,
-        )
-    comment_ids = [item.comment_id for item in snapshot.comments]
-    if len(comment_ids) != len(set(comment_ids)):
-        return _live_result(
-            ExecutionAuthorizationSourceStatus.NEEDS_DECISION,
-            (ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,),
+            (source_problem or ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,),
             expected_authorization_id=expected_authorization_id,
         )
 
