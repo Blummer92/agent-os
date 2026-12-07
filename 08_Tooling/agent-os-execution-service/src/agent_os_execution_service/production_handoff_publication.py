@@ -36,8 +36,6 @@ from scripts.agent_os_candidate_packet_live_input.repository_reader import (
     LiveRepositoryEvidenceReader,
 )
 from scripts.agent_os_execution_capabilities.approved_projection import (
-    GOVERNED_PROJECTION_EVIDENCE_SCHEMA_VERSION,
-    GovernedProjectionEvidenceResult,
     consume_approved_projection_evidence,
 )
 from scripts.agent_os_execution_checkpoint.dependency_readiness_store import (
@@ -72,10 +70,10 @@ from .executor_routing import ExecutorHandoff, ExecutorRoute
 from .host_github_read_transport import build_host_github_read_transport_from_environment
 from .pre_publication_evidence_store import load_pre_publication_evidence
 from .production_governed_resume_factory import (
-    _repository_evidence_type,
+    _evaluate_stored_advisory,
     _repository_identity,
-    _required_text,
     _supplied_command_results,
+    _validation_expectations,
     _validation_plan,
 )
 from .production_host_bootstrap import (
@@ -336,39 +334,14 @@ def _rebuild_advisory(packet, capsule, payload):
         or payload.get("invocation_id") != packet.invocation_id
     ):
         raise ProductionHandoffPublicationError("validation-bundle-subject-mismatch")
-    evidence_type = _repository_evidence_type(payload.get("repository_evidence_type"))
-    governed = GovernedProjectionEvidenceResult(
-        status="accepted",
-        schema_version=GOVERNED_PROJECTION_EVIDENCE_SCHEMA_VERSION,
-        projection_id=_required_text(payload, "projection_id"),
-        proposal_id=_required_text(payload, "proposal_id"),
-        approval_id=_required_text(payload, "approval_id"),
-        repository_identity=identity,
-        base_branch=_required_text(payload, "base_branch"),
-        base_sha=_required_text(payload, "base_sha"),
-        head_sha=_required_text(payload, "source_head_sha"),
-        evaluated_sha=_required_text(payload, "base_sha"),
-        tested_sha=_required_text(payload, "tested_sha"),
-        repository_evidence_type=evidence_type,
-        repository_state_evidence_id=_required_text(payload, "repository_state_evidence_id"),
-        implementation_contract_fingerprint=_required_text(
-            payload, "implementation_contract_fingerprint"
-        ),
-        reason_codes=(),
-        details=(),
-    )
-    command_results = _supplied_command_results(payload)
-    expectations = _validation_expectations(
-        payload, plan, identity, evidence_type, packet.invocation_id, capsule.validation_plan_id
-    )
-    advisory = evaluate_advisory_pre_pr_evidence(
-        governed,
+    advisory = _evaluate_stored_advisory(
+        payload,
         plan,
-        command_results,
-        current_base_sha=payload.get("base_sha"),
-        current_source_head_sha=packet.candidate_sha,
-        expected_bundle_id=capsule.validation_bundle_id,
-        **expectations,
+        identity,
+        invocation_id=packet.invocation_id,
+        source_sha=packet.candidate_sha,
+        plan_id=capsule.validation_plan_id,
+        bundle_id=capsule.validation_bundle_id,
     )
     if advisory.result_id != capsule.advisory_result_id:
         raise ProductionHandoffPublicationError("advisory-identity-mismatch")
@@ -562,33 +535,6 @@ def _runtime_inputs(
         runtime_capability_available=True,
         execution_authorization_present=authorization_present,
         required_environment_spec=capsule.required_environment_spec,
-    )
-
-
-def _validation_expectations(payload, plan, identity, evidence_type, invocation_id, plan_id):
-    return dict(
-        expected_repository=identity,
-        expected_pull_request=payload.get("pull_request"),
-        expected_base_branch=payload.get("base_branch"),
-        expected_base_sha=payload.get("base_sha"),
-        expected_source_head_sha=payload.get("source_head_sha"),
-        expected_tested_sha=payload.get("tested_sha"),
-        expected_repository_evidence_type=evidence_type,
-        expected_projection_id=payload.get("projection_id"),
-        expected_proposal_id=payload.get("proposal_id"),
-        expected_approval_id=payload.get("approval_id"),
-        expected_repository_state_evidence_id=payload.get("repository_state_evidence_id"),
-        expected_implementation_contract_fingerprint=payload.get(
-            "implementation_contract_fingerprint"
-        ),
-        expected_selector_version=plan.selector_version,
-        expected_profile=plan.profile,
-        expected_command_set_digest=plan.command_set_digest,
-        expected_plan_id=plan_id,
-        runner_id=payload.get("runner_id"),
-        invocation_id=invocation_id,
-        started_at=payload.get("started_at"),
-        completed_at=payload.get("completed_at"),
     )
 
 

@@ -629,7 +629,7 @@ def _bundle_payload(bundle: ValidationEvidenceBundle) -> dict[str, object]:
     }
 
 
-def _supplied_result_payload(item: SuppliedCommandResult) -> dict[str, object]:
+def _supplied_result_payload(item: SuppliedCommandResult | CommandResultEvidence) -> dict[str, object]:
     return {
         "plan_id": item.plan_id,
         "invocation_id": item.invocation_id,
@@ -648,23 +648,7 @@ def _supplied_result_payload(item: SuppliedCommandResult) -> dict[str, object]:
 
 
 def _result_payload(item: CommandResultEvidence) -> dict[str, object]:
-    payload = _supplied_result_payload(
-        SuppliedCommandResult(
-            plan_id=item.plan_id,
-            invocation_id=item.invocation_id,
-            runner_id=item.runner_id,
-            command_ordinal=item.command_ordinal,
-            command=item.command,
-            source_head_sha=item.source_head_sha,
-            tested_sha=item.tested_sha,
-            started_at=item.started_at,
-            completed_at=item.completed_at,
-            status=item.status,
-            exit_code=item.exit_code,
-            diagnostic_summary=item.diagnostic_summary,
-            diagnostic_truncated=item.diagnostic_truncated,
-        )
-    )
+    payload = _supplied_result_payload(item)
     return {"result_id": item.result_id, **payload}
 
 
@@ -869,6 +853,25 @@ def _reconstruct_validation_plan(payload: object) -> ValidationPlan | None:
     return plan
 
 
+def decode_supplied_command_result(value: dict[str, object]) -> SuppliedCommandResult:
+    """Decode the wire fields without granting trust or validating scope."""
+    return SuppliedCommandResult(
+        plan_id=value["plan_id"],
+        invocation_id=value["invocation_id"],
+        runner_id=value["runner_id"],
+        command_ordinal=value["command_ordinal"],
+        command=value["command"],
+        source_head_sha=value["source_head_sha"],
+        tested_sha=value["tested_sha"],
+        started_at=value["started_at"],
+        completed_at=value["completed_at"],
+        status=value["status"],
+        exit_code=value["exit_code"],
+        diagnostic_summary=value["diagnostic_summary"],
+        diagnostic_truncated=value["diagnostic_truncated"],
+    )
+
+
 def _reconstruct_command_results(
     payload: object,
     *,
@@ -885,21 +888,7 @@ def _reconstruct_command_results(
     seen: set[int] = set()
     for position, raw in enumerate(payload):
         value = _closed_dict(raw, _COMMAND_RESULT_KEYS, "command_result")
-        supplied = SuppliedCommandResult(
-            plan_id=value["plan_id"],
-            invocation_id=value["invocation_id"],
-            runner_id=value["runner_id"],
-            command_ordinal=value["command_ordinal"],
-            command=value["command"],
-            source_head_sha=value["source_head_sha"],
-            tested_sha=value["tested_sha"],
-            started_at=value["started_at"],
-            completed_at=value["completed_at"],
-            status=value["status"],
-            exit_code=value["exit_code"],
-            diagnostic_summary=value["diagnostic_summary"],
-            diagnostic_truncated=value["diagnostic_truncated"],
-        )
+        supplied = decode_supplied_command_result(value)
         assert plan is not None
         errors = _result_errors(
             supplied,

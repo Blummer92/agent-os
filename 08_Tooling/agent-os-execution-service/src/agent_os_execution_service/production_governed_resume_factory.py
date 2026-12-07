@@ -39,7 +39,10 @@ from scripts.agent_os_remote_validation.advisory_gate import (
     advisory_evidence_result_id,
     evaluate_advisory_pre_pr_evidence,
 )
-from scripts.agent_os_remote_validation.evidence_bundle import SuppliedCommandResult
+from scripts.agent_os_remote_validation.evidence_bundle import (
+    SuppliedCommandResult,
+    decode_supplied_command_result,
+)
 from scripts.agent_os_remote_validation.models import ValidationPlan
 from scripts.agent_os_remote_validation.selector import validation_plan_id
 
@@ -187,6 +190,33 @@ def _rebuild_advisory_result(
             "validation bundle source SHA does not match descriptor"
         )
 
+    advisory = _evaluate_stored_advisory(
+        payload,
+        plan,
+        identity,
+        invocation_id=descriptor.invocation_id,
+        source_sha=descriptor.source_sha,
+        plan_id=capsule.validation_plan_id,
+        bundle_id=capsule.validation_bundle_id,
+    )
+    if advisory_evidence_result_id(advisory) != capsule.advisory_result_id:
+        raise ProductionGovernedResumeFactoryError(
+            "rebuilt advisory identity does not match restart capsule"
+        )
+    return advisory
+
+
+def _evaluate_stored_advisory(
+    payload: Mapping[str, object],
+    plan: ValidationPlan,
+    identity: RepositoryIdentity,
+    *,
+    invocation_id: str,
+    source_sha: str,
+    plan_id: str,
+    bundle_id: str,
+):
+    """Rebuild advisory data after the caller has checked its own subject binding."""
     evidence_type = _repository_evidence_type(payload.get("repository_evidence_type"))
     governed_projection = GovernedProjectionEvidenceResult(
         status="accepted",
@@ -210,8 +240,19 @@ def _rebuild_advisory_result(
         reason_codes=(),
         details=(),
     )
-    command_results = _supplied_command_results(payload)
-    expectations = dict(
+    return evaluate_advisory_pre_pr_evidence(
+        governed_projection,
+        plan,
+        _supplied_command_results(payload),
+        current_base_sha=payload.get("base_sha"),
+        current_source_head_sha=source_sha,
+        expected_bundle_id=bundle_id,
+        **_validation_expectations(payload, plan, identity, evidence_type, invocation_id, plan_id),
+    )
+
+
+def _validation_expectations(payload, plan, identity, evidence_type, invocation_id, plan_id):
+    return dict(
         expected_repository=identity,
         expected_pull_request=payload.get("pull_request"),
         expected_base_branch=payload.get("base_branch"),
@@ -222,35 +263,19 @@ def _rebuild_advisory_result(
         expected_projection_id=payload.get("projection_id"),
         expected_proposal_id=payload.get("proposal_id"),
         expected_approval_id=payload.get("approval_id"),
-        expected_repository_state_evidence_id=payload.get(
-            "repository_state_evidence_id"
-        ),
+        expected_repository_state_evidence_id=payload.get("repository_state_evidence_id"),
         expected_implementation_contract_fingerprint=payload.get(
             "implementation_contract_fingerprint"
         ),
         expected_selector_version=plan.selector_version,
         expected_profile=plan.profile,
         expected_command_set_digest=plan.command_set_digest,
-        expected_plan_id=capsule.validation_plan_id,
+        expected_plan_id=plan_id,
         runner_id=payload.get("runner_id"),
-        invocation_id=descriptor.invocation_id,
+        invocation_id=invocation_id,
         started_at=payload.get("started_at"),
         completed_at=payload.get("completed_at"),
     )
-    advisory = evaluate_advisory_pre_pr_evidence(
-        governed_projection,
-        plan,
-        command_results,
-        current_base_sha=payload.get("base_sha"),
-        current_source_head_sha=descriptor.source_sha,
-        expected_bundle_id=capsule.validation_bundle_id,
-        **expectations,
-    )
-    if advisory_evidence_result_id(advisory) != capsule.advisory_result_id:
-        raise ProductionGovernedResumeFactoryError(
-            "rebuilt advisory identity does not match restart capsule"
-        )
-    return advisory
 
 
 def _validation_plan(payload: Mapping[str, object]) -> ValidationPlan:
@@ -325,23 +350,7 @@ def _supplied_command_results(
                 "restart capsule validation command result is malformed"
             )
         try:
-            results.append(
-                SuppliedCommandResult(
-                    plan_id=item["plan_id"],
-                    invocation_id=item["invocation_id"],
-                    runner_id=item["runner_id"],
-                    command_ordinal=item["command_ordinal"],
-                    command=item["command"],
-                    source_head_sha=item["source_head_sha"],
-                    tested_sha=item["tested_sha"],
-                    started_at=item["started_at"],
-                    completed_at=item["completed_at"],
-                    status=item["status"],
-                    exit_code=item["exit_code"],
-                    diagnostic_summary=item["diagnostic_summary"],
-                    diagnostic_truncated=item["diagnostic_truncated"],
-                )
-            )
+            results.append(decode_supplied_command_result(item))
         except (KeyError, TypeError, ValueError) as exc:
             raise ProductionGovernedResumeFactoryError(
                 "restart capsule validation command result could not be reconstructed"
