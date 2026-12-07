@@ -349,3 +349,46 @@ def test_two_stage_runner_persists_receipt_then_confirms_success(env):
     assert run_once(now=101, **{**common, "dispatcher": restarted}).state == "verified-current-head"
     assert store.cursor == A
     assert run_once(now=102, **{**common, "dispatcher": restarted}).state == "idle"
+
+
+def test_enqueue_rejects_rewind_after_newer_head(env):
+    queue, _, transport = env
+    queue.enqueue_current(transport=transport, repository=REPO, pr_number=PR,
+                          issue_number=ISSUE, now=100)
+    transport.head = B
+    queue.enqueue_current(transport=transport, repository=REPO, pr_number=PR,
+                          issue_number=ISSUE, now=101)
+    transport.head = A
+    with pytest.raises(DispatchBlocked, match="head-not-forward"):
+        queue.enqueue_current(transport=transport, repository=REPO, pr_number=PR,
+                              issue_number=ISSUE, now=102)
+
+
+def test_enqueue_cas_refuses_stale_b_when_c_wins(env):
+    queue, _, transport = env
+    queue.enqueue_current(transport=transport, repository=REPO, pr_number=PR,
+                          issue_number=ISSUE, now=100)
+    transport.head = B
+    original_compare = transport.read_base_comparison
+    state = {"once": False}
+
+    def race(base, head):
+        if base == A and head == B and not state["once"]:
+            state["once"] = True
+            transport.head = C
+            # Simulate a legitimate C descendant accepted by a concurrent
+            # worker while this B worker was waiting for its own Git compare.
+            transport.read_base_comparison = lambda old, new: {
+                "status": "ahead", "base_commit": {"sha": old},
+                "merge_base_commit": {"sha": old},
+            }
+            queue.enqueue_current(transport=transport, repository=REPO,
+                                  pr_number=PR, issue_number=ISSUE, now=101)
+            transport.read_base_comparison = race
+        return original_compare(base, head)
+
+    transport.read_base_comparison = race
+    with pytest.raises(DispatchBlocked, match="state-changed"):
+        queue.enqueue_current(transport=transport, repository=REPO,
+                              pr_number=PR, issue_number=ISSUE, now=101)
+    assert queue.claim(repository=REPO, pr_number=PR, now=101).head_sha == C
