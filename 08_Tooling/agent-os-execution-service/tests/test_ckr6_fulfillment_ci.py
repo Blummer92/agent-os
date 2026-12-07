@@ -247,11 +247,54 @@ def test_c_token_absent_never_reaches_network_unauthenticated(tmp_path):
     assert check.passed is False and seam.calls == []
 
 
-@pytest.mark.parametrize("body", [f"Closes #{ISSUE}\nCloses #{ISSUE + 1}", "No linked issue here."])
-def test_d_ambiguous_or_missing_issue_link_is_red(tmp_path, body):
-    check, subject, _ = run(tmp_path, build_routes(pr_body=body))
+@pytest.mark.parametrize("body", [f"Closes #{ISSUE}\nCloses #{ISSUE + 1}", f"Part of #{PR}"])
+def test_d_ambiguous_issue_link_is_red(tmp_path, body):
+    check, subject, seam = run(tmp_path, build_routes(pr_body=body))
     assert (check.passed, check.reason) == (False, "missing-or-ambiguous-issue")
     assert subject.linked_issue_numbers == ()
+    assert not subject.pr_thread_only
+    assert [url for _, url, _ in seam.calls] == [f"{API}/repos/{REPOSITORY}/pulls/{PR}"]
+
+
+@pytest.mark.parametrize("body", [None, "See #2425 for background."])
+def test_unlinked_pr_fulfillment_uses_only_verified_pr_thread(body):
+    routes = build_routes(result=NO_MATCH, pr_body=body)
+    pr_path = f"{API}/repos/{REPOSITORY}/issues/{PR}/comments?per_page=100&page=1"
+    issue_path = f"{API}/repos/{REPOSITORY}/issues/{ISSUE}/comments?per_page=100&page=1"
+    request = _request_record(
+        _envelope(issue_number=PR, task_reference=f"Implement PR #{PR} at head {HEAD}"), target="pr",
+    )
+    request["issue_url"] = f"https://api.github.com/repos/{REPOSITORY}/issues/{PR}"
+    request["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{REQUEST_ID}"
+    result = _comment(NO_MATCH | {"issue_number": PR}, issue=PR)
+    result["html_url"] = f"https://github.com/{REPOSITORY}/pull/{PR}#issuecomment-{result['id']}"
+    routes[pr_path] = _r(200, [request, result])
+
+    check, subject, seam = public_run(routes)
+    assert (check.passed, check.reason) == (True, "verified-complete-no-match")
+    assert subject.linked_issue_numbers == () and subject.pr_thread_only
+    assert sum(url == pr_path for _, url, _ in seam.calls) == 3
+    assert not any(url == issue_path for _, url, _ in seam.calls)
+
+    # Routing a valid selection does not change the fixed policy or prove fulfillment.
+    selected = _comment(_selected_result(issue_number=PR), issue=PR)
+    selected["html_url"] = result["html_url"]
+    routes[pr_path] = _r(200, [request, selected])
+    check, _, _ = public_run(routes)
+    assert (check.passed, check.reason) == (False, "requirements-unavailable")
+
+    # Same authenticated PR and request; the PR thread no longer has its result.
+    routes[issue_path] = _r(200, [result])
+    routes[pr_path] = _r(200, [request])
+    check, _, seam = public_run(routes)
+    assert (check.passed, check.reason) == (False, "lookup-unavailable")
+    assert not any(url == issue_path for _, url, _ in seam.calls)
+
+
+def test_malformed_body_does_not_enable_pr_only_fulfillment():
+    check, subject, seam = public_run(build_routes(pr_body={}))
+    assert (check.passed, check.reason, subject) == (False, "pull-request-invalid", None)
+    assert [url for _, url, _ in seam.calls] == [f"{API}/repos/{REPOSITORY}/pulls/{PR}"]
 
 
 def _no_proof_routes(case):

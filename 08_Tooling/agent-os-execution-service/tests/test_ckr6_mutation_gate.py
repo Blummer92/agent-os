@@ -24,6 +24,7 @@ from agent_os_execution_service.ckr6_github_reader import (GitHubIssueCommentRea
 from agent_os_execution_service.ckr6_mutation_gate import (
     ADMITTED,
     BOUNDARY_BLOCKED,
+    EVENT_INVALID,
     HEAD_PROPOSAL_UNPROVEN,
     ISSUE_LINK_AMBIGUOUS,
     ISSUE_LINK_MISSING,
@@ -1132,3 +1133,56 @@ def test_cli_explicit_parent_link_preserves_parent_issue_routing(monkeypatch):
     assert gate.main(["--event", "unused.json", "--repository", REPOSITORY]) == 1
     assert observed["issue_number"] == 3690
     assert observed["pr_number"] == 4250
+
+
+@pytest.mark.parametrize("case, reason", [
+    ("admitted", ADMITTED),
+    ("stale-head", REQUEST_HEAD_UNBOUND),
+    ("wrong-owner", REQUEST_MISSING),
+    ("missing-result", REQUEST_UNANSWERED),
+    ("invalid-body", EVENT_INVALID),
+])
+def test_cli_unlinked_pr_evaluates_trusted_evidence(tmp_path, monkeypatch, capsys, case, reason):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps({"pull_request": {
+        "number": ISSUE, "body": {} if case == "invalid-body" else None,
+        "head": {"sha": "a" * 40, "ref": "test-branch", "repo": {"full_name": REPOSITORY}},
+    }}))
+    request = _request_record(
+        _envelope(task_reference=f"Implement PR #{ISSUE} at head " + ("b" if case == "stale-head" else "a") * 40),
+        target="pr", account_id=OWNER_ID + 1 if case == "wrong-owner" else OWNER_ID,
+    )
+    records = [request]
+    if case != "missing-result":
+        records.append(_pr_comment(_result()))
+
+    reads = []
+
+    class Reader:
+        def read_head_observed_at(self, repo, branch, sha, pr):
+            assert (repo, branch, sha, pr) == (REPOSITORY, "test-branch", "a" * 40, ISSUE)
+            return "2026-11-11T09:00:00Z"
+
+        def read_issue_comments(self, repo, number):
+            reads.append((repo, number))
+            return records
+
+    monkeypatch.setattr(gate, "PaginatedIssueCommentReader", lambda **kwargs: Reader())
+    assert gate.main(["--event", str(path), "--repository", REPOSITORY]) == (0 if case == "admitted" else 1)
+    observed = json.loads(capsys.readouterr().out)
+    assert observed["reason_code"] == reason
+    assert observed["admitted"] is (case == "admitted")
+    assert reads == ([] if case == "invalid-body" else [(REPOSITORY, ISSUE)])
+
+
+def test_cli_help_describes_pr_only_routing(capsys):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    with pytest.raises(SystemExit) as error:
+        gate.main(["--help"])
+    assert error.value.code == 0
+    assert " ".join(capsys.readouterr().out.split()).count(
+        "authenticated PR thread when no issue is linked"
+    ) == 1

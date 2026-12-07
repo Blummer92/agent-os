@@ -895,6 +895,22 @@ class _EnvTokenProvider:
         return token if token.strip() else None
 
 
+def _pr_parent_issue(pull: Mapping[str, object], pr_number: int) -> int | None:
+    """Resolve a parent from a trusted PR record; None denotes the PR thread."""
+    body = pull.get("body")
+    if "body" not in pull or (body is not None and type(body) is not str):
+        raise ValueError("pull_request body must be text or null")
+    try:
+        parent = _linked_issue_from_pr_body(body)
+    except ValueError as exc:
+        if str(exc) != ISSUE_LINK_MISSING:
+            raise
+        return None
+    if parent == pr_number:
+        raise ValueError(ISSUE_LINK_AMBIGUOUS)
+    return parent
+
+
 def _load_event(path: str) -> Mapping[str, object]:
     if os.path.getsize(path) > _MAX_EVENT_BYTES:
         raise ValueError("event payload exceeds the bounded size")
@@ -915,8 +931,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--issue-number",
         type=int,
         default=None,
-        help="Linked issue number; when omitted, the single closing-keyword "
-        "target of the PR body is used",
+        help="Override the request thread. By default use the single authoritative "
+        "linked issue, or the authenticated PR thread when no issue is linked. "
+        "Ambiguous linkage is rejected.",
     )
     parser.add_argument("--allowed-actor", required=False, default=DEFAULT_ALLOWED_ACTOR)
     args = parser.parse_args(argv)
@@ -944,16 +961,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError("event pull_request head repo must be exact owner/name text")
         issue_number = args.issue_number
         if issue_number is None:
-            try:
-                issue_number = _linked_issue_from_pr_body(pull_request.get("body"))
-            except ValueError as exc:
-                if str(exc) != ISSUE_LINK_MISSING:
-                    raise
-                # No parent is claimed. Use the authenticated PR event as
-                # the request/result thread, never an inferred issue from
-                # informational prose. Normal owner, exact-head and result
-                # verification still apply; absent evidence remains blocked.
-                issue_number = pr_number
+            parent = _pr_parent_issue(pull_request, pr_number)
+            issue_number = pr_number if parent is None else parent
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         code = str(exc) if str(exc) in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
         decision = GateDecision(False, code, detail=str(exc) if code == EVENT_INVALID else "")
