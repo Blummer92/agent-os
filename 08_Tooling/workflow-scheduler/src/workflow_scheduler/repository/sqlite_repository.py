@@ -39,6 +39,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from workflow_scheduler.audit.audit_logger import AuditEvent
 from workflow_scheduler.models import (
     ApprovalDecision,
     ApprovalRequest,
@@ -252,10 +253,19 @@ class SQLiteRepository:
                     self._insert_workflow(cursor, workflow)
                     for task in tasks:
                         self._insert_task(cursor, task)
-                    self._insert_event(cursor, "workflow_created", None, workflow.workflow_id, {
-                        "status_before": None, "status_after": workflow.status.value,
-                        "details": {"title": workflow.title, "created_by": workflow.created_by},
-                    })
+                    event = AuditEvent(
+                        timestamp=utc_storage_string(utc_now()),
+                        event_type="workflow_created",
+                        task_id=None,
+                        workflow_id=workflow.workflow_id,
+                        status_before=None,
+                        status_after=workflow.status.value,
+                        details={"title": workflow.title, "created_by": workflow.created_by},
+                    )
+                    self._insert_event(
+                        cursor, event.event_type, event.task_id, event.workflow_id,
+                        event.to_record_details(),
+                    )
             except (sqlite3.IntegrityError, sqlite3.OperationalError):
                 return False
             _remember(workflow, workflow.status.value, utc_storage_string(workflow.updated_at))
@@ -959,19 +969,43 @@ class SQLiteRepository:
             conn = self._get_connection()
             cursor = conn.cursor()
 
-            self._insert_event(cursor, event_type, task_id, workflow_id, details)
-            conn.commit()
+            with conn:
+                self._insert_event(cursor, event_type, task_id, workflow_id, details)
 
     @staticmethod
     def _insert_event(cursor, event_type, task_id, workflow_id, details):
+        details_json = json.dumps(details or {})
         now = utc_storage_string(utc_now())
+
+        # Keep the ownership check at the write boundary. Legacy callers
+        # may omit a workflow ID: infer it atomically for known tasks,
+        # leave unknown historical tasks unattributed, and reject any
+        # explicit ownership contradiction.
         cursor.execute(
             """
             INSERT INTO audit_log (timestamp, event_type, task_id, workflow_id, details, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            SELECT :now, :event_type, :task_id,
+                   COALESCE(
+                       :workflow_id,
+                       (SELECT workflow_id FROM tasks WHERE id = :task_id)
+                   ), :details, :now
+            WHERE NOT EXISTS (
+                SELECT 1 FROM tasks
+                WHERE id = :task_id
+                  AND :workflow_id IS NOT NULL
+                  AND workflow_id IS NOT :workflow_id
+            )
             """,
-            (now, event_type, task_id, workflow_id, json.dumps(details or {}), now),
+            {
+                "now": now,
+                "event_type": event_type,
+                "task_id": task_id,
+                "workflow_id": workflow_id,
+                "details": details_json,
+            },
         )
+        if cursor.rowcount != 1:
+            raise ValueError("Task and persisted workflow audit identities disagree")
 
     def get_audit_log(
         self,
@@ -983,11 +1017,18 @@ class SQLiteRepository:
             conn = self._get_connection()
             cursor = conn.cursor()
 
+            filters = []
+            values = []
+            if workflow_id:
+                filters.append("workflow_id = ?")
+                values.append(workflow_id)
+            if task_id:
+                filters.append("task_id = ?")
+                values.append(task_id)
+            where = " WHERE " + " AND ".join(filters) if filters else ""
             cursor.execute(
-                """SELECT * FROM audit_log
-                   WHERE (? IS NULL OR workflow_id = ?) AND (? IS NULL OR task_id = ?)
-                   ORDER BY created_at DESC, id DESC""",
-                (workflow_id, workflow_id, task_id, task_id),
+                f"SELECT * FROM audit_log{where} ORDER BY created_at DESC, id DESC",
+                values,
             )
 
             rows = cursor.fetchall()

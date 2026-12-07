@@ -37,7 +37,7 @@ AUTHORITY_FLAGS = (
 )
 
 
-def envelope(operation: str, specialized: bool = False):
+def envelope(operation: str, specialized: bool | None = False, **hints):
     data = {
         "operation": operation,
         "repository": "Blummer92/agent-os",
@@ -57,27 +57,36 @@ def envelope(operation: str, specialized: bool = False):
                 result_summary="validation remained red",
                 repair_context="failed-pr-repair",
             )
-    return bridge.parse_envelope(data)
+    return bridge.parse_envelope({**data, **hints})
 
 
 @pytest.mark.parametrize(
-    ("operation", "specialized", "expected_read", "expected_escalation"),
+    ("operation", "specialized", "expected_read", "expected_escalation", "reason", "hints"),
     [
-        ("issue-start", False, False, "none"),
-        ("issue-start", True, True, "filtered-data-source-query"),
-        ("failed-repair", False, False, "none"),
-        ("failed-repair", True, True, "filtered-data-source-query"),
-        ("lesson-candidate", False, False, "none"),
-        ("lesson-refinement", False, True, "known-reference"),
+        ("issue-start", False, False, "none", "knowledge-not-needed", {}),
+        ("issue-start", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
+        ("failed-repair", False, False, "none", "knowledge-not-needed", {}),
+        ("failed-repair", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
+        ("lesson-candidate", False, False, "none", "learning-operation:lesson-candidate", {}),
+        ("lesson-refinement", False, True, "known-reference", "learning-operation:lesson-refinement", {}),
+        ("failed-repair", None, True, "filtered-data-source-query",
+         "failed-pr-repair-material-use-evaluation-required", {}),
+        ("failed-repair", None, True, "filtered-data-source-query",
+         "ci-diagnosis-material-use-evaluation-required", {"repair_context": "ci-diagnosis"}),
+        ("failed-repair", False, False, "none", "knowledge-not-needed", {"repair_context": "ci-diagnosis"}),
+        ("issue-start", None, True, "known-reference", "lesson-known-reference-retrieval-required",
+         {"known_knowledge_refs": ["LL-71"]}),
     ],
 )
 def test_classification_schema_and_safety(
     operation: str,
-    specialized: bool,
+    specialized: bool | None,
     expected_read: bool,
     expected_escalation: str,
+    reason: str,
+    hints: dict[str, object],
 ):
-    result = bridge.classify_envelope(envelope(operation, specialized))
+    result = bridge.classify_envelope(envelope(operation, specialized, **hints))
 
     assert set(result) == EXPECTED_KEYS
     assert result["operation"] == operation
@@ -91,7 +100,7 @@ def test_classification_schema_and_safety(
         assert result[flag] is False, flag
 
     assert type(result["reason_codes"]) is list
-    assert result["reason_codes"]
+    assert result["reason_codes"] == [reason]
 
     assert type(result["recommended_escalation"]) is str
     assert result["recommended_escalation"] == expected_escalation
@@ -110,6 +119,7 @@ def test_sparse_issue_start_does_not_inherit_failed_repair_context():
 
     assert result["retrieval_required"] is False
     assert result["recommended_escalation"] == "none"
+    assert result["reason_codes"] == ["knowledge-not-needed"]
 
 
 @pytest.mark.parametrize(

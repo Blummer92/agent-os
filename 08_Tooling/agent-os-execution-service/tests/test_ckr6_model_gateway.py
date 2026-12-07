@@ -23,7 +23,7 @@ from agent_os_execution_service.ckr6_model_gateway import (
     StopBoundary,
 )
 
-from ckr_v2_fixtures import FakeClock
+from ckr_v2_fixtures import FakeClock, RecordingProvider
 
 REPO = "Blummer92/agent-os"
 ISSUE = 4001
@@ -168,26 +168,13 @@ class FakeGitHub:
                 if self.no_time_filter or datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")) <= now]
 
 
-class CountingBackend:
-    """Fake provider reachable only through the gateway in the in-process tests."""
-
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    def complete(self, prompt: str) -> str:
-        self.calls.append(prompt)
-        return "model:" + prompt
-
-    def stream(self, prompt: str):
-        self.calls.append(prompt)
-        for token in ("a", "b", "c"):
-            yield token
+GATEWAY_PROVIDER_OUTPUT = {"reply": lambda prompt: "model:" + prompt, "chunks": ("a", "b", "c")}
 
 
 def build(producer=sufficient_result, *, backend=None, clock=None, **gateway_kwargs):
     clock = clock or FakeClock(T0)
     store = FakeGitHub(clock, producer=producer)
-    backend = backend or CountingBackend()
+    backend = backend or RecordingProvider(**GATEWAY_PROVIDER_OUTPUT)
     config = GatewayConfig(allowed_repositories=(REPO,), request_author_login="Blummer92")
     gateway_kwargs.setdefault("verify_failed_attempt", lambda request: True)
     gateway = ModelGateway(store, backend, config=config, clock=clock,
@@ -850,11 +837,11 @@ def test_a_forged_receipt_id_is_refused():
 
 
 def test_backend_failure_after_admission_is_reported_and_never_retried():
-    class Boom(CountingBackend):
+    class Boom(RecordingProvider):
         def complete(self, prompt):
             self.calls.append(prompt)
             raise RuntimeError("provider down")
-    gateway, store, backend, _ = build(backend=Boom())
+    gateway, store, backend, _ = build(backend=Boom(**GATEWAY_PROVIDER_OUTPUT))
     out = gateway.invoke(request())
     assert out.admitted is True and out.reason == "admitted-model-failed:RuntimeError" and out.output is None
     assert len(backend.calls) == 1
@@ -962,12 +949,12 @@ def test_denied_stream_never_reaches_the_provider():
 
 
 def test_partial_stream_failure_is_not_retried_and_closes_the_session():
-    class Flaky(CountingBackend):
+    class Flaky(RecordingProvider):
         def stream(self, prompt):
             self.calls.append(prompt)
             yield "first"
             raise ConnectionError("dropped")
-    gateway, store, backend, _ = build(backend=Flaky())
+    gateway, store, backend, _ = build(backend=Flaky(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     got = []
     with pytest.raises(StopBoundary, match="stream-aborted-no-retry"):
@@ -1540,7 +1527,7 @@ def test_B1_a_denied_stream_is_never_later_reported_as_admitted():
     assert after.admitted is False and backend.calls == []
 
 
-class SlowBackend(CountingBackend):
+class SlowBackend(RecordingProvider):
     def complete(self, prompt):
         import time
         time.sleep(0.05)
@@ -1554,7 +1541,7 @@ class SlowBackend(CountingBackend):
 
 
 def test_B2_concurrent_streams_cannot_overspend_the_session_budget():
-    gateway, store, backend, _ = build(backend=SlowBackend())
+    gateway, store, backend, _ = build(backend=SlowBackend(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     for i in range(7):
         assert gateway.session_turn(s.session, "normal", f"t{i}", idempotency_key=f"t{i}").admitted
@@ -1574,7 +1561,7 @@ def test_B2_concurrent_streams_cannot_overspend_the_session_budget():
 
 
 def test_B3_concurrent_turns_with_one_idempotency_key_make_exactly_one_provider_call():
-    gateway, store, backend, _ = build(backend=SlowBackend())
+    gateway, store, backend, _ = build(backend=SlowBackend(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     outs, barrier = [], threading.Barrier(6)
 

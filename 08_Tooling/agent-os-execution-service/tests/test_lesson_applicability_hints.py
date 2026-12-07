@@ -15,7 +15,15 @@ import json
 import urllib.request
 
 import pytest
-
+from agent_memory_context_manager.lesson_applicability import (
+    ApplicabilityCondition,
+    ApplicabilityRecord,
+    InvariantRef,
+    ShadowLessonState,
+    TaskEvidence,
+    VerifiedObservation,
+    describe_applicability_match,
+)
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 
@@ -150,6 +158,55 @@ def _postback(monkeypatch, event, result):
     body = posted_bodies[0]
     assert len(body.encode("utf-8")) <= bridge.MAX_RESULT_COMMENT_BYTES
     return bridge.parse_ckr6_result_comment(body)
+
+
+@pytest.mark.parametrize("as_claim", [False, True], ids=["static-refs", "caller-claims"])
+def test_exact_postback_hints_cannot_qualify_pr2(monkeypatch, as_claim):
+    mechanism, boundary = "test-mechanism", "test-boundary"
+    future_use_hints = [mechanism, boundary]
+    posted = _postback(
+        monkeypatch,
+        _capture_event(future_use_hints=future_use_hints),
+        capture(monkeypatch, future_use_hints=future_use_hints),
+    )
+    hints = tuple(posted["lesson_proposal"]["proposed_applicability_hints"])
+    assert hints == (boundary, mechanism)
+
+    revision = "2026-11-18T12:00:00.000Z"
+    record = ApplicabilityRecord(
+        "LL-12", revision, (mechanism,),
+        (InvariantRef(boundary, "production-boundary"),),
+        (ApplicabilityCondition(mechanism, boundary),), (),
+        "fixture-reviewer", "https://github.com/Blummer92/agent-os/pull/4030", "reviewed",
+    )
+    lesson = ShadowLessonState(
+        "LL-12", revision, "Synthetic reviewed lesson", False, True, "current",
+    )
+    task = TaskEvidence(
+        "https://github.com/Blummer92/agent-os/issues/3418",
+        claimed_mechanisms=hints[1:] if as_claim else (),
+        claimed_boundaries=hints[:1] if as_claim else (),
+        static_inferred_refs=() if as_claim else hints,
+    )
+    match = describe_applicability_match(record, lesson, task)
+    assert match.matched is False
+    assert match.confidence == "none"
+    assert match.verified_mechanisms == match.verified_boundaries == ()
+    assert "positive-applicability-condition-unsatisfied" in match.reason_codes
+    ignored = (
+        "caller-asserted-evidence-ignored" if as_claim
+        else "static-inferred-link-is-not-verified-detection"
+    )
+    assert ignored in match.reason_codes
+
+    # Hold the lesson and task constant; only an independent observation changes.
+    observation = VerifiedObservation(mechanism, boundary, "fixture-01", task.repository, "fresh")
+    verified = describe_applicability_match(record, lesson, task, verified_observations=(observation,))
+    assert verified.matched is True
+    assert verified.confidence == "verified"
+
+    with pytest.raises(TypeError, match="VerifiedObservation"):
+        describe_applicability_match(record, lesson, task, verified_observations=hints)
 
 
 def test_capture_hints_are_posted_intact_when_the_result_fits(monkeypatch):

@@ -52,11 +52,11 @@ from scripts.agent_os_issue_acceptance.approved_execution_projection import (
     build_approved_execution_projection,
 )
 from scripts.agent_os_remote_validation import (
-    build_validation_evidence_bundle,
     evaluate_advisory_pre_pr_evidence,
     render_advisory_evidence,
     validation_plan_id,
 )
+from scripts.agent_os_remote_validation.evidence_bundle import reconstruct_validation_evidence_bundle
 from workflow_scheduler.execution.single_issue_pilot import SingleIssuePilotInput
 
 from .authorized_validation import (
@@ -613,9 +613,17 @@ def _pilot_input(
         packet.invocation_id,
         capsule.validation_plan_id,
     )
-    bundle = build_validation_evidence_bundle(governed, plan, command_results, **expectations)
-    if bundle.bundle_id != capsule.validation_bundle_id:
-        raise ProductionHandoffPublicationError("validation-bundle-identity-mismatch")
+    try:
+        bundle = reconstruct_validation_evidence_bundle(
+            payload,
+            expected_projection=governed,
+            expected_plan_id=capsule.validation_plan_id,
+            expected_bundle_id=capsule.validation_bundle_id,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ProductionHandoffPublicationError(f"validation-bundle-invalid:{exc}") from exc
+    if bundle.invocation_id != packet.invocation_id:
+        raise ProductionHandoffPublicationError("validation-bundle-invocation-mismatch")
     advisory = evaluate_advisory_pre_pr_evidence(
         governed,
         plan,

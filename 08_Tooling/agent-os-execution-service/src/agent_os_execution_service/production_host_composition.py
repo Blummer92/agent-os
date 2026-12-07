@@ -114,6 +114,11 @@ def _checkpoint_store_root() -> str:
     return value
 
 
+def read_production_handoff_descriptor(handoff_id: str) -> GovernedInvocationDescriptor:
+    """Reacquire one exact handoff through the existing host-owned read path."""
+    return load_invocation_descriptor(_checkpoint_store_root(), handoff_id)
+
+
 def _host_local_lease_adapter(lease_directory: str) -> HostLocalLeaseAdapter:
     if type(lease_directory) is not str or not lease_directory.strip():
         raise ProductionHostCompositionError(

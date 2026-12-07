@@ -29,6 +29,7 @@ from scripts.agent_os_candidate_packet_live_input.repository_reader import LiveR
 from scripts.agent_os_execution_capabilities.dependencies import (
     DependencyPreparationStatus,
     DependencyReadinessEvidence,
+    RequiredEnvironmentSpec,
 )
 from scripts.agent_os_execution_checkpoint.construction import (
     AcceptanceCriteriaEvidence,
@@ -77,7 +78,7 @@ from .execution_authorization_source import (
     ExecutionAuthorizationSourceStatus,
     reacquire_execution_authorization,
 )
-from .executor_routing import ExecutorRoute, select_executor_route
+from .executor_routing import ExecutorRoute, ExecutorRouteDecision, select_executor_route
 from .first_publication_producer import RouteSelectionEvidence
 from .first_publication_source_activation import (
     FirstPublicationSourceActivationRequest,
@@ -429,25 +430,16 @@ def activate_first_publication_from_host(
                 evidence_hashes=(),
             ),
         )
-        runtime = project_pre_pr_runtime_capabilities(
+        route_decision = _select_current_host_route(
             required_environment=source.required_environment_spec,
-            dependency_readiness=readiness,
+            readiness=readiness,
             evaluated_at=now,
-        )
-        route_decision = select_executor_route(
             repository=packet.repository,
             issue_or_handoff_identity=f"issue:{packet.issue_number}",
             requested_operation=_PRE_PR_OPERATION,
-            required_capabilities=runtime.required_capabilities,
-            governed_runner_capabilities=runtime.required_capabilities,
-            governed_runner_available=True,
-            external_fallback_available=False,
-            external_fallback_explicitly_permitted=False,
             created_at=now,
             expires_at=source.expires_at,
             invalidation_conditions=("environment-changed", "repository-head-changed"),
-            evidence_stale=runtime.evidence_stale,
-            evidence_contradictory=runtime.evidence_contradictory,
             execution_service_request_fingerprint_or_none=preauth_stage.request_fingerprint,
             authorization_id_or_none=authorization.evidence.authorization_id,
             validation_command_plan_id_or_none=preauth_stage.command_plan_id,
@@ -460,7 +452,9 @@ def activate_first_publication_from_host(
             execution_authorized=authorization.evidence.execution_authorized,
         )
         if route_decision.selected_route is not ExecutorRoute.CHATGPT_GOVERNED_RUNNER:
-            raise FirstPublicationHostObservationError("governed-runner-route-not-current")
+            raise FirstPublicationHostObservationError(
+                *(reason.value for reason in route_decision.route_reasons)
+            )
         route = RouteSelectionEvidence(
             repository=route_decision.repository,
             issue_or_handoff_identity=route_decision.issue_or_handoff_identity,
@@ -509,6 +503,47 @@ def activate_first_publication_from_host(
         raise FirstPublicationHostObservationError(
             "first-publication-host-observation-failed-closed"
         ) from exc
+
+
+def _select_current_host_route(
+    *,
+    required_environment: RequiredEnvironmentSpec,
+    readiness: DependencyReadinessEvidence,
+    evaluated_at: str,
+    **route_identity: object,
+) -> ExecutorRouteDecision:
+    """Translate bounded #1278 refusals into the existing #918 stop route."""
+    try:
+        projection = project_pre_pr_runtime_capabilities(
+            required_environment=required_environment,
+            dependency_readiness=readiness,
+            evaluated_at=evaluated_at,
+        )
+    except ValueError as exc:
+        stale = exc.args == ("dependency.environment-stale",)
+        contradictory = exc.args in (
+            ("dependency.readiness-observed-in-future",),
+            ("dependency.readiness-source-update-required",),
+            ("dependency.readiness-blocked",),
+            ("dependency.readiness-failed",),
+        )
+        if not stale and not contradictory:
+            raise
+        capabilities = ()
+    else:
+        stale = projection.evidence_stale
+        contradictory = projection.evidence_contradictory
+        capabilities = projection.required_capabilities
+    return select_executor_route(
+        required_capabilities=capabilities,
+        governed_runner_capabilities=capabilities,
+        governed_runner_available=True,
+        external_fallback_available=False,
+        external_fallback_explicitly_permitted=False,
+        evidence_stale=stale,
+        evidence_contradictory=contradictory,
+        **route_identity,
+    )
 
 
 def _select_dependency_readiness(
