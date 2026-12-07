@@ -125,10 +125,12 @@ def test_rlimit_validation_keeps_both_typed_pre_spawn_refusals(
     def fail_spawn(*args: object, **kwargs: object) -> None:
         raise AssertionError("never spawn on invalid rlimits")
     monkeypatch.setattr(posix.subprocess, "Popen", fail_spawn)
-    with pytest.raises(posix.PosixProcessAdapterError, match=fragment):
+    with pytest.raises(posix.PosixProcessAdapterError) as posix_error:
         posix._validate_rlimits(rlimits)
-    with pytest.raises(group.ProcessGroupLaunchError, match=fragment):
+    with pytest.raises(group.ProcessGroupLaunchError) as group_error:
         group._validate_rlimits(rlimits)
+    assert fragment in str(posix_error.value)
+    assert fragment in str(group_error.value)
 
 
 def test_resource_unavailable_preserves_distinct_error_types(
