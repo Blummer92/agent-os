@@ -5,7 +5,7 @@ network, or GitHub access is used anywhere in this file or in store.py.
 """
 from __future__ import annotations
 
-import hashlib
+import stat
 from pathlib import Path
 
 import pytest
@@ -14,49 +14,12 @@ from scripts.agent_os_execution_checkpoint import store
 from scripts.agent_os_execution_checkpoint.models import (
     CheckpointStage,
     ExecutionCheckpoint,
-    InvalidationState,
     LifecycleState,
-    StageStatus,
-    WorktreeRole,
 )
 from scripts.agent_os_execution_checkpoint.mutation_intent import compute_mutation_intent_id
 from scripts.agent_os_issue_acceptance.issue_operational_state import LifecycleStage
 
-SHA40 = "7d01ad36d7f9c9cba41c9fee62a562b7689c2fbe"
-HEX64 = hashlib.sha256(b"x").hexdigest()
-COMMAND_PLAN_ID = f"command-plan:{HEX64}"
-
-
-def make_checkpoint(**overrides: object) -> ExecutionCheckpoint:
-    fields: dict[str, object] = {
-        "schema": "agent-os.execution-checkpoint",
-        "schema_version": "1.0",
-        "repository": "Blummer92/agent-os",
-        "issue_number": 895,
-        "invocation_id": "inv-1",
-        "execution_id": "exe-1",
-        "branch": "agent/895-execution-checkpoint",
-        "worktree_fingerprint": HEX64,
-        "worktree_role": WorktreeRole.PRIMARY,
-        "environment_fingerprint": HEX64,
-        "source_sha": SHA40,
-        "tested_sha": SHA40,
-        "merge_base_sha": SHA40,
-        "dependency_fingerprint": HEX64,
-        "command_plan_id": COMMAND_PLAN_ID,
-        "acceptance_criteria_digest": HEX64,
-        "governance_contract_digest": HEX64,
-        "lifecycle_stage": LifecycleStage.PLANNING,
-        "checkpoint_stage": CheckpointStage.PREFLIGHT_COMPLETE,
-        "stage_status": StageStatus.PASSED,
-        "evidence_hashes": (),
-        "invalidation_state": InvalidationState.CURRENT,
-        "lifecycle_state": LifecycleState.ACTIVE,
-        "recorded_at": "2026-08-05T12:00:00Z",
-        "actor_id": "github-service-agent",
-    }
-    fields.update(overrides)
-    return ExecutionCheckpoint(**fields)
+from .test_models import HEX64, make_checkpoint
 
 
 def make_mutating(
@@ -86,6 +49,18 @@ def make_mutating(
         post_write_digest=HEX64,
         parent_checkpoint_id=parent_id,
     )
+
+
+def _place_checkpoint(
+    root: Path, checkpoint: ExecutionCheckpoint, *, issue_number: int | None = None,
+) -> Path:
+    """Stage model-serialized bytes independently of append admission for load tests."""
+    issue = checkpoint.issue_number if issue_number is None else issue_number
+    directory = store.issue_store_dir(root, issue) / "checkpoints"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / store._filename_for_checkpoint_id(checkpoint.checkpoint_id)
+    path.write_bytes(store.serialize_checkpoint(checkpoint))
+    return path
 
 
 # --- append / idempotent duplicate ------------------------------------------
@@ -129,6 +104,21 @@ def test_head_reflects_last_append_and_is_reconstructable_hint(tmp_path: Path) -
     cp2 = make_mutating(parent_id=cp1.checkpoint_id)
     store.append_checkpoint(root, cp2)
     assert store.read_head(root, 895) == cp2.checkpoint_id
+
+
+def test_stale_head_hint_is_never_checkpoint_evidence(tmp_path: Path) -> None:
+    genesis = make_checkpoint()
+    child = make_mutating(parent_id=genesis.checkpoint_id)
+    store.append_checkpoint(tmp_path, genesis)
+    store.append_checkpoint(tmp_path, child)
+    (store.issue_store_dir(tmp_path, 895) / "HEAD").write_text(
+        genesis.checkpoint_id + "\n", encoding="utf-8",
+    )
+
+    result = store.load_checkpoints(tmp_path, 895)
+    assert tuple(item.checkpoint for item in result.valid) == (genesis, child)
+    assert result.quarantined == ()
+    assert store.load_checkpoint_by_id(tmp_path, 895, child.checkpoint_id) == child
 
 
 def test_read_head_returns_none_when_absent(tmp_path: Path) -> None:
@@ -226,13 +216,18 @@ def test_missing_parent_is_quarantined(tmp_path: Path) -> None:
     root = tmp_path / "agent-os-checkpoints"
     missing = f"agent-os.execution-checkpoint:{'f' * 64}"
     child = make_mutating(parent_id=missing)
-    store.append_checkpoint(root, child)
+    with pytest.raises(store.CheckpointStoreIntegrityConflict) as refused:
+        store.append_checkpoint(root, child)
+    assert str(refused.value) == "missing parent checkpoint"
+    assert not (store.issue_store_dir(root, 895) / "checkpoints" /
+                store._filename_for_checkpoint_id(child.checkpoint_id)).exists()
+    _place_checkpoint(root, child)
 
     result = store.load_checkpoints(root, 895)
 
     assert result.valid == ()
     assert child.checkpoint_id in result.quarantined_checkpoint_ids
-    assert any("missing parent" in item.reason for item in result.quarantined)
+    assert [item.reason for item in result.quarantined] == ["missing parent checkpoint"]
 
 
 def test_cross_execution_parent_is_quarantined(tmp_path: Path) -> None:
@@ -244,13 +239,18 @@ def test_cross_execution_parent_is_quarantined(tmp_path: Path) -> None:
         invocation_id="inv-2",
     )
     store.append_checkpoint(root, parent)
-    store.append_checkpoint(root, child)
+    with pytest.raises(store.CheckpointStoreIntegrityConflict) as refused:
+        store.append_checkpoint(root, child)
+    assert str(refused.value) == "parent belongs to a different execution_id"
+    assert not (store.issue_store_dir(root, 895) / "checkpoints" /
+                store._filename_for_checkpoint_id(child.checkpoint_id)).exists()
+    _place_checkpoint(root, child)
 
     result = store.load_checkpoints(root, 895)
 
     assert tuple(item.checkpoint for item in result.valid) == (parent,)
     assert child.checkpoint_id in result.quarantined_checkpoint_ids
-    assert any("different execution_id" in item.reason for item in result.quarantined)
+    assert [item.reason for item in result.quarantined] == ["parent belongs to a different execution_id"]
 
 
 def test_reordered_stage_is_quarantined(tmp_path: Path) -> None:
@@ -266,13 +266,18 @@ def test_reordered_stage_is_quarantined(tmp_path: Path) -> None:
         invocation_id="inv-2",
     )
     store.append_checkpoint(root, parent)
-    store.append_checkpoint(root, child)
+    with pytest.raises(store.CheckpointStoreIntegrityConflict) as refused:
+        store.append_checkpoint(root, child)
+    assert str(refused.value) == "checkpoint stage order moves backward without invalidation"
+    assert not (store.issue_store_dir(root, 895) / "checkpoints" /
+                store._filename_for_checkpoint_id(child.checkpoint_id)).exists()
+    _place_checkpoint(root, child)
 
     result = store.load_checkpoints(root, 895)
 
     assert tuple(item.checkpoint for item in result.valid) == (parent,)
     assert child.checkpoint_id in result.quarantined_checkpoint_ids
-    assert any("stage order" in item.reason for item in result.quarantined)
+    assert [item.reason for item in result.quarantined] == ["checkpoint stage order moves backward without invalidation"]
 
 
 def test_forked_chain_children_are_quarantined(tmp_path: Path) -> None:
@@ -472,22 +477,134 @@ def test_head_failure_leaves_no_residue_and_later_append_succeeds(
     assert not tuple(issue_dir.glob(".tmp-head-*"))
 
 
-def test_corrupt_quarantine_record_fails_closed(
-    tmp_path: Path,
-) -> None:
-    root = tmp_path / "agent-os-checkpoints"
+def test_corrupt_quarantine_record_isolated_to_its_own_path(tmp_path: Path) -> None:
     checkpoint = make_checkpoint()
-    store.append_checkpoint(root, checkpoint)
-    quarantine_path = store.write_quarantine_record(
-        root,
-        895,
-        checkpoint.checkpoint_id,
-        "manual quarantine for testing",
+    unrelated = make_checkpoint(execution_id="exe-unrelated")
+    blocked = make_checkpoint(execution_id="exe-blocked")
+    store.append_checkpoint(tmp_path, checkpoint)
+    store.append_checkpoint(tmp_path, unrelated)
+    blocked_path = store.append_checkpoint(tmp_path, blocked).path
+    path = store.write_quarantine_record(
+        tmp_path, 895, checkpoint.checkpoint_id, "manual quarantine for testing",
     )
-    quarantine_path.write_bytes(b"{not valid json")
+    store.write_quarantine_record(tmp_path, 895, blocked.checkpoint_id, "verified quarantine")
+    path.write_bytes(b"{not valid json")
 
-    with pytest.raises(store.CheckpointStoreUnavailable):
-        store.load_checkpoints(root, 895)
+    result = store.load_checkpoints(tmp_path, 895)
+
+    assert unrelated in [item.checkpoint for item in result.valid]
+    assert result.quarantined == (
+        store.QuarantinedEntry(None, path, "malformed quarantine record: unreadable"),
+        store.QuarantinedEntry(blocked.checkpoint_id, blocked_path, "previously quarantined"),
+    )
+    assert result.quarantined_checkpoint_ids == frozenset({blocked.checkpoint_id})
+    assert store.load_checkpoint_by_id(
+        tmp_path, 895, unrelated.checkpoint_id,
+    ) == unrelated
+
+
+def test_quarantine_cannot_poison_a_future_checkpoint(tmp_path: Path) -> None:
+    checkpoint = make_checkpoint()
+
+    with pytest.raises(store.CheckpointNotFound) as refused:
+        store.write_quarantine_record(
+            tmp_path, 895, checkpoint.checkpoint_id, "no target yet",
+        )
+    assert str(refused.value) == "quarantine target checkpoint does not exist"
+
+    store.append_checkpoint(tmp_path, checkpoint)
+    result = store.load_checkpoints(tmp_path, 895)
+    assert tuple(item.checkpoint for item in result.valid) == (checkpoint,)
+    assert result.quarantined == ()
+    assert result.quarantined_checkpoint_ids == frozenset()
+
+
+def test_inflight_temporary_checkpoint_is_not_visible_or_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(store, "MAX_RECORDS_PER_ISSUE", 1)
+    checkpoint = make_checkpoint()
+    directory = store.issue_store_dir(tmp_path, 895) / "checkpoints"
+    directory.mkdir(parents=True)
+    staging = directory / ".tmp-123.json"
+    staging.write_bytes(b"unfinished write")
+
+    result = store.load_checkpoints(tmp_path, 895)
+    assert result.valid == ()
+    assert result.quarantined == ()
+    assert result.quarantined_checkpoint_ids == frozenset()
+    store.append_checkpoint(tmp_path, checkpoint)
+    assert store.load_checkpoint_by_id(tmp_path, 895, checkpoint.checkpoint_id) == checkpoint
+    assert staging.read_bytes() == b"unfinished write"
+
+
+@pytest.mark.parametrize("recompute_identity", [False, True])
+def test_payload_issue_number_mutation_rejected(
+    tmp_path: Path, recompute_identity: bool,
+) -> None:
+    original = make_checkpoint(issue_number=123)
+    mutated = make_checkpoint(issue_number=124)
+    if recompute_identity:
+        assert mutated.checkpoint_id != original.checkpoint_id
+        path = _place_checkpoint(tmp_path, mutated, issue_number=123)
+        reason = "checkpoint issue_number does not match store issue_number"
+        expected_id = mutated.checkpoint_id
+    else:
+        path = _place_checkpoint(tmp_path, original)
+        payload = path.read_bytes().replace(b'"issue_number":123', b'"issue_number":124')
+        assert payload != path.read_bytes()
+        path.write_bytes(payload)
+        reason = "invalid: checkpoint_id does not match checkpoint content"
+        expected_id = original.checkpoint_id
+
+    result = store.load_checkpoints(tmp_path, 123)
+    assert result.valid == ()
+    assert result.quarantined == (store.QuarantinedEntry(expected_id, path, reason),)
+    assert result.quarantined_checkpoint_ids == frozenset({expected_id})
+
+
+def test_copied_checkpoint_cannot_parent_a_different_issue(tmp_path: Path) -> None:
+    parent = make_checkpoint(issue_number=123)
+    child = make_checkpoint(issue_number=124, parent_checkpoint_id=parent.checkpoint_id)
+    path = _place_checkpoint(tmp_path, parent, issue_number=124)
+
+    result = store.load_checkpoints(tmp_path, 124)
+    assert result.valid == ()
+    assert result.quarantined == (
+        store.QuarantinedEntry(
+            parent.checkpoint_id, path, "checkpoint issue_number does not match store issue_number",
+        ),
+    )
+    with pytest.raises(store.CheckpointStoreIntegrityConflict) as refused:
+        store.append_checkpoint(tmp_path, child)
+    assert str(refused.value) == "descendant of a quarantined checkpoint"
+
+
+def test_durability_orders_directory_sync_after_immutable_and_hint_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+    real_link, real_replace, real_sync = store.os.link, store.os.replace, store.os.fsync
+
+    def record_link(src: str, dst: str) -> None:
+        real_link(src, dst)
+        events.append("link")
+
+    def record_replace(src: str, dst: str) -> None:
+        real_replace(src, dst)
+        events.append("replace")
+
+    def record_sync(fd: int) -> None:
+        real_sync(fd)
+        events.append("dir-sync" if stat.S_ISDIR(store.os.fstat(fd).st_mode) else "file-sync")
+
+    monkeypatch.setattr(store.os, "link", record_link)
+    monkeypatch.setattr(store.os, "replace", record_replace)
+    monkeypatch.setattr(store.os, "fsync", record_sync)
+
+    store.append_checkpoint(tmp_path, make_checkpoint())
+
+    assert events == ["file-sync", "link", "dir-sync", "file-sync", "replace", "dir-sync"]
 
 
 def test_concurrent_identical_publish_is_idempotent(

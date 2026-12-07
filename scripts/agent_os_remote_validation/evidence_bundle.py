@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -14,9 +13,15 @@ from scripts.agent_os_execution_capabilities.models import (
     RepositoryIdentity,
 )
 
-from .models import ValidationPlan
+from scripts.agent_os_execution_checkpoint.identity import (
+    canonical_identifier,
+    canonical_json_bytes as _canonical_bytes,
+    domain_digest,
+    parse_canonical_utc,
+)
+
+from .models import PrePrValidationPlan, ValidationPlan
 from .selector import (
-    _canonical_bytes,
     compute_command_set_digest,
     serialize_validation_plan,
     validate_validation_plan,
@@ -49,12 +54,16 @@ BundleStatus = Literal[
 
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _SECRET = re.compile(
     r"(?i)(authorization\s*:|bearer\s+[A-Za-z0-9._-]{8,}|"
     r"(?:token|password|secret|api[_-]?key|private[_-]?key)\s*[:=])"
 )
+_BUNDLE_AUTHORITY_FLAGS = (
+    "authoritative", "execution_authorized", "merge_authorized",
+    "attestation_verified", "side_effects_performed",
+)
+
 _OUTCOMES = frozenset(
     {
         "passed",
@@ -128,7 +137,7 @@ class ValidationEvidenceBundle:
     invocation_id: str | None
     started_at: str | None
     completed_at: str | None
-    validation_plan: ValidationPlan | None
+    validation_plan: ValidationPlan | PrePrValidationPlan | None
     command_results: tuple[CommandResultEvidence, ...]
     reason_codes: tuple[str, ...]
     details: tuple[str, ...]
@@ -202,7 +211,7 @@ def build_validation_evidence_bundle(
 
     projection = (
         governed_projection
-        if isinstance(governed_projection, GovernedProjectionEvidenceResult)
+        if type(governed_projection) is GovernedProjectionEvidenceResult
         else None
     )
     if projection is None:
@@ -214,7 +223,7 @@ def build_validation_evidence_bundle(
     elif isinstance(expected_repository, RepositoryIdentity):
         _validate_projection(projection, expected, invalid)
 
-    plan = validation_plan if isinstance(validation_plan, ValidationPlan) else None
+    plan = validation_plan if type(validation_plan) is ValidationPlan else None
     if plan is None:
         invalid.add("plan.invalid-type")
     else:
@@ -284,12 +293,7 @@ def build_validation_evidence_bundle(
         reason_codes=tuple(sorted(reasons)),
         details=tuple(sorted(details)),
     )
-    digest = _semantic_digest(
-        "agent-os-validation-evidence-bundle:v1", _bundle_payload(preliminary)
-    )
-    return replace(
-        preliminary, bundle_id=f"validation-evidence-bundle:{digest}"
-    )
+    return replace(preliminary, bundle_id=_bundle_id(_bundle_payload(preliminary)))
 
 
 def serialize_validation_evidence_bundle(
@@ -301,16 +305,15 @@ def serialize_validation_evidence_bundle(
     additive #1985 PR-less bundle. The latter keeps its own plan serializer and
     never fabricates a pull-request identity.
     """
-    if not isinstance(bundle, ValidationEvidenceBundle):
-        raise TypeError("bundle must be ValidationEvidenceBundle")
+    if type(bundle) is not ValidationEvidenceBundle:
+        raise TypeError("bundle must be exact ValidationEvidenceBundle")
+    _require_non_authorizing_bundle(_bundle_authority(bundle))
     if bundle.pull_request is None:
         from .pre_pr_evidence_bundle import serialize_pre_pr_validation_evidence_bundle
 
         return serialize_pre_pr_validation_evidence_bundle(bundle)
     payload = _bundle_payload(bundle)
-    expected = "validation-evidence-bundle:" + _semantic_digest(
-        "agent-os-validation-evidence-bundle:v1", payload
-    )
+    expected = _bundle_id(payload)
     if bundle.bundle_id != expected:
         raise ValueError("validation evidence bundle ID mismatch")
     serialized = dict(payload)
@@ -332,7 +335,7 @@ def _validate_expectations(
         invalid.add("bundle.schema-version")
     if not isinstance(value["repository"], RepositoryIdentity):
         invalid.add("bundle.repository")
-    if not _positive(value["pull_request"]):
+    if "pull_request" in value and not _positive(value["pull_request"]):
         invalid.add("bundle.pull-request")
     if not _identifier(value["base_branch"]):
         invalid.add("bundle.base-branch")
@@ -361,7 +364,7 @@ def _validate_expectations(
     elif not _fullmatch(_SHA256, digest):
         invalid.add("bundle.command-set-digest")
     for key in ("runner_id", "invocation_id"):
-        if not _run_identifier(value[key]):
+        if not _identifier(value[key]):
             invalid.add(f"bundle.{key.replace('_', '-')}")
     start, end = _timestamp(value["started_at"]), _timestamp(value["completed_at"])
     if start is None or end is None or end < start:
@@ -450,7 +453,7 @@ def _validate_plan(
 def _validate_results(
     supplied: tuple[SuppliedCommandResult, ...],
     *,
-    plan: ValidationPlan,
+    plan: ValidationPlan | PrePrValidationPlan,
     expected: dict[str, object],
     bundle_start: datetime | None,
     bundle_end: datetime | None,
@@ -486,9 +489,7 @@ def _validate_results(
         assert isinstance(item, SuppliedCommandResult)
         seen.add(item.command_ordinal)
         payload = _supplied_result_payload(item)
-        result_id = "command-result:" + _semantic_digest(
-            "agent-os-command-result:v1", payload
-        )
+        result_id = _command_result_id(payload)
         normalized.append(CommandResultEvidence(result_id=result_id, **payload))
     return tuple(normalized)
 
@@ -497,7 +498,7 @@ def _result_errors(
     item: object,
     *,
     position: int,
-    plan: ValidationPlan,
+    plan: ValidationPlan | PrePrValidationPlan,
     expected: dict[str, object],
     bundle_start: datetime | None,
     bundle_end: datetime | None,
@@ -526,9 +527,9 @@ def _result_errors(
             errors.add("ordinal-extra")
         elif item.command != plan.commands[item.command_ordinal]:
             errors.add("command-mismatch")
-    if item.status not in _OUTCOMES:
+    if type(item.status) is not str or item.status not in _OUTCOMES:
         errors.add("status-invalid")
-    elif item.status == "passed" and item.exit_code != 0:
+    elif item.status == "passed" and (type(item.exit_code) is not int or item.exit_code != 0):
         errors.add("exit-code-invalid")
     elif item.status == "failed" and (
         not isinstance(item.exit_code, int)
@@ -683,32 +684,27 @@ def _repository_payload(value: RepositoryIdentity | None) -> dict[str, object] |
     }
 
 
-def _semantic_digest(domain: str, payload: dict[str, object]) -> str:
-    return hashlib.sha256(
-        domain.encode("utf-8") + b"\0" + _canonical_bytes(payload)
-    ).hexdigest()
+def _bundle_id(payload: dict[str, object]) -> str:
+    return domain_digest("agent-os-validation-evidence-bundle", payload, prefix="validation-evidence-bundle")
+
+
+def _command_result_id(payload: dict[str, object]) -> str:
+    return domain_digest("agent-os-command-result", payload, prefix="command-result")
 
 
 def _timestamp(value: object) -> datetime | None:
-    if not isinstance(value, str):
-        return None
     try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
-    except ValueError:
+        return parse_canonical_utc(value)
+    except (TypeError, ValueError):
         return None
 
 
 def _identifier(value: object) -> bool:
-    return (
-        isinstance(value, str)
-        and bool(value)
-        and len(value) <= MAX_RUN_ID_LENGTH
-        and _CONTROL.search(value) is None
-    )
-
-
-def _run_identifier(value: object) -> bool:
-    return _identifier(value) and isinstance(value, str) and _RUN_ID.fullmatch(value) is not None
+    try:
+        canonical_identifier(value, max_length=MAX_RUN_ID_LENGTH)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _fullmatch(pattern: re.Pattern[str], value: object) -> bool:
@@ -918,25 +914,34 @@ def _reconstruct_command_results(
             raise ValueError("command_result is noncanonical: " + ",".join(errors))
         seen.add(supplied.command_ordinal)
         result_payload = _supplied_result_payload(supplied)
-        result_id = "command-result:" + _semantic_digest(
-            "agent-os-command-result:v1", result_payload
-        )
+        result_id = _command_result_id(result_payload)
         if value["result_id"] != result_id:
             raise ValueError("command_result identity mismatch")
         results.append(CommandResultEvidence(result_id=result_id, **result_payload))
     return tuple(results)
 
 
-def reconstruct_validation_evidence_bundle(payload: object) -> ValidationEvidenceBundle:
-    """Reconstruct one exact canonical bundle without I/O or new authority.
+def _canonical_labels(value: object, field: str) -> tuple[str, ...]:
+    if (
+        type(value) is not list
+        or any(type(item) is not str or not item or _CONTROL.search(item) for item in value)
+        or value != sorted(set(value))
+    ):
+        raise ValueError(f"bundle.{field}-noncanonical")
+    return tuple(value)
 
-    PR-less payloads stay in the same bundle family and delegate to the #1985
-    reconstructor so no positive pull-request identity is invented.
-    """
-    if type(payload) is dict and payload.get("pull_request", object()) is None:
-        from .pre_pr_evidence_bundle import reconstruct_pre_pr_validation_evidence_bundle
 
-        return reconstruct_pre_pr_validation_evidence_bundle(payload)
+def _bundle_authority(bundle: ValidationEvidenceBundle) -> dict[str, object]:
+    return {name: getattr(bundle, name) for name in _BUNDLE_AUTHORITY_FLAGS}
+
+
+def _require_non_authorizing_bundle(value: dict[str, object]) -> None:
+    for name in _BUNDLE_AUTHORITY_FLAGS:
+        if value[name] is not False:
+            raise ValueError(f"{name} must remain false")
+
+
+def _validate_wire_bundle(payload: object) -> dict[str, object]:
     value = _closed_dict(payload, _BUNDLE_SERIALIZED_KEYS, "validation evidence bundle")
     if len(_canonical_bytes(value)) > MAX_BUNDLE_SERIALIZED_BYTES:
         raise ValueError("validation evidence bundle exceeds canonical size limit")
@@ -944,17 +949,68 @@ def reconstruct_validation_evidence_bundle(payload: object) -> ValidationEvidenc
         raise ValueError("unsupported validation evidence bundle schema name")
     if value["schema_version"] != VALIDATION_EVIDENCE_BUNDLE_SCHEMA_VERSION:
         raise ValueError("unsupported validation evidence bundle schema version")
-    if value["status"] not in _BUNDLE_STATUSES:
+    if type(value["status"]) is not str or value["status"] not in _BUNDLE_STATUSES:
         raise ValueError("validation evidence bundle status is invalid")
-    for name in (
-        "authoritative",
-        "execution_authorized",
-        "merge_authorized",
-        "attestation_verified",
-        "side_effects_performed",
-    ):
-        if value[name] is not False:
-            raise ValueError(f"{name} must remain false")
+    _require_non_authorizing_bundle(value)
+    _canonical_labels(value["reason_codes"], "reason-codes")
+    _canonical_labels(value["details"], "details")
+    return value
+
+
+def _validate_expected_projection(
+    value: dict[str, object],
+    repository: RepositoryIdentity | None,
+    evidence_type: RepositoryEvidenceType | None,
+    projection: GovernedProjectionEvidenceResult | None,
+) -> None:
+    if projection is None:
+        return
+    if type(projection) is not GovernedProjectionEvidenceResult:
+        raise TypeError("projection.invalid-type")
+    if projection.status != "accepted":
+        raise ValueError("projection.not-accepted")
+    invalid: set[str] = set()
+    _validate_projection(
+        projection, {**value, "repository": repository, "repository_evidence_type": evidence_type}, invalid
+    )
+    if invalid:
+        raise ValueError(",".join(sorted(invalid)))
+
+
+def reconstruct_validation_evidence_bundle(
+    payload: object,
+    *,
+    expected_projection: GovernedProjectionEvidenceResult | None = None,
+    expected_plan_id: str | None = None,
+    expected_bundle_id: str | None = None,
+) -> ValidationEvidenceBundle:
+    """Reconstruct consistency, or join against an independently supplied projection.
+
+    Content hashes are not proof of the producing context. Callers with an
+    independently acquired projection can require it to match on this read.
+    """
+    if expected_plan_id is not None:
+        if not _identifier(expected_plan_id):
+            raise ValueError("plan.expected-id-invalid")
+        if type(payload) is not dict or payload.get("plan_id") != expected_plan_id:
+            raise ValueError("plan.expected-id-mismatch")
+    if type(payload) is dict and payload.get("pull_request", object()) is None:
+        from .pre_pr_evidence_bundle import reconstruct_pre_pr_validation_evidence_bundle
+
+        bundle = reconstruct_pre_pr_validation_evidence_bundle(
+            payload, expected_projection=expected_projection
+        )
+    else:
+        bundle = _reconstruct_pr_bundle(payload, expected_projection)
+    if expected_bundle_id is not None and bundle.bundle_id != expected_bundle_id:
+        raise ValueError("bundle.expected-id-mismatch")
+    return bundle
+
+
+def _reconstruct_pr_bundle(
+    payload: object, expected_projection: GovernedProjectionEvidenceResult | None
+) -> ValidationEvidenceBundle:
+    value = _validate_wire_bundle(payload)
     repository_identity = _reconstruct_repository_identity(value["repository_identity"])
     evidence_type_raw = value["repository_evidence_type"]
     try:
@@ -965,16 +1021,30 @@ def reconstruct_validation_evidence_bundle(payload: object) -> ValidationEvidenc
         )
     except ValueError as exc:
         raise ValueError("repository_evidence_type is invalid") from exc
+    _validate_expected_projection(value, repository_identity, evidence_type, expected_projection)
     plan = _reconstruct_validation_plan(value["validation_plan"])
     if plan is not None and validation_plan_id(plan) != value["plan_id"]:
-        raise ValueError("validation plan identity does not match bundle")
+        raise ValueError("plan.plan-id-mismatch: validation plan identity does not match bundle")
     expected = {
-        "plan_id": value["plan_id"],
-        "runner_id": value["runner_id"],
-        "invocation_id": value["invocation_id"],
-        "source_head_sha": value["source_head_sha"],
-        "tested_sha": value["tested_sha"],
+        key: value[key]
+        for key in (
+            "pull_request", "base_branch", "base_sha", "source_head_sha", "tested_sha",
+            "projection_id", "proposal_id", "approval_id", "repository_state_evidence_id",
+            "implementation_contract_fingerprint", "selector_version", "profile",
+            "command_set_digest", "plan_id", "runner_id", "invocation_id",
+            "started_at", "completed_at",
+        )
     }
+    expected.update(repository=repository_identity, repository_evidence_type=evidence_type)
+    invalid: set[str] = set()
+    needs_decision: set[str] = set()
+    _validate_expectations(expected, value["schema_version"], invalid)
+    if plan is None:
+        invalid.add("plan.invalid-type")
+    elif repository_identity is not None:
+        _validate_plan(plan, expected, invalid, needs_decision)
+    if invalid:
+        raise ValueError(",".join(sorted(invalid)))
     command_results = _reconstruct_command_results(
         value["command_results"],
         plan=plan,
@@ -982,12 +1052,21 @@ def reconstruct_validation_evidence_bundle(payload: object) -> ValidationEvidenc
         bundle_start=_timestamp(value["started_at"]),
         bundle_end=_timestamp(value["completed_at"]),
     )
-    reason_codes = value["reason_codes"]
-    details = value["details"]
-    if type(reason_codes) is not list or any(type(item) is not str for item in reason_codes):
-        raise ValueError("reason_codes must be a list of strings")
-    if type(details) is not list or any(type(item) is not str for item in details):
-        raise ValueError("details must be a list of strings")
+    reason_codes = tuple(value["reason_codes"])
+    details = tuple(value["details"])
+    incomplete: set[str] = set()
+    assert plan is not None
+    if plan.profile in {"static", "manual-review"} and command_results:
+        invalid.add(f"results.{plan.profile}-extra")
+    elif len(command_results) < len(plan.commands):
+        incomplete.add("results.missing")
+    status, reasons = _status_for(
+        invalid, needs_decision, incomplete, tuple(item.status for item in command_results)
+    )
+    if value["status"] != status or reason_codes != tuple(sorted(reasons)):
+        raise ValueError("bundle.verdict-mismatch:" + ",".join(sorted(reasons)))
+    if details:
+        raise ValueError("bundle.details-unproven")
     bundle = ValidationEvidenceBundle(
         schema_name=value["schema_name"],
         schema_version=value["schema_version"],

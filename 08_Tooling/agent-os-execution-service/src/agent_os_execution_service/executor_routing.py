@@ -7,13 +7,19 @@ workflow, runner, persistence, clock-read, or external-system operation.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from dataclasses import dataclass, field, fields
-from datetime import datetime, timezone
 from enum import Enum
 from typing import Literal
+
+from scripts.agent_os_execution_checkpoint.identity import (
+    canonical_content_id,
+    canonical_handoff_id,
+    canonical_identifier,
+    canonical_json_bytes,
+    domain_digest,
+    parse_canonical_utc,
+)
 
 EXECUTOR_ROUTING_SCHEMA_VERSION = "1.0"
 MAX_IDENTIFIER_LENGTH = 256
@@ -39,13 +45,9 @@ __all__ = [
     "executor_handoff_id",
 ]
 
-_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,255}$", re.ASCII)
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
-_TIMESTAMP_RE = re.compile(
-    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
-    re.ASCII,
-)
+
 
 
 class ExecutorRoute(str, Enum):
@@ -175,10 +177,10 @@ def _identifier(
         if required:
             raise ValueError(f"{name} is required")
         return None
-    text = _exact_string(name, value)
-    if not _IDENTIFIER_RE.fullmatch(text):
-        raise ValueError(f"{name} must use bounded ASCII identifier syntax")
-    return text
+    try:
+        return canonical_identifier(value, max_length=MAX_IDENTIFIER_LENGTH)
+    except ValueError as exc:
+        raise ValueError(f"{name}: identifier is not canonical") from exc
 
 
 def _repository(value: object) -> str:
@@ -186,18 +188,6 @@ def _repository(value: object) -> str:
     if not _REPOSITORY_RE.fullmatch(text):
         raise ValueError("repository must use owner/name syntax")
     return text
-
-
-def _timestamp(name: str, value: object) -> datetime:
-    text = _exact_string(name, value, 20)
-    if not _TIMESTAMP_RE.fullmatch(text):
-        raise ValueError(f"{name} must be canonical UTC seconds ending in Z")
-    parsed = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(
-        tzinfo=timezone.utc
-    )
-    if parsed.strftime("%Y-%m-%dT%H:%M:%SZ") != text:
-        raise ValueError(f"{name} is not canonical")
-    return parsed
 
 
 def _enum_tuple(
@@ -269,22 +259,6 @@ def _paths_overlap(left: str, right: str) -> bool:
     )
 
 
-def _canonical_json(payload: object) -> str:
-    return json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    )
-
-
-def _digest(domain: str, payload: object) -> str:
-    material = f"{domain}:v1\0".encode("ascii") + _canonical_json(payload).encode(
-        "utf-8"
-    )
-    return f"{domain}:{hashlib.sha256(material).hexdigest()}"
-
-
 def _list_field(payload: dict[str, object], name: str) -> list[object]:
     value = payload[name]
     if type(value) is not list:
@@ -320,11 +294,11 @@ def _prior_route_available(
             external_fallback_available
             and external_fallback_explicitly_permitted
             and (
-                external_fallback_capabilities is None
-                or required.issubset(frozenset(external_fallback_capabilities))
+                external_fallback_capabilities is not None
+                and required.issubset(frozenset(external_fallback_capabilities))
             )
         )
-    return True  # HUMAN_DECISION_REQUIRED is always available fail-closed.
+    return False  # A prior human stop is not a usable execution route.
 
 
 def _expected_route(
@@ -358,18 +332,13 @@ def _expected_route(
             (),
         )
 
+    if prior_route_or_none is ExecutorRoute.HUMAN_DECISION_REQUIRED:
+        prior_route_or_none = None
+
     def _with_prior(
         reasons: tuple[ExecutorRouteReason, ...],
     ) -> tuple[ExecutorRouteReason, ...]:
-        if prior_route_or_none is None or _prior_route_available(
-            prior_route_or_none,
-            required_capabilities=required_capabilities,
-            governed_runner_capabilities=governed_runner_capabilities,
-            governed_runner_available=governed_runner_available,
-            external_fallback_available=external_fallback_available,
-            external_fallback_explicitly_permitted=external_fallback_explicitly_permitted,
-            external_fallback_capabilities=external_fallback_capabilities,
-        ):
+        if prior_route_or_none is None:
             return reasons
         return tuple(
             sorted(
@@ -419,8 +388,8 @@ def _expected_route(
         else ExecutorRouteReason.GOVERNED_RUNNER_MISSING_REQUIRED_CAPABILITY
     )
     fallback_missing_capability = (
-        external_fallback_capabilities is not None
-        and not required.issubset(frozenset(external_fallback_capabilities))
+        external_fallback_capabilities is None
+        or not required.issubset(frozenset(external_fallback_capabilities))
     )
     if (
         external_fallback_available
@@ -682,8 +651,8 @@ class ExecutorRouteDecision:
                 "human-decision routes must reduce authority fields to false"
             )
 
-        created = _timestamp("created_at", self.created_at)
-        expires = _timestamp("expires_at", self.expires_at)
+        created = parse_canonical_utc(self.created_at)
+        expires = parse_canonical_utc(self.expires_at)
         if expires <= created:
             raise ValueError("expires_at must be after created_at")
         _string_tuple(
@@ -691,6 +660,8 @@ class ExecutorRouteDecision:
             self.invalidation_conditions,
             MAX_INVALIDATION_CONDITIONS,
         )
+        if not self.invalidation_conditions:
+            raise ValueError("invalidation-conditions-missing")
         computed = executor_route_decision_id(self)
         if self.decision_id:
             _identifier("decision_id", self.decision_id, required=True)
@@ -729,12 +700,16 @@ class ExecutorRouteDecision:
             legacy_id = values["decision_id"]
             legacy_identity_payload = dict(values)
             legacy_identity_payload.pop("decision_id")
-            if legacy_id != _digest(
+            if legacy_id != domain_digest(
                 "executor-route-decision", legacy_identity_payload
             ):
                 raise ValueError("decision_id does not match legacy decision content")
             values["decision_id"] = ""
+        else:
+            canonical_content_id(values["decision_id"], "executor-route-decision", "decision_id")
         values.setdefault(optional_legacy_field, None)
+        if values["prior_route_or_none"] is not None:
+            values["prior_route_or_none"] = ExecutorRoute(values["prior_route_or_none"])
         values.pop("side_effects_performed")
         values["required_capabilities"] = tuple(
             ExecutorCapability(item)
@@ -878,7 +853,7 @@ class ExecutorHandoff:
             )
         computed = executor_handoff_id(self)
         if self.handoff_id:
-            _identifier("handoff_id", self.handoff_id, required=True)
+            canonical_handoff_id(self.handoff_id)
             if self.handoff_id != computed:
                 raise ValueError("handoff_id does not match handoff content")
         object.__setattr__(self, "handoff_id", computed)
@@ -899,6 +874,7 @@ class ExecutorHandoff:
             raise ValueError("executor handoff contains unknown or missing fields")
         if payload["side_effects_performed"] is not False:
             raise ValueError("side_effects_performed must be false")
+        canonical_handoff_id(payload["handoff_id"])
         values = dict(payload)
         values.pop("side_effects_performed")
         values["destination_route"] = ExecutorRoute(values["destination_route"])
@@ -1049,7 +1025,7 @@ def executor_route_decision_id(value: ExecutorRouteDecision) -> str:
 
     if type(value) is not ExecutorRouteDecision:
         raise TypeError("value must be an exact ExecutorRouteDecision")
-    return _digest(
+    return domain_digest(
         "executor-route-decision",
         _decision_payload(value, include_id=False),
     )
@@ -1060,7 +1036,7 @@ def executor_handoff_id(value: ExecutorHandoff) -> str:
 
     if type(value) is not ExecutorHandoff:
         raise TypeError("value must be an exact ExecutorHandoff")
-    return _digest(
+    return domain_digest(
         "executor-handoff",
         _handoff_payload(value, include_id=False),
     )
@@ -1071,7 +1047,7 @@ def serialize_executor_route_decision(value: ExecutorRouteDecision) -> str:
 
     if type(value) is not ExecutorRouteDecision:
         raise TypeError("value must be an exact ExecutorRouteDecision")
-    return _canonical_json(value.to_dict())
+    return canonical_json_bytes(value.to_dict()).decode("utf-8")
 
 
 def select_executor_route(

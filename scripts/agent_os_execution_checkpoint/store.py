@@ -11,13 +11,19 @@ the Git-tracked working tree.
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .identity import canonical_json_bytes, domain_digest
+from .identity import (
+    CHECKPOINT_ID_DOMAIN,
+    canonical_content_id,
+    canonical_json_bytes,
+    domain_digest,
+)
 from .models import (
     CANONICAL_STAGE_ORDER,
     MAX_SERIALIZED_BYTES,
@@ -31,6 +37,7 @@ from .models import (
 MAX_RECORDS_PER_ISSUE = 512
 MAX_BYTES_PER_ISSUE = 32 * 1024 * 1024
 QUARANTINE_DOMAIN = "agent-os.execution-checkpoint.quarantine"
+_STAGE_INDEX = {stage: index for index, stage in enumerate(CANONICAL_STAGE_ORDER)}
 
 
 class CheckpointStoreUnavailable(RuntimeError):
@@ -141,6 +148,14 @@ def _reject_symlink(path: Path) -> None:
         raise CheckpointStoreUnavailable(f"refusing a symlinked store path: {path}")
 
 
+def _sync_directory(directory: Path) -> None:
+    descriptor = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def _atomic_write(
     directory: Path, filename: str, payload: bytes
 ) -> tuple[Path, bool]:
@@ -163,12 +178,14 @@ def _atomic_write(
         descriptor, temp_name = tempfile.mkstemp(
             dir=os.fspath(directory), prefix=".tmp-", suffix=".json"
         )
-        with os.fdopen(descriptor, "wb") as handle:
+        handle = os.fdopen(descriptor, "wb")
+        descriptor = None
+        with handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        descriptor = None
 
+        already_present = False
         try:
             os.link(temp_name, os.fspath(final_path))
         except FileExistsError:
@@ -179,17 +196,23 @@ def _atomic_write(
                 raise CheckpointStoreUnavailable(
                     f"unable to verify existing content at {final_path}"
                 ) from exc
-            if existing == payload:
-                return final_path, True
-            raise CheckpointStoreIntegrityConflict(
-                f"content-addressed path already holds different content: {final_path}"
-            ) from None
+            if existing != payload:
+                raise CheckpointStoreIntegrityConflict(
+                    f"content-addressed path already holds different content: {final_path}"
+                ) from None
+            already_present = True
         except OSError as exc:
             raise CheckpointStoreUnavailable(
                 f"unable to publish {final_path}"
             ) from exc
 
-        return final_path, False
+        try:
+            _sync_directory(directory)
+        except OSError as exc:
+            raise CheckpointStoreUnavailable(
+                f"unable to confirm durable publication of {final_path}"
+            ) from exc
+        return final_path, already_present
     finally:
         if descriptor is not None:
             os.close(descriptor)
@@ -209,13 +232,38 @@ def _ensure_dir(path: Path) -> None:
     _reject_symlink(path)
 
 
+def _is_published_json(path: Path) -> bool:
+    return path.suffix == ".json" and not path.name.startswith(".tmp-") and path.is_file()
+
+
+def _parent_failure(
+    checkpoint: ExecutionCheckpoint,
+    parent: ExecutionCheckpoint | None,
+    quarantined_ids: set[str] | frozenset[str],
+) -> str | None:
+    if checkpoint.parent_checkpoint_id in quarantined_ids:
+        return "descendant of a quarantined checkpoint"
+    if parent is None:
+        return "missing parent checkpoint"
+    if parent.issue_number != checkpoint.issue_number:
+        return "parent belongs to a different issue_number"
+    if parent.execution_id != checkpoint.execution_id:
+        return "parent belongs to a different execution_id"
+    if (
+        _STAGE_INDEX[checkpoint.checkpoint_stage] < _STAGE_INDEX[parent.checkpoint_stage]
+        and checkpoint.invalidation_state is not InvalidationState.INVALIDATED
+    ):
+        return "checkpoint stage order moves backward without invalidation"
+    return None
+
+
 def _existing_records_footprint(checkpoints_dir: Path) -> tuple[int, int]:
     if not checkpoints_dir.exists():
         return 0, 0
     count = 0
     total_bytes = 0
     for entry in checkpoints_dir.iterdir():
-        if entry.is_file() and entry.suffix == ".json":
+        if _is_published_json(entry):
             count += 1
             total_bytes += entry.stat().st_size
     return count, total_bytes
@@ -236,6 +284,16 @@ def append_checkpoint(store_root: Path | str, checkpoint: ExecutionCheckpoint) -
 
     issue_dir = issue_store_dir(Path(store_root), checkpoint.issue_number)
     _reject_symlink(issue_dir)
+    if checkpoint.parent_checkpoint_id is not None:
+        loaded = load_checkpoints(store_root, checkpoint.issue_number)
+        parent = next(
+            (item.checkpoint for item in loaded.valid
+             if item.checkpoint.checkpoint_id == checkpoint.parent_checkpoint_id),
+            None,
+        )
+        reason = _parent_failure(checkpoint, parent, loaded.quarantined_checkpoint_ids)
+        if reason is not None:
+            raise CheckpointStoreIntegrityConflict(reason)
     checkpoints_dir = _checkpoints_dir(issue_dir)
     _ensure_dir(checkpoints_dir)
 
@@ -280,13 +338,15 @@ def _write_head(issue_dir: Path, checkpoint_id: str) -> None:
         descriptor, temp_name = tempfile.mkstemp(
             dir=os.fspath(issue_dir), prefix=".tmp-head-"
         )
-        with os.fdopen(descriptor, "wb") as handle:
+        handle = os.fdopen(descriptor, "wb")
+        descriptor = None
+        with handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        descriptor = None
         os.replace(temp_name, os.fspath(head_path))
         temp_name = None
+        _sync_directory(issue_dir)
     except OSError as exc:
         raise CheckpointStoreUnavailable(
             f"unable to write {head_path}"
@@ -326,11 +386,17 @@ def write_quarantine_record(
 
     issue_dir = issue_store_dir(Path(store_root), issue_number)
     _reject_symlink(issue_dir)
+    if checkpoint_id is not None:
+        canonical_content_id(checkpoint_id, CHECKPOINT_ID_DOMAIN, "checkpoint_id")
+        target = _checkpoints_dir(issue_dir) / _filename_for_checkpoint_id(checkpoint_id)
+        _reject_symlink(target)
+        if not target.is_file():
+            raise CheckpointNotFound("quarantine target checkpoint does not exist")
     quarantine_dir = _quarantine_dir(issue_dir)
     _ensure_dir(quarantine_dir)
 
     record = {
-        "schema": "agent-os.execution-checkpoint.quarantine",
+        "schema": QUARANTINE_DOMAIN,
         "schema_version": "1.0",
         "issue_number": issue_number,
         "checkpoint_id": checkpoint_id,
@@ -349,9 +415,11 @@ def _checkpoint_id_from_filename(path: Path) -> str | None:
     if path.suffix != ".json":
         return None
     digest = path.stem
-    if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+    try:
+        return canonical_content_id(f"{CHECKPOINT_ID_DOMAIN}:{digest}", CHECKPOINT_ID_DOMAIN,
+                                    "checkpoint_id")
+    except ValueError:
         return None
-    return f"agent-os.execution-checkpoint:{digest}"
 
 
 def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
@@ -363,13 +431,12 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
     if not checkpoints_dir.exists():
         return LoadResult(valid=(), quarantined=(), quarantined_checkpoint_ids=frozenset())
 
-    already_quarantined = _load_quarantined_ids(issue_dir)
+    already_quarantined, quarantined = _load_quarantine(issue_dir, issue_number)
     quarantined_ids: set[str] = set(already_quarantined)
     valid: list[LoadedCheckpoint] = []
-    quarantined: list[QuarantinedEntry] = []
 
     for entry in sorted(checkpoints_dir.iterdir()):
-        if not (entry.is_file() and entry.suffix == ".json"):
+        if not _is_published_json(entry):
             continue
 
         filename_id = _checkpoint_id_from_filename(entry)
@@ -419,6 +486,14 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
             )
             continue
 
+        if checkpoint.issue_number != issue_number:
+            quarantined_ids.add(checkpoint.checkpoint_id)
+            quarantined.append(
+                QuarantinedEntry(checkpoint.checkpoint_id, entry,
+                                 "checkpoint issue_number does not match store issue_number")
+            )
+            continue
+
         if checkpoint.checkpoint_id in already_quarantined:
             quarantined_ids.add(checkpoint.checkpoint_id)
             quarantined.append(
@@ -432,9 +507,6 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
 
         valid.append(LoadedCheckpoint(checkpoint=checkpoint, path=entry))
 
-    stage_index = {
-        stage: index for index, stage in enumerate(CANONICAL_STAGE_ORDER)
-    }
     remaining = list(valid)
 
     while True:
@@ -451,35 +523,12 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
             if parent_id is None:
                 continue
 
-            if parent_id in quarantined_ids:
-                to_quarantine[checkpoint.checkpoint_id] = (
-                    "descendant of a quarantined checkpoint"
-                )
-                continue
-
             parent = by_id.get(parent_id)
-            if parent is None:
-                to_quarantine[checkpoint.checkpoint_id] = (
-                    "missing parent checkpoint"
-                )
-                continue
-
-            if parent.checkpoint.execution_id != checkpoint.execution_id:
-                to_quarantine[checkpoint.checkpoint_id] = (
-                    "parent belongs to a different execution_id"
-                )
-                continue
-
-            parent_stage = stage_index[parent.checkpoint.checkpoint_stage]
-            child_stage = stage_index[checkpoint.checkpoint_stage]
-            if (
-                child_stage < parent_stage
-                and checkpoint.invalidation_state
-                is not InvalidationState.INVALIDATED
-            ):
-                to_quarantine[checkpoint.checkpoint_id] = (
-                    "checkpoint stage order moves backward without invalidation"
-                )
+            reason = _parent_failure(
+                checkpoint, parent.checkpoint if parent is not None else None, quarantined_ids,
+            )
+            if reason is not None:
+                to_quarantine[checkpoint.checkpoint_id] = reason
 
         # Remove direct failures before checking whole-chain shape.
         if not to_quarantine:
@@ -596,97 +645,61 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
     )
 
 
-def _load_quarantined_ids(issue_dir: Path) -> frozenset[str]:
-    """Load quarantine facts fail-closed, including content-address validation."""
-
-    quarantine_dir = _quarantine_dir(issue_dir)
-    if not quarantine_dir.exists():
-        return frozenset()
-
+def _read_quarantine_target(entry: Path, issue_number: int) -> str | None:
     try:
-        expected_issue_number = int(issue_dir.name.removeprefix("issue-"))
-    except ValueError as exc:
-        raise CheckpointStoreUnavailable(
-            f"invalid issue store directory {issue_dir}"
-        ) from exc
+        record = json.loads(entry.read_bytes().decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        raise ValueError("unreadable") from None
 
-    expected_keys = {
-        "schema",
-        "schema_version",
-        "issue_number",
-        "checkpoint_id",
-        "reason",
-        "quarantine_id",
-    }
-    ids: set[str] = set()
+    if type(record) is not dict or set(record) != {
+        "schema", "schema_version", "issue_number", "checkpoint_id", "reason", "quarantine_id",
+    }:
+        raise ValueError("invalid structure")
+    if (
+        record["schema"] != QUARANTINE_DOMAIN
+        or record["schema_version"] != "1.0"
+        or type(record["issue_number"]) is not int
+        or record["issue_number"] != issue_number
+        or type(record["reason"]) is not str
+        or len(record["reason"]) > 256
+        or type(record["quarantine_id"]) is not str
+    ):
+        raise ValueError("invalid values")
 
-    for entry in quarantine_dir.iterdir():
-        if not (entry.is_file() and entry.suffix == ".json"):
-            continue
+    checkpoint_id = record["checkpoint_id"]
+    if checkpoint_id is not None:
         try:
-            import json
+            canonical_content_id(checkpoint_id, CHECKPOINT_ID_DOMAIN, "checkpoint_id")
+        except (TypeError, ValueError):
+            raise ValueError("invalid checkpoint id") from None
+    claimed_id = record.pop("quarantine_id")
+    expected_id = domain_digest(QUARANTINE_DOMAIN, record)
+    if claimed_id != expected_id or entry.name != _filename_for_checkpoint_id(expected_id):
+        raise ValueError("identity mismatch")
+    return checkpoint_id
 
-            record = json.loads(entry.read_bytes().decode("utf-8"))
-        except (OSError, ValueError) as exc:
-            raise CheckpointStoreUnavailable(
-                f"unable to read quarantine record {entry}"
-            ) from exc
 
-        if not isinstance(record, dict) or set(record) != expected_keys:
-            raise CheckpointStoreUnavailable(
-                f"invalid quarantine record structure in {entry}"
-            )
-        if (
-            record["schema"] != "agent-os.execution-checkpoint.quarantine"
-            or record["schema_version"] != "1.0"
-            or type(record["issue_number"]) is not int
-            or record["issue_number"] != expected_issue_number
-            or not isinstance(record["reason"], str)
-            or len(record["reason"]) > 256
-            or not isinstance(record["quarantine_id"], str)
-        ):
-            raise CheckpointStoreUnavailable(
-                f"invalid quarantine record values in {entry}"
-            )
-
-        checkpoint_id = record["checkpoint_id"]
-        if checkpoint_id is not None:
-            prefix = "agent-os.execution-checkpoint:"
-            digest = (
-                checkpoint_id.removeprefix(prefix)
-                if isinstance(checkpoint_id, str)
-                else ""
-            )
-            if (
-                not isinstance(checkpoint_id, str)
-                or not checkpoint_id.startswith(prefix)
-                or len(digest) != 64
-                or any(char not in "0123456789abcdef" for char in digest)
-            ):
-                raise CheckpointStoreUnavailable(
-                    f"invalid quarantined checkpoint id in {entry}"
+def _load_quarantine(
+    issue_dir: Path, issue_number: int,
+) -> tuple[set[str], list[QuarantinedEntry]]:
+    """Keep independently authenticated facts; malformed facts have no trusted target."""
+    ids: set[str] = set()
+    malformed: list[QuarantinedEntry] = []
+    quarantine_dir = _quarantine_dir(issue_dir)
+    if quarantine_dir.exists():
+        for entry in sorted(quarantine_dir.iterdir()):
+            if not _is_published_json(entry):
+                continue
+            try:
+                checkpoint_id = _read_quarantine_target(entry, issue_number)
+            except ValueError as exc:
+                malformed.append(
+                    QuarantinedEntry(None, entry, f"malformed quarantine record: {exc}")
                 )
-
-        identity_payload = {
-            key: value
-            for key, value in record.items()
-            if key != "quarantine_id"
-        }
-        expected_quarantine_id = domain_digest(
-            QUARANTINE_DOMAIN, identity_payload
-        )
-        if (
-            record["quarantine_id"] != expected_quarantine_id
-            or entry.stem != expected_quarantine_id.rsplit(":", 1)[-1]
-        ):
-            raise CheckpointStoreUnavailable(
-                f"quarantine record identity mismatch in {entry}"
-            )
-
-        if checkpoint_id is not None:
-            ids.add(checkpoint_id)
-
-    return frozenset(ids)
+                continue
+            if checkpoint_id is not None:
+                ids.add(checkpoint_id)
+    return ids, malformed
 
 
 def store_is_available(store_root: Path | str) -> bool:
