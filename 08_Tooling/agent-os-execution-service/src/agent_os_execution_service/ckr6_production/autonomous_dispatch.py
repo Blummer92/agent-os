@@ -150,11 +150,16 @@ class DurableHeadDispatcher:
                        AND pr_number=? ORDER BY seq DESC LIMIT 1""",
                     (repository, pr_number)).fetchone()
                 if latest is not None and latest[0] != head:
-                    comparison = transport.read_base_comparison(latest[0], head)
+                    try:
+                        comparison = transport.read_base_comparison(latest[0], head)
+                        base = comparison.get("base_commit")
+                        merge = comparison.get("merge_base_commit")
+                    except Exception:
+                        raise DispatchBlocked("ckr6-dispatch-progression-unavailable") from None
                     if (not isinstance(comparison, dict)
                             or comparison.get("status") != "ahead"
-                            or comparison.get("base_commit", {}).get("sha") != latest[0]
-                            or comparison.get("merge_base_commit", {}).get("sha") != latest[0]):
+                            or not isinstance(base, dict) or base.get("sha") != latest[0]
+                            or not isinstance(merge, dict) or merge.get("sha") != latest[0]):
                         raise DispatchBlocked("ckr6-dispatch-head-not-forward")
                 row = con.execute(
                     "SELECT status FROM head_attempts WHERE repository=? AND pr_number=? AND head_sha=?",
