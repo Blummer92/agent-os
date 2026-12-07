@@ -130,7 +130,7 @@ class HostGitHubReadTransport:
                     # Read *every* page for completeness, but only trusted
                     # owner records consume the bounded authorization snapshot.
                     continue
-                if author_login != owner_login:
+                if type(author_login) is not str or author_login.casefold() != owner_login.casefold():
                     raise ValueError("owner-comment-login-identity-unproven")
                 comments.append(
                     ExecutionAuthorizationCommentSnapshot(
