@@ -346,6 +346,49 @@ class TrustedCoderHost:
             clock=self._service.clock, pr_number=pr_number, head_sha=head_sha,
         )
 
+    def enqueue_ckr6_direct_head(
+        self, *, dispatcher: Any, repository: str, pr_number: int,
+        issue_number: int, now: int,
+    ):
+        """Trusted wake only; event fields grant no evaluation authority."""
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        from .autonomous_runner import enqueue_live_pr
+        return enqueue_live_pr(
+            dispatcher, transport=self._service.transport,
+            repository=repository, pr_number=pr_number,
+            issue_number=issue_number, now=now,
+        )
+
+    def run_ckr6_direct_head_once(
+        self, *, dispatcher: Any, protected_state: Any,
+        repository: str, pr_number: int, now: int,
+        original_metadata: Callable[[str, int], TrustedTaskMetadata],
+        approval_key: bytes, receipt_key: bytes, trusted_run_id: str,
+        read_trusted_run: Callable[[str], Mapping[str, object]],
+        publish_status: Callable[[str, str, str, str], None],
+        read_status: Callable[[str, str, str, str], bool],
+    ):
+        """Explicit trusted-host pump; not a deployed Actions workflow.
+
+        Caller owns host credential isolation, durable queue, independent run
+        verification and exact-head status transport. Never accept any of
+        those callbacks/keys from an event, PR code, worker or chat.
+        """
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        from .autonomous_runner import run_once
+        return run_once(
+            dispatcher=dispatcher, store=protected_state,
+            transport=self._service.transport, repository=repository,
+            pr_number=pr_number, now=now,
+            original_metadata=original_metadata,
+            approval_key=approval_key, receipt_key=receipt_key,
+            trusted_run_id=trusted_run_id, clock=self._service.clock,
+            read_trusted_run=read_trusted_run,
+            publish_status=publish_status, read_status=read_status,
+        )
+
     def _run_task_start(
         self, metadata: TrustedTaskMetadata, *, post_comment: Callable[[int, str], int] | None = None,
         key_by_task: bool = False,
