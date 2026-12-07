@@ -1203,14 +1203,6 @@ def test_duplicate_invocation_cannot_take_the_held_lease() -> None:
     assert second.lease_release_attempts == 0
 
 
-def test_lease_acquisition_error_is_blocked() -> None:
-    lease = FakeLease(acquire_error=RuntimeError("lease store unavailable"))
-    result = _run(lease=lease)
-    assert result.status == "blocked"
-    assert "lease.acquisition-failed" in result.reason_codes
-    assert len(lease.acquire_calls) == 1
-
-
 def test_lease_holder_drift_is_quarantined() -> None:
     request = PilotLeaseRequest(
         repository=REPOSITORY,
@@ -1348,18 +1340,6 @@ def test_release_generation_drift_is_quarantined() -> None:
 # --------------------------------------------------------------------------
 # Workspace hardening
 # --------------------------------------------------------------------------
-
-
-def test_workspace_creation_failure_is_blocked() -> None:
-    workspace = FakeWorkspace(
-        handle=WorkspaceHandle(
-            created=False, workspace_identity="pilot-workspace:" + "0" * 64
-        )
-    )
-    result = _run(workspace=workspace)
-    assert result.status == "blocked"
-    assert "workspace.creation-failed" in result.reason_codes
-    assert workspace.cleanup_calls == []
 
 
 @pytest.mark.parametrize(
@@ -1558,30 +1538,6 @@ def test_release_termination_preserves_cleanup_and_the_executor_termination() ->
 
     assert len(workspace.cleanup_calls) == 1
     assert lease.release_calls == []
-
-
-def test_timeout_with_confirmed_termination_is_timed_out() -> None:
-    executor = FakeExecutor(
-        observation=PilotExecutionObservation(
-            outcome="timed-out", started=True, termination_confirmed=True
-        )
-    )
-    result = _run(executor=executor)
-    assert result.status == "timed-out"
-    assert "executor.timeout" in result.reason_codes
-    assert result.termination_confirmed is True
-    assert result.lease_released is True
-
-
-def test_timeout_without_confirmed_termination_is_quarantined() -> None:
-    executor = FakeExecutor(
-        observation=PilotExecutionObservation(
-            outcome="timed-out", started=True, termination_confirmed=False
-        )
-    )
-    result = _run(executor=executor)
-    assert result.status == "quarantined"
-    assert "executor.termination-unconfirmed" in result.reason_codes
 
 
 def test_cancellation_during_execution_requires_confirmed_termination() -> None:
@@ -3131,7 +3087,7 @@ def test_boolean_release_generation_does_not_count_as_generation_one():
             "quarantined", "workspace-create:unproven-creation", None,
         ),
         (
-            "workspace", WorkspaceHandle(created=False, workspace_identity="unused"),
+            "workspace", WorkspaceHandle(created=False, workspace_identity="pilot-workspace:" + "0" * 64),
             "blocked", "workspace-create:not-created", "workspace not created",
         ),
     ),
@@ -3145,7 +3101,7 @@ def test_shared_resource_preflight_keeps_distinct_governed_outcomes(
     executor = FakeExecutor()
     result = _run(lease=lease, workspace=workspace, executor=executor)
 
-    assert result.primary_status == primary_status
+    assert result.primary_status == result.status == primary_status
     assert detail in result.details
     assert result.primary_error == expected_error
     assert len(lease.acquire_calls) == 1
@@ -3154,6 +3110,7 @@ def test_shared_resource_preflight_keeps_distinct_governed_outcomes(
     assert result.executor_dispatch_attempts == 0
     assert result.lease_release_attempts == (0 if kind == "lease" else 1)
     assert result.workspace_cleanup_attempts == 0
+    assert workspace.cleanup_calls == []
 
 
 @pytest.mark.parametrize(
@@ -3171,7 +3128,8 @@ def test_shared_acquisition_catches_only_expected_adapter_failures(
     lease = FakeLease(acquire_error=exc) if kind == "lease" else FakeLease()
     workspace = FakeWorkspace(create_error=exc) if kind == "workspace" else FakeWorkspace()
     result = _run(lease=lease, workspace=workspace)
-    assert result.primary_status == "blocked"
+    assert result.primary_status == result.status == "blocked"
+    assert len(lease.acquire_calls) == 1
     assert result.reason_codes == (
         ("lease.acquisition-failed",) if kind == "lease"
         else ("workspace.creation-failed",)
@@ -3234,7 +3192,7 @@ def test_terminal_outcome_fence_preserves_failure_and_lease_semantics(
     result = _run(
         lease=lease, workspace=workspace, executor=executor, validator=validator,
     )
-    assert result.primary_status == primary
+    assert result.primary_status == result.status == primary
     assert required_reason in result.reason_codes
     assert detail in result.details
     assert result.primary_error == expected_error
@@ -3247,7 +3205,6 @@ def test_terminal_outcome_fence_preserves_failure_and_lease_semantics(
     if outcome == "cancelled":
         assert result.cancellation_requested is True
     if not confirmed:
-        assert result.status == "quarantined"
         assert "executor.termination-unconfirmed" in result.reason_codes
         assert "lease.release-withheld-unproven-termination" in result.reason_codes
 
