@@ -96,6 +96,8 @@ class ProductionConfig:
     github_timeout_seconds: float
     github_max_response_bytes: int
     provider: ProviderSettings | None
+    allow_verified_nonmaterial_issue_start: bool = False
+    require_verified_task_preflight: bool = False
 
 
 _KEYS = frozenset({
@@ -104,6 +106,7 @@ _KEYS = frozenset({
     "poll_spacing_seconds", "deadline_seconds",
     "data_source_id", "journal_dir", "audit_log_path", "metrics_path", "host_instructions",
     "github_timeout_seconds", "github_max_response_bytes", "provider",
+    "allow_verified_nonmaterial_issue_start", "require_verified_task_preflight",
 })
 _PROVIDER_KEYS = frozenset({"base_url", "wire", "model", "max_tokens", "timeout_seconds",
                             "max_response_bytes", "ca_file"})
@@ -249,6 +252,12 @@ def parse_config(raw: object, env: Mapping[str, str]) -> ProductionConfig:
     if data_source is not None and (type(data_source) is not str or not _DATA_SOURCE.fullmatch(data_source.strip())):
         raise ConfigError("config-data-source-id-invalid")
     provider = _provider(raw["provider"]) if raw.get("provider") is not None else None
+    allow_nonmaterial = raw.get("allow_verified_nonmaterial_issue_start", False)
+    if type(allow_nonmaterial) is not bool:
+        raise ConfigError("config-nonmaterial-issue-start-invalid")
+    strict_preflight = raw.get("require_verified_task_preflight", False)
+    if type(strict_preflight) is not bool:
+        raise ConfigError("config-task-preflight-invalid")
     config = ProductionConfig(
         enabled=enabled, ceiling=ceiling,
         mode_file=_abs_path(raw, "mode_file"),
@@ -267,7 +276,8 @@ def parse_config(raw: object, env: Mapping[str, str]) -> ProductionConfig:
         host_instructions=host_instructions.strip(),
         github_timeout_seconds=_num(raw, "github_timeout_seconds", 0, 120, 30),
         github_max_response_bytes=_int(raw, "github_max_response_bytes", 1024, 8 * 1024 * 1024, 8 * 1024 * 1024),
-        provider=provider,
+        provider=provider, allow_verified_nonmaterial_issue_start=allow_nonmaterial,
+        require_verified_task_preflight=strict_preflight,
     )
     if config.enabled:
         if config.data_source_id is None:

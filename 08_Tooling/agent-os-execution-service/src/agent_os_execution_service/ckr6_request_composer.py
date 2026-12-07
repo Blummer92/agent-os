@@ -27,6 +27,7 @@ class ComposeBlocked(ValueError):
 def compose_request_comment(
     payload: Mapping[str, object], *, pr_number: int | None = None,
     head_sha: str | None = None,
+    linked_issue_number: int | None = None,
 ) -> str:
     """Return one syntactically valid command; never post or authorize it.
 
@@ -44,6 +45,10 @@ def compose_request_comment(
     if envelope.operation not in _BOUNDARY_OPERATIONS:
         raise ComposeBlocked("operation-not-boundary")
 
+    if linked_issue_number is not None and (
+        pr_number is None or type(linked_issue_number) is not int or linked_issue_number < 1
+    ):
+        raise ComposeBlocked("pr-issue-binding-invalid")
     if (pr_number is None) != (head_sha is None):
         raise ComposeBlocked("pr-binding-incomplete")
     if pr_number is not None:
@@ -53,7 +58,7 @@ def compose_request_comment(
             raise ComposeBlocked("pr-head-invalid")
         if envelope.repository != bridge.GITHUB_REPOSITORY:
             raise ComposeBlocked("pr-repository-mismatch")
-        if envelope.issue_number != pr_number:
+        if envelope.issue_number not in (pr_number, linked_issue_number):
             raise ComposeBlocked("pr-target-mismatch")
         mentioned_prs = [
             int(match.group(1) or match.group(2))

@@ -150,23 +150,30 @@ def guidance_identity_sha256(identities: Sequence[tuple[str, str, str]]) -> str:
     ]))
 
 
-def compose_context(host_instructions: str, task_prompt: str, guidance: Sequence[ResolvedGuidance]) -> str:
-    """Render only the resolved selection; the gateway binds this text to its receipt."""
+def _compose_host_and_task(host_instructions: str, task_prompt: str, advisory: str) -> str:
     if type(host_instructions) is not str or not host_instructions.strip():
         raise DeliveryRefused("host-instructions-invalid")
     if type(task_prompt) is not str:
         raise DeliveryRefused("task-prompt-invalid")
+    text = f"{_HOST_HEADER}\n{host_instructions.strip()}{advisory}{_TASK_LEAD}{task_prompt}"
+    if len(text.encode("utf-8")) > MAX_PROMPT_BYTES:
+        raise DeliveryRefused("context-too-large")
+    return text
+
+
+def compose_nonmaterial_context(host_instructions: str, task_prompt: str) -> str:
+    """Render no advisory guidance; the caller must establish nonmaterial admission."""
+    return _compose_host_and_task(host_instructions, task_prompt, "")
+
+
+def compose_context(host_instructions: str, task_prompt: str, guidance: Sequence[ResolvedGuidance]) -> str:
+    """Render only the resolved selection; the gateway binds this text to its receipt."""
     if not guidance:
         raise DeliveryRefused("guidance-missing")
     advisory = _render_advisory(guidance)
     if len(advisory.encode("utf-8")) > MAX_GUIDANCE_BLOCK_BYTES:
         raise DeliveryRefused("guidance-too-large")
-    text = (
-        f"{_HOST_HEADER}\n{host_instructions.strip()}{_ADVISORY_LEAD}{advisory}{_TASK_LEAD}{task_prompt}"
-    )
-    if len(text.encode("utf-8")) > MAX_PROMPT_BYTES:
-        raise DeliveryRefused("context-too-large")
-    return text
+    return _compose_host_and_task(host_instructions, task_prompt, _ADVISORY_LEAD + advisory)
 
 
 _CLAIM_EVENT = "advisory-guidance-composed"

@@ -37,6 +37,8 @@ class GatewayRpcServer:
     def __init__(
         self, gateway: ModelGateway, binding: InvocationRequest, *,
         max_opens: int = 2, max_invokes: int = 32, one_shot_pilot: bool = False,
+        staged_issue_start_id: int | None = None,
+        allow_staged_nonmaterial: bool = False,
     ) -> None:
         if type(max_invokes) is not int or max_invokes < 0:
             raise ValueError("max_invokes must be a non-negative int")
@@ -50,6 +52,14 @@ class GatewayRpcServer:
             binding.validate()
             if binding.operation != "issue-start" or binding.kind != "normal" or not binding.prompt.strip():
                 raise ValueError("one-shot-pilot-requires-bound-issue-start")
+        if staged_issue_start_id is not None and (
+            not one_shot_pilot or type(staged_issue_start_id) is not int or staged_issue_start_id < 1
+        ):
+            raise ValueError("staged-request-not-bound")
+        if type(allow_staged_nonmaterial) is not bool or (allow_staged_nonmaterial and staged_issue_start_id is None):
+            raise ValueError("nonmaterial-issue-start-policy-invalid")
+        self._allow_staged_nonmaterial = allow_staged_nonmaterial
+        self._staged_issue_start_id = staged_issue_start_id
         self._one_shot_pilot = one_shot_pilot
         self._gateway = gateway
         self._binding = binding
@@ -148,7 +158,10 @@ class GatewayRpcServer:
                     send(self._bad("one-shot-pilot-already-used"))
                     return
                 bound = self._binding.with_(invocation_id=f"{self._binding.invocation_id}:{conn_id}:invoke")
-                out = gw.invoke(bound, cancel=self.cancel, require_guidance=True)
+                reuse = ({} if self._staged_issue_start_id is None
+                         else {"staged_issue_start_id": self._staged_issue_start_id})
+                out = gw.invoke(bound, cancel=self.cancel,
+                                require_guidance=not self._allow_staged_nonmaterial, **reuse)
                 send({"admitted": out.admitted, "reason": out.reason, "output": out.output})
                 return
             # Preserve Claude's ordinary multi-turn invoke path, which requires

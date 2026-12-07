@@ -129,9 +129,13 @@ blocked:
    requests, so the host's `GITHUB_TOKEN` must act as the owner account. A
    separate automation identity accepted for `issue-start` only would need a
    workflow and gate change.
-2. **Non-material work under enforce.** The guidance gateway deliberately
-   refuses `not-needed` results (`guidance-selection-not-sufficient`); under
-   `enforce`, model calls for tasks that need no lesson are refused.
+2. **Non-material work under enforce.** The guidance-required route still
+   refuses `not-needed` by default. An approved host may explicitly set
+   `allow_verified_nonmaterial_issue_start: true` to let its one-shot worker
+   execute only an independently reread nonmaterial issue-start with no
+   selection. Host instructions and the receipt remain mandatory. This
+   does not permit a material failure, no-match or unavailable read to
+   fall back to a plain prompt.
 3. **Required check.** The fulfillment verifier has no protected launcher
    or authenticated producer reader. Wiring those and designating any
    required check are separate owner decisions.
@@ -163,3 +167,48 @@ This adapter does not register a production Coder or GitHub event
 subscriber. Registration and the existing approved request identity must be
 qualified in staging. Do not copy owner credentials into a worker or
 workflow to use the adapter.
+
+## GitHub-hosted PR refresh observation
+
+`agent-os-ckr6-hosted-refresh.yml` is a separate **read-only** event lane.
+The existing issue-comment bridge, its credentials and gate revalidation
+remain unchanged. The observer defaults off. A separately approved
+staging run can opt in with the repository variable
+`AGENT_OS_CKR6_HOSTED_REFRESH_OBSERVE=true` after the workflow is available
+on the default branch. It needs no owner token, Notion binding, Mac or
+Codespace. It checks out only the trusted base revision, never PR code.
+
+For same-repository PRs targeting the default branch, it rereads the PR,
+parses the existing non-closing issue link, checks the gate's first
+observation of the exact head and uses the existing gate to classify the
+current result. A prior acknowledged owner request is context, not
+authorization: the observer constructs a candidate in memory only when
+the previous exact head was admitted. It then rechecks the PR binding.
+It does not log the candidate text, publish a comment, create an approval,
+rerun CI or access the lesson catalog. Missing first requests, current
+requests, failed-repair attempts and missing or conflicting evidence are
+reported without automatically issuing anything.
+
+Actual unattended publication remains off. Before implementing its write
+adapter, qualify an already approved GitHub identity at the bridge,
+verify a trusted assignment/standing scope for automated issue-start,
+and use a durable once-per-PR/head request and interrupted-write
+reconciliation across runner restarts. Do not substitute GitHub runner
+filesystem state for that journal. Do not broaden the bridge allowlist or
+install an owner credential from this observer. Engineering task-start
+preflight remains with the existing trusted task dispatcher.
+
+
+## Task-start preflight and worker readback
+
+The trusted host's one-shot RPC worker reuses the request ID recorded by
+task-start. Only the host supplies that ID; it is not a worker RPC field.
+The gateway independently rereads the exact envelope, owner, thread and
+result before issuing a fresh prompt-bound model receipt. A missing or
+changed request never triggers a replacement POST from that worker.
+
+An approved enforce host may set `require_verified_task_preflight: true`
+to stop its work callback and first edit unless the host observed a
+correlated, admitted issue-start result. Do not set it on an observe/off
+host. Both settings default to false; the repository still does not
+register the user's chosen deployed dispatcher automatically.
