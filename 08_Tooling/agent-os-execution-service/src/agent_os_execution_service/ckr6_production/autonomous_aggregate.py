@@ -40,10 +40,10 @@ def _verified_run(read_trusted_run: Callable[[str], Mapping[str, object]],
                   receipt: Mapping[str, object]) -> None:
     """Require a provider-owned run on trusted default-branch code.
 
-    read_trusted_run must be an independent GitHub/provider read, NOT a
-    producer-supplied JSON or an event body. Its workflow path and source ref
-    are checked here; verification of downloaded artifacts remains a separate
-    trusted adapter responsibility.
+    read_trusted_run must independently read a provider-owned completed run
+    AND verify its attached immutable result artifact digest and candidate SHA.
+    It must never trust a producer-supplied JSON assertion or event body.
+    No trusted read adapter is deployed by this module.
     """
     try:
         run = read_trusted_run(receipt["producer_run_id"])
@@ -54,7 +54,10 @@ def _verified_run(read_trusted_run: Callable[[str], Mapping[str, object]],
             or run.get("repository") != receipt["repository"]
             or run.get("workflow_path") != _SOURCE
             or run.get("source_ref") != "refs/heads/main"
-            or run.get("conclusion") != "success"):
+            or run.get("conclusion") != "success"
+            or run.get("candidate_sha") != receipt["head_sha"]
+            or run.get("result_digest") != receipt["result_digest"]
+            or run.get("receipt_digest") != hashlib.sha256(_canonical(receipt)).hexdigest()):
         raise AggregateBlocked("ckr6-aggregate-run-untrusted")
 
 
