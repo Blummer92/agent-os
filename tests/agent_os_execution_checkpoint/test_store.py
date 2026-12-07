@@ -293,7 +293,7 @@ def test_forked_chain_children_are_quarantined(tmp_path: Path) -> None:
     )
     store.append_checkpoint(root, parent)
     store.append_checkpoint(root, child_a)
-    store.append_checkpoint(root, child_b)
+    _place_checkpoint(root, child_b)  # Model a pre-existing invalid store, not a valid append.
 
     result = store.load_checkpoints(root, 895)
 
@@ -313,7 +313,7 @@ def test_multiple_genesis_records_for_one_execution_are_quarantined(
     first = make_checkpoint(invocation_id="inv-a")
     second = make_checkpoint(invocation_id="inv-b")
     store.append_checkpoint(root, first)
-    store.append_checkpoint(root, second)
+    _place_checkpoint(root, second)  # Model a pre-existing invalid store, not a valid append.
 
     result = store.load_checkpoints(root, 895)
 
@@ -638,9 +638,12 @@ def test_durability_orders_directory_sync_after_immutable_and_hint_publish(
     monkeypatch.setattr(store.os, "replace", record_replace)
     monkeypatch.setattr(store.os, "fsync", record_sync)
 
+    issue_dir = store.issue_store_dir(tmp_path, 895)
+    (issue_dir / "checkpoints").mkdir(parents=True)
     store.append_checkpoint(tmp_path, make_checkpoint())
 
-    assert events == ["file-sync", "link", "dir-sync", "file-sync", "replace", "dir-sync"]
+    publication = events.index("link")
+    assert events[publication - 1:] == ["file-sync", "link", "dir-sync", "file-sync", "replace", "dir-sync"]
 
 
 def test_concurrent_identical_publish_is_idempotent(
@@ -733,3 +736,135 @@ def test_load_checkpoint_by_id_fails_closed_when_quarantined(tmp_path: Path) -> 
 def test_load_checkpoint_by_id_rejects_empty_id(tmp_path: Path) -> None:
     with pytest.raises(TypeError):
         store.load_checkpoint_by_id(tmp_path, 895, "")
+
+
+
+@pytest.mark.parametrize("fork", [False, True], ids=["genesis", "child"])
+def test_append_refuses_competing_checkpoint_without_losing_the_accepted_chain(
+    tmp_path: Path, fork: bool,
+) -> None:
+    if fork:
+        parent = make_checkpoint()
+        store.append_checkpoint(tmp_path, parent)
+        first = make_mutating(parent.checkpoint_id)
+        competitor = make_mutating(parent.checkpoint_id, invocation_id="inv-2")
+        expected = (parent, first)
+        reason = "forked execution chain"
+    else:
+        first = make_checkpoint()
+        competitor = make_checkpoint(invocation_id="inv-2")
+        expected = (first,)
+        reason = "execution chain must contain exactly one genesis checkpoint"
+    store.append_checkpoint(tmp_path, first)
+    assert store.append_checkpoint(tmp_path, first).already_present
+    with pytest.raises(store.CheckpointStoreIntegrityConflict, match=reason):
+        store.append_checkpoint(tmp_path, competitor)
+    loaded = store.load_checkpoints(tmp_path, first.issue_number)
+    assert tuple(entry.checkpoint for entry in loaded.valid) == expected
+    assert loaded.quarantined == ()
+
+
+@pytest.mark.parametrize("corrupt", [False, True], ids=["intact", "corrupt"])
+def test_missing_checkpoints_directory_does_not_hide_quarantine(
+    tmp_path: Path, corrupt: bool,
+) -> None:
+    checkpoint = make_checkpoint()
+    published = store.append_checkpoint(tmp_path, checkpoint)
+    record = store.write_quarantine_record(tmp_path, checkpoint.issue_number, checkpoint.checkpoint_id, "revoked")
+    published.path.unlink()
+    published.path.parent.rmdir()
+    if corrupt:
+        record.write_bytes(b"not a quarantine record")
+        with pytest.raises(store.CheckpointStoreUnavailable, match="malformed quarantine record"):
+            store.load_checkpoints(tmp_path, checkpoint.issue_number)
+        with pytest.raises(store.CheckpointStoreUnavailable, match="malformed quarantine record"):
+            store.append_checkpoint(tmp_path, checkpoint)
+    else:
+        loaded = store.load_checkpoints(tmp_path, checkpoint.issue_number)
+        assert loaded.valid == ()
+        assert loaded.quarantined_checkpoint_ids == frozenset({checkpoint.checkpoint_id})
+        with pytest.raises(store.CheckpointQuarantined):
+            store.load_checkpoint_by_id(tmp_path, checkpoint.issue_number, checkpoint.checkpoint_id)
+        with pytest.raises(store.CheckpointStoreIntegrityConflict, match="checkpoint is quarantined"):
+            store.append_checkpoint(tmp_path, checkpoint)
+    assert not published.path.parent.exists()
+
+
+def test_first_publications_sync_parent_directory_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "new-store"
+    checkpoint = make_checkpoint()
+    issue_dir = store.issue_store_dir(root, checkpoint.issue_number)
+    events = []
+    real_sync = store._sync_directory
+    real_link = store.os.link
+
+    def sync(directory):
+        real_sync(directory)
+        events.append(("sync", directory))
+
+    def link(source, target):
+        real_link(source, target)
+        events.append(("link", Path(target).parent))
+
+    monkeypatch.setattr(store, "_sync_directory", sync)
+    monkeypatch.setattr(store.os, "link", link)
+    store.append_checkpoint(root, checkpoint)
+    publish = events.index(("link", issue_dir / "checkpoints"))
+    assert [directory for kind, directory in events[:publish] if kind == "sync"] == [tmp_path, root, issue_dir]
+    assert events[publish + 1] == ("sync", issue_dir / "checkpoints")
+    events.clear()
+    store.write_quarantine_record(root, checkpoint.issue_number, checkpoint.checkpoint_id, "revoked")
+    assert events.index(("sync", issue_dir)) < events.index(("link", issue_dir / "quarantine"))
+    assert events[-1] == ("sync", issue_dir / "quarantine")
+
+
+def test_concurrent_conflicting_appends_cannot_both_publish(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    contestants = (make_checkpoint(), make_checkpoint(invocation_id="inv-2"))
+    ready = Barrier(2, timeout=5)
+
+    def publish(checkpoint):
+        ready.wait()
+        try:
+            store.append_checkpoint(tmp_path, checkpoint)
+        except store.CheckpointStoreIntegrityConflict as exc:
+            return str(exc)
+        return "published"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(publish, contestants))
+    assert sorted(results) == [
+        "execution chain must contain exactly one genesis checkpoint", "published",
+    ]
+    state = store.load_checkpoints(tmp_path, contestants[0].issue_number)
+    assert tuple(entry.checkpoint for entry in state.valid) == (contestants[results.index("published")],)
+    assert state.quarantined == ()
+
+
+def test_failed_parent_sync_refuses_publication_and_retains_recovery_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "new-store"
+    first = make_checkpoint()
+    issue_dir = store.issue_store_dir(root, first.issue_number)
+    real_sync = store._sync_directory
+
+    def fail_at_issue_parent(directory):
+        if directory == root:
+            raise OSError("directory sync failed")
+        return real_sync(directory)
+
+    with monkeypatch.context() as setup_failure:
+        setup_failure.setattr(store, "_sync_directory", fail_at_issue_parent)
+        with pytest.raises(store.CheckpointStoreUnavailable, match="unable to prepare durable directory"):
+            store.append_checkpoint(root, first)
+    assert not (issue_dir / "checkpoints").exists()
+    assert store.read_head(root, first.issue_number) is None
+    assert store.append_checkpoint(root, first).already_present is False
+    second = make_checkpoint(execution_id="independent-execution")
+    assert store.append_checkpoint(root, second).already_present is False
+    assert {x.checkpoint for x in store.load_checkpoints(root, first.issue_number).valid} == {first, second}

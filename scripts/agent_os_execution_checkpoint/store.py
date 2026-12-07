@@ -15,6 +15,8 @@ import json
 import os
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,11 +59,7 @@ class CheckpointStoreCapacityExceeded(RuntimeError):
 
 
 class CheckpointStoreIntegrityConflict(RuntimeError):
-    """A content-addressed filename holds different bytes than expected.
-
-    Effectively unreachable under SHA-256 unless the file was corrupted or
-    tampered with after being written; callers should quarantine.
-    """
+    """Checkpoint publication conflicts with immutable bytes or accepted lineage."""
 
 
 class CheckpointNotFound(LookupError):
@@ -224,12 +222,44 @@ def _atomic_write(
 
 
 def _ensure_dir(path: Path) -> None:
+    """Create missing components and make their directory entries durable."""
     _reject_symlink(path)
+    parent = path.parent
+    if parent != path and not parent.is_dir():
+        _ensure_dir(parent)
     try:
-        path.mkdir(parents=True, exist_ok=True)
+        path.mkdir(exist_ok=True)
+        _reject_symlink(path)
+        if parent != path:
+            # Also sync an existing entry: a concurrent creator or an earlier
+            # interrupted publication may not have durably recorded it yet.
+            _sync_directory(parent)
     except OSError as exc:
-        raise CheckpointStoreUnavailable(f"unable to create {path}") from exc
-    _reject_symlink(path)
+        raise CheckpointStoreUnavailable(f"unable to prepare durable directory {path}") from exc
+
+
+@contextmanager
+def _issue_write_lock(issue_dir: Path) -> Iterator[None]:
+    """Serialize admission and publication on the existing issue directory inode."""
+    try:
+        import fcntl
+    except ImportError as exc:
+        raise CheckpointStoreUnavailable("checkpoint store locking is unavailable") from exc
+    _ensure_dir(issue_dir)
+    descriptor = None
+    try:
+        descriptor = os.open(
+            issue_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        )
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+    except OSError as exc:
+        if descriptor is not None:
+            os.close(descriptor)
+        raise CheckpointStoreUnavailable(f"unable to lock {issue_dir}") from exc
+    try:
+        yield
+    finally:
+        os.close(descriptor)
 
 
 def _is_published_json(path: Path) -> bool:
@@ -283,7 +313,11 @@ def append_checkpoint(store_root: Path | str, checkpoint: ExecutionCheckpoint) -
         raise TypeError("checkpoint must be an exact ExecutionCheckpoint")
 
     issue_dir = issue_store_dir(Path(store_root), checkpoint.issue_number)
-    _reject_symlink(issue_dir)
+    with _issue_write_lock(issue_dir):
+        return _append_locked(Path(store_root), issue_dir, checkpoint)
+
+
+def _append_locked(store_root: Path, issue_dir: Path, checkpoint: ExecutionCheckpoint) -> AppendOutcome:
     # Revocation applies even to genesis checkpoints and identical replays.
     # A successful append must not resurrect quarantined evidence.
     loaded = load_checkpoints(store_root, checkpoint.issue_number)
@@ -298,6 +332,17 @@ def append_checkpoint(store_root: Path | str, checkpoint: ExecutionCheckpoint) -
         reason = _parent_failure(checkpoint, parent, loaded.quarantined_checkpoint_ids)
         if reason is not None:
             raise CheckpointStoreIntegrityConflict(reason)
+    for item in loaded.valid:
+        prior = item.checkpoint
+        if prior.checkpoint_id == checkpoint.checkpoint_id or prior.execution_id != checkpoint.execution_id:
+            continue
+        if prior.parent_checkpoint_id == checkpoint.parent_checkpoint_id:
+            reason = (
+                "execution chain must contain exactly one genesis checkpoint"
+                if checkpoint.parent_checkpoint_id is None else "forked execution chain"
+            )
+            raise CheckpointStoreIntegrityConflict(reason)
+
     checkpoints_dir = _checkpoints_dir(issue_dir)
     _ensure_dir(checkpoints_dir)
 
@@ -331,7 +376,6 @@ def append_checkpoint(store_root: Path | str, checkpoint: ExecutionCheckpoint) -
 def _write_head(issue_dir: Path, checkpoint_id: str) -> None:
     """Best-effort atomic update of the reconstructable mutable HEAD hint."""
 
-    _ensure_dir(issue_dir)
     payload = (checkpoint_id + "\n").encode("utf-8")
     head_path = _head_path(issue_dir)
     _reject_symlink(head_path)
@@ -389,9 +433,18 @@ def write_quarantine_record(
     """
 
     issue_dir = issue_store_dir(Path(store_root), issue_number)
-    _reject_symlink(issue_dir)
     if checkpoint_id is not None:
         canonical_content_id(checkpoint_id, CHECKPOINT_ID_DOMAIN, "checkpoint_id")
+        if not issue_dir.is_dir():
+            raise CheckpointNotFound("quarantine target checkpoint does not exist")
+    with _issue_write_lock(issue_dir):
+        return _write_quarantine_locked(issue_dir, issue_number, checkpoint_id, reason)
+
+
+def _write_quarantine_locked(
+    issue_dir: Path, issue_number: int, checkpoint_id: str | None, reason: str,
+) -> Path:
+    if checkpoint_id is not None:
         target = _checkpoints_dir(issue_dir) / _filename_for_checkpoint_id(checkpoint_id)
         _reject_symlink(target)
         if not target.is_file():
@@ -431,11 +484,11 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
 
     issue_dir = issue_store_dir(Path(store_root), issue_number)
     _reject_symlink(issue_dir)
+    already_quarantined, quarantined = _load_quarantine(issue_dir, issue_number)
     checkpoints_dir = _checkpoints_dir(issue_dir)
     if not checkpoints_dir.exists():
-        return LoadResult(valid=(), quarantined=(), quarantined_checkpoint_ids=frozenset())
-
-    already_quarantined, quarantined = _load_quarantine(issue_dir, issue_number)
+        return LoadResult(valid=(), quarantined=tuple(quarantined),
+                          quarantined_checkpoint_ids=frozenset(already_quarantined))
     quarantined_ids: set[str] = set(already_quarantined)
     valid: list[LoadedCheckpoint] = []
 
