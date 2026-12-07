@@ -954,7 +954,7 @@ def evaluate_merge_authorization_applicability(
         # identity can supply authority in the merge-specific v1.2 contract.
         # The caller must separately authenticate the record's source.
         try:
-            current_binding = _current_merge_binding(current_pr, authorization.binding)
+            current_binding = _current_merge_binding(current_pr)
             changed = _changed_bindings(authorization.binding, current_binding)
             reasons, details = _eligibility_reasons(current_pr)
             reasons.update(_reason_codes(invalidation_events))
