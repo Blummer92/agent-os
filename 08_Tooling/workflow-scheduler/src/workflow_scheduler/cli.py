@@ -1078,6 +1078,8 @@ class WorkflowSchedulerCLI:
 
         previous_status = task.status.value
         task.mark_paused()
+        # Persist the pause and stale local lease cleanup under the same claim guard.
+        task.release_lease()
         if not self.repository.update_task(task):
             # D1 fix: a guarded write refusal (e.g. an execution claim
             # held by another runner, with an expired lease timestamp)
