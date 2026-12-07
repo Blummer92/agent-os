@@ -24,7 +24,7 @@ REPO, ISSUE, PR = "Blummer92/agent-os", 4254, 4255
 A, B, C = ("a" * 40, "b" * 40, "c" * 40)
 APPROVAL_KEY, RECEIPT_KEY = b"a" * 32, b"r" * 32
 NOW = datetime(2026, 12, 7, 19, tzinfo=timezone.utc)
-RUN = "trusted-run-1"
+RUN = "47901234567"
 
 
 class Meta:
