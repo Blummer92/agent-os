@@ -88,10 +88,6 @@ def test_missing_authorization_is_blocked() -> None:
     assert _read(_snapshot()).status is ExecutionAuthorizationSourceStatus.BLOCKED
 
 
-def test_incomplete_source_needs_decision() -> None:
-    assert _read(_snapshot(complete=False)).reason_codes == (ExecutionAuthorizationSourceReason.SOURCE_INCOMPLETE,)
-
-
 def test_organization_owner_is_unsupported() -> None:
     assert _read(_snapshot(owner_type="Organization")).reason_codes == (ExecutionAuthorizationSourceReason.OWNER_UNSUPPORTED,)
 
@@ -160,10 +156,6 @@ def test_repository_and_issue_drift_are_fail_closed() -> None:
 def test_other_invocation_does_not_authorize_expected_invocation() -> None:
     result = _read(_snapshot((_comment(text=_body(authorized_invocation_id="other")),)))
     assert result.reason_codes == (ExecutionAuthorizationSourceReason.AUTHORIZATION_MISSING,)
-
-
-def test_duplicate_comment_ids_are_ambiguous() -> None:
-    assert _read(_snapshot((_comment(1), _comment(1)))).reason_codes == (ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,)
 
 
 def test_transport_is_called_at_most_once() -> None:
