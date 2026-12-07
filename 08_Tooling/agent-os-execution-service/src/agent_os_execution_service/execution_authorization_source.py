@@ -339,39 +339,54 @@ def serialize_execution_authorization_comment(**values: object) -> str:
     return EXECUTION_AUTHORIZATION_COMMENT_MARKER + "\n" + _canonical_json(full)
 
 
-def _parse_trusted_comment(
+def _parse_trusted_authorization_payload(
     comment: ExecutionAuthorizationCommentSnapshot,
-) -> _ParsedAuthorizationRecord | None:
-    prefix = EXECUTION_AUTHORIZATION_COMMENT_MARKER + "\n"
+    marker: str,
+    keys: frozenset[str],
+    version: str,
+    validator: Callable[..., dict[str, object]],
+    calculate_id: Callable[..., str],
+    label: str,
+) -> tuple[dict[str, object], str] | None:
+    """Version-specific record validation via one unchanged canonical envelope."""
+    prefix = marker + "\n"
     if not comment.body.startswith(prefix):
         return None
     if comment.body.count("\n") != 1:
-        raise ValueError("trusted authorization marker must contain exactly two lines")
-    serialized = comment.body[len(prefix) :]
+        raise ValueError(f"trusted {label} marker must contain exactly two lines")
+    serialized = comment.body[len(prefix):]
     payload = json.loads(serialized)
-    if type(payload) is not dict or set(payload) != _RECORD_KEYS:
-        raise ValueError("trusted authorization payload fields are invalid")
+    if type(payload) is not dict or set(payload) != keys:
+        raise ValueError(f"trusted {label} payload fields are invalid")
     if _canonical_json(payload) != serialized:
-        raise ValueError("trusted authorization payload is not canonical compact JSON")
-    if payload["schema_version"] != EXECUTION_AUTHORIZATION_SOURCE_SCHEMA_VERSION:
-        raise ValueError("unsupported authorization source schema")
-    semantic = {
-        key: payload[key]
-        for key in payload
-        if key not in {"authorization_id", "schema_version"}
-    }
-    validated = _validated_semantic_values(**semantic)
-    identity_values = {
-        key: value for key, value in validated.items() if key != "schema_version"
-    }
-    expected_id = execution_authorization_id(**identity_values)
+        raise ValueError(f"trusted {label} payload is not canonical compact JSON")
+    if payload["schema_version"] != version:
+        raise ValueError(f"unsupported {label} source schema")
+    semantic = {key: val for key, val in payload.items()
+                if key not in {"authorization_id", "schema_version"}}
+    validated = validator(**semantic)
+    expected_id = calculate_id(**{
+        key: val for key, val in validated.items() if key != "schema_version"
+    })
     supplied_id = payload["authorization_id"]
-    if (
-        type(supplied_id) is not str
-        or not _AUTHORIZATION_ID_RE.fullmatch(supplied_id)
-        or supplied_id != expected_id
-    ):
-        raise ValueError("authorization_id does not match authorization content")
+    if (type(supplied_id) is not str or
+        not _AUTHORIZATION_ID_RE.fullmatch(supplied_id) or
+        supplied_id != expected_id):
+        raise ValueError(f"authorization_id does not match {label} content")
+    return validated, expected_id
+
+
+def _parse_trusted_comment(
+    comment: ExecutionAuthorizationCommentSnapshot,
+) -> _ParsedAuthorizationRecord | None:
+    parsed = _parse_trusted_authorization_payload(
+        comment, EXECUTION_AUTHORIZATION_COMMENT_MARKER, _RECORD_KEYS,
+        EXECUTION_AUTHORIZATION_SOURCE_SCHEMA_VERSION,
+        _validated_semantic_values, execution_authorization_id, "authorization",
+    )
+    if parsed is None:
+        return None
+    validated, expected_id = parsed
     evidence = ExecutionAuthorizationEvidence(
         authorization_id=expected_id,
         request_fingerprint=validated["request_fingerprint"],
@@ -727,36 +742,15 @@ def serialize_live_operation_execution_authorization_comment(**values: object) -
 def _parse_trusted_live_comment(
     comment: ExecutionAuthorizationCommentSnapshot,
 ) -> _ParsedLiveAuthorizationRecord | None:
-    prefix = LIVE_OPERATION_EXECUTION_AUTHORIZATION_COMMENT_MARKER + "\n"
-    if not comment.body.startswith(prefix):
+    parsed = _parse_trusted_authorization_payload(
+        comment, LIVE_OPERATION_EXECUTION_AUTHORIZATION_COMMENT_MARKER, _LIVE_RECORD_KEYS,
+        LIVE_OPERATION_EXECUTION_AUTHORIZATION_SCHEMA_VERSION,
+        _validated_live_semantic_values, live_operation_execution_authorization_id,
+        "live authorization",
+    )
+    if parsed is None:
         return None
-    if comment.body.count("\n") != 1:
-        raise ValueError("trusted live authorization marker must contain exactly two lines")
-    serialized = comment.body[len(prefix) :]
-    payload = json.loads(serialized)
-    if type(payload) is not dict or set(payload) != _LIVE_RECORD_KEYS:
-        raise ValueError("trusted live authorization payload fields are invalid")
-    if _canonical_json(payload) != serialized:
-        raise ValueError("trusted live authorization payload is not canonical compact JSON")
-    if payload["schema_version"] != LIVE_OPERATION_EXECUTION_AUTHORIZATION_SCHEMA_VERSION:
-        raise ValueError("unsupported live authorization source schema")
-    semantic = {
-        key: payload[key]
-        for key in payload
-        if key not in {"authorization_id", "schema_version"}
-    }
-    validated = _validated_live_semantic_values(**semantic)
-    identity_values = {
-        key: value for key, value in validated.items() if key != "schema_version"
-    }
-    expected_id = live_operation_execution_authorization_id(**identity_values)
-    supplied_id = payload["authorization_id"]
-    if (
-        type(supplied_id) is not str
-        or not _AUTHORIZATION_ID_RE.fullmatch(supplied_id)
-        or supplied_id != expected_id
-    ):
-        raise ValueError("authorization_id does not match live authorization content")
+    validated, expected_id = parsed
     evidence = LiveOperationExecutionAuthorizationEvidence(
         authorization_id=expected_id,
         issue_number=validated["issue_number"],
