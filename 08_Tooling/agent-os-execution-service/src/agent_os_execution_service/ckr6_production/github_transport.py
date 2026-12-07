@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any, Callable, Mapping
 
 from ..ckr6_mutation_gate import (
@@ -143,6 +144,18 @@ class GitHubRestTransport:
 
     def read_pull(self, pr_number: int) -> dict[str, Any]:
         return self._record(self._call("GET", f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"))
+
+    def read_base_comparison(self, base_sha: str, head_sha: str) -> dict[str, Any]:
+        """Compare immutable SHAs; the first page carries the changed-file list."""
+        if any(type(sha) is not str or not re.fullmatch(r"[0-9a-f]{40}", sha)
+               for sha in (base_sha, head_sha)):
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call(
+            "GET", f"/repos/{self._repository}/compare/{base_sha}...{head_sha}?per_page=1&page=1",
+        )
+        if not isinstance(value, dict):
+            raise GitHubTransportError("github-response-invalid")
+        return value
 
     def read_pr_head_observed_at(self, pr_number: int, ref: str, sha: str) -> str | None:
         """Use the same Actions observation as the mutation gate, not push metadata."""

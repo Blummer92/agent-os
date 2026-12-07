@@ -46,6 +46,13 @@ from .config import Ckr6Mode
 from .github_transport import GitHubTransportError
 from .http import HttpTransportError
 from .journal import FileTaskRequestJournal, JournalUnavailable
+from .task_approval import (
+    ScopedTaskApproval,
+    TaskApprovalBlocked,
+    VerifiedTaskHead,
+    bind_current_task_head,
+    seal_intake_approval,
+)
 
 _TASK_ID = re.compile(r"[A-Za-z0-9_.:\-]{1,128}")
 _MAX_HINTS_PER_FIELD = 20
@@ -199,6 +206,60 @@ class TrustedCoderHost:
             with self._lock:
                 self._starting.pop(task_id, None)
             waiter.set()
+
+    def register_pr_task_approval(
+        self,
+        task_id: str,
+        *,
+        pr_number: int,
+        head_sha: str,
+        read_intake_approval: Callable[[str], ScopedTaskApproval | None],
+        publish_active: Callable[[str, int, bytes], None],
+        key: bytes,
+    ) -> VerifiedTaskHead:
+        """Trusted PR-creation hook: project an existing intake decision, never mint one.
+
+        The trusted host supplies both adapters, not the worker. The publisher
+        must atomically check the intake's active decision, then store once
+        or confirm identical bytes. It must not restore a revoked record.
+        This hook never posts a GitHub comment or changes task authority.
+        """
+        session = self._session(task_id)
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        try:
+            a = read_intake_approval(task_id)
+        except (OSError, RuntimeError, ValueError):
+            raise TaskApprovalBlocked("ckr6-task-approval-source-unavailable") from None
+        if type(a) is not ScopedTaskApproval:
+            raise TaskApprovalBlocked("ckr6-task-approval-missing")
+        metadata = session.metadata
+        if (
+            a.task_id != metadata.task_id or a.repository != metadata.repository
+            or (a.issue_number,) != metadata.linked_issue_numbers or a.pr_number != pr_number
+            or a.first_head_sha != head_sha
+        ):
+            raise TaskApprovalBlocked("ckr6-task-approval-intake-mismatch")
+        record = seal_intake_approval(a, key=key)
+
+        def read_still_active(_repository: str, _pr: int) -> bytes | None:
+            return record if read_intake_approval(task_id) == a else None
+
+        binding = bind_current_task_head(
+            self._service.transport,
+            read_active=read_still_active, key=key,
+            repository=metadata.repository, pr_number=pr_number,
+            event_head=head_sha, clock=self._service.clock,
+        )
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        try:
+            publish_active(metadata.repository, pr_number, record)
+        except (OSError, RuntimeError, ValueError):
+            # Do not retry an uncertain write from here. The protected
+            # publisher owns atomicity and authoritative readback.
+            raise TaskApprovalBlocked("ckr6-task-approval-publish-unconfirmed") from None
+        return binding
 
     def refresh_pr_request(
         self, metadata: TrustedTaskMetadata, *, pr_number: int, event_head_sha: str,
