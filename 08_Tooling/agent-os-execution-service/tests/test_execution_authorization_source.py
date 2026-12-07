@@ -517,3 +517,42 @@ def test_versioned_authorization_envelopes_do_not_cross_admit() -> None:
         assert result.reason_codes == (
             ExecutionAuthorizationSourceReason.AUTHORIZATION_MISSING,
         )
+
+
+@pytest.mark.parametrize("version", ("v1", "v2"))
+@pytest.mark.parametrize("tamper", ("edit", "unknown-account", "missing-account", "missing-edit-proof"))
+def test_both_versioned_authorizations_refuse_unedited_identity_gaps(
+    version: str, tamper: str
+) -> None:
+    """Proof of author identity and non-edit must hold independently of body/hash."""
+    body = _body() if version == "v1" else _live_body()
+    comment = _comment(text=body)
+    if tamper == "edit":
+        comment = replace(comment, updated_at="2026-08-17T17:02:00Z")
+    elif tamper == "unknown-account":
+        comment = replace(comment, author_account_id=101)
+    elif tamper == "missing-account":
+        comment = replace(comment, author_account_id=None)
+    else:
+        comment = replace(comment, updated_at=None)
+    result = (
+        _read(_snapshot((comment,)))
+        if version == "v1"
+        else _live_read((comment,))
+    )
+    assert result.status is ExecutionAuthorizationSourceStatus.NEEDS_DECISION
+    assert result.reason_codes == (
+        ExecutionAuthorizationSourceReason.TRUSTED_RECORD_MALFORMED,
+    )
+    assert result.evidence is None
+
+
+@pytest.mark.parametrize("version", ("v1", "v2"))
+def test_auth_rejects_snapshot_without_numeric_owner_provenance(version: str) -> None:
+    record = _comment(text=_body() if version == "v1" else _live_body())
+    snapshot = replace(_snapshot((record,)), owner_account_id=None)
+    result = _read(snapshot) if version == "v1" else _live_read((record,), transport=_Transport(snapshot))
+    assert result.status is ExecutionAuthorizationSourceStatus.NEEDS_DECISION
+    assert result.reason_codes == (
+        ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE,
+    )
