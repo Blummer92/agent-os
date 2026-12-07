@@ -142,6 +142,20 @@ class DurableHeadDispatcher:
         with self._connect() as con:
             try:
                 con.execute("BEGIN IMMEDIATE")
+                # A delayed B webhook must never supersede already queued C.
+                # Require the newly observed head to descend from the newest
+                # stored head before changing any attempt status.
+                latest = con.execute(
+                    """SELECT head_sha FROM head_attempts WHERE repository=?
+                       AND pr_number=? ORDER BY seq DESC LIMIT 1""",
+                    (repository, pr_number)).fetchone()
+                if latest is not None and latest[0] != head:
+                    comparison = transport.read_base_comparison(latest[0], head)
+                    if (not isinstance(comparison, dict)
+                            or comparison.get("status") != "ahead"
+                            or comparison.get("base_commit", {}).get("sha") != latest[0]
+                            or comparison.get("merge_base_commit", {}).get("sha") != latest[0]):
+                        raise DispatchBlocked("ckr6-dispatch-head-not-forward")
                 row = con.execute(
                     "SELECT status FROM head_attempts WHERE repository=? AND pr_number=? AND head_sha=?",
                     (repository, pr_number, head)).fetchone()
@@ -231,11 +245,27 @@ class DurableHeadDispatcher:
                         (receipt, claim.seq))
             con.execute("COMMIT")
 
-    def completed(self, claim: HeadClaim):
-        """Mark only a published and provider-confirmed exact-head result."""
+    def completed(self, claim: HeadClaim, *, verify_published):
+        """Mark complete only after an independently verified exact-head status."""
+        try:
+            if verify_published() is not True:
+                raise DispatchBlocked("ckr6-dispatch-publication-unverified")
+        except DispatchBlocked:
+            raise
+        except Exception:
+            raise DispatchBlocked("ckr6-dispatch-publication-unavailable") from None
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             self._assert_claim(con, claim, "publishing")
+            # Recheck while holding the store lock; a stale worker's lease
+            # generation can never complete a newer attempt.
+            try:
+                if verify_published() is not True:
+                    raise DispatchBlocked("ckr6-dispatch-publication-unverified")
+            except DispatchBlocked:
+                raise
+            except Exception:
+                raise DispatchBlocked("ckr6-dispatch-publication-unavailable") from None
             con.execute("UPDATE head_attempts SET status='done',lease_until=0 WHERE seq=?", (claim.seq,))
             con.execute("COMMIT")
 
