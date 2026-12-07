@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -101,7 +102,12 @@ def test_common_overlay_declares_the_universal_baseline() -> None:
         assert f"- {module} {version}" in baseline_lines
 
     canonical_version = _module_versions()["Agent Interaction Output Standard"]
-    aios_entries = [line for line in baseline_lines if line.startswith("- Agent Interaction Output Standard ")]
+    # Count noncanonical Markdown list items too, but require the one exact baseline line.
+    aios_item = re.compile(
+        r"^\s*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+"
+        r"Agent Interaction Output Standard(?:[ \t]|$)"
+    )
+    aios_entries = [line for line in baseline_lines if aios_item.match(line)]
     assert aios_entries == [f"- Agent Interaction Output Standard {canonical_version}"]
 
 

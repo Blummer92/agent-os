@@ -18,7 +18,6 @@ OUTPUT_SCHEMA = ROOT / "07_Agent_Tests/agent-output-schema.md"
 TEST_CHECKLIST = ROOT / "07_Agent_Tests/common-test-checklist.md"
 PROFILE_MATRIX = ROOT / "07_Agent_Tests/interaction-output-profile-matrix.md"
 ORCHESTRATOR_TESTS = ROOT / "07_Agent_Tests/chatgpt-orchestrator.tests.md"
-VERSION_MAP = ROOT / "04_Registry/module-version-map.md"
 NAVIGATION = ROOT / "04_Registry/navigation-alias-registry.md"
 ARTIFACT_FIRST = ROOT / "01_Shared_Standards/instructional-design/artifact-first-response-standard.md"
 TEACHER_STUDIO = ROOT / "01_Shared_Standards/instructional-design/teacher-decision-studio-standard.md"
@@ -406,8 +405,7 @@ def test_2677_classroom_pilot_defers_unknown_drive_target_until_after_preview() 
     assert "leads with a clearly labeled worksheet preview or content specification" in materials
     assert "performs no write" in materials
 
-def test_standard_is_registered_and_navigable() -> None:
-    assert "| Agent Interaction Output Standard | 0.2.2 |" in read(VERSION_MAP)
+def test_standard_is_navigable() -> None:
     navigation = read(NAVIGATION)
     assert "@interaction-output" in navigation
     assert CANONICAL_PATH in navigation
