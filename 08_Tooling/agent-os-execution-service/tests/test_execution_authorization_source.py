@@ -392,3 +392,78 @@ def test_shared_result_header_keeps_exact_types_and_domain_evidence() -> None:
         replace(v1, evidence=v2.evidence)
     with pytest.raises(TypeError, match="evidence must be exact live-operation"):
         replace(v2, evidence=v1.evidence)
+
+
+@pytest.mark.parametrize(
+    ("evaluated_at", "expected_status", "expected_reason"),
+    (
+        ("2026-08-17T16:59:59Z", ExecutionAuthorizationSourceStatus.STALE, ExecutionAuthorizationSourceReason.AUTHORIZATION_NOT_YET_ACTIVE),
+        ("2026-08-17T17:00:00Z", ExecutionAuthorizationSourceStatus.CURRENT, ExecutionAuthorizationSourceReason.CURRENT),
+        ("2026-08-17T18:59:59Z", ExecutionAuthorizationSourceStatus.CURRENT, ExecutionAuthorizationSourceReason.CURRENT),
+        ("2026-08-17T19:00:00Z", ExecutionAuthorizationSourceStatus.STALE, ExecutionAuthorizationSourceReason.AUTHORIZATION_EXPIRED),
+    ),
+)
+def test_v1_and_v2_evaluation_window_boundaries(
+    evaluated_at: str,
+    expected_status: ExecutionAuthorizationSourceStatus,
+    expected_reason: ExecutionAuthorizationSourceReason,
+) -> None:
+    """The shared decision function must keep both versions' exact-second edges."""
+    v1 = _read(_snapshot((_comment(),)), evaluated_at=evaluated_at)
+    v2 = _live_read((_comment(text=_live_body()),), evaluated_at=evaluated_at)
+    for result in (v1, v2):
+        assert result.status is expected_status
+        assert result.reason_codes == (expected_reason,)
+        assert result.side_effects_performed is False
+
+
+def test_shared_decision_preserves_revocation_over_binding_drift_and_supersession() -> None:
+    """A newer negative owner record cannot be bypassed by alternate bindings."""
+    v1 = _read(
+        _snapshot((_comment(text=_body(execution_authorized=False)),)),
+        expected_sha="e" * 40,
+        expected_authorization_id="execution-authorization:" + "0" * 64,
+    )
+    v2 = _live_read(
+        (_comment(text=_live_body(execution_authorized=False)),),
+        expected_projection_id="approved-execution-projection:" + "f" * 64,
+        expected_authorization_id="execution-authorization:" + "0" * 64,
+    )
+    for result in (v1, v2):
+        assert result.status is ExecutionAuthorizationSourceStatus.BLOCKED
+        assert result.reason_codes == (ExecutionAuthorizationSourceReason.AUTHORIZATION_REVOKED,)
+
+
+def test_shared_decision_preserves_expiry_over_binding_drift_and_supersession() -> None:
+    """Expired evidence stays stale even when all current bindings are different."""
+    v1 = _read(
+        _snapshot((_comment(),)),
+        evaluated_at="2026-08-17T19:00:00Z",
+        expected_sha="e" * 40,
+        expected_authorization_id="execution-authorization:" + "0" * 64,
+    )
+    v2 = _live_read(
+        (_comment(text=_live_body()),),
+        evaluated_at="2026-08-17T19:00:00Z",
+        expected_projection_id="approved-execution-projection:" + "f" * 64,
+        expected_authorization_id="execution-authorization:" + "0" * 64,
+    )
+    for result in (v1, v2):
+        assert result.status is ExecutionAuthorizationSourceStatus.STALE
+        assert result.reason_codes == (ExecutionAuthorizationSourceReason.AUTHORIZATION_EXPIRED,)
+
+
+def test_shared_decision_preserves_binding_mismatch_over_expected_id_supersession() -> None:
+    v1 = _read(
+        _snapshot((_comment(),)),
+        expected_sha="e" * 40,
+        expected_authorization_id="execution-authorization:" + "0" * 64,
+    )
+    v2 = _live_read(
+        (_comment(text=_live_body()),),
+        expected_projection_id="approved-execution-projection:" + "f" * 64,
+        expected_authorization_id="execution-authorization:" + "0" * 64,
+    )
+    for result in (v1, v2):
+        assert result.status is ExecutionAuthorizationSourceStatus.STALE
+        assert result.reason_codes == (ExecutionAuthorizationSourceReason.BINDING_MISMATCH,)
