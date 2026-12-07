@@ -98,6 +98,9 @@ def test_common_overlay_declares_the_universal_baseline() -> None:
     for module, version in BASELINE_MODULES.items():
         assert f"- {module} {version}" in content
 
+    canonical_version = _module_versions()["Agent Interaction Output Standard"]
+    assert f"- Agent Interaction Output Standard {canonical_version}" in content
+
 
 def test_registry_documents_common_baseline_without_copying_policy() -> None:
     content = REGISTRY.read_text(encoding="utf-8")
