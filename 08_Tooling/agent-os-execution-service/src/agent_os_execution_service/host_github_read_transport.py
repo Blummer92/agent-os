@@ -26,7 +26,7 @@ from .execution_authorization_source import (
 
 JsonReader = Callable[[str, Mapping[str, object] | None], object]
 COMMENTS_PAGE_SIZE = 100
-MAX_COMMENT_PAGES = 6
+MAX_COMMENT_PAGES = 64
 
 
 class HostGitHubReadError(RuntimeError):
@@ -98,6 +98,12 @@ class HostGitHubReadTransport:
             ),
             "repository owner",
         )
+        owner_id = owner.get("id")
+        owner_login = owner.get("login")
+        if type(owner_id) is not int or owner_id < 1:
+            raise ValueError("repository owner numeric identity is unavailable")
+        if type(owner_login) is not str:
+            raise ValueError("repository owner login is malformed")
         comments: list[ExecutionAuthorizationCommentSnapshot] = []
         complete = False
         for page in range(1, self.max_comment_pages + 1):
@@ -109,13 +115,30 @@ class HostGitHubReadTransport:
                 raise ValueError("issue comments payload is malformed")
             for item in payload:
                 entry = _mapping(item, "issue comment")
+                author = _mapping(entry.get("user"), "comment author")
+                account_id = author.get("id")
+                author_login = author.get("login")
+                if (
+                    type(author_login) is str
+                    and author_login.casefold() == owner_login.casefold()
+                    and (type(account_id) is not int or account_id != owner_id)
+                ):
+                    # A matching mutable login without the owner's immutable
+                    # account id is ambiguous, not owner authorization.
+                    raise ValueError("owner-comment-account-identity-unproven")
+                if type(account_id) is not int or account_id != owner_id:
+                    # Read *every* page for completeness, but only trusted
+                    # owner records consume the bounded authorization snapshot.
+                    continue
+                if author_login != owner_login:
+                    raise ValueError("owner-comment-login-identity-unproven")
                 comments.append(
                     ExecutionAuthorizationCommentSnapshot(
                         comment_id=entry.get("id"),
-                        author_login=_mapping(entry.get("user"), "comment author").get(
-                            "login"
-                        ),
+                        author_login=author_login,
+                        author_account_id=account_id,
                         created_at=entry.get("created_at"),
+                        updated_at=entry.get("updated_at"),
                         body=entry.get("body"),
                     )
                 )
@@ -125,8 +148,9 @@ class HostGitHubReadTransport:
         return ExecutionAuthorizationSourceSnapshot(
             repository=repository,
             issue_number=issue_number,
-            owner_login=owner.get("login"),
+            owner_login=owner_login,
             owner_type=owner.get("type"),
+            owner_account_id=owner_id,
             comments_complete=complete,
             comments=tuple(comments),
         )
