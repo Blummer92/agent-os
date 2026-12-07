@@ -175,7 +175,12 @@ class AuditLog:
             fd = os.open(self._path, os.O_WRONLY | os.O_NONBLOCK | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
             try:
                 self._verify_fd(fd)
-                os.write(fd, line)
+                remaining = memoryview(line)
+                while remaining:
+                    written = os.write(fd, remaining)
+                    if written <= 0:
+                        raise OSError("audit-write-incomplete")
+                    remaining = remaining[written:]
                 os.fsync(fd)
             finally:
                 os.close(fd)
