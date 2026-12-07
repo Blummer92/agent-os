@@ -116,7 +116,7 @@ def reconcile_aggregate_status(
     read_trusted_run: Callable[[str], Mapping[str, object]],
     clock: Callable[[], datetime],
     publish_status: Callable[[str, str, str, str], None],
-    read_status: Callable[[str, str, str], bool],
+    read_status: Callable[[str, str, str, str], bool],
 ) -> None:
     """Two-stage, fail-closed publisher with cursor compare-and-swap.
 
@@ -148,10 +148,19 @@ def reconcile_aggregate_status(
             return False
 
     try:
+        # A crashed worker may have written success but lost the response.
+        # Never regress a provider-confirmed success to pending on retry.
+        if read_status(verified.head_sha, _CONTEXT, "success", verified.receipt_digest) is True:
+            state = store.snapshot(verified.repository, verified.pr_number)
+            if state is None or state.latest_accepted_head != verified.head_sha:
+                raise AggregateBlocked("ckr6-aggregate-success-without-cursor")
+            if not verify_current():
+                raise AggregateBlocked("ckr6-aggregate-stale-after-success")
+            return
         # PENDING cannot authorize a merge. If a worker crashes here, a retry
         # must prove the exact pending check before advancing the cursor.
         publish_status(verified.head_sha, _CONTEXT, "pending", verified.receipt_digest)
-        if read_status(verified.head_sha, _CONTEXT, "pending") is not True:
+        if read_status(verified.head_sha, _CONTEXT, "pending", verified.receipt_digest) is not True:
             raise AggregateBlocked("ckr6-aggregate-pending-unconfirmed")
         snapshot = store.snapshot(verified.repository, verified.pr_number)
         if snapshot is None:
@@ -161,7 +170,7 @@ def reconcile_aggregate_status(
             expected_record=snapshot.record,
             compare=transport.read_base_comparison,
             verify_published=lambda: read_status(
-                verified.head_sha, _CONTEXT, "pending") is True,
+                verified.head_sha, _CONTEXT, "pending", verified.receipt_digest) is True,
             reverify_current=verify_current,
         )
         if not verify_current():
@@ -169,7 +178,7 @@ def reconcile_aggregate_status(
         # The success write is possible only after an authenticated pending
         # check and protected CAS. Remote writes and CAS are not fully atomic.
         publish_status(verified.head_sha, _CONTEXT, "success", verified.receipt_digest)
-        if read_status(verified.head_sha, _CONTEXT, "success") is not True:
+        if read_status(verified.head_sha, _CONTEXT, "success", verified.receipt_digest) is not True:
             raise AggregateBlocked("ckr6-aggregate-success-unconfirmed")
         if not verify_current():
             raise AggregateBlocked("ckr6-aggregate-stale-after-success")
