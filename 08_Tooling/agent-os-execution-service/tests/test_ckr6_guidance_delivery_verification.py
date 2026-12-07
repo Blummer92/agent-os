@@ -327,3 +327,18 @@ def test_the_real_gateway_claim_is_refused_when_the_provider_observed_something_
     assert _verify(composed, [], (selected,)) == "context-not-delivered"
     newer = _guidance(revision=REV_2, advice=selected.what_to_do_next_time, guardrail=selected.guardrail)
     assert _verify(composed, [received], (newer,)) == "claim-lessons-mismatch"
+
+
+def test_recursive_evidence_mapping_fails_closed_without_raising():
+    class RecursiveClaim(Mapping):
+        def __iter__(self):
+            raise RecursionError("malformed evidence nesting")
+
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, key):
+            raise KeyError(key)
+
+    guidance, text, _ = _case()
+    assert _verify(RecursiveClaim(), [text], guidance) == "evidence-malformed"
