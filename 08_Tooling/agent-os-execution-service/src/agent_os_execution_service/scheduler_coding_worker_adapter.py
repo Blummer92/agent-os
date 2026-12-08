@@ -31,6 +31,8 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
     """
 
     simulation_only = False
+    # The executor and SQLite repository durably reserve recovery before invoke.
+    prearm_external_reconciliation = True
 
     def __init__(
         self,
@@ -92,7 +94,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         )
 
     def execute(self, task: Task) -> dict:
-        if not self._binding_matches(task):
+        if not (self._binding_matches(task) or self._binding_matches(task, uncertain=True)):
             return {
                 "status": "blocked", "message": "Worker task binding not admitted",
                 "blocked_reason": "coding-worker-task-binding-invalid",

@@ -594,6 +594,7 @@ class SQLiteRepository:
     def try_claim_execution(
         self, task_id: str, *, require_running_workflow: bool = False,
         snapshot: tuple[str, str] | None = None,
+        prearm_external_reconciliation: bool = False,
     ) -> str | None:
         """Single-winner claim across connections and processes.
 
@@ -602,6 +603,8 @@ class SQLiteRepository:
         dispatch. CLI dispatch additionally requires RUNNING. Running tasks
         are not automatically stolen after a timeout.
         """
+        if type(prearm_external_reconciliation) is not bool:
+            raise ValueError("external recovery prearm must be a bool")
         token = uuid.uuid4().hex
         now = utc_storage_string(utc_now())
         old_status, old_stamp = snapshot or (None, None)
@@ -609,7 +612,9 @@ class SQLiteRepository:
             conn = self._get_connection()
             result = conn.execute(
                 "UPDATE tasks SET status = ?, lease_lock = ?, "
-                "execution_claim_token = ?, updated_at = ? "
+                "execution_claim_token = ?, updated_at = ?, "
+                "payload = CASE WHEN ? THEN json_set(payload, '$.external_execution_state', 'unconfirmed') "
+                "ELSE payload END "
                 "WHERE id = ? AND execution_claim_token IS NULL "
                 "AND lease_lock IS NULL "
                 "AND (? IS NULL OR (status = ? AND updated_at = ?)) "
@@ -620,7 +625,8 @@ class SQLiteRepository:
                 "AND status NOT IN ('draft','pending','running')) "
                 "AND status IN (?, ?, ?, ?, ?)",
                 (
-                    TaskStatus.RUNNING.value, now, token, now, task_id,
+                    TaskStatus.RUNNING.value, now, token, now,
+                    prearm_external_reconciliation, task_id,
                     old_status, old_status, old_stamp, require_running_workflow,
                     TaskStatus.DRAFT.value, TaskStatus.PENDING.value,
                     TaskStatus.APPROVED.value, TaskStatus.QUEUED.value,

@@ -384,3 +384,97 @@ def test_reconciler_rejects_wrong_claim_token_without_settlement(tmp_path):
     assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
     assert repo.get_task(request.task_id).lease_lock is not None
     repo.close()
+
+
+def test_worker_crash_before_marker_handler_remains_recoverable(tmp_path):
+    """A non-Python worker termination cannot strand the original claim."""
+    import sqlite3
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.models import ApprovalDecision, ApprovalRequest
+
+    request = worker_request()
+    db = str(tmp_path / "prearmed-crash.sqlite")
+    repo = SQLiteRepository(db)
+    task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
+    repo.create_task(task)
+    repo.create_approval_request(ApprovalRequest(
+        id="crash-approved", task_id=task.id, requested_by="system",
+        decision=ApprovalDecision.APPROVED,
+    ))
+    launches = []
+
+    def abrupt_exit(_request):
+        launches.append(_request.request_id)
+        claimed = repo.get_task(task.id)
+        assert claimed.payload["external_execution_state"] == "unconfirmed"
+        raise SystemExit(42)
+
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=abrupt_exit, verify=lambda *_: True,
+    )
+    with pytest.raises(SystemExit):
+        Executor(adapter, repo, AuditLogger(repo)).execute(repo.get_task(task.id))
+    repo.close()
+
+    with sqlite3.connect(db) as conn:
+        token = conn.execute(
+            "SELECT execution_claim_token FROM tasks WHERE id = ?", (task.id,),
+        ).fetchone()[0]
+    reopened = SQLiteRepository(db)
+    try:
+        claimed = reopened.get_task(task.id)
+        assert claimed.status is TaskStatus.RUNNING
+        assert claimed.payload["external_execution_state"] == "unconfirmed"
+        assert reopened.try_claim_execution(task.id) is None
+        assert adapter.reconcile(
+            reopened, claim_token=token,
+            read_result=lambda bound: verified_result(bound),
+        ) is True
+        finished = reopened.get_task(task.id)
+        assert finished.status is TaskStatus.COMPLETED
+        assert "external_execution_state" not in finished.payload
+        assert launches == [request.request_id]
+    finally:
+        reopened.close()
+
+
+def test_failed_atomic_prearm_never_launches_external_worker(tmp_path):
+    """A storage outage at claim creation is safely before any effects."""
+    import sqlite3
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.models import ApprovalDecision, ApprovalRequest
+
+    request = worker_request()
+    db = str(tmp_path / "prearm-failure.sqlite")
+    repo = SQLiteRepository(db)
+    task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
+    repo.create_task(task)
+    repo.create_approval_request(ApprovalRequest(
+        id="prearm-approved", task_id=task.id, requested_by="system",
+        decision=ApprovalDecision.APPROVED,
+    ))
+    with sqlite3.connect(db) as conn:
+        conn.execute("""
+            CREATE TRIGGER deny_atomic_prearm BEFORE UPDATE ON tasks
+            WHEN NEW.status = 'running'
+              AND json_extract(NEW.payload, '$.external_execution_state') = 'unconfirmed'
+            BEGIN SELECT RAISE(ABORT, 'simulated claim outage'); END
+        """)
+    called = []
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=lambda r: called.append(r) or verified_result(r),
+        verify=lambda *_: True,
+    )
+    result = Executor(adapter, repo, AuditLogger(repo)).execute(repo.get_task(task.id))
+    assert result.success is False
+    assert called == []
+    persisted = repo.get_task(task.id)
+    assert persisted.status is TaskStatus.DRAFT
+    assert persisted.lease_lock is None
+    repo.close()
