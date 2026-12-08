@@ -172,3 +172,106 @@ def test_distinct_rlimit_preexec_hooks_remain_in_their_original_modules() -> Non
     assert posix._apply_rlimits_in_child is not group._apply_rlimits_in_child
     assert posix._apply_rlimits_in_child.__module__ == posix.__name__
     assert group._apply_rlimits_in_child.__module__ == group.__name__
+
+
+# --------------------------------------------------------------------------
+# Mutation regression: public launch boundaries and actual child enforcement.
+# Private validator parity or preexec hook identity alone is insufficient.
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rlimits", "message"),
+    (
+        ({"RLIMIT_NO_SUCH_LIMIT": (1, 2)}, "unknown rlimit key"),
+        ({"RLIMIT_CPU": (True, 2)}, "must map to a (soft, hard) int pair"),
+        ({"RLIMIT_CPU": (1,)}, "must map to a (soft, hard) int pair"),
+        ({"RLIMIT_CPU": (1.5, 2)}, "must map to a (soft, hard) int pair"),
+        ({"RLIMIT_CPU": (2, -2)}, "bounds must be >= -1"),
+    ),
+)
+@pytest.mark.parametrize("surface", ("bounded", "invocation"))
+def test_public_launch_rejects_invalid_rlimits_before_popen(
+    monkeypatch: pytest.MonkeyPatch,
+    rlimits: dict[object, tuple],
+    message: str,
+    surface: str,
+) -> None:
+    """An invalid limit must fail at each public boundary, before spawning."""
+    def unexpected_spawn(*args: object, **kwargs: object) -> None:
+        raise AssertionError("Popen reached with invalid rlimits")
+
+    monkeypatch.setattr(posix.subprocess, "Popen", unexpected_spawn)
+    if surface == "bounded":
+        with pytest.raises(posix.PosixProcessAdapterError, match=message):
+            posix.run_bounded_posix_process(
+                [sys.executable, "-c", "pass"], rlimits=rlimits
+            )
+    else:
+        with pytest.raises(group.ProcessGroupLaunchError, match=message):
+            group.InvocationProcessGroup.launch(
+                [sys.executable, "-c", "pass"],
+                rlimits=rlimits,
+                invocation_id="mutation-boundary-rejection",
+            )
+
+
+@pytest.mark.parametrize("module", (posix, group))
+def test_distinct_preexec_hooks_make_exact_setrlimit_calls(
+    monkeypatch: pytest.MonkeyPatch, module: object
+) -> None:
+    """Exercise the hooks, not merely their names or module identities."""
+    calls: list[tuple[int, tuple[int, int]]] = []
+
+    class FakeResource:
+        def setrlimit(self, key: int, bounds: tuple[int, int]) -> None:
+            calls.append((key, bounds))
+
+    monkeypatch.setattr(module, "_resource", FakeResource())
+    module._apply_rlimits_in_child({17: (6, 7), 18: (8, 9)})
+    assert calls == [(17, (6, 7)), (18, (8, 9))]
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or not os.path.isdir("/proc"),
+    reason="requires isolated POSIX child execution and /proc",
+)
+@pytest.mark.parametrize("surface", ("bounded", "invocation"))
+def test_public_launch_child_observes_enforced_nofile_limit(surface: str) -> None:
+    """The real exec child must observe the lowered limit, not only a receipt."""
+    if posix._resource is None or group._resource is None:
+        pytest.skip("POSIX resource module unavailable")
+    resource_module = posix._resource
+    original = resource_module.getrlimit(resource_module.RLIMIT_NOFILE)
+    finite = [value for value in original if value != resource_module.RLIM_INFINITY]
+    limit = min([64, *finite])
+    if limit < 20:
+        pytest.skip("host NOFILE limit too low for a robust Python child")
+    if original == (limit, limit):
+        limit -= 1  # Ensure the child must receive a changed limit.
+    script = (
+        "import resource; "
+        "print(*resource.getrlimit(resource.RLIMIT_NOFILE), flush=True)"
+    )
+    argv = [sys.executable, "-c", script]
+    if surface == "bounded":
+        result = posix.run_bounded_posix_process(
+            argv, rlimits={"RLIMIT_NOFILE": (limit, limit)}, timeout_seconds=10.0
+        )
+        assert result.return_code == 0
+        assert result.stdout_text.strip() == f"{limit} {limit}"
+        assert result.rlimits_applied == {"RLIMIT_NOFILE": [limit, limit]}
+    else:
+        with group.InvocationProcessGroup.launch(
+            argv,
+            rlimits={"RLIMIT_NOFILE": (limit, limit)},
+            invocation_id="mutation-child-rlimit",
+        ) as invocation:
+            invocation.reap()
+            invocation.drain()
+            assert invocation._reap_status() == "reaped:exited:0"
+            assert invocation._stdout_tail.decode("utf-8").strip() == f"{limit} {limit}"
+        assert invocation.containment_record()["rlimits_applied"] == {
+            "RLIMIT_NOFILE": [limit, limit]
+        }
+    assert resource_module.getrlimit(resource_module.RLIMIT_NOFILE) == original
