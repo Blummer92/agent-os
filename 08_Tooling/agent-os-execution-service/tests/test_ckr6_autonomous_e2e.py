@@ -768,3 +768,28 @@ def test_protected_pilot_observes_completion_without_accepting_a_rewind(world, m
     assert pilot.main(args) == 1
     assert json.loads(capsys.readouterr().out)["state"] is None
     assert world.gh.writes == writes
+
+
+def test_protected_reader_rechecks_head_after_final_state_read(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    lookup = world.host._dispatcher.read_latest_completed_receipt
+    reads = 0
+
+    def rewind_after_final_read(**kwargs):
+        nonlocal reads
+        record = lookup(**kwargs)
+        reads += 1
+        if reads == 2:
+            world.gh.head = A
+        return record
+
+    monkeypatch.setattr(world.host._dispatcher, "read_latest_completed_receipt",
+                        rewind_after_final_read)
+    with pytest.raises(ValueError, match="approval-or-head-changed"):
+        world.host.verify_completed(PR, B)
+    assert reads == 2
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B

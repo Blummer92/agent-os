@@ -3,6 +3,7 @@
 All provider, signing and original-intake inputs are synthetic and local.
 Passing these tests does NOT qualify the hosted workflow or grant provenance.
 """
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -326,7 +327,7 @@ def test_aggregate_reconcile_never_downgrades_success_on_retry(env):
         verified=verified, receipt=receipt, receipt_key=RECEIPT_KEY,
         approval_key=APPROVAL_KEY, store=store, transport=transport,
         read_trusted_run=lambda _: verified_run(receipt), clock=lambda: NOW,
-        publish_status=publish, read_status=read_status,
+        publish_status=publish, read_status=read_status, cursor_fence=nullcontext,
     )
     with pytest.raises(aggregate.AggregateBlocked, match="publication-unconfirmed"):
         aggregate.reconcile_aggregate_status(**kwargs)
@@ -419,3 +420,29 @@ def test_enqueue_cas_refuses_stale_b_when_c_wins(env):
         queue.enqueue_current(transport=transport, repository=REPO,
                               pr_number=PR, issue_number=ISSUE, now=101)
     assert queue.claim(repository=REPO, pr_number=PR, now=101).head_sha == C
+
+
+def test_protected_cursor_refuses_reclaimed_publication_generation(env):
+    queue, store, transport = env
+    queue.enqueue_current(transport=transport, repository=REPO, pr_number=PR,
+                          issue_number=ISSUE, now=100)
+    receipt = make_receipt(store, transport)
+    producer_claim = queue.claim(repository=REPO, pr_number=PR, now=100)
+    queue.produced(producer_claim, b"record")
+    stale = queue.claim(repository=REPO, pr_number=PR, now=101, lease_seconds=30)
+    recovered = DurableHeadDispatcher(queue._file).claim(repository=REPO, pr_number=PR,
+                                                        now=132, stage="publish")
+    assert recovered.generation > stale.generation
+    verified = attest(receipt, store, transport)
+    kwargs = dict(
+        verified=verified, receipt=receipt, receipt_key=RECEIPT_KEY,
+        approval_key=APPROVAL_KEY, store=store, transport=transport,
+        read_trusted_run=lambda _: verified_run(receipt), clock=lambda: NOW,
+        publish_status=lambda *args: pytest.fail("an advisory success already exists"),
+        read_status=lambda *args: True,
+    )
+    with pytest.raises(aggregate.AggregateBlocked, match="publication-unconfirmed"):
+        aggregate.reconcile_aggregate_status(**kwargs, cursor_fence=lambda: queue.cursor_fence(stale))
+    assert store.cursor is None
+    aggregate.reconcile_aggregate_status(**kwargs, cursor_fence=lambda: queue.cursor_fence(recovered))
+    assert store.cursor == A

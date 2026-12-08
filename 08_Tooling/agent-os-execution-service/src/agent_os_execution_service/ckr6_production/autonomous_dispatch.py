@@ -7,6 +7,7 @@ module has NO GitHub credentials and publishes NO statuses by itself.
 from __future__ import annotations
 
 from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -333,6 +334,22 @@ class DurableHeadDispatcher:
             (claim.seq, claim.repository, claim.pr_number)).fetchone()
         if row != (required, claim.generation, claim.head_sha):
             raise DispatchBlocked("ckr6-dispatch-claim-stale")
+
+    @contextmanager
+    def cursor_fence(self, claim: HeadClaim):
+        """Serialize a protected cursor write with local supersession/reclaim.
+
+        Lock order is dispatcher then protected store, as in completed().
+        This does not lock the remote GitHub ref.
+        """
+        try:
+            with self._connect() as con:
+                con.execute("BEGIN IMMEDIATE")
+                self._assert_claim(con, claim, "publishing")
+                yield
+                con.execute("COMMIT")
+        except sqlite3.Error:
+            raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
 
     def produced(self, claim: HeadClaim, receipt: bytes):
         """Store signed evidence before remote publish; never store secrets."""

@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Any, Callable, Mapping
 
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
+from .github_transport import bind_live_pull_request
 from .autonomous_producer import (
     DirectCkr6Blocked, produce_direct_head,
     decode_direct_receipt as _decode_receipt,
@@ -66,14 +67,24 @@ def verify_completed_head(
     snapshot = store.snapshot(repository, pr_number)
     if snapshot is None or snapshot.latest_accepted_head != head_sha:
         raise AggregateBlocked("ckr6-aggregate-protected-cursor-mismatch")
+    receipt = _decode_receipt(before[2])
     proof = verify_aggregate_receipt(
-        receipt=_decode_receipt(before[2]), receipt_key=receipt_key,
+        receipt=receipt, receipt_key=receipt_key,
         approval_key=approval_key, store=store, transport=transport,
         read_trusted_run=read_trusted_run, pr_number=pr_number, head_sha=head_sha, clock=clock)
     if (store.snapshot(repository, pr_number) != snapshot
             or dispatcher.read_latest_completed_receipt(
                 repository=repository, pr_number=pr_number, head_sha=head_sha) != before):
         raise AggregateBlocked("ckr6-aggregate-protected-completion-changed")
+    # The protected reads above can revalidate the owner over the network.
+    # Do not return an earlier head observation as current after those reads.
+    try:
+        bind_live_pull_request(
+            transport.read_pull(pr_number), repository=repository,
+            pr_number=pr_number, head_sha=head_sha,
+            issue_number=receipt.payload["issue_number"])
+    except Exception:
+        raise AggregateBlocked("ckr6-aggregate-approval-or-head-changed") from None
     return proof
 
 
@@ -131,7 +142,8 @@ def run_once(
             verified=verified, receipt=receipt, receipt_key=receipt_key,
             approval_key=approval_key, store=store, transport=transport,
             read_trusted_run=read_trusted_run, clock=clock,
-            publish_status=publish_status, read_status=read_status)
+            publish_status=publish_status, read_status=read_status,
+            cursor_fence=lambda: dispatcher.cursor_fence(claim))
 
         def confirm():
             try:

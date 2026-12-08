@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
-from typing import Any, Callable, Mapping
+from typing import ContextManager, Any, Callable, Mapping
 
 from .autonomous_producer import (
     DirectCkr6Blocked, DirectCkr6Receipt, verify_direct_receipt, _canonical,
@@ -136,6 +136,7 @@ def reconcile_aggregate_status(
     clock: Callable[[], datetime],
     publish_status: Callable[[str, str, str, str], None],
     read_status: Callable[[str, str, str, str], bool],
+    cursor_fence: Callable[[], ContextManager[None]],
 ) -> None:
     """Two-stage, fail-closed publisher with cursor compare-and-swap.
 
@@ -183,14 +184,15 @@ def reconcile_aggregate_status(
         if snapshot is None:
             raise AggregateBlocked("ckr6-aggregate-approval-missing")
         if snapshot.latest_accepted_head != verified.head_sha:
-            store.record_published_head(
-                verified.repository, verified.pr_number, verified.head_sha,
-                expected_record=snapshot.record,
-                compare=transport.read_base_comparison,
-                verify_published=lambda: read_status(
-                    verified.head_sha, _CONTEXT, "success", verified.receipt_digest) is True,
-                reverify_current=verify_current,
-            )
+            with cursor_fence():
+                store.record_published_head(
+                    verified.repository, verified.pr_number, verified.head_sha,
+                    expected_record=snapshot.record,
+                    compare=transport.read_base_comparison,
+                    verify_published=lambda: read_status(
+                        verified.head_sha, _CONTEXT, "success", verified.receipt_digest) is True,
+                    reverify_current=verify_current,
+                )
         if not verify_current():
             raise AggregateBlocked("ckr6-aggregate-stale-after-success")
     except AggregateBlocked:
