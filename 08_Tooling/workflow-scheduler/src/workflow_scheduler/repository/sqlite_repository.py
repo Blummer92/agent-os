@@ -707,6 +707,52 @@ class SQLiteRepository:
             _remember(task, task.status.value, new_stamp)
             return True
 
+    def reserve_coding_worker_launch(self, task_id: str, request_id: str, claim_token: str) -> bool:
+        """Atomically consume one launch permit on the original held claim.
+
+        A crash after this transaction cannot rearm or redispatch the worker.
+        Even the original claim token can only reserve once. Unknown outcomes
+        require independent read-only reconciliation.
+        """
+        if any(type(v) is not str or not v for v in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or row["execution_claim_token"] != claim_token or not row["lease_lock"]):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (type(payload) is not dict
+                        or set(payload) != {"coding_worker_request_id", "external_execution_state"}
+                        or payload.get("coding_worker_request_id") != request_id
+                        or payload.get("external_execution_state") != "unconfirmed"):
+                    conn.rollback()
+                    return False
+                payload["external_execution_state"] = "dispatch_reserved"
+                changed = conn.execute(
+                    "UPDATE tasks SET payload = ?, updated_at = ? "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed'",
+                    (json.dumps(payload), utc_storage_string(utc_now()), task_id,
+                     TaskStatus.RUNNING.value, claim_token),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
     def has_unconfirmed_execution_claim(
         self, task_id: str, request_id: str, claim_token: str,
     ) -> bool:
@@ -732,7 +778,7 @@ class SQLiteRepository:
                 return False
             return (
                 type(payload) is dict
-                and payload.get("external_execution_state") == "unconfirmed"
+                and payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
                 and payload.get("coding_worker_request_id") == request_id
             )
 
@@ -780,7 +826,7 @@ class SQLiteRepository:
                 payload = json.loads(row["payload"])
                 if (
                     type(payload) is not dict
-                    or payload.get("external_execution_state") != "unconfirmed"
+                    or payload.get("external_execution_state") not in ("unconfirmed", "dispatch_reserved")
                     or payload.get("coding_worker_request_id") != request_id
                 ):
                     conn.rollback()

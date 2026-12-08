@@ -33,6 +33,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
     simulation_only = False
     # The executor and SQLite repository durably reserve recovery before invoke.
     prearm_external_reconciliation = True
+    requires_claim_bound_dispatch = True
 
     def __init__(
         self,
@@ -89,11 +90,40 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             )
             and (
                 not uncertain
-                or task.payload.get("external_execution_state") == "unconfirmed"
+                or task.payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
             )
         )
 
     def execute(self, task: Task) -> dict:
+        """Direct/replayed TaskAdapter invocation is not dispatch authority."""
+        return {
+            "status": "blocked", "message": "Claim-bound dispatch required",
+            "blocked_reason": "coding-worker-direct-dispatch-forbidden",
+        }
+
+    def execute_claimed(self, task: Task, *, repository, claim_token: str) -> dict:
+        """Run only after consuming the original durable single-use claim."""
+        from workflow_scheduler.repository import SQLiteRepository
+
+        if (type(repository) is not SQLiteRepository
+                or type(claim_token) is not str or not claim_token
+                or not self._binding_matches(task, uncertain=True)
+                or task.payload.get("external_execution_state") != "unconfirmed"):
+            return self.execute(task)
+        try:
+            reserved = repository.reserve_coding_worker_launch(
+                task.id, self._request.request_id, claim_token,
+            )
+        except Exception:
+            # An uncertain commit acknowledgment must never permit relaunch.
+            raise ExternalExecutionOutcomeUncertain("coding-worker-reservation-unconfirmed") from None
+        if reserved is not True:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-launch-already-reserved")
+        task.payload["external_execution_state"] = "dispatch_reserved"
+        return self._execute_worker_stage(task)
+
+    def _execute_worker_stage(self, task: Task) -> dict:
+        """Classify a claim-authorized stage; pure unit-test seam."""
         if not (self._binding_matches(task) or self._binding_matches(task, uncertain=True)):
             return {
                 "status": "blocked", "message": "Worker task binding not admitted",

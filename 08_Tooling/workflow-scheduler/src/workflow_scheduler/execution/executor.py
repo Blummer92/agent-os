@@ -186,6 +186,20 @@ class Executor:
             try:
                 result = self._execute_claimed(claimed, token)
             except ExternalExecutionOutcomeUncertain:
+                if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                    # Reservation is already durable. Never overwrite it with
+                    # a pre-dispatch snapshot and accidentally permit replay.
+                    try:
+                        reloaded = self.repository.get_task(claimed.id)
+                        if reloaded is not None:
+                            vars(claimed).update(vars(reloaded))
+                    except _STORE_ERRORS:
+                        pass
+                    vars(task).update(vars(claimed))
+                    return _blocked(
+                        "external_execution_outcome_uncertain",
+                        "Original external launch requires independent reconciliation",
+                    )
                 # The worker may have effects even if the caller lost its
                 # response. Record the uncertainty under the *existing* token
                 # while preserving RUNNING and the claim. This marker survives
@@ -241,7 +255,12 @@ class Executor:
     def _execute_claimed(self, task: Task, token: str) -> ExecutionResult:
         """Run the adapter on detached input, then apply a validated outcome."""
         try:
-            raw = self.adapter.execute(replace(task))
+            if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                raw = self.adapter.execute_claimed(
+                    replace(task), repository=self.repository, claim_token=token,
+                )
+            else:
+                raw = self.adapter.execute(replace(task))
             problem = _validate_adapter_result(raw)
         except ExternalExecutionOutcomeUncertain:
             # An unconfirmed external outcome cannot become an ordinary failed

@@ -85,7 +85,7 @@ def test_real_verified_worker_stage_only_not_parent_acceptance():
         invoke=lambda bound: observations.append(("invoke", bound)) or result,
         verify=lambda bound, actual: observations.append(("verify", actual)) or True,
     )
-    outcome = adapter.execute(task_for(request))
+    outcome = adapter._execute_worker_stage(task_for(request))
     assert outcome["status"] == "success"
     assert observations == [("invoke", request), ("verify", result)]
     output = outcome["output"]
@@ -112,7 +112,7 @@ def test_invalid_task_never_invokes_worker(overrides):
         invoke=lambda _: called.append("invoke"),
         verify=lambda *_: called.append("verify"),
     )
-    assert adapter.execute(task_for(request, **overrides))["status"] == "blocked"
+    assert adapter._execute_worker_stage(task_for(request, **overrides))["status"] == "blocked"
     assert called == []
 
 
@@ -125,7 +125,7 @@ def test_worker_invocation_error_keeps_outcome_uncertain():
         invoke=broken, verify=lambda *_: True,
     )
     with pytest.raises(ExternalExecutionOutcomeUncertain):
-        adapter.execute(task_for(request))
+        adapter._execute_worker_stage(task_for(request))
 
 
 def test_missing_readback_does_not_accept_worker_self_report():
@@ -136,7 +136,7 @@ def test_missing_readback_does_not_accept_worker_self_report():
         verify=lambda *_: False,
     )
     with pytest.raises(ExternalExecutionOutcomeUncertain):
-        adapter.execute(task_for(request))
+        adapter._execute_worker_stage(task_for(request))
 
 
 def test_cross_head_worker_result_refused_even_if_verify_would_pass():
@@ -148,7 +148,7 @@ def test_cross_head_worker_result_refused_even_if_verify_would_pass():
         verify=lambda *_: checked.append("unexpected") or True,
     )
     with pytest.raises(ExternalExecutionOutcomeUncertain):
-        adapter.execute(task_for(request))
+        adapter._execute_worker_stage(task_for(request))
     assert checked == []
 
 
@@ -161,7 +161,7 @@ def test_confirmed_worker_error_settles_as_failure():
         ),
         verify=lambda *_: True,
     )
-    assert adapter.execute(task_for(request))["status"] == "failure"
+    assert adapter._execute_worker_stage(task_for(request))["status"] == "failure"
 
 
 def test_reported_out_of_scope_path_is_not_success():
@@ -173,7 +173,7 @@ def test_reported_out_of_scope_path_is_not_success():
         ),
         verify=lambda *_: True,
     )
-    assert adapter.execute(task_for(request))["status"] == "failure"
+    assert adapter._execute_worker_stage(task_for(request))["status"] == "failure"
 
 
 def test_unsupported_test_capability_fails_before_invocation():
@@ -261,7 +261,7 @@ def test_worker_binding_rejects_wrong_owner_workflow_or_claim(overrides):
         invoke=lambda _: called.append("invoke"),
         verify=lambda *_: called.append("verify"),
     )
-    result = adapter.execute(task_for(request, **overrides))
+    result = adapter._execute_worker_stage(task_for(request, **overrides))
     assert result["status"] == "blocked"
     assert called == []
 
@@ -297,7 +297,7 @@ def test_reconcile_uncertain_worker_after_repository_restart_without_reinvoke(tm
     first.close()
 
     second = SQLiteRepository(db)
-    assert second.get_task(task.id).payload["external_execution_state"] == "unconfirmed"
+    assert second.get_task(task.id).payload["external_execution_state"] == "dispatch_reserved"
     # The protected host reacquires the original token from durable local
     # authority, not from the untrusted worker result.
     import sqlite3
@@ -408,7 +408,7 @@ def test_worker_crash_before_marker_handler_remains_recoverable(tmp_path):
     def abrupt_exit(_request):
         launches.append(_request.request_id)
         claimed = repo.get_task(task.id)
-        assert claimed.payload["external_execution_state"] == "unconfirmed"
+        assert claimed.payload["external_execution_state"] == "dispatch_reserved"
         raise SystemExit(42)
 
     adapter = GovernedCodingWorkerTaskAdapter(
@@ -427,7 +427,7 @@ def test_worker_crash_before_marker_handler_remains_recoverable(tmp_path):
     try:
         claimed = reopened.get_task(task.id)
         assert claimed.status is TaskStatus.RUNNING
-        assert claimed.payload["external_execution_state"] == "unconfirmed"
+        assert claimed.payload["external_execution_state"] == "dispatch_reserved"
         assert reopened.try_claim_execution(task.id) is None
         assert adapter.reconcile(
             reopened, claim_token=token,
@@ -478,3 +478,69 @@ def test_failed_atomic_prearm_never_launches_external_worker(tmp_path):
     assert persisted.status is TaskStatus.DRAFT
     assert persisted.lease_lock is None
     repo.close()
+
+
+def test_public_worker_adapter_cannot_relaunch_from_any_recovery_snapshot():
+    request = worker_request()
+    calls = []
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=lambda bound: calls.append(bound) or verified_result(bound),
+        verify=lambda *_: True,
+    )
+    for state in (None, "unconfirmed", "dispatch_reserved"):
+        payload = {"coding_worker_request_id": request.request_id}
+        if state is not None:
+            payload["external_execution_state"] = state
+        outcome = adapter.execute(task_for(request, payload=payload))
+        assert outcome["blocked_reason"] == "coding-worker-direct-dispatch-forbidden"
+    assert calls == []
+
+
+def test_restarted_worker_adapter_cannot_reconsume_original_launch_claim(tmp_path):
+    import sqlite3
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
+
+    request = worker_request()
+    db = str(tmp_path / "single-launch.sqlite")
+    repo = SQLiteRepository(db)
+    current = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
+    repo.create_task(current)
+    repo.create_approval_request(ApprovalRequest(
+        id="single-launch-approved", task_id=current.id,
+        requested_by="system", decision=ApprovalDecision.APPROVED,
+    ))
+    launches = []
+    def lost_receipt(bound):
+        launches.append(bound.request_id)
+        raise RuntimeError("unavailable worker result")
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=lost_receipt, verify=lambda *_: True,
+    )
+    initial = Executor(adapter, repo, AuditLogger(repo)).execute(repo.get_task(current.id))
+    assert initial.blockers == ["external_execution_outcome_uncertain"]
+    repo.close()
+    with sqlite3.connect(db) as conn:
+        token = conn.execute(
+            "SELECT execution_claim_token FROM tasks WHERE id = ?", (current.id,),
+        ).fetchone()[0]
+    reopened = SQLiteRepository(db)
+    try:
+        task = reopened.get_task(current.id)
+        assert task.payload["external_execution_state"] == "dispatch_reserved"
+        second = GovernedCodingWorkerTaskAdapter(
+            request=request, workflow_id="workflow-4267", expected_owner="system",
+            invoke=lambda bound: launches.append("duplicate") or verified_result(bound),
+            verify=lambda *_: True,
+        )
+        with pytest.raises(ExternalExecutionOutcomeUncertain):
+            second.execute_claimed(task, repository=reopened, claim_token=token)
+        assert reopened.reserve_coding_worker_launch(current.id, request.request_id, token) is False
+        assert launches == [request.request_id]
+        assert reopened.try_claim_execution(current.id) is None
+    finally:
+        reopened.close()
