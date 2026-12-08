@@ -186,6 +186,20 @@ class Executor:
             try:
                 result = self._execute_claimed(claimed, token)
             except ExternalExecutionOutcomeUncertain:
+                if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                    # A permit may be committed already. Do not overwrite the
+                    # reserved state with a stale unconfirmed task snapshot.
+                    try:
+                        reloaded = self.repository.get_task(claimed.id)
+                        if reloaded is not None:
+                            vars(claimed).update(vars(reloaded))
+                    except _STORE_ERRORS:
+                        pass
+                    vars(task).update(vars(claimed))
+                    return _blocked(
+                        "external_execution_outcome_uncertain",
+                        "Original external PUT requires read-only reconciliation",
+                    )
                 # Remote administration may have succeeded despite a lost
                 # reply. Retain the claim and a durable reconciliation marker.
                 uncertain = _task_copy(claimed)
@@ -239,7 +253,12 @@ class Executor:
     def _execute_claimed(self, task: Task, token: str) -> ExecutionResult:
         """Run the adapter on detached input, then apply a validated outcome."""
         try:
-            raw = self.adapter.execute(replace(task))
+            if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                raw = self.adapter.execute_claimed(
+                    replace(task), repository=self.repository, claim_token=token,
+                )
+            else:
+                raw = self.adapter.execute(replace(task))
             problem = _validate_adapter_result(raw)
         except ExternalExecutionOutcomeUncertain:
             raise

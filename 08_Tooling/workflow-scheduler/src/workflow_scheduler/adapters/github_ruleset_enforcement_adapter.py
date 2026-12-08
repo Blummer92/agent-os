@@ -49,6 +49,7 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
 
     simulation_only = False
     prearm_external_reconciliation = True
+    requires_claim_bound_dispatch = True
 
     def __init__(
         self,
@@ -131,7 +132,7 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
             expected_fields.add("external_execution_state")
         if (
             set(payload) != expected_fields
-            or (uncertain and payload.get("external_execution_state") != "unconfirmed")
+            or (uncertain and payload.get("external_execution_state") not in ("unconfirmed", "dispatch_reserved"))
         ) or payload.get("action") != _ACTION or payload.get("repository") != REPOSITORY or (
             type(payload.get("ruleset_id")) is not int or payload["ruleset_id"] != RULESET_ID
         ):
@@ -234,6 +235,34 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
         )
 
     def execute(self, task: Task) -> dict:
+        """A Task snapshot and caller callbacks never establish dispatch authority."""
+        return {"status": "failure", "message": "enforcement-direct-dispatch-forbidden"}
+
+    def execute_claimed(self, task: Task, *, repository, claim_token: str) -> dict:
+        """Require the exact persisted original claim before reserving a PUT."""
+        from workflow_scheduler.repository import SQLiteRepository
+
+        if (type(repository) is not SQLiteRepository
+                or type(claim_token) is not str or not claim_token):
+            return self.execute(task)
+        try:
+            self._request(task, uncertain=True)
+        except GitHubRulesetAdminAdapterError:
+            return self.execute(task)
+        if task.payload["external_execution_state"] != "unconfirmed":
+            return self.execute(task)
+        persisted = repository.get_task(task.id)
+        if (type(persisted) is not Task
+                or persisted.payload != task.payload
+                or any(getattr(persisted, field) != getattr(task, field) for field in (
+                    "workflow_id", "owner", "action", "idempotency_key",
+                    "mode", "production_ready", "status", "lease_lock",
+                ))
+                or not repository.has_unconfirmed_enforcement_claim(task.id, claim_token)):
+            return {"status": "failure", "message": "enforcement-persisted-claim-unverified"}
+        return self._execute_governed(task, repository=repository, claim_token=claim_token)
+
+    def _execute_governed(self, task: Task, *, repository, claim_token: str) -> dict:
         try:
             digest, auth_id = self._request(task, uncertain=True)
             try:
@@ -280,6 +309,18 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
                 still_exclusive = False
             if still_exclusive is not True:
                 raise GitHubRulesetAdminAdapterError("enforcement-exclusive-writer-lost")
+            # A committed permit precedes provider effects. A lost commit
+            # acknowledgement may not be retried or treated as unused.
+            try:
+                reserved = repository.reserve_ruleset_enforcement_put(
+                    task.id, auth_id, digest, claim_token,
+                )
+            except Exception:
+                raise ExternalExecutionOutcomeUncertain(
+                    "enforcement-put-reservation-unconfirmed"
+                ) from None
+            if reserved is not True:
+                raise ExternalExecutionOutcomeUncertain("enforcement-put-already-reserved")
             try:
                 self._transport._http_put(url, headers, body, self._transport.timeout)
             except Exception:

@@ -111,10 +111,35 @@ def adapter(state, transport, *, authorization=None, effective=True):
     )
 
 
+def _claimed(a, current):
+    """Exercise the real repository claim and one-use adapter dispatch."""
+    from workflow_scheduler.repository import SQLiteRepository
+
+    repo = SQLiteRepository()
+    original = replace(current, status=TaskStatus.DRAFT, lease_lock=None)
+    payload = dict(original.payload)
+    payload.pop("external_execution_state", None)
+    original = replace(original, payload=payload)
+    repo.create_task(original)
+    token = repo.try_claim_execution(original.id, prearm_external_reconciliation=True)
+    assert token
+    claimed = repo.get_task(original.id)
+    # Preserve deliberately invalid caller fields for refusal tests.
+    claimed = replace(
+        claimed, mode=current.mode, production_ready=current.production_ready,
+        owner=current.owner, status=current.status,
+        lease_lock=None if current.lease_lock is None else claimed.lease_lock,
+    )
+    try:
+        return a.execute_claimed(claimed, repository=repo, claim_token=token)
+    finally:
+        repo.close()
+
+
 def test_authorized_exact_transition_preserves_all_rules_and_verifies_effective_protection():
     state = prestate()
     transport = Transport(state)
-    outcome = adapter(state, transport).execute(task(state))
+    outcome = _claimed(adapter(state, transport), task(state))
     assert outcome["status"] == "success"
     assert outcome["output"]["effective_protection_verified"] is True
     assert outcome["output"]["ruleset_readback_verified"] is True
@@ -125,7 +150,7 @@ def test_authorized_exact_transition_preserves_all_rules_and_verifies_effective_
 def test_missing_authorization_is_zero_mutation():
     state = prestate()
     transport = Transport(state)
-    outcome = adapter(state, transport, authorization=False).execute(task(state))
+    outcome = _claimed(adapter(state, transport, authorization=False), task(state))
     assert outcome["status"] == "failure"
     assert transport.gets == 0 and transport.puts == []
 
@@ -134,7 +159,7 @@ def test_moved_prestate_is_zero_mutation():
     state = prestate()
     transport = Transport(state)
     transport.current["rules"].append({"type": "creation"})
-    outcome = adapter(state, transport).execute(task(state))
+    outcome = _claimed(adapter(state, transport), task(state))
     assert outcome["status"] == "failure"
     assert len(transport.puts) == 0
 
@@ -143,14 +168,14 @@ def test_effective_protection_failure_is_not_success():
     state = prestate()
     transport = Transport(state)
     with pytest.raises(ExternalExecutionOutcomeUncertain, match="effective-protection"):
-        adapter(state, transport, effective=False).execute(task(state))
+        _claimed(adapter(state, transport, effective=False), task(state))
 
 
 def test_unknown_put_reply_reconciles_exact_readback_without_repeating_put():
     state = prestate()
     transport = Transport(state)
     transport.raise_after_put = True
-    outcome = adapter(state, transport).execute(task(state))
+    outcome = _claimed(adapter(state, transport), task(state))
     assert outcome["status"] == "success"
     assert len(transport.puts) == 1 and transport.gets == 2
 
@@ -169,7 +194,7 @@ def test_unknown_put_reply_without_convergence_is_failure():
         http_get=transport.get, http_put=no_write,
     )
     with pytest.raises(ExternalExecutionOutcomeUncertain, match="readback"):
-        a.execute(task(state))
+        _claimed(a, task(state))
 
 
 @pytest.mark.parametrize("change", [
@@ -192,7 +217,7 @@ def test_missing_production_claim_prevents_network(change):
     )
     current = task(state)
     current = replace(current, **change)
-    outcome = a.execute(current)
+    outcome = _claimed(a, current)
     assert outcome["status"] == "failure"
     assert calls == []
 
@@ -207,7 +232,7 @@ def test_bad_rules_or_bypass_are_rejected():
         modified = copy.deepcopy(state)
         mutate(modified)
         transport = Transport(modified)
-        outcome = adapter(modified, transport).execute(task(modified))
+        outcome = _claimed(adapter(modified, transport), task(modified))
         assert outcome["status"] == "failure"
         assert transport.puts == []
 
@@ -231,7 +256,7 @@ def test_readback_outage_after_accepted_put_is_uncertain_not_failed():
         http_put=transport.put,
     )
     with pytest.raises(ExternalExecutionOutcomeUncertain, match="readback-unavailable"):
-        a.execute(task(state))
+        _claimed(a, task(state))
     assert transport.current["enforcement"] == "active"
     assert transport.puts == [{"enforcement": "active"}]
 
@@ -254,7 +279,7 @@ def test_concurrent_ruleset_edit_cannot_be_overwritten():
         http_put=concurrent_mutation,
     )
     with pytest.raises(ExternalExecutionOutcomeUncertain, match="readback-unconfirmed"):
-        a.execute(task(state))
+        _claimed(a, task(state))
     assert transport.puts == [{"enforcement": "active"}]
     assert {"type": "update"} in transport.current["rules"]
 
@@ -270,7 +295,7 @@ def test_exclusive_writer_must_be_verified_before_mutation():
         http_get=transport.get,
         http_put=transport.put,
     )
-    outcome = a.execute(task(state))
+    outcome = _claimed(a, task(state))
     assert outcome["status"] == "failure"
     assert "exclusive-writer" in outcome["message"]
     assert transport.puts == []
@@ -345,7 +370,7 @@ def test_prearmed_ruleset_execute_and_reconcile_contract():
     state = prestate()
     transport = Transport(state)
     candidate = unresolved_task(state)
-    outcome = adapter(state, transport).execute(candidate)
+    outcome = _claimed(adapter(state, transport), candidate)
     assert outcome["status"] == "success"
     assert transport.puts == [{"enforcement": "active"}]
 
@@ -419,7 +444,7 @@ def test_unarmed_direct_execution_never_reaches_protected_transport():
     )
     outcome = a.execute(current)
     assert outcome["status"] == "failure"
-    assert outcome["message"] == "enforcement-request-invalid"
+    assert outcome["message"] == "enforcement-direct-dispatch-forbidden"
     assert calls == []
 
 
@@ -452,7 +477,7 @@ def test_executor_prearms_ruleset_and_normal_completion_clears_marker(tmp_path):
         outcome = Executor(a, repo, AuditLogger(repo)).execute(repo.get_task(current.id))
         saved = repo.get_task(current.id)
         assert outcome.success is True
-        assert observed == [(TaskStatus.RUNNING, "unconfirmed")]
+        assert observed == [(TaskStatus.RUNNING, "dispatch_reserved")]
         assert transport.puts == [{"enforcement": "active"}]
         assert saved.status is TaskStatus.COMPLETED and saved.lease_lock is None
         assert "external_execution_state" not in saved.payload
@@ -516,3 +541,91 @@ def test_accepted_write_lost_readback_recovers_after_reopen_without_second_put(t
         assert len([ev for ev in events if ev["event_type"] == "task_completed"]) == 1
     finally:
         reopened.close()
+
+
+def test_prearmed_task_without_durable_claim_cannot_reach_put():
+    state = prestate()
+    calls = []
+    a = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda *_: calls.append("grant") or grant(state),
+        verify_effective_protection=lambda *_: calls.append("verify") or True,
+        assert_exclusive_writer=lambda *_: calls.append("fence") or True,
+        token="fake-test-token",
+        http_get=lambda *_: calls.append("GET"),
+        http_put=lambda *_: calls.append("PUT"),
+    )
+    result = a.execute(task(state))
+    assert result["message"] == "enforcement-direct-dispatch-forbidden"
+    assert calls == []
+
+
+def test_wrong_claim_and_replay_are_write_free(tmp_path):
+    from workflow_scheduler.repository import SQLiteRepository
+
+    state = prestate()
+    transport = Transport(state)
+    db = str(tmp_path / "one-put.sqlite")
+    repo = SQLiteRepository(db)
+    original = replace(task(state), status=TaskStatus.DRAFT, lease_lock=None)
+    original.payload.pop("external_execution_state")
+    repo.create_task(original)
+    token = repo.try_claim_execution(original.id, prearm_external_reconciliation=True)
+    assert token
+    claimed = repo.get_task(original.id)
+    a = adapter(state, transport)
+    assert a.execute_claimed(claimed, repository=repo, claim_token="wrong-token")["status"] == "failure"
+    assert transport.puts == []
+    assert a.execute_claimed(claimed, repository=repo, claim_token=token)["status"] == "success"
+    assert transport.puts == [{"enforcement": "active"}]
+    assert repo.get_task(original.id).payload["external_execution_state"] == "dispatch_reserved"
+    assert a.execute_claimed(claimed, repository=repo, claim_token=token)["status"] == "failure"
+    assert transport.puts == [{"enforcement": "active"}]
+    repo.close()
+    reopened = SQLiteRepository(db)
+    try:
+        b = adapter(state, transport)
+        assert b.execute_claimed(claimed, repository=reopened, claim_token=token)["status"] == "failure"
+        assert b.reconcile_claimed(reopened, claim_token=token) is True
+        assert b.reconcile_claimed(reopened, claim_token=token) is False
+        assert transport.puts == [{"enforcement": "active"}]
+        events = reopened.get_audit_log(task_id=original.id)
+        assert len([x for x in events if x["event_type"] == "task_completed"]) == 1
+    finally:
+        reopened.close()
+
+
+def test_reservation_write_refusal_prevents_put_and_retains_original_claim(tmp_path):
+    import sqlite3
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
+
+    state = prestate()
+    transport = Transport(state)
+    repo = SQLiteRepository(str(tmp_path / "denied.sqlite"))
+    original = replace(task(state), status=TaskStatus.DRAFT, lease_lock=None)
+    original.payload.pop("external_execution_state")
+    repo.create_task(original)
+    repo.create_approval_request(ApprovalRequest(
+        id="enforcement-denied", task_id=original.id,
+        requested_by="system", decision=ApprovalDecision.APPROVED,
+    ))
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute("""
+            CREATE TRIGGER deny_reservation BEFORE UPDATE ON tasks
+            WHEN json_extract(NEW.payload, '$.external_execution_state') = 'dispatch_reserved'
+            BEGIN SELECT RAISE(ABORT, 'reservation denied'); END
+        """)
+    try:
+        result = Executor(adapter(state, transport), repo, AuditLogger(repo)).execute(
+            repo.get_task(original.id)
+        )
+        assert result.blockers == ["external_execution_outcome_uncertain"]
+        assert transport.puts == []
+        held = repo.get_task(original.id)
+        assert held.status is TaskStatus.RUNNING
+        assert held.lease_lock is not None
+        assert held.payload["external_execution_state"] == "unconfirmed"
+    finally:
+        repo.close()

@@ -707,6 +707,67 @@ class SQLiteRepository:
             _remember(task, task.status.value, new_stamp)
             return True
 
+    def reserve_ruleset_enforcement_put(
+        self, task_id: str, authorization_id: str, prestate_sha256: str,
+        claim_token: str,
+    ) -> bool:
+        """Consume one durable, claim-bound ruleset PUT permit before effects."""
+        if any(type(x) is not str or not x for x in (
+            task_id, authorization_id, prestate_sha256, claim_token,
+        )):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or row["execution_claim_token"] != claim_token
+                        or not row["lease_lock"]):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (
+                    type(payload) is not dict
+                    or set(payload) != {
+                        "action", "repository", "ruleset_id",
+                        "expected_prestate_sha256", "authorization_id",
+                        "external_execution_state",
+                    }
+                    or payload.get("action") != "activate_protect_main_enforcement"
+                    or payload.get("repository") != "Blummer92/agent-os"
+                    or type(payload.get("ruleset_id")) is not int
+                    or payload["ruleset_id"] != 19123362
+                    or payload.get("authorization_id") != authorization_id
+                    or payload.get("expected_prestate_sha256") != prestate_sha256
+                    or payload.get("external_execution_state") != "unconfirmed"
+                ):
+                    conn.rollback()
+                    return False
+                payload["external_execution_state"] = "dispatch_reserved"
+                changed = conn.execute(
+                    "UPDATE tasks SET payload = ?, updated_at = ? "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' "
+                    "AND json_extract(payload, '$.authorization_id') = ? "
+                    "AND json_extract(payload, '$.expected_prestate_sha256') = ?",
+                    (json.dumps(payload), utc_storage_string(utc_now()),
+                     task_id, TaskStatus.RUNNING.value, claim_token,
+                     authorization_id, prestate_sha256),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
     def has_unconfirmed_enforcement_claim(
         self, task_id: str, claim_token: str,
     ) -> bool:
@@ -725,7 +786,7 @@ class SQLiteRepository:
                 payload = json.loads(row["payload"])
             except (ValueError, TypeError):
                 return False
-            return type(payload) is dict and payload.get("external_execution_state") == "unconfirmed"
+            return type(payload) is dict and payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
 
     def settle_unconfirmed_enforcement(
         self, task_id: str, *, claim_token: str, output: dict,
@@ -760,7 +821,7 @@ class SQLiteRepository:
                     return False
                 payload = json.loads(row["payload"])
                 if (type(payload) is not dict
-                        or payload.get("external_execution_state") != "unconfirmed"
+                        or payload.get("external_execution_state") not in ("unconfirmed", "dispatch_reserved")
                         or payload.get("authorization_id") != clean.get("authorization_id")
                         or payload.get("expected_prestate_sha256") != clean.get("before")
                         or payload.get("ruleset_id") != clean.get("ruleset_id")
