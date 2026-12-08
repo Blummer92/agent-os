@@ -7,7 +7,6 @@ module has NO GitHub credentials and publishes NO statuses by itself.
 from __future__ import annotations
 
 from contextlib import closing, contextmanager
-from contextlib import contextmanager
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -245,27 +244,34 @@ class DurableHeadDispatcher:
         return head, ("publish" if has_receipt else "produce")
 
     def record_dispatch(self, *, repository: str, pr_number: int, head_sha: str,
-                        until: int, max_dispatches: int) -> None:
-        """Durable intent, written BEFORE asking the provider for a producer run.
+                        now: int, until: int, max_dispatches: int) -> None:
+        """Atomically reserve ONE producer dispatch before provider I/O.
 
-        A lost acknowledgement therefore waits out ``until`` instead of asking
-        again at once, and runs that never claim cannot be requested forever.
-        Claim fencing still decides which run may produce.
+        due_stage is advisory. All admission checks must be repeated under
+        BEGIN IMMEDIATE so concurrent webhooks/recovery workers cannot both
+        dispatch after observing the same pending head. An expired reservation
+        can be retried, but a stale head or an active producer lease cannot.
         """
         self._target(repository, pr_number, head_sha)
+        self._now(now)
         self._now(until)
-        if type(max_dispatches) is not int or not 1 <= max_dispatches <= 20:
+        if until <= now or type(max_dispatches) is not int or not 1 <= max_dispatches <= 20:
             raise DispatchBlocked("ckr6-dispatch-policy-invalid")
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute(
-                """SELECT seq,dispatches FROM head_attempts WHERE repository=?
-                   AND pr_number=? AND head_sha=? AND status IN ('pending','working')""",
-                (repository, pr_number, head_sha)).fetchone()
-            if row is None:
-                con.execute("COMMIT")
+                """SELECT seq,head_sha,status,dispatches,dispatched_until,
+                          next_retry,lease_until,receipt
+                   FROM head_attempts WHERE repository=? AND pr_number=?
+                   ORDER BY seq DESC LIMIT 1""",
+                (repository, pr_number)).fetchone()
+            if row is None or row[1] != head_sha or row[2] not in ("pending", "working") or row[7] is not None:
                 raise DispatchBlocked("ckr6-dispatch-state-changed")
-            seq, dispatches = row
+            seq, _, status, dispatches, reserved, retry, lease, _ = row
+            if reserved > now:
+                raise DispatchBlocked("ckr6-dispatch-already-dispatched")
+            if retry > now or (status == "working" and lease > now):
+                raise DispatchBlocked("ckr6-dispatch-state-changed")
             if dispatches >= max_dispatches:
                 con.execute("UPDATE head_attempts SET status='blocked' WHERE seq=?", (seq,))
                 con.execute("COMMIT")
