@@ -546,7 +546,7 @@ def evaluate_mutation_boundary(
     )
 
 
-DIRECT_ADMITTED = "ckr6-direct-evidence-admitted"
+DIRECT_PROGRESSION_UNVERIFIED = "ckr6-direct-protected-progression-unverified"
 # Manual verdicts that mean "no owner request speaks about this head". Every
 # other verdict, including any blocked or unanswered request for this head,
 # stands: producer evidence never overrides it.
@@ -557,7 +557,7 @@ def apply_direct_evidence(
     manual: GateDecision, *, env: Mapping[str, str], repository: str, pr_number: int,
     issue_number: int, head_sha: str,
 ) -> GateDecision:
-    """Second admission route: verified autonomous producer evidence (#4254).
+    """Diagnose autonomous producer evidence without granting admission (#4254).
 
     Inert unless ``AGENT_OS_CKR6_AUTONOMY=enabled``. An outstanding
     ``failed-repair`` request keeps its own retry re-entry, and a PR-thread
@@ -572,16 +572,18 @@ def apply_direct_evidence(
     from .ckr6_production import gate_evidence
 
     try:
-        run_id, status = gate_evidence.verify_direct_admission(
+        gate_evidence.verify_direct_admission(
             gate_evidence.build_gate_transport(lambda: env["GITHUB_TOKEN"]),
             pr_number=pr_number, issue_number=issue_number, head_sha=head_sha)
     except gate_evidence.DirectEvidenceBlocked as exc:
         # Keep the manual verdict's own remediation text; only append ours.
         note = f"direct evidence: {exc}"
         return replace(manual, detail=f"{manual.detail}; {note}" if manual.detail else note)
-    return GateDecision(
-        True, DIRECT_ADMITTED, operation="issue-start", status=status,
-        detail=f"producer_run_id={run_id}")
+    # The artifact reader is keyless and does not read the protected cursor.
+    # A historical receipt can pass its read-only checks without establishing
+    # fresh progression. Only the existing manual decision carries admission.
+    note = f"direct evidence: {DIRECT_PROGRESSION_UNVERIFIED}"
+    return replace(manual, detail=f"{manual.detail}; {note}" if manual.detail else note)
 
 
 # ``http_get(url, headers) -> (status_code, body_bytes)``, the same

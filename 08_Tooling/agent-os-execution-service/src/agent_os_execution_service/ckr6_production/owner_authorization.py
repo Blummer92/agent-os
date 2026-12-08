@@ -29,6 +29,7 @@ from scripts.agent_os_execution_checkpoint.identity import domain_digest
 from ..ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
 from ..execution_authorization_source import (
     EXECUTION_AUTHORIZATION_COMMENT_MARKER,
+    ExecutionAuthorizationSourceReason,
     ExecutionAuthorizationSourceStatus,
     ExecutionAuthorizationSourceTransport,
     reacquire_execution_authorization,
@@ -39,6 +40,14 @@ from .task_approval import ScopedTaskApproval, TaskApprovalBlocked, _open_record
 CKR6_TASK_OPERATION = "ckr6-pr-task-approval"
 CKR6_COMMAND_PLAN = "ckr6-direct-head/v1"
 _SCOPE_DOMAIN = "agent-os.ckr6-task-scope"
+
+
+class OwnerAuthorizationSourceBlocked(TaskApprovalBlocked):
+    """A verified finite reason from the owner authorization source."""
+
+    def __init__(self, reason: ExecutionAuthorizationSourceReason) -> None:
+        self.source_reason = reason
+        super().__init__("ckr6-owner-authorization-" + reason.value)
 
 
 def task_scope_packet_id(approval: ScopedTaskApproval) -> str:
@@ -113,8 +122,7 @@ def require_owner_current(
     except (TypeError, ValueError):
         raise TaskApprovalBlocked("ckr6-owner-authorization-invalid") from None
     if result.status is not ExecutionAuthorizationSourceStatus.CURRENT:
-        reason = result.reason_codes[0].value
-        raise TaskApprovalBlocked("ckr6-owner-authorization-" + reason)
+        raise OwnerAuthorizationSourceBlocked(result.reason_codes[0])
     evidence = result.evidence
     if (evidence is None or evidence.authorized_at != approval.approved_at
             or evidence.expires_at != approval.expires_at):
@@ -186,9 +194,11 @@ class OwnerAuthorizedIntake:
         return proposal
 
     def original_is_active(self, record: bytes) -> bool:
-        """Protected-state check: sealed record is authentic AND still owner-current."""
+        """True if current; False only for a confirmed owner revocation."""
         try:
             self.require_current(_open_record(record, self._key))
-        except TaskApprovalBlocked:
-            return False
+        except OwnerAuthorizationSourceBlocked as exc:
+            if exc.source_reason is ExecutionAuthorizationSourceReason.AUTHORIZATION_REVOKED:
+                return False
+            raise
         return True

@@ -705,8 +705,8 @@ def test_gate_cli_fails_closed_when_enabled_ckr6_result_is_lost(autonomy, result
 
 def test_ckr6_cli_projects_status_list_from_stdin():
     row = {"id": 1, "context": "agent-os/ckr6-direct-aggregate", "state": "success",
-           "creator": {"login": "writer"}}
-    env = dict(os.environ, CKR6_AUTONOMY="enabled", CKR6_STATUS_WRITER="writer")
+           "creator": {"login": "writer[bot]", "id": 87000, "type": "Bot"}}
+    env = dict(os.environ, CKR6_AUTONOMY="enabled", CKR6_STATUS_WRITER="writer[bot]", CKR6_STATUS_WRITER_ID="87000")
     done = subprocess.run(
         [sys.executable, "scripts/agent_os_aggregate_gate.py", "ckr6"], input=json.dumps([row]),
         env=env, capture_output=True, text=True, cwd=str(ROOT), check=True,
@@ -729,19 +729,38 @@ def test_workflow_feeds_ckr6_result_to_both_decisions_without_new_permissions():
 
 @pytest.mark.parametrize("rows,expected", [
     ([], "not-applicable"),
-    ([("success", "writer")], "accepted"),
-    ([("pending", "writer")], "pending"),
-    ([("failure", "writer")], "blocked"),
+    ([("success", "writer[bot]")], "accepted"),
+    ([("pending", "writer[bot]")], "pending"),
+    ([("failure", "writer[bot]")], "blocked"),
     ([("success", "github-actions[bot]")], "blocked"),
-    ([("success", "mallory"), ("failure", "writer")], "blocked"),
+    ([("success", "mallory"), ("failure", "writer[bot]")], "blocked"),
 ])
 def test_ckr6_status_projection(rows, expected):
-    statuses = [{"id": 100 - i, "context": CKR6_STATUS_CONTEXT, "state": state, "creator": {"login": who}}
+    statuses = [{"id": 100 - i, "context": CKR6_STATUS_CONTEXT, "state": state, "creator": {"login": who, "id": 87000, "type": "Bot"}}
                 for i, (state, who) in enumerate(rows)]
-    assert ckr6_evidence_state(statuses, writer="writer", enabled=True) == expected
-    assert ckr6_evidence_state(statuses, writer="writer", enabled=False) == "not-applicable"
+    assert ckr6_evidence_state(statuses, writer="writer[bot]", writer_id="87000", enabled=True) == expected
+    assert ckr6_evidence_state(statuses, writer="writer[bot]", writer_id="87000", enabled=False) == "not-applicable"
 
 
 def test_unconfigured_ckr6_writer_blocks_any_ckr6_status():
     rows = [{"id": 1, "context": CKR6_STATUS_CONTEXT, "state": "success", "creator": {"login": ""}}]
     assert ckr6_evidence_state(rows, writer="", enabled=True) == "blocked"
+
+
+@pytest.mark.parametrize(("login", "configured_id", "creator"), [
+    ("github-actions[bot]", "41898282", {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}),
+    ("writer[bot]", "", {"login": "writer[bot]", "id": 87000, "type": "Bot"}),
+    ("writer[bot]", "41898282", {"login": "writer[bot]", "id": 41898282, "type": "Bot"}),
+    ("writer[bot]", "87000", {"login": "writer[bot]", "id": 87001, "type": "Bot"}),
+    ("writer[bot]", "87000", {"login": "writer[bot]", "id": 87000, "type": "User"}),
+    ("writer[bot]", "87000", {"login": "writer[bot]", "id": "87000", "type": "Bot"}),
+])
+def test_ckr6_status_writer_requires_dedicated_bot_identity(login, configured_id, creator):
+    row = {"id": 1, "context": CKR6_STATUS_CONTEXT, "state": "success", "creator": creator}
+    assert ckr6_evidence_state([row], writer=login, writer_id=configured_id, enabled=True) == "blocked"
+
+
+@pytest.mark.parametrize("statuses", [{}, [None], [{"context": CKR6_STATUS_CONTEXT}],
+    [{"context": CKR6_STATUS_CONTEXT, "id": 1}, {"context": CKR6_STATUS_CONTEXT, "id": 1}]])
+def test_ckr6_status_projection_refuses_incomplete_or_ambiguous_data(statuses):
+    assert ckr6_evidence_state(statuses, writer="writer[bot]", writer_id="87000", enabled=True) == "blocked"

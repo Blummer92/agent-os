@@ -3,7 +3,7 @@
 The real ``ckr6_mutation_gate.main`` entrypoint and the aggregate-gate script,
 invoked as the workflow invokes it, run here; only GitHub is simulated (see
 ``test_ckr6_autonomous_e2e.FakeGitHub``). This is local acceptance, not hosted
-qualification.
+qualification. The mutation gate remains closed for artifact-only evidence.
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def aggregate_for(world, head, validate="success", outcome="success", frontend="
     Returns (CKR6 state, published status state or None, gate open).
     """
     env = dict(
-        os.environ, CKR6_AUTONOMY="enabled", CKR6_STATUS_WRITER=WRITER, AUTHORITATIVE="true",
+        os.environ, CKR6_AUTONOMY="enabled", CKR6_STATUS_WRITER=WRITER, CKR6_STATUS_WRITER_ID="87000", AUTHORITATIVE="true",
         REUSED="false", VALIDATE_RESULT=validate, AGGREGATE_OUTCOME=outcome, PLAN_RESULT="success",
         FRONTEND_RESULT=frontend, FRONTEND_REQUIRED="true", FRONTEND_TESTED_SHA=head,
         FRONTEND_EXPECTED_SHA=head)
@@ -87,7 +87,11 @@ def aggregate_for(world, head, validate="success", outcome="success", frontend="
             [sys.executable, str(ROOT / "scripts/agent_os_aggregate_gate.py"), *args],
             input=stdin, env=env, capture_output=True, text=True, cwd=ROOT, timeout=60)
 
-    resolved = script("ckr6", stdin=json.dumps(world.gh.statuses.get(head, [])))
+    statuses = [
+        {**row, "creator": {**row["creator"], "id": 87000, "type": "Bot"}}
+        for row in world.gh.statuses.get(head, [])
+    ]
+    resolved = script("ckr6", stdin=json.dumps(statuses))
     env["CKR6_RESULT"] = resolved.stdout.strip().removeprefix("ckr6_result=")
     published = script("status").stdout.strip()
     state = json.loads(published)["state"] if published else None
@@ -95,23 +99,21 @@ def aggregate_for(world, head, validate="success", outcome="success", frontend="
 
 
 # ------------------------------------------------------- required acceptance
-def test_one_authorization_a_then_b_is_admitted_for_b_without_new_owner_command(world, run_gate):
+def test_a_and_b_producer_runs_do_not_bypass_protected_gate(world, run_gate):
     registered(world)
 
     rejected(run_gate(), "ckr6-gate-direct-evidence-missing")  # head A pushed, not yet evaluated
     world.cycle()
     gate_run_a = world.gh.check(GATE_FILE, A)["id"]
     assert (gate_run_a, "rerun") in world.gh.reruns  # host re-runs the gate, nobody else
-    assert run_gate()["reason_code"] == "ckr6-direct-evidence-admitted"
+    rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
 
     world.gh.head = B
     world.tick()
     rejected(run_gate(), "ckr6-gate-direct-evidence-missing")  # A's receipt never admits B
     world.cycle()
     assert (world.gh.check(GATE_FILE, B)["id"], "rerun") in world.gh.reruns
-    admitted = run_gate()
-    assert admitted["admitted"] and admitted["reason_code"] == "ckr6-direct-evidence-admitted"
-    assert str(max(world.gh.runs)) in admitted["detail"]
+    rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
 
     ckr6, status, gate_open = aggregate_for(world, B)
     assert (ckr6, status, gate_open) == ("accepted", "success", True)
@@ -140,10 +142,10 @@ def test_missing_owner_grant_is_rejected(world, run_gate):
     rejected(run_gate(), "authorization-missing")
 
 
-def test_revocation_after_admission_is_rejected_and_published_result_withdrawn(world, run_gate):
+def test_revocation_after_evaluation_is_rejected_and_published_result_withdrawn(world, run_gate):
     approval = registered(world)
     world.cycle()
-    assert run_gate()["admitted"]
+    rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
 
     world.authorize(approval, active=False)
     world.tick()
@@ -287,8 +289,10 @@ def test_direct_evidence_never_overrides_a_manual_verdict(world, run_gate, reaso
     out = gate.apply_direct_evidence(
         manual, env={"AGENT_OS_CKR6_AUTONOMY": "enabled", "GITHUB_TOKEN": "read-token"},
         repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A)
-    assert out.admitted is eligible
-    if not eligible:
+    assert out.admitted is False
+    if eligible:
+        assert gate.DIRECT_PROGRESSION_UNVERIFIED in out.detail
+    else:
         assert out is manual
 
 

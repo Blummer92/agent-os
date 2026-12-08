@@ -180,3 +180,37 @@ def test_success_returns_evidence_not_merge_authority(case):
     assert admission.request_comment_id == 17
     assert not hasattr(admission, "merge_authorized")
     assert not hasattr(admission, "github_writes_authorized")
+
+
+@pytest.mark.parametrize("after_refresh", [False, True])
+def test_keeps_typed_protected_source_stop_reason(case, after_refresh):
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+
+    host, store, _ = case
+    original = store.bind_current_head
+
+    def unavailable(*args, **kwargs):
+        if not after_refresh or host.requests:
+            raise ProtectedStateBlocked("ckr6-owner-authorization-source-unavailable")
+        return original(*args, **kwargs)
+
+    store.bind_current_head = unavailable
+    with pytest.raises(lifecycle.HeadLifecycleBlocked, match="^ckr6-owner-authorization-source-unavailable$"):
+        run(case)
+    assert host.requests == ([A] if after_refresh else [])
+
+
+@pytest.mark.parametrize("reason,expected", [
+    ("coding-knowledge-selection-basis:no-relevant-signal", "coding-knowledge-selection-basis:no-relevant-signal"),
+    ("a:" + "b" * 83, "a:" + "b" * 83),
+    ("a:" + "b" * 84, "ckr6-head-evaluation-unavailable"),
+    ("provider: https://private.example/details", "ckr6-head-evaluation-unavailable"),
+    ("provider:private\n", "ckr6-head-evaluation-unavailable"),
+    ("provider::private", "ckr6-head-evaluation-unavailable"),
+])
+def test_preserves_only_bounded_reason_tokens(case, reason, expected):
+    host, _, _ = case
+    host.reason = reason
+    with pytest.raises(lifecycle.HeadLifecycleBlocked) as stopped:
+        run(case)
+    assert str(stopped.value) == expected

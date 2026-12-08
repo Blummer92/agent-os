@@ -106,24 +106,36 @@ _CKR6_OPEN = frozenset({"accepted", "not-applicable"})
 
 
 def ckr6_evidence_state(
-    statuses: Iterable[Mapping[str, object]], *, writer: str, enabled: bool
+    statuses: object, *, writer: str, writer_id: str = "", enabled: bool
 ) -> str:
-    """Project one exact SHA's statuses to accepted/pending/blocked/not-applicable.
-
-    ``not-applicable`` means autonomy is off or the CKR6 host never claimed this
-    head; the mutation gate remains the CKR6 admission authority in that case.
-    Only the newest status of the context counts, and only from ``writer``.
-    """
+    """Screen status identity; a status alone is not protected progression evidence."""
     if not enabled:
         return "not-applicable"
+    if (not isinstance(writer, str) or not writer.endswith("[bot]")
+            or writer.casefold() == "github-actions[bot]"
+            or not isinstance(writer_id, str)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", writer_id) is None
+            or writer_id == "41898282"):
+        return "blocked"
+    if not isinstance(statuses, list) or any(not isinstance(row, Mapping) for row in statuses):
+        return "blocked"
     rows = [entry for entry in statuses if entry.get("context") == CKR6_STATUS_CONTEXT]
     if not rows:
-        return "not-applicable"
-    newest = max(rows, key=lambda entry: int(entry.get("id") or 0))
-    creator = newest.get("creator")
-    if not writer or not isinstance(creator, Mapping) or creator.get("login") != writer:
+        return "not-applicable"  # an unclaimed head remains on the manual path
+    ids = [entry.get("id") for entry in rows]
+    if (any(type(value) is not int or value <= 0 for value in ids)
+            or len(set(ids)) != len(ids)):
         return "blocked"
-    return {"success": "accepted", "pending": "pending"}.get(newest.get("state"), "blocked")
+    newest = max(rows, key=lambda entry: entry["id"])
+    creator = newest.get("creator")
+    if (not isinstance(creator, Mapping) or creator.get("login") != writer
+            or creator.get("type") != "Bot" or type(creator.get("id")) is not int
+            or creator["id"] != int(writer_id)):
+        return "blocked"
+    state = newest.get("state")
+    if type(state) is not str:
+        return "blocked"
+    return {"success": "accepted", "pending": "pending"}.get(state, "blocked")
 
 
 def evaluate_aggregate_gate(
@@ -361,8 +373,13 @@ def _ckr6_state_from_env(env_get) -> str:
 def ckr6_main() -> int:
     """Read the SHA's status list on stdin; print ``GITHUB_OUTPUT`` line."""
     env = os.environ.get
+    try:
+        statuses = json.load(sys.stdin)
+    except (ValueError, RecursionError):
+        statuses = None
     state = ckr6_evidence_state(
-        json.load(sys.stdin), writer=env("CKR6_STATUS_WRITER", ""),
+        statuses, writer=env("CKR6_STATUS_WRITER", ""),
+        writer_id=env("CKR6_STATUS_WRITER_ID", ""),
         enabled=env("CKR6_AUTONOMY", "") == "enabled")
     print(f"ckr6_result={state}")
     return 0

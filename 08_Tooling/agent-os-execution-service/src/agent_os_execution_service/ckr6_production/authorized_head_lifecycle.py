@@ -10,10 +10,11 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .github_transport import bind_live_pull_request
+from .protected_state import ProtectedStateBlocked
 from .. import ckr6_mutation_gate as gate
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
-_REASON = re.compile(r"[a-z0-9-]{1,85}\Z")
+_REASON = re.compile(r"[a-z0-9-]+(?::[a-z0-9-]+)*\Z")
 
 
 class HeadLifecycleBlocked(ValueError):
@@ -35,7 +36,7 @@ class VerifiedHeadLearning:
 
 def _stopped(reason: object) -> HeadLifecycleBlocked:
     return HeadLifecycleBlocked(
-        reason if type(reason) is str and _REASON.fullmatch(reason)
+        reason if type(reason) is str and 1 <= len(reason) <= 85 and _REASON.fullmatch(reason)
         else "ckr6-head-evaluation-unavailable"
     )
 
@@ -98,6 +99,8 @@ def evaluate_authorized_head(
         bound = check_grant()
     except HeadLifecycleBlocked:
         raise
+    except ProtectedStateBlocked as exc:
+        raise _stopped(str(exc)) from None
     except Exception:
         raise HeadLifecycleBlocked("ckr6-head-grant-unavailable") from None
 
@@ -167,6 +170,8 @@ def evaluate_authorized_head(
             after = check_grant()
         except HeadLifecycleBlocked:
             raise
+        except ProtectedStateBlocked as exc:
+            raise _stopped(str(exc)) from None
         except Exception:
             raise HeadLifecycleBlocked("ckr6-head-grant-unavailable") from None
         if after != bound:

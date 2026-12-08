@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from .owner_authorization import OwnerAuthorizationSourceBlocked
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _MAX_RECORD = 65536
@@ -131,12 +132,19 @@ class ProtectedApprovalState:
 
     def _active(self, record: bytes) -> None:
         try:
-            if self._original_is_active(record) is not True:
-                raise ProtectedStateBlocked("ckr6-protected-intake-revoked")
+            active = self._original_is_active(record)
+        except OwnerAuthorizationSourceBlocked as exc:
+            raise ProtectedStateBlocked(
+                "ckr6-owner-authorization-" + exc.source_reason.value
+            ) from None
         except ProtectedStateBlocked:
             raise
         except Exception:
             raise ProtectedStateBlocked("ckr6-protected-intake-unavailable") from None
+        if active is False:
+            raise ProtectedStateBlocked("ckr6-protected-intake-revoked")
+        if active is not True:
+            raise ProtectedStateBlocked("ckr6-protected-intake-unavailable")
 
     @staticmethod
     def _get(con: sqlite3.Connection, repository: str, pr_number: int):

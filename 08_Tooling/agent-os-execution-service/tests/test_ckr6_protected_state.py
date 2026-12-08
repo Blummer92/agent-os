@@ -270,3 +270,72 @@ def test_status_readback_supersedes_head_before_cursor_commit(build):
     assert calls[-1] == "live"
     assert state.snapshot(REPO, PR).latest_accepted_head is None
 
+
+
+@pytest.mark.parametrize("source_reason,expected", [
+    ("source-unavailable", "ckr6-owner-authorization-source-unavailable"),
+    ("source-incomplete", "ckr6-owner-authorization-source-incomplete"),
+    ("source-ambiguous", "ckr6-owner-authorization-source-ambiguous"),
+    ("trusted-record-malformed", "ckr6-owner-authorization-trusted-record-malformed"),
+    ("authorization-expired", "ckr6-owner-authorization-authorization-expired"),
+    ("authorization-superseded", "ckr6-owner-authorization-authorization-superseded"),
+    ("authorization-missing", "ckr6-owner-authorization-authorization-missing"),
+    ("authorization-revoked", "ckr6-protected-intake-revoked"),
+])
+def test_owner_decline_only_labels_confirmed_revocation(tmp_path, monkeypatch, source_reason, expected):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from agent_os_execution_service.ckr6_production import owner_authorization as owner
+    from agent_os_execution_service.execution_authorization_source import ExecutionAuthorizationSourceReason as SourceReason
+
+    class TestOwnerTransport:
+        def read_authorization_source(self, repository, issue_number):
+            pytest.fail("the source classifier is simulated for this adapter test")
+
+    approval = owner.ScopedTaskApproval(
+        decision_id="local-decision", task_id="local-task", repository=REPO,
+        issue_number=4254, issue_digest="d" * 64, pr_number=PR,
+        head_ref="topic", base_ref="main", base_sha=A, first_head_sha=B,
+        allowed_paths=("src/file.py",), approved_at="2026-12-07T12:00:00Z",
+        expires_at="2026-12-07T13:00:00Z",
+    )
+    current = SimpleNamespace(
+        status=owner.ExecutionAuthorizationSourceStatus.CURRENT,
+        evidence=SimpleNamespace(authorized_at=approval.approved_at, expires_at=approval.expires_at),
+    )
+    source = {"result": current}
+    monkeypatch.setattr(owner, "_open_record", lambda *_: approval)
+    monkeypatch.setattr(owner, "reacquire_execution_authorization", lambda **_: source["result"])
+    intake = owner.OwnerAuthorizedIntake(
+        transport=TestOwnerTransport(), key=b"x" * 32,
+        clock=lambda: datetime(2026, 12, 7, 12, 30, tzinfo=timezone.utc),
+    )
+    directory = tmp_path / "trusted-source"
+    directory.mkdir(mode=0o700)
+    state = ProtectedApprovalState(directory / "ckr6.db", original_is_active=intake.original_is_active)
+    state.bootstrap()
+    state.publish_active(REPO, PR, RECORD)
+    reason = SourceReason(source_reason)
+    source["result"] = SimpleNamespace(
+        status=owner.ExecutionAuthorizationSourceStatus.BLOCKED, reason_codes=(reason,),
+    )
+    with pytest.raises(Blocked, match=f"^{expected}$"):
+        state.snapshot(REPO, PR)
+    with pytest.raises(Blocked, match=f"^{expected}$"):
+        state.publish_active(REPO, PR, RECORD)
+    assert state.installed(REPO, PR).latest_accepted_head is None
+
+    if reason is not SourceReason.AUTHORIZATION_REVOKED:
+        source["result"] = current
+        assert state.read_active(REPO, PR) == RECORD
+
+
+@pytest.mark.parametrize("verdict", [None, 0, 1, "unavailable"])
+def test_non_boolean_owner_result_is_unavailable_not_revoked(tmp_path, verdict):
+    tmp_path.chmod(0o700)
+    state = ProtectedApprovalState(tmp_path / "ckr6.db", original_is_active=lambda _: verdict)
+    state.bootstrap()
+    with pytest.raises(Blocked, match="^ckr6-protected-intake-unavailable$"):
+        state.publish_active(REPO, PR, RECORD)
+    assert state.installed(REPO, PR) is None

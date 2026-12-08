@@ -1402,6 +1402,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
           CKR6_STATUS_WRITER: ${{ vars.AGENT_OS_CKR6_STATUS_WRITER }}
+          CKR6_STATUS_WRITER_ID: ${{ vars.AGENT_OS_CKR6_STATUS_WRITER_ID }}
         run: |
           set -euo pipefail
           statuses='[]'
