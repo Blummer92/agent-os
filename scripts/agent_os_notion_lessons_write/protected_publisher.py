@@ -6,12 +6,18 @@ launcher. Nothing in this module registers or enables a deployment.
 """
 from __future__ import annotations
 
+import fcntl
+import json
 import os
+import stat
+import time
+from contextlib import contextmanager
+from uuid import uuid4
 
 from .admission import _get
 from .auto_publish import _git, _main_sha, _read_manifest
 from .learning_connection import _EVENT, consume_protected_event, load_protected_publication_config
-from .learning_journal_ipc import JournalReader, MAX_JOURNAL_KEYS
+from .learning_journal_ipc import JournalReader, MAX_JOURNAL_KEYS, MAX_KEYS
 from .live import LessonsReadback, LiveLessonsClient
 
 
@@ -41,18 +47,93 @@ def _receipt_writer(journal):
     return record
 
 
-def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
-    """Run one 128-key recovery window. The supervisor schedules windows 0–31.
+_CURSOR_FILE = ".learning-recovery-cursor.json"
+_CURSOR_LOCK = ".learning-recovery.lock"
+_PAGE_BUDGET_SECONDS = 45
 
-    The deployment must bind authenticated policy/outcome providers explicitly;
-    neither environment values nor journal data can substitute for those ports.
+
+@contextmanager
+def _recovery_lock(directory):
+    """Serialize separate publisher processes without introducing a queue."""
+    fd = os.open(os.path.join(directory, _CURSOR_LOCK),
+                 os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_nlink != 1 or info.st_mode & 0o077):
+            raise PermissionError("learning-recovery-lock-untrusted")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _read_cursor(directory):
+    path = os.path.join(directory, _CURSOR_FILE)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None, False
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_nlink != 1 or info.st_mode & 0o077 or info.st_size > 256):
+            raise ValueError("learning-recovery-cursor-untrusted")
+        raw = os.read(fd, 257)
+    finally:
+        os.close(fd)
+    try:
+        record = json.loads(raw)
+        if (type(record) is not dict or set(record) != {"version", "after", "unresolved"}
+                or type(record["version"]) is not int or record["version"] != 1
+                or type(record["unresolved"]) is not bool
+                or (record["after"] is None and record["unresolved"])
+                or (record["after"] is not None and
+                    (type(record["after"]) is not str
+                     or _EVENT.fullmatch(record["after"]) is None))
+                or raw != json.dumps(record, sort_keys=True, separators=(",", ":")).encode()):
+            raise ValueError("learning-recovery-cursor-untrusted")
+    except (TypeError, ValueError, UnicodeDecodeError):
+        raise ValueError("learning-recovery-cursor-untrusted") from None
+    return record["after"], record["unresolved"]
+
+
+def _save_cursor(directory, after, unresolved):
+    raw = json.dumps({"version": 1, "after": after, "unresolved": unresolved},
+                     sort_keys=True, separators=(",", ":")).encode()
+    destination = os.path.join(directory, _CURSOR_FILE)
+    tmp = os.path.join(directory, "." + uuid4().hex + ".cursor.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp, destination)
+        dirfd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            os.fsync(dirfd)
+        finally:
+            os.close(dirfd)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+
+
+def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
+    """Run a bounded page, advancing a durable cursor across retained history.
+
+    The supervisor may repeat its existing window schedule: every invocation
+    advances the shared cursor; a completed sweep always rewinds for late keys.
     """
     switch = os.environ.get("AGENT_OS_LEARNING_PUBLISH_ENABLED", "false")
     if switch == "false":
         return "learning-publication-disabled"
     try:
         if (switch != "true" or not callable(policy_is_current) or not callable(grant_is_current)
-                or type(window) is not int or not 0 <= window < MAX_JOURNAL_KEYS // 128):
+                or type(window) is not int or not 0 <= window < MAX_JOURNAL_KEYS // MAX_KEYS):
             return "learning-publication-blocked"
         config = load_protected_publication_config(os.environ)
         checkout = _git("rev-parse", "--verify", "HEAD")
@@ -65,18 +146,19 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
         token = os.environ.get("AGENT_OS_LEARNING_READBACK_TOKEN", "").strip()
         if not token or token == os.environ.get("NOTION_TOKEN", "").strip():
             return "learning-independent-reader-unavailable"
+        reservation_token = os.environ.get("AGENT_OS_LEARNING_RESERVATION_TOKEN", "").strip()
+        if not reservation_token:
+            return "learning-reservation-credential-unavailable"
 
-        from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+        from agent_os_execution_service.ckr6_production.journal import (
+            FileTaskRequestJournal, JournalUnavailable,
+        )
         from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
 
         journal = JournalReader(os.environ["AGENT_OS_LEARNING_JOURNAL_SOCKET"],
                                 journal_uid=int(os.environ["AGENT_OS_LEARNING_JOURNAL_UID"]))
-        receipts = FileTaskRequestJournal(
-            os.environ["AGENT_OS_LEARNING_RECEIPTS_DIR"], task_id="learning-receipts")
-        keys = journal.staged_learning_keys()
-        if (type(keys) is not tuple or len(keys) > MAX_JOURNAL_KEYS
-                or not all(_EVENT.fullmatch(key) for key in keys)):
-            return "learning-publication-blocked"
+        receipt_directory = os.path.abspath(os.environ["AGENT_OS_LEARNING_RECEIPTS_DIR"])
+        receipts = FileTaskRequestJournal(receipt_directory, task_id="learning-receipts")
         record = _receipt_writer(receipts)
 
         def reader(_request_id):
@@ -92,19 +174,41 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
             if independent.verify_binding() != config.source_id:
                 raise WriteBlocked("canonical-lessons-destination-mismatch")
             _check_schema(independent.schema(), config.source_id, lesson_for(request_id))
-            return LiveLessonsClient(request_id)
+            return LiveLessonsClient(request_id, reservation_token=reservation_token,
+                                     reservation_sha=config.main_sha)
 
-        unresolved = False
-        for key in keys[window * 128:(window + 1) * 128]:
-            if receipts.read_staged_learning(key) is not None:
-                continue  # durable receipt is only a skip, never a new authorization
-            outcome = consume_protected_event(
+        def recover(key):
+            try:
+                if receipts.read_staged_learning(key) is not None:
+                    return True
+            except JournalUnavailable:
+                return False
+            return consume_protected_event(
                 config, key, read_staged=journal.read_staged_learning, current_main=_main_sha,
                 main_is_protected=_main_protected, policy_is_current=policy_is_current,
                 grant_is_current=grant_is_current, read_reviewed_manifest=_read_manifest,
                 client_factory=client_factory, reader_factory=reader, record_verified=record,
-            )
-            unresolved |= outcome not in ("learning-publication-verified", "learning-existing-lesson-verified")
-        return "learning-publication-unconfirmed" if unresolved else "learning-recovery-scan-complete"
+            ) in ("learning-publication-verified", "learning-existing-lesson-verified")
+
+        # Serialize checkpoint updates in the private receipts directory.
+        # An overlapping wake returns without touching events or the cursor.
+        with _recovery_lock(receipt_directory):
+            after, unresolved = _read_cursor(receipt_directory)
+            keys, more = journal.staged_learning_page(after)
+            deadline = time.monotonic() + _PAGE_BUDGET_SECONDS
+            for index, key in enumerate(keys):
+                if index and time.monotonic() >= deadline:
+                    more = True
+                    break
+                if not recover(key):
+                    unresolved = True
+                after = key
+
+            # Advance past attempted keys even if uncertain. Carry that fact
+            # through the sweep, then rewind to revisit uncertain and late keys.
+            _save_cursor(receipt_directory, after if more else None, unresolved if more else False)
+            if unresolved:
+                return "learning-publication-unconfirmed"
+            return "learning-recovery-window-complete" if more else "learning-recovery-scan-complete"
     except Exception:
         return "learning-publication-unconfirmed"

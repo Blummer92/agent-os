@@ -64,8 +64,12 @@ def serve_one(sock, *, publisher_uid, journal):
     req = _read(sock)
     if (type(req) is dict and set(req) == {"op", "after"} and req["op"] == "list"
             and (req["after"] is None or _key(req["after"]))):
-        keys = _keys(journal.staged_learning_keys(), MAX_JOURNAL_KEYS)
-        result = [k for k in keys if req["after"] is None or k > req["after"]][:MAX_KEYS]
+        keys, more = journal.staged_learning_page(req["after"], limit=MAX_KEYS)
+        keys = _keys(keys)
+        if (type(more) is not bool or (more and len(keys) != MAX_KEYS)
+                or (req["after"] is not None and keys and keys[0] <= req["after"])):
+            raise ValueError("learning-journal-keys-unverified")
+        result = {"keys": list(keys), "has_more": more}
     elif (type(req) is dict and set(req) == {"op", "key"}
           and req["op"] == "read" and _key(req["key"])):
         result = journal.read_staged_learning(req["key"])
@@ -94,17 +98,31 @@ class JournalReader:
             _write(sock, value)
             return _read(sock)
 
+    def staged_learning_page(self, after=None):
+        if after is not None and not _key(after):
+            raise ValueError("learning-journal-key-invalid")
+        response = self._request({"op": "list", "after": after})
+        if (type(response) is not dict or set(response) != {"keys", "has_more"}
+                or type(response["has_more"]) is not bool):
+            raise ValueError("learning-journal-keys-unverified")
+        keys = _keys(response["keys"])
+        if ((after is not None and keys and keys[0] <= after)
+                or (response["has_more"] and len(keys) != MAX_KEYS)):
+            raise ValueError("learning-journal-keys-unverified")
+        return keys, response["has_more"]
+
     def staged_learning_keys(self):
+        """Legacy bounded snapshot; publisher uses the streaming page port."""
         keys = []
-        for _ in range(MAX_JOURNAL_KEYS // MAX_KEYS + 1):
-            after = keys[-1] if keys else None
-            page = _keys(self._request({"op": "list", "after": after}))
-            if (page and after is not None and page[0] <= after) or len(keys) + len(page) > MAX_JOURNAL_KEYS:
+        after = None
+        while True:
+            page, more = self.staged_learning_page(after)
+            if len(keys) + len(page) > MAX_JOURNAL_KEYS:
                 raise ValueError("learning-journal-keys-unverified")
             keys.extend(page)
-            if len(page) < MAX_KEYS:
+            if not more:
                 return tuple(keys)
-        raise ValueError("learning-journal-keys-unverified")
+            after = page[-1]
 
     def read_staged_learning(self, key):
         if not _key(key):

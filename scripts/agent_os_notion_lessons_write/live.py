@@ -59,7 +59,13 @@ class LiveLessonsClient(LessonsReadback):
     narrative plus optional reviewed descriptive metadata, never activation.
     """
 
-    def __init__(self, request_id: str = REQUEST_ID) -> None:
+    def __init__(self, request_id: str = REQUEST_ID, *,
+                 reservation_token: str | None = None,
+                 reservation_sha: str | None = None) -> None:
+        if (reservation_token is None) != (reservation_sha is None):
+            raise WriteBlocked("create-reservation-context-incomplete")
+        self._reservation_token = reservation_token
+        self._reservation_sha = reservation_sha
         self.request_id = request_id
         self._create_reserved = False
         self._token = os.environ.get("NOTION_TOKEN", "").strip()
@@ -127,7 +133,14 @@ class LiveLessonsClient(LessonsReadback):
         if self._create_reserved:
             raise WriteBlocked("create-reservation-already-consumed")
         from .create_reservation import reserve_once
-        reserve_once(request_id)
+        token = getattr(self, "_reservation_token", None)
+        sha = getattr(self, "_reservation_sha", None)
+        if token is None and sha is None:
+            # Preserve the original reviewed owner-command/CI flow.
+            reserve_once(request_id)
+        else:
+            # Protected service must never fall back to GITHUB_SHA/TOKEN.
+            reserve_once(request_id, token=token, commit_sha=sha)
         self._create_reserved = True
 
     def create(self, properties: Mapping) -> Mapping:

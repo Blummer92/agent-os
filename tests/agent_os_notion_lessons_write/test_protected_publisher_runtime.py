@@ -35,12 +35,13 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "operation-invalid"):
                 ipc.serve_one(a, publisher_uid=1, journal=None)
 
-    def test_paginated_journal_discovery_crosses_old_limit(self):
+    def test_broker_pages_through_protocol(self):
         source = tuple(key(n) for n in range(257))
 
         class Journal:
-            def staged_learning_keys(self):
-                return source
+            def staged_learning_page(self, after, *, limit):
+                remaining = [k for k in source if after is None or k > after]
+                return tuple(remaining[:limit]), len(remaining) > limit
 
         class Reader(ipc.JournalReader):
             def _request(self, value):
@@ -55,7 +56,7 @@ class RuntimeTests(unittest.TestCase):
     def test_repeated_page_fails_closed(self):
         class Reader(ipc.JournalReader):
             def _request(self, value):
-                return [key(n) for n in range(128)]
+                return {"keys": [key(n) for n in range(128)], "has_more": True}
 
         with self.assertRaisesRegex(ValueError, "keys-unverified"):
             Reader("/unused.sock", journal_uid=1).staged_learning_keys()
