@@ -6,7 +6,7 @@ import json
 import socket
 import subprocess
 import sys
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, fields, replace
 from pathlib import Path
 
 import pytest
@@ -1013,3 +1013,82 @@ def test_projection_still_fails_closed_for_semantic_schema_on_authority_change()
     )
     assert result.status != "complete"
     assert result.projection is None
+
+
+# #3690 DESLOP-safe deduplication: verify the one shared field inventory cannot
+# make a new dataclass field or a transport field silently authorizing.
+def test_projection_field_inventory_is_explicitly_closed() -> None:
+    projection = _build().projection
+    assert projection is not None
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    constructor_names = {
+        item.name for item in fields(type(projection)) if item.init
+    }
+    policy_names = {
+        "complete",
+        "authoritative",
+        "execution_authorized",
+        "side_effects_performed",
+    }
+    assert set(wire) == constructor_names | policy_names
+    assert set(wire) == approved_execution_projection._PROJECTION_TRANSPORT_KEYS
+    assert wire["complete"] is True
+    assert all(wire[key] is False for key in policy_names - {"complete"})
+    assert type(wire["supplied_node_ids"]) is list
+    assert type(wire["cohort_summaries"]) is list
+    for key in ("allowed_files", "forbidden_paths", "required_tests"):
+        assert type(wire[key]) is list
+
+
+def test_every_projection_transport_field_is_required_after_refactoring() -> None:
+    projection = _build().projection
+    assert projection is not None
+    original = json.loads(serialize_approved_execution_projection(projection))
+    for missing_field in original:
+        stripped = dict(original)
+        del stripped[missing_field]
+        with pytest.raises(ValueError, match="missing fields"):
+            approved_execution_projection.reconstruct_approved_execution_projection(
+                stripped
+            )
+    altered = dict(original)
+    altered["unrecognized_authority"] = True
+    with pytest.raises(ValueError, match="unknown fields"):
+        approved_execution_projection.reconstruct_approved_execution_projection(
+            altered
+        )
+
+
+@pytest.mark.parametrize(
+    ("field_name", "bad_value"),
+    (
+        ("supplied_node_ids", "issue-407"),
+        ("supplied_node_ids", [123]),
+        ("allowed_files", {"scripts/" : True}),
+        ("forbidden_paths", None),
+        ("required_tests", [False]),
+        ("cohort_summaries", {}),
+        ("cohort_summaries", [None]),
+    ),
+)
+def test_refactored_projection_constructor_rejects_noncanonical_nested_fields(
+    field_name: str, bad_value: object
+) -> None:
+    projection = _build().projection
+    assert projection is not None
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    wire[field_name] = bad_value
+    with pytest.raises((TypeError, ValueError)):
+        approved_execution_projection.reconstruct_approved_execution_projection(
+            wire
+        )
+
+
+def test_reverified_projection_rejects_forged_in_memory_binding() -> None:
+    projection = _build().projection
+    assert projection is not None
+    object.__setattr__(
+        projection, "repository_state_evidence_id", "f" * 64
+    )
+    with pytest.raises(ValueError, match="projection_id"):
+        serialize_approved_execution_projection(projection)
