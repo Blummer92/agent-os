@@ -436,3 +436,48 @@ def test_production_workflow_needs_a_non_noop_adapter(cli, tmp_path, workflow_da
         assert len(tasks) == 2 and all(
             task.status is TaskStatus.DRAFT and task.lease_lock is None for task in tasks
         )
+
+
+@pytest.mark.parametrize("workflow_mode", ["Draft", "Gate"])
+@pytest.mark.parametrize("production_field", ["mode", "production_ready"])
+def test_nonproduction_workflow_cannot_simulate_production_task(
+    cli, tmp_path, workflow_data, workflow_mode, production_field,
+):
+    """A Draft/Gate wrapper must not turn a production task into fake success."""
+    workflow_data["mode"] = workflow_mode
+    workflow_data["tasks"][0][production_field] = (
+        "Production" if production_field == "mode" else True
+    )
+    created = cli.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    workflow_id = created["workflow_id"]
+    noop = cli.executor.adapter
+
+    result = cli.run_workflow(workflow_id)
+
+    assert result["status"] == "blocked"
+    assert result["blockers"] == ["production_adapter_required"]
+    assert result["checks_failed"] == ["workflow_not_in_runnable_state"]
+    assert noop.get_execution_log() == []
+    assert cli.repository.get_workflow(workflow_id).status is WorkflowStatus.DRAFT
+    tasks = cli.repository.list_workflow_tasks(workflow_id)
+    assert len(tasks) == 2
+    assert all(task.status is TaskStatus.DRAFT and task.lease_lock is None for task in tasks)
+
+
+def test_nonproduction_workflow_with_production_task_can_use_real_adapter(
+    cli, tmp_path, workflow_data,
+):
+    """The guard applies to simulation only; real execution remains governed."""
+    workflow_data["tasks"][0]["production_ready"] = True
+    created = cli.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    recorder = RecordingAdapter()
+    cli.executor.adapter = recorder
+
+    result = cli.run_workflow(created["workflow_id"])
+
+    # Production tasks still require an independent approved record.
+    assert result["status"] != "pass"
+    assert recorder.task_ids == []
+    assert cli.repository.get_task("task-1").status is TaskStatus.APPROVAL_PENDING
