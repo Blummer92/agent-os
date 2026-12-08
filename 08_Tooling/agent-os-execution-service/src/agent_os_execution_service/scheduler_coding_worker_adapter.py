@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
-from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 from .coding_worker_contract import (
