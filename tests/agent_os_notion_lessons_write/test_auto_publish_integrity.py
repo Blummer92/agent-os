@@ -230,3 +230,78 @@ def test_policy_field_allowlist_does_not_expand_protected_capabilities():
         with pytest.raises(ValueError):
             catalog.validate_entry({**original, "properties": {**original["properties"],
                                                               forbidden: "false"}})
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    (None, "independent-active-readback-and-cases-confirmed"),
+    ("dormant", "independent-active-state-invalid"),
+    ("applied", "independent-active-state-invalid"),
+    ("revision", "independent-revision-mismatch"),
+    ("wrong-page", "independent-page-identity-invalid"),
+    ("archived", "independent-page-identity-invalid"),
+    ("wrong-lesson", "independent-lesson-id-mismatch"),
+    ("malformed-lesson", "independent-lesson-id-invalid"),
+    ("missing-trash-state", "independent-page-currentness-unverified"),
+    ("malformed-archive-state", "independent-page-currentness-unverified"),
+    ("wrong-source", "active-readback-source-mismatch"),
+    ("case-mismatch", "independent-active-relevance-invalid"),
+])
+def test_exact_active_readback_reuses_reviewed_cases(fault, reason, monkeypatch):
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    client = DraftClient()
+    receipt = auto.publish_reviewed_create(KEY, expected_digest=digest(), head=HEAD,
+                                          policy=POLICY, client=client, current_main=lambda: HEAD)
+    assert receipt["status"] == "persisted"
+    witness = DraftClient()
+    witness.page = deepcopy(client.page)
+    props = witness.page["properties"]
+    # Simulate an independently issued activation receipt for a later revision.
+    # The earlier publication receipt must never verify the later page.
+    witness.page["last_edited_time"] = "2026-12-07T09:00:00.000Z"
+    witness.page["in_trash"] = False
+    assert verify_persisted_write(receipt, lambda _: witness, expected_request_id=KEY,
+                                  active_source_id=witness.source_id)["reason_code"] == (
+                                      "independent-revision-mismatch")
+    receipt_after_transition = {**receipt, "revision": witness.page["last_edited_time"]}
+    props["Surface Before Work?"]["checkbox"] = fault != "dormant"
+    if fault == "applied":
+        props["Status"]["select"]["name"] = "Applied"
+    elif fault == "revision":
+        witness.page["last_edited_time"] = "2026-12-07T10:00:00.000Z"
+    elif fault == "wrong-page":
+        witness.page["id"] = "f" * 32
+    elif fault == "archived":
+        witness.page["archived"] = True
+    elif fault == "wrong-lesson":
+        props["Lesson ID"]["unique_id"]["number"] += 1
+    elif fault == "malformed-lesson":
+        props["Lesson ID"]["unique_id"] = "not an object"
+    elif fault == "missing-trash-state":
+        del witness.page["in_trash"]
+    elif fault == "malformed-archive-state":
+        witness.page["archived"] = "false"
+    elif fault == "case-mismatch":
+        other = relevance._AUTOMATIC_CASES[KEY]
+        monkeypatch.setitem(relevance._AUTOMATIC_CASES, KEY, (*other[:2], other[3], other[2]))
+
+    source = "f" * 32 if fault == "wrong-source" else witness.source_id
+    result = verify_persisted_write(receipt_after_transition, lambda _: witness, expected_request_id=KEY,
+                                    active_source_id=source)
+    assert result["reason_code"] == reason
+    assert result.get("active_readback_and_cases_verified", False) is (fault is None)
+    assert result.get("live_retrieval_verified", False) is False
+    assert result["activation_authorized"] is False
+    assert result["write_causality_established"] is False
+    assert "reserve" not in witness.calls and "write" not in witness.calls
+
+
+def test_active_readback_requires_independent_target_context():
+    factory = lambda _: pytest.fail("unexpected provider read")
+    checks = (
+        {"active_source_id": "1" * 32},
+        {"active_source_id": "not-a-notion-id", "expected_request_id": KEY},
+        {"active_source_id": "1" * 32, "expected_request_id": KEY, "require_dormant": True},
+    )
+    for args in checks:
+        assert verify_persisted_write({}, factory, **args)["reason_code"] == "active-readback-context-invalid"

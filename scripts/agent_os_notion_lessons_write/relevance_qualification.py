@@ -7,6 +7,7 @@ the existing CKR2 selector. Do not use its output for write or gate authority.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -82,6 +83,24 @@ def qualify_reviewed_create(
     advisory review evidence: the synthetic Status/Surface inputs are not
     assertions about the real Notion page or its activation.
     """
+    entry = entry_for(request_id)
+    values = entry["properties"]
+    if entry["target_lesson_id"] is not None:
+        return RelevanceReview(False, ("create-entry-required",), 0, 0, 0, 0)
+    return _qualify_readback(
+        lambda: _simulated_readback(values), positive_requests, hard_negative_requests,
+        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"} <= set(values),
+    )
+
+
+def _qualify_readback(
+    read_page: Callable[[], Mapping[str, object]],
+    positive_requests: tuple[Any, ...],
+    hard_negative_requests: tuple[Any, ...],
+    *,
+    reviewed_metadata_complete: bool,
+    require_explicit_applicability: bool = False,
+) -> RelevanceReview:
     from agent_memory_context_manager.coding_knowledge_selection import (
         CodingKnowledgeRequest, SufficiencyStatus, select_coding_knowledge,
     )
@@ -89,10 +108,6 @@ def qualify_reviewed_create(
         LessonActivationSkip, _as_selection_candidate, normalize_lesson_row,
     )
 
-    entry = entry_for(request_id)
-    values = entry["properties"]
-    if entry["target_lesson_id"] is not None:
-        return RelevanceReview(False, ("create-entry-required",), 0, 0, 0, 0)
     if (
         # Reject wrong containers before evaluating len() or concatenating.
         type(positive_requests) is not tuple or type(hard_negative_requests) is not tuple
@@ -101,12 +116,16 @@ def qualify_reviewed_create(
         or any(type(req) is not CodingKnowledgeRequest for req in positive_requests + hard_negative_requests)
     ):
         return RelevanceReview(False, ("bounded-review-scenarios-required",), 0, 0, 0, 0)
-    if not {"Area", "Learning Type", "Source Link"} <= set(values):
-        return RelevanceReview(False, ("writer-relevance-metadata-incomplete",), 0, 0, 0, 0)
 
-    normalized = normalize_lesson_row(_simulated_readback(values))
+    if not reviewed_metadata_complete:
+        return RelevanceReview(False, ("writer-relevance-metadata-incomplete",), 0, 0, 0, 0)
+    normalized = normalize_lesson_row(read_page())
     if isinstance(normalized, LessonActivationSkip):
         return RelevanceReview(False, ("writer-ckr11-normalization-ineligible",), 0, 0, 0, 0)
+    if require_explicit_applicability and (
+        normalized.dropped_supporting_refs or not normalized.applicability_cases
+    ):
+        return RelevanceReview(False, ("lesson-applicability-incomplete",), 0, 0, 0, 0)
     candidate = _as_selection_candidate(normalized)
     # A canonical source may not be borrowed from the task's rule references.
     if not candidate.canonical_github_refs:
@@ -181,13 +200,12 @@ _AUTOMATIC_CASES = {
 }
 
 
-def qualify_automatic_enrollment(request_id: str) -> bool:
-    """Missing independently authored scenarios fail closed before mutation."""
+def _automatic_requests(request_id: str):
     from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 
     cases = _AUTOMATIC_CASES.get(request_id)
     if cases is None:
-        return False
+        return None
     ref, ecosystem, positives, negatives = cases
 
     def request(case):
@@ -200,7 +218,24 @@ def qualify_automatic_enrollment(request_id: str) -> bool:
             specialized_knowledge_required=True,
         )
 
+    return tuple(map(request, positives)), tuple(map(request, negatives))
+
+
+def qualify_automatic_enrollment(request_id: str) -> bool:
+    """Missing independently authored scenarios fail closed before mutation."""
+    requests = _automatic_requests(request_id)
+    if requests is None:
+        return False
     return qualify_reviewed_create(
-        request_id, positive_requests=tuple(map(request, positives)),
-        hard_negative_requests=tuple(map(request, negatives)),
+        request_id, positive_requests=requests[0], hard_negative_requests=requests[1],
+    ).qualified
+
+
+def qualify_active_readback(request_id: str, page: Mapping[str, object]) -> bool:
+    """Use actual page properties, never synthetic activation. Not live discovery."""
+    requests = _automatic_requests(request_id)
+    if requests is None:
+        return False
+    return _qualify_readback(
+        lambda: page, *requests, reviewed_metadata_complete=True, require_explicit_applicability=True,
     ).qualified

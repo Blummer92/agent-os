@@ -36,14 +36,26 @@ def verify_persisted_write(
     expected_request_id: str | None = None,
     require_dormant: bool = False,
     require_reader_compatible: bool = False,
+    active_source_id: str | None = None,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
 
     No client is created for invalid receipts, or for unchanged receipts unless
     the caller demands a dormant or reader-compatible state. Only finite codes
     are returned, never raw Notion properties, credentials or provider errors.
+    An opt-in active check additionally requires the canonical source ID and
+    reviewed request ID from trusted configuration, a persisted receipt for the
+    observed revision, untouched catalog content, and reviewed CKR scenarios
+    against the actual page. It never performs or proves a live selection query.
     A matching page does NOT prove this execution caused the data to change.
     """
+    if active_source_id is not None:
+        if require_dormant or type(expected_request_id) is not str or not expected_request_id:
+            return _outcome("unverified", "active-readback-context-invalid")
+        try:
+            active_source_id = notion_id(active_source_id)
+        except (TypeError, ValueError):
+            return _outcome("unverified", "active-readback-context-invalid")
     if not isinstance(writer_result, Mapping):
         return _outcome("unverified", "invalid-writer-result")
     status = writer_result.get("status")
@@ -53,6 +65,8 @@ def verify_persisted_write(
             and request_id != expected_request_id):
         return _outcome("unverified", "writer-request-binding-mismatch")
     reused = status == "unchanged"
+    if reused and active_source_id is not None:
+        return _outcome("unverified", "active-readback-receipt-required")
     if reused:
         if not (type(writer_result.get("write_attempts")) is int and writer_result["write_attempts"] == 0
                 and writer_result.get("readback_verified") is True):
@@ -85,6 +99,8 @@ def verify_persisted_write(
     try:
         client = client_factory(request_id)
         source_id = notion_id(client.verify_binding())
+        if active_source_id is not None and source_id != active_source_id:
+            return _outcome("unverified", "active-readback-source-mismatch")
         current = client.get_page(exact_page_id)
     except Exception:
         return _outcome("unverified", "independent-read-unavailable")
@@ -96,7 +112,11 @@ def verify_persisted_write(
         return _outcome("unverified", "independent-draft-state-invalid", read_performed=True)
     if current.get("last_edited_time") != revision:
         return _outcome("unverified", "independent-revision-mismatch", read_performed=True)
-    if _lesson_id(current) != lesson_id:
+    try:
+        current_lesson_id = _lesson_id(current)
+    except (AttributeError, TypeError, ValueError):
+        return _outcome("unverified", "independent-lesson-id-invalid", read_performed=True)
+    if current_lesson_id != lesson_id:
         return _outcome("unverified", "independent-lesson-id-mismatch", read_performed=True)
     try:
         # Reuse may carry a paraphrased title, so it keeps the writer's own
@@ -107,6 +127,33 @@ def verify_persisted_write(
             return _outcome("unverified", "independent-content-mismatch", read_performed=True)
     except Exception:
         return _outcome("unverified", "independent-content-invalid", read_performed=True)
+    if active_source_id is not None:
+        from .relevance_qualification import qualify_active_readback
+
+        if (current.get("in_trash") is not False
+                or any(key in current and current[key] is not False for key in ("archived", "is_archived"))):
+            return _outcome("unverified", "independent-page-currentness-unverified", read_performed=True)
+        try:
+            state = current["properties"]["Status"]
+            switch = current["properties"]["Surface Before Work?"]
+            active = (state.get("type") == "select" and state["select"]["name"] == "New"
+                      and switch.get("type") == "checkbox" and switch.get("checkbox") is True)
+        except (KeyError, TypeError, AttributeError):
+            active = False
+        if not active:
+            return _outcome("unverified", "independent-active-state-invalid", read_performed=True)
+        try:
+            selected = qualify_active_readback(request_id, current)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            selected = False
+        if not selected:
+            return _outcome("unverified", "independent-active-relevance-invalid", read_performed=True)
+        return {
+            **_outcome("verified-current-state", "independent-active-readback-and-cases-confirmed",
+                       read_performed=True),
+            "active_readback_and_cases_verified": True,
+            "live_retrieval_verified": False,
+        }
     if require_reader_compatible:
         from .relevance_qualification import reader_contract_accepts
 

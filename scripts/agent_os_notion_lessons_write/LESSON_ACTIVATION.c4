@@ -1,0 +1,26 @@
+specification {
+  element component
+}
+model {
+  outcome = component 'Verified engineering evidence (automatic inlet not connected)'
+  candidate = component 'CKR5 / CKR7 proposals (existing, advisory)'
+  writer = component 'Protected reviewed-catalog Notion writer (existing)'
+  notion = component 'Canonical Notion Lessons Learned store'
+  observer = component 'Independent live page observer (opt-in exact active readback)'
+  checks = component 'CKR11 normalizer + CKR2 reviewed cases (existing owners)'
+  gated = component 'Activation writer (blocked: no standing authority)'
+  task = component 'Later Coder task discovery and use (not proved)'
+  candidate -> writer 'reviewed catalog enrollment only'
+  writer -> notion 'governed dormant publication'
+  observer -> notion 'read-only exact page witness'
+  observer -> checks 'actual row, inside verified receipt and catalog bounds'
+}
+views {
+  view activationBoundary {
+    include *
+    title 'Governed learning: verified source edges only'
+    style gated { color red }
+    style outcome, task { color amber }
+    style observer { color green }
+  }
+}
