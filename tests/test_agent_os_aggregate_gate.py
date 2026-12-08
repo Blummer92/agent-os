@@ -673,7 +673,7 @@ def test_pending_ckr6_publishes_nothing_so_the_run_keeps_its_own_pending_status(
     assert evaluate_aggregate_gate("success", ckr6_state="pending")[0] is False
 
 
-@pytest.mark.parametrize("ckr6", ["blocked", "", "Accepted"])
+@pytest.mark.parametrize("ckr6", ["blocked", "", "Accepted", "accepted"])
 def test_unaccepted_ckr6_closes_the_gate_even_for_reused_success(ckr6):
     assert evaluate_aggregate_gate("success", ckr6_state=ckr6)[0] is False
     for reused in (False, True):
@@ -688,7 +688,7 @@ def test_accepted_ckr6_cannot_replace_an_aggregate_result(result):
 
 
 @pytest.mark.parametrize("autonomy,result,code", [
-    ("", None, 0), ("", "blocked", 0), ("enabled", "accepted", 0), ("enabled", "not-applicable", 0),
+    ("", None, 0), ("", "blocked", 0), ("enabled", "accepted", 1), ("enabled", "not-applicable", 0),
     ("enabled", "pending", 1), ("enabled", "blocked", 1), ("enabled", None, 1),
 ])
 def test_gate_cli_fails_closed_when_enabled_ckr6_result_is_lost(autonomy, result, code):
@@ -723,7 +723,7 @@ def test_workflow_feeds_ckr6_result_to_both_decisions_without_new_permissions():
         assert step["env"]["CKR6_RESULT"] == "${{ steps.ckr6.outputs.ckr6_result }}"
         assert step["env"]["CKR6_AUTONOMY"] == "${{ vars.AGENT_OS_CKR6_AUTONOMY }}"
     names = [s.get("name") for s in gate["steps"]]
-    assert names.index("Resolve CKR6 direct evidence for the verdict SHA") < names.index(
+    assert names.index("Hold CKR6 aggregate until protected progression is verified") < names.index(
         "Publish terminal authoritative aggregate status")
 
 
@@ -764,3 +764,23 @@ def test_ckr6_status_writer_requires_dedicated_bot_identity(login, configured_id
     [{"context": CKR6_STATUS_CONTEXT, "id": 1}, {"context": CKR6_STATUS_CONTEXT, "id": 1}]])
 def test_ckr6_status_projection_refuses_incomplete_or_ambiguous_data(statuses):
     assert ckr6_evidence_state(statuses, writer="writer[bot]", writer_id="87000", enabled=True) == "blocked"
+
+
+@pytest.mark.parametrize(("mode", "event", "expected"), [
+    ("enabled", "pull_request", "blocked"),
+    ("enabled", "workflow_dispatch", "blocked"),
+    ("enabled", "push", "not-applicable"),
+    ("enabled", "schedule", "not-applicable"),
+    ("", "pull_request", "not-applicable"),
+])
+def test_pr_workflow_does_not_consume_status_as_protected_ckr6(tmp_path, mode, event, expected):
+    step = next(s for s in _gate_steps() if s.get("id") == "ckr6")
+    assert "GH_TOKEN" not in step["env"]
+    output = tmp_path / "output"
+    done = subprocess.run(
+        ["bash", "-c", step["run"]],
+        env=dict(os.environ, CKR6_AUTONOMY=mode, EVENT_NAME=event, GITHUB_OUTPUT=str(output)),
+        capture_output=True, text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert output.read_text() == f"ckr6_result={expected}\n"

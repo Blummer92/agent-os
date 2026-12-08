@@ -4,7 +4,7 @@ import json
 import pytest
 
 from agent_os_execution_service.ckr6_production import autonomous_cli as cli
-from agent_os_execution_service.ckr6_production.github_transport import GitHubTransportError
+from agent_os_execution_service.ckr6_production.autonomous_dispatch import DispatchBlocked
 from test_ckr6_autonomous_e2e import OWNER, World
 
 
@@ -23,7 +23,7 @@ def _keys(tmp_path):
     state.mkdir(mode=0o700)
     env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_STATE_DIR": str(state),
            "GITHUB_TOKEN": "read", "AGENT_OS_CKR6_STATUS_TOKEN": "write",
-           "AGENT_OS_CKR6_STATUS_WRITER": "writer[bot]"}
+           "AGENT_OS_CKR6_STATUS_WRITER": "writer[bot]", "AGENT_OS_CKR6_STATUS_WRITER_ID": "87000"}
     for name in ("APPROVAL", "RECEIPT"):
         key = tmp_path / f"{name.lower()}.key"
         key.write_bytes(name[0].encode() * 32)
@@ -55,7 +55,17 @@ def test_group_readable_key_is_refused(tmp_path, capsys):
 def test_producer_never_holds_status_writer_credential(tmp_path):
     env = _keys(tmp_path)
     service = cli.build_service(env, with_status_writer=False)
-    with pytest.raises(GitHubTransportError, match="status-credential-not-provided"):
+    with pytest.raises(DispatchBlocked, match="writer-identity-unavailable"):
         service.publish_status("a" * 40, "ctx", "success", "0" * 64)
     host = cli.build_service(env, with_status_writer=True)
     assert host._status is not host._transport
+
+def test_autonomous_host_rejects_missing_and_shared_status_writer(tmp_path):
+    env = _keys(tmp_path)
+    env.pop("AGENT_OS_CKR6_STATUS_WRITER_ID")
+    assert cli.build_service(env, with_status_writer=False)._writer_id is None
+    with pytest.raises(cli.ConfigError, match="status_writer_id-invalid"):
+        cli.build_service(env, with_status_writer=True)
+    env.update(AGENT_OS_CKR6_STATUS_WRITER_ID="41898282")
+    with pytest.raises(ValueError, match="writer-identity-invalid"):
+        cli.build_service(env, with_status_writer=True)

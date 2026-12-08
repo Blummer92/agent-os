@@ -306,6 +306,15 @@ class ProtectedApprovalState:
                     raise ProtectedStateBlocked("ckr6-protected-state-changed")
                 self._active(old.record)
                 con.execute("UPDATE approvals SET latest_head=? WHERE repository=? AND pr_number=? AND revoked=0", (head,repository,pr_number))
+                # Roll back if a lifecycle change was observed while waiting
+                # for the SQLite writer or staging the cursor. This narrows
+                # the gap; it cannot transact with an independent GitHub ref.
+                try:
+                    current = reverify_current()
+                except Exception:
+                    raise ProtectedStateBlocked("ckr6-protected-publication-unavailable") from None
+                if current is not True:
+                    raise ProtectedStateBlocked("ckr6-protected-publication-unverified")
                 con.execute("COMMIT")
         except ProtectedStateBlocked:
             raise

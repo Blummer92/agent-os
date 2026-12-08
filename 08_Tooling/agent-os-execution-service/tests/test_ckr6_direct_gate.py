@@ -116,7 +116,7 @@ def test_a_and_b_producer_runs_do_not_bypass_protected_gate(world, run_gate):
     rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
 
     ckr6, status, gate_open = aggregate_for(world, B)
-    assert (ckr6, status, gate_open) == ("accepted", "success", True)
+    assert (ckr6, status, gate_open) == ("accepted", "error", False)
 
     assert len(world.gh.comments) == 1 and world.gh.pr_comments == []
 

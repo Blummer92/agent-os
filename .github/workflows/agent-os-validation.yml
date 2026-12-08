@@ -1394,26 +1394,21 @@ jobs:
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/agent_os_aggregate_gate.py resolve-authority >> "$GITHUB_OUTPUT"
-      - name: Resolve CKR6 direct evidence for the verdict SHA
-        # Conjunct only (#4254): can close this gate, never open it. Uses this
-        # job's existing statuses scope; unset repository variable = no effect.
+      - name: Hold CKR6 aggregate until protected progression is verified
+        # Autonomous evaluation/receipts stay enabled. This PR workflow is
+        # not the trusted consumer and must not promote a commit status into
+        # independently verified CKR6 acceptance.
         id: ckr6
         env:
-          GH_TOKEN: ${{ github.token }}
           CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
-          CKR6_STATUS_WRITER: ${{ vars.AGENT_OS_CKR6_STATUS_WRITER }}
-          CKR6_STATUS_WRITER_ID: ${{ vars.AGENT_OS_CKR6_STATUS_WRITER_ID }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          statuses='[]'
-          if [[ "$CKR6_AUTONOMY" == enabled ]]; then
-            statuses="$(
-              gh api --paginate \
-                "/repos/$GITHUB_REPOSITORY/commits/$FRONTEND_EXPECTED_SHA/statuses?per_page=100" \
-                | jq -sc 'add // []'
-            )"
+          if [[ "$CKR6_AUTONOMY" == enabled && ( "$EVENT_NAME" == pull_request || "$EVENT_NAME" == workflow_dispatch ) ]]; then
+            echo "ckr6_result=blocked" >> "$GITHUB_OUTPUT"
+          else
+            echo "ckr6_result=not-applicable" >> "$GITHUB_OUTPUT"
           fi
-          python3 scripts/agent_os_aggregate_gate.py ckr6 <<<"$statuses" >> "$GITHUB_OUTPUT"
       - name: Publish terminal authoritative aggregate status
         env:
           GH_TOKEN: ${{ github.token }}

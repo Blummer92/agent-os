@@ -339,3 +339,24 @@ def test_non_boolean_owner_result_is_unavailable_not_revoked(tmp_path, verdict):
     with pytest.raises(Blocked, match="^ckr6-protected-intake-unavailable$"):
         state.publish_active(REPO, PR, RECORD)
     assert state.installed(REPO, PR) is None
+
+
+def test_head_change_after_local_writer_acquisition_rolls_back_cursor(build, monkeypatch):
+    state, db, _, current = build
+    state.publish_active(REPO, PR, RECORD)
+    live = {"head": A}
+    original = state._get
+
+    def get_after_begin(con, repository, pr_number):
+        result = original(con, repository, pr_number)
+        if con.in_transaction:
+            live["head"] = B
+        return result
+
+    monkeypatch.setattr(state, "_get", get_after_begin)
+    with pytest.raises(Blocked, match="ckr6-protected-publication-unverified"):
+        state.record_published_head(
+            REPO, PR, A, expected_record=RECORD, compare=forward(),
+            reverify_current=lambda: live["head"] == A, verify_published=lambda: True)
+    restarted = ProtectedApprovalState(db, original_is_active=current)
+    assert restarted.snapshot(REPO, PR).latest_accepted_head is None

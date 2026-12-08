@@ -21,7 +21,8 @@ Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_RECEIPT_KEY_FILE     32-byte key file (0600)
   GITHUB_TOKEN                       read credential (+ actions:write to dispatch)
   AGENT_OS_CKR6_STATUS_TOKEN         statuses:write credential (host only)
-  AGENT_OS_CKR6_STATUS_WRITER        login that owns that credential
+  AGENT_OS_CKR6_STATUS_WRITER        dedicated bot login (host only)
+  AGENT_OS_CKR6_STATUS_WRITER_ID     immutable provider account ID (host only)
 """
 from __future__ import annotations
 
@@ -97,11 +98,18 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool) -> Ckr6Au
         key=approval_key, clock=clock)
     store = ProtectedApprovalState(state / "approvals.db", original_is_active=intake.original_is_active)
     writer = env.get("AGENT_OS_CKR6_STATUS_WRITER", "") or "status-writer-not-configured"
+    writer_id = None
+    if with_status_writer:
+        raw_id = env.get("AGENT_OS_CKR6_STATUS_WRITER_ID", "")
+        if (not raw_id or len(raw_id) > 20 or not raw_id.isascii()
+                or not raw_id.isdecimal() or raw_id[0] == "0"):
+            raise ConfigError("agent_os_ckr6_status_writer_id-invalid")
+        writer_id = int(raw_id)
     return Ckr6AutonomyService(
         transport=read, status_transport=status, store=store,
         dispatcher=DurableHeadDispatcher(state / "heads.db"), intake=intake,
         approval_key=approval_key, receipt_key=receipt_key, clock=clock,
-        status_writer_login=writer)
+        status_writer_login=writer, status_writer_id=writer_id)
 
 
 def _proposal(path: str) -> ScopedTaskApproval:

@@ -101,7 +101,7 @@ class Ckr6AutonomyService:
         store: ProtectedApprovalState, dispatcher: DurableHeadDispatcher,
         intake: OwnerAuthorizedIntake, approval_key: bytes, receipt_key: bytes,
         clock: Callable[[], datetime], status_writer_login: str,
-        produce_lease_seconds: int = 1800, publish_lease_seconds: int = 300,
+        status_writer_id: int | None = None, produce_lease_seconds: int = 1800, publish_lease_seconds: int = 300,
         max_attempts: int = 10,
     ) -> None:
         if transport is status_transport:
@@ -117,7 +117,15 @@ class Ckr6AutonomyService:
         self._approval_key = approval_key
         self._receipt_key = receipt_key
         self._clock = clock
+        if status_writer_id is not None and (
+            type(status_writer_id) is not int or status_writer_id <= 0
+            or status_writer_id == 41898282
+            or not status_writer_login.endswith("[bot]")
+            or status_writer_login.casefold() == "github-actions[bot]"
+        ):
+            raise ValueError("ckr6-autonomy-status-writer-identity-invalid")
         self._writer = status_writer_login
+        self._writer_id = status_writer_id
         self._produce_lease = produce_lease_seconds
         self._publish_lease = publish_lease_seconds
         self._max_attempts = max_attempts
@@ -200,6 +208,7 @@ class Ckr6AutonomyService:
             if due is None:
                 return ReconcileOutcome(pr_number, "idle")
             head, stage = due
+            self._require_status_identity()
             if stage == "produce":
                 self._dispatcher.record_dispatch(
                     repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head,
@@ -279,6 +288,7 @@ class Ckr6AutonomyService:
                 reason = str(exc)
             if reason not in _WITHDRAWN:
                 return None
+            self._require_status_identity()
             pull = self._transport.read_pull(pr_number)
             head = pull["head"]["sha"]
             for sha in {head, installed.latest_accepted_head} - {None}:
@@ -322,19 +332,31 @@ class Ckr6AutonomyService:
                 max_bytes=_MAX_RECEIPT),
         )
 
+    def _require_status_identity(self) -> None:
+        if self._writer_id is None:
+            raise DispatchBlocked("ckr6-autonomy-status-writer-identity-unavailable")
+
     def publish_status(self, head: str, context: str, state: str, digest: str) -> None:
+        self._require_status_identity()
         self._status.create_commit_status(
             head, state=state, context=context, description=_STATUS_PREFIX + digest)
 
     def read_status(self, head: str, context: str, state: str, digest: str) -> bool:
         """Fresh read (read credential) of the newest status for head/context."""
-        rows = self._transport.list_commit_statuses(head)
-        latest = next((r for r in rows if r.get("context") == context), None)
-        creator = latest.get("creator") if latest else None
-        return bool(
-            latest is not None and latest.get("state") == state
-            and latest.get("description") == _STATUS_PREFIX + digest
+        if self._writer_id is None:
+            return False
+        rows = [r for r in self._transport.list_commit_statuses(head) if r.get("context") == context]
+        ids = [row.get("id") for row in rows]
+        if (not rows or any(type(value) is not int or value <= 0 for value in ids)
+                or len(set(ids)) != len(ids)):
+            return False
+        latest = max(rows, key=lambda row: row["id"])
+        creator = latest.get("creator")
+        return (
+            latest.get("state") == state and latest.get("description") == _STATUS_PREFIX + digest
             and isinstance(creator, Mapping) and creator.get("login") == self._writer
+            and creator.get("type") == "Bot" and type(creator.get("id")) is int
+            and creator["id"] == self._writer_id
         )
 
 

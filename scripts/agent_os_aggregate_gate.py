@@ -102,7 +102,7 @@ def _frontend_message(block: FrontendBlock) -> str:
 # Direct CKR6 evidence (#4254), published by the trusted CKR6 host for one head.
 # It is a conjunct only: it can close this gate and can never open it.
 CKR6_STATUS_CONTEXT = "agent-os/ckr6-direct-aggregate"
-_CKR6_OPEN = frozenset({"accepted", "not-applicable"})
+_CKR6_OPEN = frozenset({"not-applicable"})  # status identity alone is not approval
 
 
 def ckr6_evidence_state(

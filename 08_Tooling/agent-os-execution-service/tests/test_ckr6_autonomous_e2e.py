@@ -45,6 +45,7 @@ from agent_os_execution_service.ckr6_production.task_approval import (
 
 REPO, ISSUE, PR, OWNER = "Blummer92/agent-os", 4254, 4255, "Blummer92"
 WRITER = "agent-os-ckr6-status[bot]"
+WRITER_ID = 87000
 OWNER_ID = 32861845
 GATE_FILE = "agent-os-ckr6-mutation-gate.yml"
 VALIDATION_FILE = "agent-os-validation.yml"
@@ -231,7 +232,7 @@ class FakeGitHub:
             self.writes.append((login, path))
             if path.startswith(f"{repo}/statuses/"):
                 sha = path.rsplit("/", 1)[1]
-                row = {"id": len(self.writes), **payload, "creator": {"login": login}}
+                row = {"id": len(self.writes), **payload, "creator": {"login": login, "type": "Bot", "id": WRITER_ID}}
                 self.statuses.setdefault(sha, []).insert(0, row)
                 return self._json(201, row)
             if path.endswith(("/rerun", "/rerun-failed-jobs")):
@@ -312,7 +313,7 @@ def world(tmp_path):
             transport=read, status_transport=status, store=store,
             dispatcher=DurableHeadDispatcher(state / "heads.db"), intake=intake,
             approval_key=APPROVAL_KEY, receipt_key=RECEIPT_KEY, clock=clock,
-            status_writer_login=WRITER), store
+            status_writer_login=WRITER, status_writer_id=WRITER_ID), store
 
     host, store = make_service()
     store.bootstrap()
@@ -579,7 +580,7 @@ def test_restart_with_fresh_service_objects_continues(world):
         transport=read, status_transport=world.host._status, store=store,
         dispatcher=DurableHeadDispatcher(world.state / "heads.db"), intake=intake,
         approval_key=APPROVAL_KEY, receipt_key=RECEIPT_KEY, clock=world.host._clock,
-        status_writer_login=WRITER)
+        status_writer_login=WRITER, status_writer_id=WRITER_ID)
     assert fresh.reconcile()[0].state == "verified-current-head"
     assert world.gh.success_heads() == [A]
 
@@ -605,3 +606,14 @@ def test_receipt_digest_binds_artifact_bytes(world):
     status = world.gh.statuses[A][0]["description"].removeprefix("ckr6 receipt sha256:")
     expected = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     assert status == expected  # the published status names exactly this artifact
+
+
+def test_host_status_readback_pins_numeric_writer_id(world):
+    world.gh.statuses[A] = [{
+        "id": 1, "context": _CONTEXT, "state": "pending",
+        "description": "ckr6 receipt sha256:" + "0" * 64,
+        "creator": {"login": WRITER, "type": "Bot", "id": WRITER_ID},
+    }]
+    assert world.host.read_status(A, _CONTEXT, "pending", "0" * 64)
+    world.gh.statuses[A][0]["creator"]["id"] = WRITER_ID + 1
+    assert not world.host.read_status(A, _CONTEXT, "pending", "0" * 64)
