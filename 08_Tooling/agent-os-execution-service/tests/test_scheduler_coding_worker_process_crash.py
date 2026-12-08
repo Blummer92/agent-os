@@ -1,7 +1,8 @@
-"""Hard OS-process crash and concurrency regressions on installed Agent OS packages.
+"""Hard OS-process crash and concurrency regressions on Agent OS source packages.
 
 These tests use subprocesses and on-disk SQLite, not caught Python exceptions.
-No live coding provider or credential is used.
+The subprocess import path explicitly includes source roots for focused CI;
+it is not evidence of isolated wheel-only execution. No live provider is used.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import time
 from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
 
-_HELPERS = str(Path(__file__).with_name("test_scheduler_coding_worker_adapter.py"))
+_HELPERS = str(Path(__file__).with_name("_scheduler_coding_worker_fixtures.py"))
 
 _CHILD = r"""
 import os

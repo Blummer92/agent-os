@@ -18,62 +18,7 @@ from workflow_scheduler.execution.external_outcome import ExternalExecutionOutco
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 
-def worker_request():
-    return CodingWorkerRequest(
-        schema_version=CODING_WORKER_SCHEMA_VERSION,
-        task_id="task:4267",
-        repository="Blummer92/agent-os",
-        issue_or_handoff_identity="issue:4267",
-        base_sha="a" * 40,
-        workspace_identity="workspace:4267",
-        operation=CodingWorkerOperation.IMPLEMENT,
-        implementation_packet_source_identity="packet:4267",
-        executor_handoff_id="handoff:4267",
-        allowed_paths=("08_Tooling/workflow-scheduler",),
-        forbidden_paths=(".github",),
-    )
-
-
-def verified_result(request, **overrides):
-    data = dict(
-        schema_version=CODING_WORKER_SCHEMA_VERSION,
-        request_id=request.request_id,
-        task_id=request.task_id,
-        repository=request.repository,
-        base_sha=request.base_sha,
-        workspace_identity=request.workspace_identity,
-        status=CodingWorkerStatus.COMPLETED,
-        summary="Stage completed; QA still required",
-        files_inspected=("08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py",),
-        files_changed=("08_Tooling/workflow-scheduler/tests/test_cli.py",),
-        commands_run=(),
-        tests_run=(),
-        test_result_ids=(),
-        diagnostic_ids=(),
-        assumption_ids=(),
-        unresolved_question_ids=(),
-        scope_violation_paths=(),
-        blocked_reason_or_none=None,
-        patch_identity_or_none="patch:4267",
-        result_sha_or_none="b" * 40,
-    )
-    data.update(overrides)
-    return CodingWorkerResult(**data)
-
-
-def task_for(request, **overrides):
-    values = dict(
-        id=request.task_id, workflow_id="workflow-4267",
-        type="coding-worker", owner="system",
-        action="coding-worker:implement",
-        idempotency_key=request.request_id,
-        mode=TaskMode.PRODUCTION, production_ready=True,
-        status=TaskStatus.RUNNING,
-        lease_lock=datetime.now(timezone.utc),
-        payload={"coding_worker_request_id": request.request_id},
-    )
-    values.update(overrides)
-    return Task(**values)
+from _scheduler_coding_worker_fixtures import worker_request, verified_result, task_for
 
 
 def test_real_verified_worker_stage_only_not_parent_acceptance():

@@ -94,6 +94,42 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             )
         )
 
+    @staticmethod
+    def _result_matches_request(request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        """One exact-head identity rule shared by dispatch and read-only recovery."""
+        return (
+            result.request_id == request.request_id
+            and result.task_id == request.task_id
+            and result.repository == request.repository
+            and result.base_sha == request.base_sha
+            and result.workspace_identity == request.workspace_identity
+        )
+
+    @classmethod
+    def _scope_matches(cls, request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        """Both result paths enforce exactly the same allow/deny path relation."""
+        return all(
+            any(cls._within(path, root) for root in request.allowed_paths)
+            and not any(
+                cls._within(path, root) or cls._within(root, path)
+                for root in request.forbidden_paths
+            )
+            for path in result.files_changed + result.files_inspected
+        )
+
+    @staticmethod
+    def _stage_output(request: CodingWorkerRequest, result: CodingWorkerResult) -> dict:
+        """A verified coding stage never implies validation or parent acceptance."""
+        return {
+            "coding_worker_request_id": request.request_id,
+            "coding_worker_result_id": result.result_id,
+            "coding_worker_status": result.status.value,
+            "validation_verified": False,
+            "independent_qa_verified": False,
+            "parent_acceptance_verified": False,
+            "external_write_authorized": False,
+        }
+
     def execute(self, task: Task) -> dict:
         """Direct/replayed TaskAdapter invocation is not dispatch authority."""
         return {
@@ -141,14 +177,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             raise ExternalExecutionOutcomeUncertain("coding-worker-invocation-unconfirmed") from None
         if type(result) is not CodingWorkerResult:
             raise ExternalExecutionOutcomeUncertain("coding-worker-result-unconfirmed")
-        bound = (
-            result.request_id == request.request_id
-            and result.task_id == request.task_id
-            and result.repository == request.repository
-            and result.base_sha == request.base_sha
-            and result.workspace_identity == request.workspace_identity
-        )
-        if not bound:
+        if not self._result_matches_request(request, result):
             raise ExternalExecutionOutcomeUncertain("coding-worker-result-misbinding")
 
         try:
@@ -158,28 +187,13 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         if independently_verified is not True:
             raise ExternalExecutionOutcomeUncertain("coding-worker-readback-unconfirmed")
 
-        paths = result.files_changed + result.files_inspected
-        violates_scope = any(
-            not any(self._within(path, root) for root in request.allowed_paths)
-            or any(self._within(path, root) or self._within(root, path)
-                   for root in request.forbidden_paths)
-            for path in paths
-        )
-        if violates_scope or result.status is CodingWorkerStatus.SCOPE_VIOLATION:
+        if not self._scope_matches(request, result) or result.status is CodingWorkerStatus.SCOPE_VIOLATION:
             return {"status": "failure", "message": "coding-worker-scope-violation"}
 
         if result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
             return {
                 "status": "success", "message": "Coding worker stage independently verified",
-                "output": {
-                    "coding_worker_request_id": request.request_id,
-                    "coding_worker_result_id": result.result_id,
-                    "coding_worker_status": result.status.value,
-                    "validation_verified": False,
-                    "independent_qa_verified": False,
-                    "parent_acceptance_verified": False,
-                    "external_write_authorized": False,
-                },
+                "output": self._stage_output(request, result),
             }
         if result.status in (CodingWorkerStatus.BLOCKED, CodingWorkerStatus.NEEDS_DECISION):
             return {
@@ -222,13 +236,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             result = read_result(request)
         except Exception:
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-read-unavailable") from None
-        if type(result) is not CodingWorkerResult or not (
-            result.request_id == request.request_id
-            and result.task_id == request.task_id
-            and result.repository == request.repository
-            and result.base_sha == request.base_sha
-            and result.workspace_identity == request.workspace_identity
-        ):
+        if type(result) is not CodingWorkerResult or not self._result_matches_request(request, result):
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-misbinding")
         try:
             verified = self._verify(request, result)
@@ -236,16 +244,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-verification-unavailable") from None
         if verified is not True:
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-unverified")
-        paths = result.files_changed + result.files_inspected
-        scope_ok = all(
-            any(self._within(path, root) for root in request.allowed_paths)
-            and not any(
-                self._within(path, root) or self._within(root, path)
-                for root in request.forbidden_paths
-            )
-            for path in paths
-        )
-        if not scope_ok:
+        if not self._scope_matches(request, result):
             # A verified scope violation is a failed stage, not a pass.
             success = False
         elif result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
@@ -257,15 +256,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             # An independently verified "blocked"/"needs decision" result
             # is not automatic permission to release or retry the claim.
             return False
-        output = ({
-            "coding_worker_request_id": request.request_id,
-            "coding_worker_result_id": result.result_id,
-            "coding_worker_status": result.status.value,
-            "validation_verified": False,
-            "independent_qa_verified": False,
-            "parent_acceptance_verified": False,
-            "external_write_authorized": False,
-        } if success else None)
+        output = self._stage_output(request, result) if success else None
         return repository.settle_unconfirmed_execution(
             request.task_id, request.request_id, claim_token=claim_token,
             success=success, output=output,
