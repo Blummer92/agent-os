@@ -497,7 +497,9 @@ def test_public_worker_adapter_cannot_relaunch_from_any_recovery_snapshot():
     assert calls == []
 
 
-def test_restarted_worker_adapter_cannot_reconsume_original_launch_claim(tmp_path):
+@pytest.mark.parametrize("stale_snapshot", [False, True], ids=["reopened", "stale-unconfirmed"])
+def test_restarted_worker_adapter_cannot_reconsume_original_launch_claim(tmp_path, monkeypatch, stale_snapshot):
+    from copy import deepcopy
     import sqlite3
     from workflow_scheduler.repository import SQLiteRepository
     from workflow_scheduler.audit import AuditLogger
@@ -521,6 +523,14 @@ def test_restarted_worker_adapter_cannot_reconsume_original_launch_claim(tmp_pat
         request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lost_receipt, verify=lambda *_: True,
     )
+    snapshots = []
+    execute_claimed = adapter.execute_claimed
+
+    def capture_claim(task, **authority):
+        snapshots.append(deepcopy(task))
+        return execute_claimed(task, **authority)
+
+    monkeypatch.setattr(adapter, "execute_claimed", capture_claim)
     initial = Executor(adapter, repo, AuditLogger(repo)).execute(repo.get_task(current.id))
     assert initial.blockers == ["external_execution_outcome_uncertain"]
     repo.close()
@@ -537,10 +547,26 @@ def test_restarted_worker_adapter_cannot_reconsume_original_launch_claim(tmp_pat
             invoke=lambda bound: launches.append("duplicate") or verified_result(bound),
             verify=lambda *_: True,
         )
-        with pytest.raises(ExternalExecutionOutcomeUncertain):
-            second.execute_claimed(task, repository=reopened, claim_token=token)
+        assert len(snapshots) == 1
+        assert snapshots[0].payload["external_execution_state"] == "unconfirmed"
+        if stale_snapshot:
+            with pytest.raises(ExternalExecutionOutcomeUncertain, match="coding-worker-launch-already-reserved"):
+                second.execute_claimed(snapshots[0], repository=reopened, claim_token=token)
+        else:
+            result = second.execute_claimed(task, repository=reopened, claim_token=token)
+            assert result["status"] == "blocked"
+            assert result["blocked_reason"] == "coding-worker-direct-dispatch-forbidden"
         assert reopened.reserve_coding_worker_launch(current.id, request.request_id, token) is False
         assert launches == [request.request_id]
         assert reopened.try_claim_execution(current.id) is None
+        held = reopened.get_task(current.id)
+        assert held.status is TaskStatus.RUNNING
+        assert held.payload["external_execution_state"] == "dispatch_reserved"
+        assert second.reconcile(reopened, claim_token=token, read_result=verified_result) is True
+        settled = reopened.get_task(current.id)
+        assert settled.status is TaskStatus.COMPLETED
+        assert settled.payload["result"]["parent_acceptance_verified"] is False
+        assert settled.payload["result"]["independent_qa_verified"] is False
+        assert launches == [request.request_id]
     finally:
         reopened.close()
