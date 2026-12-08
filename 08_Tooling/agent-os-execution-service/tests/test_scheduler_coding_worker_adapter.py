@@ -277,6 +277,11 @@ def test_reconcile_uncertain_worker_after_repository_restart_without_reinvoke(tm
     first = SQLiteRepository(db)
     task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
     first.create_task(task)
+    from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
+    first.create_approval_request(ApprovalRequest(
+        id="recovery-approved", task_id=task.id, requested_by="system",
+        decision=ApprovalDecision.APPROVED,
+    ))
 
     def launched(_):
         launches.append(request.request_id)
@@ -327,6 +332,11 @@ def test_reconcile_refuses_unverified_or_unrelated_receipt(tmp_path):
     repo = SQLiteRepository(str(tmp_path / "unverified.sqlite"))
     task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
     repo.create_task(task)
+    from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
+    repo.create_approval_request(ApprovalRequest(
+        id="verification-approved", task_id=task.id, requested_by="system",
+        decision=ApprovalDecision.APPROVED,
+    ))
     adapter = GovernedCodingWorkerTaskAdapter(
         request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda _: (_ for _ in ()).throw(RuntimeError("lost result")),
@@ -356,6 +366,11 @@ def test_reconciler_rejects_wrong_claim_token_without_settlement(tmp_path):
     request = worker_request()
     repo = SQLiteRepository(str(tmp_path / "claimed.sqlite"))
     repo.create_task(task_for(request, status=TaskStatus.DRAFT, lease_lock=None))
+    from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
+    repo.create_approval_request(ApprovalRequest(
+        id="wrong-token-approved", task_id=request.task_id,
+        requested_by="system", decision=ApprovalDecision.APPROVED,
+    ))
     adapter = GovernedCodingWorkerTaskAdapter(
         request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda _: (_ for _ in ()).throw(RuntimeError("unconfirmed")),
