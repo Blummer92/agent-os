@@ -688,9 +688,11 @@ def execute_envelope(
     retrieval_required: bool,
     diagnostics_sink: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
-    route = resolve_lesson_read_route() if retrieval_required else None
+    # A caller cannot suppress a mandatory assessment with a stale False hint.
+    required = retrieval_required or bool(classify_envelope(envelope)["retrieval_required"])
+    route = resolve_lesson_read_route() if required else None
     return _execute_with_read_route(
-        envelope, retrieval_required=retrieval_required, route=route, diagnostics_sink=diagnostics_sink,
+        envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
     )
 
 
