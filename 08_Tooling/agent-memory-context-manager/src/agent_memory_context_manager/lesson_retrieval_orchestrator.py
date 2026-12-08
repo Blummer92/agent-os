@@ -625,6 +625,9 @@ def orchestrate_lesson_retrieval(
         and basis.basis == "no-relevant-signal"
         and not skipped and not refused_applicability
         and not current_request.known_knowledge_refs
+        # An explicitly required library cannot be dismissed by an empty
+        # canonical snapshot; that remains an unsatisfied requirement.
+        and not current_request.library_hints
         and (not snapshot_rows or trusted_signals)
     ):
         result = _fallback(
