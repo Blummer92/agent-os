@@ -58,8 +58,8 @@ def activate_repair_retry_lessons(
 ) -> RepairLessonActivationResult:
     """Automatically satisfy the current failed-attempt CKR6 re-entry boundary.
 
-    Repair/CI retry contexts force CKR6 material-use evaluation unless the
-    caller explicitly opted out with ``specialized_knowledge_required=False``.
+    Repair/CI retry contexts require independent material-use assessment;
+    a caller's ``specialized_knowledge_required=False`` is advisory only.
     When retrieval is required, CKR11 walks CKR2's existing bounded retrieval
     ledger. The returned outcome is recorded on this exact failed attempt before
     the retry gate is recomputed. A specialized-required retrieval failure
@@ -77,13 +77,11 @@ def activate_repair_retry_lessons(
     if initial.mutation_admissible:
         raise ValueError("failed attempt already has a CKR6 retry re-entry outcome")
 
-    effective_request = request
-    if request.specialized_knowledge_required is not False:
-        effective_request = replace(request, specialized_knowledge_required=True)
-
+    effective_request = replace(request, specialized_knowledge_required=True)
     lesson_result = orchestrate_lesson_retrieval(
         effective_request,
         execute_read=execute_read,
+        independent_assessment=request.specialized_knowledge_required is not True,
     )
     outcome = _retry_outcome(lesson_result)
     disposition = _lesson_disposition(lesson_result)
