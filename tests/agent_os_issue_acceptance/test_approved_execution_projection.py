@@ -6,7 +6,7 @@ import json
 import socket
 import subprocess
 import sys
-from dataclasses import FrozenInstanceError, fields, replace
+from dataclasses import FrozenInstanceError, fields, make_dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -1030,7 +1030,7 @@ def test_projection_field_inventory_is_explicitly_closed() -> None:
         "execution_authorized",
         "side_effects_performed",
     }
-    assert set(wire) == constructor_names | policy_names
+    assert constructor_names == set(wire) - policy_names
     assert set(wire) == approved_execution_projection._PROJECTION_TRANSPORT_KEYS
     assert wire["complete"] is True
     assert all(wire[key] is False for key in policy_names - {"complete"})
@@ -1038,6 +1038,23 @@ def test_projection_field_inventory_is_explicitly_closed() -> None:
     assert type(wire["cohort_summaries"]) is list
     for key in ("allowed_files", "forbidden_paths", "required_tests"):
         assert type(wire[key]) is list
+
+
+def test_projection_reader_fails_cleanly_when_constructor_inventory_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    projection = _build().projection
+    assert projection is not None
+    wire = serialize_approved_execution_projection(projection)
+    extended = make_dataclass("FutureProjectionFields", [("future_metadata", str)])
+    monkeypatch.setattr(
+        approved_execution_projection,
+        "fields",
+        lambda projection_type: (*fields(projection_type), *fields(extended)),
+    )
+
+    with pytest.raises(ValueError, match="projection constructor fields do not match"):
+        approved_execution_projection.reconstruct_approved_execution_projection(wire)
 
 
 def test_every_projection_transport_field_is_required_after_refactoring() -> None:

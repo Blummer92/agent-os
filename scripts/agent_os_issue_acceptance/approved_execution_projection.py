@@ -592,11 +592,13 @@ def reconstruct_approved_execution_projection(
     from .approval_records import _reconstruct_transport_cohort
 
     cohorts = tuple(_reconstruct_transport_cohort(item) for item in cohorts_raw)
-    constructor_values = {
-        item.name: raw[item.name]
-        for item in fields(ApprovedExecutionProjection)
-        if item.init
+    constructor_names = {
+        item.name for item in fields(ApprovedExecutionProjection) if item.init
     }
+    policy_names = {"complete", "authoritative", "execution_authorized", "side_effects_performed"}
+    if constructor_names != raw.keys() - policy_names:
+        raise ValueError("projection constructor fields do not match the transport schema")
+    constructor_values = {name: raw[name] for name in constructor_names}
     constructor_values.update(
         supplied_node_ids=supplied_node_ids,
         allowed_files=allowed_files,
