@@ -303,24 +303,27 @@ def test_learning_staging_reconciles_uncertain_local_ack(tmp_path, monkeypatch):
         restarted.stage_learning_once(slot, {**record, "activation_authorized": True})
 
 
-def test_independent_processes_stage_the_same_event_once(tmp_path):
-    import subprocess
-    import sys
+def _stage_learning_in_process(directory: str, barrier, queue) -> None:
+    journal = FileTaskRequestJournal(directory, task_id="worker")
+    barrier.wait(timeout=30)
+    queue.put(journal.stage_learning_once(
+        "ckr6-learning-v1:" + "1" * 64,
+        {"publication_authorized": False, "activation_authorized": False},
+    ))
 
-    script = (
-        "import sys; from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal;"
-        "j=FileTaskRequestJournal(sys.argv[1], task_id='worker');"
-        "print(j.stage_learning_once('ckr6-learning-v1:' + '1'*64,"
-        "{'publication_authorized': False, 'activation_authorized': False}))"
-    )
-    procs = [subprocess.Popen([sys.executable, "-c", script, str(tmp_path)],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(4)]
-    results = []
+
+def test_independent_processes_stage_the_same_event_once(tmp_path):
+    ctx = multiprocessing.get_context("spawn")
+    queue = ctx.Queue()
+    barrier = ctx.Barrier(4)
+    procs = [ctx.Process(target=_stage_learning_in_process, args=(str(tmp_path), barrier, queue))
+             for _ in range(4)]
     for p in procs:
-        out, err = p.communicate(timeout=15)
-        assert p.returncode == 0, err
-        results.append(out.strip())
-    assert sorted(results) == ["False", "False", "False", "True"]
+        p.start()
+    for p in procs:
+        p.join(60)
+        assert p.exitcode == 0
+    assert sorted(queue.get(timeout=10) for _ in procs) == [False, False, False, True]
 
 
 def test_learning_replay_requires_exact_json_types_and_rejects_noncanonical_disk_state(tmp_path):
