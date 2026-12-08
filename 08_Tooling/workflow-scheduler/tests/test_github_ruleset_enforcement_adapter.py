@@ -277,3 +277,58 @@ def test_missing_explicit_credential_is_rejected():
             assert_exclusive_writer=lambda *_: True,
             token=None,
         )
+
+
+def test_reconcile_accepted_write_uses_no_put_and_requires_effective_protection():
+    state = prestate()
+    transport = Transport(state)
+    transport.current["enforcement"] = "active"
+    a = adapter(state, transport)
+    outcome = a.reconcile(task(state))
+    assert outcome["status"] == "success"
+    assert outcome["output"]["reconciled_without_mutation"] is True
+    assert transport.gets == 1
+    assert transport.puts == []
+
+
+def test_reconcile_readback_outage_remains_uncertain_and_write_free():
+    state = prestate()
+    calls = []
+    a = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda _: grant(state),
+        verify_effective_protection=lambda *_: True,
+        assert_exclusive_writer=lambda *_: True,
+        token="fake-test-token",
+        http_get=lambda *_: (_ for _ in ()).throw(OSError("no readback")),
+        http_put=lambda *_: calls.append("put"),
+    )
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="readback-unavailable"):
+        a.reconcile(task(state))
+    assert calls == []
+
+
+def test_reconcile_concurrent_rule_change_stays_uncertain():
+    state = prestate()
+    transport = Transport(state)
+    transport.current["enforcement"] = "active"
+    transport.current["rules"].append({"type": "update"})
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="prestate-drift"):
+        adapter(state, transport).reconcile(task(state))
+    assert transport.puts == []
+
+
+def test_reconcile_not_converged_refuses_success_and_retry():
+    state = prestate()
+    transport = Transport(state)
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="not-converged"):
+        adapter(state, transport).reconcile(task(state))
+    assert transport.puts == []
+
+
+def test_reconcile_requires_independent_protection_proof():
+    state = prestate()
+    transport = Transport(state)
+    transport.current["enforcement"] = "active"
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="effective-protection"):
+        adapter(state, transport, effective=False).reconcile(task(state))
+    assert transport.puts == []
