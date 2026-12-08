@@ -113,6 +113,13 @@ def _bridge_result(materiality):
         "selected_lesson_ids": raw["selected_lesson_ids"],
         "selected_lessons": raw["selected_lessons"],
         "materiality_source": raw["materiality_source"],
+        "retrieval_required": True,
+        "notion_read_performed": (
+            raw["lesson_retrieval_status"] == "not-needed"
+            and type(raw["retrieval_diagnostics"].get("read_count")) is int
+            and raw["retrieval_diagnostics"]["read_count"] > 0
+            and raw["retrieval_diagnostics"].get("incomplete_reason_code") is None
+        ),
         "canonical_github_refs": raw["canonical_github_refs"],
         "rejected_candidate_provenance": raw["rejected_candidate_provenance"],
         "handoff_projection": raw["handoff_projection"],

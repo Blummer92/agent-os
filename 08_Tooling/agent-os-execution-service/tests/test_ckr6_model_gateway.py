@@ -283,7 +283,7 @@ def test_not_needed_for_a_material_request_is_a_downgrade_and_denied():
     # Producer (or forger) claims not-needed although the canonical planner says material.
     gateway, store, backend, _ = build(producer=not_needed_result)
     out = gateway.invoke(request())  # pydantic/python/validators hints -> material
-    assert out.admitted is False and out.reason == "materiality-downgrade"
+    assert out.admitted is False and out.reason == "repository-r07-boundary-not-admitted"
     assert backend.calls == []
 
 
@@ -771,7 +771,7 @@ def test_failed_repair_is_always_material_so_not_material_results_are_downgrades
     for hints in (HINTS, {}):
         gateway, store, backend, _ = build(producer=not_needed_result)
         out = gateway.invoke(repair(task_reference="fix a typo", **({k: () for k in HINTS} if not hints else {})))
-        assert (out.admitted, out.reason) == (False, "materiality-downgrade") and backend.calls == []
+        assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted") and backend.calls == []
 
 
 # ---------------------------------------------------- idempotency / receipts / replay

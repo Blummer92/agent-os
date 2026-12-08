@@ -44,6 +44,8 @@ from urllib.parse import quote, urlsplit
 
 from scripts.agent_os_issue_acceptance import exact_file_draft_route
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import is_complete_assessment_not_needed
+
 from . import ckr6_github_bridge as bridge
 from .ckr6_github_reader import GITHUB_API_BASE_URL, GitHubIssueCommentReadUnavailable
 from .ckr6_lesson_fulfillment import (
@@ -281,14 +283,23 @@ def _completed_no_match(result: Mapping[str, Any]) -> bool:
 
 
 def _verified_not_needed(result: Mapping[str, Any]) -> bool:
+    """A completed independent assessment that found no applicable lesson (#4254).
+
+    Issue start always requires the assessment, so the producer's only
+    ``not-needed`` reason is the complete-snapshot code. A legacy zero-read
+    ``knowledge-not-needed`` record (or one denying the read/requirement) is
+    stale evidence and never verifies.
+    """
     return (
         result.get("operation") == "issue-start"
-        and result.get("status") == "not-needed"
-        and result.get("reason_codes") == ["knowledge-not-needed"]  # the producer's only NOT_NEEDED reason
-        and result.get("selected_lesson_ids") == []
+        and is_complete_assessment_not_needed(
+            result.get("status"), result.get("reason_codes"), result.get("selected_lesson_ids"))
+        and type(result.get("reason_codes")) is list
+        and type(result.get("selected_lesson_ids")) is list
         and result.get("selected_lessons") in ([], None)
-        and result.get("notion_read_performed") in (False, None)
-        and result.get("retrieval_required") is False
+        and result.get("materiality_source") != "caller-asserted-material"
+        and result.get("notion_read_performed") is not False
+        and result.get("retrieval_required") is not False
     )
 
 

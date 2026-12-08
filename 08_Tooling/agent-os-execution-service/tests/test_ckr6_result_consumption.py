@@ -22,6 +22,7 @@ import json
 
 import pytest
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import COMPLETE_ASSESSMENT_NOT_NEEDED_REASON
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 REPOSITORY = "Blummer92/agent-os"
@@ -111,6 +112,20 @@ def _consume(comment, **kwargs):
         expected_operation=kwargs.pop("expected_operation", "issue-start"),
         **kwargs,
     )
+
+
+# #4254: the canonical evidence that a not-needed came from a completed
+# independent assessment (issue start: reason code; retry: finite basis).
+COMPLETE_ISSUE_START = {
+    "status": "not-needed", "reason_codes": [COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+    "selected_lesson_ids": [], "selected_lessons": [],
+    "materiality_source": "independent-assessment-required",
+}
+COMPLETE_FAILED_REPAIR = {
+    "status": "not-needed", "retry_reentry_outcome": "not-material", "lesson_disposition": "not-material",
+    "selected_lesson_ids": [], "selected_lessons": [],
+    "materiality_source": bridge.FAILED_REPAIR_ASSESSMENT_COMPLETE,
+}
 
 
 def _failed_repair_result(**changes):
@@ -662,8 +677,25 @@ def test_issue_start_consumer_rejects_non_string_status_as_invalid_result(status
 
 @pytest.mark.parametrize("status", ["not-needed", "sufficient", "unavailable-safe-fallback"])
 def test_p1_issue_start_admitting_outcomes_are_consumed_and_admit(status):
-    payload = _consume(_comment(_result(status=status)))
+    changes = COMPLETE_ISSUE_START if status == "not-needed" else {"status": status}
+    payload = _consume(_comment(_result(**changes)))
     assert bridge.ckr6_result_admits_boundary(payload) is True
+
+
+@pytest.mark.parametrize("changes", [
+    {"reason_codes": ["knowledge-not-needed"]},
+    {"reason_codes": [COMPLETE_ASSESSMENT_NOT_NEEDED_REASON, "extra"]},
+    {"reason_codes": []},
+    {"selected_lesson_ids": ["LL-87"]},
+    {"selected_lessons": [{"lesson_id": "LL-87"}]},
+    {"materiality_source": "caller-asserted-material"},
+    {"notion_read_performed": False},
+    {"retrieval_required": False},
+], ids=["legacy-zero-read", "extra-reason", "no-reason", "selection", "lessons", "caller-material",
+        "denies-read", "denies-requirement"])
+def test_4254_issue_start_not_needed_without_complete_assessment_never_admits(changes):
+    payload = _result(**{**COMPLETE_ISSUE_START, **changes})
+    assert bridge.ckr6_result_admits_boundary(payload) is False
 
 
 def test_q1_sufficient_with_empty_selection_does_not_admit():
@@ -776,10 +808,22 @@ def test_p1_failed_repair_rejects_first_hypothesis_admission_claim():
 
 
 def test_p1_failed_repair_not_material_outcome_admits_mutation_only():
-    ok = _failed_repair_result(retry_reentry_outcome="not-material", status="not-needed")
+    ok = _failed_repair_result(**COMPLETE_FAILED_REPAIR)
     payload = _consume(_comment(ok), expected_operation="failed-repair", expected_attempt_id="attempt-42")
     assert bridge.ckr6_result_admits_boundary(payload) is True
     assert payload["execution_authorized"] is False and payload["merge_authorized"] is False
+
+
+@pytest.mark.parametrize("changes", [
+    {"materiality_source": "independent-assessment-required"},
+    {"materiality_source": "caller-asserted-material"},
+    {"lesson_disposition": "no-relevant-lesson"},
+    {"selected_lesson_ids": ["LL-87"]},
+    {"notion_read_performed": False},
+], ids=["incomplete", "caller-material", "disposition", "selection", "denies-read"])
+def test_4254_failed_repair_not_material_without_complete_assessment_never_admits(changes):
+    payload = _failed_repair_result(**{**COMPLETE_FAILED_REPAIR, **changes})
+    assert bridge.ckr6_result_admits_boundary(payload) is False
 
 
 @pytest.mark.parametrize(

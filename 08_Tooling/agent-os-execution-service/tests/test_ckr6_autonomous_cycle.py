@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import COMPLETE_ASSESSMENT_NOT_NEEDED_REASON
 from agent_os_execution_service.ckr6_production import autonomous_producer as producer
 from agent_os_execution_service.ckr6_production import autonomous_aggregate as aggregate
 from agent_os_execution_service.ckr6_production.autonomous_dispatch import (
@@ -111,11 +112,20 @@ def valid_result():
     return {
         "operation": "issue-start", "repository": REPO,
         "issue_number": ISSUE, "status": "not-needed",
+        # #4254: the canonical engine's only not-needed is a completed
+        # independent assessment that found no applicable lesson.
+        "reason_codes": [COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+        "materiality_source": "independent-assessment-required",
         "substantial_hypothesis_admissible": True,
         "mutation_admissible": False, "execution_authorized": False,
         "github_writes_authorized": False, "merge_authorized": False,
         "closure_authorized": False, "side_effects_performed": False,
         "selected_lesson_ids": [],
+        "selected_lessons": [],
+        "reason_codes": ["no-applicable-lesson-after-complete-snapshot"],
+        "materiality_source": "independent-assessment-required",
+        "retrieval_required": True,
+        "notion_read_performed": True,
     }
 
 
@@ -128,7 +138,7 @@ def env(tmp_path, monkeypatch):
     transport = Transport()
     store = Store(transport)
     monkeypatch.setattr(producer.bridge, "classify_envelope",
-                        lambda envelope: {"retrieval_required": False})
+                        lambda envelope: {"retrieval_required": True})
     monkeypatch.setattr(producer.bridge, "execute_envelope",
                         lambda *args, **kw: valid_result())
     return queue, store, transport

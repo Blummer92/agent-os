@@ -52,6 +52,36 @@ from .lesson_preflight import (
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
 
+# The only reason code a complete, independent CKR6 relevance assessment emits
+# when a complete canonical snapshot contains no applicable lesson (#4254).
+# Trusted consumers (bridge, model gateway) admit an assessment-required
+# ``not-needed`` only when it carries exactly this code, no selection, and no
+# explicit lesson requirement. A zero-read ``not-needed`` never carries it.
+COMPLETE_ASSESSMENT_NOT_NEEDED_REASON = "no-applicable-lesson-after-complete-snapshot"
+
+
+def lessons_explicitly_required(request: CodingKnowledgeRequest) -> bool:
+    """Whether the request names lessons/libraries a negative result cannot dismiss.
+
+    A known lesson reference or an explicitly required library is a concrete
+    requirement. An empty or non-matching snapshot leaves it unsatisfied, so
+    such a request can never resolve to an evidence-backed ``not-needed``.
+    """
+    return bool(request.known_knowledge_refs or request.library_hints)
+
+
+def is_complete_assessment_not_needed(
+    status: object, reason_codes: object, selected_lesson_ids: object,
+) -> bool:
+    """Exact shape of a completed independent assessment with no applicable lesson."""
+    return (
+        status in (LessonRetrievalStatus.NOT_NEEDED, LessonRetrievalStatus.NOT_NEEDED.value)
+        and isinstance(reason_codes, (list, tuple))
+        and tuple(reason_codes) == (COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,)
+        and isinstance(selected_lesson_ids, (list, tuple))
+        and len(selected_lesson_ids) == 0
+    )
+
 
 # A large generic-only tie is not evidence that any of the finalists are
 # genuinely applicable to the task. Preserve the existing tie diagnostics but
@@ -624,15 +654,14 @@ def orchestrate_lesson_retrieval(
         and result.selection_reason_codes == ("no-relevant-candidate",)
         and basis.basis == "no-relevant-signal"
         and not skipped and not refused_applicability
-        and not current_request.known_knowledge_refs
-        # An explicitly required library cannot be dismissed by an empty
-        # canonical snapshot; that remains an unsatisfied requirement.
-        and not current_request.library_hints
+        # A known lesson reference or explicitly required library cannot be
+        # dismissed by an empty canonical snapshot; it stays unsatisfied.
+        and not lessons_explicitly_required(current_request)
         and (not snapshot_rows or trusted_signals)
     ):
         result = _fallback(
             LessonRetrievalStatus.NOT_NEEDED,
-            "no-applicable-lesson-after-complete-snapshot",
+            COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,
             RetrievalEscalation.NONE,
             candidate_count=result.candidate_count,
         )
@@ -647,9 +676,12 @@ def orchestrate_lesson_retrieval(
 
 
 __all__ = [
+    "COMPLETE_ASSESSMENT_NOT_NEEDED_REASON",
     "MAX_ESCALATION_STEPS",
     "MAX_PREFLIGHT_READS",
     "build_escalation_query",
+    "is_complete_assessment_not_needed",
+    "lessons_explicitly_required",
     "orchestrate_lesson_retrieval",
     "record_retrieval_attempt",
 ]
