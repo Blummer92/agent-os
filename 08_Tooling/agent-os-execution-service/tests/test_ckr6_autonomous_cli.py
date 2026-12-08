@@ -75,8 +75,9 @@ def test_verify_completed_cli_uses_protected_service_without_writer(world, monke
     registered(world)
     world.cycle()
 
-    def build(_env, *, with_status_writer):
+    def build(_env, *, with_status_writer, verify_status_writer):
         assert not with_status_writer
+        assert verify_status_writer
         return world.host
 
     monkeypatch.setattr(cli, "build_service", build)
@@ -89,3 +90,19 @@ def test_verify_completed_cli_uses_protected_service_without_writer(world, monke
     assert result["execution_authorized"] is False
     assert result["merge_authorized"] is False
     assert world.gh.writes == before
+
+
+def test_protected_verifier_config_requires_writer_identity_but_not_write_credential(tmp_path):
+    class ReadOnlyConfig(dict):
+        def get(self, name, *args):
+            assert name != "AGENT_OS_CKR6_STATUS_TOKEN"
+            return super().get(name, *args)
+
+    env = ReadOnlyConfig(_keys(tmp_path))
+    service = cli.build_service(env, with_status_writer=False, verify_status_writer=True)
+    assert service._writer_id == 87000
+    with pytest.raises(cli.GitHubTransportError, match="github-status-credential-not-provided"):
+        service.publish_status(A, "ctx", "success", "0" * 64)
+    env.pop("AGENT_OS_CKR6_STATUS_WRITER_ID")
+    with pytest.raises(cli.ConfigError, match="status_writer_id-invalid"):
+        cli.build_service(env, with_status_writer=False, verify_status_writer=True)

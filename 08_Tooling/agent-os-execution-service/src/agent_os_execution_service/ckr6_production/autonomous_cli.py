@@ -82,17 +82,18 @@ def _no_credential() -> str:
     raise GitHubTransportError("github-status-credential-not-provided")
 
 
-def build_service(env: Mapping[str, str], *, with_status_writer: bool) -> Ckr6AutonomyService:
+def build_service(env: Mapping[str, str], *, with_status_writer: bool,
+                  verify_status_writer: bool = False) -> Ckr6AutonomyService:
     state = _state_dir(env)
     approval_key = _key(env, "AGENT_OS_CKR6_APPROVAL_KEY_FILE")
     receipt_key = _key(env, "AGENT_OS_CKR6_RECEIPT_KEY_FILE")
     http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
     read = GitHubRestTransport(http, repository=GITHUB_REPOSITORY,
                                token_source=env_token_source(env))
-    status_env = {"GITHUB_TOKEN": env.get("AGENT_OS_CKR6_STATUS_TOKEN", "")}
-    status = GitHubRestTransport(
-        http, repository=GITHUB_REPOSITORY,
-        token_source=env_token_source(status_env) if with_status_writer else _no_credential)
+    status_source = _no_credential
+    if with_status_writer:
+        status_source = env_token_source({"GITHUB_TOKEN": env.get("AGENT_OS_CKR6_STATUS_TOKEN", "")})
+    status = GitHubRestTransport(http, repository=GITHUB_REPOSITORY, token_source=status_source)
     clock = lambda: datetime.now(timezone.utc)  # noqa: E731
     intake = OwnerAuthorizedIntake(
         transport=HostGitHubReadTransport(read_json=strict_owner_read_json(read.read_json)),
@@ -100,7 +101,7 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool) -> Ckr6Au
     store = ProtectedApprovalState(state / "approvals.db", original_is_active=intake.original_is_active)
     writer = env.get("AGENT_OS_CKR6_STATUS_WRITER", "") or "status-writer-not-configured"
     writer_id = None
-    if with_status_writer:
+    if with_status_writer or verify_status_writer:
         raw_id = env.get("AGENT_OS_CKR6_STATUS_WRITER_ID", "")
         if (not raw_id or len(raw_id) > 20 or not raw_id.isascii()
                 or not raw_id.isdecimal() or raw_id[0] == "0"):
@@ -159,7 +160,9 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
-        service = build_service(env, with_status_writer=args.command not in {"produce", "verify-completed"})
+        service = build_service(
+            env, with_status_writer=args.command not in {"produce", "verify-completed"},
+            verify_status_writer=args.command == "verify-completed")
         if args.command == "verify-completed":
             proof = service.verify_completed(args.pr, args.head)
             _emit({"state": "protected-completion-verified", "head_sha": proof.head_sha,

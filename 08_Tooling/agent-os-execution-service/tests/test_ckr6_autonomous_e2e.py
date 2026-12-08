@@ -782,7 +782,7 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
     assert B not in world.gh.success_heads()
 
 
-def test_protected_reader_refuses_rewind_after_newer_completion(world, monkeypatch):
+def test_protected_reader_refuses_rewind_after_newer_completion(world):
     registered(world)
     world.cycle()
     assert world.host.verify_completed(PR, A).head_sha == A
@@ -793,10 +793,6 @@ def test_protected_reader_refuses_rewind_after_newer_completion(world, monkeypat
     writes = list(world.gh.writes)
     dispatches = list(world.gh.dispatches)
 
-    def no_status(_head):
-        pytest.fail("protected reader must not consult commit status")
-
-    monkeypatch.setattr(world.host._transport, "list_commit_statuses", no_status)
     assert world.host.verify_completed(PR, B).head_sha == B
 
     world.gh.head = A
@@ -855,8 +851,9 @@ def test_protected_pilot_observes_completion_without_accepting_a_rewind(world, m
     monkeypatch.setattr(pilot, "jobs_for_attempt", lambda *_: jobs)
     monkeypatch.setenv("AGENT_OS_CKR6_AUTONOMY", "enabled")
 
-    def build(_env, *, with_status_writer):
+    def build(_env, *, with_status_writer, verify_status_writer):
         assert not with_status_writer
+        assert verify_status_writer
         return world.host
 
     monkeypatch.setattr(autonomous_cli, "build_service", build)
@@ -961,3 +958,42 @@ def test_busy_queue_at_cursor_commit_rolls_back_and_can_retry(world, monkeypatch
     assert world.host.reconcile()[0].state == "verified-current-head"
     assert world.gh.statuses[A] == statuses
     assert world.host.verify_completed(PR, A).head_sha == A
+
+@pytest.mark.parametrize("change", ["missing", "pending", "wrong-receipt", "untrusted-writer"])
+def test_protected_reader_requires_current_authenticated_status(world, change):
+    registered(world)
+    world.cycle()
+    latest = world.gh.statuses[A][0]
+    if change == "missing":
+        world.gh.statuses.pop(A)
+    elif change == "pending":
+        latest["state"] = "pending"
+    elif change == "wrong-receipt":
+        latest["description"] = "ckr6 receipt sha256:" + "0" * 64
+    else:
+        latest["creator"]["id"] = 41898282
+    writes = list(world.gh.writes)
+    with pytest.raises(ValueError, match="ckr6-aggregate-success-unconfirmed"):
+        world.host.verify_completed(PR, A)
+    assert world.gh.writes == writes
+
+
+def test_protected_reader_rechecks_base_after_status_readback(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    pull = world.gh.pull
+    read_status = world.host.read_status
+
+    def changed_base():
+        result = pull()
+        result["base"]["sha"] = "f" * 40
+        return result
+
+    def read_then_change_base(*args):
+        confirmed = read_status(*args)
+        monkeypatch.setattr(world.gh, "pull", changed_base)
+        return confirmed
+
+    monkeypatch.setattr(world.host, "read_status", read_then_change_base)
+    with pytest.raises(ValueError, match="ckr6-aggregate-approval-or-head-changed"):
+        world.host.verify_completed(PR, A)

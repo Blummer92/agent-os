@@ -406,7 +406,8 @@ def read_protected_completion(repository: str, pr_number: int, sha: str) -> bool
         return False
     from agent_os_execution_service.ckr6_production.autonomous_cli import build_service
 
-    proof = build_service(os.environ, with_status_writer=False).verify_completed(pr_number, sha)
+    service = build_service(os.environ, with_status_writer=False, verify_status_writer=True)
+    proof = service.verify_completed(pr_number, sha)
     return (type(proof.pr_number) is int and proof.pr_number == pr_number
             and proof.repository == repository and proof.head_sha == sha)
 

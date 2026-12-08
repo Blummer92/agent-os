@@ -13,6 +13,7 @@ from typing import Any, Callable, Mapping
 
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .github_transport import bind_live_pull_request
+from .task_approval import approval_from_payload
 from .autonomous_producer import (
     DirectCkr6Blocked, produce_direct_head,
     decode_direct_receipt as _decode_receipt,
@@ -60,6 +61,7 @@ def verify_completed_head(
     repository: str, pr_number: int, head_sha: str, approval_key: bytes,
     receipt_key: bytes, clock: Callable[[], datetime],
     read_trusted_run: Callable[[str], Mapping[str, object]],
+    read_status: Callable[[str, str, str, str], bool],
 ) -> AggregateReceipt:
     """Trusted read-side observation of the current completed head, never a grant."""
     before = dispatcher.read_latest_completed_receipt(
@@ -72,6 +74,12 @@ def verify_completed_head(
         receipt=receipt, receipt_key=receipt_key,
         approval_key=approval_key, store=store, transport=transport,
         read_trusted_run=read_trusted_run, pr_number=pr_number, head_sha=head_sha, clock=clock)
+    try:
+        confirmed = read_status(head_sha, _CONTEXT, "success", proof.receipt_digest)
+    except Exception:
+        raise AggregateBlocked("ckr6-aggregate-publication-unconfirmed") from None
+    if confirmed is not True:
+        raise AggregateBlocked("ckr6-aggregate-success-unconfirmed")
     if (store.snapshot(repository, pr_number) != snapshot
             or dispatcher.read_latest_completed_receipt(
                 repository=repository, pr_number=pr_number, head_sha=head_sha) != before):
@@ -79,10 +87,13 @@ def verify_completed_head(
     # The protected reads above can revalidate the owner over the network.
     # Do not return an earlier head observation as current after those reads.
     try:
-        bind_live_pull_request(
+        current = bind_live_pull_request(
             transport.read_pull(pr_number), repository=repository,
             pr_number=pr_number, head_sha=head_sha,
             issue_number=receipt.payload["issue_number"])
+        approval = approval_from_payload(receipt.payload["approval"])
+        if current != (approval.head_ref, approval.base_ref, approval.base_sha):
+            raise ValueError
     except Exception:
         raise AggregateBlocked("ckr6-aggregate-approval-or-head-changed") from None
     return proof

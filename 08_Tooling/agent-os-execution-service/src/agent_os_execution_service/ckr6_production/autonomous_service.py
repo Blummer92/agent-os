@@ -331,7 +331,7 @@ class Ckr6AutonomyService:
             dispatcher=self._dispatcher, store=self._store, transport=self._transport,
             repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head_sha,
             approval_key=self._approval_key, receipt_key=self._receipt_key,
-            clock=self._clock, read_trusted_run=self.read_trusted_run)
+            clock=self._clock, read_trusted_run=self.read_trusted_run, read_status=self.read_status)
 
     def read_trusted_run(self, run_id: str) -> Mapping[str, object]:
         return verify_producer_run_artifact(
