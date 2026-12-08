@@ -1,0 +1,140 @@
+"""Bounded Scheduler -> coding worker bridge for an already-admitted host task.
+
+The host is the sole owner of admission, real provider launch, exact-head
+readback and verified worker evidence. This TaskAdapter has no executable
+selection, token, shell or repository write interface and is not installed
+into the default CLI/registry. In particular, a worker's self-report cannot
+establish execution, validation or parent acceptance.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+
+from workflow_scheduler.adapters.base_adapter import TaskAdapter
+from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+from workflow_scheduler.models import Task, TaskMode, TaskStatus
+
+from .coding_worker_contract import (
+    CodingWorkerOperation,
+    CodingWorkerRequest,
+    CodingWorkerResult,
+    CodingWorkerStatus,
+)
+
+
+class GovernedCodingWorkerTaskAdapter(TaskAdapter):
+    """One host-bound request, dispatched through the existing Scheduler claim.
+
+    The protected host must supply an already-admitted request, actual worker
+    invocation port and independent verification port. It cannot delegate
+    authority to task payload or to the result object returned by the worker.
+    """
+
+    simulation_only = False
+
+    def __init__(
+        self,
+        *,
+        request: CodingWorkerRequest,
+        invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
+        verify: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    ) -> None:
+        if type(request) is not CodingWorkerRequest:
+            raise TypeError("request must be exact CodingWorkerRequest")
+        if not callable(invoke) or not callable(verify):
+            raise TypeError("governed worker invocation and verification ports are required")
+        if request.operation not in (
+            CodingWorkerOperation.IMPLEMENT,
+            CodingWorkerOperation.REPAIR,
+            CodingWorkerOperation.REFACTOR,
+            CodingWorkerOperation.GENERATE_REGRESSION_TEST,
+        ):
+            raise ValueError("worker operation must be an implementation-stage capability")
+        self._request = request
+        self._invoke = invoke
+        self._verify = verify
+
+    @staticmethod
+    def _within(path: str, root: str) -> bool:
+        return path == root or path.startswith(root + "/")
+
+    def _binding_matches(self, task: Task) -> bool:
+        request = self._request
+        return (
+            type(task) is Task
+            and task.id == request.task_id
+            and task.status is TaskStatus.RUNNING
+            and task.mode is TaskMode.PRODUCTION
+            and task.production_ready is True
+            and task.action == "coding-worker:" + request.operation.value
+            and type(task.payload) is dict
+            and task.payload.get("coding_worker_request_id") == request.request_id
+            and set(task.payload) == {"coding_worker_request_id"}
+        )
+
+    def execute(self, task: Task) -> dict:
+        if not self._binding_matches(task):
+            return {
+                "status": "blocked", "message": "Worker task binding not admitted",
+                "blocked_reason": "coding-worker-task-binding-invalid",
+            }
+        request = self._request
+        # A raised exception from an external worker may conceal a live process
+        # or partial file effects. Never turn that ambiguity into a settled
+        # failure. The Scheduler owns the durable claim pending reconciliation.
+        try:
+            result = self._invoke(request)
+        except BaseException as exc:
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                raise
+            raise ExternalExecutionOutcomeUncertain("coding-worker-invocation-unconfirmed") from None
+        if type(result) is not CodingWorkerResult:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-result-unconfirmed")
+        bound = (
+            result.request_id == request.request_id
+            and result.task_id == request.task_id
+            and result.repository == request.repository
+            and result.base_sha == request.base_sha
+            and result.workspace_identity == request.workspace_identity
+        )
+        if not bound:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-result-misbinding")
+
+        try:
+            independently_verified = self._verify(request, result)
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-readback-unavailable") from None
+        if independently_verified is not True:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-readback-unconfirmed")
+
+        paths = result.files_changed + result.files_inspected
+        violates_scope = any(
+            not any(self._within(path, root) for root in request.allowed_paths)
+            or any(self._within(path, root) or self._within(root, path)
+                   for root in request.forbidden_paths)
+            for path in paths
+        )
+        if violates_scope or result.status is CodingWorkerStatus.SCOPE_VIOLATION:
+            return {"status": "failure", "message": "coding-worker-scope-violation"}
+
+        if result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
+            return {
+                "status": "success", "message": "Coding worker stage independently verified",
+                "output": {
+                    "coding_worker_request_id": request.request_id,
+                    "coding_worker_result_id": result.result_id,
+                    "coding_worker_status": result.status.value,
+                    "validation_verified": False,
+                    "independent_qa_verified": False,
+                    "parent_acceptance_verified": False,
+                    "external_write_authorized": False,
+                },
+            }
+        if result.status in (CodingWorkerStatus.BLOCKED, CodingWorkerStatus.NEEDS_DECISION):
+            return {
+                "status": "blocked", "message": "Coding worker requires a governed decision",
+                "blocked_reason": result.blocked_reason_or_none or "coding-worker-blocked",
+            }
+        if result.status is CodingWorkerStatus.NEEDS_REPAIR:
+            return {"status": "failure", "message": "coding-worker-repair-required"}
+        return {"status": "failure", "message": "coding-worker-execution-failure"}
