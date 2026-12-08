@@ -94,6 +94,13 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
             rule for rule in rules
             if type(rule) is dict and rule.get("type") == "required_status_checks"
         ]
+        rule_types = [rule.get("type") for rule in rules if type(rule) is dict]
+        if (len(rule_types) != len(rules)
+                or len(set(rule_types)) != len(rule_types)
+                or set(rule_types) != {
+                    "deletion", "non_fast_forward", "pull_request", "required_status_checks"
+                }):
+            raise GitHubRulesetAdminAdapterError("ruleset-protection-rules-unverified")
         if len(required) != 1:
             raise GitHubRulesetAdminAdapterError("ruleset-required-check-unverified")
         params = required[0].get("parameters")
@@ -122,8 +129,12 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
             r"[A-Za-z0-9_.:-]{1,128}", authorization_id
         ):
             raise GitHubRulesetAdminAdapterError("enforcement-authorization-id-invalid")
-        if task.action != _ACTION:
-            raise GitHubRulesetAdminAdapterError("enforcement-task-action-mismatch")
+        if task.action != _ACTION or (
+            task.id != "ruleset-enforcement"
+            or task.workflow_id != "protected-admin-19123362"
+            or task.idempotency_key != "ruleset-enforcement-19123362"
+        ):
+            raise GitHubRulesetAdminAdapterError("enforcement-task-identity-mismatch")
         if (
             task.mode is not TaskMode.PRODUCTION
             or task.production_ready is not True
