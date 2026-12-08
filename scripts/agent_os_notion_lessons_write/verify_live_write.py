@@ -37,6 +37,7 @@ def verify_persisted_write(
     require_dormant: bool = False,
     require_reader_compatible: bool = False,
     active_source_id: str | None = None,
+    expected_source_id: str | None = None,
     include_dormant_binding: bool = False,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
@@ -59,6 +60,11 @@ def verify_persisted_write(
             active_source_id = notion_id(active_source_id)
         except (TypeError, ValueError):
             return _outcome("unverified", "active-readback-context-invalid")
+    if expected_source_id is not None:
+        try:
+            expected_source_id = notion_id(expected_source_id)
+        except (TypeError, ValueError):
+            return _outcome("unverified", "readback-source-invalid")
     if not isinstance(writer_result, Mapping):
         return _outcome("unverified", "invalid-writer-result")
     status = writer_result.get("status")
@@ -102,6 +108,8 @@ def verify_persisted_write(
     try:
         client = client_factory(request_id)
         source_id = notion_id(client.verify_binding())
+        if expected_source_id is not None and source_id != expected_source_id:
+            return _outcome("unverified", "independent-source-mismatch")
         if active_source_id is not None and source_id != active_source_id:
             return _outcome("unverified", "active-readback-source-mismatch")
         current = client.get_page(exact_page_id)
@@ -163,7 +171,10 @@ def verify_persisted_write(
         if not reader_contract_accepts(current):
             return _outcome("unverified", "independent-reader-contract-invalid", read_performed=True)
     if reused:
-        return _outcome("no-new-write", "independent-reused-state-confirmed", read_performed=True)
+        result = _outcome("no-new-write", "independent-reused-state-confirmed", read_performed=True)
+        if expected_source_id is not None:
+            result["independent_existing_state_verified"] = True
+        return result
     result = _outcome("verified-current-state", "independent-exact-canonical-state-confirmed", read_performed=True)
     if include_dormant_binding:
         # This is private in-process evidence; callers must not publish it.

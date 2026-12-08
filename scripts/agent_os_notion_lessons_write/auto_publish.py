@@ -161,7 +161,8 @@ def _verify_publishable_create(key, expected_digest):
     return entry
 
 
-def publish_reviewed_create(key, *, expected_digest, head, policy, client, current_main):
+def publish_reviewed_create(key, *, expected_digest, head, policy, client, current_main,
+                            _check_staged_admission=None):
     """Use the existing duplicate scan, shared reservation, and strict draft readback."""
     from .writer import _execute_entry
     entry = _verify_publishable_create(key, expected_digest)
@@ -181,8 +182,12 @@ def publish_reviewed_create(key, *, expected_digest, head, policy, client, curre
         if current_main() != head:
             raise WriteBlocked("auto-main-moved")
         _verify_create_entry(entry_for(key), expected_digest)
+        if _check_staged_admission is not None:
+            _check_staged_admission(source_id)
         client.reserve_create(key)
         reservation_acquired = True
+        if _check_staged_admission is not None:
+            _check_staged_admission(source_id)
         if current_main() != head:
             raise WriteBlocked("auto-main-moved")  # permanent reservation; no post
         _verify_create_entry(entry_for(key), expected_digest)
@@ -193,6 +198,87 @@ def publish_reviewed_create(key, *, expected_digest, head, policy, client, curre
         # The permanent claim outlives a post-reservation refusal; report it.
         result["create_reservation_acquired"] = True
     return result
+
+
+def publish_staged_reviewed_create(
+    event_key, read_staged, *, head, source_id, policy, client, read_reviewed_manifest,
+    current_main, main_is_protected, grant_is_current, reader_factory, record_verified,
+):
+    """Consume only an exact reviewed create from the protected learning journal.
+
+    The protected publisher supplies the pinned configuration and an authenticated
+    grant reader. Journal data supplies neither credentials nor authority. The
+    manifest is read from that exact main commit, not from a PR. The grant
+    reader must also independently verify that the exact assignment and outcome
+    are still eligible; every mutation-boundary check repeats that read.
+    record_verified durably saves the private readback receipt before success.
+    """
+    from .verify_live_write import verify_persisted_write
+
+    dispatched = False
+    try:
+        if (type(event_key) is not str or re.fullmatch(r"ckr6-learning-v1:[a-f0-9]{64}", event_key) is None
+                or type(head) is not str or _SHA.fullmatch(head) is None
+                or current_main() != head):
+            return "learning-publication-blocked"
+        source_id = notion_id(source_id)
+        if source_id != notion_id(client.source_id):
+            return "learning-publication-blocked"
+        stage = read_staged(event_key)
+        if (type(stage) is not dict or stage.get("repository") != REPOSITORY
+                or type(stage.get("assignment_id")) is not str or not stage["assignment_id"]
+                or type(stage.get("issue_number")) is not int or stage["issue_number"] < 1
+                or type(stage.get("pr_number")) is not int or stage["pr_number"] < 1
+                or type(stage.get("head_sha")) is not str or _SHA.fullmatch(stage["head_sha"]) is None
+                or stage.get("publication_authorized") is not False
+                or stage.get("activation_authorized") is not False):
+            return "learning-publication-blocked"
+        outcome = stage["outcome"]
+        proposal = outcome["lesson_proposal"]
+        if (outcome.get("status") != "reusable-new" or proposal.get("operation") != "create"
+                or proposal.get("catalog_ready") is not True):
+            return "learning-publication-blocked"
+        digest = reviewed_entry_digest(proposal["catalog_entry_draft"])
+        reviewed = _manifest(read_reviewed_manifest(head))
+        matches = [key for key, reviewed_digest in reviewed.items() if reviewed_digest == digest]
+        if len(matches) != 1:
+            return "learning-publication-blocked"
+        request_id = matches[0]
+        _verify_create_entry(entry_for(request_id), digest)
+
+        def recheck(actual_source):
+            if (actual_source != source_id or current_main() != head or main_is_protected() is not True
+                    or _manifest(read_reviewed_manifest(head)).get(request_id) != digest
+                    or read_staged(event_key) != stage
+                    or grant_is_current(event_key, stage, head, source_id, digest) is not True):
+                raise WriteBlocked("auto-staged-create-not-admitted")
+
+        recheck(source_id)
+        dispatched = True
+        result = publish_reviewed_create(
+            request_id, expected_digest=digest, head=head, policy=policy, client=client,
+            current_main=current_main, _check_staged_admission=recheck,
+        )
+
+        check = verify_persisted_write(
+            result, reader_factory, expected_request_id=request_id, expected_source_id=source_id,
+            require_dormant=True, require_reader_compatible=True,
+        )
+        reused = check.get("independent_existing_state_verified") is True
+        if reused or check["independent_readback_verified"] is True:
+            receipt = {field: result[field] for field in ("page_id", "lesson_id", "revision")}
+            receipt.update(source_id=source_id, request_id=request_id, content_digest=digest,
+                           runtime_head=head, existing=reused,
+                           write_attempts=result["write_attempts"],
+                           recovered_identity=result.get("create_receipt_recovered") is True,
+                           write_causality_established=False)
+            if record_verified(event_key, receipt) is not True:
+                return "learning-publication-unconfirmed"
+            return "learning-existing-lesson-verified" if reused else "learning-publication-verified"
+        return ("learning-publication-blocked" if result["status"] in ("blocked", "conflict")
+                else "learning-publication-unconfirmed")
+    except Exception:
+        return "learning-publication-unconfirmed" if dispatched else "learning-publication-blocked"
 
 
 def _main_sha() -> str | None:

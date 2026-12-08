@@ -717,3 +717,29 @@ def test_installed_host_factory_durably_stages_and_reopens_learning(tmp_path, wo
     second.run(meta(), lambda *_: None)
     assert second.events[-1] == ("learning-event-already-staged", finding.assignment_id)
     assert state.read_staged_learning(key) == result
+
+
+def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import learning
+
+    service, _, _ = build(tmp_path)
+    finding = _learning_outcome()
+    events = []
+    qualified = {"status": "reusable-new", "lesson_proposal": {"operation": "create", "catalog_ready": True}}
+    monkeypatch.setattr(learning, "capture_lesson_candidate", lambda _: qualified)
+
+    def publish(key, read_staged):
+        record = read_staged(key)
+        assert record["assignment_id"] == finding.assignment_id
+        assert record["head_sha"] == finding.head_sha
+        assert record["publication_authorized"] is False
+        assert record["activation_authorized"] is False
+        events.append(key)
+        return "learning-publication-blocked"
+
+    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish)
+    for _ in range(2):
+        assert host.run(meta(), lambda *_: "work-result") == "work-result"
+        assert host.events[-1] == ("learning-publication-blocked", finding.assignment_id)
+    assert len(events) == 2 and events[0] == events[1]
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1

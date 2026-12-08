@@ -47,6 +47,7 @@ class EngineeringLearningIntake:
 
     read_verified: Callable[[str], VerifiedEngineeringOutcome | None]
     stage_once: Callable[[str, dict], bool]
+    dispatch_staged: Callable[[str], str] | None = None
 
     def after_task(self, metadata: TrustedTaskMetadata) -> str:
         if len(metadata.linked_issue_numbers) != 1:
@@ -88,11 +89,21 @@ class EngineeringLearningIntake:
             # revision/currentness drift and uncertainty do not get a second key.
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
-            staged = self.stage_once(f"ckr6-learning-v1:{digest}", report)
+            event_key = f"ckr6-learning-v1:{digest}"
+            staged = self.stage_once(event_key, report)
+            if staged is not True and staged is not False:
+                return "learning-stage-unconfirmed"
+            if (self.dispatch_staged is not None and qualified.get("status") == "reusable-new"
+                    and type(proposal) is dict and proposal.get("operation") == "create"
+                    and proposal.get("catalog_ready") is True):
+                # Replay is a wake for reconciliation, not permission to repeat a POST.
+                dispatch = self.dispatch_staged(event_key)
+                if dispatch in ("learning-publication-verified", "learning-publication-blocked",
+                                "learning-existing-lesson-verified"):
+                    return dispatch
+                return "learning-publication-unconfirmed"
             if staged is False:
                 return "learning-event-already-staged"
-            if staged is not True:
-                return "learning-stage-unconfirmed"
             return "learning-proposal-staged" if proposal is not None else "learning-outcome-recorded"
         except Exception:
             return "learning-handoff-unavailable"

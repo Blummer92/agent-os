@@ -305,3 +305,89 @@ def test_active_readback_requires_independent_target_context():
     )
     for args in checks:
         assert verify_persisted_write({}, factory, **args)["reason_code"] == "active-readback-context-invalid"
+
+
+def _staged_reviewed_create(client, *, grant=lambda *_: True, reader_factory=None,
+                            main_is_protected=lambda: True, change_entry=None, record_verified=lambda *_: True,
+                            reviewed_manifest=lambda *_: manifest(KEY)):
+    entry = catalog.entry_for(KEY)
+    staged = {
+        "repository": auto.REPOSITORY, "assignment_id": "assignment-1", "issue_number": 4254,
+        "pr_number": 4268, "head_sha": BASE, "publication_authorized": False, "activation_authorized": False,
+        "outcome": {"status": "reusable-new", "lesson_proposal": {
+            "catalog_ready": True, "operation": "create",
+            "catalog_entry_draft": {"target_lesson_id": None, "properties": dict(entry["properties"])},
+        }},
+    }
+    if change_entry is not None:
+        change_entry(staged["outcome"]["lesson_proposal"]["catalog_entry_draft"]["properties"])
+    return auto.publish_staged_reviewed_create(
+        "ckr6-learning-v1:" + "1" * 64, lambda _key: deepcopy(staged), read_reviewed_manifest=reviewed_manifest,
+        head=HEAD, source_id=client.source_id, policy=POLICY, client=client,
+        current_main=lambda: HEAD, main_is_protected=main_is_protected, grant_is_current=grant,
+        reader_factory=reader_factory or (lambda _key: deepcopy(client)), record_verified=record_verified,
+    )
+
+
+@pytest.mark.parametrize("protection,grant", [(True, False), (False, True)])
+def test_staged_create_requires_live_protection_and_grant(protection, grant):
+    client = DraftClient()
+    assert _staged_reviewed_create(client, grant=lambda *_: grant,
+                                   main_is_protected=lambda: protection) == "learning-publication-blocked"
+    assert client.calls == []
+
+
+def test_staged_create_refuses_different_content_before_client_access():
+    client = DraftClient()
+    assert _staged_reviewed_create(client, change_entry=lambda values: values.update({
+        "Guardrail": "Not the reviewed guardrail",
+    })) == "learning-publication-blocked"
+    assert client.calls == []
+
+
+def test_staged_create_rechecks_revocation_after_reservation():
+    client = DraftClient()
+    grants = iter([True, True, False])
+    assert _staged_reviewed_create(client, grant=lambda *_: next(grants)) == "learning-publication-blocked"
+    assert client.calls.count("reserve") == 1
+    assert "write" not in client.calls
+
+
+def test_staged_create_replays_by_readback_without_another_post():
+    client = DraftClient()
+    assert _staged_reviewed_create(client) == "learning-publication-verified"
+    assert _staged_reviewed_create(client) == "learning-existing-lesson-verified"
+    assert client.calls.count("reserve") == client.calls.count("write") == 1
+
+
+def test_staged_create_requires_independent_readback_even_after_post():
+    client = DraftClient()
+    def read_unavailable(_key):
+        raise OSError("not available")
+    receipts = []
+    def record(key, receipt):
+        receipts.append((key, receipt))
+        return True
+    assert _staged_reviewed_create(client, reader_factory=read_unavailable,
+                                   record_verified=record) == "learning-publication-unconfirmed"
+    assert receipts == []
+    assert client.calls.count("write") == 1
+    assert _staged_reviewed_create(client, record_verified=record) == "learning-existing-lesson-verified"
+    assert len(receipts) == 1 and receipts[0][1]["existing"] is True
+    assert receipts[0][1]["page_id"] == client.page["id"]
+    assert client.calls.count("write") == 1
+
+
+
+def test_staged_create_without_durable_success_record_is_unconfirmed():
+    client = DraftClient()
+    assert _staged_reviewed_create(client, record_verified=lambda *_: False) == "learning-publication-unconfirmed"
+    assert _staged_reviewed_create(client) == "learning-existing-lesson-verified"
+    assert client.calls.count("write") == 1
+
+
+
+def test_staged_create_requires_existing_reviewed_enrollment():
+    client = DraftClient()
+    assert _staged_reviewed_create(client, reviewed_manifest=lambda *_: manifest()) == "learning-publication-blocked"
+    assert client.calls == []
