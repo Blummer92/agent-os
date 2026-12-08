@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from typing import Any, Literal
 
@@ -384,44 +384,11 @@ def _verified_projection(
     if not isinstance(projection, ApprovedExecutionProjection):
         raise TypeError("projection must be ApprovedExecutionProjection")
     return ApprovedExecutionProjection(
-        schema_version=projection.schema_version,
-        projection_id=projection.projection_id,
-        proposal_version=projection.proposal_version,
-        proposal_id=projection.proposal_id,
-        approval_id=projection.approval_id,
-        approval_revision=projection.approval_revision,
-        approval_revision_number=projection.approval_revision_number,
-        approval_kind=projection.approval_kind,
-        approval_state=projection.approval_state,
-        approval_authorizer_id=projection.approval_authorizer_id,
-        approval_decision_id=projection.approval_decision_id,
-        approval_decision_at=projection.approval_decision_at,
-        approval_expires_at=projection.approval_expires_at,
-        approval_supersedes_id=projection.approval_supersedes_id,
-        handoff_digest=projection.handoff_digest,
-        graph_digest=projection.graph_digest,
-        planning_result_digest=projection.planning_result_digest,
-        repository=projection.repository,
-        base_branch=projection.base_branch,
-        evaluated_repository_sha=projection.evaluated_repository_sha,
-        evaluator_commit_sha=projection.evaluator_commit_sha,
-        tested_repository_sha=projection.tested_repository_sha,
-        repository_evidence_type=projection.repository_evidence_type,
-        supplied_node_ids=projection.supplied_node_ids,
-        cohort_summaries=projection.cohort_summaries,
-        issueplan_current_state_evidence_id=(
-            projection.issueplan_current_state_evidence_id
-        ),
-        repository_state_evidence_id=projection.repository_state_evidence_id,
-        source_snapshot_fingerprint=projection.source_snapshot_fingerprint,
-        scanner_result_fingerprint=projection.scanner_result_fingerprint,
-        implementation_contract_fingerprint=(
-            projection.implementation_contract_fingerprint
-        ),
-        allowed_files=projection.allowed_files,
-        forbidden_paths=projection.forbidden_paths,
-        required_tests=projection.required_tests,
-        projected_at=projection.projected_at,
+        **{
+            item.name: getattr(projection, item.name)
+            for item in fields(ApprovedExecutionProjection)
+            if item.init
+        }
     )
 
 
@@ -437,32 +404,16 @@ def _semantic_payload(projection: ApprovedExecutionProjection) -> dict[str, Any]
 
 
 def _projection_payload(projection: ApprovedExecutionProjection) -> dict[str, Any]:
-    return {
-        "schema_version": projection.schema_version,
-        "projection_id": projection.projection_id,
-        "proposal_version": projection.proposal_version,
-        "proposal_id": projection.proposal_id,
-        "approval_id": projection.approval_id,
-        "approval_revision": projection.approval_revision,
-        "approval_revision_number": projection.approval_revision_number,
-        "approval_kind": projection.approval_kind,
-        "approval_state": projection.approval_state,
-        "approval_authorizer_id": projection.approval_authorizer_id,
-        "approval_decision_id": projection.approval_decision_id,
-        "approval_decision_at": projection.approval_decision_at,
-        "approval_expires_at": projection.approval_expires_at,
-        "approval_supersedes_id": projection.approval_supersedes_id,
-        "handoff_digest": projection.handoff_digest,
-        "graph_digest": projection.graph_digest,
-        "planning_result_digest": projection.planning_result_digest,
-        "repository": projection.repository,
-        "base_branch": projection.base_branch,
-        "evaluated_repository_sha": projection.evaluated_repository_sha,
-        "evaluator_commit_sha": projection.evaluator_commit_sha,
-        "tested_repository_sha": projection.tested_repository_sha,
-        "repository_evidence_type": projection.repository_evidence_type,
-        "supplied_node_ids": list(projection.supplied_node_ids),
-        "cohort_summaries": [
+    # Derive constructor values once; keep the serialized schema explicitly
+    # closed so a future dataclass field cannot silently become wire authority.
+    payload = {
+        item.name: getattr(projection, item.name)
+        for item in fields(ApprovedExecutionProjection)
+        if item.init
+    }
+    payload.update(
+        supplied_node_ids=list(projection.supplied_node_ids),
+        cohort_summaries=[
             {
                 "node_ids": list(cohort.node_ids),
                 "classification": cohort.classification,
@@ -470,24 +421,17 @@ def _projection_payload(projection: ApprovedExecutionProjection) -> dict[str, An
             }
             for cohort in projection.cohort_summaries
         ],
-        "issueplan_current_state_evidence_id": (
-            projection.issueplan_current_state_evidence_id
-        ),
-        "repository_state_evidence_id": projection.repository_state_evidence_id,
-        "source_snapshot_fingerprint": projection.source_snapshot_fingerprint,
-        "scanner_result_fingerprint": projection.scanner_result_fingerprint,
-        "implementation_contract_fingerprint": (
-            projection.implementation_contract_fingerprint
-        ),
-        "allowed_files": list(projection.allowed_files),
-        "forbidden_paths": list(projection.forbidden_paths),
-        "required_tests": list(projection.required_tests),
-        "projected_at": projection.projected_at,
-        "complete": True,
-        "authoritative": False,
-        "execution_authorized": False,
-        "side_effects_performed": False,
-    }
+        allowed_files=list(projection.allowed_files),
+        forbidden_paths=list(projection.forbidden_paths),
+        required_tests=list(projection.required_tests),
+        complete=True,
+        authoritative=False,
+        execution_authorized=False,
+        side_effects_performed=False,
+    )
+    if set(payload) != _PROJECTION_TRANSPORT_KEYS:
+        raise ValueError("projection transport schema has unexpected fields")
+    return payload
 
 
 def _projection_id(payload: object) -> str:
@@ -648,44 +592,19 @@ def reconstruct_approved_execution_projection(
     from .approval_records import _reconstruct_transport_cohort
 
     cohorts = tuple(_reconstruct_transport_cohort(item) for item in cohorts_raw)
-    return ApprovedExecutionProjection(
-        schema_version=raw["schema_version"],
-        projection_id=raw["projection_id"],
-        proposal_version=raw["proposal_version"],
-        proposal_id=raw["proposal_id"],
-        approval_id=raw["approval_id"],
-        approval_revision=raw["approval_revision"],
-        approval_revision_number=raw["approval_revision_number"],
-        approval_kind=raw["approval_kind"],
-        approval_state=raw["approval_state"],
-        approval_authorizer_id=raw["approval_authorizer_id"],
-        approval_decision_id=raw["approval_decision_id"],
-        approval_decision_at=raw["approval_decision_at"],
-        approval_expires_at=raw["approval_expires_at"],
-        approval_supersedes_id=raw["approval_supersedes_id"],
-        handoff_digest=raw["handoff_digest"],
-        graph_digest=raw["graph_digest"],
-        planning_result_digest=raw["planning_result_digest"],
-        repository=raw["repository"],
-        base_branch=raw["base_branch"],
-        evaluated_repository_sha=raw["evaluated_repository_sha"],
-        evaluator_commit_sha=raw["evaluator_commit_sha"],
-        tested_repository_sha=raw["tested_repository_sha"],
-        repository_evidence_type=raw["repository_evidence_type"],
+    constructor_values = {
+        item.name: raw[item.name]
+        for item in fields(ApprovedExecutionProjection)
+        if item.init
+    }
+    constructor_values.update(
         supplied_node_ids=supplied_node_ids,
-        cohort_summaries=cohorts,
-        issueplan_current_state_evidence_id=raw["issueplan_current_state_evidence_id"],
-        repository_state_evidence_id=raw["repository_state_evidence_id"],
-        source_snapshot_fingerprint=raw["source_snapshot_fingerprint"],
-        scanner_result_fingerprint=raw["scanner_result_fingerprint"],
-        implementation_contract_fingerprint=raw[
-            "implementation_contract_fingerprint"
-        ],
         allowed_files=allowed_files,
         forbidden_paths=forbidden_paths,
         required_tests=required_tests,
-        projected_at=raw["projected_at"],
+        cohort_summaries=cohorts,
     )
+    return ApprovedExecutionProjection(**constructor_values)
 
 
 def serialize_approved_execution_projection_result(
