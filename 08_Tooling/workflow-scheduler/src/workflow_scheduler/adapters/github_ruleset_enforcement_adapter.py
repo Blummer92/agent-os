@@ -118,14 +118,20 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
         return value
 
     @staticmethod
-    def _request(task: Task) -> tuple[str, str]:
+    def _request(task: Task, *, uncertain: bool = False) -> tuple[str, str]:
         if type(task) is not Task or type(task.payload) is not dict:
             raise GitHubRulesetAdminAdapterError("enforcement-request-invalid")
         payload = task.payload
-        if set(payload) != {
+        expected_fields = {
             "action", "repository", "ruleset_id",
             "expected_prestate_sha256", "authorization_id",
-        } or payload.get("action") != _ACTION or payload.get("repository") != REPOSITORY or (
+        }
+        if uncertain:
+            expected_fields.add("external_execution_state")
+        if (
+            set(payload) != expected_fields
+            or (uncertain and payload.get("external_execution_state") != "unconfirmed")
+        ) or payload.get("action") != _ACTION or payload.get("repository") != REPOSITORY or (
             type(payload.get("ruleset_id")) is not int or payload["ruleset_id"] != RULESET_ID
         ):
             raise GitHubRulesetAdminAdapterError("enforcement-request-invalid")
@@ -159,7 +165,7 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
         protected caller must first prove this exact task owns the unresolved
         execution claim; no generic CLI route registers this adapter.
         """
-        digest, auth_id = self._request(task)
+        digest, auth_id = self._request(task, uncertain=True)
         try:
             grant = self._read_authorization(auth_id)
         except Exception:
