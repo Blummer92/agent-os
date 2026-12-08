@@ -438,8 +438,9 @@ def test_production_workflow_needs_a_non_noop_adapter(cli, tmp_path, workflow_da
         )
 
 
+@pytest.mark.parametrize("restart_state", ("unconfirmed", "dispatch_reserved"))
 def test_uncertain_external_result_keeps_parent_running_across_cli_restart(
-    cli_factory, tmp_path, workflow_data,
+    cli_factory, tmp_path, workflow_data, restart_state,
 ):
     """Regression for QA #4274: the parent never terminalizes an unconfirmed claim."""
     from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
@@ -472,6 +473,18 @@ def test_uncertain_external_result_keeps_parent_running_across_cli_restart(
     assert persisted.payload["external_execution_state"] == "unconfirmed"
     assert first.repository.get_workflow(workflow_id).status is WorkflowStatus.RUNNING
 
+    if restart_state == "dispatch_reserved":
+        # Model a committed launch reservation. The separate worker-process
+        # tests prove the atomic reservation and one-permit behavior.
+        with sqlite3.connect(tmp_path / "workflow.db") as connection:
+            changed = connection.execute(
+                "UPDATE tasks SET payload = json_set(payload, '$.external_execution_state', ?) "
+                "WHERE id = ? AND status = ? AND execution_claim_token IS NOT NULL",
+                (restart_state, "task-1", TaskStatus.RUNNING.value),
+            )
+            assert changed.rowcount == 1
+    assert first.repository.get_task("task-1").payload["external_execution_state"] == restart_state
+
     # A restarted CLI process sees the same durable marker but never launches
     # the worker again or calls terminal workflow settlement.
     restarted = cli_factory()
@@ -482,6 +495,7 @@ def test_uncertain_external_result_keeps_parent_running_across_cli_restart(
     assert second["unreconciled_task_ids"] == ["task-1"]
     assert second["final_status"] == WorkflowStatus.RUNNING.value
     assert attempted == ["task-1"]
+    assert restarted.repository.get_task("task-1").payload["external_execution_state"] == restart_state
     assert restarted.repository.get_workflow(workflow_id).status is WorkflowStatus.RUNNING
 
 

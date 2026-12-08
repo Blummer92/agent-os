@@ -683,7 +683,7 @@ class WorkflowSchedulerCLI:
             unconfirmed = sorted(
                 t.id for t in live_tasks
                 if t.id in in_flight_elsewhere
-                and t.payload.get("external_execution_state") == "unconfirmed"
+                and t.payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
             )
             reason = (
                 "external_execution_outcome_uncertain" if unconfirmed
