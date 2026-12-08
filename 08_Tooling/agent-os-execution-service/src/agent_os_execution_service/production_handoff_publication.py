@@ -208,7 +208,7 @@ def publish_production_handoff(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = _prepare_current_candidate_packet(
+        prepared = prepare_current_candidate_packet(
             packet=packet,
             issue_reader=issue_reader,
             repository_reader=repository_reader,
@@ -383,7 +383,7 @@ def _repository_observation(*, config, packet, capsule, payload, evaluated_at, r
     )
 
 
-def _prepare_current_candidate_packet(*, packet, issue_reader, repository_reader, observation, now):
+def prepare_current_candidate_packet(*, packet, issue_reader, repository_reader, observation, now):
     """Reuse the exact current-issue candidate rebuild for each trusted host path.
 
     Issue/dependency reads and packet construction remain with their existing
@@ -413,6 +413,10 @@ def _prepare_current_candidate_packet(*, packet, issue_reader, repository_reader
         external_build_sha=packet.external_build_sha,
         compiler_evaluated_at=now,
     )
+
+
+# Preserve the original callable identity for existing imports and test consumers.
+_prepare_current_candidate_packet = prepare_current_candidate_packet
 
 
 def _rebuild_approval(prepared, packet, capsule, evaluated_at, repository_observation):

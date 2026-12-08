@@ -32,7 +32,7 @@ from .production_handoff_publication import (
     _pilot_input,
     _rebuild_advisory,
     _rebuild_approval,
-    _prepare_current_candidate_packet,
+    prepare_current_candidate_packet,
     _repository_observation,
 )
 from .production_host_bootstrap import (
@@ -125,7 +125,7 @@ def run_production_authorized_validation(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = _prepare_current_candidate_packet(
+        prepared = prepare_current_candidate_packet(
             packet=packet,
             issue_reader=issue_reader,
             repository_reader=repository_reader,

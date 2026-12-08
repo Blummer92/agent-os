@@ -99,7 +99,7 @@ from .production_handoff_publication import (
     _bundle_payload,
     _rebuild_advisory,
     _rebuild_approval,
-    _prepare_current_candidate_packet,
+    prepare_current_candidate_packet,
     _repository_observation,
     _runtime_inputs,
 )
@@ -278,7 +278,7 @@ def activate_first_publication_from_host(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(issue_transport)
-        prepared = _prepare_current_candidate_packet(
+        prepared = prepare_current_candidate_packet(
             packet=packet,
             issue_reader=issue_reader,
             repository_reader=repository_reader,
