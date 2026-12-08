@@ -698,17 +698,23 @@ def test_caller_cannot_assert_materiality_or_admission():
     assert "specialized_knowledge_required" not in request().envelope_payload()
 
 
-def test_unavailable_safe_fallback_is_not_admitted_without_independent_verification():
-    fallback = lambda e, r: sufficient_result(e, r, status="unavailable-safe-fallback", selected_lesson_ids=[],
-                                              selected_lessons=[], notion_read_performed=False)
-    gateway, store, backend, _ = build(producer=fallback)
+@pytest.mark.parametrize("verified", [False, True])
+@pytest.mark.parametrize("legacy_admission_flag", [False, True])
+def test_provider_unavailability_stops_before_backend(verified, legacy_admission_flag):
+    def fallback(envelope, request_id):
+        return sufficient_result(
+            envelope, request_id, status="unavailable-safe-fallback",
+            selected_lesson_ids=[], selected_lessons=[], notion_read_performed=False,
+            substantial_hypothesis_admissible=legacy_admission_flag,
+        )
+
+    gateway, _, backend, _ = build(
+        producer=fallback, verify_canonical_unavailability=lambda req, res: verified,
+    )
     out = gateway.invoke(request())
-    assert (out.admitted, out.reason) == (False, "canonical-unavailability-not-verified") and backend.calls == []
-    gateway, store, backend, _ = build(producer=fallback, verify_canonical_unavailability=lambda req, res: True)
-    assert gateway.invoke(request()).admitted is True and len(backend.calls) == 1
-    gateway, store, backend, _ = build(producer=fallback, verify_canonical_unavailability=lambda req, res: True)
-    out = gateway.invoke(request(task_reference="fix a typo", library_hints=(), language_hints=(), capability_keywords=()))
-    assert (out.admitted, out.reason) == (False, "nonmaterial-fallback") and backend.calls == []
+    assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted")
+    assert backend.calls == []
+    assert gateway.stats.receipts_issued == 0
 
 
 def test_repository_outside_the_allow_list_is_refused_before_any_ingress():

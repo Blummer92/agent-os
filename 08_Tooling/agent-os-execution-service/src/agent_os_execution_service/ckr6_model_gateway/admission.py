@@ -47,7 +47,7 @@ class Ckr6Admitter:
         self._clock = clock
         self._sleep = sleep
         self.verify_failed_attempt = verify_failed_attempt
-        self._verify_unavailability = verify_canonical_unavailability
+        # The constructor retains the verifier argument for existing callers.
         self._lookup_staged_issue_start = lookup_staged_issue_start
 
     # ------------------------------------------------------------------ helpers
@@ -285,8 +285,7 @@ class Ckr6Admitter:
             else:
                 raise StopBoundary("repair-reentry-outcome-not-admissible")
         else:
-            kind = {"sufficient": "material", "not-needed": "nonmaterial",
-                    "unavailable-safe-fallback": "fallback"}.get(str(status), "")
+            kind = {"sufficient": "material", "not-needed": "nonmaterial"}.get(str(status), "")
             if not kind:
                 raise StopBoundary("issue-start-status-not-admissible")
         if kind == "nonmaterial":
@@ -320,14 +319,4 @@ class Ckr6Admitter:
                     not isinstance(lessons, list)
                     or [l.get("lesson_id") if isinstance(l, Mapping) else None for l in lessons] != list(selected)):
                 raise StopBoundary("selection-incoherent")
-        else:  # fallback
-            if not assessment_required:
-                raise StopBoundary("nonmaterial-fallback")
-            try:
-                verified = self._verify_unavailability is not None and self._verify_unavailability(request, result) is True
-            except Exception:  # noqa: BLE001
-                verified = False
-            if not verified:
-                raise StopBoundary("canonical-unavailability-not-verified")
-            trace.record("canonical-unavailability-verified")
         return selected

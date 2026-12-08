@@ -37,7 +37,6 @@ _ADMISSIBLE = frozenset(
     {
         LessonRetrievalStatus.NOT_NEEDED,
         LessonRetrievalStatus.SUFFICIENT,
-        LessonRetrievalStatus.UNAVAILABLE_SAFE_FALLBACK,
     }
 )
 

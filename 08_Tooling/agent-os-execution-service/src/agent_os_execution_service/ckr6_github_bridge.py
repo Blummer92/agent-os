@@ -1040,7 +1040,7 @@ _AUTHORITY_FLAGS = (
     "side_effects_performed",
 )
 # Mirrors ISSUE_START_LESSON_PREFLIGHT.md "Admission signal".
-_ISSUE_START_ADMITTING = frozenset({"not-needed", "sufficient", "unavailable-safe-fallback"})
+_ISSUE_START_ADMITTING = frozenset({"not-needed", "sufficient"})
 # Mirrors RetryReentryOutcome admitting values (failed-repair-lesson-reentry.md).
 _RETRY_ADMITTING = frozenset({"consumed", "not-material"})
 # Canonical activate_repair_retry_lessons._retry_outcome mapping; preserve
@@ -1171,7 +1171,8 @@ def _check_admission_semantics(payload: Mapping[str, object], operation: str) ->
             raise ValueError("issue-start result must not claim mutation admission")
         if type(status) is not str:
             raise ValueError("CKR6 result status must be a string")
-        if admissible != (status in _ISSUE_START_ADMITTING):
+        # Older producers marked fallback admissible. Keep it as STOP evidence.
+        if status != "unavailable-safe-fallback" and admissible != (status in _ISSUE_START_ADMITTING):
             raise ValueError("CKR6 result status contradicts its admission flag")
     elif operation == "failed-repair":
         if admissible not in (None, False):
@@ -1415,8 +1416,7 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     bucket (an empty ranked set is INSUFFICIENT) and deduplicates identities
     before selection -- so this changes no real-traffic behavior; it closes
     the consumer gap where a forged sufficient-with-empty record admitted.
-    ``not-needed`` and ``unavailable-safe-fallback`` legitimately carry empty
-    selections.
+    Provider unavailability blocks admission, including legacy fallback records.
 
     #4254: issue start and failed-repair re-entry always require an
     independent relevance assessment, so ``not-needed`` admits only with the
@@ -1424,6 +1424,8 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     A legacy zero-read or caller-opt-out ``not-needed`` record is stale
     evidence and stays blocked.
     """
+    if payload.get("status") == "unavailable-safe-fallback":
+        return False
     if payload.get("status") == "not-needed" and not result_proves_complete_assessment(payload):
         return False
     if payload.get("operation") == "issue-start":
