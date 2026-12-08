@@ -60,6 +60,7 @@ def task(current):
             "ruleset_id": RULESET_ID,
             "expected_prestate_sha256": mutation_prestate_sha256(current),
             "authorization_id": "authorized:19123362",
+            "external_execution_state": "unconfirmed",
         },
     )
 
@@ -399,3 +400,119 @@ def test_prearmed_enforcement_claim_recovers_and_settles_atomically(tmp_path):
     events = restarted.get_audit_log(task_id=candidate.id)
     assert len([e for e in events if e["event_type"] == "task_completed"]) == 1
     restarted.close()
+
+
+def test_unarmed_direct_execution_never_reaches_protected_transport():
+    """A marker-free task must not bypass the atomic claim prearm path."""
+    state = prestate()
+    transport = Transport(state)
+    current = task(state)
+    current.payload.pop("external_execution_state")
+    calls = []
+    a = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda *_: calls.append("grant") or grant(state),
+        verify_effective_protection=lambda *_: calls.append("verify") or True,
+        assert_exclusive_writer=lambda *_: calls.append("fence") or True,
+        token="fake-test-token",
+        http_get=lambda *_: calls.append("GET"),
+        http_put=lambda *_: calls.append("PUT"),
+    )
+    outcome = a.execute(current)
+    assert outcome["status"] == "failure"
+    assert outcome["message"] == "enforcement-request-invalid"
+    assert calls == []
+
+
+def test_executor_prearms_ruleset_and_normal_completion_clears_marker(tmp_path):
+    """Positive path must work with real Executor and durable SQLite prearm."""
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
+
+    state = prestate()
+    transport = Transport(state)
+    repo = SQLiteRepository(str(tmp_path / "claim.sqlite"))
+    current = replace(task(state), status=TaskStatus.DRAFT, lease_lock=None)
+    current.payload.pop("external_execution_state")
+    repo.create_task(current)
+    repo.create_approval_request(ApprovalRequest(
+        id="enforcement-prearm-approved", task_id=current.id,
+        requested_by="system", decision=ApprovalDecision.APPROVED,
+    ))
+    try:
+        a = adapter(state, transport)
+        observed = []
+        original_put = transport.put
+        def assert_prearmed_then_put(*args):
+            claimed = repo.get_task(current.id)
+            observed.append((claimed.status, claimed.payload.get("external_execution_state")))
+            return original_put(*args)
+        a._transport._http_put = assert_prearmed_then_put
+        outcome = Executor(a, repo, AuditLogger(repo)).execute(repo.get_task(current.id))
+        saved = repo.get_task(current.id)
+        assert outcome.success is True
+        assert observed == [(TaskStatus.RUNNING, "unconfirmed")]
+        assert transport.puts == [{"enforcement": "active"}]
+        assert saved.status is TaskStatus.COMPLETED and saved.lease_lock is None
+        assert "external_execution_state" not in saved.payload
+        assert saved.payload["result"]["effective_protection_verified"] is True
+    finally:
+        repo.close()
+
+
+def test_accepted_write_lost_readback_recovers_after_reopen_without_second_put(tmp_path):
+    """Original claim, independent read-only receipt and audit settle once."""
+    import sqlite3
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
+
+    state = prestate()
+    transport = Transport(state)
+    repo_path = str(tmp_path / "reconcile.sqlite")
+    first = SQLiteRepository(repo_path)
+    current = replace(task(state), status=TaskStatus.DRAFT, lease_lock=None)
+    current.payload.pop("external_execution_state")
+    first.create_task(current)
+    first.create_approval_request(ApprovalRequest(
+        id="enforcement-reconcile-approved", task_id=current.id,
+        requested_by="system", decision=ApprovalDecision.APPROVED,
+    ))
+    original_get = transport.get
+    def post_put_outage(*args):
+        if transport.puts:
+            raise OSError("test readback outage")
+        return original_get(*args)
+    a = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda *_: grant(state),
+        verify_effective_protection=lambda *_: True,
+        assert_exclusive_writer=lambda *_: True,
+        token="fake-test-token", http_get=post_put_outage, http_put=transport.put,
+    )
+    try:
+        result = Executor(a, first, AuditLogger(first)).execute(first.get_task(current.id))
+        assert result.blockers == ["external_execution_outcome_uncertain"]
+        assert first.get_task(current.id).status is TaskStatus.RUNNING
+    finally:
+        first.close()
+
+    with sqlite3.connect(repo_path) as conn:
+        token = conn.execute(
+            "SELECT execution_claim_token FROM tasks WHERE id = ?", (current.id,),
+        ).fetchone()[0]
+    reopened = SQLiteRepository(repo_path)
+    try:
+        a = adapter(state, transport)
+        assert a.reconcile_claimed(reopened, claim_token="wrong-token") is False
+        assert a.reconcile_claimed(reopened, claim_token=token) is True
+        assert a.reconcile_claimed(reopened, claim_token=token) is False
+        saved = reopened.get_task(current.id)
+        assert saved.status is TaskStatus.COMPLETED and saved.lease_lock is None
+        assert "external_execution_state" not in saved.payload
+        assert transport.puts == [{"enforcement": "active"}]
+        events = reopened.get_audit_log(task_id=current.id)
+        assert len([ev for ev in events if ev["event_type"] == "task_completed"]) == 1
+    finally:
+        reopened.close()
