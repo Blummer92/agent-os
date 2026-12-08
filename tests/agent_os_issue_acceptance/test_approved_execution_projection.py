@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import inspect
 import json
 import socket
@@ -288,18 +289,42 @@ def test_identity_is_deterministic_and_excludes_projection_timestamp():
 
 
 def test_serialization_is_canonical_utf8_with_one_trailing_newline():
-    projection = _build().projection
-    assert projection is not None
-
+    original = _build().projection
+    assert original is not None
+    nodes = ("issue-407", "issue-408")
+    sequences = {
+        "supplied_node_ids": nodes,
+        "allowed_files": ("alpha.py", "beta.py"),
+        "forbidden_paths": ("archive/**", "private/**"),
+        "required_tests": ("echo alpha", "echo café"),
+    }
+    projection = replace(
+        original,
+        **sequences,
+        cohort_summaries=(replace(original.cohort_summaries[0], node_ids=nodes),),
+        projection_id="",
+    )
     encoded = serialize_approved_execution_projection(projection)
     payload = json.loads(encoded)
-    assert encoded.endswith(b"\n")
-    assert not encoded.endswith(b"\n\n")
-    assert b"\n" not in encoded[:-1]
-    assert payload["projection_id"] == projection.projection_id
+    assert {key: payload[key] for key in sequences} == {
+        key: list(values) for key, values in sequences.items()
+    }
+    assert encoded == _expected_projection_json(payload) + b"\n"
     assert payload["complete"] is True
     assert payload["authoritative"] is False
-    assert list(payload) == sorted(payload)
+    excluded = {
+        "projection_id", "projected_at", "complete", "authoritative",
+        "execution_authorized", "side_effects_performed",
+    }
+    semantic = {key: value for key, value in payload.items() if key not in excluded}
+    digest = hashlib.sha256(_expected_projection_json(semantic)).hexdigest()
+    assert payload["projection_id"] == f"approved-execution-projection:{digest}"
+
+
+def _expected_projection_json(value: object) -> bytes:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
 
 
 @pytest.mark.parametrize(
