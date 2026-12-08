@@ -34,6 +34,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import venv
@@ -352,13 +353,19 @@ def install_runtime(
     return python, outside_repository
 
 
-def _tree_snapshot(*roots: Path) -> dict[str, tuple[int, int]]:
-    return {
-        str(path): (path.stat().st_mtime_ns, path.stat().st_size)
-        for root in roots
-        for path in root.rglob("*")
-        if "__pycache__" not in path.parts
-    }
+def _tree_snapshot(*roots: Path) -> dict[str, tuple[int, int, int]]:
+    snapshot = {}
+    for root in roots:
+        for path in root.rglob("*"):
+            if "__pycache__" in path.parts:
+                continue
+            info = path.lstat()
+            # A first import can create an ignored cache and touch its parent.
+            snapshot[str(path)] = (
+                (info.st_mode, 0, 0) if stat.S_ISDIR(info.st_mode)
+                else (info.st_mode, info.st_mtime_ns, info.st_size)
+            )
+    return snapshot
 
 
 def test_building_a_wheel_leaves_the_checkout_untouched(tmp_path: Path) -> None:
