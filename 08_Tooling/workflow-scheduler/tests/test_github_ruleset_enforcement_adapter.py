@@ -16,7 +16,7 @@ from workflow_scheduler.adapters.github_ruleset_enforcement_adapter import (
     GitHubRulesetEnforcementAdapter,
     VerifiedEnforcementAuthorization,
 )
-from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 
