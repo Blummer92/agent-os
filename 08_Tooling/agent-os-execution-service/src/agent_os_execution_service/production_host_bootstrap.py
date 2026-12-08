@@ -421,6 +421,24 @@ class ProductionHostBootstrap:
     authorization_transport: ExecutionAuthorizationSourceTransport
     runtime_request: RuntimeExecutionRequest | None = None
 
+    def _canonical_admission_kwargs(
+        self, binding: _InvocationRuntimeConfigurationBinding,
+    ) -> dict[str, object]:
+        """Forward the same trusted currentness sources to both existing paths."""
+        return {
+            "lease_directory": str(self.configuration.lease_directory),
+            "route_decision_reader": self.sources.route_decision,
+            "handoff_reader": self.sources.handoff,
+            "checkpoint_reader": self.sources.checkpoint,
+            "resume_plan_reader": self.sources.resume_plan,
+            "candidate_packet_rebuilder": self.sources.candidate_packet,
+            "runtime_configuration_builder": binding.build,
+            "pilot_input_builder": self.sources.pilot_input,
+            "authorization_transport": self.authorization_transport,
+            "evaluated_at": self.evaluated_at,
+            "runtime_request": self.runtime_request,
+        }
+
     def governed_resume_bindings(
         self,
         *,
@@ -457,23 +475,13 @@ class ProductionHostBootstrap:
             ) from exc
         binding = _InvocationRuntimeConfigurationBinding(self.sources.runtime_configuration)
         return build_production_governed_resume_bindings(
-            lease_directory=str(self.configuration.lease_directory),
-            route_decision_reader=self.sources.route_decision,
-            handoff_reader=self.sources.handoff,
-            checkpoint_reader=self.sources.checkpoint,
-            resume_plan_reader=self.sources.resume_plan,
-            candidate_packet_rebuilder=self.sources.candidate_packet,
-            runtime_configuration_builder=binding.build,
-            pilot_input_builder=self.sources.pilot_input,
-            authorization_transport=self.authorization_transport,
+            **self._canonical_admission_kwargs(binding),
             runtime_configuration_provider=binding.provide,
-            evaluated_at=self.evaluated_at,
             cancelled=cancelled,
             git_runner=git_runner,
             process_cancelled=process_cancelled,
             changed_paths_inspector=changed_paths_inspector,
             dependency_command_runner=dependency_command_runner,
-            runtime_request=self.runtime_request,
             completion_store=completion_store,
         )
 
@@ -488,17 +496,7 @@ class ProductionHostBootstrap:
         self._require_bound_store_root()
         binding = _InvocationRuntimeConfigurationBinding(self.sources.runtime_configuration)
         return build_production_admission_providers(
-            lease_directory=str(self.configuration.lease_directory),
-            route_decision_reader=self.sources.route_decision,
-            handoff_reader=self.sources.handoff,
-            checkpoint_reader=self.sources.checkpoint,
-            resume_plan_reader=self.sources.resume_plan,
-            candidate_packet_rebuilder=self.sources.candidate_packet,
-            runtime_configuration_builder=binding.build,
-            pilot_input_builder=self.sources.pilot_input,
-            authorization_transport=self.authorization_transport,
-            evaluated_at=self.evaluated_at,
-            runtime_request=self.runtime_request,
+            **self._canonical_admission_kwargs(binding),
         )
 
     def _require_bound_store_root(self) -> None:
