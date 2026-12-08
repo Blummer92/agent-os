@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 from workflow_scheduler.adapters import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.execution.retry_manager import RetryManager
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.governance import StopConditionChecker
 from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
@@ -20,15 +21,6 @@ from workflow_scheduler.time_utils import utc_now
 
 _CONTRACT_RESULT_STATUSES = frozenset({"success", "failure", "retryable", "blocked", "approval-required"})
 _STORE_ERRORS = (sqlite3.Error, OSError)
-
-
-class ExternalExecutionOutcomeUncertain(RuntimeError):
-    """The external worker may have side effects; do not settle or release its claim.
-
-    An adapter raises this only when it cannot independently confirm the
-    process has terminated or the external operation's outcome is known.
-    Recovery must reconcile the durable execution identity before retrying.
-    """
 
 
 def _is_contract_result(raw: Any) -> bool:
