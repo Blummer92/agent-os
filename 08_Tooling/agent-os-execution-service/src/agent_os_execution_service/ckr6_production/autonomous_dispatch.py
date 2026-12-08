@@ -370,25 +370,22 @@ class DurableHeadDispatcher:
 
     def _complete_verified(self, claim: HeadClaim, *, verify_evidence):
         """Mark the current generation done only after the consumer verifies evidence."""
-        try:
-            if verify_evidence() is not True:
+        def require_evidence():
+            try:
+                verified = verify_evidence()
+            except DispatchBlocked:
+                raise
+            except Exception:
+                raise DispatchBlocked("ckr6-dispatch-publication-unavailable") from None
+            if verified is not True:
                 raise DispatchBlocked("ckr6-dispatch-publication-unverified")
-        except DispatchBlocked:
-            raise
-        except Exception:
-            raise DispatchBlocked("ckr6-dispatch-publication-unavailable") from None
+        require_evidence()
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             self._assert_claim(con, claim, "publishing")
             # Recheck while holding the store lock; a stale worker's lease
             # generation can never complete a newer attempt.
-            try:
-                if verify_evidence() is not True:
-                    raise DispatchBlocked("ckr6-dispatch-publication-unverified")
-            except DispatchBlocked:
-                raise
-            except Exception:
-                raise DispatchBlocked("ckr6-dispatch-publication-unavailable") from None
+            require_evidence()
             con.execute("UPDATE head_attempts SET status='done',lease_until=0 WHERE seq=?", (claim.seq,))
             con.execute("COMMIT")
 

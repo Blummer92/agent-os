@@ -288,15 +288,30 @@ def test_dispatch_new_head_supersedes_stale_worker(env):
     assert b.head_sha == B
 
 
-def test_dispatch_requires_readback_before_completion(env):
+@pytest.mark.parametrize(("observations", "reason"), [
+    ((False,), "publication-unverified"),
+    ((True, False), "publication-unverified"),
+    ((True, None), "publication-unavailable"),
+])
+def test_dispatch_requires_readback_before_completion(env, observations, reason):
     queue, _, transport = env
     queue.enqueue_current(transport=transport, repository=REPO,
                           pr_number=PR, issue_number=ISSUE, now=100)
     a = queue.claim(repository=REPO, pr_number=PR, now=100)
     queue.produced(a, b"signed-receipt")
     b = queue.claim(repository=REPO, pr_number=PR, now=101)
-    with pytest.raises(DispatchBlocked, match="publication-unverified"):
-        queue.completed(b, verify_published=lambda: False)
+    reads = []
+
+    def verify():
+        result = observations[len(reads)]
+        reads.append(result)
+        if result is None:
+            raise OSError("fixture provider unavailable")
+        return result
+
+    with pytest.raises(DispatchBlocked, match=reason):
+        queue.completed(b, verify_published=verify)
+    assert reads == list(observations)
     queue.completed(b, verify_published=lambda: True)
     assert queue.claim(repository=REPO, pr_number=PR, now=102) is None
 
