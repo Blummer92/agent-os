@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import inspect
 import json
 import socket
@@ -1109,3 +1110,61 @@ def test_reverified_projection_rejects_forged_in_memory_binding() -> None:
     )
     with pytest.raises(ValueError, match="projection_id"):
         serialize_approved_execution_projection(projection)
+
+
+
+def test_projection_wire_allowed_files_keeps_exact_array() -> None:
+    original = _build().projection
+    assert original is not None
+    projection = replace(
+        original,
+        projection_id="",
+        allowed_files=("tests/sample-a.py", "tests/sample-b.py"),
+    )
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    assert wire["allowed_files"] == list(projection.allowed_files)
+
+
+def test_projection_wire_supplied_node_ids_keeps_exact_array() -> None:
+    projection = _build().projection
+    assert projection is not None
+    assert projection.supplied_node_ids
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    assert wire["supplied_node_ids"] == list(projection.supplied_node_ids)
+
+
+def test_projection_wire_required_tests_preserves_multiple_command_order() -> None:
+    original = _build().projection
+    assert original is not None
+    projection = replace(
+        original,
+        projection_id="",
+        required_tests=("python -m pytest tests/first.py", "python -m pytest tests/second.py"),
+    )
+    assert len(projection.required_tests) == 2
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    assert wire["required_tests"] == list(projection.required_tests)
+
+
+def test_projection_wire_has_independent_canonical_bytes_and_content_id() -> None:
+    projection = _build().projection
+    assert projection is not None
+    encoded = serialize_approved_execution_projection(projection)
+    wire = json.loads(encoded)
+    independent_canonical = json.dumps(
+        wire, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8") + b"\n"
+    assert encoded == independent_canonical
+
+    semantic = dict(wire)
+    for key in (
+        "projection_id", "projected_at", "complete", "authoritative",
+        "execution_authorized", "side_effects_performed",
+    ):
+        del semantic[key]
+    expected_id = "approved-execution-projection:" + hashlib.sha256(
+        json.dumps(
+            semantic, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+    ).hexdigest()
+    assert projection.projection_id == expected_id
