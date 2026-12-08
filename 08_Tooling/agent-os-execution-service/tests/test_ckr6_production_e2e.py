@@ -66,12 +66,13 @@ def stage_worker_script(script, source=WORKER):
 
 
 def assert_observation_and_worker_requests(sim, service, observation):
-    # Task observation is advisory; the worker makes one fresh admission.
-    assert sim.posts == 2
-    (worker_post,) = [e["comment_id"] for e in service.gateway.trace_log if e["event"] == "request-posted"]
-    assert worker_post != observation.request_comment_id
+    # Fresh admission independently rereads and reuses the one host request.
+    assert sim.posts == 1
+    (reused,) = [e["comment_id"] for e in service.gateway.trace_log if e["event"] == "staged-request-reused"]
+    assert reused == observation.request_comment_id
+    assert not any(e["event"] == "request-posted" for e in service.gateway.trace_log)
     requests = {c["id"] for c in sim.comments if c["body"].startswith(bridge.COMMAND_PREFIX)}
-    assert requests == {observation.request_comment_id, worker_post}
+    assert requests == {observation.request_comment_id}
 
 
 def plain_subprocess_spawner(argv, *, pass_fds, env):
@@ -129,13 +130,18 @@ def actions_routes(head: str, zip_bytes: bytes, observed_at: str) -> dict:
 
 
 @pytest.fixture()
-def stack(tmp_path):
+def stack(tmp_path, request):
     clock = FakeClock()
     pager = PagedNotion([lesson()])
     sim = GitHubApiSim(clock, notion=pager)
     provider = ProviderServer()
     with tls_server(sim.route) as github_base, tls_server(provider.route) as provider_base:
-        env = write_config(tmp_path, provider_base=provider_base, ca_file=CA_FILE)
+        opt = getattr(request, "param", False)
+        env = write_config(
+            tmp_path, provider_base=provider_base, ca_file=CA_FILE,
+            allow_verified_nonmaterial_issue_start=(opt is True),
+            require_verified_task_preflight=(opt == "strict"),
+        )
         github_http = LoopbackRewrite(UrllibHttpClient(timeout=10, max_response_bytes=1 << 22, ca_file=CA_FILE),
                                       github_base)
         service = build_production_ckr6_service(
@@ -280,3 +286,72 @@ def test_e2e_unavailable_lookup_keeps_landing_red_without_blocking_work(stack):
     post_exact_head_request(service, clock, HEAD)
     check, _ = run_ci(service, sim, clock, write_policy(tmp_path / "p"), head=HEAD)
     assert not check.passed and check.reason == "lookup-unavailable"
+
+@pytest.mark.parametrize("stack", [False, True], indirect=True)
+def test_routine_worker_requires_opt_in_and_verified_nonmaterial_receipt(stack):
+    from dataclasses import replace
+
+    service, sim, provider, _, tmp_path = stack
+    host = service.host(spawn_worker=plain_subprocess_spawner)
+    assignment = replace(meta(task_id="routine"), task_reference="Fix a typo.", hints={})
+    session = host.start_task(assignment)
+    assert session.observation.result["status"] == "not-needed"
+    script = stage_worker_script(tmp_path / "routine.py")
+    proc, _server = host.spawn_worker("routine", [sys.executable, "-I", str(script)], prompt_binding="Fix the typo.")
+    out, err = proc.communicate(timeout=120)
+    assert proc.returncode == 0, err
+    report = json.loads(out)
+    assert sim.posts == 1
+    if service.config.allow_verified_nonmaterial_issue_start:
+        assert report["first"]["admitted"] is True
+        (prompt,) = provider.prompts
+        assert "Fix the typo." in prompt and "Do not merge or push." in prompt
+        assert GUIDANCE not in prompt
+        assert len(sim.producer_runs) == 1 and sim.producer_runs[0]["selected"] == []
+        assert sim.notion.queries == []
+    else:
+        assert report["first"]["admitted"] is False
+        assert report["first"]["reason"] == "one-shot-pilot-guidance-required"
+        assert not provider.prompts
+
+
+def test_worker_does_not_replace_a_changed_preflight_request(stack):
+    service, sim, provider, _, tmp_path = stack
+    host = service.host(spawn_worker=plain_subprocess_spawner)
+    obs = host.start_task(meta(task_id="changed")).observation
+    row = next(x for x in sim.comments if x["id"] == obs.request_comment_id)
+    row["body"] += " "
+    script = stage_worker_script(tmp_path / "changed.py")
+    proc, _server = host.spawn_worker("changed", [sys.executable, "-I", str(script)], prompt_binding="Write the patch.")
+    out, err = proc.communicate(timeout=120)
+    assert proc.returncode == 0, err
+    first = json.loads(out)["first"]
+    assert (first["admitted"], first["reason"]) == (False, "request-readback-mismatch:body")
+    assert sim.posts == 1 and not provider.prompts and service.gateway.stats.receipts_issued == 0
+
+@pytest.mark.parametrize("stack", ["strict"], indirect=True)
+def test_strict_preflight_refuses_unavailable_result_before_work_or_edit(stack):
+    from agent_os_execution_service.ckr6_production.host import TaskNotStarted
+
+    service, sim, provider, _, _ = stack
+    sim.producer_enabled = False
+    written = []
+    host = service.host(write_file=lambda *item: written.append(item))
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.run(meta(task_id="blocked"), lambda *_: written.append("work"))
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("blocked", "x.py", b"no")
+    assert not written and not provider.prompts and sim.posts == 1
+
+
+@pytest.mark.parametrize("stack", ["strict"], indirect=True)
+def test_strict_preflight_admits_correlated_result_before_work(stack):
+    service, sim, _, _, _ = stack
+    edits = []
+    host = service.host(write_file=lambda *item: edits.append(item))
+    def work(h, session):
+        assert session.observation.reason == "result-consumed"
+        assert session.observation.result["request_comment_id"] == session.observation.request_comment_id
+        h.edit(session.metadata.task_id, "x.py", b"ok")
+    host.run(meta(task_id="allowed"), work)
+    assert edits == [("x.py", b"ok")] and sim.posts == 1

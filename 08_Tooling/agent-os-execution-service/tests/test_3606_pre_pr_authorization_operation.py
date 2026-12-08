@@ -182,7 +182,9 @@ class _OwnerCommentTransport:
             ExecutionAuthorizationCommentSnapshot(
                 comment_id=index + 1,
                 author_login=OWNER,
+                author_account_id=32861845,
                 created_at=f"2026-08-11T12:0{6 + index}:00Z",
+                updated_at=f"2026-08-11T12:0{6 + index}:00Z",
                 body=body,
             )
             for index, body in enumerate(bodies)
@@ -195,6 +197,7 @@ class _OwnerCommentTransport:
             repository=self.repository,
             issue_number=self.issue_number,
             owner_login=OWNER,
+            owner_account_id=32861845,
             owner_type="User",
             comments_complete=True,
             comments=self.comments,

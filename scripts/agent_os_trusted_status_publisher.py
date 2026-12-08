@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from typing import Any
+from typing import Any, Callable
 
 CONTEXT = "agent-os/trusted-aggregate-pilot"
 SOURCE_PATH = ".github/workflows/agent-os-validation.yml"
@@ -293,15 +293,22 @@ def latest_attempt(repository: str, workflow_id: int, sha: str) -> tuple[int, in
     return newest[1], newest[2]
 
 
-def evaluate(source: dict[str, Any], jobs: list[dict[str, Any]], paths: set[str]) -> dict[str, Any]:
-    if source.get("conclusion") != "success":
+def evaluate(
+    source: dict[str, Any], jobs: list[dict[str, Any]], paths: set[str],
+    *, protected_shadow: bool = False,
+) -> dict[str, Any]:
+    # In shadow mode the legacy final gate intentionally cannot attest the
+    # protected result. Only the underlying validation producers are inputs.
+    allowed = ("success", "failure") if protected_shadow else ("success",)
+    if source.get("conclusion") not in allowed:
         return result("failure", "Source validation run did not finish successfully")
     selected = {}
     # Malformed job entries must yield a fail-closed result, never an
     # AttributeError: a provider record is untrusted until proven otherwise.
     if any(not isinstance(job, dict) for job in jobs):
         return result("error", "Malformed job evidence")
-    for name in JOBS:
+    required_jobs = tuple(name for name in JOBS if name != "Agent OS aggregate gate") if protected_shadow else JOBS
+    for name in required_jobs:
         matches = [j for j in jobs if j.get("name") == name]
         if len(matches) != 1:
             return result("error", f"Required job missing or ambiguous: {name}")
@@ -314,6 +321,8 @@ def evaluate(source: dict[str, Any], jobs: list[dict[str, Any]], paths: set[str]
             return result("error", f"Required job not completed: {name}")
     reuse_observed = False
     for job_name, step_names in REQUIRED_STEPS.items():
+        if job_name not in selected:
+            continue
         steps = selected[job_name].get("steps")
         if not isinstance(steps, list):
             return result("error", f"Step evidence unavailable: {job_name}")
@@ -346,10 +355,15 @@ def evaluate(source: dict[str, Any], jobs: list[dict[str, Any]], paths: set[str]
         return result("pending", "Trust review pending: CI authority files changed; not certified")
     if reuse_observed:
         return result("pending", "Aggregate reuse observed; source producer not independently certified")
+    if protected_shadow:
+        return result("validation-observed", "Source jobs and steps passed; protected proof not checked")
     return result("success", "Trusted pilot: source jobs and steps passed on exact PR head")
 
 
-def decide(event: dict[str, Any], repository: str) -> dict[str, Any]:
+def decide(
+    event: dict[str, Any], repository: str,
+    *, protected_completion: Callable[[str, int, str], bool] | None = None,
+) -> dict[str, Any]:
     source = event.get("workflow_run")
     if not isinstance(source, dict) or source.get("event") != "pull_request":
         return result(None, "Non-PR source: no trusted pilot status published")
@@ -373,14 +387,39 @@ def decide(event: dict[str, Any], repository: str) -> dict[str, Any]:
     jobs = jobs_for_attempt(repository, run_id, attempt)
     if any(j.get("run_id") != run_id or j.get("run_attempt") != attempt for j in jobs):
         return result("error", "Job identity differs from source run attempt")
-    return evaluate(source, jobs, paths)
+    outcome = evaluate(source, jobs, paths, protected_shadow=protected_completion is not None)
+    if protected_completion is None or outcome["state"] != "validation-observed":
+        return outcome
+    if protected_completion(repository, pr["number"], sha) is not True:
+        return result("pending", "Protected CKR6 completion not independently verified")
+    # The protected read can take time. Rebind both provider inputs after it
+    # returns, rather than treating a successful verification as a capability.
+    if (latest_attempt(repository, workflow_id, sha) != (run_id, attempt)
+            or lookup_pr(repository, sha, branch) != pr):
+        return result(None, "Head or source attempt changed during protected verification")
+    return result("shadow-verified", "Observed current validation and protected CKR6; no status published")
+
+
+def read_protected_completion(repository: str, pr_number: int, sha: str) -> bool:
+    """Trusted-host-only reader; never load a status-writer credential."""
+    if os.environ.get("AGENT_OS_CKR6_AUTONOMY") != "enabled":
+        return False
+    from agent_os_execution_service.ckr6_production.autonomous_cli import build_service
+
+    service = build_service(os.environ, with_status_writer=False, verify_status_writer=True)
+    proof = service.verify_completed(pr_number, sha)
+    return (type(proof.pr_number) is int and proof.pr_number == pr_number
+            and proof.repository == repository and proof.head_sha == sha)
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--event", type=Path, default=Path(os.getenv("GITHUB_EVENT_PATH", "")))
     p.add_argument("--repository", default=os.getenv("GITHUB_REPOSITORY", ""))
-    p.add_argument("--publish", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--protected-ckr6-shadow", action="store_true",
+                      help="verify on a protected host without publishing a status")
     args = p.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository):
         raise SystemExit("Invalid repository identity")
@@ -388,8 +427,11 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(event, dict):
         raise SystemExit("Invalid workflow event")
     try:
-        outcome = decide(event, args.repository)
-    except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError, TypeError, KeyError, OSError):
+        if args.protected_ckr6_shadow:
+            outcome = decide(event, args.repository, protected_completion=read_protected_completion)
+        else:
+            outcome = decide(event, args.repository)
+    except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError, TypeError, KeyError, OSError, ImportError):
         # No state should be minted from incomplete/ambiguous provider data.
         # Wrong-typed provider objects (AttributeError/TypeError/KeyError)
         # and missing transport (OSError, e.g. no `gh`) belong to the same
@@ -409,6 +451,8 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("Provider rejected trusted status publication")
     # A published non-certifying pending disposition is a successful reporting
     # operation, NOT a successful trusted attestation. Failures remain red.
+    if args.protected_ckr6_shadow:
+        return 0 if outcome["state"] == "shadow-verified" else 1
     return 0 if outcome["state"] in (None, "success", "pending") else 1
 
 

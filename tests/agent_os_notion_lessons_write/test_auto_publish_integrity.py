@@ -230,3 +230,224 @@ def test_policy_field_allowlist_does_not_expand_protected_capabilities():
         with pytest.raises(ValueError):
             catalog.validate_entry({**original, "properties": {**original["properties"],
                                                               forbidden: "false"}})
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    (None, "independent-active-readback-and-cases-confirmed"),
+    ("dormant", "independent-active-state-invalid"),
+    ("applied", "independent-active-state-invalid"),
+    ("revision", "independent-revision-mismatch"),
+    ("wrong-page", "independent-page-identity-invalid"),
+    ("archived", "independent-page-identity-invalid"),
+    ("wrong-lesson", "independent-lesson-id-mismatch"),
+    ("malformed-lesson", "independent-lesson-id-invalid"),
+    ("missing-trash-state", "independent-page-currentness-unverified"),
+    ("malformed-archive-state", "independent-page-currentness-unverified"),
+    ("wrong-source", "active-readback-source-mismatch"),
+    ("case-mismatch", "independent-active-relevance-invalid"),
+])
+def test_exact_active_readback_reuses_reviewed_cases(fault, reason, monkeypatch):
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    client = DraftClient()
+    receipt = auto.publish_reviewed_create(KEY, expected_digest=digest(), head=HEAD,
+                                          policy=POLICY, client=client, current_main=lambda: HEAD)
+    assert receipt["status"] == "persisted"
+    witness = DraftClient()
+    witness.page = deepcopy(client.page)
+    props = witness.page["properties"]
+    # Simulate an independently issued activation receipt for a later revision.
+    # The earlier publication receipt must never verify the later page.
+    witness.page["last_edited_time"] = "2026-12-07T09:00:00.000Z"
+    witness.page["in_trash"] = False
+    assert verify_persisted_write(receipt, lambda _: witness, expected_request_id=KEY,
+                                  active_source_id=witness.source_id)["reason_code"] == (
+                                      "independent-revision-mismatch")
+    receipt_after_transition = {**receipt, "revision": witness.page["last_edited_time"]}
+    props["Surface Before Work?"]["checkbox"] = fault != "dormant"
+    if fault == "applied":
+        props["Status"]["select"]["name"] = "Applied"
+    elif fault == "revision":
+        witness.page["last_edited_time"] = "2026-12-07T10:00:00.000Z"
+    elif fault == "wrong-page":
+        witness.page["id"] = "f" * 32
+    elif fault == "archived":
+        witness.page["archived"] = True
+    elif fault == "wrong-lesson":
+        props["Lesson ID"]["unique_id"]["number"] += 1
+    elif fault == "malformed-lesson":
+        props["Lesson ID"]["unique_id"] = "not an object"
+    elif fault == "missing-trash-state":
+        del witness.page["in_trash"]
+    elif fault == "malformed-archive-state":
+        witness.page["archived"] = "false"
+    elif fault == "case-mismatch":
+        other = relevance._AUTOMATIC_CASES[KEY]
+        monkeypatch.setitem(relevance._AUTOMATIC_CASES, KEY, (*other[:2], other[3], other[2]))
+
+    source = "f" * 32 if fault == "wrong-source" else witness.source_id
+    result = verify_persisted_write(receipt_after_transition, lambda _: witness, expected_request_id=KEY,
+                                    active_source_id=source)
+    assert result["reason_code"] == reason
+    assert result.get("active_readback_and_cases_verified", False) is (fault is None)
+    assert result.get("live_retrieval_verified", False) is False
+    assert result["activation_authorized"] is False
+    assert result["write_causality_established"] is False
+    assert "reserve" not in witness.calls and "write" not in witness.calls
+
+
+def test_active_readback_requires_independent_target_context():
+    factory = lambda _: pytest.fail("unexpected provider read")
+    checks = (
+        {"active_source_id": "1" * 32},
+        {"active_source_id": "not-a-notion-id", "expected_request_id": KEY},
+        {"active_source_id": "1" * 32, "expected_request_id": KEY, "require_dormant": True},
+    )
+    for args in checks:
+        assert verify_persisted_write({}, factory, **args)["reason_code"] == "active-readback-context-invalid"
+
+
+def _staged_reviewed_create(client, *, grant=lambda *_: True, reader_factory=None,
+                            main_is_protected=lambda: True, change_entry=None, record_verified=lambda *_: True,
+                            reviewed_manifest=lambda *_: manifest(KEY), current_main=lambda: HEAD):
+    entry = catalog.entry_for(KEY)
+    staged = {
+        "repository": auto.REPOSITORY, "assignment_id": "assignment-1", "issue_number": 4254,
+        "pr_number": 4268, "head_sha": BASE, "publication_authorized": False, "activation_authorized": False,
+        "outcome": {"status": "reusable-new", "lesson_proposal": {
+            "catalog_ready": True, "operation": "create",
+            "catalog_entry_draft": {"target_lesson_id": None, "properties": dict(entry["properties"])},
+        }},
+    }
+    if change_entry is not None:
+        change_entry(staged["outcome"]["lesson_proposal"]["catalog_entry_draft"]["properties"])
+    return auto.publish_staged_reviewed_create(
+        "ckr6-learning-v1:" + "1" * 64, lambda _key: deepcopy(staged), read_reviewed_manifest=reviewed_manifest,
+        head=HEAD, source_id=client.source_id, policy=POLICY, client=client,
+        current_main=current_main, main_is_protected=main_is_protected, grant_is_current=grant,
+        reader_factory=reader_factory or (lambda _key: deepcopy(client)), record_verified=record_verified,
+    )
+
+
+@pytest.mark.parametrize("protection,grant", [(True, False), (False, True)])
+def test_staged_create_requires_live_protection_and_grant(protection, grant):
+    client = DraftClient()
+    assert _staged_reviewed_create(client, grant=lambda *_: grant,
+                                   main_is_protected=lambda: protection) == "learning-publication-blocked"
+    assert client.calls == []
+
+
+def test_staged_create_refuses_different_content_before_client_access():
+    client = DraftClient()
+    assert _staged_reviewed_create(client, change_entry=lambda values: values.update({
+        "Guardrail": "Not the reviewed guardrail",
+    })) == "learning-publication-blocked"
+    assert client.calls == []
+
+
+def test_staged_create_rechecks_revocation_after_reservation():
+    client = DraftClient()
+    grants = iter([True, True, False])
+    assert _staged_reviewed_create(client, grant=lambda *_: next(grants)) == "learning-publication-blocked"
+    assert client.calls.count("reserve") == 1
+    assert "write" not in client.calls
+
+
+def test_staged_create_checks_current_grant_last_before_provider_write():
+    client = DraftClient()
+
+    def current_main():
+        client.calls.append("main")
+        return HEAD
+
+    def grant(*_):
+        client.calls.append("grant")
+        return True
+
+    assert _staged_reviewed_create(client, grant=grant, current_main=current_main) == "learning-publication-verified"
+    assert client.calls[client.calls.index("write") - 1] == "grant"
+
+
+def test_staged_create_replays_by_readback_without_another_post():
+    client = DraftClient()
+    assert _staged_reviewed_create(client) == "learning-publication-verified"
+    assert _staged_reviewed_create(client) == "learning-existing-lesson-verified"
+    assert client.calls.count("reserve") == client.calls.count("write") == 1
+
+
+def test_staged_create_requires_independent_readback_even_after_post():
+    client = DraftClient()
+    def read_unavailable(_key):
+        raise OSError("not available")
+    receipts = []
+    def record(key, receipt):
+        receipts.append((key, receipt))
+        return True
+    assert _staged_reviewed_create(client, reader_factory=read_unavailable,
+                                   record_verified=record) == "learning-publication-unconfirmed"
+    assert receipts == []
+    assert client.calls.count("write") == 1
+    assert _staged_reviewed_create(client, record_verified=record) == "learning-existing-lesson-verified"
+    assert len(receipts) == 1 and receipts[0][1]["existing"] is True
+    assert receipts[0][1]["page_id"] == client.page["id"]
+    assert client.calls.count("write") == 1
+
+
+
+def test_staged_create_without_durable_success_record_is_unconfirmed():
+    client = DraftClient()
+    assert _staged_reviewed_create(client, record_verified=lambda *_: False) == "learning-publication-unconfirmed"
+    assert _staged_reviewed_create(client) == "learning-existing-lesson-verified"
+    assert client.calls.count("write") == 1
+
+
+
+def test_staged_create_requires_existing_reviewed_enrollment():
+    client = DraftClient()
+    assert _staged_reviewed_create(client, reviewed_manifest=lambda *_: manifest()) == "learning-publication-blocked"
+    assert client.calls == []
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("none", None),
+    ("wrong-digest", "novel-create-digest-mismatch"),
+    ("activation-property", "novel-create-content-invalid"),
+    ("missing-metadata", "writer-relevance-metadata-incomplete"),
+    ("missing-applicability", "lesson-applicability-incomplete"),
+    ("known-id", "novel-create-known-id-refused"),
+    ("positive-as-negative", "unrelated-task-false-positive"),
+])
+def test_novel_create_qualification_is_digest_bound_and_non_authorizing(fault, reason):
+    from dataclasses import replace
+
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import (
+        _automatic_requests, qualify_unenrolled_create,
+    )
+
+    # Fictional novel content, never accessed by catalog ID. Use the existing
+    # fixture scenarios to exercise the actual CKR11 normalizer and CKR2 selector.
+    reviewed = catalog.entry_for(KEY)
+    novel = {"target_lesson_id": None, "properties": dict(reviewed["properties"])}
+    novel["properties"]["Lesson Learned"] = "Keep Git copy sources unchanged when projecting changed paths"
+    positive, negative = _automatic_requests(KEY)
+
+    if fault == "activation-property":
+        novel["properties"]["Surface Before Work?"] = True
+    elif fault == "missing-metadata":
+        del novel["properties"]["Area"]
+    elif fault == "missing-applicability":
+        del novel["properties"][catalog.SUPPORTING_CASES]
+    elif fault == "known-id":
+        positive = (replace(positive[0], known_knowledge_refs=("LL-93",)),)
+    elif fault == "positive-as-negative":
+        negative = (positive[0],)
+    expected = "0" * 64 if fault == "wrong-digest" else auto.reviewed_entry_digest(novel)
+    result = qualify_unenrolled_create(
+        json.loads(json.dumps(novel)), expected_entry_digest=expected,
+        positive_requests=positive, hard_negative_requests=negative,
+    )
+    if reason is None:
+        assert result.qualified is True
+    else:
+        assert result.qualified is False
+        assert reason in result.reason_codes

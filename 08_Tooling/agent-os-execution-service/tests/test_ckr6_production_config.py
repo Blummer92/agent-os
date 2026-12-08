@@ -17,6 +17,7 @@ from ckr_v2_fixtures import write_config
 def test_valid_enforce_config_loads_and_maps_bounds(tmp_path):
     cfg = load_config(write_config(tmp_path))
     assert cfg.enabled and cfg.ceiling is Ckr6Mode.ENFORCE
+    assert cfg.require_verified_task_preflight is False and cfg.allow_verified_nonmaterial_issue_start is False
     assert cfg.max_polls == 12 and cfg.poll_spacing_seconds == 30 and cfg.deadline_seconds == 360
     assert cfg.allowed_repositories == ("Blummer92/agent-os",) and cfg.request_author_login == "Blummer92"
     from ckr_v2_fixtures import GITHUB_TOKEN, NOTION_TOKEN, PROVIDER_CREDENTIAL
@@ -49,6 +50,8 @@ def test_default_is_off_and_needs_no_secrets(tmp_path):
     ({"journal_dir": "relative/dir"}, "config-journal-dir-invalid"),
     ({"data_source_id": "not-a-uuid"}, "config-data-source-id-invalid"),
     ({"enabled": "true"}, "config-enabled-invalid"),
+    ({"require_verified_task_preflight": 1}, "config-task-preflight-invalid"),
+    ({"allow_verified_nonmaterial_issue_start": "true"}, "config-nonmaterial-issue-start-invalid"),
     ({"ceiling": "max"}, "config-ceiling-invalid"),
     ({"max_prompt_bytes": 1}, "config-unknown-key"),
 ])

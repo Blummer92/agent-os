@@ -32,7 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Literal, Protocol, runtime_checkable
+from typing import Callable, Literal, Protocol, TypeVar, runtime_checkable
 
 from scripts.agent_os_issue_acceptance import (
     ApprovalApplicabilityResult,
@@ -1605,6 +1605,47 @@ def _check_cancellation(
 # --------------------------------------------------------------------------
 
 
+_CreatedResource = TypeVar("_CreatedResource")
+
+
+def _attempt_resource_creation(
+    state: _PilotState,
+    action: Callable[[], object],
+    expected_type: type[_CreatedResource],
+    success_attribute: str,
+    reason: str,
+    prefix: str,
+    unproven: str,
+    missing_message: str,
+) -> _CreatedResource:
+    """Share one-shot adapter observation checks, not lease/workspace authority."""
+    try:
+        observation = action()
+    except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
+        raise state.stop(
+            "blocked", reasons=(reason,), detail=f"{prefix}:error",
+            error=_adapter_error_detail(exc),
+        ) from exc
+    if not isinstance(observation, expected_type):
+        raise state.stop(
+            "needs-decision", reasons=(reason,),
+            detail=f"{prefix}:unsupported-observation",
+        )
+    flag = getattr(observation, success_attribute)
+    if not _exact_flags(flag):
+        state.possible_partial_effects = True
+        raise state.stop(
+            "quarantined", reasons=(reason,),
+            detail=f"{prefix}:{unproven}", quarantine=True,
+        )
+    if not flag:
+        raise state.stop(
+            "blocked", reasons=(reason,), detail=f"{prefix}:not-{success_attribute}",
+            error=getattr(observation, "reason") or missing_message,
+        )
+    return observation
+
+
 def _acquire_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
     state.phase = "lease-acquisition"
     supplied = state.pilot_input
@@ -1633,37 +1674,11 @@ def _acquire_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
     expected_holder = pilot_holder_identity(request)
 
     state.lease_acquire_attempts = 1
-    try:
-        grant = lease_adapter.acquire(request)
-    except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
-        raise state.stop(
-            "blocked",
-            reasons=("lease.acquisition-failed",),
-            detail="lease-acquire:error",
-            error=_adapter_error_detail(exc),
-        ) from exc
-
-    if not isinstance(grant, PilotLeaseGrant):
-        raise state.stop(
-            "needs-decision",
-            reasons=("lease.acquisition-failed",),
-            detail="lease-acquire:unsupported-observation",
-        )
-    if not _exact_flags(grant.acquired):
-        state.possible_partial_effects = True
-        raise state.stop(
-            "quarantined",
-            reasons=("lease.acquisition-failed",),
-            detail="lease-acquire:unproven-acquisition",
-            quarantine=True,
-        )
-    if not grant.acquired:
-        raise state.stop(
-            "blocked",
-            reasons=("lease.acquisition-failed",),
-            detail="lease-acquire:not-acquired",
-            error=grant.reason or "lease not acquired",
-        )
+    grant = _attempt_resource_creation(
+        state, lambda: lease_adapter.acquire(request), PilotLeaseGrant,
+        "acquired", "lease.acquisition-failed", "lease-acquire",
+        "unproven-acquisition", "lease not acquired",
+    )
 
     # The finalizer may only receive a lease bound to this request.
     if type(grant.lease_identity) is not str or grant.lease_identity != expected_identity:
@@ -1724,37 +1739,11 @@ def _create_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) -
     expected_identity = pilot_workspace_identity(request)
 
     state.workspace_create_attempts = 1
-    try:
-        handle = workspace_adapter.create(request)
-    except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
-        raise state.stop(
-            "blocked",
-            reasons=("workspace.creation-failed",),
-            detail="workspace-create:error",
-            error=_adapter_error_detail(exc),
-        ) from exc
-
-    if not isinstance(handle, WorkspaceHandle):
-        raise state.stop(
-            "needs-decision",
-            reasons=("workspace.creation-failed",),
-            detail="workspace-create:unsupported-observation",
-        )
-    if not _exact_flags(handle.created):
-        state.possible_partial_effects = True
-        raise state.stop(
-            "quarantined",
-            reasons=("workspace.creation-failed",),
-            detail="workspace-create:unproven-creation",
-            quarantine=True,
-        )
-    if not handle.created:
-        raise state.stop(
-            "blocked",
-            reasons=("workspace.creation-failed",),
-            detail="workspace-create:not-created",
-            error=handle.reason or "workspace not created",
-        )
+    handle = _attempt_resource_creation(
+        state, lambda: workspace_adapter.create(request), WorkspaceHandle,
+        "created", "workspace.creation-failed", "workspace-create",
+        "unproven-creation", "workspace not created",
+    )
 
     if type(handle.workspace_identity) is not str or handle.workspace_identity != expected_identity:
         state.possible_partial_effects = True
@@ -1935,54 +1924,42 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
             quarantine=True,
         )
 
-    if observation.outcome == "timed-out":
-        # A timeout is not proof that execution stopped.
+    # All negative outcomes require terminal evidence; preserve each outcome's
+    # separate reason, error wording, and completion/lease-release semantics.
+    for outcome, uncertain_reason, status, confirmed_reason, no_stop, stopped in (
+        (
+            "timed-out", "executor.timeout", "timed-out", "executor.timeout",
+            "timeout without confirmed termination", "timeout with confirmed termination",
+        ),
+        (
+            "cancelled", "cancellation.unconfirmed", "cancelled", "cancellation.requested",
+            "cancellation without confirmed termination", None,
+        ),
+        (
+            "failed", "executor.failed", "failed", "executor.failed",
+            "failure without confirmed termination", "executor reported failure",
+        ),
+    ):
+        if not observation.outcome == outcome:
+            continue
+        if outcome == "cancelled":
+            state.cancellation_requested = True
         if not state.termination_confirmed:
             raise state.stop(
                 "quarantined",
-                reasons=("executor.timeout", "executor.termination-unconfirmed"),
-                detail="executor-run:timed-out:termination-unconfirmed",
-                error=observation.reason or "timeout without confirmed termination",
+                reasons=(uncertain_reason, "executor.termination-unconfirmed"),
+                detail=f"executor-run:{outcome}:termination-unconfirmed",
+                error=observation.reason or no_stop,
                 quarantine=True,
             )
         raise state.stop(
-            "timed-out",
-            reasons=("executor.timeout",),
-            detail="executor-run:timed-out:termination-confirmed",
-            error=observation.reason or "timeout with confirmed termination",
-        )
-
-    if observation.outcome == "cancelled":
-        # A cancellation request is not proof of termination.
-        state.cancellation_requested = True
-        if not state.termination_confirmed:
-            raise state.stop(
-                "quarantined",
-                reasons=("cancellation.unconfirmed", "executor.termination-unconfirmed"),
-                detail="executor-run:cancelled:termination-unconfirmed",
-                error=observation.reason or "cancellation without confirmed termination",
-                quarantine=True,
-            )
-        raise state.stop(
-            "cancelled",
-            reasons=("cancellation.requested",),
-            detail="executor-run:cancelled:termination-confirmed",
-        )
-
-    if observation.outcome == "failed":
-        if not state.termination_confirmed:
-            raise state.stop(
-                "quarantined",
-                reasons=("executor.failed", "executor.termination-unconfirmed"),
-                detail="executor-run:failed:termination-unconfirmed",
-                error=observation.reason or "failure without confirmed termination",
-                quarantine=True,
-            )
-        raise state.stop(
-            "failed",
-            reasons=("executor.failed",),
-            detail="executor-run:failed",
-            error=observation.reason or "executor reported failure",
+            status,
+            reasons=(confirmed_reason,),
+            detail=(
+                f"executor-run:{outcome}" if outcome == "failed"
+                else f"executor-run:{outcome}:termination-confirmed"
+            ),
+            error=(observation.reason or stopped) if stopped is not None else None,
         )
 
     if observation.outcome != "succeeded":
