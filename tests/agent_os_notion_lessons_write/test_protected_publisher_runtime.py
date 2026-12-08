@@ -1,0 +1,86 @@
+"""Offline tests for the protected launcher; no external service calls."""
+import os
+import socket
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts.agent_os_notion_lessons_write import learning_journal_ipc as ipc
+from scripts.agent_os_notion_lessons_write import protected_publisher as runtime
+
+
+def key(n):
+    return "ckr6-learning-v1:" + format(n, "064x")
+
+
+class RuntimeTests(unittest.TestCase):
+    def test_missing_switch_never_loads_trust_or_provider_credentials(self):
+        def forbidden(*_):
+            self.fail("default-off must not access provider")
+        with patch.dict(os.environ, {}, clear=True), patch.object(runtime, "_git", forbidden):
+            self.assertEqual(runtime.run_protected_publisher(
+                policy_is_current=forbidden, grant_is_current=forbidden),
+                "learning-publication-disabled")
+
+    def test_same_uid_peer_is_refused_before_read(self):
+        a, b = socket.socketpair()
+        with a, b:
+            with self.assertRaises(PermissionError):
+                ipc.serve_one(a, publisher_uid=os.geteuid(), journal=None)
+
+    def test_protocol_has_no_mutation_operation(self):
+        a, b = socket.socketpair()
+        with a, b, patch.object(ipc, "_peer_is"):
+            ipc._write(b, {"op": "write", "key": key(1)})
+            with self.assertRaisesRegex(ValueError, "operation-invalid"):
+                ipc.serve_one(a, publisher_uid=1, journal=None)
+
+    def test_paginated_journal_discovery_crosses_old_limit(self):
+        source = tuple(key(n) for n in range(257))
+
+        class Journal:
+            def staged_learning_keys(self):
+                return source
+
+        class Reader(ipc.JournalReader):
+            def _request(self, value):
+                a, b = socket.socketpair()
+                with a, b, patch.object(ipc, "_peer_is"):
+                    ipc._write(b, value)
+                    ipc.serve_one(a, publisher_uid=1, journal=Journal())
+                    return ipc._read(b)
+
+        self.assertEqual(Reader("/unused.sock", journal_uid=1).staged_learning_keys(), source)
+
+    def test_repeated_page_fails_closed(self):
+        class Reader(ipc.JournalReader):
+            def _request(self, value):
+                return [key(n) for n in range(128)]
+
+        with self.assertRaisesRegex(ValueError, "keys-unverified"):
+            Reader("/unused.sock", journal_uid=1).staged_learning_keys()
+
+    def test_broker_refuses_non_advisory_record(self):
+        class Journal:
+            def read_staged_learning(self, k):
+                return {"publication_authorized": True, "activation_authorized": False}
+
+        a, b = socket.socketpair()
+        with a, b, patch.object(ipc, "_peer_is"):
+            ipc._write(b, {"op": "read", "key": key(1)})
+            with self.assertRaisesRegex(ValueError, "stage-unverified"):
+                ipc.serve_one(a, publisher_uid=1, journal=Journal())
+
+    def test_receipt_identity_is_durable_idempotent_and_conflict_fails(self):
+        from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
+
+        with tempfile.TemporaryDirectory() as d:
+            entry = dict(page_id="page", lesson_id="lesson", revision="rev", source_id="source",
+                         request_id="request", content_digest="digest", runtime_head="head")
+            journal = FileTaskRequestJournal(d, task_id="learning-receipts")
+            self.assertTrue(runtime._receipt_writer(journal)(key(0), entry))
+            reopened = FileTaskRequestJournal(d, task_id="learning-receipts")
+            self.assertTrue(runtime._receipt_writer(reopened)(key(0), {**entry, "existing": True}))
+            with self.assertRaises(JournalUnavailable):
+                runtime._receipt_writer(reopened)(key(0), {**entry, "revision": "different"})
+            self.assertEqual(reopened.read_staged_learning(key(0))["revision"], "rev")

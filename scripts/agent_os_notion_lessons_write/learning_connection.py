@@ -103,7 +103,6 @@ def consume_protected_event(
     policy_is_current: Callable, grant_is_current: Callable,
     read_reviewed_manifest: Callable, client_factory: Callable,
     reader_factory: Callable, record_verified: Callable,
-    publisher: Callable | None = None,
 ) -> str:
     """Bridge to the EXISTING single-create publisher, only after protected reads.
 
@@ -157,8 +156,7 @@ def consume_protected_event(
             return "learning-publication-blocked"
         request_id = next(key for key, value in reviewed.items() if value == digest)
         client = client_factory(request_id)
-        execute = publish_staged_reviewed_create if publisher is None else publisher
-        return execute(
+        return publish_staged_reviewed_create(
             event_key, read_staged, head=config.main_sha, source_id=config.source_id,
             policy=config.draft_defaults_policy, client=client,
             read_reviewed_manifest=read_reviewed_manifest, current_main=current_main,
@@ -168,18 +166,3 @@ def consume_protected_event(
     except Exception:
         # A timed-out or uncertain provider write must never become PASS/retry.
         return "learning-publication-unconfirmed"
-
-
-def reconcile_staged_events(journal, consume_one: Callable, *, limit: int = 128):
-    """Bounded protected restart reconciliation; not fresh authorization."""
-    if type(limit) is not int or not 0 < limit <= 128 or not callable(consume_one):
-        raise ValueError("learning-recovery-config-invalid")
-    keys = journal.staged_learning_keys()
-    if type(keys) is not tuple or len(keys) > limit:
-        raise ValueError("learning-recovery-unbounded")
-    results = []
-    for key in keys:
-        if type(key) is not str or _EVENT.fullmatch(key) is None:
-            raise ValueError("learning-recovery-key-invalid")
-        results.append((key, consume_one(key)))
-    return tuple(results)

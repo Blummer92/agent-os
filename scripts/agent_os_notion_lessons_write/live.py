@@ -19,27 +19,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-class LiveLessonsClient:
-    """Fixed source + two page-property mutation shapes, no API proxy.
+class LessonsReadback:
+    """Canonical read-only Notion binding, with no mutation credential or methods."""
 
-    The mutation body is always exactly ``properties(request_id)``: reviewed
-    narrative plus optional reviewed descriptive metadata, never activation.
-    """
-
-    def __init__(self, request_id: str = REQUEST_ID) -> None:
-        self.request_id = request_id
-        # Per-client one-shot barrier prevents accidental repeated POSTs even
-        # after a valid permanent GitHub reservation was acquired.
-        self._create_reserved = False
-        # Called only after credential-free owner admission. Imports remain
-        # lazy and reuse the existing read composition, credential and version.
-        self._token = os.environ.get("NOTION_TOKEN", "").strip()
-        if not self._token:
-            raise WriteBlocked("existing-notion-credential-unavailable")
-        self.source_id = notion_id(os.environ.get(DATA_SOURCE_ENV))
+    def __init__(self, source_id, *, adapter_factory=None) -> None:
+        self.source_id = notion_id(source_id)
         from agent_os_notion_binding import new_read_adapter
-        self._reader = new_read_adapter()
-        self._opener = urllib.request.build_opener(_NoRedirect())
+
+        self._reader = new_read_adapter() if adapter_factory is None else new_read_adapter(adapter_factory)
 
     def _read(self, action: str, **payload) -> Mapping:
         from agent_os_notion_binding import build_read_task
@@ -61,6 +48,25 @@ class LiveLessonsClient:
 
     def schema(self) -> Mapping:
         return self._read("get_data_source", data_source_id=self.source_id)
+
+    def get_page(self, page_id: str) -> Mapping:
+        return self._read("get_page", page_id=notion_id(page_id))
+
+class LiveLessonsClient(LessonsReadback):
+    """Fixed source + two page-property mutation shapes, no API proxy.
+
+    The mutation body is always exactly ``properties(request_id)``: reviewed
+    narrative plus optional reviewed descriptive metadata, never activation.
+    """
+
+    def __init__(self, request_id: str = REQUEST_ID) -> None:
+        self.request_id = request_id
+        self._create_reserved = False
+        self._token = os.environ.get("NOTION_TOKEN", "").strip()
+        if not self._token:
+            raise WriteBlocked("existing-notion-credential-unavailable")
+        super().__init__(os.environ.get(DATA_SOURCE_ENV))
+        self._opener = urllib.request.build_opener(_NoRedirect())
 
     def find_exact(self, title: str) -> Mapping:
         if title != lesson_for(self.request_id)["Lesson Learned"]:
@@ -87,9 +93,6 @@ class LiveLessonsClient:
         return self._read("query_data_source", data_source_id=self.source_id,
                           filter={"property": "Lesson ID", "unique_id": {"equals": number}},
                           page_size=2, max_pages=1, max_results=2)
-
-    def get_page(self, page_id: str) -> Mapping:
-        return self._read("get_page", page_id=notion_id(page_id))
 
     def _mutate(self, *, page_id: str | None, intended: Mapping) -> Mapping:
         if intended != properties(self.request_id):
