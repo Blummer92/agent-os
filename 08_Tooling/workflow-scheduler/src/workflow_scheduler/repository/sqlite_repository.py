@@ -701,6 +701,77 @@ class SQLiteRepository:
             _remember(task, task.status.value, new_stamp)
             return True
 
+    def settle_unconfirmed_execution(
+        self, task_id: str, request_id: str, *,
+        success: bool, output: dict[str, object] | None = None,
+    ) -> bool:
+        """CAS one independently verified external result without re-dispatch.
+
+        This writer is for a protected host after a separate independent
+        verification step. Task input, worker reports and this method do not
+        confer authorization. Only the exact persisted unconfirmed request
+        may be settled, once, while its original claim remains held.
+        """
+        if (
+            type(task_id) is not str or not task_id
+            or type(request_id) is not str or not request_id
+            or type(success) is not bool
+            or (success and type(output) is not dict)
+            or (not success and output is not None)
+        ):
+            raise ValueError("unconfirmed settlement input invalid")
+        payload_output = None
+        if output is not None:
+            try:
+                payload_output = json.loads(json.dumps(output, allow_nan=False))
+            except (TypeError, ValueError, OverflowError, RecursionError):
+                raise ValueError("unconfirmed settlement output invalid") from None
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (
+                    row is None or row["status"] != TaskStatus.RUNNING.value
+                    or not row["execution_claim_token"] or not row["lease_lock"]
+                ):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (
+                    type(payload) is not dict
+                    or payload.get("external_execution_state") != "unconfirmed"
+                    or payload.get("coding_worker_request_id") != request_id
+                ):
+                    conn.rollback()
+                    return False
+                payload.pop("external_execution_state", None)
+                if success:
+                    payload["result"] = payload_output
+                else:
+                    payload["error"] = "coding-worker-independently-verified-failure"
+                status = TaskStatus.COMPLETED if success else TaskStatus.FAILED
+                updated = utc_storage_string(utc_now())
+                changed = conn.execute(
+                    "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
+                    "lease_lock = NULL, execution_claim_token = NULL "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL",
+                    (status.value, json.dumps(payload), updated, task_id,
+                     TaskStatus.RUNNING.value, row["execution_claim_token"]),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
     def release_execution_claim(self, task_id: str, token: str) -> bool:
         """A different or superseded worker cannot release this claim."""
         with self._lock:
