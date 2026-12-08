@@ -275,3 +275,139 @@ def test_public_launch_child_observes_enforced_nofile_limit(surface: str) -> Non
             "RLIMIT_NOFILE": [limit, limit]
         }
     assert resource_module.getrlimit(resource_module.RLIMIT_NOFILE) == original
+
+
+# --------------------------------------------------------------------------
+# Permanent regression controls from QA4261-deep-mutation-evidence.
+# Preserve the valid edge cases and distinct caller diagnostics that the
+# selected published tests missed at the independently reviewed head.
+# --------------------------------------------------------------------------
+
+
+def test_mutation_short_valid_proc_stat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Four stat-tail fields suffice; requiring a fifth rejects valid input."""
+    monkeypatch.setattr(
+        "builtins.open",
+        lambda *args, **kwargs: io.StringIO("42 (word) S 1 900 0"),
+    )
+    assert common.read_proc_stat(42) == (900, "S")
+
+
+def test_mutation_live_group_members_are_sorted_numerically() -> None:
+    entries = ["21", "3", "111", "self"]
+    assert common.live_group_members(
+        entries, 12, lambda pid: (12, "R")
+    ) == [3, 21, 111]
+
+
+@pytest.mark.parametrize("bounds", ((0, 0), (-1, -1)))
+def test_mutation_legal_rlimit_boundaries_are_accepted_by_both_callers(
+    bounds: tuple[int, int],
+) -> None:
+    """Zero and the infinity sentinel are valid on both validation paths."""
+    if posix._resource is None or group._resource is None:
+        pytest.skip("resource module unavailable")
+    key = posix._resource.RLIMIT_CPU
+    assert posix._validate_rlimits({key: bounds}) == {key: bounds}
+    assert group._validate_rlimits({key: bounds}) == {key: bounds}
+
+
+def test_mutation_numeric_rlimit_keys_and_named_evidence_are_preserved() -> None:
+    if posix._resource is None or group._resource is None:
+        pytest.skip("resource module unavailable")
+    key = posix._resource.RLIMIT_CPU
+    assert common.resolve_rlimit_key(
+        key, resource_module=posix._resource, error_type=ValueError
+    ) == key
+    assert common.rlimit_display_name(key, posix._resource) == "RLIMIT_CPU"
+
+
+def test_mutation_cgroup_denial_checks_next_candidate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One denied writable venue must not hide a later available venue."""
+    attempted: list[str] = []
+
+    def fake_mkdir(path: str) -> None:
+        attempted.append(path)
+        if len(attempted) == 1:
+            raise PermissionError("synthetic denied first venue")
+
+    monkeypatch.setattr(common.os.path, "isfile", lambda path: True)
+    monkeypatch.setattr(common.os, "mkdir", fake_mkdir)
+    monkeypatch.setattr(common.os, "rmdir", lambda path: None)
+    assert common.cgroup_delegation_available(
+        ("/synthetic/first", "/synthetic/second")
+    ) is True
+    assert [
+        path.rsplit("/", 1)[0] for path in attempted
+    ] == ["/synthetic/first", "/synthetic/second"]
+
+
+@pytest.mark.parametrize(
+    ("changes", "outcome"),
+    (
+        ({}, "succeeded"),
+        ({"cancellation_requested": True}, "cancelled"),
+        ({"timeout_observed": True}, "timed-out"),
+        ({"return_code": 2}, "failed"),
+    ),
+)
+def test_mutation_pilot_observation_preserves_status_and_diagnostic(
+    changes: dict[str, object], outcome: str
+) -> None:
+    """Cancellation and exact diagnostics survive the public Pilot mapping."""
+    fields: dict[str, object] = {
+        "started": True,
+        "timeout_observed": False,
+        "cancellation_requested": False,
+        "signal_dispatched": None,
+        "escalation_dispatched": False,
+        "child_exit_observed": True,
+        "communication_completed": True,
+        "return_code": 0,
+        "stdout_text": "",
+        "stdout_truncated": False,
+        "stderr_text": "",
+        "stderr_truncated": False,
+        "termination_confirmed": True,
+        "possible_partial_effects": False,
+        "reason": "fixture-specific-diagnostic",
+    }
+    fields.update(changes)
+    result = posix.PosixProcessExecutionResult(**fields)
+    observation = posix._to_pilot_execution_observation(result)
+    assert observation.outcome == outcome
+    assert observation.reason == "fixture-specific-diagnostic"
+
+
+def test_mutation_legacy_terminate_accepts_zero_grace_without_signalling() -> None:
+    """An already reaped invocation accepts a zero-grace survivor check."""
+    from types import SimpleNamespace
+
+    seen: list[float] = []
+    fake = SimpleNamespace(_reaped=True, _assert_no_survivors=seen.append)
+    group.InvocationProcessGroup.terminate(
+        fake, grace_seconds=0, settle_seconds=0
+    )
+    assert seen == [0]
+
+
+def test_mutation_legacy_reap_preserves_os_error_cause(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No real PID is waited on; a synthetic EIO retains typed diagnosis."""
+    import errno
+    from types import SimpleNamespace
+
+    def fake_waitpid(*args: object) -> None:
+        raise OSError(errno.EIO, "fixture wait failed")
+
+    monkeypatch.setattr(group.os, "waitpid", fake_waitpid)
+    fake = SimpleNamespace(_reaped=False, _proc=SimpleNamespace(pid=123))
+    with pytest.raises(group.ProcessGroupReapError) as caught:
+        group.InvocationProcessGroup.reap(fake)
+    assert "waitpid(123) failed" in str(caught.value)
+    assert "fixture wait failed" in str(caught.value)
