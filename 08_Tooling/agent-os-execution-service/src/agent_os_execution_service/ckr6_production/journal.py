@@ -27,6 +27,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import stat
 import threading
 from contextlib import contextmanager
@@ -36,6 +37,8 @@ from uuid import uuid4
 
 _LOCK_NAME = ".journal.lock"
 _VERSION = 1
+_LEARNING_KEY = re.compile(r"ckr6-learning-v1:([0-9a-f]{64})")
+_MAX_ENTRY_BYTES = 64 * 1024
 
 
 class JournalUnavailable(RuntimeError):
@@ -48,6 +51,11 @@ def _entry_key(issue: int, body: str) -> str:
 
 def _body_sha256(body: str) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+
+def _json_bytes(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
 class FileTaskRequestJournal:
@@ -98,7 +106,7 @@ class FileTaskRequestJournal:
     def _path(self, key: str) -> str:
         return os.path.join(self._dir, key + ".json")
 
-    def _read(self, key: str) -> Mapping[str, Any] | None:
+    def _read_json(self, key: str, *, canonical: bool = False) -> Mapping[str, Any] | None:
         """None when absent. Raises ``JournalUnavailable`` when present but untrustworthy."""
         try:
             fd = os.open(self._path(key), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -111,16 +119,28 @@ class FileTaskRequestJournal:
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
                     or info.st_nlink != 1 or info.st_mode & 0o077):
                 raise JournalUnavailable("journal-entry-corrupt")
-            raw = os.read(fd, 64 * 1024 + 1)
+            raw = os.read(fd, _MAX_ENTRY_BYTES + 1)
+            if len(raw) > _MAX_ENTRY_BYTES:
+                raise JournalUnavailable("journal-entry-corrupt")
         except OSError:
             raise JournalUnavailable("journal-entry-unreadable") from None
         finally:
             os.close(fd)
         try:
             entry = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            if canonical and _json_bytes(entry) != raw:
+                raise JournalUnavailable("journal-entry-corrupt")
+        except (ValueError, RecursionError):
             raise JournalUnavailable("journal-entry-corrupt") from None
-        if (not isinstance(entry, dict) or entry.get("version") != _VERSION or entry.get("key") != key
+        if type(entry) is not dict:
+            raise JournalUnavailable("journal-entry-corrupt")
+        return entry
+
+    def _read(self, key: str) -> Mapping[str, Any] | None:
+        entry = self._read_json(key)
+        if entry is None:
+            return None
+        if (entry.get("version") != _VERSION or entry.get("key") != key
                 or entry.get("state") not in ("pending", "recorded")):
             raise JournalUnavailable("journal-entry-corrupt")
         cid = entry.get("comment_id")
@@ -132,7 +152,7 @@ class FileTaskRequestJournal:
 
     def _write(self, key: str, entry: Mapping[str, Any]) -> None:
         data = json.dumps(dict(entry), sort_keys=True, separators=(",", ":")).encode("utf-8")
-        tmp = os.path.join(self._dir, f".{key}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp = os.path.join(self._dir, f".{key}.{uuid4().hex}.tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
             remaining = memoryview(data)
@@ -153,6 +173,55 @@ class FileTaskRequestJournal:
             os.fsync(dfd)
         finally:
             os.close(dfd)
+
+    @staticmethod
+    def _learning_slot(key: str) -> str:
+        match = _LEARNING_KEY.fullmatch(key) if type(key) is str else None
+        if match is None:
+            raise JournalUnavailable("learning-stage-key-invalid")
+        return "learning-" + match.group(1)
+
+    @staticmethod
+    def _learning_entry(slot: str, payload: Mapping[str, Any]) -> dict:
+        if (type(payload) is not dict
+                or payload.get("publication_authorized") is not False
+                or payload.get("activation_authorized") is not False):
+            raise JournalUnavailable("learning-stage-payload-invalid")
+        entry = {"version": _VERSION, "key": slot, "state": "staged", "payload": payload}
+        try:
+            encoded = _json_bytes(entry)
+            if len(encoded) > _MAX_ENTRY_BYTES:
+                raise JournalUnavailable("learning-stage-payload-oversized")
+            return json.loads(encoded)
+        except (TypeError, ValueError, RecursionError):
+            raise JournalUnavailable("learning-stage-payload-invalid") from None
+
+    def stage_learning_once(self, key: str, payload: dict) -> bool:
+        """Persist an advisory outcome atomically. Neither this nor replay admits a write."""
+        slot = self._learning_slot(key)
+        intended = self._learning_entry(slot, payload)
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved is not None:
+                if _json_bytes(intended) != _json_bytes(saved):
+                    raise JournalUnavailable("learning-stage-conflict")
+                # A replay may follow a failed directory fsync after rename.
+                self._sync_directory()
+                return False
+            self._write(slot, intended)
+        return True
+
+    def read_staged_learning(self, key: str) -> dict | None:
+        """Protected recovery read for the same stable key; never exposed to worker RPC."""
+        slot = self._learning_slot(key)
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved is None:
+                return None
+            if _json_bytes(self._learning_entry(slot, saved.get("payload"))) != _json_bytes(saved):
+                raise JournalUnavailable("learning-stage-corrupt")
+            self._sync_directory()
+            return saved["payload"]
 
     # -------------------------------------------------------- journal protocol
     def claim(self, issue: int, body: str) -> int | None:

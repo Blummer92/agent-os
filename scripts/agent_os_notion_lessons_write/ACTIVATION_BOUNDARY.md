@@ -33,14 +33,17 @@ No live schema or destination was independently verified in this run. The effect
 
 ## Runtime integration added in this revision
 
-`ProductionCkr6Service.host(learning_intake=...)` composes a protected reader
-and an atomic proposal-staging port into the installed Coder host.
+`ProductionCkr6Service.host(read_verified_learning_outcome=...)` composes a
+protected reader with the existing private journal's durable learning slot.
 `TrustedCoderHost.run` calls it after successful work, using only trusted
 session metadata and *not the worker result*. The intake rechecks the
 independent record, binds assignment/repository/issue/PR/head, and runs the
 existing CKR5 proposal machinery. The stage key is stable per authenticated
-event and assignment. The deployed reader and durable staging implementation
-are still missing; a test double exercising that port is not a recovery proof.
+event and assignment. Independent hosts/processes share the journal lock. The
+journal refuses conflicting replay and re-syncs an identical entry following
+an uncertain local commit. The protected outcome reader is still not composed
+in a deployed environment. The provider's ordinary CI completion result
+contains no independently attributed root-cause or corrective-action evidence.
 
 After a protected catalog create and a successful independent **dormant**
 readback, `auto_publish.main` now prepares an activation intent bound to the
@@ -59,3 +62,9 @@ The proposed one-time decision and blocked hosted acceptance are tracked in
 limited to work that returns normally; a failed task needs a separately
 authenticated recovery event to be considered. Do not pass worker outputs to
 the trusted source or treat the stable stage key as proof of persistence.
+
+A staged record is advisory, never writer admission. Publication still has no
+consumer for staged learning under the current policy. The journal does not
+claim exactly-once Notion effects, source authentication, or rollback protection
+for a restored host volume. A later verified QA result needs its own protected
+wake or reconciliation; the host does not rerun engineering work to find it.

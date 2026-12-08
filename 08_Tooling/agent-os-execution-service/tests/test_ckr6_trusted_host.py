@@ -671,3 +671,29 @@ def test_disabled_or_failed_host_work_does_not_call_learning_source(tmp_path):
         raise OSError("engineering work failed")
     with pytest.raises(OSError):
         enabled.host(learning_intake=intake).run(meta(), failed)
+
+
+def test_installed_host_factory_durably_stages_and_reopens_learning(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, clock = build(tmp_path)
+    finding = _learning_outcome()
+    first = service.host(read_verified_learning_outcome=lambda _: finding)
+    first.run(meta(), lambda *_: "untrusted work output")
+    assert first.events[-1] == ("learning-proposal-staged", finding.assignment_id)
+
+    state = FileTaskRequestJournal(service.config.journal_dir, task_id="reopened")
+    files = list((tmp_path / "ckr6" / "journal").glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    result = state.read_staged_learning(key)
+    assert result["outcome"]["status"] == "reusable-new"
+    assert result["head_sha"] == finding.head_sha
+    assert result["publication_authorized"] is result["activation_authorized"] is False
+    assert "untrusted work output" not in repr(result)
+
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    second = restarted.host(read_verified_learning_outcome=lambda _: finding)
+    second.run(meta(), lambda *_: None)
+    assert second.events[-1] == ("learning-event-already-staged", finding.assignment_id)
+    assert state.read_staged_learning(key) == result

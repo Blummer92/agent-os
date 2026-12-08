@@ -3,8 +3,8 @@ specification {
 }
 model {
   outcome = component 'Protected engineering evidence (deployed producer absent)'
-  host = component 'Installed Coder host post-task hook (protected ports not deployed)'
-  staged = component 'Idempotent protected proposal stage (port only)'
+  host = component 'Installed Coder host post-task hook (protected outcome source not deployed)'
+  staged = component 'Private durable journal (advisory stage; no publisher consumer)'
   intent = component 'Digest-bound intent after independent dormant readback (no write authority)'
   candidate = component 'CKR5 / CKR7 proposals (existing, advisory)'
   writer = component 'Protected reviewed-catalog Notion writer (existing)'
@@ -15,7 +15,7 @@ model {
   task = component 'Later Coder task discovery and use (not proved)'
   host -> outcome 'independent authenticated source required'
   host -> candidate 'exact session and source binding; no worker prose'
-  candidate -> staged 'stable event key; provider must commit atomically'
+  candidate -> staged 'stable event key; lock + atomic commit; deny conflicting replay'
   writer -> intent 'verified dormant readback; emit blocked disposition only'
   candidate -> writer 'reviewed catalog enrollment only'
   writer -> notion 'governed dormant publication'

@@ -278,3 +278,67 @@ def test_short_journal_writes_persist_the_complete_claim(tmp_path, monkeypatch):
         assert j.claim(4026, BODY) == 0
     assert j.state(4026, BODY) == "pending"
     assert journal(tmp_path).claim(4026, BODY) is None
+
+
+def test_learning_staging_reconciles_uncertain_local_ack(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
+
+    slot = "ckr6-learning-v1:" + "a" * 64
+    record = {"publication_authorized": False, "activation_authorized": False,
+              "outcome": {"status": "reusable-new"}}
+    writer = FileTaskRequestJournal(str(tmp_path), task_id="first")
+
+    def failed_sync():
+        raise OSError("directory sync unavailable")
+
+    monkeypatch.setattr(writer, "_sync_directory", failed_sync)
+    with pytest.raises(OSError):
+        writer.stage_learning_once(slot, record)
+    restarted = FileTaskRequestJournal(str(tmp_path), task_id="second")
+    assert restarted.stage_learning_once(slot, record) is False
+    assert restarted.read_staged_learning(slot) == record
+    with pytest.raises(JournalUnavailable, match="learning-stage-conflict"):
+        restarted.stage_learning_once(slot, {**record, "outcome": {}})
+    with pytest.raises(JournalUnavailable, match="learning-stage-payload-invalid"):
+        restarted.stage_learning_once(slot, {**record, "activation_authorized": True})
+
+
+def test_independent_processes_stage_the_same_event_once(tmp_path):
+    import subprocess
+    import sys
+
+    script = (
+        "import sys; from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal;"
+        "j=FileTaskRequestJournal(sys.argv[1], task_id='worker');"
+        "print(j.stage_learning_once('ckr6-learning-v1:' + '1'*64,"
+        "{'publication_authorized': False, 'activation_authorized': False}))"
+    )
+    procs = [subprocess.Popen([sys.executable, "-c", script, str(tmp_path)],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(4)]
+    results = []
+    for p in procs:
+        out, err = p.communicate(timeout=15)
+        assert p.returncode == 0, err
+        results.append(out.strip())
+    assert sorted(results) == ["False", "False", "False", "True"]
+
+
+def test_learning_replay_requires_exact_json_types_and_rejects_noncanonical_disk_state(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
+
+    digest = "b" * 64
+    key = "ckr6-learning-v1:" + digest
+    journal = FileTaskRequestJournal(str(tmp_path), task_id="test")
+    payload = {"publication_authorized": False, "activation_authorized": False,
+               "outcome": {"check_passed": True}}
+    assert journal.stage_learning_once(key, payload)
+    with pytest.raises(JournalUnavailable, match="learning-stage-conflict"):
+        journal.stage_learning_once(key, {**payload, "outcome": {"check_passed": 1}})
+    file = tmp_path / ("learning-" + digest + ".json")
+    original = file.read_bytes()
+    file.write_bytes(original.replace(b'"check_passed":true', b'"check_passed":true,"check_passed":true'))
+    assert file.read_bytes() != original
+    with pytest.raises(JournalUnavailable, match="journal-entry-corrupt"):
+        journal.read_staged_learning(key)
+    with pytest.raises(JournalUnavailable, match="journal-entry-corrupt"):
+        journal.stage_learning_once(key, payload)

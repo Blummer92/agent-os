@@ -57,8 +57,21 @@ class ProductionCkr6Service:
     wait: Callable[[float], None]
     _flush_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def host(self, **kwargs: Any):
+    def host(self, *, read_verified_learning_outcome=None, **kwargs: Any):
         from .host import TrustedCoderHost
+        from .learning import EngineeringLearningIntake
+
+        # Only the protected composition may install the outcome reader.
+        # Configuration or worker output cannot assert evidence by itself.
+        if read_verified_learning_outcome is not None:
+            if not self.config.enabled or "learning_intake" in kwargs:
+                raise ValueError("learning-host-composition-invalid")
+            if not callable(read_verified_learning_outcome):
+                raise TypeError("learning-outcome-reader-invalid")
+            stage = FileTaskRequestJournal(self.config.journal_dir, task_id="learning-staging", clock=self.clock)
+            kwargs["learning_intake"] = EngineeringLearningIntake(
+                read_verified_learning_outcome, stage.stage_learning_once,
+            )
         return TrustedCoderHost(self, **kwargs)
 
     def flush_metrics(self) -> None:
