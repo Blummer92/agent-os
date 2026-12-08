@@ -162,6 +162,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         self,
         repository,
         *,
+        claim_token: str,
         read_result: Callable[[CodingWorkerRequest], CodingWorkerResult],
     ) -> bool:
         """Settle one durable unconfirmed attempt from independent readback.
@@ -174,6 +175,8 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
 
         if type(repository) is not SQLiteRepository or not callable(read_result):
             raise TypeError("governed persistent repository and result reader required")
+        if type(claim_token) is not str or not claim_token:
+            raise ValueError("original execution claim token required")
         request = self._request
         task = repository.get_task(request.task_id)
         if not self._binding_matches(task, uncertain=True):
@@ -227,5 +230,6 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             "external_write_authorized": False,
         } if success else None)
         return repository.settle_unconfirmed_execution(
-            request.task_id, request.request_id, success=success, output=output,
+            request.task_id, request.request_id, claim_token=claim_token,
+            success=success, output=output,
         )
