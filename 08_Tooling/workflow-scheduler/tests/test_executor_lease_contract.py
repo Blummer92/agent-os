@@ -611,9 +611,13 @@ def test_external_worker_uncertainty_preserves_durable_claim_for_reconciliation(
     current = repo.get_task(task.id)
     assert current.status is TaskStatus.RUNNING
     assert current.lease_lock is not None
-    assert current.payload == {"expected": "unchanged"}
+    assert current.payload == {
+        "expected": "unchanged", "external_execution_state": "unconfirmed",
+    }
     assert len(repo.claims) == 1 and repo.claims[0][1]
-    assert repo.settlements == []
+    # One guarded same-claim persistence of uncertainty; no terminal settlement.
+    assert len(repo.settlements) == 1
+    assert repo.settlements[0][2] is TaskStatus.RUNNING
     assert not any(name in {"task_completed", "task_failed"} for name, _ in repo.events)
     peer = open_repo()
     assert peer.try_claim_execution(task.id) is None
