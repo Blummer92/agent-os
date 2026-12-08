@@ -157,6 +157,7 @@ def test_unknown_put_reply_without_convergence_is_failure():
     a = GitHubRulesetEnforcementAdapter(
         read_authorization=lambda _: grant(state),
         verify_effective_protection=lambda *_: True,
+        assert_exclusive_writer=lambda *_: True,
         token="fake-test-token",
         http_get=transport.get, http_put=no_write,
     )
@@ -177,6 +178,7 @@ def test_missing_production_claim_prevents_network(change):
     a = GitHubRulesetEnforcementAdapter(
         read_authorization=lambda _: calls.append("authorization") or grant(state),
         verify_effective_protection=lambda *_: calls.append("verification") or True,
+        assert_exclusive_writer=lambda *_: calls.append("exclusive") or True,
         token="fake-test-token",
         http_get=lambda *_: calls.append("get"),
         http_put=lambda *_: calls.append("put"),
