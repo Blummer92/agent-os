@@ -721,3 +721,50 @@ def test_protected_reader_does_not_accept_broken_producer_receipt(world):
     world.gh.artifacts[max(world.gh.runs)] = b"unavailable bytes"
     with pytest.raises(ValueError, match="run-unavailable"):
         world.host.verify_completed(PR, A)
+
+
+def test_protected_pilot_observes_completion_without_accepting_a_rewind(world, monkeypatch, tmp_path, capsys):
+    from scripts import agent_os_trusted_status_publisher as pilot
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    registered(world)
+    world.cycle()
+    run = {
+        "id": 12, "run_attempt": 1, "workflow_id": 123, "head_sha": A,
+        "head_branch": "ckr6-work", "event": "pull_request", "status": "completed",
+        "conclusion": "failure", "path": pilot.SOURCE_PATH, "repository": {"full_name": REPO},
+    }
+    ready = {"number": PR, "head": {"sha": A}}
+    jobs = [{
+        "run_id": 12, "run_attempt": 1, "name": name,
+        "conclusion": "failure" if name == "Agent OS aggregate gate" else "success",
+        "steps": [{"name": step, "conclusion": "success"}
+                  for step in pilot.REQUIRED_STEPS.get(name, ())],
+    } for name in pilot.JOBS]
+    monkeypatch.setattr(pilot, "lookup_pr", lambda *_: ready)
+    monkeypatch.setattr(pilot, "latest_attempt", lambda *_: (12, 1))
+    monkeypatch.setattr(pilot, "changed_paths", lambda *_: {"src/a.py"})
+    monkeypatch.setattr(pilot, "jobs_for_attempt", lambda *_: jobs)
+    monkeypatch.setenv("AGENT_OS_CKR6_AUTONOMY", "enabled")
+
+    def build(_env, *, with_status_writer):
+        assert not with_status_writer
+        return world.host
+
+    monkeypatch.setattr(autonomous_cli, "build_service", build)
+    event = tmp_path / "run-event.json"
+    event.write_text(json.dumps({"workflow_run": run}))
+    args = ["--repository", REPO, "--event", str(event), "--protected-ckr6-shadow"]
+    writes = list(world.gh.writes)
+    assert pilot.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "shadow-verified"
+    assert world.gh.writes == writes
+
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    world.gh.head = A
+    writes = list(world.gh.writes)
+    assert pilot.main(args) == 1
+    assert json.loads(capsys.readouterr().out)["state"] is None
+    assert world.gh.writes == writes
