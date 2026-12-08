@@ -20,19 +20,18 @@ from .approval_records import (
     _approval_binding_constructor_values,
     _canonical_transport_bytes,
     _cohort_transport_payload,
-    _cohorts,
+    _cohorts,  # pinned by test_validator_single_ownership: reuse, never redeclare
     _decode_transport_payload,
+    _normalize_binding_arrays,
     _optional_timestamp,
     _reason_codes,
     _reconstruct_transport_cohort,
     _require_exact_transport_keys,
     _require_fixed_false,
     _require_string_array,
-    _sha40,
-    _sha256,
-    _strings,
     _text,
     _timestamp,
+    _validate_binding_digests,
     compute_current_approval_binding,
     evaluate_approval_applicability,
 )
@@ -105,22 +104,7 @@ class ApprovedExecutionProjection:
             _ISSUEPLAN_ID_RE,
             "issueplan_current_state_evidence_id",
         )
-        _sha256(self.repository_state_evidence_id, "repository_state_evidence_id")
-        for name in (
-            "handoff_digest",
-            "graph_digest",
-            "planning_result_digest",
-            "source_snapshot_fingerprint",
-            "scanner_result_fingerprint",
-            "implementation_contract_fingerprint",
-        ):
-            _sha256(getattr(self, name), name)
-        for name in (
-            "evaluated_repository_sha",
-            "evaluator_commit_sha",
-            "tested_repository_sha",
-        ):
-            _sha40(getattr(self, name), name)
+        _validate_binding_digests(self)
         for name in (
             "proposal_version",
             "repository",
@@ -155,19 +139,7 @@ class ApprovedExecutionProjection:
         }:
             raise ValueError("repository_evidence_type is unsupported")
 
-        nodes = _strings(self.supplied_node_ids, "supplied_node_ids", allow_empty=False)
-        cohorts = _cohorts(self.cohort_summaries)
-        covered = tuple(sorted(node for cohort in cohorts for node in cohort.node_ids))
-        if covered != nodes:
-            raise ValueError("cohort_summaries must cover supplied_node_ids exactly")
-        object.__setattr__(self, "supplied_node_ids", nodes)
-        object.__setattr__(self, "cohort_summaries", cohorts)
-        for name in ("allowed_files", "forbidden_paths", "required_tests"):
-            object.__setattr__(
-                self,
-                name,
-                _strings(getattr(self, name), name, allow_empty=True),
-            )
+        _normalize_binding_arrays(self)
 
         expected_id = _projection_id(_semantic_payload(self))
         if self.projection_id and self.projection_id != expected_id:
