@@ -323,3 +323,206 @@ class TestCanonicalGatewayMigration:
         assert all(kwargs["max_attempts"] == 1 for _, _, kwargs in calls)
         assert calls[0][2]["input_payload"] is None
         assert calls[1][2]["input_payload"] == {"rules": []}
+
+
+@pytest.fixture
+def activation_case():
+    from contextlib import nullcontext
+    from workflow_scheduler.adapters.github_ruleset_admin_adapter import ProtectedMainActivationRuntime
+    from workflow_scheduler.governance.github_ruleset_admin_gce import execute_main_protection_activation
+
+    class Case:
+        head = "a" * 40
+        next_head = head
+        candidate_sha = "c" * 40
+        observed_candidate = candidate_sha
+        default_branch = "main"
+        effective = True
+        fail_put = None
+        change_after_put = False
+        candidate_moves_after_put = False
+        fail_readback = False
+        aggregate = True
+        grant = True
+        stale_after_claim = False
+        revoke_after_claim = False
+        lose_aggregate_after_claim = False
+        claims = 0
+
+        def __init__(self):
+            self.before = ruleset()
+            self.before["enforcement"] = "disabled"
+            self.before["rules"].append(required_status_rule())
+            self.before["rules"][-1]["parameters"]["strict_required_status_checks_policy"] = False
+            self.current = copy.deepcopy(self.before)
+            self.puts = []
+
+        def get(self, url, *_):
+            if url.endswith(f"/rulesets/{RULESET_ID}"):
+                if self.puts and self.fail_readback:
+                    raise TimeoutError
+                return copy.deepcopy(self.current)
+            if url.endswith("/pulls/3292"):
+                return {"number": 3292, "state": "open",
+                        "base": {"ref": "main", "sha": self.head, "repo": {"full_name": REPOSITORY}},
+                        "head": {"sha": self.observed_candidate, "repo": {"full_name": REPOSITORY}}}
+            if url.endswith("/rules/branches/main"):
+                return [
+                    {"ruleset_id": RULESET_ID, "ruleset_source": REPOSITORY,
+                     "ruleset_source_type": "Repository", **rule} for rule in self.current["rules"]
+                ] if self.effective else []
+            if url.endswith("/branches/main"):
+                return {"name": "main", "commit": {"sha": self.next_head},
+                        "protected": self.effective and self.current["enforcement"] == "active"}
+            assert url.endswith(f"/repos/{REPOSITORY}")
+            return {"full_name": REPOSITORY, "default_branch": self.default_branch}
+
+        def put(self, url, headers, body, timeout):
+            assert url.endswith(f"/rulesets/{RULESET_ID}")
+            self.puts.append(copy.deepcopy(body))
+            if self.fail_put in ("denied", "timeout-before"):
+                raise TimeoutError if self.fail_put == "timeout-before" else PermissionError
+            self.current.update(body)
+            if self.change_after_put:
+                self.current["rules"][2]["parameters"]["required_approving_review_count"] = 9
+            if self.candidate_moves_after_put:
+                self.observed_candidate = "e" * 40
+            if self.fail_put == "timeout-after":
+                raise TimeoutError
+            return {"enforcement": "active"}  # deliberately not authoritative
+
+        def claim(self, request):
+            if self.claims:
+                return False
+            self.claims += 1
+            if self.stale_after_claim:
+                self.current["rules"][2]["parameters"]["required_approving_review_count"] = 7
+            if self.revoke_after_claim:
+                self.grant = False
+            if self.lose_aggregate_after_claim:
+                self.aggregate = False
+            return True
+
+        def run(self, *, configure=True, explicit_token=True, **overrides):
+            adapter = GitHubRulesetAdminAdapter(
+                token="fake" if explicit_token else None, http_get=self.get, http_put=self.put,
+                activation_runtime=ProtectedMainActivationRuntime(
+                    lambda req: self.grant and req.decision_id == "decision:fixed",
+                    lambda req, context, app: self.aggregate and (
+                        req.main_sha, req.candidate_pr, req.candidate_sha, context, app
+                    ) == (self.head, 3292, self.candidate_sha, "agent-os/authoritative-aggregate", 15368),
+                    nullcontext, self.claim,
+                ) if configure else None,
+            )
+            if overrides:
+                from workflow_scheduler.adapters.github_ruleset_admin_adapter import ACTIVATE_MAIN_PROTECTION
+
+                legacy = task(self.before)
+                from dataclasses import replace
+                payload = {k: v for k, v in legacy.payload.items() if k != "authorization_issue"}
+                payload.update(action=ACTIVATE_MAIN_PROTECTION, decision_id="decision:fixed",
+                               expected_main_sha=self.head, candidate_pr=3292, candidate_sha=self.candidate_sha)
+                payload.update(overrides)
+                return adapter.execute(replace(legacy, payload=payload))
+            return execute_main_protection_activation(
+                decision_id="decision:fixed", expected_prestate_sha256=mutation_prestate_sha256(self.before),
+                expected_main_sha=self.head, candidate_pr=3292, candidate_sha=self.candidate_sha, adapter=adapter,
+            )
+    return Case()
+
+
+def test_enforcement_only_requires_effective_readback_and_is_idempotent(activation_case):
+    c = activation_case
+    result = c.run()
+    assert result["status"] == "success"
+    assert result["output"]["effective_protection_verified"] is True
+    assert c.puts == [{"enforcement": "active"}]
+    assert c.current == {**c.before, "enforcement": "active"}
+    prestate_digest = mutation_prestate_sha256(c.before)
+    applied_digest = mutation_prestate_sha256(c.current)
+    assert result["output"]["prestate_sha256"] == prestate_digest
+    assert result["output"]["readback_sha256"] == applied_digest
+    assert result["output"]["mutation_attempted"] is True
+
+    replay = c.run()
+    assert replay["status"] == "success"
+    assert replay["output"]["prestate_sha256"] == prestate_digest
+    assert replay["output"]["readback_sha256"] == applied_digest
+    assert replay["output"]["mutation_attempted"] is False
+    assert len(c.puts) == 1
+
+
+@pytest.mark.parametrize("fault", [
+    "wrong-repository", "wrong-id", "wrong-scope", "wrong-default", "wrong-main-head", "bypass",
+    "missing-check", "wrong-app", "changed-check-policy", "concurrent-change", "missing-aggregate-proof", "candidate-moved",
+    "lost-aggregate-before-write", "unauthorized", "revoked-before-write", "no-runtime", "ambient-token",
+])
+def test_enforcement_refuses_without_mutation(activation_case, fault):
+    c = activation_case
+    kwargs = {}
+    if fault == "wrong-repository":
+        kwargs["repository_full_name"] = "Other/repo"
+    elif fault == "wrong-id":
+        kwargs["ruleset_id"] = 19123363
+    elif fault == "wrong-scope":
+        c.current["conditions"]["ref_name"]["include"] = ["~ALL"]
+    elif fault == "wrong-default":
+        c.default_branch = "different"
+    elif fault == "wrong-main-head":
+        c.next_head = "b" * 40
+    elif fault == "bypass":
+        c.current["bypass_actors"] = [{"actor_id": 99}]
+    elif fault == "missing-check":
+        c.current["rules"].pop()
+    elif fault == "wrong-app":
+        c.current["rules"][-1]["parameters"]["required_status_checks"][0]["integration_id"] = 1
+    elif fault == "changed-check-policy":
+        c.current["rules"][-1]["parameters"]["do_not_enforce_on_create"] = True
+    elif fault == "concurrent-change":
+        c.stale_after_claim = True
+    elif fault == "missing-aggregate-proof":
+        c.aggregate = False
+    elif fault == "candidate-moved":
+        c.observed_candidate = "d" * 40
+    elif fault == "lost-aggregate-before-write":
+        c.lose_aggregate_after_claim = True
+    elif fault == "unauthorized":
+        c.grant = False
+    elif fault == "revoked-before-write":
+        c.revoke_after_claim = True
+    elif fault == "ambient-token":
+        kwargs["explicit_token"] = False
+    else:
+        kwargs["configure"] = False
+    assert c.run(**kwargs)["status"] == "failure"
+    assert c.puts == []
+
+
+@pytest.mark.parametrize("fault", ["denied", "timeout-before", "readback", "not-protected", "other-field", "candidate-moved-after-write"])
+def test_enforcement_unverified_outcome_does_not_retry(activation_case, fault):
+    c = activation_case
+    if fault in ("denied", "timeout-before"):
+        c.fail_put = fault
+    elif fault == "readback":
+        c.fail_readback = True
+    elif fault == "not-protected":
+        c.effective = False
+    elif fault == "candidate-moved-after-write":
+        c.candidate_moves_after_put = True
+    else:
+        c.change_after_put = True
+    result = c.run()
+    assert result["status"] == "uncertain"
+    assert result["output"]["effective_protection_verified"] is False
+    assert c.run()["status"] in ("uncertain", "failure")
+    assert len(c.puts) == 1
+
+
+def test_timed_out_response_is_not_proof_but_matching_readback_is(activation_case):
+    c = activation_case
+    c.fail_put = "timeout-after"
+    result = c.run()
+    assert result["status"] == "success"
+    assert result["output"]["mutation_success_response_observed"] is False
+    assert result["output"]["effective_protection_verified"] is True
+    assert len(c.puts) == 1

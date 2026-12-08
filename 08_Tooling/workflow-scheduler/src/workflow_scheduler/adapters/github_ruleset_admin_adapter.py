@@ -24,6 +24,10 @@ import hashlib
 import json
 import math
 import os
+import re
+from contextlib import AbstractContextManager
+from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, Optional
 
 from scripts.agent_os_github_issue_provider.auth import build_token_client
@@ -42,6 +46,40 @@ AUTHORIZATION_ISSUE = 1883
 REQUIRED_CONTEXT = "agent-os/authoritative-aggregate"
 REQUIRED_INTEGRATION_ID = 15368
 _API_VERSION = "2026-03-10"
+ACTIVATE_MAIN_PROTECTION = "activate_main_protection_19123362"
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_GIT_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+@dataclass(frozen=True)
+class MainProtectionActivation:
+    """Exact target is fixed by the adapter, never selected by the request."""
+
+    decision_id: str
+    prestate_sha256: str
+    main_sha: str
+    candidate_pr: int
+    candidate_sha: str
+
+
+@dataclass(frozen=True)
+class ProtectedMainActivationRuntime:
+    """Composition ports owned by the protected GitHub Service Agent.
+
+    Grant verification authenticates the currently admitted exact owner
+    decision, not a task field or the Notion grant. The exclusive change window
+    must exclude out-of-band ruleset edits and fence the bound main ref,
+    candidate head and aggregate evidence until readback, not just serialize
+    this process. GitHub's update contract offers no documented atomic
+    precondition for these observations. claim_once is a durable no-retry
+    reservation, including after an indeterminate API response.
+    """
+
+    grant_is_current: Callable[[MainProtectionActivation], bool]
+    aggregate_is_verified: Callable[[MainProtectionActivation, str, int], bool]
+    exclusive_change_window: Callable[[], AbstractContextManager[None]]
+    claim_once: Callable[[MainProtectionActivation], bool]
+
 
 
 class GitHubRulesetAdminAdapterError(RuntimeError):
@@ -99,7 +137,7 @@ def required_status_rule() -> Dict[str, Any]:
 
 
 class GitHubRulesetAdminAdapter(TaskAdapter):
-    """One finite action: apply #1883's exact required-check rule."""
+    """Fixed required-check and guarded enforcement operations for Protect main."""
 
     def __init__(
         self,
@@ -107,15 +145,19 @@ class GitHubRulesetAdminAdapter(TaskAdapter):
         http_get: Optional[JsonGet] = None,
         http_put: Optional[JsonPut] = None,
         timeout: float = 10.0,
+        *,
+        activation_runtime: ProtectedMainActivationRuntime | None = None,
     ) -> None:
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
             raise TypeError("timeout must be a finite positive number")
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a finite positive number")
         self.token = token if token is not None else (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
+        self._explicit_activation_token = type(token) is str and bool(token.strip())
         self._http_get = http_get or self._canonical_get
         self._http_put = http_put or self._canonical_put
         self.timeout = timeout
+        self._activation_runtime = activation_runtime
 
     def _client(self):
         """Build the production client through the canonical Agent OS boundary.
@@ -177,7 +219,10 @@ class GitHubRulesetAdminAdapter(TaskAdapter):
 
     def execute(self, task: Task) -> Dict[str, Any]:
         try:
-            return self._apply(task.payload or {})
+            payload = task.payload or {}
+            if payload.get("action") == ACTIVATE_MAIN_PROTECTION:
+                return self._activate_main_protection(payload)
+            return self._apply(payload)
         except GitHubRulesetAdminAdapterError as exc:
             return {"status": "failure", "message": str(exc)}
 
@@ -303,4 +348,163 @@ class GitHubRulesetAdminAdapter(TaskAdapter):
             },
         }
 
+    @staticmethod
+    def _activation_request(payload: dict) -> MainProtectionActivation:
+        if (set(payload) != {"action", "repository_full_name", "ruleset_id",
+                            "decision_id", "expected_prestate_sha256", "expected_main_sha",
+                            "candidate_pr", "candidate_sha"}
+                or payload["repository_full_name"] != REPOSITORY
+                or type(payload["ruleset_id"]) is not int or payload["ruleset_id"] != RULESET_ID
+                or type(payload["decision_id"]) is not str
+                or re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", payload["decision_id"]) is None
+                or type(payload["expected_prestate_sha256"]) is not str
+                or _SHA256.fullmatch(payload["expected_prestate_sha256"]) is None
+                or type(payload["expected_main_sha"]) is not str
+                or _GIT_SHA.fullmatch(payload["expected_main_sha"]) is None
+                or type(payload["candidate_pr"]) is not int or not 1 <= payload["candidate_pr"] <= 9_999_999
+                or type(payload["candidate_sha"]) is not str
+                or _GIT_SHA.fullmatch(payload["candidate_sha"]) is None):
+            raise GitHubRulesetAdminAdapterError("activation request is not bound to the fixed target")
+        return MainProtectionActivation(
+            payload["decision_id"], payload["expected_prestate_sha256"], payload["expected_main_sha"],
+            payload["candidate_pr"], payload["candidate_sha"],
+        )
+
+    @staticmethod
+    def _activation_prestate(raw: Any) -> dict:
+        fixed = {
+            "id": RULESET_ID, "name": RULESET_NAME, "target": "branch", "source": REPOSITORY,
+            "source_type": "Repository",
+            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+            "bypass_actors": [],
+        }
+        if (type(raw) is not dict or any(raw.get(k) != v for k, v in fixed.items())
+                or raw.get("enforcement") not in ("active", "disabled")):
+            raise GitHubRulesetAdminAdapterError("unexpected ruleset identity, scope, or bypass")
+        rules = raw.get("rules")
+        if (type(rules) is not list or any(type(rule) is not dict for rule in rules)
+                or sorted(str(rule.get("type")) for rule in rules) != [
+                    "deletion", "non_fast_forward", "pull_request", "required_status_checks",
+                ]):
+            raise GitHubRulesetAdminAdapterError("unexpected main protection rules")
+        required = next(r for r in rules if r["type"] == "required_status_checks")
+        params = required.get("parameters")
+        if params != {
+            "required_status_checks": [{"context": REQUIRED_CONTEXT, "integration_id": REQUIRED_INTEGRATION_ID}],
+            "strict_required_status_checks_policy": False,
+            "do_not_enforce_on_create": False,
+        }:
+            raise GitHubRulesetAdminAdapterError("required authoritative aggregate is not configured")
+        return deepcopy(raw)
+
+    def _activate_main_protection(self, payload: dict) -> dict:
+        request = self._activation_request(payload)
+        runtime = self._activation_runtime
+        if runtime is None or not self._explicit_activation_token:
+            raise GitHubRulesetAdminAdapterError("protected activation runtime or explicit admin credential unavailable")
+        repo_url = f"{GITHUB_API_BASE}/repos/{REPOSITORY}"
+        ruleset_url = f"{repo_url}/rulesets/{RULESET_ID}"
+        headers = self._headers()
+        attempted = False
+        response_received = False
+
+        def get(url):
+            return self._http_get(url, headers, self.timeout)
+
+        def verify_main():
+            repo = get(repo_url)
+            branch = get(f"{repo_url}/branches/main")
+            if (repo.get("full_name") != REPOSITORY or repo.get("default_branch") != "main"
+                    or branch.get("name") != "main" or branch.get("commit", {}).get("sha") != request.main_sha):
+                raise GitHubRulesetAdminAdapterError("default branch or approved main head changed")
+            return branch
+
+        def require_grant():
+            if runtime.grant_is_current(request) is not True:
+                raise GitHubRulesetAdminAdapterError("protected activation grant is not current")
+
+        def require_aggregate():
+            # The check is for the candidate PR, not the tip of main. Main
+            # push validation deliberately cannot publish this PR status.
+            candidate = get(f"{repo_url}/pulls/{request.candidate_pr}")
+            base, head = candidate.get("base", {}), candidate.get("head", {})
+            if (candidate.get("number") != request.candidate_pr or candidate.get("state") != "open"
+                    or base.get("ref") != "main" or base.get("sha") != request.main_sha
+                    or head.get("sha") != request.candidate_sha
+                    or any((ref.get("repo") or {}).get("full_name") != REPOSITORY for ref in (base, head))
+                    or runtime.aggregate_is_verified(request, REQUIRED_CONTEXT, REQUIRED_INTEGRATION_ID) is not True):
+                raise GitHubRulesetAdminAdapterError("exact-head authoritative aggregate is not verified")
+
+        def verify_effective(expected):
+            readback = self._activation_prestate(get(ruleset_url))
+            if mutation_prestate_sha256(readback) != mutation_prestate_sha256(expected):
+                raise GitHubRulesetAdminAdapterError("activation readback differs from the expected enforcement-only change")
+            branch = verify_main()
+            effective = get(f"{repo_url}/rules/branches/main")
+            if branch.get("protected") is not True or type(effective) is not list:
+                raise GitHubRulesetAdminAdapterError("effective main protection is not verified")
+            active_rules = [
+                {field: rule[field] for field in ("type", "parameters") if field in rule}
+                for rule in effective if type(rule) is dict and rule.get("ruleset_id") == RULESET_ID
+                and rule.get("ruleset_source") == REPOSITORY and rule.get("ruleset_source_type") == "Repository"
+            ]
+            canonical = lambda rules: sorted(json.dumps(rule, sort_keys=True) for rule in rules)
+            if canonical(active_rules) != canonical(expected["rules"]):
+                raise GitHubRulesetAdminAdapterError("rules from the target ruleset are not all effective")
+            return readback
+
+        try:
+            with runtime.exclusive_change_window():
+                require_grant()
+                verify_main()
+                before = self._activation_prestate(get(ruleset_url))
+                prior = {**before, "enforcement": "disabled"}
+                if mutation_prestate_sha256(prior) != request.prestate_sha256:
+                    raise GitHubRulesetAdminAdapterError("ruleset pre-state moved; activation refused")
+                require_aggregate()
+                expected = {**before, "enforcement": "active"}
+                if before["enforcement"] == "disabled":
+                    if runtime.claim_once(request) is not True:
+                        raise GitHubRulesetAdminAdapterError("activation is already claimed or unavailable")
+                    verify_main()
+                    require_aggregate()
+                    require_grant()
+                    if mutation_prestate_sha256(self._activation_prestate(get(ruleset_url))) != request.prestate_sha256:
+                        raise GitHubRulesetAdminAdapterError("ruleset pre-state moved; activation refused")
+                    attempted = True
+                    try:
+                        self._http_put(ruleset_url, headers, {"enforcement": "active"}, self.timeout)
+                        response_received = True
+                    except Exception:
+                        # The provider may have accepted the write. Only GET
+                        # reconciliation is allowed after a failed response.
+                        pass
+                readback = verify_effective(expected)
+                require_aggregate()
+                require_grant()
+                return {
+                    "status": "success",
+                    "message": "Effective Protect main enforcement verified",
+                    "output": {
+                        "repository": REPOSITORY, "ruleset_id": RULESET_ID, "main_sha": request.main_sha,
+                        "decision_id": request.decision_id, "candidate_pr": request.candidate_pr,
+                        "candidate_sha": request.candidate_sha, "required_context": REQUIRED_CONTEXT,
+                        "integration_id": REQUIRED_INTEGRATION_ID,
+                        "prestate_sha256": request.prestate_sha256,
+                        "readback_sha256": mutation_prestate_sha256(readback),
+                        "mutation_attempted": attempted, "mutation_success_response_observed": response_received,
+                        "effective_protection_verified": True,
+                    },
+                }
+        except Exception as exc:
+            if attempted:
+                return {"status": "uncertain", "message": "Activation requires read-only reconciliation; do not retry",
+                        "output": {"mutation_attempted": True, "mutation_success_response_observed": response_received,
+                                   "effective_protection_verified": False}}
+            if isinstance(exc, GitHubRulesetAdminAdapterError):
+                raise
+            raise GitHubRulesetAdminAdapterError("protected activation prerequisite unavailable") from None
+
+    # The protected direct caller owns the uncertain-result contract. Do not
+    # register activation on generic Scheduler dispatch or the legacy command.
     ACTIONS = {"apply_1883_required_validation_gate"}

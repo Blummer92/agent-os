@@ -14,6 +14,7 @@ import re
 from typing import Sequence
 
 from workflow_scheduler.adapters.github_ruleset_admin_adapter import (
+    ACTIVATE_MAIN_PROTECTION,
     AUTHORIZATION_ISSUE,
     REPOSITORY,
     RULESET_ID,
@@ -51,6 +52,37 @@ def execute(expected_prestate_sha256: str, *, adapter: GitHubRulesetAdminAdapter
     if not isinstance(result, dict):
         raise RuntimeError("ruleset adapter result must be an object")
     return result
+
+
+def execute_main_protection_activation(
+    *, decision_id: str, expected_prestate_sha256: str, expected_main_sha: str,
+    candidate_pr: int, candidate_sha: str, adapter: GitHubRulesetAdminAdapter,
+) -> dict[str, object]:
+    """Trusted host only. Deliberately unavailable from the legacy CLI.
+
+    The supplied adapter must be composed by the protected Service Agent with
+    current grant, provider verification, exclusive change window and durable
+    claim providers; an ordinary default adapter refuses this operation.
+    """
+    task = Task(
+        id="ruleset-19123362-activate",
+        workflow_id="gh-admin1-main-protection",
+        type="github_ruleset_admin",
+        owner="GitHub Service Agent",
+        action=ACTIVATE_MAIN_PROTECTION,
+        idempotency_key="gh-admin1-main-protection",
+        payload={
+            "action": ACTIVATE_MAIN_PROTECTION,
+            "repository_full_name": REPOSITORY,
+            "ruleset_id": RULESET_ID,
+            "decision_id": decision_id,
+            "expected_prestate_sha256": expected_prestate_sha256,
+            "expected_main_sha": expected_main_sha,
+            "candidate_pr": candidate_pr,
+            "candidate_sha": candidate_sha,
+        },
+    )
+    return adapter.execute(task)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
