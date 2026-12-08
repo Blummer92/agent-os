@@ -22,6 +22,7 @@ _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _RUN = re.compile(r"[1-9][0-9]{0,19}\Z")
 _SCHEMA = "agent-os-ckr6-direct-receipt/v1"
 _DOMAIN = b"agent-os.ckr6.direct-receipt.v1\0"
+_MAX_RECEIPT_BYTES = 70_000
 
 
 class DirectCkr6Blocked(ValueError):
@@ -69,6 +70,29 @@ class DirectCkr6Receipt:
     payload: Mapping[str, object]
     mac: str
 
+
+def decode_direct_receipt(source: object) -> DirectCkr6Receipt:
+    """Read a bounded canonical envelope; signature verification stays separate."""
+    if type(source) is not bytes or not 0 < len(source) <= _MAX_RECEIPT_BYTES:
+        raise DirectCkr6Blocked("ckr6-direct-receipt-invalid")
+
+    def no_duplicate(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError("duplicate")
+            obj[k] = v
+        return obj
+
+    try:
+        parsed = json.loads(source, object_pairs_hook=no_duplicate,
+                            parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+        if (type(parsed) is not dict or set(parsed) != {"payload", "mac"}
+                or _canonical(parsed) != source):
+            raise ValueError
+    except (ValueError, TypeError, UnicodeError):
+        raise DirectCkr6Blocked("ckr6-direct-receipt-invalid") from None
+    return DirectCkr6Receipt(parsed["payload"], parsed["mac"])
 
 def produce_direct_head(
     *, store: Any, transport: Any, approval_key: bytes, receipt_key: bytes,
@@ -185,7 +209,7 @@ def verify_direct_receipt(receipt: object, *, receipt_key: bytes) -> dict:
     if set(p) != expected or p.get("schema") != _SCHEMA:
         raise DirectCkr6Blocked("ckr6-direct-receipt-invalid")
     encoded = _canonical(p)
-    if len(encoded) > 70000 or len(mac) != 64 or not hmac.compare_digest(
+    if len(encoded) > _MAX_RECEIPT_BYTES or len(mac) != 64 or not hmac.compare_digest(
             hmac.digest(key, _DOMAIN + encoded, "sha256").hex(), mac):
         raise DirectCkr6Blocked("ckr6-direct-receipt-unauthenticated")
     if (p.get("repository") != _REPO or type(p.get("pr_number")) is not int

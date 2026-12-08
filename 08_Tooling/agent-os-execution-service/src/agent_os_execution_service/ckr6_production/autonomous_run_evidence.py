@@ -8,17 +8,15 @@ producer claim is ever accepted as the provider's independent proof.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from typing import Callable, Mapping
 
 from .autonomous_producer import (
-    DirectCkr6Blocked, DirectCkr6Receipt, _canonical, verify_direct_receipt,
+    DirectCkr6Blocked, DirectCkr6Receipt, _canonical, decode_direct_receipt, verify_direct_receipt,
 )
 from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
 from .autonomous_aggregate import _SOURCE, ProducerRunFailed, RunEvidenceRejected
 
-_MAX = 70000
 # Only the trusted host dispatches the producer, on the default branch. A
 # pull_request_target or repository_dispatch run is never producer evidence.
 _EVENTS = frozenset({"workflow_dispatch"})
@@ -33,27 +31,9 @@ class RunEvidenceUnavailable(RuntimeError):
 
 
 def _parse_artifact(data: object) -> DirectCkr6Receipt:
-    if type(data) is not bytes or not 0 < len(data) <= _MAX:
-        raise RunEvidenceBlocked("ckr6-run-artifact-invalid")
-
-    def unique(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError
-            result[key] = value
-        return result
-
     try:
-        obj = json.loads(
-            data, object_pairs_hook=unique,
-            parse_constant=lambda _: (_ for _ in ()).throw(ValueError()),
-        )
-        if (type(obj) is not dict or set(obj) != {"payload", "mac"}
-                or _canonical(obj) != data):
-            raise ValueError
-        return DirectCkr6Receipt(obj["payload"], obj["mac"])
-    except (UnicodeError, TypeError, ValueError, DirectCkr6Blocked):
+        return decode_direct_receipt(data)
+    except DirectCkr6Blocked:
         raise RunEvidenceBlocked("ckr6-run-artifact-invalid") from None
 
 
