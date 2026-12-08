@@ -1015,3 +1015,39 @@ def test_protected_reader_rechecks_issue_after_status_readback(world, monkeypatc
     with pytest.raises(ValueError, match="ckr6-aggregate-approval-or-head-changed"):
         world.host.verify_completed(PR, A)
     assert world.gh.writes == writes
+
+
+def test_protected_reader_rechecks_queue_after_final_provider_read(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    queue = world.host._dispatcher
+    transport = world.host._transport
+    lookup = queue.read_latest_completed_receipt
+    read_pull = transport.read_pull
+    reads = 0
+    queued = []
+
+    def count_completed_reads(**kwargs):
+        nonlocal reads
+        record = lookup(**kwargs)
+        reads += 1
+        return record
+
+    def read_with_concurrent_successor(pr_number):
+        pull = read_pull(pr_number)
+        if reads == 2 and not queued:
+            # Record a successor as the final provider read returns its snapshot.
+            world.gh.head = B
+            queued.append(B)
+            assert queue.enqueue_current(
+                transport=transport, repository=REPO, pr_number=PR,
+                issue_number=ISSUE, now=int(world.now[0].timestamp())) == B
+        return pull
+
+    monkeypatch.setattr(queue, "read_latest_completed_receipt", count_completed_reads)
+    monkeypatch.setattr(transport, "read_pull", read_with_concurrent_successor)
+    writes = list(world.gh.writes)
+    with pytest.raises(ValueError, match="ckr6-dispatch-head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+    assert queued == [B]
+    assert world.gh.writes == writes

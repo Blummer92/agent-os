@@ -97,6 +97,12 @@ def verify_completed_head(
             raise ValueError
     except Exception:
         raise AggregateBlocked("ckr6-aggregate-approval-or-head-changed") from None
+    # The provider reads above can overlap an independently queued successor.
+    # Require the same durable completion after those reads, without another
+    # network call or claiming atomicity with the provider's ref.
+    if dispatcher.read_latest_completed_receipt(
+            repository=repository, pr_number=pr_number, head_sha=head_sha) != before:
+        raise AggregateBlocked("ckr6-aggregate-protected-completion-changed")
     return proof
 
 
