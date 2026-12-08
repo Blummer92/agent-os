@@ -702,7 +702,7 @@ class SQLiteRepository:
             return True
 
     def settle_unconfirmed_execution(
-        self, task_id: str, request_id: str, *,
+        self, task_id: str, request_id: str, *, claim_token: str,
         success: bool, output: dict[str, object] | None = None,
     ) -> bool:
         """CAS one independently verified external result without re-dispatch.
@@ -715,6 +715,7 @@ class SQLiteRepository:
         if (
             type(task_id) is not str or not task_id
             or type(request_id) is not str or not request_id
+            or type(claim_token) is not str or not claim_token
             or type(success) is not bool
             or (success and type(output) is not dict)
             or (not success and output is not None)
@@ -736,7 +737,8 @@ class SQLiteRepository:
                 ).fetchone()
                 if (
                     row is None or row["status"] != TaskStatus.RUNNING.value
-                    or not row["execution_claim_token"] or not row["lease_lock"]
+                    or row["execution_claim_token"] != claim_token
+                    or not row["lease_lock"]
                 ):
                     conn.rollback()
                     return False
