@@ -16,6 +16,7 @@ from workflow_scheduler.adapters.github_ruleset_enforcement_adapter import (
     GitHubRulesetEnforcementAdapter,
     VerifiedEnforcementAuthorization,
 )
+from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 
@@ -97,6 +98,7 @@ def adapter(state, transport, *, authorization=None, effective=True):
     return GitHubRulesetEnforcementAdapter(
         read_authorization=lambda _: bound,
         verify_effective_protection=lambda *_: effective,
+        assert_exclusive_writer=lambda *_: True,
         token="fake-test-token",
         http_get=transport.get, http_put=transport.put,
     )
@@ -110,9 +112,7 @@ def test_authorized_exact_transition_preserves_all_rules_and_verifies_effective_
     assert outcome["output"]["effective_protection_verified"] is True
     assert outcome["output"]["ruleset_readback_verified"] is True
     assert transport.gets == 2 and len(transport.puts) == 1
-    assert transport.puts[0]["enforcement"] == "active"
-    for field in ("rules", "conditions", "bypass_actors", "name", "target"):
-        assert transport.puts[0][field] == state[field]
+    assert transport.puts[0] == {"enforcement": "active"}
 
 
 def test_missing_authorization_is_zero_mutation():
@@ -135,9 +135,8 @@ def test_moved_prestate_is_zero_mutation():
 def test_effective_protection_failure_is_not_success():
     state = prestate()
     transport = Transport(state)
-    outcome = adapter(state, transport, effective=False).execute(task(state))
-    assert outcome["status"] == "failure"
-    assert "effective" in outcome["message"]
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="effective-protection"):
+        adapter(state, transport, effective=False).execute(task(state))
 
 
 def test_unknown_put_reply_reconciles_exact_readback_without_repeating_put():
@@ -161,9 +160,8 @@ def test_unknown_put_reply_without_convergence_is_failure():
         token="fake-test-token",
         http_get=transport.get, http_put=no_write,
     )
-    outcome = a.execute(task(state))
-    assert outcome["status"] == "failure"
-    assert "readback" in outcome["message"]
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="readback"):
+        a.execute(task(state))
 
 
 @pytest.mark.parametrize("change", [
@@ -203,3 +201,77 @@ def test_bad_rules_or_bypass_are_rejected():
         outcome = adapter(modified, transport).execute(task(modified))
         assert outcome["status"] == "failure"
         assert transport.puts == []
+
+
+def test_readback_outage_after_accepted_put_is_uncertain_not_failed():
+    state = prestate()
+    transport = Transport(state)
+    original_get = transport.get
+
+    def fail_postwrite_get(*args):
+        if transport.puts:
+            raise OSError("readback unavailable after accepted mutation")
+        return original_get(*args)
+
+    a = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda _: grant(state),
+        verify_effective_protection=lambda *_: True,
+        assert_exclusive_writer=lambda *_: True,
+        token="fake-test-token",
+        http_get=fail_postwrite_get,
+        http_put=transport.put,
+    )
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="readback-unavailable"):
+        a.execute(task(state))
+    assert transport.current["enforcement"] == "active"
+    assert transport.puts == [{"enforcement": "active"}]
+
+
+def test_concurrent_ruleset_edit_cannot_be_overwritten():
+    state = prestate()
+    transport = Transport(state)
+    original_put = transport.put
+
+    def concurrent_mutation(url, headers, body, timeout):
+        transport.current["rules"].append({"type": "update"})
+        return original_put(url, headers, body, timeout)
+
+    a = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda _: grant(state),
+        verify_effective_protection=lambda *_: True,
+        assert_exclusive_writer=lambda *_: True,
+        token="fake-test-token",
+        http_get=transport.get,
+        http_put=concurrent_mutation,
+    )
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="readback-unconfirmed"):
+        a.execute(task(state))
+    assert transport.puts == [{"enforcement": "active"}]
+    assert {"type": "update"} in transport.current["rules"]
+
+
+def test_exclusive_writer_must_be_verified_before_mutation():
+    state = prestate()
+    transport = Transport(state)
+    a = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda _: grant(state),
+        verify_effective_protection=lambda *_: True,
+        assert_exclusive_writer=lambda *_: False,
+        token="fake-test-token",
+        http_get=transport.get,
+        http_put=transport.put,
+    )
+    outcome = a.execute(task(state))
+    assert outcome["status"] == "failure"
+    assert "exclusive-writer" in outcome["message"]
+    assert transport.puts == []
+
+
+def test_missing_explicit_credential_is_rejected():
+    with pytest.raises(ValueError, match="explicit protected administrator credential"):
+        GitHubRulesetEnforcementAdapter(
+            read_authorization=lambda _: None,
+            verify_effective_protection=lambda *_: True,
+            assert_exclusive_writer=lambda *_: True,
+            token=None,
+        )
