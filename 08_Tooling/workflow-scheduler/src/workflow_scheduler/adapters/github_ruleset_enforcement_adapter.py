@@ -152,6 +152,61 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
             raise GitHubRulesetAdminAdapterError("enforcement-production-claim-required")
         return digest, authorization_id
 
+    def reconcile(self, task: Task) -> dict:
+        """Read-only recovery of a previously attempted, uncertain enforcement PUT.
+
+        This method must never issue a PUT or relax the original grant. A
+        protected caller must first prove this exact task owns the unresolved
+        execution claim; no generic CLI route registers this adapter.
+        """
+        digest, auth_id = self._request(task)
+        try:
+            grant = self._read_authorization(auth_id)
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("enforcement-authorization-unavailable") from None
+        if type(grant) is not VerifiedEnforcementAuthorization or (
+            grant.authorization_id != auth_id or grant.repository != REPOSITORY
+            or grant.ruleset_id != RULESET_ID or grant.prestate_sha256 != digest
+            or grant.operation != _ACTION
+        ):
+            raise ExternalExecutionOutcomeUncertain("enforcement-authorization-unconfirmed")
+        url = f"{GITHUB_API_BASE}/repos/{REPOSITORY}/rulesets/{RULESET_ID}"
+        try:
+            current = self._transport._http_get(
+                url, self._transport._headers(), self._transport.timeout
+            )
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("enforcement-readback-unavailable") from None
+        if type(current) is not dict or current.get("enforcement") != "active":
+            raise ExternalExecutionOutcomeUncertain("enforcement-not-converged")
+        normalized = dict(current)
+        normalized["enforcement"] = "disabled"
+        try:
+            self._require_prestate(normalized)
+        except GitHubRulesetAdminAdapterError:
+            raise ExternalExecutionOutcomeUncertain("enforcement-prestate-drift") from None
+        if mutation_prestate_sha256(normalized) != digest:
+            raise ExternalExecutionOutcomeUncertain("enforcement-prestate-drift")
+        try:
+            effective = self._verify_effective_protection(REPOSITORY, RULESET_ID)
+        except Exception:
+            effective = False
+        if effective is not True:
+            raise ExternalExecutionOutcomeUncertain("enforcement-effective-protection-unconfirmed")
+        return {
+            "status": "success",
+            "message": "Previously attempted enforcement independently reconciled",
+            "output": {
+                "ruleset_id": RULESET_ID,
+                "authorization_id": auth_id,
+                "before": digest,
+                "after_enforcement": "active",
+                "ruleset_readback_verified": True,
+                "effective_protection_verified": True,
+                "reconciled_without_mutation": True,
+            },
+        }
+
     def execute(self, task: Task) -> dict:
         try:
             digest, auth_id = self._request(task)
