@@ -8,7 +8,7 @@ establish execution, validation or parent acceptance.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
@@ -36,11 +36,17 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         self,
         *,
         request: CodingWorkerRequest,
+        workflow_id: str,
+        expected_owner: str,
         invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
         verify: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
     ) -> None:
         if type(request) is not CodingWorkerRequest:
             raise TypeError("request must be exact CodingWorkerRequest")
+        if type(workflow_id) is not str or not workflow_id.strip():
+            raise ValueError("trusted workflow identity is required")
+        if type(expected_owner) is not str or not expected_owner.strip():
+            raise ValueError("trusted task owner is required")
         if not callable(invoke) or not callable(verify):
             raise TypeError("governed worker invocation and verification ports are required")
         if request.operation not in (
@@ -51,6 +57,8 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         ):
             raise ValueError("worker operation must be an implementation-stage capability")
         self._request = request
+        self._workflow_id = workflow_id
+        self._expected_owner = expected_owner
         self._invoke = invoke
         self._verify = verify
 
@@ -63,7 +71,11 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         return (
             type(task) is Task
             and task.id == request.task_id
+            and task.workflow_id == self._workflow_id
+            and task.owner == self._expected_owner
+            and task.idempotency_key == request.request_id
             and task.status is TaskStatus.RUNNING
+            and task.lease_lock is not None
             and task.mode is TaskMode.PRODUCTION
             and task.production_ready is True
             and task.action == "coding-worker:" + request.operation.value
