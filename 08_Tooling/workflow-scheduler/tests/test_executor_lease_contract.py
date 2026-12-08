@@ -591,3 +591,42 @@ def test_completed_parent_cannot_claim_a_new_task(open_repo):
     assert repo.claims[-1] == (extra.id, None)
     observed = repo.get_task(extra.id)
     assert observed.status is extra.status and observed.lease_lock is None
+
+
+def test_external_worker_uncertainty_preserves_durable_claim_for_reconciliation(open_repo):
+    from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+
+    repo = open_repo()
+    task = task_for(repo, payload={"expected": "unchanged"})
+
+    def unresolved(_task):
+        raise ExternalExecutionOutcomeUncertain("untrusted process detail")
+
+    result, adapter = run_with(repo, task, unresolved)
+
+    assert len(adapter.calls) == 1
+    assert result.status == "blocked" and result.success is False
+    assert result.blockers == ["external_execution_outcome_uncertain"]
+    assert "untrusted process detail" not in result.error
+    current = repo.get_task(task.id)
+    assert current.status is TaskStatus.RUNNING
+    assert current.lease_lock is not None
+    assert current.payload == {"expected": "unchanged"}
+    assert len(repo.claims) == 1 and repo.claims[0][1]
+    assert repo.settlements == []
+    assert not any(name in {"task_completed", "task_failed"} for name, _ in repo.events)
+    peer = open_repo()
+    assert peer.try_claim_execution(task.id) is None
+
+
+def test_confirmed_worker_failure_still_settles_and_releases_claim(open_repo):
+    repo = open_repo()
+    task = task_for(repo)
+    result, adapter = run_with(
+        repo, task, {"status": "failure", "message": "confirmed nonzero exit"},
+    )
+    assert result.status == "fail"
+    assert len(adapter.calls) == 1
+    assert repo.get_task(task.id).status is TaskStatus.FAILED
+    assert repo.get_task(task.id).lease_lock is None
+    assert repo.settlements[0][2] is TaskStatus.FAILED
