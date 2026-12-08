@@ -100,6 +100,15 @@ def verify_aggregate_receipt(
     except (ValueError, TypeError):
         raise AggregateBlocked("ckr6-aggregate-receipt-stale") from None
     _verified_run(read_trusted_run, p)
+    return _verify_current_binding(p, approval_key=approval_key, store=store,
+                                  transport=transport, clock=clock)
+
+
+def _verify_current_binding(p: Mapping[str, object], *, approval_key: bytes,
+                           store: Any, transport: Any,
+                           clock: Callable[[], datetime]) -> AggregateReceipt:
+    """Recheck live binding after the caller authenticates receipt and origin."""
+    pr_number, head_sha = p["pr_number"], p["head_sha"]
     try:
         initial = bind_live_pull_request(
             transport.read_pull(pr_number), repository=p["repository"],

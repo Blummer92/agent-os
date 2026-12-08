@@ -281,6 +281,18 @@ class ProtectedApprovalState:
         then independently authenticate the status for this exact head.
         Atomic CAS ensures a stale concurrent writer or revocation cannot win.
         """
+        self._record_verified_head(
+            repository, pr_number, head, expected_record=expected_record,
+            compare=compare, reverify_current=reverify_current,
+            verify_evidence=verify_published, commit_fence=commit_fence)
+
+    def _record_verified_head(self, repository: str, pr_number: int, head: str, *,
+                             expected_record: bytes,
+                             compare: Callable[[str, str], Mapping[str, object]],
+                             reverify_current: Callable[[], bool],
+                             verify_evidence: Callable[[], bool],
+                             commit_fence: Callable[[], AbstractContextManager[None]]) -> None:
+        """Persist a verified head with caller-specific trusted evidence and a fence."""
         _head(head)
         _record(expected_record)
         old = self.require_progression(repository, pr_number, head, compare=compare)
@@ -291,7 +303,7 @@ class ProtectedApprovalState:
             # Check currentness AFTER the readback so a superseded head cannot
             # advance the protected cursor merely because it was current before
             # the remote status proof was fetched.
-            if verify_published() is not True or reverify_current() is not True:
+            if verify_evidence() is not True or reverify_current() is not True:
                 raise ProtectedStateBlocked("ckr6-protected-publication-unverified")
         except ProtectedStateBlocked:
             raise

@@ -360,8 +360,12 @@ class DurableHeadDispatcher:
 
     def completed(self, claim: HeadClaim, *, verify_published):
         """Mark complete only after an independently verified exact-head status."""
+        self._complete_verified(claim, verify_evidence=verify_published)
+
+    def _complete_verified(self, claim: HeadClaim, *, verify_evidence):
+        """Mark the current generation done only after the consumer verifies evidence."""
         try:
-            if verify_published() is not True:
+            if verify_evidence() is not True:
                 raise DispatchBlocked("ckr6-dispatch-publication-unverified")
         except DispatchBlocked:
             raise
@@ -373,7 +377,7 @@ class DurableHeadDispatcher:
             # Recheck while holding the store lock; a stale worker's lease
             # generation can never complete a newer attempt.
             try:
-                if verify_published() is not True:
+                if verify_evidence() is not True:
                     raise DispatchBlocked("ckr6-dispatch-publication-unverified")
             except DispatchBlocked:
                 raise
