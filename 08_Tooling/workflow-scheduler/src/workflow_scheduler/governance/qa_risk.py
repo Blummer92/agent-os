@@ -5,7 +5,7 @@ own fixed command selection; capable governed runners must supply real evidence.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 import re
@@ -50,9 +50,9 @@ class QaRiskPlan:
     capabilities: tuple[str, ...]
     reasons: tuple[str, ...]
     changed_paths: tuple[str, ...]
-    execution_authorized: bool = False
-    independent_qa_passed: bool = False
-    acceptance_authorized: bool = False
+    execution_authorized: bool = field(default=False, init=False)
+    independent_qa_passed: bool = field(default=False, init=False)
+    acceptance_authorized: bool = field(default=False, init=False)
 
 
 def _paths(values: object) -> tuple[str, ...]:
@@ -158,9 +158,9 @@ class QaValidationProjection:
     canonical_commands: tuple[str, ...]
     missing_capabilities: tuple[str, ...]
     blockers: tuple[str, ...]
-    execution_authorized: bool = False
-    qa_passed: bool = False
-    acceptance_authorized: bool = False
+    execution_authorized: bool = field(default=False, init=False)
+    qa_passed: bool = field(default=False, init=False)
+    acceptance_authorized: bool = field(default=False, init=False)
 
 
 def project_qa_validation(
