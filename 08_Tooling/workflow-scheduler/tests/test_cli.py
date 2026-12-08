@@ -436,3 +436,43 @@ def test_production_workflow_needs_a_non_noop_adapter(cli, tmp_path, workflow_da
         assert len(tasks) == 2 and all(
             task.status is TaskStatus.DRAFT and task.lease_lock is None for task in tasks
         )
+
+
+def test_uncertain_github_admin_write_keeps_parent_running_and_cannot_redispatch(
+    cli_factory, tmp_path, workflow_data,
+):
+    """A lost response after an external write must not fail the parent plan."""
+    from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
+
+    workflow_data["tasks"] = [workflow_data["tasks"][0]]
+    workflow_data["tasks"][0]["depends_on"] = []
+    first = cli_factory()
+    created = first.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    workflow_id = created["workflow_id"]
+    writes = []
+
+    class LostWriteReply:
+        simulation_only = False
+
+        def execute(self, task):
+            writes.append(task.id)
+            raise ExternalExecutionOutcomeUncertain("gitHub update possibly applied")
+
+    first.executor.adapter = LostWriteReply()
+    result = first.run_workflow(workflow_id)
+    assert result["status"] == "blocked"
+    assert result["blockers"] == ["external_execution_outcome_uncertain"]
+    assert result["unreconciled_task_ids"] == ["task-1"]
+    assert result["final_status"] == WorkflowStatus.RUNNING.value
+    assert first.repository.get_task("task-1").payload["external_execution_state"] == "unconfirmed"
+    assert first.repository.get_task("task-1").lease_lock is not None
+
+    restarted = cli_factory()
+    restarted.executor.adapter = LostWriteReply()
+    later = restarted.run_workflow(workflow_id)
+    assert later["status"] == "blocked"
+    assert later["blockers"] == ["external_execution_outcome_uncertain"]
+    assert later["final_status"] == WorkflowStatus.RUNNING.value
+    assert restarted.repository.get_workflow(workflow_id).status is WorkflowStatus.RUNNING
+    assert writes == ["task-1"]
