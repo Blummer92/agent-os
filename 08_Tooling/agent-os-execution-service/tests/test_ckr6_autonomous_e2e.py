@@ -15,7 +15,9 @@ or webhook delivery is exercised.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
 import hashlib
 import hmac
 import io
@@ -360,6 +362,32 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     evidence = world.host.read_trusted_run(str(run))
     assert evidence["candidate_sha"] == B and evidence["receipt_digest"] == digest
     assert world.host.reconcile()[0].state == "idle"
+
+
+def test_concurrent_duplicate_wakes_reserve_only_one_producer_dispatch(world, monkeypatch):
+    """Both workers observe due before either reserves; only one may dispatch."""
+    registered(world)
+    # Enqueue without invoking advance so the race is forced at the same head.
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=int(world.now[0].timestamp()))
+    queue = world.host._dispatcher
+    original_due = queue.due_stage
+    both_read_due = Barrier(2)
+
+    def synchronized_due(*, repository, pr_number, now):
+        result = original_due(repository=repository, pr_number=pr_number, now=now)
+        assert result == (A, "produce")
+        both_read_due.wait(timeout=10)
+        return result
+
+    monkeypatch.setattr(queue, "due_stage", synchronized_due)
+    now = int(world.now[0].timestamp())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: world.host.advance(PR, now=now), range(2)))
+    assert sorted(out.state for out in outcomes) == ["idle", "producer-dispatched"]
+    assert world.gh.dispatches == [{"ref": "main", "inputs": {"pr_number": str(PR)}}]
+    assert original_due(repository=REPO, pr_number=PR, now=now) is None
 
 
 def test_webhook_wake_and_duplicate_delivery_are_idempotent(world):
