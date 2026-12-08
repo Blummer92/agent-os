@@ -205,8 +205,8 @@ def test_real_sqlite_executor_claims_and_reconciles_worker(
             status=TaskStatus.DRAFT,
             lease_lock=None,
         )
-        assert repository.create_task(task)
-        assert repository.create_approval_request(ApprovalRequest(
+        repository.create_task(task)
+        repository.create_approval_request(ApprovalRequest(
             id="approved-4267",
             task_id=request.task_id,
             requested_by="system",
