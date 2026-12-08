@@ -14,7 +14,7 @@ from agent_os_execution_service.coding_worker_contract import (
 from agent_os_execution_service.scheduler_coding_worker_adapter import (
     GovernedCodingWorkerTaskAdapter,
 )
-from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 
@@ -264,3 +264,71 @@ def test_worker_binding_rejects_wrong_owner_workflow_or_claim(overrides):
     result = adapter.execute(task_for(request, **overrides))
     assert result["status"] == "blocked"
     assert called == []
+
+
+def test_reconcile_uncertain_worker_after_repository_restart_without_reinvoke(tmp_path):
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+
+    request = worker_request()
+    db = str(tmp_path / "recover.sqlite")
+    launches = []
+    first = SQLiteRepository(db)
+    task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
+    first.create_task(task)
+
+    def launched(_):
+        launches.append(request.request_id)
+        raise RuntimeError("lost receipt")
+
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=launched, verify=lambda *_: True,
+    )
+    initial = Executor(adapter, first, AuditLogger(first)).execute(first.get_task(task.id))
+    assert initial.status == "blocked"
+    assert len(launches) == 1
+    first.close()
+
+    second = SQLiteRepository(db)
+    assert second.get_task(task.id).payload["external_execution_state"] == "unconfirmed"
+    reads = []
+    def read_only(bound):
+        reads.append(bound.request_id)
+        return verified_result(bound)
+
+    assert adapter.reconcile(second, read_result=read_only) is True
+    assert reads == [request.request_id]
+    assert launches == [request.request_id]
+    persisted = second.get_task(task.id)
+    assert persisted.status is TaskStatus.COMPLETED
+    assert persisted.lease_lock is None
+    assert persisted.payload["result"]["independent_qa_verified"] is False
+    assert adapter.reconcile(second, read_result=read_only) is False
+    assert len(reads) == 1
+    second.close()
+
+
+def test_reconcile_refuses_unverified_or_unrelated_receipt(tmp_path):
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+
+    request = worker_request()
+    repo = SQLiteRepository(str(tmp_path / "unverified.sqlite"))
+    task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
+    repo.create_task(task)
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=lambda _: (_ for _ in ()).throw(RuntimeError("lost result")),
+        verify=lambda *_: False,
+    )
+    assert Executor(adapter, repo, AuditLogger(repo)).execute(repo.get_task(task.id)).status == "blocked"
+    with pytest.raises(ExternalExecutionOutcomeUncertain):
+        adapter.reconcile(repo, read_result=lambda bound: verified_result(bound))
+    with pytest.raises(ExternalExecutionOutcomeUncertain):
+        adapter.reconcile(repo, read_result=lambda bound: verified_result(bound, base_sha="c" * 40))
+    assert repo.get_task(task.id).status is TaskStatus.RUNNING
+    assert repo.get_task(task.id).lease_lock is not None
+    repo.close()
