@@ -391,3 +391,48 @@ def test_staged_create_requires_existing_reviewed_enrollment():
     client = DraftClient()
     assert _staged_reviewed_create(client, reviewed_manifest=lambda *_: manifest()) == "learning-publication-blocked"
     assert client.calls == []
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("none", None),
+    ("wrong-digest", "novel-create-digest-mismatch"),
+    ("activation-property", "novel-create-content-invalid"),
+    ("missing-metadata", "writer-relevance-metadata-incomplete"),
+    ("missing-applicability", "lesson-applicability-incomplete"),
+    ("known-id", "novel-create-known-id-refused"),
+    ("positive-as-negative", "unrelated-task-false-positive"),
+])
+def test_novel_create_qualification_is_digest_bound_and_non_authorizing(fault, reason):
+    from dataclasses import replace
+
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import (
+        _automatic_requests, qualify_unenrolled_create,
+    )
+
+    # Fictional novel content, never accessed by catalog ID. Use the existing
+    # fixture scenarios to exercise the actual CKR11 normalizer and CKR2 selector.
+    reviewed = catalog.entry_for(KEY)
+    novel = {"target_lesson_id": None, "properties": dict(reviewed["properties"])}
+    novel["properties"]["Lesson Learned"] = "Keep Git copy sources unchanged when projecting changed paths"
+    positive, negative = _automatic_requests(KEY)
+
+    if fault == "activation-property":
+        novel["properties"]["Surface Before Work?"] = True
+    elif fault == "missing-metadata":
+        del novel["properties"]["Area"]
+    elif fault == "missing-applicability":
+        del novel["properties"][catalog.SUPPORTING_CASES]
+    elif fault == "known-id":
+        positive = (replace(positive[0], known_knowledge_refs=("LL-93",)),)
+    elif fault == "positive-as-negative":
+        negative = (positive[0],)
+    expected = "0" * 64 if fault == "wrong-digest" else auto.reviewed_entry_digest(novel)
+    result = qualify_unenrolled_create(
+        json.loads(json.dumps(novel)), expected_entry_digest=expected,
+        positive_requests=positive, hard_negative_requests=negative,
+    )
+    if reason is None:
+        assert result.qualified is True
+    else:
+        assert result.qualified is False
+        assert reason in result.reason_codes

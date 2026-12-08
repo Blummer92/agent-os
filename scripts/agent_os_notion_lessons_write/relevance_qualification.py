@@ -93,6 +93,48 @@ def qualify_reviewed_create(
     )
 
 
+def qualify_unenrolled_create(
+    entry: object,
+    *,
+    expected_entry_digest: str,
+    positive_requests: tuple[Any, ...],
+    hard_negative_requests: tuple[Any, ...],
+) -> RelevanceReview:
+    """Qualify a novel staged create against independently obtained test cases.
+
+    The protected caller obtains the digest and cases from verified evidence,
+    not the proposal. The result has no write, activation or enrollment
+    authority. Nothing is looked up by a catalog request ID.
+    """
+    from .auto_publish import reviewed_entry_digest
+    from .catalog import SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
+
+    try:
+        if type(entry) is not dict or type(entry.get("properties")) is not dict:
+            raise ValueError
+        # Journal JSON encodes validated tuples as arrays. Decode only the
+        # known collection-valued fields; the shared catalog validator
+        # rejects malformed elements and all protected properties.
+        values = {
+            k: tuple(v) if type(v) is list and (
+                k == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(k) == "multi_select"
+            ) else v
+            for k, v in entry["properties"].items()
+        }
+        create = validate_entry({**entry, "properties": values})
+        if create["target_lesson_id"] is not None:
+            raise ValueError
+    except (ValueError, TypeError, KeyError):
+        return RelevanceReview(False, ("novel-create-content-invalid",), 0, 0, 0, 0)
+    if type(expected_entry_digest) is not str or reviewed_entry_digest(create) != expected_entry_digest:
+        return RelevanceReview(False, ("novel-create-digest-mismatch",), 0, 0, 0, 0)
+    return _qualify_readback(
+        lambda: _simulated_readback(values), positive_requests, hard_negative_requests,
+        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"} <= set(values),
+        require_explicit_applicability=True, require_no_known_ids=True,
+    )
+
+
 def _qualify_readback(
     read_page: Callable[[], Mapping[str, object]],
     positive_requests: tuple[Any, ...],
@@ -100,6 +142,7 @@ def _qualify_readback(
     *,
     reviewed_metadata_complete: bool,
     require_explicit_applicability: bool = False,
+    require_no_known_ids: bool = False,
 ) -> RelevanceReview:
     from agent_memory_context_manager.coding_knowledge_selection import (
         CodingKnowledgeRequest, SufficiencyStatus, select_coding_knowledge,
@@ -117,6 +160,10 @@ def _qualify_readback(
     ):
         return RelevanceReview(False, ("bounded-review-scenarios-required",), 0, 0, 0, 0)
 
+    if require_no_known_ids and any(
+        req.known_knowledge_refs for req in positive_requests + hard_negative_requests
+    ):
+        return RelevanceReview(False, ("novel-create-known-id-refused",), 0, 0, 0, 0)
     if not reviewed_metadata_complete:
         return RelevanceReview(False, ("writer-relevance-metadata-incomplete",), 0, 0, 0, 0)
     normalized = normalize_lesson_row(read_page())
