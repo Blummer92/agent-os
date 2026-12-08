@@ -110,12 +110,6 @@ def run_once(
             read_trusted_run=read_trusted_run, clock=clock,
             publish_status=publish_status, read_status=read_status)
 
-        if after_publish is not None:
-            try:
-                after_publish(claim.head_sha)
-            except Exception:
-                raise AggregateBlocked("ckr6-aggregate-gate-rerun-pending") from None
-
         def confirm():
             try:
                 snapshot = store.snapshot(repository, pr_number)
@@ -126,6 +120,26 @@ def run_once(
             except Exception:
                 return False
 
+        def require_current_completion() -> None:
+            # A provider status and local cursor are not a proof that the PR
+            # still has this head. Reuse the protected verifier outside the
+            # dispatcher's write lock at each external-effect boundary.
+            if not confirm():
+                raise AggregateBlocked("ckr6-aggregate-success-unconfirmed")
+            current = verify_aggregate_receipt(
+                receipt=receipt, receipt_key=receipt_key, approval_key=approval_key,
+                store=store, transport=transport, read_trusted_run=read_trusted_run,
+                pr_number=pr_number, head_sha=claim.head_sha, clock=clock)
+            if current != verified:
+                raise AggregateBlocked("ckr6-aggregate-proof-changed")
+
+        if after_publish is not None:
+            require_current_completion()
+            try:
+                after_publish(claim.head_sha)
+            except Exception:
+                raise AggregateBlocked("ckr6-aggregate-gate-rerun-pending") from None
+        require_current_completion()
         dispatcher.completed(claim, verify_published=confirm)
         return CycleOutcome("verified-current-head", claim.head_sha, claim.attempt)
     except (DirectCkr6Blocked, AggregateBlocked, DispatchBlocked) as exc:

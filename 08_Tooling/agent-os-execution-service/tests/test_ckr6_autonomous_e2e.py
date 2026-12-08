@@ -653,3 +653,22 @@ def test_independent_host_requires_run_revision_on_canonical_main(world):
     assert outcome.reason == "ckr6-aggregate-run-untrusted"
     assert world.store.snapshot(REPO, PR).latest_accepted_head is None
     assert world.gh.success_heads() == []
+
+
+def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkeypatch):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    observed = []
+
+    def refresh(_pr, head):
+        observed.append(head)
+        world.gh.head = B
+
+    monkeypatch.setattr(world.host, "_refresh_checks", refresh)
+    result = world.host.reconcile()[0]
+    assert observed == [A]
+    assert (result.state, result.reason) == (
+        "blocked", "ckr6-aggregate-approval-or-head-changed")
+    assert B not in world.gh.success_heads()
