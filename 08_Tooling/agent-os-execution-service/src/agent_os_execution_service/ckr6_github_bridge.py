@@ -826,6 +826,8 @@ def _execute_with_read_route(
         execute_read=reader,
         include_guidance_digest=True,
     )
+    if raw["attempt_id"] != envelope.attempt_id:
+        raise ValueError("failed-repair activation does not match the requested attempt")
     _record_diagnostics(diagnostics_sink, raw)
     return {
         "operation": envelope.operation,
@@ -848,7 +850,7 @@ def _execute_with_read_route(
         # R07: carry the exact failed attempt through the bounded result
         # projection. Without it no consumer of the result comment could
         # prove the result was produced for the current attempt.
-        "attempt_id": envelope.attempt_id,
+        "attempt_id": raw["attempt_id"],
         "execution_authorized": False,
         "github_writes_authorized": False,
         "merge_authorized": False,
