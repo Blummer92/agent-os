@@ -5,7 +5,7 @@ import pytest
 
 from agent_os_execution_service.ckr6_production import autonomous_cli as cli
 from agent_os_execution_service.ckr6_production.autonomous_dispatch import DispatchBlocked
-from test_ckr6_autonomous_e2e import OWNER, World
+from test_ckr6_autonomous_e2e import A, OWNER, PR, World, registered, world  # noqa: F401
 
 
 @pytest.fixture
@@ -69,3 +69,23 @@ def test_autonomous_host_rejects_missing_and_shared_status_writer(tmp_path):
     env.update(AGENT_OS_CKR6_STATUS_WRITER_ID="41898282")
     with pytest.raises(ValueError, match="writer-identity-invalid"):
         cli.build_service(env, with_status_writer=True)
+
+
+def test_verify_completed_cli_uses_protected_service_without_writer(world, monkeypatch, capsys):
+    registered(world)
+    world.cycle()
+
+    def build(_env, *, with_status_writer):
+        assert not with_status_writer
+        return world.host
+
+    monkeypatch.setattr(cli, "build_service", build)
+    before = list(world.gh.writes)
+    assert cli.main(["verify-completed", "--pr", str(PR), "--head", A],
+                    env={"AGENT_OS_CKR6_AUTONOMY": "enabled"}) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["state"] == "protected-completion-verified"
+    assert result["head_sha"] == A
+    assert result["execution_authorized"] is False
+    assert result["merge_authorized"] is False
+    assert world.gh.writes == before

@@ -18,7 +18,7 @@ from .autonomous_producer import (
     _canonical, verify_direct_receipt,
 )
 from .autonomous_aggregate import (
-    _CONTEXT, AggregateBlocked, verify_aggregate_receipt, reconcile_aggregate_status,
+    _CONTEXT, AggregateBlocked, AggregateReceipt, verify_aggregate_receipt, reconcile_aggregate_status,
 )
 
 _RETRYABLE = frozenset({
@@ -52,6 +52,29 @@ def enqueue_live_pr(
         transport=transport, repository=repository, pr_number=pr_number,
         issue_number=issue_number, now=now)
     return CycleOutcome("queued", head)
+
+
+def verify_completed_head(
+    *, dispatcher: DurableHeadDispatcher, store: Any, transport: Any,
+    repository: str, pr_number: int, head_sha: str, approval_key: bytes,
+    receipt_key: bytes, clock: Callable[[], datetime],
+    read_trusted_run: Callable[[str], Mapping[str, object]],
+) -> AggregateReceipt:
+    """Trusted read-side observation of the current completed head, never a grant."""
+    before = dispatcher.read_latest_completed_receipt(
+        repository=repository, pr_number=pr_number, head_sha=head_sha)
+    snapshot = store.snapshot(repository, pr_number)
+    if snapshot is None or snapshot.latest_accepted_head != head_sha:
+        raise AggregateBlocked("ckr6-aggregate-protected-cursor-mismatch")
+    proof = verify_aggregate_receipt(
+        receipt=_decode_receipt(before[2]), receipt_key=receipt_key,
+        approval_key=approval_key, store=store, transport=transport,
+        read_trusted_run=read_trusted_run, pr_number=pr_number, head_sha=head_sha, clock=clock)
+    if (store.snapshot(repository, pr_number) != snapshot
+            or dispatcher.read_latest_completed_receipt(
+                repository=repository, pr_number=pr_number, head_sha=head_sha) != before):
+        raise AggregateBlocked("ckr6-aggregate-protected-completion-changed")
+    return proof
 
 
 def run_once(

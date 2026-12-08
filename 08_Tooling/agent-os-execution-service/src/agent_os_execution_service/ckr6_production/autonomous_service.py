@@ -32,10 +32,10 @@ from typing import Any
 
 from ..ckr6_gate_revalidate import WORKFLOW as GATE_WORKFLOW_FILE, select_run
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
-from .autonomous_aggregate import _CONTEXT
+from .autonomous_aggregate import _CONTEXT, AggregateReceipt
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
-from .autonomous_runner import CycleOutcome, run_once
+from .autonomous_runner import CycleOutcome, run_once, verify_completed_head
 from .autonomous_wake import WakeBlocked, receive_pr_webhook, reconcile_known_assignments
 from .owner_authorization import OwnerAuthorizedIntake
 from .protected_state import ProtectedApprovalState, ProtectedStateBlocked
@@ -323,6 +323,14 @@ class Ckr6AutonomyService:
         )
 
     # ------------------------------------------- independent verification
+    def verify_completed(self, pr_number: int, head_sha: str) -> AggregateReceipt:
+        """Provide exact-head evidence to the protected host, without publishing."""
+        return verify_completed_head(
+            dispatcher=self._dispatcher, store=self._store, transport=self._transport,
+            repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head_sha,
+            approval_key=self._approval_key, receipt_key=self._receipt_key,
+            clock=self._clock, read_trusted_run=self.read_trusted_run)
+
     def read_trusted_run(self, run_id: str) -> Mapping[str, object]:
         return verify_producer_run_artifact(
             run_id=run_id, receipt_key=self._receipt_key,

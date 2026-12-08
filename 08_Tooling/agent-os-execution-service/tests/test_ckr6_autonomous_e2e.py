@@ -672,3 +672,52 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
     assert (result.state, result.reason) == (
         "blocked", "ckr6-aggregate-approval-or-head-changed")
     assert B not in world.gh.success_heads()
+
+
+def test_protected_reader_refuses_rewind_after_newer_completion(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    assert world.host.verify_completed(PR, A).head_sha == A
+
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    writes = list(world.gh.writes)
+    dispatches = list(world.gh.dispatches)
+
+    def no_status(_head):
+        pytest.fail("protected reader must not consult commit status")
+
+    monkeypatch.setattr(world.host._transport, "list_commit_statuses", no_status)
+    assert world.host.verify_completed(PR, B).head_sha == B
+
+    world.gh.head = A
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+    with pytest.raises(ValueError, match="approval-or-head-changed"):
+        world.host.verify_completed(PR, B)
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+    assert world.gh.writes == writes
+    assert world.gh.dispatches == dispatches
+
+
+def test_protected_reader_refuses_pending_and_revoked_work(world):
+    approval = registered(world)
+    world.host.reconcile()
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+
+    world.run_producer()
+    world.tick()
+    world.host.reconcile()
+    world.authorize(approval, active=False)
+    with pytest.raises(ValueError, match="revoked"):
+        world.host.verify_completed(PR, A)
+
+
+def test_protected_reader_does_not_accept_broken_producer_receipt(world):
+    registered(world)
+    world.cycle()
+    world.gh.artifacts[max(world.gh.runs)] = b"unavailable bytes"
+    with pytest.raises(ValueError, match="run-unavailable"):
+        world.host.verify_completed(PR, A)

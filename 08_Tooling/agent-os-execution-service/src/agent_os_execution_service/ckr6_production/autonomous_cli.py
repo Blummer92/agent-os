@@ -10,6 +10,7 @@ Commands
   register --proposal F             install the approval iff the owner record is current
   reconcile                         detect live heads, request producer runs,
                                     publish independently verified exact-head status
+  verify-completed --pr N --head SHA  verify protected completion without a status writer
   produce --pr N --run-id ID --artifact PATH
                                     producer workflow step (GITHUB_RUN_ID); never
                                     receives the status-writer credential
@@ -134,6 +135,9 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     record.add_argument("--revoke", action="store_true")
     sub.add_parser("register").add_argument("--proposal", required=True)
     sub.add_parser("reconcile")
+    verify = sub.add_parser("verify-completed")
+    verify.add_argument("--pr", type=int, required=True)
+    verify.add_argument("--head", required=True)
     produce = sub.add_parser("produce")
     produce.add_argument("--pr", type=int, required=True)
     produce.add_argument("--run-id", required=True)
@@ -155,7 +159,14 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
-        service = build_service(env, with_status_writer=args.command != "produce")
+        service = build_service(env, with_status_writer=args.command not in {"produce", "verify-completed"})
+        if args.command == "verify-completed":
+            proof = service.verify_completed(args.pr, args.head)
+            _emit({"state": "protected-completion-verified", "head_sha": proof.head_sha,
+                   "pr_number": proof.pr_number, "result": proof.status,
+                   "receipt_digest": proof.receipt_digest, "execution_authorized": False,
+                   "merge_authorized": False})
+            return 0
         if args.command == "register":
             binding = service.register(_proposal(args.proposal))
             _emit({"state": "registered", "head_sha": binding.head_sha,

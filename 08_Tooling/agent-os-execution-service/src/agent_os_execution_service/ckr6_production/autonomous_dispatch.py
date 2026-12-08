@@ -6,7 +6,7 @@ module has NO GitHub credentials and publishes NO statuses by itself.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -199,6 +199,27 @@ class DurableHeadDispatcher:
         except Exception:
             raise DispatchBlocked("ckr6-dispatch-head-unavailable") from None
         return head
+
+    def read_latest_completed_receipt(
+        self, *, repository: str, pr_number: int, head_sha: str,
+    ) -> tuple[int, int, bytes]:
+        """Read only the latest durable row, never search back for a success."""
+        self._target(repository, pr_number, head_sha)
+        self._verify_file()
+        try:
+            with closing(sqlite3.connect(self._file.as_uri() + "?mode=ro", uri=True, timeout=5)) as con:
+                row = con.execute(
+                    """SELECT seq,generation,head_sha,status,receipt
+                       FROM head_attempts WHERE repository=? AND pr_number=?
+                       ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
+        except sqlite3.Error:
+            raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
+        if row is None or row[2] != head_sha or row[3] != "done":
+            raise DispatchBlocked("ckr6-dispatch-head-not-latest-completed")
+        seq, generation, _, _, receipt = row
+        if type(receipt) is not bytes or not 0 < len(receipt) <= 70000:
+            raise DispatchBlocked("ckr6-dispatch-receipt-invalid")
+        return seq, generation, receipt
 
     def due_stage(self, *, repository: str, pr_number: int, now: int) -> tuple[str, str] | None:
         """Read-only: (head, stage) of the latest active head when a claim is due.
