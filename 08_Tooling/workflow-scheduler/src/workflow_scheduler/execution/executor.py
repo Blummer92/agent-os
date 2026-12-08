@@ -22,6 +22,15 @@ _CONTRACT_RESULT_STATUSES = frozenset({"success", "failure", "retryable", "block
 _STORE_ERRORS = (sqlite3.Error, OSError)
 
 
+class ExternalExecutionOutcomeUncertain(RuntimeError):
+    """The external worker may have side effects; do not settle or release its claim.
+
+    An adapter raises this only when it cannot independently confirm the
+    process has terminated or the external operation's outcome is known.
+    Recovery must reconcile the durable execution identity before retrying.
+    """
+
+
 def _is_contract_result(raw: Any) -> bool:
     """Use the five-state contract only if the documented legacy key is absent."""
     return isinstance(raw, dict) and "success" not in raw and "status" in raw
@@ -182,7 +191,17 @@ class Executor:
                 return self._lease_unavailable()
             if claimed is None:
                 return self._task_state_conflict()
-            result = self._execute_claimed(claimed, token)
+            try:
+                result = self._execute_claimed(claimed, token)
+            except ExternalExecutionOutcomeUncertain:
+                # A caller may have lost its response while a worker is still
+                # running or its effects are unreconciled. The durable token
+                # must remain held: neither failure nor retry is proven.
+                vars(task).update(vars(claimed))
+                return _blocked(
+                    "external_execution_outcome_uncertain",
+                    "External execution outcome requires independent reconciliation",
+                )
             vars(task).update(vars(claimed))
             return result
         except _STORE_ERRORS:
@@ -222,6 +241,10 @@ class Executor:
         try:
             raw = self.adapter.execute(replace(task))
             problem = _validate_adapter_result(raw)
+        except ExternalExecutionOutcomeUncertain:
+            # An unconfirmed external outcome cannot become an ordinary failed
+            # task: the worker may still own side effects. Retain its claim.
+            raise
         except Exception as exc:  # No adapter exception text in responses or durable errors.
             problem = f"adapter raised {type(exc).__name__}"
         if problem is not None:
