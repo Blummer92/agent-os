@@ -863,10 +863,7 @@ def _semantic_subject_payload(
         "evaluator_commit_sha": binding.evaluator_commit_sha,
         "graph_digest": binding.graph_digest,
         "planning_result_digest": binding.planning_result_digest,
-        "supplied_node_ids": list(binding.supplied_node_ids),
-        "cohort_summaries": [
-            _cohort_transport_payload(cohort) for cohort in binding.cohort_summaries
-        ],
+        **_binding_collection_transport_values(binding),
         "issueplan_current_state_evidence_id": (
             binding.issueplan_current_state_evidence_id
         ),
@@ -877,9 +874,6 @@ def _semantic_subject_payload(
         "implementation_contract_fingerprint": (
             binding.implementation_contract_fingerprint
         ),
-        "allowed_files": list(binding.allowed_files),
-        "forbidden_paths": list(binding.forbidden_paths),
-        "required_tests": list(binding.required_tests),
         "repository_identity": list(
             repository_state.repository_identity.canonical_key
         ),
@@ -987,22 +981,11 @@ def _verified_record(record: ApprovalRecord) -> ApprovalRecord:
     if not isinstance(record, ApprovalRecord):
         raise TypeError("record must be ApprovalRecord")
     return ApprovalRecord(
-        schema_version=record.schema_version,
-        approval_id=record.approval_id,
-        approval_revision=record.approval_revision,
-        revision_number=record.revision_number,
-        previous_revision=record.previous_revision,
-        approval_kind=record.approval_kind,
-        state=record.state,
-        binding=record.binding,
-        authorizer_id=record.authorizer_id,
-        decision_id=record.decision_id,
-        decision_at=record.decision_at,
-        expires_at=record.expires_at,
-        supersedes_approval_id=record.supersedes_approval_id,
-        reason_codes=record.reason_codes,
-        details=record.details,
-        semantic_subject_id=record.semantic_subject_id,
+        **{
+            item.name: getattr(record, item.name)
+            for item in fields(ApprovalRecord)
+            if item.init
+        }
     )
 
 
@@ -1484,16 +1467,19 @@ def _approval_binding_constructor_values(binding: ApprovalBinding) -> dict[str, 
     return values
 
 
+def _binding_collection_transport_values(source: object) -> dict[str, Any]:
+    return {
+        "supplied_node_ids": list(source.supplied_node_ids),
+        "cohort_summaries": [_cohort_transport_payload(item) for item in source.cohort_summaries],
+        "allowed_files": list(source.allowed_files),
+        "forbidden_paths": list(source.forbidden_paths),
+        "required_tests": list(source.required_tests),
+    }
+
+
 def _approval_binding_transport_payload(binding: ApprovalBinding) -> dict[str, Any]:
     values = _approval_binding_constructor_values(binding)
-    return {
-        **values,
-        "supplied_node_ids": list(binding.supplied_node_ids),
-        "cohort_summaries": [_cohort_transport_payload(item) for item in binding.cohort_summaries],
-        "allowed_files": list(binding.allowed_files),
-        "forbidden_paths": list(binding.forbidden_paths),
-        "required_tests": list(binding.required_tests),
-    }
+    return {**values, **_binding_collection_transport_values(binding)}
 
 
 def _approval_record_transport_payload(record: ApprovalRecord) -> dict[str, Any]:

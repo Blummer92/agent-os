@@ -18,9 +18,9 @@ from .approval_records import (
     ApprovalRecord,
     ApprovalState,
     _approval_binding_constructor_values,
+    _binding_collection_transport_values,
     _canonical_transport_bytes,
     _cohort_transport_payload,
-    _cohorts,  # pinned by test_validator_single_ownership: reuse, never redeclare
     _decode_transport_payload,
     _normalize_binding_arrays,
     _optional_timestamp,
@@ -353,10 +353,8 @@ def _semantic_payload(projection: ApprovedExecutionProjection) -> dict[str, Any]
     payload = _projection_payload(projection)
     payload.pop("projection_id")
     payload.pop("projected_at")
-    payload.pop("complete")
-    payload.pop("authoritative")
-    payload.pop("execution_authorized")
-    payload.pop("side_effects_performed")
+    for name in _PROJECTION_POLICY_FIELD_NAMES:
+        payload.pop(name)
     return payload
 
 
@@ -369,13 +367,7 @@ def _projection_payload(projection: ApprovedExecutionProjection) -> dict[str, An
         if item.init
     }
     payload.update(
-        supplied_node_ids=list(projection.supplied_node_ids),
-        cohort_summaries=[
-            _cohort_transport_payload(cohort) for cohort in projection.cohort_summaries
-        ],
-        allowed_files=list(projection.allowed_files),
-        forbidden_paths=list(projection.forbidden_paths),
-        required_tests=list(projection.required_tests),
+        _binding_collection_transport_values(projection),
         complete=True,
         authoritative=False,
         execution_authorized=False,
@@ -401,6 +393,11 @@ def _failure(
 def _matches(value: object, pattern: re.Pattern[str], name: str) -> None:
     if not isinstance(value, str) or not pattern.fullmatch(value):
         raise ValueError(f"{name} is malformed")
+
+
+_PROJECTION_POLICY_FIELD_NAMES = frozenset(
+    {"complete", "authoritative", "execution_authorized", "side_effects_performed"}
+)
 
 
 _PROJECTION_TRANSPORT_KEYS = frozenset(
@@ -439,11 +436,7 @@ _PROJECTION_TRANSPORT_KEYS = frozenset(
         "forbidden_paths",
         "required_tests",
         "projected_at",
-        "complete",
-        "authoritative",
-        "execution_authorized",
-        "side_effects_performed",
-    }
+    } | _PROJECTION_POLICY_FIELD_NAMES
 )
 _PROJECTION_RESULT_TRANSPORT_KEYS = frozenset(
     {
@@ -451,11 +444,7 @@ _PROJECTION_RESULT_TRANSPORT_KEYS = frozenset(
         "projection",
         "reason_codes",
         "details",
-        "complete",
-        "authoritative",
-        "execution_authorized",
-        "side_effects_performed",
-    }
+    } | _PROJECTION_POLICY_FIELD_NAMES
 )
 
 
@@ -464,7 +453,7 @@ def reconstruct_approved_execution_projection(
 ) -> ApprovedExecutionProjection:
     """Strictly reconstruct one projection and reverify its supplied identity."""
 
-    raw = _decode_projection_transport_payload(payload, "approved execution projection")
+    raw = _decode_transport_payload(payload, "approved execution projection")
     _require_exact_transport_keys(
         raw, _PROJECTION_TRANSPORT_KEYS, "approved execution projection"
     )
@@ -484,8 +473,7 @@ def reconstruct_approved_execution_projection(
     constructor_names = {
         item.name for item in fields(ApprovedExecutionProjection) if item.init
     }
-    policy_names = {"complete", "authoritative", "execution_authorized", "side_effects_performed"}
-    if constructor_names != raw.keys() - policy_names:
+    if constructor_names != raw.keys() - _PROJECTION_POLICY_FIELD_NAMES:
         raise ValueError("projection constructor fields do not match the transport schema")
     constructor_values = {name: raw[name] for name in constructor_names}
     constructor_values.update(arrays, cohort_summaries=cohorts)
@@ -522,7 +510,7 @@ def reconstruct_approved_execution_projection_result(
 ) -> ApprovedExecutionProjectionResult:
     """Strictly reconstruct one projection result without creating authority."""
 
-    raw = _decode_projection_transport_payload(payload, "projection result")
+    raw = _decode_transport_payload(payload, "projection result")
     _require_exact_transport_keys(
         raw, _PROJECTION_RESULT_TRANSPORT_KEYS, "projection result"
     )
@@ -550,14 +538,6 @@ def reconstruct_approved_execution_projection_result(
             raise ValueError("non-complete result requires reason codes")
         projection = None
     return ApprovedExecutionProjectionResult(status, projection, reasons, details)
-
-
-def _decode_projection_transport_payload(
-    payload: bytes | str | dict[str, Any], name: str
-) -> Mapping[str, Any]:
-    if not isinstance(payload, (dict, bytes, str)):
-        raise TypeError(f"{name} must be bytes, string, or mapping")
-    return _decode_transport_payload(payload, name)
 
 
 def _require_projection_fixed_false(payload: Mapping[str, Any], name: str) -> None:
