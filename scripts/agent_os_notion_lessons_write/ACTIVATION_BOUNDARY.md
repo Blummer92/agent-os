@@ -30,3 +30,32 @@ Before enabling any separate unattended activation lane, approve a content-bound
 - Independent readback of exact persisted and activation state and canonical discovery/selection from a later authorized task. A separately authorized disable operation may uncheck the exact affected item; it must not archive or rewrite other lessons.
 
 No live schema or destination was independently verified in this run. The effective setting remains off; no external writes, credentials, or deployment configuration changed. Production outcome intake, automatic catalog qualification, activation mutation, durable recovery across Notion calls, and cross-task discovery and use remain incomplete. Do not use this partial implementation as publication or rollout approval.
+
+## Runtime integration added in this revision
+
+`ProductionCkr6Service.host(learning_intake=...)` composes a protected reader
+and an atomic proposal-staging port into the installed Coder host.
+`TrustedCoderHost.run` calls it after successful work, using only trusted
+session metadata and *not the worker result*. The intake rechecks the
+independent record, binds assignment/repository/issue/PR/head, and runs the
+existing CKR5 proposal machinery. The stage key is stable per authenticated
+event and assignment. The deployed reader and durable staging implementation
+are still missing; a test double exercising that port is not a recovery proof.
+
+After a protected catalog create and a successful independent **dormant**
+readback, `auto_publish.main` now prepares an activation intent bound to the
+catalog digest and source/page/lesson/revision. It emits only a finite blocked
+disposition; the private intent does not leave this process. No receipt or
+model assertion grants a write. Before connecting a durable protected activation
+consumer, obtain the standing policy above and verify its trusted identity and
+the canonical source binding. Also establish a revision-safe provider contract:
+the documented Notion page update provides no conditional-revision parameter.
+A final GET followed by an unconditional PATCH cannot fence concurrent manual
+or integration edits. Keep actual mutation disabled until that consistency
+requirement is met or the owner explicitly approves an enforceable alternative.
+
+The proposed one-time decision and blocked hosted acceptance are tracked in
+[#4269](https://github.com/Blummer92/agent-os/issues/4269). The host hook is
+limited to work that returns normally; a failed task needs a separately
+authenticated recovery event to be considered. Do not pass worker outputs to
+the trusted source or treat the stable stage key as proof of persistence.

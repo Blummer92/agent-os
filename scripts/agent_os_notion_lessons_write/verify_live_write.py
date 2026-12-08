@@ -37,6 +37,7 @@ def verify_persisted_write(
     require_dormant: bool = False,
     require_reader_compatible: bool = False,
     active_source_id: str | None = None,
+    include_dormant_binding: bool = False,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
 
@@ -49,6 +50,8 @@ def verify_persisted_write(
     against the actual page. It never performs or proves a live selection query.
     A matching page does NOT prove this execution caused the data to change.
     """
+    if include_dormant_binding and not require_dormant:
+        return _outcome("unverified", "dormant-readback-context-invalid")
     if active_source_id is not None:
         if require_dormant or type(expected_request_id) is not str or not expected_request_id:
             return _outcome("unverified", "active-readback-context-invalid")
@@ -161,5 +164,9 @@ def verify_persisted_write(
             return _outcome("unverified", "independent-reader-contract-invalid", read_performed=True)
     if reused:
         return _outcome("no-new-write", "independent-reused-state-confirmed", read_performed=True)
-    return _outcome("verified-current-state", "independent-exact-canonical-state-confirmed", read_performed=True)
+    result = _outcome("verified-current-state", "independent-exact-canonical-state-confirmed", read_performed=True)
+    if include_dormant_binding:
+        # This is private in-process evidence; callers must not publish it.
+        result["dormant_binding"] = (request_id, source_id, exact_page_id, lesson_id, revision)
+    return result
 

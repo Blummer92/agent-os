@@ -573,3 +573,101 @@ def test_host_metrics_failure_cannot_override_work_result(tmp_path, monkeypatch)
     assert host.run(meta(), lambda _h, _s: "work-finished") == "work-finished"
     assert service.observer.wait_for_output(2)
     assert service.observer.observer_errors >= 1
+
+
+def _learning_outcome():
+    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+
+    repo = "Blummer92/agent-os"
+    head = "a" * 40
+    ref = f"https://github.com/{repo}/pull/4255/commits/{head}"
+    candidate = {
+        "source_reference": ref, "signal": "substantive-review-finding",
+        "failure_signature": "dispatch-checkpoint-availability",
+        "ecosystem": "agent-os", "capability_kind": "dispatch-evidence",
+        "lesson_summary": "Keep independent readback checks",
+        "what_happened": "The later readback refused after the first reported success.",
+        "severity": "medium", "owner_agent": "Coder",
+        "evidence_refs": [ref], "reusable_rule_proven": True,
+        "what_to_do_next_time": "Deduplicate mapping but retain the two checks.",
+        "guardrail": "Exercise positive initial readback followed by a failed later check.",
+        "root_cause_or_diagnosis": "The lease may change between observations.",
+    }
+    return VerifiedEngineeringOutcome("task-1", repo, 4026, 4255, head, "finding-1", candidate)
+
+
+def test_real_host_hands_off_qualified_outcome_not_worker_payload(tmp_path):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    staged = {}
+
+    def stage(key, payload):
+        if key in staged:
+            assert staged[key] == payload
+            return False
+        staged[key] = payload
+        return True
+
+    worker_output = {"lesson": "worker text must not be ingested"}
+    intake = EngineeringLearningIntake(lambda _: outcome, stage)
+    host = service.host(learning_intake=intake)
+    assert host.run(meta(), lambda *_: worker_output) is worker_output
+    assert host.events[-1] == ("learning-proposal-staged", "task-1")
+    proposal = next(iter(staged.values()))
+    assert proposal["outcome"]["status"] == "reusable-new"
+    assert proposal["publication_authorized"] is proposal["activation_authorized"] is False
+    assert "worker text" not in repr(proposal)
+    # Recreate the host but keep the same persistence port. This tests stable
+    # replay identity, not a deployed durable store.
+    restarted = service.host(learning_intake=intake)
+    restarted.run(meta(), lambda *_: object())
+    assert restarted.events[-1] == ("learning-event-already-staged", "task-1")
+    assert len(staged) == 1 and sim.posts == 1
+
+
+@pytest.mark.parametrize(("fault", "expected"), [
+    ("untrusted-binding", "learning-evidence-binding-invalid"),
+    ("head-missing", "learning-head-evidence-missing"),
+    ("supersession", "learning-evidence-changed"),
+    ("noise", "learning-outcome-recorded"),
+])
+def test_learning_handler_refuses_misbinding_currentness_and_noise(tmp_path, fault, expected):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, _, _ = build(tmp_path)
+    o = _learning_outcome()
+    if fault == "untrusted-binding":
+        o = replace(o, issue_number=4027)
+    if fault == "head-missing":
+        o = replace(o, candidate={**o.candidate, "evidence_refs": []})
+    if fault == "noise":
+        o = replace(o, candidate={**o.candidate, "signal": "ordinary-pass"})
+    newer = replace(o, head_sha="b" * 40) if fault == "supersession" else o
+    reads = iter((o, newer))
+    staged = []
+    host = service.host(learning_intake=EngineeringLearningIntake(
+        lambda _: next(reads), lambda k, p: (staged.append((k, p)) or True)))
+    host.run(meta(), lambda *_: None)
+    assert host.events[-1] == (expected, "task-1")
+    if fault == "noise":
+        assert len(staged) == 1 and staged[0][1]["outcome"]["lesson_proposal"] is None
+    else:
+        assert staged == []
+
+
+def test_disabled_or_failed_host_work_does_not_call_learning_source(tmp_path):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    reader = lambda _: pytest.fail("learning source must not be read")
+    intake = EngineeringLearningIntake(reader, lambda *_: pytest.fail("unexpected stage"))
+    (tmp_path / "disabled").mkdir()
+    (tmp_path / "enabled").mkdir()
+    disabled, _, _ = build(tmp_path / "disabled", enabled=False)
+    assert disabled.host(learning_intake=intake).run(meta(), lambda *_: "safe") == "safe"
+    enabled, _, _ = build(tmp_path / "enabled")
+    def failed(*_):
+        raise OSError("engineering work failed")
+    with pytest.raises(OSError):
+        enabled.host(learning_intake=intake).run(meta(), failed)

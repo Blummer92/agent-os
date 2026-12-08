@@ -244,10 +244,27 @@ def main(argv: list[str] | None = None) -> int:
             _verify_create_entry(entry_for(key), digest)
             verification = verify_persisted_write(
                 result, LiveLessonsClient, expected_request_id=key, require_dormant=True,
-                require_reader_compatible=True,
+                require_reader_compatible=True, include_dormant_binding=True,
             )
             receipt = {name: result.get(name) for name in ("status", "reason_code", "write_attempts", "lesson_id")}
             receipt["verification"] = verification["status"]
+            if receipt["status"] == "persisted" and receipt["verification"] == "verified-current-state":
+                try:
+                    from .activation_intent import prepare_activation_intent
+
+                    intent = prepare_activation_intent(
+                        request_id=key, reviewed_digest=digest, source_id=client.source_id,
+                        receipt=result, verification=verification,
+                    )
+                except Exception:
+                    # An advisory handoff failure cannot erase durable write evidence.
+                    intent = None
+                # The run receipt may be uploaded publicly. Only a bounded
+                # disposition leaves this process, never a targeting token.
+                receipt["activation_disposition"] = (
+                    "standing-activation-authorization-required" if intent is not None
+                    else "activation-intent-unverified"
+                )
             if receipt["status"] == "persisted" and receipt["verification"] != "verified-current-state":
                 receipt.update(status="uncertain", reason_code="independent-readback-unconfirmed")
             elif receipt["status"] == "unchanged" and receipt["verification"] != "no-new-write":

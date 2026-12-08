@@ -47,6 +47,7 @@ from .config import Ckr6Mode
 from .github_transport import GitHubTransportError, PullRequestBinding, bind_live_pull_request
 from .http import HttpTransportError
 from .journal import FileTaskRequestJournal, JournalUnavailable
+from .learning import EngineeringLearningIntake
 from .task_approval import (
     ScopedTaskApproval,
     TaskApprovalBlocked,
@@ -156,10 +157,12 @@ class TrustedCoderHost:
 
     def __init__(self, service: Any, *,
                  spawn_worker: Callable[..., Any] = spawn_isolated_worker,
-                 write_file: Callable[[str, bytes], None] | None = None) -> None:
+                 write_file: Callable[[str, bytes], None] | None = None,
+                 learning_intake: EngineeringLearningIntake | None = None) -> None:
         self._service = service
         self._spawn = spawn_worker
         self._write_file = write_file or _write_file
+        self._learning_intake = learning_intake
         self._lock = threading.Lock()
         self._sessions: dict[str, TaskSession] = {}
         self._starting: dict[str, tuple[TrustedTaskMetadata, threading.Event]] = {}
@@ -512,7 +515,12 @@ class TrustedCoderHost:
         try:
             session = self.start_task(metadata)
             self._require_preflight(session)
-            return work(self, session)
+            result = work(self, session)
+            if self._learning_intake is not None and self._service.mode.current() is not Ckr6Mode.OFF:
+                learning_status = self._learning_intake.after_task(session.metadata)
+                with self._lock:
+                    self.events.append((learning_status, session.metadata.task_id))
+            return result
         finally:
             self._queue_metrics()
 
