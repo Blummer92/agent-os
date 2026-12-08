@@ -18,9 +18,7 @@ production host bootstrap.  The import is deliberately lazy and occurs only
 after the fixed argv contract has been validated, so malformed caller input
 cannot trigger host configuration, credential, repository, process, or
 Scheduler work.  Explicitly injected bindings remain unchanged for tests and
-other governed callers, and ``_no_host_composition_bindings`` remains the
-explicit fail-closed stand-in when a caller intentionally wants no host
-composition.  If the production factory itself cannot safely compose the host,
+other governed callers. If the production factory cannot safely compose the host,
 the public entrypoint preserves #1238's established ``host-supplied``
 fail-closed diagnostic rather than exposing a new caller-visible error contract.
 """
@@ -470,13 +468,6 @@ def build_governed_resume_bindings(
     )
     return GovernedResumeBindings(
         reconstruct, dispatch, completion_store, claim_wait_seconds
-    )
-
-
-def _no_host_composition_bindings(handoff_id: str) -> object:
-    raise RuntimeError(
-        "governed-resume requires host-supplied #1218/#1253 composition; "
-        "no production reconstruction/dispatch binding is available"
     )
 
 

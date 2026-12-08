@@ -86,10 +86,9 @@ calls `production_governed_resume_factory.build_production_governed_resume_bindi
 That factory reconstructs only the canonical evidence required to instantiate
 the existing #1319 `ProductionHostBootstrap`, then returns the existing #1287
 production bindings. Explicit injected bindings remain unchanged for tests and
-governed callers. `_no_host_composition_bindings` remains the explicit
-fail-closed no-host-composition path, and unavailable or invalid production host
-composition is surfaced through that same fail-closed contract with zero
-Scheduler dispatch. See `PRODUCTION_GOVERNED_RESUME_FACTORY.md` for the exact
+governed callers. Unavailable or invalid production host composition is
+surfaced through the established `host-supplied` fail-closed diagnostic with
+zero Scheduler dispatch. See `PRODUCTION_GOVERNED_RESUME_FACTORY.md` for the exact
 #1217 evidence binding and rollback.
 
 ## Installation contract
