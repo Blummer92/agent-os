@@ -141,8 +141,19 @@ def _token(db, task_id):
 
 
 def _env(db, log, stage, **extras):
+    # Focused CI imports the execution service through pytest's path setup.
+    # A fresh Python interpreter does not inherit that in-memory sys.path.
+    # Pass the exact installed source roots to each child, without changing
+    # the production adapter or weakening crash/replay assertions.
+    package_root = str(Path(__file__).resolve().parents[1] / "src")
+    scheduler_root = str(Path(__file__).resolve().parents[2] / "workflow-scheduler" / "src")
+    inherited = os.environ.get("PYTHONPATH", "")
     return {
-        **os.environ, "AOS_DB": str(db), "AOS_LOG": str(log),
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join(
+            part for part in (package_root, scheduler_root, inherited) if part
+        ),
+        "AOS_DB": str(db), "AOS_LOG": str(log),
         "AOS_STAGE": stage, "AOS_HELPERS": _HELPERS,
         **{k: str(v) for k, v in extras.items()},
     }
