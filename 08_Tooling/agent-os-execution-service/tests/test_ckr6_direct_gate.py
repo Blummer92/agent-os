@@ -121,6 +121,28 @@ def test_a_and_b_producer_runs_do_not_bypass_protected_gate(world, run_gate):
     assert len(world.gh.comments) == 1 and world.gh.pr_comments == []
 
 
+def test_rewound_old_success_cannot_reopen_admission_or_aggregate(world, run_gate):
+    """After B is accepted, an old provider success on A remains advisory only."""
+    from agent_os_execution_service.ckr6_production.autonomous_aggregate import AggregateBlocked
+
+    registered(world)
+    world.cycle()  # Accept A.
+    world.gh.head = B
+    world.tick()
+    world.cycle()  # Accept B and advance the durable cursor.
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+    # GitHub preserves A's earlier successful status even if the PR is rewound.
+    assert A in world.gh.success_heads()
+    world.gh.head = A
+    rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
+    state, terminal, allowed = aggregate_for(world, A)
+    assert (state, terminal, allowed) == ("accepted", "error", False)
+    with pytest.raises(AggregateBlocked, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+
 @pytest.mark.parametrize("validate,outcome,frontend", [
     ("failure", "failure", "success"),
     ("cancelled", "", "success"),
