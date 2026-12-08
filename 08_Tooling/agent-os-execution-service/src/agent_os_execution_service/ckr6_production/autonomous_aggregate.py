@@ -46,6 +46,7 @@ class AggregateReceipt:
     receipt_digest: str
     status: str
     task_approval_id: str
+    issue_number: int
 
 
 def _verified_run(read_trusted_run: Callable[[str], Mapping[str, object]],
@@ -134,7 +135,7 @@ def _verify_current_binding(p: Mapping[str, object], *, approval_key: bytes,
         repository=p["repository"], pr_number=pr_number,
         head_sha=head_sha, producer_run_id=p["producer_run_id"],
         receipt_digest=hashlib.sha256(_canonical(p)).hexdigest(),
-        status=p["status"], task_approval_id=p["task_approval_id"],
+        status=p["status"], task_approval_id=p["task_approval_id"], issue_number=p["issue_number"],
     )
 
 

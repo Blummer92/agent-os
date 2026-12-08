@@ -556,8 +556,11 @@ _DIRECT_ELIGIBLE = frozenset({REQUEST_MISSING, REQUEST_HEAD_UNBOUND})
 def apply_direct_evidence(
     manual: GateDecision, *, env: Mapping[str, str], repository: str, pr_number: int,
     issue_number: int, head_sha: str,
+    protected_completion: Callable[[str, int, int, str], str] | None = None,
 ) -> GateDecision:
-    """Diagnose autonomous producer evidence without granting admission (#4254).
+    """Use protected completion only when composed by the trusted host.
+
+    The keyless PR job supplies no protected reader and stays diagnostic.
 
     Inert unless ``AGENT_OS_CKR6_AUTONOMY=enabled``. An outstanding
     ``failed-repair`` request keeps its own retry re-entry, and a PR-thread
@@ -568,6 +571,15 @@ def apply_direct_evidence(
             or env.get("AGENT_OS_CKR6_AUTONOMY") != "enabled"
             or repository != ALLOWED_REPOSITORY or issue_number == pr_number):
         return manual
+    if protected_completion is not None:
+        try:
+            status = protected_completion(repository, pr_number, issue_number, head_sha)
+        except (ValueError, RuntimeError, OSError):
+            status = None
+        if type(status) is str and status in {"not-needed", "sufficient"}:
+            return GateDecision(True, ADMITTED, operation="issue-start", status=status)
+        return replace(manual, detail="protected CKR6 completion not verified")
+
     # Imported here: these modules import this one.
     from .ckr6_production import gate_evidence
 
@@ -930,8 +942,11 @@ class _EnvTokenProvider:
     returned.
     """
 
+    def __init__(self, env: Mapping[str, str] | None = None) -> None:
+        self._env = os.environ if env is None else env
+
     def get_installation_token(self) -> str | None:
-        token = os.environ.get("GITHUB_TOKEN", "")
+        token = self._env.get("GITHUB_TOKEN", "")
         return token if token.strip() else None
 
 
@@ -961,7 +976,11 @@ def _load_event(path: str) -> Mapping[str, object]:
     return event
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None,
+    protected_completion: Callable[[str, int, int, str], str] | None = None,
+) -> int:
+    env = os.environ if env is None else env
     parser = argparse.ArgumentParser(
         description="Fail-closed CKR6 mutation-boundary gate (landing only)."
     )
@@ -1016,7 +1035,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(decision.as_dict(), sort_keys=True))
         return 1
 
-    reader = PaginatedIssueCommentReader(token_provider=_EnvTokenProvider())
+    reader = PaginatedIssueCommentReader(token_provider=_EnvTokenProvider(env))
     decision = run_gate(
         reader=reader,
         repository=args.repository,
@@ -1029,8 +1048,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if head_repository == args.repository:
         decision = apply_direct_evidence(
-            decision, env=os.environ, repository=args.repository, pr_number=pr_number,
-            issue_number=issue_number, head_sha=head_sha)
+            decision, env=env, repository=args.repository, pr_number=pr_number,
+            issue_number=issue_number, head_sha=head_sha,
+            protected_completion=protected_completion)
     print(json.dumps(decision.as_dict(), sort_keys=True))
     return 0 if decision.admitted else 1
 

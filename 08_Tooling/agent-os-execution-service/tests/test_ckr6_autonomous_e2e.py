@@ -1051,3 +1051,75 @@ def test_protected_reader_rechecks_queue_after_final_provider_read(world, monkey
         world.host.verify_completed(PR, A)
     assert queued == [B]
     assert world.gh.writes == writes
+
+
+def test_trusted_admission_cli_requires_latest_protected_completion(world, monkeypatch, tmp_path, capsys):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+    from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+
+    registered(world)
+    world.cycle()
+
+    def build(_env, *, with_status_writer, verify_status_writer):
+        assert not with_status_writer and verify_status_writer
+        return world.host
+
+    class Reader:
+        def __init__(self, *, token_provider):
+            pass
+
+        def read_head_observed_at(self, *_args):
+            return _ts(T0)
+
+        def read_issue_comments(self, repository, issue):
+            assert repository == REPO
+            return list(world.gh.comments) if issue == ISSUE else []
+
+    monkeypatch.setattr(cli, "build_service", build)
+    monkeypatch.setattr(gate, "PaginatedIssueCommentReader", Reader)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled"}
+    event = tmp_path / "event.json"
+
+    def candidate(pull):
+        event.write_text(json.dumps({"pull_request": pull}))
+
+    def decide():
+        writes = list(world.gh.writes)
+        code = cli.main(["trusted-admission", "--event", str(event)], env=env)
+        result = json.loads(capsys.readouterr().out)
+        assert world.gh.writes == writes
+        return code, result
+
+    first = world.gh.pull()
+    candidate(first)
+    assert decide() == (0, gate.GateDecision(True, gate.ADMITTED, operation="issue-start",
+                                             status="not-needed").as_dict())
+
+    candidate(dict(first, body=f"Part of #{ISSUE + 1}"))
+    code, result = decide()
+    assert code == 1 and result["admitted"] is False
+
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    candidate(world.gh.pull())
+    assert decide()[0] == 0
+
+    world.gh.head = A
+    candidate(first)
+    code, result = decide()
+    assert code == 1 and result["admitted"] is False
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+
+def test_trusted_completion_cannot_override_manual_denial():
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    manual = gate.GateDecision(False, gate.BOUNDARY_BLOCKED)
+    def unexpected(*args):
+        pytest.fail("protected completion must not run after an explicit denial")
+
+    assert gate.apply_direct_evidence(
+        manual, env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
+        repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A,
+        protected_completion=unexpected) == manual

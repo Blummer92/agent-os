@@ -11,6 +11,8 @@ Commands
   reconcile                         detect live heads, request producer runs,
                                     publish independently verified exact-head status
   verify-completed --pr N --head SHA  verify protected completion without a status writer
+  trusted-admission --event PATH    evaluate the landing check with protected completion;
+                                    no status writes; run only from a pinned trusted install
   produce --pr N --run-id ID --artifact PATH
                                     producer workflow step (GITHUB_RUN_ID); never
                                     receives the status-writer credential
@@ -139,6 +141,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     verify = sub.add_parser("verify-completed")
     verify.add_argument("--pr", type=int, required=True)
     verify.add_argument("--head", required=True)
+    admission = sub.add_parser("trusted-admission", help="Run CKR6 gate on the protected host only")
+    admission.add_argument("--event", required=True)
     produce = sub.add_parser("produce")
     produce.add_argument("--pr", type=int, required=True)
     produce.add_argument("--run-id", required=True)
@@ -160,9 +164,24 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
+        verify_only = args.command in {"verify-completed", "trusted-admission"}
         service = build_service(
-            env, with_status_writer=args.command not in {"produce", "verify-completed"},
-            verify_status_writer=args.command == "verify-completed")
+            env, with_status_writer=not verify_only and args.command != "produce",
+            verify_status_writer=verify_only)
+        if args.command == "trusted-admission":
+            # Invoke only from the pinned trusted host installation. The
+            # keyless PR workflow never builds this service or gets its keys.
+            from ..ckr6_mutation_gate import main as gate_main
+
+            def protected_completion(repository: str, pr: int, issue: int, head: str) -> str:
+                proof = service.verify_completed(pr, head)
+                if (proof.repository, proof.pr_number, proof.issue_number, proof.head_sha) != (
+                        repository, pr, issue, head):
+                    raise ValueError("ckr6-aggregate-binding-mismatch")
+                return proof.status
+
+            return gate_main(["--event", args.event, "--repository", GITHUB_REPOSITORY],
+                             env=env, protected_completion=protected_completion)
         if args.command == "verify-completed":
             proof = service.verify_completed(args.pr, args.head)
             _emit({"state": "protected-completion-verified", "head_sha": proof.head_sha,
