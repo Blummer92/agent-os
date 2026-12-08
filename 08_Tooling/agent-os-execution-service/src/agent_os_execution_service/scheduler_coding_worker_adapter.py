@@ -179,7 +179,12 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             raise ValueError("original execution claim token required")
         request = self._request
         task = repository.get_task(request.task_id)
-        if not self._binding_matches(task, uncertain=True):
+        if (
+            not self._binding_matches(task, uncertain=True)
+            or not repository.has_unconfirmed_execution_claim(
+                request.task_id, request.request_id, claim_token,
+            )
+        ):
             return False
         try:
             result = read_result(request)
