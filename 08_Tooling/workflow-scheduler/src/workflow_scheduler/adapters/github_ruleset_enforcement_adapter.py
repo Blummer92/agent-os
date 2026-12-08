@@ -48,6 +48,7 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
     """One exact ruleset transition, with zero implicit authority or retry."""
 
     simulation_only = False
+    prearm_external_reconciliation = True
 
     def __init__(
         self,
@@ -213,9 +214,28 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
             },
         }
 
+    def reconcile_claimed(self, repository, *, claim_token: str) -> bool:
+        """Protected read-only recovery with atomic original-claim settlement."""
+        from workflow_scheduler.repository import SQLiteRepository
+
+        if type(repository) is not SQLiteRepository:
+            raise TypeError("durable SQLite repository required")
+        if type(claim_token) is not str or not claim_token:
+            raise ValueError("original claim token required")
+        task = repository.get_task("ruleset-enforcement")
+        if (task is None or not repository.has_unconfirmed_enforcement_claim(
+                task.id, claim_token)):
+            return False
+        outcome = self.reconcile(task)
+        if outcome.get("status") != "success":
+            return False
+        return repository.settle_unconfirmed_enforcement(
+            task.id, claim_token=claim_token, output=outcome["output"],
+        )
+
     def execute(self, task: Task) -> dict:
         try:
-            digest, auth_id = self._request(task)
+            digest, auth_id = self._request(task, uncertain=True)
             try:
                 grant = self._read_authorization(auth_id)
             except Exception:

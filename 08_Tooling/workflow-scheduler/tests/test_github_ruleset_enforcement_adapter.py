@@ -338,3 +338,64 @@ def test_reconcile_requires_independent_protection_proof():
     with pytest.raises(ExternalExecutionOutcomeUncertain, match="effective-protection"):
         adapter(state, transport, effective=False).reconcile(unresolved_task(state))
     assert transport.puts == []
+
+
+def test_prearmed_ruleset_execute_and_reconcile_contract():
+    state = prestate()
+    transport = Transport(state)
+    candidate = unresolved_task(state)
+    outcome = adapter(state, transport).execute(candidate)
+    assert outcome["status"] == "success"
+    assert transport.puts == [{"enforcement": "active"}]
+
+
+def test_prearmed_enforcement_claim_recovers_and_settles_atomically(tmp_path):
+    import sqlite3
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
+
+    state = prestate()
+    db = str(tmp_path / "enforcement-recovery.sqlite")
+    repo = SQLiteRepository(db)
+    candidate = replace(task(state), status=TaskStatus.DRAFT, lease_lock=None)
+    repo.create_task(candidate)
+    repo.create_approval_request(ApprovalRequest(
+        id="enforcement-approved", task_id=candidate.id, requested_by="system",
+        decision=ApprovalDecision.APPROVED,
+    ))
+    transport = Transport(state)
+    transport.raise_after_put = True
+    def fail_postwrite(*args):
+        if transport.puts:
+            raise OSError("simulated readback outage")
+        return transport.get(*args)
+    first = GitHubRulesetEnforcementAdapter(
+        read_authorization=lambda _: grant(state),
+        verify_effective_protection=lambda *_: True,
+        assert_exclusive_writer=lambda *_: True,
+        token="fake-test-token",
+        http_get=fail_postwrite, http_put=transport.put,
+    )
+    initial = Executor(first, repo, AuditLogger(repo)).execute(repo.get_task(candidate.id))
+    assert initial.blockers == ["external_execution_outcome_uncertain"]
+    assert transport.puts == [{"enforcement": "active"}]
+    with sqlite3.connect(db) as conn:
+        claim_token = conn.execute(
+            "SELECT execution_claim_token FROM tasks WHERE id = ?", (candidate.id,),
+        ).fetchone()[0]
+    repo.close()
+
+    restarted = SQLiteRepository(db)
+    recovered = adapter(state, transport)
+    assert recovered.reconcile_claimed(restarted, claim_token=claim_token) is True
+    assert recovered.reconcile_claimed(restarted, claim_token=claim_token) is False
+    assert transport.puts == [{"enforcement": "active"}]
+    saved = restarted.get_task(candidate.id)
+    assert saved.status is TaskStatus.COMPLETED
+    assert saved.lease_lock is None
+    assert "external_execution_state" not in saved.payload
+    events = restarted.get_audit_log(task_id=candidate.id)
+    assert len([e for e in events if e["event_type"] == "task_completed"]) == 1
+    restarted.close()

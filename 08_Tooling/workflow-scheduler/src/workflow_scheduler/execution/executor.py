@@ -383,6 +383,9 @@ class Executor:
 
     def _settle(self, task, next_task, token, outcome, audit, *, approval_request=None) -> ExecutionResult:
         """Accept settlement before outcome audit; never publish a speculative transition."""
+        if (getattr(self.adapter, "prearm_external_reconciliation", False) is True
+                and next_task.status is not TaskStatus.RUNNING):
+            next_task.payload.pop("external_execution_state", None)
         if not self._persist_task(next_task, token, approval_request=approval_request):
             return self._task_state_conflict()
         issue = self._audit(audit) if audit is not None else None
@@ -407,10 +410,13 @@ class Executor:
 
     def _acquire_lease(self, task: Task) -> tuple[Optional[str], Optional[Task]]:
         """Return one claim and fresh row; lack of readback never permits release."""
-        token = self.repository.try_claim_execution(
-            task.id, require_running_workflow=getattr(task, "_require_running_workflow", False),
-            snapshot=task._repository_snapshot,
-        )
+        options = {
+            "require_running_workflow": getattr(task, "_require_running_workflow", False),
+            "snapshot": task._repository_snapshot,
+        }
+        if getattr(self.adapter, "prearm_external_reconciliation", False) is True:
+            options["prearm_external_reconciliation"] = True
+        token = self.repository.try_claim_execution(task.id, **options)
         if type(token) is not str or not token.strip():
             return None, None
         claimed = self.repository.get_task(task.id)
