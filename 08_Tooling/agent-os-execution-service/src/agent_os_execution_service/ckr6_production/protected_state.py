@@ -16,7 +16,7 @@ import sqlite3
 import stat
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .owner_authorization import OwnerAuthorizationSourceBlocked
@@ -50,9 +50,6 @@ def _record(record: bytes) -> None:
         raise ProtectedStateBlocked("ckr6-protected-record-invalid")
 
 
-_UNCHANGED = object()
-
-
 def _private_directory(path: Path) -> os.stat_result:
     info = os.lstat(path)
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
@@ -65,9 +62,7 @@ def _device(path: Path) -> int:
     return _private_directory(path).st_dev
 
 
-def _fingerprint(row: tuple | None) -> str | None:
-    if row is None:
-        return None
+def _validated_row(row: tuple) -> tuple[str | None, int, str | None]:
     record, digest, revoked, head = row
     if record is not None:
         _record(record)
@@ -77,8 +72,13 @@ def _fingerprint(row: tuple | None) -> str | None:
             or digest != (hashlib.sha256(record).hexdigest() if record is not None else None)
             or (record is None and (revoked != 1 or head is not None))):
         raise ProtectedStateBlocked("ckr6-protected-record-corrupt")
+    return digest, revoked, head
+
+
+def _fingerprint(facts: tuple[str | None, int, str | None] | None) -> str | None:
     # Only a commitment leaves the protected approval database.
-    return hashlib.sha256(json.dumps([digest, revoked, head], separators=(",", ":")).encode()).hexdigest()
+    return None if facts is None else hashlib.sha256(
+        json.dumps(facts, separators=(",", ":")).encode()).hexdigest()
 
 
 class ProtectedApprovalState:
@@ -127,26 +127,25 @@ class ProtectedApprovalState:
     def bootstrap(self) -> None:
         """New pairs only; never recreate a missing witness for existing state."""
         self._check_witness_domain()
+        schemas = [(self._file, """CREATE TABLE approvals (
+            repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
+            record BLOB, digest TEXT, revoked INTEGER NOT NULL DEFAULT 0,
+            latest_head TEXT, PRIMARY KEY (repository, pr_number),
+            CHECK(revoked IN (0, 1)))""")]
+        if self._witness is not None:
+            schemas.append((self._witness, """CREATE TABLE commitments (
+                repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
+                digest TEXT NOT NULL, PRIMARY KEY (repository, pr_number))"""))
         try:
-            # Reserve existing authority first. An interrupted bootstrap must
-            # be inspected; it cannot silently adopt or replace either file.
-            files = (self._file,) if self._witness is None else (self._file, self._witness)
-            for f in files:
-                _private_directory(f.parent)
-                fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-                os.close(fd)
-            with self._connect(initializing=True) as con:
-                con.execute("""CREATE TABLE approvals (
-                    repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
-                    record BLOB, digest TEXT, revoked INTEGER NOT NULL DEFAULT 0,
-                    latest_head TEXT, PRIMARY KEY (repository, pr_number),
-                    CHECK(revoked IN (0, 1)))""")
-            if self._witness is not None:
-                with self._private_connection(self._witness) as con:
-                    con.execute("""CREATE TABLE commitments (
-                        repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
-                        digest TEXT NOT NULL, PRIMARY KEY (repository, pr_number))""")
-        except (OSError, sqlite3.Error):
+            # Reserve both files before initializing either. Never adopt or
+            # replace an existing authority or witness file after interruption.
+            for file, _ in schemas:
+                _private_directory(file.parent)
+                os.close(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+            for file, schema in schemas:
+                with self._private_connection(file) as con:
+                    con.execute(schema)
+        except OSError:
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
 
     @classmethod
@@ -168,43 +167,56 @@ class ProtectedApprovalState:
                 con.close()
 
     @contextmanager
-    def _connect(self, *, initializing: bool = False):
+    def _connect(self):
         with self._private_connection(self._file) as con:
-            if not initializing:
-                con.execute("SELECT repository, pr_number, record, digest, revoked, latest_head FROM approvals LIMIT 0")
+            con.execute("SELECT repository, pr_number, record, digest, revoked, latest_head FROM approvals LIMIT 0")
             yield con
 
-    def _check_commitment(self, repository: str, pr_number: int,
-                          row: tuple | None, *, staged: object = _UNCHANGED) -> None:
-        if self._witness is None:
-            return
+    @contextmanager
+    def _open_witness(self):
+        assert self._witness is not None
         self._check_witness_domain()
-        expected = _fingerprint(row)
-        following = expected if staged is _UNCHANGED else _fingerprint(cast(tuple | None, staged))
         try:
             with self._private_connection(self._witness) as witness:
-                if staged is not _UNCHANGED:
-                    witness.execute("BEGIN IMMEDIATE")
-                entry = witness.execute(
-                    "SELECT digest FROM commitments WHERE repository=? AND pr_number=?",
-                    (repository, pr_number)).fetchone()
-                if (None if entry is None else entry[0]) != expected:
-                    raise ProtectedStateBlocked("ckr6-protected-witness-mismatch")
-                if staged is not _UNCHANGED:
-                    if following is None:
-                        raise ProtectedStateBlocked("ckr6-protected-witness-transition-invalid")
-                    if following != expected:
-                        witness.execute("""INSERT INTO commitments VALUES (?,?,?)
-                            ON CONFLICT(repository,pr_number) DO UPDATE SET digest=excluded.digest""",
-                            (repository, pr_number, following))
-                    # Commit the independent witness first. If the approval
-                    # transaction then fails, reads detect a mismatch; never
-                    # reset the witness to an older or unsigned local state.
-                    witness.execute("COMMIT")
+                witness.execute("SELECT repository, pr_number, digest FROM commitments LIMIT 0")
+                yield witness
         except ProtectedStateBlocked as exc:
-            if str(exc) in {"ckr6-protected-witness-mismatch", "ckr6-protected-witness-transition-invalid"}:
+            if str(exc) == "ckr6-protected-witness-mismatch":
                 raise
             raise ProtectedStateBlocked("ckr6-protected-witness-unavailable") from None
+
+    def _check_commitment(self, repository: str, pr_number: int,
+                          facts: tuple[str | None, int, str | None] | None, *,
+                          staged: tuple | None = None) -> None:
+        if self._witness is None:
+            return
+        expected = _fingerprint(facts)
+        following = _fingerprint(_validated_row(staged)) if staged is not None else None
+        with self._open_witness() as witness:
+            if following is not None:
+                witness.execute("BEGIN IMMEDIATE")
+            entry = witness.execute(
+                "SELECT digest FROM commitments WHERE repository=? AND pr_number=?",
+                (repository, pr_number)).fetchone()
+            if (None if entry is None else entry[0]) != expected:
+                raise ProtectedStateBlocked("ckr6-protected-witness-mismatch")
+            if following is not None:
+                if following != expected:
+                    witness.execute("""INSERT INTO commitments VALUES (?,?,?)
+                        ON CONFLICT(repository,pr_number) DO UPDATE SET digest=excluded.digest""",
+                        (repository, pr_number, following))
+                witness.execute("COMMIT")
+
+    def _commit_approval_change(self, con: sqlite3.Connection, repository: str, pr_number: int,
+                                old: tuple | None) -> None:
+        # Advance the independent witness first. A failure before the primary
+        # commit leaves a detectable mismatch; never repair it from local state.
+        staged = self._get(con, repository, pr_number)
+        if staged is None:
+            raise ProtectedStateBlocked("ckr6-protected-witness-transition-invalid")
+        self._check_commitment(repository, pr_number, _validated_row(old) if old is not None else None,
+                               staged=staged)
+        con.execute("COMMIT")
 
     def _active(self, record: bytes) -> None:
         try:
@@ -232,81 +244,49 @@ class ProtectedApprovalState:
         _record(record)
         self._active(record)
         digest = hashlib.sha256(record).hexdigest()
-        try:
-            with self._connect() as con:
-                con.execute("BEGIN IMMEDIATE")
-                row = self._get(con, repository, pr_number)
-                if row is not None:
-                    old, old_digest, revoked, _ = row
-                    if revoked:
-                        raise ProtectedStateBlocked("ckr6-protected-revoked")
-                    if old != record or old_digest != digest:
-                        raise ProtectedStateBlocked("ckr6-protected-record-conflict")
-                self._active(record)
-                if row is None:
-                    con.execute("INSERT INTO approvals(repository,pr_number,record,digest,revoked,latest_head) VALUES (?,?,?,?,0,NULL)", (repository,pr_number,record,digest))
-                self._check_commitment(repository, pr_number, row,
-                                       staged=self._get(con, repository, pr_number))
-                con.execute("COMMIT")
-        except ProtectedStateBlocked:
-            raise
-        except sqlite3.Error:
-            raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row = self._get(con, repository, pr_number)
+            if row is not None:
+                old, old_digest, revoked, _ = row
+                if revoked:
+                    raise ProtectedStateBlocked("ckr6-protected-revoked")
+                if old != record or old_digest != digest:
+                    raise ProtectedStateBlocked("ckr6-protected-record-conflict")
+            self._active(record)
+            if row is None:
+                con.execute("INSERT INTO approvals(repository,pr_number,record,digest,revoked,latest_head) VALUES (?,?,?,?,0,NULL)", (repository,pr_number,record,digest))
+            self._commit_approval_change(con, repository, pr_number, row)
 
     def revoke(self, repository: str, pr_number: int) -> None:
         """Durable tombstone, including when a record has not yet been installed."""
         _target(repository, pr_number)
-        try:
-            with self._connect() as con:
-                con.execute("BEGIN IMMEDIATE")
-                old = self._get(con, repository, pr_number)
-                con.execute("""INSERT INTO approvals(repository,pr_number,record,digest,revoked,latest_head)
-                    VALUES (?,?,NULL,NULL,1,NULL)
-                    ON CONFLICT(repository,pr_number) DO UPDATE SET revoked=1""", (repository,pr_number))
-                self._check_commitment(repository, pr_number, old,
-                                       staged=self._get(con, repository, pr_number))
-                con.execute("COMMIT")
-        except sqlite3.Error:
-            raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            old = self._get(con, repository, pr_number)
+            con.execute("""INSERT INTO approvals(repository,pr_number,record,digest,revoked,latest_head)
+                VALUES (?,?,NULL,NULL,1,NULL)
+                ON CONFLICT(repository,pr_number) DO UPDATE SET revoked=1""", (repository,pr_number))
+            self._commit_approval_change(con, repository, pr_number, old)
 
     def installed(self, repository: str, pr_number: int) -> ApprovalSnapshot | None:
-        """The stored record WITHOUT the owner check, for withdrawal only.
+        """Read without checking the owner, for withdrawal only."""
+        return self._read_snapshot(repository, pr_number, verify_owner=False)
 
-        Never use this to admit anything: ``snapshot`` is the authorizing read.
-        """
+    def snapshot(self, repository: str, pr_number: int) -> ApprovalSnapshot | None:
+        return self._read_snapshot(repository, pr_number, verify_owner=True)
+
+    def _read_snapshot(self, repository: str, pr_number: int, *,
+                       verify_owner: bool) -> ApprovalSnapshot | None:
         _target(repository, pr_number)
         with self._connect() as con:
             row = self._get(con, repository, pr_number)
-        self._check_commitment(repository, pr_number, row)
-        if row is None or row[2]:
-            return None
-        record, digest, _, latest = row
-        _record(record)
-        if hashlib.sha256(record).hexdigest() != digest:
-            raise ProtectedStateBlocked("ckr6-protected-record-corrupt")
-        return ApprovalSnapshot(record, latest)
-
-    def snapshot(self, repository: str, pr_number: int) -> ApprovalSnapshot | None:
-        _target(repository, pr_number)
-        try:
-            with self._connect() as con:
-                row = self._get(con, repository, pr_number)
-            if row is None or row[2]:
-                self._check_commitment(repository, pr_number, row)
-                return None
-            record, digest, _, latest = row
-            _record(record)
-            if hashlib.sha256(record).hexdigest() != digest:
-                raise ProtectedStateBlocked("ckr6-protected-record-corrupt")
-            if latest is not None:
-                _head(latest)
-            self._active(record)
-            self._check_commitment(repository, pr_number, row)
-            return ApprovalSnapshot(record, latest)
-        except ProtectedStateBlocked:
-            raise
-        except sqlite3.Error:
-            raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
+        facts = None if row is None else _validated_row(row)
+        snapshot = ApprovalSnapshot(row[0], facts[2]) if facts is not None and not facts[1] else None
+        if verify_owner and snapshot is not None:
+            self._active(snapshot.record)
+        self._check_commitment(repository, pr_number, facts)
+        return snapshot
 
     def active_targets(self, *, limit: int = 100) -> tuple[tuple[str, int], ...]:
         """Enumerate installed, non-revoked approvals for the recovery sweep.
@@ -317,20 +297,13 @@ class ProtectedApprovalState:
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ProtectedStateBlocked("ckr6-protected-limit-invalid")
         if self._witness is not None:
-            self._check_witness_domain()
-            try:
-                with self._private_connection(self._witness) as witness:
-                    witness.execute("SELECT repository, pr_number, digest FROM commitments LIMIT 0")
-            except ProtectedStateBlocked:
-                raise ProtectedStateBlocked("ckr6-protected-witness-unavailable") from None
-        try:
-            with self._connect() as con:
-                rows = con.execute(
-                    """SELECT repository, pr_number FROM approvals WHERE revoked=0
-                       AND record IS NOT NULL ORDER BY pr_number LIMIT ?""",
-                    (limit + 1,)).fetchall()
-        except sqlite3.Error:
-            raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
+            with self._open_witness():
+                pass
+        with self._connect() as con:
+            rows = con.execute(
+                """SELECT repository, pr_number FROM approvals WHERE revoked=0
+                   AND record IS NOT NULL ORDER BY pr_number LIMIT ?""",
+                (limit + 1,)).fetchall()
         if len(rows) > limit:
             raise ProtectedStateBlocked("ckr6-protected-targets-oversized")
         return tuple((r, n) for r, n in rows)
@@ -400,35 +373,28 @@ class ProtectedApprovalState:
             raise
         except Exception:
             raise ProtectedStateBlocked("ckr6-protected-publication-unavailable") from None
-        try:
-            with self._connect() as con:
-                con.execute("BEGIN IMMEDIATE")
-                row = self._get(con, repository, pr_number)
-                if (row is None or row[2] or row[0] != old.record
-                        or row[1] != hashlib.sha256(old.record).hexdigest()
-                        or row[3] != old.latest_accepted_head):
-                    raise ProtectedStateBlocked("ckr6-protected-state-changed")
-                self._active(old.record)
-                con.execute("UPDATE approvals SET latest_head=? WHERE repository=? AND pr_number=? AND revoked=0", (head,repository,pr_number))
-                # Roll back if a lifecycle change was observed while waiting
-                # for the SQLite writer or staging the cursor. This narrows
-                # the gap; it cannot transact with an independent GitHub ref.
-                try:
-                    current = reverify_current()
-                except Exception:
-                    raise ProtectedStateBlocked("ckr6-protected-publication-unavailable") from None
-                if current is not True:
-                    raise ProtectedStateBlocked("ckr6-protected-publication-unverified")
-                # The caller can fence its dispatch generation just for the
-                # local commit, without holding the queue during provider I/O.
-                with commit_fence():
-                    self._check_commitment(repository, pr_number, row,
-                                           staged=self._get(con, repository, pr_number))
-                    con.execute("COMMIT")
-        except ProtectedStateBlocked:
-            raise
-        except sqlite3.Error:
-            raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row = self._get(con, repository, pr_number)
+            if (row is None or row[2] or row[0] != old.record
+                    or row[1] != hashlib.sha256(old.record).hexdigest()
+                    or row[3] != old.latest_accepted_head):
+                raise ProtectedStateBlocked("ckr6-protected-state-changed")
+            self._active(old.record)
+            con.execute("UPDATE approvals SET latest_head=? WHERE repository=? AND pr_number=? AND revoked=0", (head,repository,pr_number))
+            # Roll back if a lifecycle change was observed while waiting
+            # for the SQLite writer or staging the cursor. This narrows
+            # the gap; it cannot transact with an independent GitHub ref.
+            try:
+                current = reverify_current()
+            except Exception:
+                raise ProtectedStateBlocked("ckr6-protected-publication-unavailable") from None
+            if current is not True:
+                raise ProtectedStateBlocked("ckr6-protected-publication-unverified")
+            # The caller can fence its dispatch generation just for the
+            # local commit, without holding the queue during provider I/O.
+            with commit_fence():
+                self._commit_approval_change(con, repository, pr_number, row)
 
     def bind_current_head(self, transport, *, repository: str, pr_number: int,
                           event_head: str, key: bytes, clock):

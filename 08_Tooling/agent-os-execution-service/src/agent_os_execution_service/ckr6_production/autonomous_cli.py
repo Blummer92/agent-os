@@ -39,7 +39,7 @@ import os
 from pathlib import Path
 import stat
 import sys
-from typing import Mapping
+from typing import Callable, Mapping
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from ..host_github_read_transport import HostGitHubReadTransport
@@ -82,11 +82,13 @@ def _state_dir(env: Mapping[str, str]) -> Path:
     return path
 
 
-def _witness_path(env: Mapping[str, str]) -> Path:
-    path = Path(env.get("AGENT_OS_CKR6_WITNESS_FILE", ""))
-    if not path.is_absolute() or not path.name:
+def _protected_store(state: Path, env: Mapping[str, str],
+                     original_is_active: Callable[[bytes], bool]) -> ProtectedApprovalState:
+    witness = Path(env.get("AGENT_OS_CKR6_WITNESS_FILE", ""))
+    if not witness.is_absolute() or not witness.name:
         raise ConfigError("ckr6-protected-witness-configuration-required")
-    return path
+    return ProtectedApprovalState(state / "approvals.db", original_is_active=original_is_active,
+                                  witness_file=witness)
 
 
 def _no_credential() -> str:
@@ -109,9 +111,7 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool,
     intake = OwnerAuthorizedIntake(
         transport=HostGitHubReadTransport(read_json=strict_owner_read_json(read.read_json)),
         key=approval_key, clock=clock)
-    store = ProtectedApprovalState(
-        state / "approvals.db", original_is_active=intake.original_is_active,
-        witness_file=_witness_path(env))
+    store = _protected_store(state, env, intake.original_is_active)
     writer = env.get("AGENT_OS_CKR6_STATUS_WRITER", "") or "status-writer-not-configured"
     writer_id = None
     if with_status_writer or verify_status_writer:
@@ -173,9 +173,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             state = _state_dir(env)
             if os.path.lexists(state / "heads.db"):
                 raise ConfigError("ckr6-protected-existing-state")
-            ProtectedApprovalState(
-                state / "approvals.db", original_is_active=lambda _: False,
-                witness_file=_witness_path(env)).bootstrap()
+            _protected_store(state, env, lambda _: False).bootstrap()
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
