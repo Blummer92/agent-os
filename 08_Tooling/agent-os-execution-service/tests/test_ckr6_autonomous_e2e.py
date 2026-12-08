@@ -793,3 +793,63 @@ def test_protected_reader_rechecks_head_after_final_state_read(world, monkeypatc
         world.host.verify_completed(PR, B)
     assert reads == 2
     assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+
+def test_cursor_remote_readback_does_not_hold_queue_writer(world, monkeypatch):
+    import sqlite3
+
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    record = ProtectedApprovalState.record_published_head
+    acquired = []
+
+    def checked_record(self, *args, verify_published, **kwargs):
+        def readback():
+            # No sleeps: another connection can briefly take the same SQLite
+            # write lock that a second PR would need while provider I/O runs.
+            with sqlite3.connect(world.host._dispatcher._file, timeout=0) as con:
+                con.execute("BEGIN IMMEDIATE")
+                acquired.append(True)
+                con.rollback()
+            return verify_published()
+
+        return record(self, *args, verify_published=readback, **kwargs)
+
+    monkeypatch.setattr(ProtectedApprovalState, "record_published_head", checked_record)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert acquired == [True]
+    assert world.host.verify_completed(PR, A).head_sha == A
+
+
+def test_busy_queue_at_cursor_commit_rolls_back_and_can_retry(world, monkeypatch):
+    from contextlib import contextmanager
+    import sqlite3
+
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    queue = world.host._dispatcher
+    fence = queue.cursor_fence
+
+    @contextmanager
+    def busy_fence(claim):
+        with sqlite3.connect(queue._file, timeout=0) as con:
+            con.execute("BEGIN IMMEDIATE")
+            with fence(claim):
+                yield
+
+    monkeypatch.setattr(queue, "cursor_fence", busy_fence)
+    outcome = world.host.reconcile()[0]
+    assert (outcome.state, outcome.reason) == (
+        "retry-pending", "ckr6-aggregate-publication-unconfirmed")
+    assert world.store.snapshot(REPO, PR).latest_accepted_head is None
+    assert world.gh.success_heads() == [A]  # advisory only
+    statuses = list(world.gh.statuses[A])
+    monkeypatch.undo()
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.gh.statuses[A] == statuses
+    assert world.host.verify_completed(PR, A).head_sha == A

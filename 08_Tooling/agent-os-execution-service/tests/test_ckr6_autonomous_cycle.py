@@ -96,14 +96,15 @@ class Store:
 
     def record_published_head(self, repository, number, head, *,
                               expected_record, compare,
-                              verify_published, reverify_current):
+                              verify_published, reverify_current, commit_fence):
         assert expected_record == self.record
         if (self.cursor is not None and self.cursor != head and
                 compare(self.cursor, head)["status"] != "ahead"):
             raise RuntimeError("reversed head")
         if not verify_published() or not reverify_current() or not self.active:
             raise RuntimeError("stale status")
-        self.cursor = head
+        with commit_fence():
+            self.cursor = head
 
 
 def valid_result():

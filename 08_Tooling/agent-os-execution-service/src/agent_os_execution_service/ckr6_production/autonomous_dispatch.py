@@ -63,12 +63,11 @@ class DurableHeadDispatcher:
             raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
 
     @contextmanager
-    def _connect(self):
+    def _connect(self, *, timeout: int = 5):
         self._verify_file()
         con = None
         try:
-            con = sqlite3.connect(self._file, timeout=5, isolation_level=None)
-            con.execute("PRAGMA busy_timeout=5000")
+            con = sqlite3.connect(self._file, timeout=timeout, isolation_level=None)
             if con.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                 raise DispatchBlocked("ckr6-dispatch-journal-unavailable")
             con.execute("PRAGMA synchronous=FULL")
@@ -339,17 +338,14 @@ class DurableHeadDispatcher:
     def cursor_fence(self, claim: HeadClaim):
         """Serialize a protected cursor write with local supersession/reclaim.
 
-        Lock order is dispatcher then protected store, as in completed().
-        This does not lock the remote GitHub ref.
+        The protected store calls this only for its local COMMIT. Do not wait
+        for the queue writer while holding the protected store's writer lock.
+        It cannot lock the remote GitHub ref.
         """
-        try:
-            with self._connect() as con:
-                con.execute("BEGIN IMMEDIATE")
-                self._assert_claim(con, claim, "publishing")
-                yield
-                con.execute("COMMIT")
-        except sqlite3.Error:
-            raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
+        with self._connect(timeout=0) as con:
+            con.execute("BEGIN IMMEDIATE")
+            self._assert_claim(con, claim, "publishing")
+            yield  # read-only transaction; _connect closes and releases the lock
 
     def produced(self, claim: HeadClaim, receipt: bytes):
         """Store signed evidence before remote publish; never store secrets."""

@@ -8,7 +8,7 @@ PR checkout code nor worker processes may access the state directory.
 from __future__ import annotations
 
 import hashlib
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 import os
 import re
 import sqlite3
@@ -273,7 +273,8 @@ class ProtectedApprovalState:
                               expected_record: bytes,
                               compare: Callable[[str, str], Mapping[str, object]],
                               reverify_current: Callable[[], bool],
-                              verify_published: Callable[[], bool]) -> None:
+                              verify_published: Callable[[], bool],
+                              commit_fence: Callable[[], AbstractContextManager[None]] = nullcontext) -> None:
         """Trusted consumer port ONLY after independently verified publication.
 
         Reverify PR, criteria, scope and active record using bind_current_task_head,
@@ -315,7 +316,10 @@ class ProtectedApprovalState:
                     raise ProtectedStateBlocked("ckr6-protected-publication-unavailable") from None
                 if current is not True:
                     raise ProtectedStateBlocked("ckr6-protected-publication-unverified")
-                con.execute("COMMIT")
+                # The caller can fence its dispatch generation just for the
+                # local commit, without holding the queue during provider I/O.
+                with commit_fence():
+                    con.execute("COMMIT")
         except ProtectedStateBlocked:
             raise
         except sqlite3.Error:
