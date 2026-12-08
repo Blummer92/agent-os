@@ -175,8 +175,7 @@ def publish_reviewed_create(key, *, expected_digest, head, policy, client, curre
 
     reservation_acquired = False
 
-    def reserve(source_id):
-        nonlocal reservation_acquired
+    def check_create(source_id):
         if source_id != approved_source:
             raise WriteBlocked("auto-draft-defaults-unverified")
         if current_main() != head:
@@ -184,16 +183,15 @@ def publish_reviewed_create(key, *, expected_digest, head, policy, client, curre
         _verify_create_entry(entry_for(key), expected_digest)
         if _check_staged_admission is not None:
             _check_staged_admission(source_id)
+
+    def reserve(source_id):
+        nonlocal reservation_acquired
+        check_create(source_id)
         client.reserve_create(key)
         reservation_acquired = True
-        if _check_staged_admission is not None:
-            _check_staged_admission(source_id)
-        if current_main() != head:
-            raise WriteBlocked("auto-main-moved")  # permanent reservation; no post
-        _verify_create_entry(entry_for(key), expected_digest)
 
     result = _execute_entry(client, request_id=key, draft_lesson=draft, reserve_draft=reserve,
-                            require_reader_contract=True)
+                            require_reader_contract=True, before_draft_create=check_create)
     if reservation_acquired:
         # The permanent claim outlives a post-reservation refusal; report it.
         result["create_reservation_acquired"] = True

@@ -35,9 +35,10 @@ No live schema or destination was independently verified in this run. The effect
 
 `ProductionCkr6Service.host(read_verified_learning_outcome=...)` composes a
 protected reader with the existing private journal's durable learning slot.
-`TrustedCoderHost.run` calls it after successful work, using only trusted
-session metadata and *not the worker result*. The intake rechecks the
-independent record, binds assignment/repository/issue/PR/head, and runs the
+`TrustedCoderHost.run` wakes the intake after admitted work returns or raises,
+using only trusted session metadata, never the return value or exception. The
+intake rechecks the independently authenticated outcome, binds it to the exact
+assignment/repository/issue/PR/head, and runs the
 existing CKR5 proposal machinery. The stage key is stable per authenticated
 event and assignment. Independent hosts/processes share the journal lock. The
 journal refuses conflicting replay and re-syncs an identical entry following
@@ -58,13 +59,13 @@ or integration edits. Keep actual mutation disabled until that consistency
 requirement is met or the owner explicitly approves an enforceable alternative.
 
 The proposed one-time decision and blocked hosted acceptance are tracked in
-[#4269](https://github.com/Blummer92/agent-os/issues/4269). The host hook is
-limited to work that returns normally; a failed task needs a separately
-authenticated recovery event to be considered. Do not pass worker outputs to
+[#4269](https://github.com/Blummer92/agent-os/issues/4269). A failed task may
+wake the reader, but failure itself supplies no evidence. Staging requires a
+separately authenticated outcome. Never pass worker output or exceptions to
 the trusted source or treat the stable stage key as proof of persistence.
 
-A staged record is advisory, never writer admission. Publication still has no
-consumer for staged learning under the current policy. The journal does not
+A staged record is advisory, never writer admission. No deployed protected
+consumer for staged learning has been verified. The journal does not
 claim exactly-once Notion effects, source authentication, or rollback protection
 for a restored host volume. A later verified QA result needs its own protected
 wake or reconciliation; the host does not rerun engineering work to find it.

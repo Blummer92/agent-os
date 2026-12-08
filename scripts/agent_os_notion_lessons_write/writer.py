@@ -599,7 +599,7 @@ def execute(request: AdmittedRequest, client) -> dict:
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
                    expected_revision=None, draft_lesson=None, reserve_draft=None,
-                   require_reader_contract=False) -> dict:
+                   require_reader_contract=False, before_draft_create=None) -> dict:
     """Shared guarded writer; the optional protected draft routes are create-only.
 
     ``require_reader_contract`` is the caller's policy: only a route whose
@@ -614,6 +614,8 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
     }
     try:
         if draft_lesson is None:
+            if before_draft_create is not None:
+                raise WriteBlocked("qa-draft-create-only")
             entry = entry_for(request_id)
         else:
             if expected_lesson_id is not None or expected_revision is not None or reserve_draft is None:
@@ -695,6 +697,10 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             else:
                 reserve_draft(source_id)
             result["create_reservation_acquired"] = True
+            # Keep the final protected check adjacent to the provider call,
+            # and outside the block that reports an attempted write.
+            if before_draft_create is not None:
+                before_draft_create(source_id)
         # No automatic retry, including timeout/429/provider errors. Once a
         # write is attempted, uncertainty must never be reported as zero writes.
         result.update(write_attempts=1, status="uncertain", reason_code="write-or-readback-unconfirmed")

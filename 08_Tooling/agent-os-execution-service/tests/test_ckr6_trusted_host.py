@@ -613,7 +613,7 @@ def test_real_host_hands_off_qualified_outcome_not_worker_payload(tmp_path):
 
     worker_output = {"lesson": "worker text must not be ingested"}
     intake = EngineeringLearningIntake(lambda _: outcome, stage)
-    host = service.host(learning_intake=intake)
+    host = TrustedCoderHost(service, learning_intake=intake)
     assert host.run(meta(), lambda *_: worker_output) is worker_output
     assert host.events[-1] == ("learning-proposal-staged", "task-1")
     proposal = next(iter(staged.values()))
@@ -622,7 +622,7 @@ def test_real_host_hands_off_qualified_outcome_not_worker_payload(tmp_path):
     assert "worker text" not in repr(proposal)
     # Recreate the host but keep the same persistence port. This tests stable
     # replay identity, not a deployed durable store.
-    restarted = service.host(learning_intake=intake)
+    restarted = TrustedCoderHost(service, learning_intake=intake)
     restarted.run(meta(), lambda *_: object())
     assert restarted.events[-1] == ("learning-event-already-staged", "task-1")
     assert len(staged) == 1 and sim.posts == 1
@@ -648,7 +648,7 @@ def test_learning_handler_refuses_misbinding_currentness_and_noise(tmp_path, fau
     newer = replace(o, head_sha="b" * 40) if fault == "supersession" else o
     reads = iter((o, newer))
     staged = []
-    host = service.host(learning_intake=EngineeringLearningIntake(
+    host = TrustedCoderHost(service, learning_intake=EngineeringLearningIntake(
         lambda _: next(reads), lambda k, p: (staged.append((k, p)) or True)))
     host.run(meta(), lambda *_: None)
     assert host.events[-1] == (expected, "task-1")
@@ -664,19 +664,41 @@ def test_disabled_host_does_not_call_learning_source(tmp_path):
     reader = lambda _: pytest.fail("learning source must not be read")
     intake = EngineeringLearningIntake(reader, lambda *_: pytest.fail("unexpected stage"))
     disabled, _, _ = build(tmp_path, enabled=False)
-    assert disabled.host(learning_intake=intake).run(meta(), lambda *_: "safe") == "safe"
+    assert TrustedCoderHost(disabled, learning_intake=intake).run(meta(), lambda *_: "safe") == "safe"
 
 
-def test_failed_host_work_without_verified_evidence_stages_nothing(tmp_path):
+@pytest.mark.parametrize("with_reader", [False, True])
+def test_production_host_refuses_direct_learning_intake(tmp_path, with_reader):
+    service, sim, _ = build(tmp_path)
+    kwargs = {"read_verified_learning_outcome": lambda _: None} if with_reader else {}
+    with pytest.raises(ValueError, match="learning-host-composition-invalid"):
+        service.host(learning_intake=object(), **kwargs)
+    assert sim.posts == 0
+
+
+@pytest.mark.parametrize("source_fails", [False, True], ids=["missing", "unavailable"])
+def test_failed_host_work_without_verified_evidence_stages_nothing(tmp_path, source_fails):
     service, _, _ = build(tmp_path)
-    host = service.host(read_verified_learning_outcome=lambda _: None)
+    error = OSError("unverified diagnosis")
+    calls = []
+
+    def read_outcome(task_id):
+        calls.append(task_id)
+        if source_fails:
+            raise TimeoutError("protected reader unavailable")
+        return None
 
     def work(*_):
-        raise OSError("unverified diagnosis")
+        raise error
 
-    with pytest.raises(OSError, match="unverified diagnosis"):
+    host = service.host(read_verified_learning_outcome=read_outcome)
+
+    with pytest.raises(OSError) as raised:
         host.run(meta(), work)
-    assert host.events[-1] == ("learning-evidence-unavailable", "task-1")
+    assert raised.value is error
+    assert calls == ["task-1"]
+    status = "learning-handoff-unavailable" if source_fails else "learning-evidence-unavailable"
+    assert host.events[-1] == (status, "task-1")
     assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
 
 

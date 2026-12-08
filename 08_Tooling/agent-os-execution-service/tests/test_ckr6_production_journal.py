@@ -368,6 +368,20 @@ def test_learning_discovery_refuses_matching_symlink(tmp_path):
         journal.staged_learning_keys()
 
 
+def test_learning_discovery_cap_ignores_non_learning_journal_entries(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import journal as journal_module
+
+    journal = FileTaskRequestJournal(str(tmp_path), task_id="recovery")
+    key = "ckr6-learning-v1:" + "a" * 64
+    payload = {"publication_authorized": False, "activation_authorized": False}
+    for i in range(3):
+        (tmp_path / f"ordinary-task-{i}.json").touch()
+    assert journal.stage_learning_once(key, payload)
+    monkeypatch.setattr(journal_module, "_MAX_LEARNING_DISCOVERY_ENTRIES", 1)
+    assert journal.staged_learning_keys() == (key,)
+    assert journal.read_staged_learning(key) == payload
+
+
 def test_learning_discovery_refuses_a_truncated_snapshot(tmp_path, monkeypatch):
     from agent_os_execution_service.ckr6_production import journal as journal_module
 

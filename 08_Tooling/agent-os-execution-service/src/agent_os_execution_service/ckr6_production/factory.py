@@ -63,12 +63,14 @@ class ProductionCkr6Service:
 
         # Only the protected composition may install the outcome reader.
         # Configuration or worker output cannot assert evidence by itself.
+        if "learning_intake" in kwargs:
+            raise ValueError("learning-host-composition-invalid")
         if publish_learning_event is not None and (
             read_verified_learning_outcome is None or not callable(publish_learning_event)
         ):
             raise ValueError("learning-publication-composition-invalid")
         if read_verified_learning_outcome is not None:
-            if not self.config.enabled or "learning_intake" in kwargs:
+            if not self.config.enabled:
                 raise ValueError("learning-host-composition-invalid")
             if not callable(read_verified_learning_outcome):
                 raise TypeError("learning-outcome-reader-invalid")

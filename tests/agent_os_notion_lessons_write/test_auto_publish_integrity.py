@@ -309,7 +309,7 @@ def test_active_readback_requires_independent_target_context():
 
 def _staged_reviewed_create(client, *, grant=lambda *_: True, reader_factory=None,
                             main_is_protected=lambda: True, change_entry=None, record_verified=lambda *_: True,
-                            reviewed_manifest=lambda *_: manifest(KEY)):
+                            reviewed_manifest=lambda *_: manifest(KEY), current_main=lambda: HEAD):
     entry = catalog.entry_for(KEY)
     staged = {
         "repository": auto.REPOSITORY, "assignment_id": "assignment-1", "issue_number": 4254,
@@ -324,7 +324,7 @@ def _staged_reviewed_create(client, *, grant=lambda *_: True, reader_factory=Non
     return auto.publish_staged_reviewed_create(
         "ckr6-learning-v1:" + "1" * 64, lambda _key: deepcopy(staged), read_reviewed_manifest=reviewed_manifest,
         head=HEAD, source_id=client.source_id, policy=POLICY, client=client,
-        current_main=lambda: HEAD, main_is_protected=main_is_protected, grant_is_current=grant,
+        current_main=current_main, main_is_protected=main_is_protected, grant_is_current=grant,
         reader_factory=reader_factory or (lambda _key: deepcopy(client)), record_verified=record_verified,
     )
 
@@ -351,6 +351,21 @@ def test_staged_create_rechecks_revocation_after_reservation():
     assert _staged_reviewed_create(client, grant=lambda *_: next(grants)) == "learning-publication-blocked"
     assert client.calls.count("reserve") == 1
     assert "write" not in client.calls
+
+
+def test_staged_create_checks_current_grant_last_before_provider_write():
+    client = DraftClient()
+
+    def current_main():
+        client.calls.append("main")
+        return HEAD
+
+    def grant(*_):
+        client.calls.append("grant")
+        return True
+
+    assert _staged_reviewed_create(client, grant=grant, current_main=current_main) == "learning-publication-verified"
+    assert client.calls[client.calls.index("write") - 1] == "grant"
 
 
 def test_staged_create_replays_by_readback_without_another_post():

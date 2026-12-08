@@ -223,12 +223,12 @@ class FileTaskRequestJournal:
         keys = []
         try:
             with self._locked(), os.scandir(self._dir) as entries:
-                for index, entry in enumerate(entries, start=1):
-                    if index > _MAX_LEARNING_DISCOVERY_ENTRIES:
-                        raise JournalUnavailable("learning-discovery-limit-exceeded")
+                for entry in entries:
                     match = _LEARNING_FILENAME.fullmatch(entry.name)
                     if match is None:
                         continue
+                    if len(keys) >= _MAX_LEARNING_DISCOVERY_ENTRIES:
+                        raise JournalUnavailable("learning-discovery-limit-exceeded")
                     if not entry.is_file(follow_symlinks=False):
                         raise JournalUnavailable("learning-stage-corrupt")
                     keys.append("ckr6-learning-v1:" + match.group(1))
