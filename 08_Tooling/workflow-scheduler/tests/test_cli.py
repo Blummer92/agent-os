@@ -436,3 +436,76 @@ def test_production_workflow_needs_a_non_noop_adapter(cli, tmp_path, workflow_da
         assert len(tasks) == 2 and all(
             task.status is TaskStatus.DRAFT and task.lease_lock is None for task in tasks
         )
+
+
+def test_uncertain_external_result_keeps_parent_running_across_cli_restart(
+    cli_factory, tmp_path, workflow_data,
+):
+    """Regression for QA #4274: the parent never terminalizes an unconfirmed claim."""
+    from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+
+    workflow_data["tasks"] = [workflow_data["tasks"][0]]
+    workflow_data["tasks"][0]["depends_on"] = []
+    first = cli_factory()
+    created = first.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    workflow_id = created["workflow_id"]
+    attempted = []
+
+    class UnconfirmedAdapter:
+        simulation_only = False
+
+        def execute(self, task):
+            attempted.append(task.id)
+            raise ExternalExecutionOutcomeUncertain("simulated provider response lost")
+
+    first.executor.adapter = UnconfirmedAdapter()
+    initial = first.run_workflow(workflow_id)
+
+    assert attempted == ["task-1"]
+    assert initial["status"] == "blocked"
+    assert initial["blockers"] == ["external_execution_outcome_uncertain"]
+    assert initial["unreconciled_task_ids"] == ["task-1"]
+    assert initial["final_status"] == WorkflowStatus.RUNNING.value
+    persisted = first.repository.get_task("task-1")
+    assert persisted.status is TaskStatus.RUNNING and persisted.lease_lock is not None
+    assert persisted.payload["external_execution_state"] == "unconfirmed"
+    assert first.repository.get_workflow(workflow_id).status is WorkflowStatus.RUNNING
+
+    # A restarted CLI process sees the same durable marker but never launches
+    # the worker again or calls terminal workflow settlement.
+    restarted = cli_factory()
+    restarted.executor.adapter = UnconfirmedAdapter()
+    second = restarted.run_workflow(workflow_id)
+    assert second["status"] == "blocked"
+    assert second["blockers"] == ["external_execution_outcome_uncertain"]
+    assert second["unreconciled_task_ids"] == ["task-1"]
+    assert second["final_status"] == WorkflowStatus.RUNNING.value
+    assert attempted == ["task-1"]
+    assert restarted.repository.get_workflow(workflow_id).status is WorkflowStatus.RUNNING
+
+
+def test_uncertain_claim_blocks_dependent_task_without_dispatch(
+    cli_factory, tmp_path, workflow_data,
+):
+    from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+
+    first = cli_factory()
+    created = first.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    calls = []
+
+    class UnconfirmedAdapter:
+        simulation_only = False
+
+        def execute(self, task):
+            calls.append(task.id)
+            raise ExternalExecutionOutcomeUncertain("lost worker reply")
+
+    first.executor.adapter = UnconfirmedAdapter()
+    result = first.run_workflow(created["workflow_id"])
+    assert result["status"] == "blocked"
+    assert result["blockers"] == ["external_execution_outcome_uncertain"]
+    assert result["unreconciled_task_ids"] == ["task-1"]
+    assert calls == ["task-1"]
+    assert first.repository.get_task("task-2").status is TaskStatus.DRAFT
