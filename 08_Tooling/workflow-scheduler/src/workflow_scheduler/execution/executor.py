@@ -194,9 +194,19 @@ class Executor:
             try:
                 result = self._execute_claimed(claimed, token)
             except ExternalExecutionOutcomeUncertain:
-                # A caller may have lost its response while a worker is still
-                # running or its effects are unreconciled. The durable token
-                # must remain held: neither failure nor retry is proven.
+                # The worker may have effects even if the caller lost its
+                # response. Record the uncertainty under the *existing* token
+                # while preserving RUNNING and the claim. This marker survives
+                # a CLI restart and is never a license to redispatch.
+                uncertain = _task_copy(claimed)
+                uncertain.payload["external_execution_state"] = "unconfirmed"
+                uncertain.updated_at = utc_now()
+                try:
+                    marked = self.repository.update_claimed_task(uncertain, token)
+                except _STORE_ERRORS:
+                    marked = False
+                if marked is True:
+                    vars(claimed).update(vars(uncertain))
                 vars(task).update(vars(claimed))
                 return _blocked(
                     "external_execution_outcome_uncertain",
