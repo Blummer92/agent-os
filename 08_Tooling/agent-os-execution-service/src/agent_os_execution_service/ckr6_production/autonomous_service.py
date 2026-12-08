@@ -212,7 +212,7 @@ class Ckr6AutonomyService:
             if stage == "produce":
                 self._dispatcher.record_dispatch(
                     repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head,
-                    until=now + self._produce_lease, max_dispatches=self._max_attempts)
+                    now=now, until=now + self._produce_lease, max_dispatches=self._max_attempts)
                 # Visible to the Validation Gate as "not yet accepted" for this head.
                 self._status.create_commit_status(
                     head, state="pending", context=_CONTEXT,
@@ -226,6 +226,8 @@ class Ckr6AutonomyService:
                 after_publish=lambda accepted: self._refresh_checks(pr_number, accepted))
             return ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
         except DispatchBlocked as exc:
+            if str(exc) == "ckr6-dispatch-already-dispatched":
+                return ReconcileOutcome(pr_number, "idle")
             return ReconcileOutcome(pr_number, "blocked", None, str(exc))
         except Exception:
             return ReconcileOutcome(pr_number, "retry-pending", None, "ckr6-autonomy-advance-unavailable")
