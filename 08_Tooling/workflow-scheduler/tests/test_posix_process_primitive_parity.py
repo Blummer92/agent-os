@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -203,12 +204,12 @@ def test_public_launch_rejects_invalid_rlimits_before_popen(
 
     monkeypatch.setattr(posix.subprocess, "Popen", unexpected_spawn)
     if surface == "bounded":
-        with pytest.raises(posix.PosixProcessAdapterError, match=message):
+        with pytest.raises(posix.PosixProcessAdapterError, match=re.escape(message)):
             posix.run_bounded_posix_process(
                 [sys.executable, "-c", "pass"], rlimits=rlimits
             )
     else:
-        with pytest.raises(group.ProcessGroupLaunchError, match=message):
+        with pytest.raises(group.ProcessGroupLaunchError, match=re.escape(message)):
             group.InvocationProcessGroup.launch(
                 [sys.executable, "-c", "pass"],
                 rlimits=rlimits,
