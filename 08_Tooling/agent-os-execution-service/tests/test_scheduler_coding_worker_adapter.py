@@ -185,3 +185,82 @@ def test_unsupported_test_capability_fails_before_invocation():
             invoke=lambda _: None,
             verify=lambda *_: True,
         )
+
+
+@pytest.mark.parametrize("worker_is_uncertain", [False, True])
+def test_real_sqlite_executor_claims_and_reconciles_worker(
+    tmp_path, worker_is_uncertain,
+):
+    """The production adapter is exercised through the real persistent executor."""
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.models import ApprovalDecision, ApprovalRequest
+
+    request = worker_request()
+    repository = SQLiteRepository(str(tmp_path / "worker.sqlite"))
+    try:
+        task = task_for(
+            request,
+            status=TaskStatus.DRAFT,
+            lease_lock=None,
+        )
+        assert repository.create_task(task)
+        assert repository.create_approval_request(ApprovalRequest(
+            id="approved-4267",
+            task_id=request.task_id,
+            requested_by="system",
+            decision=ApprovalDecision.APPROVED,
+        ))
+
+        calls = []
+
+        def invoke(actual):
+            calls.append(actual.request_id)
+            if worker_is_uncertain:
+                raise RuntimeError("external provider unreachable")
+            return verified_result(actual)
+
+        adapter = GovernedCodingWorkerTaskAdapter(
+            request=request, workflow_id="workflow-4267", expected_owner="system",
+            invoke=invoke,
+            verify=lambda *_: True,
+        )
+        outcome = Executor(
+            adapter, repository, AuditLogger(repository),
+        ).execute(repository.get_task(request.task_id))
+        persisted = repository.get_task(request.task_id)
+        assert calls == [request.request_id]
+        if worker_is_uncertain:
+            assert outcome.status == "blocked"
+            assert outcome.blockers == ["external_execution_outcome_uncertain"]
+            assert persisted.status is TaskStatus.RUNNING
+            assert persisted.lease_lock is not None
+            assert repository.try_claim_execution(request.task_id) is None
+        else:
+            assert outcome.status == "pass"
+            assert persisted.status is TaskStatus.COMPLETED
+            assert persisted.lease_lock is None
+            assert persisted.payload["result"]["parent_acceptance_verified"] is False
+            assert persisted.payload["result"]["independent_qa_verified"] is False
+    finally:
+        repository.close()
+
+
+@pytest.mark.parametrize("overrides", [
+    {"workflow_id": "another-workflow"},
+    {"owner": "untrusted-worker"},
+    {"idempotency_key": "other-request"},
+    {"lease_lock": None},
+])
+def test_worker_binding_rejects_wrong_owner_workflow_or_claim(overrides):
+    request = worker_request()
+    called = []
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=lambda _: called.append("invoke"),
+        verify=lambda *_: called.append("verify"),
+    )
+    result = adapter.execute(task_for(request, **overrides))
+    assert result["status"] == "blocked"
+    assert called == []
