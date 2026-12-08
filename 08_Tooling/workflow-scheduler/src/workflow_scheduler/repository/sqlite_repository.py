@@ -731,7 +731,7 @@ class SQLiteRepository:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 row = conn.execute(
-                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "SELECT status, payload, workflow_id, execution_claim_token, lease_lock "
                     "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
                 if (
@@ -766,6 +766,27 @@ class SQLiteRepository:
                 if changed.rowcount != 1:
                     conn.rollback()
                     return False
+                # Persist terminal evidence in the SAME transaction as claim
+                # release. A crash cannot produce an unaudited settlement.
+                event = "task_completed" if success else "task_failed"
+                detail = (
+                    {"result": payload_output}
+                    if success else
+                    {"error": "coding-worker-independently-verified-failure",
+                     "is_transient": False}
+                )
+                self._insert_event(
+                    conn, event, task_id, row["workflow_id"], {
+                        "__workflow_scheduler_audit_envelope_version__": 1,
+                        "timestamp": updated,
+                        "event_type": event,
+                        "task_id": task_id,
+                        "workflow_id": row["workflow_id"],
+                        "status_before": TaskStatus.RUNNING.value,
+                        "status_after": status.value,
+                        "details": detail,
+                    },
+                )
                 conn.commit()
                 return True
             except BaseException:
