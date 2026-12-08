@@ -47,6 +47,7 @@ from .lesson_preflight import (
     LessonRetrievalStatus,
     consume_lesson_preflight,
     plan_lesson_preflight,
+    _fallback,
 )
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
@@ -395,8 +396,11 @@ def orchestrate_lesson_retrieval(
     request: CodingKnowledgeRequest,
     *,
     execute_read: ReadExecutor | None,
+    independent_assessment: bool = False,
 ) -> LessonPreflightResult:
-    """Walk CKR2's existing retrieval ledger within a strict finite bound."""
+    """Walk CKR2's bounded retrieval ledger with optional independent assessment."""
+    if type(independent_assessment) is not bool:
+        raise TypeError("independent_assessment must be a bool")
     plan = plan_lesson_preflight(request)
     if not plan.retrieval_required:
         return consume_lesson_preflight(request, ())
@@ -609,6 +613,30 @@ def orchestrate_lesson_retrieval(
     basis = describe_selection_basis(
         current_request, usable, identity_route=False
     )
+    trusted_signals = bool(
+        current_request.ecosystem_hints or current_request.language_hints
+        or current_request.library_hints or current_request.capability_keywords
+        or current_request.target_path_hints or current_request.structural_findings
+    )
+    if (
+        independent_assessment
+        and result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+        and result.selection_reason_codes == ("no-relevant-candidate",)
+        and basis.basis == "no-relevant-signal"
+        and not skipped and not refused_applicability
+        and not current_request.known_knowledge_refs
+        and (not snapshot_rows or trusted_signals)
+    ):
+        result = _fallback(
+            LessonRetrievalStatus.NOT_NEEDED,
+            "no-applicable-lesson-after-complete-snapshot",
+            RetrievalEscalation.NONE,
+            candidate_count=result.candidate_count,
+        )
+        refs = tuple(sorted(set(current_request.canonical_rule_refs)))
+        result = replace(result, canonical_github_refs=refs,
+                         handoff_projection={**result.handoff_projection,
+                                             "allowed_inspect_first": list(refs)})
     return with_diagnostics(
         _abstain_on_generic_tie(result, basis, current_request.canonical_rule_refs),
         basis,
