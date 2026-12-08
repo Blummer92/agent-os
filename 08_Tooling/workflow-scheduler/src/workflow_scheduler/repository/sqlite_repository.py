@@ -701,6 +701,35 @@ class SQLiteRepository:
             _remember(task, task.status.value, new_stamp)
             return True
 
+    def has_unconfirmed_execution_claim(
+        self, task_id: str, request_id: str, claim_token: str,
+    ) -> bool:
+        """Read-only exact claim check before external receipt inspection.
+
+        The protected recovery host must already possess the original opaque
+        token. Neither a task ID nor a request ID can replace that authority.
+        This check does not permit settlement; settlement rechecks atomically.
+        """
+        if any(type(v) is not str or not v for v in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            row = self._get_connection().execute(
+                "SELECT status, payload, lease_lock FROM tasks "
+                "WHERE id = ? AND execution_claim_token = ?",
+                (task_id, claim_token),
+            ).fetchone()
+            if row is None or row["status"] != TaskStatus.RUNNING.value or not row["lease_lock"]:
+                return False
+            try:
+                payload = json.loads(row["payload"])
+            except (ValueError, TypeError):
+                return False
+            return (
+                type(payload) is dict
+                and payload.get("external_execution_state") == "unconfirmed"
+                and payload.get("coding_worker_request_id") == request_id
+            )
+
     def settle_unconfirmed_execution(
         self, task_id: str, request_id: str, *, claim_token: str,
         success: bool, output: dict[str, object] | None = None,
