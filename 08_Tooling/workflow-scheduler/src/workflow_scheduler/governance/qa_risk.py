@@ -10,8 +10,8 @@ from hashlib import sha256
 import json
 import re
 
-_SHA = re.compile(r"[0-9a-f]{40}\\Z")
-_SAFE_PATH = re.compile(r"[A-Za-z0-9._/@+-]+\\Z")
+_SHA = re.compile(r"[0-9a-f]{40}\Z")
+_SAFE_PATH = re.compile(r"[A-Za-z0-9._/@+-]+\Z")
 _PROTECTED = (
     ".github/", "00_Governance/", "scripts/agent_os_execution_interface/",
     "scripts/agent_os_notion_lessons_write/",
