@@ -266,6 +266,28 @@ def _blocked_for_receipt(handoff_id: str, receipt: object, pilot_input: object) 
     )
 
 
+def _read_completed_evidence(
+    store: object, handoff_id: str, pilot_input: object,
+) -> str | None:
+    """Read and bind a receipt at the caller's existing concurrency boundary.
+
+    None means no receipt; unavailable or mismatched evidence is a fail-closed
+    response. Callers retain responsibility for claim ownership and release.
+    """
+    try:
+        receipt = store.find_completed(handoff_id)
+    except Exception:
+        return _blocked_evidence(
+            handoff_id=handoff_id,
+            status="needs-decision",
+            reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
+        )
+    return (
+        None if receipt is None
+        else _blocked_for_receipt(handoff_id, receipt, pilot_input)
+    )
+
+
 def _release_claim_quietly(store: object, handoff_id: str, run_id: object) -> None:
     """Best-effort claim release by the delivery that owns it."""
     if type(run_id) is not str:
@@ -317,16 +339,9 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
     run_id: str | None = None
     if bindings.completion_store is not None:
         store = bindings.completion_store
-        try:
-            prior = store.find_completed(handoff_id)
-        except Exception:
-            return _blocked_evidence(
-                handoff_id=handoff_id,
-                status="needs-decision",
-                reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
-            )
-        if prior is not None:
-            return _blocked_for_receipt(handoff_id, prior, pilot_input)
+        receipt_evidence = _read_completed_evidence(store, handoff_id, pilot_input)
+        if receipt_evidence is not None:
+            return receipt_evidence
 
         run_id = uuid.uuid4().hex
         try:
@@ -353,16 +368,9 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
                 )
             if prior is not None:
                 return _blocked_for_receipt(handoff_id, prior, pilot_input)
-            try:
-                prior = store.find_completed(handoff_id)
-            except Exception:
-                return _blocked_evidence(
-                    handoff_id=handoff_id,
-                    status="needs-decision",
-                    reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
-                )
-            if prior is not None:
-                return _blocked_for_receipt(handoff_id, prior, pilot_input)
+            receipt_evidence = _read_completed_evidence(store, handoff_id, pilot_input)
+            if receipt_evidence is not None:
+                return receipt_evidence
             # Never unlink another delivery's claim on a wait timeout:
             # the owner may still be dispatching or writing its receipt.
             # Recovery of an orphaned claim requires independent evidence.
@@ -373,18 +381,10 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
             )
         # We own the claim. A receipt may have landed while we acquired
         # or replaced it; re-check before dispatching.
-        try:
-            prior = store.find_completed(handoff_id)
-        except Exception:
+        receipt_evidence = _read_completed_evidence(store, handoff_id, pilot_input)
+        if receipt_evidence is not None:
             _release_claim_quietly(store, handoff_id, run_id)
-            return _blocked_evidence(
-                handoff_id=handoff_id,
-                status="needs-decision",
-                reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
-            )
-        if prior is not None:
-            _release_claim_quietly(store, handoff_id, run_id)
-            return _blocked_for_receipt(handoff_id, prior, pilot_input)
+            return receipt_evidence
 
     try:
         pilot_result = bindings.dispatch(pilot_input)
