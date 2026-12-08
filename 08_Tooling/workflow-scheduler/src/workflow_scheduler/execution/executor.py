@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 from workflow_scheduler.adapters import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.execution.retry_manager import RetryManager
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.governance import StopConditionChecker
 from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
@@ -182,7 +183,25 @@ class Executor:
                 return self._lease_unavailable()
             if claimed is None:
                 return self._task_state_conflict()
-            result = self._execute_claimed(claimed, token)
+            try:
+                result = self._execute_claimed(claimed, token)
+            except ExternalExecutionOutcomeUncertain:
+                # Remote administration may have succeeded despite a lost
+                # reply. Retain the claim and a durable reconciliation marker.
+                uncertain = _task_copy(claimed)
+                uncertain.payload["external_execution_state"] = "unconfirmed"
+                uncertain.updated_at = utc_now()
+                try:
+                    marked = self.repository.update_claimed_task(uncertain, token)
+                except _STORE_ERRORS:
+                    marked = False
+                if marked is True:
+                    vars(claimed).update(vars(uncertain))
+                vars(task).update(vars(claimed))
+                return _blocked(
+                    "external_execution_outcome_uncertain",
+                    "External execution outcome requires independent reconciliation",
+                )
             vars(task).update(vars(claimed))
             return result
         except _STORE_ERRORS:
@@ -222,6 +241,8 @@ class Executor:
         try:
             raw = self.adapter.execute(replace(task))
             problem = _validate_adapter_result(raw)
+        except ExternalExecutionOutcomeUncertain:
+            raise
         except Exception as exc:  # No adapter exception text in responses or durable errors.
             problem = f"adapter raised {type(exc).__name__}"
         if problem is not None:
