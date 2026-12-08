@@ -112,3 +112,15 @@ def test_standalone_cli_refuses_production_build_before_reading_credentials(monk
                         lambda **_: pytest.fail("attempted to compose transport"))
     assert main(["bootstrap"]) == 1
     assert 'ckr6-sandbox-build-required' in capsys.readouterr().out
+
+
+def test_sandbox_reads_owner_authorization_through_scoped_transport(world):
+    from agent_os_execution_service.ckr6_production.owner_authorization import strict_owner_read_json
+    from agent_os_execution_service.host_github_read_transport import HostGitHubReadTransport
+
+    transport = SandboxRead(world.gh, repository=REPO, token_source=lambda: "read-token")
+    reader = HostGitHubReadTransport(read_json=strict_owner_read_json(transport.read_json))
+    source = reader.read_authorization_source(REPO, 4254)
+    assert source.owner_login == "Blummer92"
+    assert source.comments_complete
+    assert world.gh.writes == []

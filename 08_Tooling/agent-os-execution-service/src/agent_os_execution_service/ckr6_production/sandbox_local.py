@@ -42,8 +42,9 @@ class SandboxRead(GitHubRestTransport):
 
     def _call(self, method, path, payload=None, expect=200, *, token=None):
         route = path.partition("?")[0]
+        root = f"/repos/{REPO}"
         if (method != "GET" or payload is not None
-                or not route.startswith(f"/repos/{REPO}/")
+                or (route != root and not route.startswith(root + "/"))
                 or "%" in route or "\\" in route
                 or any(part in (".", "..") for part in route.split("/"))):
             raise GitHubTransportError("ckr6-sandbox-request-refused")
