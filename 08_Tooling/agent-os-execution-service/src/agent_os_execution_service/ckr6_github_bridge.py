@@ -688,6 +688,15 @@ def execute_envelope(
     retrieval_required: bool,
     diagnostics_sink: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
+    # Reject malformed direct callers before any provider route is resolved.
+    # Previously the old zero-read route reached the downstream validator.
+    if envelope.operation == "failed-repair":
+        if envelope.attempt_id is None:
+            raise ValueError("attempt_id must be non-empty exact text")
+        if envelope.failed_hypothesis is None:
+            raise TypeError("failed_hypothesis must be a string")
+        if envelope.result_summary is None:
+            raise TypeError("result_summary must be a string")
     # A caller cannot suppress a mandatory assessment with a stale False hint.
     required = retrieval_required or bool(classify_envelope(envelope)["retrieval_required"])
     route = resolve_lesson_read_route() if required else None
