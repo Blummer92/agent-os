@@ -300,7 +300,7 @@ def test_explicit_failed_repair_opt_out_is_transported_not_reclassified():
         ("sufficient", "consumed", "sufficient", True, True),
         ("insufficient", "unavailable-or-failed", "insufficient", False, True),
         ("manual-review", "unavailable-or-failed", "manual-review", False, True),
-        ("not-needed", "not-material", "not-needed", False, False),
+        ("not-needed", "not-material", "not-needed", False, True),
     ],
 )
 def test_2851_failed_repair_diagnostics_survive_bounded_result_postback(
@@ -318,6 +318,7 @@ def test_2851_failed_repair_diagnostics_survive_bounded_result_postback(
         )
     )
     canonical = {
+        "attempt_id": "attempt-2851",
         "lesson_retrieval_status": status,
         "retry_reentry_outcome": retry_outcome,
         "lesson_disposition": lesson_disposition,
@@ -1121,3 +1122,18 @@ def test_3598_learning_envelope_without_detail_is_a_bounded_rejection(operation,
     assert not any(result[key] for key in (
         "execution_authorized", "github_writes_authorized", "merge_authorized",
         "closure_authorized", "side_effects_performed", "mutation_admissible"))
+
+
+@pytest.mark.parametrize("returned_attempt", [None, "attempt-from-another-repair"])
+def test_failed_repair_activation_rejects_missing_or_cross_attempt_identity(monkeypatch, returned_attempt):
+    envelope = bridge.parse_envelope(payload(
+        operation="failed-repair", attempt_id="current-attempt",
+        failed_hypothesis="prior repair failed", result_summary="CI red",
+        repair_context="failed-pr-repair",
+    ))
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route",
+                        lambda: type("Route", (), {"execute_read": staticmethod(lambda query: {"results": []})})())
+    raw = {} if returned_attempt is None else {"attempt_id": returned_attempt}
+    monkeypatch.setattr(bridge, "activate_agent_os_failed_repair", lambda **kwargs: raw)
+    with pytest.raises(ValueError, match="does not match the requested attempt"):
+        bridge.execute_envelope(envelope, retrieval_required=True)

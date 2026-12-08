@@ -826,7 +826,7 @@ def _execute_with_read_route(
         execute_read=reader,
         include_guidance_digest=True,
     )
-    if raw["attempt_id"] != envelope.attempt_id:
+    if not isinstance(raw, Mapping) or raw.get("attempt_id") != envelope.attempt_id:
         raise ValueError("failed-repair activation does not match the requested attempt")
     _record_diagnostics(diagnostics_sink, raw)
     return {
