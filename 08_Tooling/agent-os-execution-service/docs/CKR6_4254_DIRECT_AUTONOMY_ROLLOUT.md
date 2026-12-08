@@ -1,10 +1,10 @@
 # CKR6 issue #4254 — direct autonomy under one owner authorization
 
-**Status (2026-12-08): connected in source to the mutation gate and the
-Validation Gate, proven only against a simulated GitHub. NOT deployed or
-hosted-qualified. PR #4255 stays a Draft.** Both gate integrations are inert
-until the repository variable `AGENT_OS_CKR6_AUTONOMY` is `enabled`. No
-workflow permission, ruleset, credential or merge/closure authority changes.
+**Status (2026-12-08): protected admission works in local simulation. The
+keyless mutation gate and authoritative Validation Gate are not connected to
+protected completion.** Not deployed or hosted-qualified. PR #4255 stays a
+Draft. No workflow permission, ruleset, credential or merge/closure authority
+changes.
 
 ## Responsibility owners (one each)
 
@@ -28,7 +28,7 @@ workflow permission, ruleset, credential or merge/closure authority changes.
 An existing `agent-os-execution-authorization/v1` record cannot authorize
 continued CKR6 evaluation: it binds one operation, invocation, request,
 command plan and exact SHA, and the reader rejects any mismatch. Issue #4254
-has no such record (no comments as of 2026-12-07) and states it is not a grant.
+states explicitly that the issue itself is not a grant.
 Missing, and not created by this change:
 
 1. a governance decision accepting operation `ckr6-pr-task-approval`, in which
@@ -37,21 +37,19 @@ Missing, and not created by this change:
 
 ## Gate behaviour
 
-**Mutation gate.** The manual route runs first and is unchanged. Producer
-evidence is consulted only when the manual verdict is `ckr6-request-missing` or
-`ckr6-request-head-unbound` (and not an outstanding `failed-repair`). Admission
-needs: a successful `workflow_dispatch` producer run on a commit contained in
-`main`; its receipt for this exact head; the owner's current record for the
-receipt's scope (pinned login and account id, unedited); live PR head, issue
-criteria, lineage and changed files. The gate job runs PR code, so it holds no
-key and **does not verify the receipt MAC**; the host aggregate does. Origin at
-the gate rests on GitHub's run/artifact provenance.
+**Mutation gate.** The manual route runs first and is unchanged. The protected
+host can supply fresh completion to `trusted-admission` for an eligible linked
+issue when the manual request is missing or head-unbound. The GitHub PR job has
+no receipt key or protected cursor. Its artifact and scope reads are diagnostic;
+they never upgrade manual denial into admission.
 
-**Validation Gate.** The newest `agent-os/ckr6-direct-aggregate` status from
-`AGENT_OS_CKR6_STATUS_WRITER` is read for the verdict SHA with the job's
-existing status scope. `success` changes nothing; `pending` publishes nothing
-and fails the job; anything else closes the gate. A head the host has not seen
-yet carries no status and is not blocked here; the mutation gate still blocks it.
+**Validation Gate.** In the committed workflow, autonomy-enabled PR and
+workflow-dispatch validation emits `ckr6_result=blocked`. There is no trusted
+proof input. The status projection checks writer identity but is not a
+protected completion verifier, and the separate trusted shadow reports only a
+no-write decision. Neither substitutes for the authoritative gate. A future
+trusted caller must consume fresh exact-head completion alongside every
+existing required check.
 
 ## Lifecycle
 
@@ -82,11 +80,12 @@ yet carries no status and is not blocked here; the mutation gate still blocks it
    artifact from GitHub (token never forwarded to artifact storage), requires a
    completed successful `workflow_dispatch` run of that workflow on `main`,
    verifies the receipt MAC/head/result digests, re-verifies live grant and
-   head, publishes `pending`, reads it back (status creator must be the
-   configured writer), CASes the cursor, publishes and re-reads `success`.
-6. After acceptance the host re-runs the head's mutation gate, and the failed
-   Validation Gate job only when its aggregate job passed and the final gate
-   job was the sole failure.
+   head, publishes and re-reads `pending`, then publishes and independently
+   reads back the advisory `success` before the protected cursor CAS. A
+   successful status by itself is not protected completion.
+6. The host can request a rerun of the head's mutation or Validation Gate job.
+   That request does not install a trusted reader or bypass the fail-closed
+   Validation Gate. The hosted consumer is a separate deployment prerequisite.
 7. On owner revocation or supersession the host publishes `failure`, re-runs a
    passing mutation gate and tombstones the assignment. An unreadable source
    blocks new work and withdraws nothing.
@@ -109,10 +108,18 @@ yet carries no status and is not blocked here; the mutation gate still blocks it
    `AGENT_OS_CKR6_STATUS_WRITER`.
 6. **Key custody** — generation and rotation of both keys. No retired-key
    rejection test exists.
-7. **Rollback witness** — whole-volume restore of the protected store is not
-   detected. The gate reads neither the store nor its cursor, and the owner
-   record governs every decision; the host's tombstones and forward-only cursor
-   could roll back.
+7. **Rollback witness** — before using the trusted CLI, put
+   `AGENT_OS_CKR6_WITNESS_FILE` on a separately managed persistent filesystem
+   outside backups and restores of the primary state volume. A different device
+   is checked but does not prove administrative independence. Bootstrap creates
+   a new pair only; it will not migrate existing approvals or reseed a missing
+   witness. The witness holds a per-PR digest of the approval, revocation and
+   cursor, not a second authorization record. A mismatch or missing witness
+   blocks protected use. A crash after witness commit but before the local commit
+   also blocks: quarantine both stores for reconciliation; do not reset or
+   regenerate the witness from stale state. The witness is not an exactly-once
+   dispatch guarantee and cannot detect restoring both storage domains together.
+   Hosted custody and recovery are not verified.
 8. **Hosted A→B qualification** — not run (`CKR6_4254_QUALIFICATION.md`).
 
 ## Known limits
@@ -131,10 +138,11 @@ yet carries no status and is not blocked here; the mutation gate still blocks it
 - A Draft final-candidate `workflow_dispatch` run is not re-run by the host.
 - Already published `agent-os/authoritative-aggregate` results are not
   rewritten on revocation; the re-run mutation gate carries the invalidation.
-- A branch reset to an earlier evaluated head is admitted by the gate for that
-  same content; the host refuses to advance to it.
-- Deleting the owner's revocation comment would restore the gate route (the
-  host tombstone still refuses new work).
+- The protected reader rejects a rewind after a newer completion. The keyless
+  gate does not promote an historical receipt into autonomous admission.
+- The protected path checks the owner record and the durable tombstone.
+  Restoring the primary state behind a retained tombstone commitment blocks
+  instead of reviving the prior record.
 - Evidence discovery reads one page of 100 producer runs and fails closed.
 
 ## Local evidence (simulation, not hosted proof)

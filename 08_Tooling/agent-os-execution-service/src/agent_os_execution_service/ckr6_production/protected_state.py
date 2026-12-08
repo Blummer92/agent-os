@@ -8,6 +8,7 @@ PR checkout code nor worker processes may access the state directory.
 from __future__ import annotations
 
 import hashlib
+import json
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 import os
 import re
@@ -15,7 +16,7 @@ import sqlite3
 import stat
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .owner_authorization import OwnerAuthorizationSourceBlocked
@@ -49,86 +50,161 @@ def _record(record: bytes) -> None:
         raise ProtectedStateBlocked("ckr6-protected-record-invalid")
 
 
-class ProtectedApprovalState:
-    """Single private SQLite store for permanent revocation and progression.
+_UNCHANGED = object()
 
-    The same protected connection serializes record installation, tombstones,
-    and latest-accepted-head CAS. It cannot protect against compromise of its
-    owner or rollback of the *whole* storage volume: production needs an
-    independent durable anti-rollback witness before claiming that property.
+
+def _private_directory(path: Path) -> os.stat_result:
+    info = os.lstat(path)
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) & 0o077 or path.resolve() != path):
+        raise ProtectedStateBlocked("ckr6-protected-directory-untrusted")
+    return info
+
+
+def _device(path: Path) -> int:
+    return _private_directory(path).st_dev
+
+
+def _fingerprint(row: tuple | None) -> str | None:
+    if row is None:
+        return None
+    record, digest, revoked, head = row
+    if record is not None:
+        _record(record)
+    if head is not None:
+        _head(head)
+    if (type(revoked) is not int or revoked not in (0, 1)
+            or digest != (hashlib.sha256(record).hexdigest() if record is not None else None)
+            or (record is None and (revoked != 1 or head is not None))):
+        raise ProtectedStateBlocked("ckr6-protected-record-corrupt")
+    # Only a commitment leaves the protected approval database.
+    return hashlib.sha256(json.dumps([digest, revoked, head], separators=(",", ":")).encode()).hexdigest()
+
+
+class ProtectedApprovalState:
+    """Private approval store with an optional independent monotonic commitment.
+
+    The trusted autonomous CLI always requires the witness. The standalone
+    local harness may still use an unwitnessed store; it is not a hosted lane.
+    The witness filesystem must be excluded from state-volume restores.
     """
 
     def __init__(self, file: str | Path, *,
-                 original_is_active: Callable[[bytes], bool]) -> None:
+                 original_is_active: Callable[[bytes], bool],
+                 witness_file: str | Path | None = None) -> None:
         self._file = Path(file)
+        self._witness = Path(witness_file) if witness_file is not None else None
         if not callable(original_is_active):
             raise ProtectedStateBlocked("ckr6-protected-intake-check-unavailable")
         self._original_is_active = original_is_active
         if not self._file.is_absolute() or self._file.name in ("", ".", ".."):
             raise ProtectedStateBlocked("ckr6-protected-path-invalid")
+        self._check_witness_domain()
 
-    def _check_file(self) -> None:
+    def _check_witness_domain(self) -> None:
+        if self._witness is None:
+            return
+        if not self._witness.is_absolute() or not self._witness.name:
+            raise ProtectedStateBlocked("ckr6-protected-witness-path-invalid")
         try:
-            directory = os.lstat(self._file.parent)
-            if (not stat.S_ISDIR(directory.st_mode)
-                    or directory.st_uid != os.geteuid()
-                    or stat.S_IMODE(directory.st_mode) & 0o077
-                    or self._file.parent.resolve() != self._file.parent):
-                raise ProtectedStateBlocked("ckr6-protected-directory-untrusted")
-            info = os.lstat(self._file)
+            if _device(self._file.parent) == _device(self._witness.parent):
+                raise ProtectedStateBlocked("ckr6-protected-witness-not-independent")
+        except (OSError, RuntimeError):
+            raise ProtectedStateBlocked("ckr6-protected-witness-unavailable") from None
+
+    @staticmethod
+    def _check_file(file: Path) -> None:
+        try:
+            _private_directory(file.parent)
+            info = os.lstat(file)
             if (not stat.S_ISREG(info.st_mode)
                     or info.st_uid != os.geteuid()
                     or stat.S_IMODE(info.st_mode) & 0o177):
                 raise ProtectedStateBlocked("ckr6-protected-file-untrusted")
-        except ProtectedStateBlocked:
-            raise
         except (OSError, RuntimeError):
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
 
     def bootstrap(self) -> None:
-        """Explicit trusted one-time initialization, not an implicit read repair."""
+        """New pairs only; never recreate a missing witness for existing state."""
+        self._check_witness_domain()
         try:
-            directory = os.lstat(self._file.parent)
-            if (not stat.S_ISDIR(directory.st_mode)
-                    or directory.st_uid != os.geteuid()
-                    or stat.S_IMODE(directory.st_mode) & 0o077
-                    or self._file.parent.resolve() != self._file.parent):
-                raise ProtectedStateBlocked("ckr6-protected-directory-untrusted")
-            fd = os.open(self._file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-            os.close(fd)
-            self._check_file()
+            # Reserve existing authority first. An interrupted bootstrap must
+            # be inspected; it cannot silently adopt or replace either file.
+            files = (self._file,) if self._witness is None else (self._file, self._witness)
+            for f in files:
+                _private_directory(f.parent)
+                fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                os.close(fd)
             with self._connect(initializing=True) as con:
                 con.execute("""CREATE TABLE approvals (
                     repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
                     record BLOB, digest TEXT, revoked INTEGER NOT NULL DEFAULT 0,
                     latest_head TEXT, PRIMARY KEY (repository, pr_number),
                     CHECK(revoked IN (0, 1)))""")
-        except ProtectedStateBlocked:
-            raise
+            if self._witness is not None:
+                with self._private_connection(self._witness) as con:
+                    con.execute("""CREATE TABLE commitments (
+                        repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
+                        digest TEXT NOT NULL, PRIMARY KEY (repository, pr_number))""")
         except (OSError, sqlite3.Error):
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
 
+    @classmethod
     @contextmanager
-    def _connect(self, *, initializing: bool = False):
-        self._check_file()
+    def _private_connection(cls, file: Path):
+        cls._check_file(file)
         con = None
         try:
-            con = sqlite3.connect(self._file.as_posix(), timeout=5, isolation_level=None)
+            con = sqlite3.connect(file.as_uri() + "?mode=rw", uri=True, timeout=5, isolation_level=None)
             con.execute("PRAGMA busy_timeout=5000")
-            # Full durability requires SQLite WAL and a private trusted volume.
             if con.execute("PRAGMA journal_mode=WAL").fetchone()[0].lower() != "wal":
                 raise ProtectedStateBlocked("ckr6-protected-journal-unavailable")
             con.execute("PRAGMA synchronous=FULL")
-            if not initializing:
-                con.execute("SELECT repository, pr_number, record, digest, revoked, latest_head FROM approvals LIMIT 0")
             yield con
-        except ProtectedStateBlocked:
-            raise
         except sqlite3.Error:
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
         finally:
             if con is not None:
                 con.close()
+
+    @contextmanager
+    def _connect(self, *, initializing: bool = False):
+        with self._private_connection(self._file) as con:
+            if not initializing:
+                con.execute("SELECT repository, pr_number, record, digest, revoked, latest_head FROM approvals LIMIT 0")
+            yield con
+
+    def _check_commitment(self, repository: str, pr_number: int,
+                          row: tuple | None, *, staged: object = _UNCHANGED) -> None:
+        if self._witness is None:
+            return
+        self._check_witness_domain()
+        expected = _fingerprint(row)
+        following = expected if staged is _UNCHANGED else _fingerprint(cast(tuple | None, staged))
+        try:
+            with self._private_connection(self._witness) as witness:
+                if staged is not _UNCHANGED:
+                    witness.execute("BEGIN IMMEDIATE")
+                entry = witness.execute(
+                    "SELECT digest FROM commitments WHERE repository=? AND pr_number=?",
+                    (repository, pr_number)).fetchone()
+                if (None if entry is None else entry[0]) != expected:
+                    raise ProtectedStateBlocked("ckr6-protected-witness-mismatch")
+                if staged is not _UNCHANGED:
+                    if following is None:
+                        raise ProtectedStateBlocked("ckr6-protected-witness-transition-invalid")
+                    if following != expected:
+                        witness.execute("""INSERT INTO commitments VALUES (?,?,?)
+                            ON CONFLICT(repository,pr_number) DO UPDATE SET digest=excluded.digest""",
+                            (repository, pr_number, following))
+                    # Commit the independent witness first. If the approval
+                    # transaction then fails, reads detect a mismatch; never
+                    # reset the witness to an older or unsigned local state.
+                    witness.execute("COMMIT")
+        except ProtectedStateBlocked as exc:
+            if str(exc) in {"ckr6-protected-witness-mismatch", "ckr6-protected-witness-transition-invalid"}:
+                raise
+            raise ProtectedStateBlocked("ckr6-protected-witness-unavailable") from None
 
     def _active(self, record: bytes) -> None:
         try:
@@ -169,6 +245,8 @@ class ProtectedApprovalState:
                 self._active(record)
                 if row is None:
                     con.execute("INSERT INTO approvals(repository,pr_number,record,digest,revoked,latest_head) VALUES (?,?,?,?,0,NULL)", (repository,pr_number,record,digest))
+                self._check_commitment(repository, pr_number, row,
+                                       staged=self._get(con, repository, pr_number))
                 con.execute("COMMIT")
         except ProtectedStateBlocked:
             raise
@@ -181,9 +259,12 @@ class ProtectedApprovalState:
         try:
             with self._connect() as con:
                 con.execute("BEGIN IMMEDIATE")
+                old = self._get(con, repository, pr_number)
                 con.execute("""INSERT INTO approvals(repository,pr_number,record,digest,revoked,latest_head)
                     VALUES (?,?,NULL,NULL,1,NULL)
                     ON CONFLICT(repository,pr_number) DO UPDATE SET revoked=1""", (repository,pr_number))
+                self._check_commitment(repository, pr_number, old,
+                                       staged=self._get(con, repository, pr_number))
                 con.execute("COMMIT")
         except sqlite3.Error:
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
@@ -196,6 +277,7 @@ class ProtectedApprovalState:
         _target(repository, pr_number)
         with self._connect() as con:
             row = self._get(con, repository, pr_number)
+        self._check_commitment(repository, pr_number, row)
         if row is None or row[2]:
             return None
         record, digest, _, latest = row
@@ -210,6 +292,7 @@ class ProtectedApprovalState:
             with self._connect() as con:
                 row = self._get(con, repository, pr_number)
             if row is None or row[2]:
+                self._check_commitment(repository, pr_number, row)
                 return None
             record, digest, _, latest = row
             _record(record)
@@ -218,6 +301,7 @@ class ProtectedApprovalState:
             if latest is not None:
                 _head(latest)
             self._active(record)
+            self._check_commitment(repository, pr_number, row)
             return ApprovalSnapshot(record, latest)
         except ProtectedStateBlocked:
             raise
@@ -232,6 +316,13 @@ class ProtectedApprovalState:
         """
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ProtectedStateBlocked("ckr6-protected-limit-invalid")
+        if self._witness is not None:
+            self._check_witness_domain()
+            try:
+                with self._private_connection(self._witness) as witness:
+                    witness.execute("SELECT repository, pr_number, digest FROM commitments LIMIT 0")
+            except ProtectedStateBlocked:
+                raise ProtectedStateBlocked("ckr6-protected-witness-unavailable") from None
         try:
             with self._connect() as con:
                 rows = con.execute(
@@ -331,6 +422,8 @@ class ProtectedApprovalState:
                 # The caller can fence its dispatch generation just for the
                 # local commit, without holding the queue during provider I/O.
                 with commit_fence():
+                    self._check_commitment(repository, pr_number, row,
+                                           staged=self._get(con, repository, pr_number))
                     con.execute("COMMIT")
         except ProtectedStateBlocked:
             raise

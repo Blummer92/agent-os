@@ -360,3 +360,101 @@ def test_head_change_after_local_writer_acquisition_rolls_back_cursor(build, mon
             reverify_current=lambda: live["head"] == A, verify_published=lambda: True)
     restarted = ProtectedApprovalState(db, original_is_active=current)
     assert restarted.snapshot(REPO, PR).latest_accepted_head is None
+
+
+
+@pytest.fixture
+def witnessed(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import protected_state as mod
+
+    primary, witness_dir = tmp_path / "primary", tmp_path / "independent"
+    for directory in (primary, witness_dir):
+        directory.mkdir(mode=0o700)
+    authority, witness = primary / "approvals.db", witness_dir / "commitments.db"
+    # Filesystem independence is a provisioning invariant; simulate distinct
+    # mount IDs while still exercising real SQLite transactions on both files.
+    device = mod._device
+    monkeypatch.setattr(mod, "_device", lambda dir: device(dir) + (dir == witness_dir))
+
+    def reopen():
+        return ProtectedApprovalState(authority, original_is_active=lambda record: record == RECORD,
+                                      witness_file=witness)
+
+    store = reopen()
+    store.bootstrap()
+    return store, authority, witness, reopen
+
+
+def _backup_db(source, dest):
+    with sqlite3.connect(source) as original, sqlite3.connect(dest) as copy:
+        original.backup(copy)
+
+
+def test_witnessed_registration_and_cursor_survive_restart(witnessed):
+    store, _, _, reopen = witnessed
+    store.publish_active(REPO, PR, RECORD)
+    accept(store, A)
+    accept(reopen(), B)
+    assert reopen().snapshot(REPO, PR).latest_accepted_head == B
+
+
+@pytest.mark.parametrize("transition", ["cursor", "revocation", "registration"])
+def test_primary_restore_cannot_restore_stale_authority(witnessed, tmp_path, transition):
+    store, authority, _, reopen = witnessed
+    if transition != "registration":
+        store.publish_active(REPO, PR, RECORD)
+        accept(store, A)
+    backup = tmp_path / "older.db"
+    _backup_db(authority, backup)
+    if transition == "cursor":
+        accept(store, B)
+    elif transition == "revocation":
+        store.revoke(REPO, PR)
+    else:
+        store.publish_active(REPO, PR, RECORD)
+    _backup_db(backup, authority)
+    restarted = reopen()
+    for operation in (restarted.snapshot, restarted.installed, restarted.read_active):
+        with pytest.raises(Blocked, match="witness-mismatch"):
+            operation(REPO, PR)
+    with pytest.raises(Blocked, match="witness-mismatch"):
+        restarted.publish_active(REPO, PR, RECORD)
+    with pytest.raises(Blocked, match="witness-mismatch"):
+        restarted.require_progression(REPO, PR, A, compare=forward())
+
+
+def test_witness_file_loss_blocks_and_is_not_repaired(witnessed):
+    store, _, witness, reopen = witnessed
+    store.publish_active(REPO, PR, RECORD)
+    witness.unlink()
+    with pytest.raises(Blocked, match="witness-unavailable"):
+        reopen().snapshot(REPO, PR)
+    with pytest.raises(Blocked, match="witness-unavailable"):
+        reopen().active_targets()
+    with pytest.raises(Blocked):
+        reopen().bootstrap()
+    assert not witness.exists()
+
+
+def test_interrupted_local_commit_leaves_witness_ahead_and_blocks(witnessed, monkeypatch):
+    store, _, _, reopen = witnessed
+    store.publish_active(REPO, PR, RECORD)
+    accept(store, A)
+    check = store._check_commitment
+
+    def lose_local_commit(*args, **kwargs):
+        check(*args, **kwargs)
+        if "staged" in kwargs:
+            raise Blocked("fixture-stop-before-local-commit")
+
+    monkeypatch.setattr(store, "_check_commitment", lose_local_commit)
+    with pytest.raises(Blocked, match="fixture-stop-before-local-commit"):
+        accept(store, B)
+    with pytest.raises(Blocked, match="witness-mismatch"):
+        reopen().snapshot(REPO, PR)
+
+
+def test_same_filesystem_witness_is_refused(tmp_path):
+    with pytest.raises(Blocked, match="witness-not-independent"):
+        ProtectedApprovalState(tmp_path / "approvals.db", original_is_active=lambda _: False,
+                               witness_file=tmp_path / "commitments.db")

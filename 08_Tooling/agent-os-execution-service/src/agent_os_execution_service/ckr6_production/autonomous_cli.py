@@ -20,6 +20,8 @@ Commands
 Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_AUTONOMY=enabled     kill switch; any other value exits 3
   AGENT_OS_CKR6_STATE_DIR            absolute private (0700) directory
+  AGENT_OS_CKR6_WITNESS_FILE         independent durable SQLite commitment file,
+                                    on a different filesystem and restore domain
   AGENT_OS_CKR6_APPROVAL_KEY_FILE    32-byte key file (0600)
   AGENT_OS_CKR6_RECEIPT_KEY_FILE     32-byte key file (0600)
   GITHUB_TOKEN                       read credential (+ actions:write to dispatch)
@@ -80,6 +82,13 @@ def _state_dir(env: Mapping[str, str]) -> Path:
     return path
 
 
+def _witness_path(env: Mapping[str, str]) -> Path:
+    path = Path(env.get("AGENT_OS_CKR6_WITNESS_FILE", ""))
+    if not path.is_absolute() or not path.name:
+        raise ConfigError("ckr6-protected-witness-configuration-required")
+    return path
+
+
 def _no_credential() -> str:
     raise GitHubTransportError("github-status-credential-not-provided")
 
@@ -100,7 +109,9 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool,
     intake = OwnerAuthorizedIntake(
         transport=HostGitHubReadTransport(read_json=strict_owner_read_json(read.read_json)),
         key=approval_key, clock=clock)
-    store = ProtectedApprovalState(state / "approvals.db", original_is_active=intake.original_is_active)
+    store = ProtectedApprovalState(
+        state / "approvals.db", original_is_active=intake.original_is_active,
+        witness_file=_witness_path(env))
     writer = env.get("AGENT_OS_CKR6_STATUS_WRITER", "") or "status-writer-not-configured"
     writer_id = None
     if with_status_writer or verify_status_writer:
@@ -160,7 +171,11 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             return _EXIT_DISABLED
         if args.command == "bootstrap":
             state = _state_dir(env)
-            ProtectedApprovalState(state / "approvals.db", original_is_active=lambda _: False).bootstrap()
+            if os.path.lexists(state / "heads.db"):
+                raise ConfigError("ckr6-protected-existing-state")
+            ProtectedApprovalState(
+                state / "approvals.db", original_is_active=lambda _: False,
+                witness_file=_witness_path(env)).bootstrap()
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
