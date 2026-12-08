@@ -26,19 +26,29 @@ that what they check came from an authenticated GitHub read.
 """
 from __future__ import annotations
 
+import io
 import json
 import os
-from typing import Any, Callable, Mapping
+import re
+import zipfile
+from typing import Any, Callable, Mapping, NamedTuple
+from urllib.parse import urlencode, urlsplit
 
 from ..ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES,
-    PaginatedIssueCommentReader, read_bounded_comment_pages,
+    PaginatedIssueCommentReader, _HEAD_SHA_RE, _linked_issue_from_pr_body, read_bounded_comment_pages,
 )
 from ..ckr6_task_start import RequestWriteNotAttempted
 from .http import HttpClient, HttpTransportError
 
 GITHUB_API_BASE_URL = "https://api.github.com"
 _USER_AGENT = "agent-os-ckr6-production"
+_RUN_ID = re.compile(r"[1-9][0-9]{0,19}\Z")
+_WORKFLOW_FILE = re.compile(r"[A-Za-z0-9_.-]+\.ya?ml")
+_SHA40 = re.compile(r"[0-9a-f]{40}\Z")
+# Hosts GitHub uses for the signed, short-lived artifact download redirect.
+_ARTIFACT_HOST_SUFFIXES = (".blob.core.windows.net", ".actions.githubusercontent.com")
+_STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
 
 
 class GitHubTransportError(RuntimeError):
@@ -62,6 +72,38 @@ def env_token_source(env: Mapping[str, str] | None = None) -> Callable[[], str]:
             raise GitHubTransportError("github-token-unavailable")
         return token
     return read
+
+
+class PullRequestBinding(NamedTuple):
+    head_ref: str
+    base_ref: str
+    base_sha: str
+
+
+def bind_live_pull_request(
+    pull: Mapping[str, object], *, repository: str, pr_number: int, head_sha: str, issue_number: int,
+) -> PullRequestBinding:
+    """Check a live provider read, not event payload or prior CKR6 results."""
+    if type(pull.get("number")) is not int or pull["number"] != pr_number or pull.get("state") != "open":
+        raise ValueError("pr-identity-invalid")
+    head, base = pull.get("head"), pull.get("base")
+    if not isinstance(head, Mapping) or not isinstance(base, Mapping):
+        raise ValueError("pr-identity-invalid")
+    for side in (head, base):
+        repo, ref = side.get("repo"), side.get("ref")
+        if (
+            not isinstance(repo, Mapping) or repo.get("full_name") != repository
+            or type(ref) is not str or not ref or ref.strip() != ref
+        ):
+            raise ValueError("pr-identity-invalid")
+    if head.get("sha") != head_sha:
+        raise ValueError("pr-head-not-current")
+    base_sha = base.get("sha")
+    if type(base_sha) is not str or not _HEAD_SHA_RE.fullmatch(base_sha):
+        raise ValueError("pr-identity-invalid")
+    if _linked_issue_from_pr_body(pull.get("body")) != issue_number:
+        raise ValueError("pr-issue-mismatch")
+    return PullRequestBinding(head["ref"], base["ref"], base_sha)
 
 
 class GitHubRestTransport:
@@ -112,6 +154,8 @@ class GitHubRestTransport:
             if status == 404:
                 raise GitHubTransportError("github-not-found")
             raise GitHubTransportError("github-unexpected-status")
+        if expect == 204 or (expect == 201 and not response.body.strip()):
+            return None
         try:
             return json.loads(response.body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
@@ -143,6 +187,18 @@ class GitHubRestTransport:
 
     def read_pull(self, pr_number: int) -> dict[str, Any]:
         return self._record(self._call("GET", f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"))
+
+    def read_base_comparison(self, base_sha: str, head_sha: str) -> dict[str, Any]:
+        """Compare immutable SHAs; the first page carries the changed-file list."""
+        if any(type(sha) is not str or not re.fullmatch(r"[0-9a-f]{40}", sha)
+               for sha in (base_sha, head_sha)):
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call(
+            "GET", f"/repos/{self._repository}/compare/{base_sha}...{head_sha}?per_page=1&page=1",
+        )
+        if not isinstance(value, dict):
+            raise GitHubTransportError("github-response-invalid")
+        return value
 
     def read_pr_head_observed_at(self, pr_number: int, ref: str, sha: str) -> str | None:
         """Use the same Actions observation as the mutation gate, not push metadata."""
@@ -231,3 +287,133 @@ class GitHubRestTransport:
                 lambda page: self.read_comment_page(issue_number, page), require_unique_ids=True)
         except ValueError:
             raise GitHubTransportError("github-comment-population-incomplete") from None
+
+    # ------------------------------------- execution authorization source
+    def read_json(self, path: str, params: Mapping[str, object] | None) -> object:
+        """Read-only JSON seam for ``HostGitHubReadTransport`` (authorization source)."""
+        if type(path) is not str or not path.startswith(f"/repos/{self._repository}"):
+            raise GitHubTransportError("github-repository-not-allowed")
+        query = "" if not params else "?" + urlencode(sorted(params.items()))
+        return self._call("GET", path + query)
+
+    # ----------------------------------- direct CKR6 producer / aggregate
+    def read_workflow_run(self, run_id: str) -> dict[str, Any]:
+        if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
+            raise GitHubTransportError("github-identifier-invalid")
+        return self._record(self._call("GET", f"/repos/{self._repository}/actions/runs/{run_id}"))
+
+    def download_run_artifact(self, run_id: str, *, name: str, member: str,
+                              max_bytes: int) -> bytes:
+        """Bytes of ``member`` inside the ONE artifact ``name`` attached to ``run_id``."""
+        if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
+            raise GitHubTransportError("github-identifier-invalid")
+        listing = self._call("GET", f"/repos/{self._repository}/actions/runs/{run_id}/artifacts?per_page=100")
+        rows = listing.get("artifacts") if isinstance(listing, dict) else None
+        if type(rows) is not list or listing.get("total_count") != len(rows):
+            raise GitHubTransportError("github-artifact-listing-invalid")
+        matches = [r for r in rows if isinstance(r, dict) and r.get("name") == name]
+        if len(matches) != 1:
+            raise GitHubTransportError("github-artifact-not-unique")
+        artifact = matches[0]
+        run = artifact.get("workflow_run")
+        if (type(artifact.get("id")) is not int or artifact.get("expired") is not False
+                or not isinstance(run, dict) or str(run.get("id")) != run_id
+                or type(artifact.get("size_in_bytes")) is not int
+                or not 0 < artifact["size_in_bytes"] <= max_bytes + 4096):
+            raise GitHubTransportError("github-artifact-invalid")
+        url = self._base + f"/repos/{self._repository}/actions/artifacts/{artifact['id']}/zip"
+        try:
+            redirect = self._http.request("GET", url, headers=self._headers())
+        except HttpTransportError as exc:
+            raise GitHubTransportError("github-" + exc.reason_code.removeprefix("http-")) from None
+        location = redirect.headers.get("location", "")
+        parts = urlsplit(location)
+        if (redirect.status != 302 or parts.scheme != "https" or not parts.hostname
+                or parts.username or parts.password
+                or not parts.hostname.endswith(_ARTIFACT_HOST_SUFFIXES)):
+            raise GitHubTransportError("github-artifact-redirect-invalid")
+        try:
+            # The signed URL is the credential: never forward the GitHub token.
+            blob = self._http.request("GET", location, headers={"User-Agent": _USER_AGENT})
+        except HttpTransportError as exc:
+            raise GitHubTransportError("github-" + exc.reason_code.removeprefix("http-")) from None
+        if blob.status != 200 or len(blob.body) > max_bytes + 4096:
+            raise GitHubTransportError("github-artifact-download-invalid")
+        try:
+            with zipfile.ZipFile(io.BytesIO(blob.body)) as archive:
+                infos = archive.infolist()
+                if (len(infos) != 1 or infos[0].filename != member
+                        or infos[0].file_size > max_bytes or infos[0].flag_bits & 0x1):
+                    raise ValueError
+                data = archive.read(infos[0])
+        except (zipfile.BadZipFile, ValueError, OSError, RuntimeError, EOFError):
+            raise GitHubTransportError("github-artifact-archive-invalid") from None
+        if not 0 < len(data) <= max_bytes:
+            raise GitHubTransportError("github-artifact-archive-invalid")
+        return data
+
+    def list_workflow_runs(self, workflow_file: str, params: Mapping[str, str]) -> dict[str, Any]:
+        """One newest-first page of a workflow's runs."""
+        if type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file):
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call(
+            "GET", f"/repos/{self._repository}/actions/workflows/{workflow_file}/runs?"
+            + urlencode(sorted(params.items())))
+        if (not isinstance(value, dict) or type(value.get("workflow_runs")) is not list
+                or any(not isinstance(r, dict) for r in value["workflow_runs"])):
+            raise GitHubTransportError("github-response-invalid")
+        return value
+
+    def list_run_jobs(self, run_id: str) -> list[dict[str, Any]]:
+        if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call(
+            "GET", f"/repos/{self._repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+        rows = value.get("jobs") if isinstance(value, dict) else None
+        if (type(rows) is not list or value.get("total_count") != len(rows)
+                or any(not isinstance(r, dict) for r in rows)):
+            raise GitHubTransportError("github-response-invalid")
+        return rows
+
+    def rerun_workflow_run(self, run_id: str, *, failed_jobs_only: bool = False) -> None:
+        if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
+            raise GitHubTransportError("github-identifier-invalid")
+        action = "rerun-failed-jobs" if failed_jobs_only else "rerun"
+        self._call("POST", f"/repos/{self._repository}/actions/runs/{run_id}/{action}", {}, expect=201)
+
+    def read_branch_head(self, branch: str) -> str:
+        if type(branch) is not str or not re.fullmatch(r"[A-Za-z0-9_./-]{1,200}", branch) or ".." in branch:
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call("GET", f"/repos/{self._repository}/git/ref/heads/{branch}")
+        target = value.get("object") if isinstance(value, dict) else None
+        sha = target.get("sha") if isinstance(target, dict) else None
+        if type(sha) is not str or not _SHA40.fullmatch(sha):
+            raise GitHubTransportError("github-response-invalid")
+        return sha
+
+    def create_commit_status(self, sha: str, *, state: str, context: str, description: str) -> None:
+        """One POST with this transport's (status-writer) credential; never retried."""
+        if (type(sha) is not str or not _SHA40.fullmatch(sha) or state not in _STATUS_STATES
+                or type(context) is not str or not context or type(description) is not str
+                or not 0 < len(description) <= 140):
+            raise GitHubTransportError("github-status-invalid")
+        self._record(self._call("POST", f"/repos/{self._repository}/statuses/{sha}",
+                                {"state": state, "context": context, "description": description},
+                                expect=201))
+
+    def list_commit_statuses(self, sha: str) -> list[dict[str, Any]]:
+        """Newest-first statuses for an exact commit (first page only)."""
+        if type(sha) is not str or not _SHA40.fullmatch(sha):
+            raise GitHubTransportError("github-identifier-invalid")
+        rows = self._call("GET", f"/repos/{self._repository}/commits/{sha}/statuses?per_page=100")
+        if type(rows) is not list or any(not isinstance(r, dict) for r in rows):
+            raise GitHubTransportError("github-response-invalid")
+        return rows
+
+    def dispatch_workflow(self, workflow_file: str, *, ref: str, inputs: Mapping[str, str]) -> None:
+        if (type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file)
+                or ref != "main" or not isinstance(inputs, Mapping)
+                or any(type(k) is not str or type(v) is not str for k, v in inputs.items())):
+            raise GitHubTransportError("github-dispatch-invalid")
+        self._call("POST", f"/repos/{self._repository}/actions/workflows/{workflow_file}/dispatches",
+                   {"ref": ref, "inputs": dict(inputs)}, expect=204)

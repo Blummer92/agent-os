@@ -191,5 +191,6 @@ def build_production_ckr6_service(
     service.gateway = ModelGateway(
         service.transport, _provider_backend(config, env), config=gateway_config, clock=clock, sleep=sleep,
         guidance_read_rows=service.lesson_reader, guidance_host_instructions=config.host_instructions,
-        mode_gate=mode.enforcing, observer=observe_gateway)
+        mode_gate=mode.enforcing, observer=observe_gateway,
+        allow_verified_nonmaterial_issue_start=config.allow_verified_nonmaterial_issue_start)
     return service

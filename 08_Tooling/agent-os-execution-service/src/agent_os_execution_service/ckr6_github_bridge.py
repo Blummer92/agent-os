@@ -796,6 +796,7 @@ def _execute_with_read_route(
         result_summary=envelope.result_summary,
         repair_context=envelope.repair_context,
         execute_read=reader,
+        include_guidance_digest=True,
     )
     _record_diagnostics(diagnostics_sink, raw)
     return {

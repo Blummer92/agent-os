@@ -295,7 +295,8 @@ HEAD_B = "b" * 40
 def publish_pr_head(sim, clock, sha, *, observed=True, body="Part of #4026"):
     side = {"repo": {"full_name": "Blummer92/agent-os"}}
     sim.pulls[PR] = {
-        "id": 1, "number": PR, "state": "open", "body": body, "base": side,
+        "id": 1, "number": PR, "state": "open", "body": body,
+        "base": {**side, "ref": "main", "sha": "c" * 40},
         "head": {**side, "ref": "topic", "sha": sha},
     }
     if observed:
@@ -389,6 +390,25 @@ def test_pr_refresh_waits_for_earlier_exact_gate_observation(tmp_path):
     clock.advance(1)
     assert host.refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A).reason == "result-consumed"
     assert sim.posts == 1
+
+
+@pytest.mark.parametrize(("field", "replacement"), [("ref", "release"), ("sha", "d" * 40)])
+def test_pr_refresh_refuses_base_changes_even_when_the_head_is_unchanged(
+    tmp_path, monkeypatch, field, replacement,
+):
+    service, sim, clock = build(tmp_path)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    read_issue = service.transport.read_issue
+
+    def change_base_after_first_snapshot(issue):
+        sim.pulls[PR]["base"][field] = replacement
+        return read_issue(issue)
+
+    monkeypatch.setattr(service.transport, "read_issue", change_base_after_first_snapshot)
+    result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_A)
+    assert result.reason == "pr-binding-changed" and result.request_comment_id is None
+    assert sim.posts == 0
 
 
 def test_pr_refresh_rereads_head_before_writing(tmp_path, monkeypatch):

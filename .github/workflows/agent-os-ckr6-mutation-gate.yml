@@ -96,6 +96,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
           ROUTE_PR: ${{ github.event.pull_request.number }}
+          # Second route (#4254): verified autonomous producer evidence under an
+          # owner authorization record. Unset repository variable = disabled,
+          # and the manual route behaves exactly as before.
+          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
         run: |
           # No issue-primary substitution. For an authenticated exact-file
           # Draft, the PR thread is the CKR6 request/result authority. The
@@ -109,3 +113,43 @@ jobs:
             --event "$GITHUB_EVENT_PATH" \
             --repository "${{ github.repository }}" \
             "${issue_opt[@]}"
+
+  ckr6-regression-qa:
+    name: CKR6 4255 installed regression (Python 3.11)
+    if: ${{ github.event.pull_request.number == 4255 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install production runtime and test dependencies
+        run: |
+          python -m pip install pytest packaging build
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Run CKR6 production security regressions
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_wake.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_cycle.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_direct_gate.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_protected_state.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_run_evidence.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_cli.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_task_approval.py \
+            tests/test_agent_os_aggregate_gate.py
