@@ -16,7 +16,7 @@ import re
 from typing import Any
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
-from workflow_scheduler.models import Task
+from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 from .github_ruleset_admin_adapter import (
     GITHUB_API_BASE, REPOSITORY, RULESET_ID, RULESET_NAME,
@@ -52,13 +52,17 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
         self,
         *,
         read_authorization: Callable[[str], VerifiedEnforcementAuthorization | None],
+        verify_effective_protection: Callable[[str, int], bool],
         token: str | None = None,
         http_get=None,
         http_put=None,
     ):
         if not callable(read_authorization):
             raise TypeError("trusted independent authorization reader required")
+        if not callable(verify_effective_protection):
+            raise TypeError("independent effective-protection verifier required")
         self._read_authorization = read_authorization
+        self._verify_effective_protection = verify_effective_protection
         self._transport = GitHubRulesetAdminAdapter(
             token=token, http_get=http_get, http_put=http_put,
         )
@@ -120,6 +124,14 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
             raise GitHubRulesetAdminAdapterError("enforcement-authorization-id-invalid")
         if task.action != _ACTION:
             raise GitHubRulesetAdminAdapterError("enforcement-task-action-mismatch")
+        if (
+            task.mode is not TaskMode.PRODUCTION
+            or task.production_ready is not True
+            or task.status is not TaskStatus.RUNNING
+            or task.lease_lock is None
+            or task.owner != "GitHub Service Agent"
+        ):
+            raise GitHubRulesetAdminAdapterError("enforcement-production-claim-required")
         return digest, authorization_id
 
     def execute(self, task: Task) -> dict:
@@ -144,7 +156,11 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
                 raise GitHubRulesetAdminAdapterError("enforcement-prestate-moved")
             # A second admission check is required immediately before the PUT;
             # revocation or scope drift between GET and mutation blocks.
-            if self._read_authorization(auth_id) != grant:
+            try:
+                renewed = self._read_authorization(auth_id)
+            except Exception:
+                raise GitHubRulesetAdminAdapterError("enforcement-authorization-unavailable") from None
+            if renewed != grant:
                 raise GitHubRulesetAdminAdapterError("enforcement-authorization-moved")
             body = {
                 "name": before["name"], "target": before["target"],
@@ -166,15 +182,22 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
                 )
             ) or after.get("enforcement") != "active":
                 raise GitHubRulesetAdminAdapterError("enforcement-readback-unconfirmed")
+            try:
+                effective = self._verify_effective_protection(REPOSITORY, RULESET_ID)
+            except Exception:
+                effective = False
+            if effective is not True:
+                raise GitHubRulesetAdminAdapterError("enforcement-effective-protection-unconfirmed")
             return {
                 "status": "success",
-                "message": "Exact Protect main enforcement readback verified",
+                "message": "Exact Protect main enforcement and effective protection verified",
                 "output": {
                     "ruleset_id": RULESET_ID,
                     "authorization_id": auth_id,
                     "before": digest,
                     "after_enforcement": "active",
-                    "readback_verified": True,
+                    "ruleset_readback_verified": True,
+                    "effective_protection_verified": True,
                 },
             }
         except GitHubRulesetAdminAdapterError as exc:
