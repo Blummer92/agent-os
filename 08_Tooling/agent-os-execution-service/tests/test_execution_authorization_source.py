@@ -72,8 +72,10 @@ def _read(snapshot: ExecutionAuthorizationSourceSnapshot, **changes: object):
 
 
 def test_exact_owner_record_is_current_and_deterministic() -> None:
-    snapshot = _snapshot((_comment(),))
-    first = _read(snapshot)
+    snapshot = replace(_snapshot((_comment(),)), repository="blummer92/Agent-OS")
+    transport = _Transport(snapshot)
+    first = _read(snapshot, transport=transport)
+    assert transport.calls == 1
     second = _read(snapshot)
     assert first == second
     assert first.status is ExecutionAuthorizationSourceStatus.CURRENT
@@ -158,12 +160,6 @@ def test_other_invocation_does_not_authorize_expected_invocation() -> None:
     assert result.reason_codes == (ExecutionAuthorizationSourceReason.AUTHORIZATION_MISSING,)
 
 
-def test_transport_is_called_at_most_once() -> None:
-    transport = _Transport(_snapshot((_comment(),)))
-    reacquire_execution_authorization(transport=transport, repository="Blummer92/agent-os", issue_number=1226, expected_candidate_packet_id=CANDIDATE, expected_invocation_id=INVOCATION, expected_operation="validation-only", expected_request_fingerprint=REQUEST, expected_command_plan_id=PLAN, expected_sha=SHA, evaluated_at="2026-08-17T18:00:00Z")
-    assert transport.calls == 1
-
-
 def test_source_module_has_no_runtime_or_network_capability() -> None:
     module = __import__("agent_os_execution_service.execution_authorization_source", fromlist=["placeholder"])
     tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
@@ -236,7 +232,10 @@ def test_v2_is_deterministic_and_ignores_v1() -> None:
     payload = json.loads(body.splitlines()[1])
     semantic = {key: value for key, value in LIVE_BASE.items()}
     assert payload["authorization_id"] == live_operation_execution_authorization_id(**semantic)
-    result = _live_read((_comment(text=_body()), _comment(2, text=body)))
+    comments = (_comment(text=_body()), _comment(2, text=body))
+    transport = _Transport(replace(_snapshot(comments), repository="blummer92/Agent-OS"))
+    result = _live_read(comments, transport=transport)
+    assert transport.calls == 1
     assert result.status is ExecutionAuthorizationSourceStatus.CURRENT
     assert result.evidence is not None
     assert result.evidence.authorized_attempt_number == 0
@@ -292,14 +291,6 @@ def test_v2_tampered_unknown_and_malformed_trusted_records_need_decision() -> No
     assert _live_read((_comment(text=unknown),)).reason_codes == (ExecutionAuthorizationSourceReason.TRUSTED_RECORD_MALFORMED,)
 
 
-def test_v2_source_fail_closed_semantics_and_single_transport_read() -> None:
-    body = _live_body()
-    assert _live_read((_comment(1, text=body), _comment(1, text=body))).reason_codes == (ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,)
-    transport = _Transport(_snapshot((_comment(text=body),)))
-    reacquire_live_operation_execution_authorization(transport=transport, repository="Blummer92/agent-os", issue_number=1226, expected_subject_id=SUBJECT, expected_approval_id=APPROVAL, expected_approval_revision=REVISION, expected_projection_id=PROJECTION, expected_run_id="run-c4b-1", expected_task_id="task-c4b-1", expected_attempt_number=0, expected_operation=INSTRUCTIONAL_MATERIALS_LIVE_OPERATION, evaluated_at="2026-08-17T18:00:00Z")
-    assert transport.calls == 1
-
-
 @pytest.mark.parametrize(
     ("snapshot", "reason"),
     (
@@ -307,10 +298,9 @@ def test_v2_source_fail_closed_semantics_and_single_transport_read() -> None:
         (object(), ExecutionAuthorizationSourceReason.SOURCE_UNAVAILABLE),
         (_snapshot(owner_type="Bot"), ExecutionAuthorizationSourceReason.OWNER_UNSUPPORTED),
         (_snapshot(complete=False), ExecutionAuthorizationSourceReason.SOURCE_INCOMPLETE),
-        (
-            _snapshot((_comment(1), _comment(1))),
-            ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS,
-        ),
+        *((_snapshot((_comment(1, text=body), _comment(1, text=body))),
+           ExecutionAuthorizationSourceReason.SOURCE_AMBIGUOUS)
+          for body in (_body(), _live_body())),
         (
             ExecutionAuthorizationSourceSnapshot(
                 repository="Other/repo",
