@@ -264,3 +264,71 @@ def test_concurrent_processes_consume_only_one_worker_permit(tmp_path):
             if child.poll() is None:
                 child.kill()
                 child.communicate(timeout=5)
+
+
+def test_installed_wheel_worker_crash_and_reconciliation(tmp_path, installed_runtime):
+    """A crash and recovery must use isolated wheels, not checkout import paths.
+
+    The helper source file is test data only; its imports resolve solely from
+    the clean installed interpreter. No worker provider or network is invoked.
+    """
+    python, outside_repository = installed_runtime
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    env["PYTHONNOUSERSITE"] = "1"
+    origin_probe = (
+        "import json; "
+        "import workflow_scheduler.repository as scheduler; "
+        "import agent_os_execution_service.scheduler_coding_worker_adapter as worker; "
+        "print(json.dumps([scheduler.__file__, worker.__file__]))"
+    )
+    probe = subprocess.run(
+        [str(python), "-c", origin_probe], cwd=outside_repository,
+        env=env, capture_output=True, text=True, timeout=20, check=False,
+    )
+    assert probe.returncode == 0, (probe.stdout, probe.stderr)
+    import json
+
+    origins = [Path(item).resolve() for item in json.loads(probe.stdout)]
+    installed_root = python.parent.parent.resolve()
+    for origin in origins:
+        assert origin.is_relative_to(installed_root), origin
+        assert "site-packages" in origin.parts, origin
+
+    db, log = tmp_path / "installed-worker.sqlite", tmp_path / "effect.log"
+    setup, request = _init(db)
+    setup.close()
+
+    def child(stage, expected=0, **extras):
+        child_env = _env(db, log, stage, **extras)
+        child_env.pop("PYTHONPATH", None)
+        child_env["PYTHONNOUSERSITE"] = "1"
+        child_env["PYTHONDONTWRITEBYTECODE"] = "1"
+        result = subprocess.run(
+            [str(python), "-c", _CHILD], cwd=outside_repository,
+            env=child_env, capture_output=True, text=True, timeout=30, check=False,
+        )
+        assert result.returncode == expected, (
+            stage, result.returncode, result.stdout, result.stderr,
+        )
+
+    child("crash-after-effect", expected=72)
+    assert log.read_text() == request.request_id + "\n"
+    token = _token(db, request.task_id)
+    assert token
+    child("replay", AOS_TOKEN=token)
+    child("reconcile", AOS_TOKEN=token)
+    assert log.read_text().splitlines() == [request.request_id]
+    check = SQLiteRepository(str(db))
+    try:
+        actual = check.get_task(request.task_id)
+        assert actual.status is TaskStatus.COMPLETED
+        assert actual.lease_lock is None
+        assert actual.payload["result"]["parent_acceptance_verified"] is False
+        events = [
+            item for item in check.get_audit_log(task_id=request.task_id)
+            if item["event_type"] == "task_completed"
+        ]
+        assert len(events) == 1
+    finally:
+        check.close()
