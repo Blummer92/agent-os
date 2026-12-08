@@ -16,6 +16,7 @@ import re
 from typing import Any
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
+from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 from .github_ruleset_admin_adapter import (
@@ -53,6 +54,7 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
         *,
         read_authorization: Callable[[str], VerifiedEnforcementAuthorization | None],
         verify_effective_protection: Callable[[str, int], bool],
+        assert_exclusive_writer: Callable[[str, int], bool],
         token: str | None = None,
         http_get=None,
         http_put=None,
@@ -62,7 +64,12 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
         if not callable(verify_effective_protection):
             raise TypeError("independent effective-protection verifier required")
         self._read_authorization = read_authorization
+        if not callable(assert_exclusive_writer):
+            raise TypeError("trusted exclusive-writer fence required")
+        if type(token) is not str or not token.strip():
+            raise ValueError("explicit protected administrator credential required")
         self._verify_effective_protection = verify_effective_protection
+        self._assert_exclusive_writer = assert_exclusive_writer
         self._transport = GitHubRulesetAdminAdapter(
             token=token, http_get=http_get, http_put=http_put,
         )
@@ -173,18 +180,37 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
                 raise GitHubRulesetAdminAdapterError("enforcement-authorization-unavailable") from None
             if renewed != grant:
                 raise GitHubRulesetAdminAdapterError("enforcement-authorization-moved")
-            body = {
-                "name": before["name"], "target": before["target"],
-                "enforcement": "active", "conditions": before["conditions"],
-                "rules": before["rules"], "bypass_actors": before["bypass_actors"],
-            }
+            # GitHub's update-ruleset API accepts individual optional fields.
+            # Never send a stale snapshot of rules/conditions/bypass actors:
+            # doing so could overwrite a concurrent administrator's edits.
+            # An independently enforced exclusive-writer fence remains required
+            # because this API supplies no demonstrated revision CAS contract.
+            try:
+                exclusive = self._assert_exclusive_writer(REPOSITORY, RULESET_ID)
+            except Exception:
+                exclusive = False
+            if exclusive is not True:
+                raise GitHubRulesetAdminAdapterError("enforcement-exclusive-writer-unverified")
+            body = {"enforcement": "active"}
+            # Revalidate the exclusive fence immediately before the only PUT.
+            try:
+                still_exclusive = self._assert_exclusive_writer(REPOSITORY, RULESET_ID)
+            except Exception:
+                still_exclusive = False
+            if still_exclusive is not True:
+                raise GitHubRulesetAdminAdapterError("enforcement-exclusive-writer-lost")
             try:
                 self._transport._http_put(url, headers, body, self._transport.timeout)
             except Exception:
-                # A lost reply may have followed a successful mutation. Read
-                # back, but do not automatically repeat the operation.
+                # A lost reply may follow a successful remote mutation.
+                # Read once for convergence but never issue a second PUT.
                 pass
-            after = self._transport._http_get(url, headers, self._transport.timeout)
+            try:
+                after = self._transport._http_get(url, headers, self._transport.timeout)
+            except Exception:
+                raise ExternalExecutionOutcomeUncertain(
+                    "ruleset-enforcement-readback-unavailable"
+                ) from None
             if type(after) is not dict or any(
                 after.get(k) != before.get(k)
                 for k in (
@@ -192,13 +218,15 @@ class GitHubRulesetEnforcementAdapter(TaskAdapter):
                     "conditions", "rules", "bypass_actors",
                 )
             ) or after.get("enforcement") != "active":
-                raise GitHubRulesetAdminAdapterError("enforcement-readback-unconfirmed")
+                raise ExternalExecutionOutcomeUncertain("enforcement-readback-unconfirmed")
             try:
                 effective = self._verify_effective_protection(REPOSITORY, RULESET_ID)
             except Exception:
                 effective = False
             if effective is not True:
-                raise GitHubRulesetAdminAdapterError("enforcement-effective-protection-unconfirmed")
+                raise ExternalExecutionOutcomeUncertain(
+                    "enforcement-effective-protection-unconfirmed"
+                )
             return {
                 "status": "success",
                 "message": "Exact Protect main enforcement and effective protection verified",
