@@ -21,7 +21,9 @@ from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from ..host_github_read_transport import HostGitHubReadTransport
 from .autonomous_aggregate import _SOURCE
 from .autonomous_producer import DirectCkr6Blocked, validate_receipt_payload
-from .autonomous_run_evidence import RunEvidenceBlocked, _parse_artifact
+from .autonomous_run_evidence import (
+    RunEvidenceBlocked, RunEvidenceUnavailable, _parse_artifact, require_run_on_main,
+)
 from .autonomous_service import (
     PRODUCER_WORKFLOW_FILE, RECEIPT_ARTIFACT_MEMBER, RECEIPT_ARTIFACT_NAME, producer_run_title,
 )
@@ -87,25 +89,16 @@ def _find_receipt(transport: GitHubRestTransport, pr_number: int, head_sha: str)
         else "ckr6-gate-direct-evidence-missing")
 
 
-def _require_on_main(transport: GitHubRestTransport, sha: str) -> None:
-    """``head_branch == main`` is a ref name; require the commit to be in main."""
-    try:
-        comparison = transport.read_base_comparison(sha, transport.read_branch_head("main"))
-    except GitHubTransportError:
-        raise DirectEvidenceBlocked("ckr6-gate-direct-run-not-on-main") from None
-    merge = comparison.get("merge_base_commit")
-    if (comparison.get("status") not in ("ahead", "identical")
-            or not isinstance(merge, Mapping) or merge.get("sha") != sha):
-        raise DirectEvidenceBlocked("ckr6-gate-direct-run-not-on-main")
-
-
 def verify_direct_admission(
     transport: GitHubRestTransport, *, pr_number: int, issue_number: int, head_sha: str,
 ) -> tuple[str, str]:
     """Return (producer run id, CKR6 status) or raise ``DirectEvidenceBlocked``."""
     try:
         run, payload = _find_receipt(transport, pr_number, head_sha)
-        _require_on_main(transport, run["head_sha"])
+        try:
+            require_run_on_main(transport, run["head_sha"])
+        except (RunEvidenceBlocked, RunEvidenceUnavailable):
+            raise DirectEvidenceBlocked("ckr6-gate-direct-run-not-on-main") from None
         approval = approval_from_payload(payload["approval"])
         if (approval.pr_number != pr_number or approval.issue_number != issue_number
                 or approval.issue_digest != payload["issue_digest"]

@@ -617,3 +617,39 @@ def test_host_status_readback_pins_numeric_writer_id(world):
     assert world.host.read_status(A, _CONTEXT, "pending", "0" * 64)
     world.gh.statuses[A][0]["creator"]["id"] = WRITER_ID + 1
     assert not world.host.read_status(A, _CONTEXT, "pending", "0" * 64)
+
+def test_advisory_success_recovers_without_rewriting_after_cursor_interruption(world, monkeypatch):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+
+    def interrupt(*_args, **_kwargs):
+        raise SystemExit("worker interrupted before cursor commit")
+
+    monkeypatch.setattr(ProtectedApprovalState, "record_published_head", interrupt)
+    with pytest.raises(SystemExit):
+        world.host.reconcile()
+    monkeypatch.undo()
+    assert world.gh.success_heads() == [A]
+    assert world.store.snapshot(REPO, PR).latest_accepted_head is None
+    observed = list(world.gh.statuses[A])
+
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == A
+    assert world.gh.statuses[A] == observed
+
+
+def test_independent_host_requires_run_revision_on_canonical_main(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    run_id = max(world.gh.runs)
+    world.gh.runs[int(run_id)]["head_sha"] = B
+    world.tick()
+    outcome = world.host.reconcile()[0]
+    assert outcome.state == "blocked"
+    assert outcome.reason == "ckr6-aggregate-run-untrusted"
+    assert world.store.snapshot(REPO, PR).latest_accepted_head is None
+    assert world.gh.success_heads() == []

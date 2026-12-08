@@ -312,8 +312,11 @@ def test_aggregate_reconcile_never_downgrades_success_on_retry(env):
     receipt = make_receipt(store, transport)
     verified = attest(receipt, store, transport)
     statuses = {}
+    interrupted = True
 
     def publish(head, context, state, digest):
+        if state == "success" and interrupted:
+            raise OSError("no provider confirmation")
         statuses[(head, context, digest)] = state
 
     def read_status(head, context, state, digest):
@@ -325,6 +328,11 @@ def test_aggregate_reconcile_never_downgrades_success_on_retry(env):
         read_trusted_run=lambda _: verified_run(receipt), clock=lambda: NOW,
         publish_status=publish, read_status=read_status,
     )
+    with pytest.raises(aggregate.AggregateBlocked, match="publication-unconfirmed"):
+        aggregate.reconcile_aggregate_status(**kwargs)
+    assert list(statuses.values()) == ["pending"]
+    assert store.cursor is None
+    interrupted = False
     aggregate.reconcile_aggregate_status(**kwargs)
     assert store.cursor == A
     assert list(statuses.values()) == ["success"]

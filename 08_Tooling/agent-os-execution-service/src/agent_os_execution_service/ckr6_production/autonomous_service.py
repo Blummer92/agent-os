@@ -34,7 +34,7 @@ from ..ckr6_gate_revalidate import WORKFLOW as GATE_WORKFLOW_FILE, select_run
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .autonomous_aggregate import _CONTEXT
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
-from .autonomous_run_evidence import verify_producer_run_artifact
+from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
 from .autonomous_runner import CycleOutcome, run_once
 from .autonomous_wake import WakeBlocked, receive_pr_webhook, reconcile_known_assignments
 from .owner_authorization import OwnerAuthorizedIntake
@@ -327,6 +327,7 @@ class Ckr6AutonomyService:
         return verify_producer_run_artifact(
             run_id=run_id, receipt_key=self._receipt_key,
             fetch_provider_run=self._transport.read_workflow_run,
+            require_main_revision=lambda sha: require_run_on_main(self._transport, sha),
             fetch_run_artifact=lambda rid: self._transport.download_run_artifact(
                 rid, name=RECEIPT_ARTIFACT_NAME, member=RECEIPT_ARTIFACT_MEMBER,
                 max_bytes=_MAX_RECEIPT),

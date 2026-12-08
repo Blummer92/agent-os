@@ -37,16 +37,35 @@ def _parse_artifact(data: object) -> DirectCkr6Receipt:
         raise RunEvidenceBlocked("ckr6-run-artifact-invalid") from None
 
 
+def require_run_on_main(transport, sha: str) -> None:
+    """Bind the producer workflow commit to provider-read canonical main."""
+    if type(sha) is not str or re.fullmatch(r"[0-9a-f]{40}", sha) is None:
+        raise RunEvidenceBlocked("ckr6-run-source-not-on-main")
+    try:
+        comparison = transport.read_base_comparison(sha, transport.read_branch_head("main"))
+    except Exception:
+        raise RunEvidenceUnavailable("ckr6-run-source-comparison-unavailable") from None
+    if not isinstance(comparison, Mapping):
+        raise RunEvidenceBlocked("ckr6-run-source-not-on-main")
+    base, merge = comparison.get("base_commit"), comparison.get("merge_base_commit")
+    if (comparison.get("status") not in ("ahead", "identical")
+            or not isinstance(base, Mapping) or base.get("sha") != sha
+            or not isinstance(merge, Mapping) or merge.get("sha") != sha):
+        raise RunEvidenceBlocked("ckr6-run-source-not-on-main")
+
+
 def verify_producer_run_artifact(
     *, run_id: str, receipt_key: bytes,
     fetch_provider_run: Callable[[str], Mapping[str, object]],
     fetch_run_artifact: Callable[[str], bytes],
+    require_main_revision: Callable[[str], None],
 ) -> dict[str, object]:
     """Return a verified provider/run/artifact projection for aggregate.
 
     fetch_provider_run must read the authoritative GitHub workflow-run record,
     while fetch_run_artifact must download the immutable artifact attached to
-    THAT exact run ID, not a user-selected URL or PR-supplied file. The caller
+    THAT exact run ID, not a user-selected URL or PR-supplied file.
+    require_main_revision must prove provider ownership of the workflow revision. The caller
     must validate artifact ownership/pagination and content type before bytes
     are returned; no local cache or event assertion substitutes for that read.
     """
@@ -77,6 +96,7 @@ def verify_producer_run_artifact(
         raise RunEvidenceUnavailable("ckr6-run-in-progress")
     if run.get("conclusion") != "success":
         raise ProducerRunFailed("ckr6-run-producer-failed")
+    require_main_revision(run["head_sha"])
     try:
         blob = fetch_run_artifact(run_id)
     except Exception:

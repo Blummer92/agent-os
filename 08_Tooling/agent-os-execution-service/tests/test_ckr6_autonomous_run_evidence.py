@@ -31,6 +31,7 @@ def verify(receipt, *, run=None, blob=None, id_=RUN):
     return evidence.verify_producer_run_artifact(
         run_id=id_, receipt_key=RECEIPT_KEY,
         fetch_provider_run=lambda _: run if run is not None else provider_run(),
+        require_main_revision=lambda _: None,
         fetch_run_artifact=lambda _: blob if blob is not None else artifact(receipt),
     )
 
@@ -112,7 +113,7 @@ def test_in_progress_or_unreadable_run_is_retryable_not_rejected(env):
     with pytest.raises(evidence.RunEvidenceUnavailable, match="provider-unavailable"):
         evidence.verify_producer_run_artifact(
             run_id=RUN, receipt_key=RECEIPT_KEY, fetch_provider_run=down,
-            fetch_run_artifact=lambda _: b"")
+            fetch_run_artifact=lambda _: b"", require_main_revision=lambda _: None)
 
 
 def test_completed_failed_run_requests_reproduction(env):
