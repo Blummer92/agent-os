@@ -515,12 +515,15 @@ class TrustedCoderHost:
         try:
             session = self.start_task(metadata)
             self._require_preflight(session)
-            result = work(self, session)
-            if self._learning_intake is not None and self._service.mode.current() is not Ckr6Mode.OFF:
-                learning_status = self._learning_intake.after_task(session.metadata)
-                with self._lock:
-                    self.events.append((learning_status, session.metadata.task_id))
-            return result
+            try:
+                return work(self, session)
+            finally:
+                # Task failure is a wake, not evidence. Only the protected
+                # outcome reader can supply a finding; never pass work output.
+                if self._learning_intake is not None and self._service.mode.current() is not Ckr6Mode.OFF:
+                    learning_status = self._learning_intake.after_task(session.metadata)
+                    with self._lock:
+                        self.events.append((learning_status, session.metadata.task_id))
         finally:
             self._queue_metrics()
 

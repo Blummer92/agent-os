@@ -5,6 +5,7 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -657,29 +658,48 @@ def test_learning_handler_refuses_misbinding_currentness_and_noise(tmp_path, fau
         assert staged == []
 
 
-def test_disabled_or_failed_host_work_does_not_call_learning_source(tmp_path):
+def test_disabled_host_does_not_call_learning_source(tmp_path):
     from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
 
     reader = lambda _: pytest.fail("learning source must not be read")
     intake = EngineeringLearningIntake(reader, lambda *_: pytest.fail("unexpected stage"))
-    (tmp_path / "disabled").mkdir()
-    (tmp_path / "enabled").mkdir()
-    disabled, _, _ = build(tmp_path / "disabled", enabled=False)
+    disabled, _, _ = build(tmp_path, enabled=False)
     assert disabled.host(learning_intake=intake).run(meta(), lambda *_: "safe") == "safe"
-    enabled, _, _ = build(tmp_path / "enabled")
-    def failed(*_):
-        raise OSError("engineering work failed")
-    with pytest.raises(OSError):
-        enabled.host(learning_intake=intake).run(meta(), failed)
 
 
-def test_installed_host_factory_durably_stages_and_reopens_learning(tmp_path):
+def test_failed_host_work_without_verified_evidence_stages_nothing(tmp_path):
+    service, _, _ = build(tmp_path)
+    host = service.host(read_verified_learning_outcome=lambda _: None)
+
+    def work(*_):
+        raise OSError("unverified diagnosis")
+
+    with pytest.raises(OSError, match="unverified diagnosis"):
+        host.run(meta(), work)
+    assert host.events[-1] == ("learning-evidence-unavailable", "task-1")
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+@pytest.mark.parametrize("work_fails", [False, True], ids=["completed", "failed"])
+def test_installed_host_factory_durably_stages_and_reopens_learning(tmp_path, work_fails):
     from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
 
     service, sim, clock = build(tmp_path)
     finding = _learning_outcome()
     first = service.host(read_verified_learning_outcome=lambda _: finding)
-    first.run(meta(), lambda *_: "untrusted work output")
+    error = OSError("untrusted work output")
+
+    def work(*_):
+        if work_fails:
+            raise error
+        return "untrusted work output"
+
+    if work_fails:
+        with pytest.raises(OSError) as raised:
+            first.run(meta(), work)
+        assert raised.value is error
+    else:
+        assert first.run(meta(), work) == "untrusted work output"
     assert first.events[-1] == ("learning-proposal-staged", finding.assignment_id)
 
     state = FileTaskRequestJournal(service.config.journal_dir, task_id="reopened")
