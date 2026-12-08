@@ -83,3 +83,59 @@ def test_wrong_repository_fails_closed():
 def test_invalid_mutation_counts_fail_closed(value):
     with pytest.raises(ValueError, match="qa-mutation-evidence-invalid"):
         select_qa_risk(request(("src/a.py",), mutation_survivors=value))
+
+
+def test_risk_projection_reuses_canonical_focused_selection_without_claiming_qa():
+    from workflow_scheduler.governance.qa_risk import project_qa_validation
+    from scripts.agent_os_remote_validation import load_rule_map
+
+    req = request(("tests/agent_os_issue_acceptance/test_records.py",))
+    projection = project_qa_validation(
+        req, pull_request=4273, rule_map=load_rule_map(),
+    )
+    assert projection.risk_plan.head_sha == req.head_sha
+    assert projection.canonical_profile in {"focused", "aggregate"}
+    assert projection.canonical_validation_plan_id.startswith("validation-plan:")
+    assert projection.canonical_commands
+    assert projection.missing_capabilities
+    assert projection.execution_authorized is False
+    assert projection.qa_passed is False
+    assert projection.acceptance_authorized is False
+
+
+def test_high_risk_cannot_be_satisfied_by_selected_pytest_plan():
+    from workflow_scheduler.governance.qa_risk import project_qa_validation
+    from scripts.agent_os_remote_validation import load_rule_map
+
+    projection = project_qa_validation(
+        request(("08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py",)),
+        pull_request=4273, rule_map=load_rule_map(),
+    )
+    assert projection.risk_plan.risk == "high"
+    assert "qa-specialized-capabilities-not-dispatched" in projection.blockers
+    assert "mutation" in projection.missing_capabilities
+    assert projection.qa_passed is False
+
+
+def test_projections_rebind_exact_head_after_every_new_commit():
+    from workflow_scheduler.governance.qa_risk import project_qa_validation
+    from scripts.agent_os_remote_validation import load_rule_map
+
+    rules = load_rule_map()
+    original = request(("tests/agent_os_issue_acceptance/test_records.py",))
+    old = project_qa_validation(original, pull_request=4273, rule_map=rules)
+    new = project_qa_validation(
+        replace(original, head_sha="c" * 40), pull_request=4273, rule_map=rules,
+    )
+    assert old.risk_plan.plan_id != new.risk_plan.plan_id
+    assert old.canonical_validation_plan_id != new.canonical_validation_plan_id
+
+
+@pytest.mark.parametrize("pr", [True, 0, -1, "4273"])
+def test_projection_rejects_unbound_pr(pr):
+    from workflow_scheduler.governance.qa_risk import project_qa_validation
+    from scripts.agent_os_remote_validation import load_rule_map
+
+    with pytest.raises(ValueError, match="qa-pr-binding-invalid"):
+        project_qa_validation(request(("src/a.py",)), pull_request=pr,
+                              rule_map=load_rule_map())
