@@ -38,6 +38,8 @@ from uuid import uuid4
 _LOCK_NAME = ".journal.lock"
 _VERSION = 1
 _LEARNING_KEY = re.compile(r"ckr6-learning-v1:([0-9a-f]{64})")
+_LEARNING_FILENAME = re.compile(r"learning-([0-9a-f]{64})\.json")
+_MAX_LEARNING_DISCOVERY_ENTRIES = 4096
 _MAX_ENTRY_BYTES = 64 * 1024
 
 
@@ -210,6 +212,33 @@ class FileTaskRequestJournal:
                 return False
             self._write(slot, intended)
         return True
+
+    def staged_learning_keys(self) -> tuple[str, ...]:
+        """Discover pending or previously seen keys; never imply write authority.
+
+        A protected recovery caller must reopen each record with
+        read_staged_learning and independently verify current evidence and
+        authorization. Never treat a truncated directory as an empty queue.
+        """
+        keys = []
+        try:
+            with self._locked(), os.scandir(self._dir) as entries:
+                for index, entry in enumerate(entries, start=1):
+                    if index > _MAX_LEARNING_DISCOVERY_ENTRIES:
+                        raise JournalUnavailable("learning-discovery-limit-exceeded")
+                    match = _LEARNING_FILENAME.fullmatch(entry.name)
+                    if match is None:
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
+                        raise JournalUnavailable("learning-stage-corrupt")
+                    keys.append("ckr6-learning-v1:" + match.group(1))
+                # A prior process can die after rename but before directory
+                # fsync. Keep discovery durable before releasing the snapshot.
+                if keys:
+                    self._sync_directory()
+        except OSError:
+            raise JournalUnavailable("learning-discovery-unavailable") from None
+        return tuple(sorted(keys))
 
     def read_staged_learning(self, key: str) -> dict | None:
         """Protected recovery read for the same stable key; never exposed to worker RPC."""
