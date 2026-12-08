@@ -1094,40 +1094,9 @@ def _approval_revision(record: ApprovalRecord) -> str:
 
 
 def _binding_payload(binding: ApprovalBinding) -> dict[str, Any]:
-    return {
-        "proposal_version": binding.proposal_version,
-        "proposal_id": binding.proposal_id,
-        "handoff_digest": binding.handoff_digest,
-        "graph_digest": binding.graph_digest,
-        "planning_result_digest": binding.planning_result_digest,
-        "repository": binding.repository.casefold(),
-        "base_branch": binding.base_branch,
-        "evaluated_repository_sha": binding.evaluated_repository_sha,
-        "evaluator_commit_sha": binding.evaluator_commit_sha,
-        "supplied_node_ids": list(binding.supplied_node_ids),
-        "cohort_summaries": [
-            {
-                "node_ids": list(cohort.node_ids),
-                "classification": cohort.classification,
-                "reason_codes": list(cohort.reason_codes),
-            }
-            for cohort in binding.cohort_summaries
-        ],
-        "issueplan_current_state_evidence_id": (
-            binding.issueplan_current_state_evidence_id
-        ),
-        "repository_state_evidence_id": binding.repository_state_evidence_id,
-        "repository_evidence_type": binding.repository_evidence_type,
-        "tested_repository_sha": binding.tested_repository_sha,
-        "source_snapshot_fingerprint": binding.source_snapshot_fingerprint,
-        "scanner_result_fingerprint": binding.scanner_result_fingerprint,
-        "implementation_contract_fingerprint": (
-            binding.implementation_contract_fingerprint
-        ),
-        "allowed_files": list(binding.allowed_files),
-        "forbidden_paths": list(binding.forbidden_paths),
-        "required_tests": list(binding.required_tests),
-    }
+    payload = _approval_binding_transport_payload(binding)
+    payload["repository"] = binding.repository.casefold()
+    return payload
 
 
 def _changed_bindings(
