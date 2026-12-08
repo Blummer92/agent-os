@@ -306,6 +306,30 @@ def test_default_main_rejects_malformed_argv_before_production_factory(monkeypat
     assert calls == []
 
 
+def test_default_main_factory_failure_preserves_exact_error_and_cause(monkeypatch, capsys):
+    """The active fail-closed error contract must not drift to a generic message."""
+    error = production_factory.ProductionGovernedResumeFactoryError("no host")
+
+    def fail_factory(handoff_id):
+        assert handoff_id == H
+        raise error
+
+    monkeypatch.setattr(
+        production_factory,
+        "build_production_governed_resume_bindings_for_handoff",
+        fail_factory,
+    )
+    with pytest.raises(RuntimeError) as excinfo:
+        main(["--handoff-id", H])
+    assert type(excinfo.value) is RuntimeError
+    assert str(excinfo.value) == (
+        "governed-resume requires host-supplied #1218/#1253 composition; "
+        "production host composition failed closed"
+    )
+    assert excinfo.value.__cause__ is error
+    assert capsys.readouterr().out == ""
+
+
 def test_build_governed_resume_bindings_reuses_canonical_functions_without_duplication():
     bindings = build_governed_resume_bindings(
         descriptor_loader=lambda handoff_id: None,

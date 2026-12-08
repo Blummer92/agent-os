@@ -1499,6 +1499,79 @@ def test_descriptor_and_capsule_subject_binding_rejects_mismatch(tmp_path, monke
         _bind_descriptor_and_capsule(descriptor, capsule, "executor-handoff:" + "9" * 64)
 
 
+@pytest.mark.parametrize(
+    "subject,field,other",
+    [
+        ("descriptor", "handoff_id", "executor-handoff:" + "8" * 64),
+        ("capsule", "handoff_id", "executor-handoff:" + "7" * 64),
+        ("packet", "packet_id", "candidate-packet:" + "6" * 64),
+        ("packet", "repository", "OtherOwner/other-repository"),
+        ("packet", "issue_number", 3334),
+        ("packet", "invocation_id", "invocation:other"),
+        ("packet", "candidate_sha", "d" * 40),
+        ("descriptor", "required_environment_id", "required-environment:other"),
+    ],
+)
+def test_all_descriptor_capsule_identity_fields_fail_closed_before_dependency_read(
+    tmp_path, monkeypatch, subject, field, other
+) -> None:
+    """A real canonical fixture with one in-memory identity drift must stop bootstrap.
+
+    This is an adversarial in-memory mutation after canonical construction;
+    persisted-record corruption/reconstruction is covered by separate tests.
+    """
+    from types import SimpleNamespace
+
+    import agent_os_execution_service.production_governed_resume_factory as factory
+
+    bound = _bound_store(tmp_path, monkeypatch)
+    descriptor = bound["request"].invocation_descriptor
+    capsule = bound["request"].restart_capsule
+    subject_object = {
+        "descriptor": descriptor,
+        "capsule": capsule,
+        "packet": capsule.candidate_packet,
+    }[subject]
+    object.__setattr__(subject_object, field, other)
+
+    with pytest.raises(factory.ProductionGovernedResumeFactoryError, match="do not bind the same subject"):
+        factory._bind_descriptor_and_capsule(descriptor, capsule, bound["handoff"].handoff_id)
+
+    # Exercise the real production factory entry, but inject the mutated
+    # in-memory request so the persistence loader does not reject it first.
+    monkeypatch.setattr(
+        factory, "load_runtime_execution_request_or_legacy",
+        lambda *args: SimpleNamespace(request=bound["request"]),
+    )
+    monkeypatch.setattr(
+        factory, "load_dependency_readiness",
+        lambda *args: pytest.fail("dependency read after identity mismatch"),
+    )
+    with pytest.raises(factory.ProductionGovernedResumeFactoryError, match="do not bind the same subject"):
+        factory.build_production_host_bootstrap_for_handoff(
+            bound["handoff"].handoff_id,
+            configuration=bound["configuration"],
+            evaluated_at="2026-08-21T12:00:00Z",
+        )
+
+
+
+def test_descriptor_decoder_rejects_elevated_execution_authority(tmp_path, monkeypatch) -> None:
+    """The wire decoder must not accept an authority claim and normalize it away."""
+    from scripts.agent_os_execution_checkpoint.invocation_descriptor import (
+        deserialize_invocation_descriptor,
+        serialize_invocation_descriptor,
+    )
+
+    bound = _bound_store(tmp_path, monkeypatch)
+    payload = json.loads(serialize_invocation_descriptor(bound["descriptor"]))
+    assert payload["execution_authorized"] is False
+    payload["execution_authorized"] = True
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    with pytest.raises(ValueError, match="execution_authorized must remain false"):
+        deserialize_invocation_descriptor(encoded)
+
+
 def test_bound_reader_reports_expired_readiness_as_unavailable(tmp_path, monkeypatch) -> None:
     """Stale dependency readiness must not become RESOLVED_CLEAR evidence."""
     bound = _bound_store(tmp_path, monkeypatch, readiness_expires="2026-01-02T00:00:00Z")

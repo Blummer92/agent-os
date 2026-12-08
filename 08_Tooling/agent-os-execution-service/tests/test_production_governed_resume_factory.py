@@ -335,3 +335,21 @@ def test_factory_fails_closed_when_canonical_or_legacy_runtime_load_fails(
         match="production governed-resume composition failed closed",
     ):
         build_production_governed_resume_bindings_for_handoff(HANDOFF_ID)
+
+
+def test_binding_builder_does_not_swallow_non_runtime_errors(monkeypatch):
+    """Preserve the narrow RuntimeError translation; do not catch all Exception."""
+    original = ValueError("non-runtime binding input failure")
+
+    class _Bootstrap:
+        def governed_resume_bindings(self, *, cancelled):
+            raise original
+
+    monkeypatch.setattr(
+        factory,
+        "build_production_host_bootstrap_for_handoff",
+        lambda handoff_id: _Bootstrap(),
+    )
+    with pytest.raises(ValueError) as excinfo:
+        build_production_governed_resume_bindings_for_handoff(HANDOFF_ID)
+    assert excinfo.value is original
