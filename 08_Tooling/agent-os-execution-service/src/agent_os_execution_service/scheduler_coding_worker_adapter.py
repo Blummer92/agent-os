@@ -66,7 +66,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
     def _within(path: str, root: str) -> bool:
         return path == root or path.startswith(root + "/")
 
-    def _binding_matches(self, task: Task) -> bool:
+    def _binding_matches(self, task: Task, *, uncertain: bool = False) -> bool:
         request = self._request
         return (
             type(task) is Task
@@ -81,7 +81,14 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             and task.action == "coding-worker:" + request.operation.value
             and type(task.payload) is dict
             and task.payload.get("coding_worker_request_id") == request.request_id
-            and set(task.payload) == {"coding_worker_request_id"}
+            and set(task.payload) == (
+                {"coding_worker_request_id", "external_execution_state"}
+                if uncertain else {"coding_worker_request_id"}
+            )
+            and (
+                not uncertain
+                or task.payload.get("external_execution_state") == "unconfirmed"
+            )
         )
 
     def execute(self, task: Task) -> dict:
@@ -150,3 +157,75 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         if result.status is CodingWorkerStatus.NEEDS_REPAIR:
             return {"status": "failure", "message": "coding-worker-repair-required"}
         return {"status": "failure", "message": "coding-worker-execution-failure"}
+
+    def reconcile(
+        self,
+        repository,
+        *,
+        read_result: Callable[[CodingWorkerRequest], CodingWorkerResult],
+    ) -> bool:
+        """Settle one durable unconfirmed attempt from independent readback.
+
+        Read-only against the external worker: does NOT call invoke(), retry,
+        launch a provider, or infer acceptance. The repository alone performs
+        conditional settlement on the original held execution claim.
+        """
+        from workflow_scheduler.repository import SQLiteRepository
+
+        if type(repository) is not SQLiteRepository or not callable(read_result):
+            raise TypeError("governed persistent repository and result reader required")
+        request = self._request
+        task = repository.get_task(request.task_id)
+        if not self._binding_matches(task, uncertain=True):
+            return False
+        try:
+            result = read_result(request)
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-read-unavailable") from None
+        if type(result) is not CodingWorkerResult or not (
+            result.request_id == request.request_id
+            and result.task_id == request.task_id
+            and result.repository == request.repository
+            and result.base_sha == request.base_sha
+            and result.workspace_identity == request.workspace_identity
+        ):
+            raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-misbinding")
+        try:
+            verified = self._verify(request, result)
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-verification-unavailable") from None
+        if verified is not True:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-unverified")
+        paths = result.files_changed + result.files_inspected
+        scope_ok = all(
+            any(self._within(path, root) for root in request.allowed_paths)
+            and not any(
+                self._within(path, root) or self._within(root, path)
+                for root in request.forbidden_paths
+            )
+            for path in paths
+        )
+        if not scope_ok:
+            # A verified scope violation is a failed stage, not a pass.
+            success = False
+        elif result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
+            success = True
+        elif result.status in (CodingWorkerStatus.EXECUTION_FAILURE, CodingWorkerStatus.SCOPE_VIOLATION,
+                               CodingWorkerStatus.NEEDS_REPAIR):
+            success = False
+        else:
+            # An independently verified "blocked"/"needs decision" result
+            # is not automatic permission to release or retry the claim.
+            return False
+        output = ({
+            "coding_worker_request_id": request.request_id,
+            "coding_worker_result_id": result.result_id,
+            "coding_worker_status": result.status.value,
+            "validation_verified": False,
+            "independent_qa_verified": False,
+            "parent_acceptance_verified": False,
+            "external_write_authorized": False,
+        } if success else None)
+        return repository.settle_unconfirmed_execution(
+            request.task_id, request.request_id, success=success, output=output,
+        )
