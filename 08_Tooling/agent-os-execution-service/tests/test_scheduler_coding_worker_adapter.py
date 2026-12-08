@@ -293,19 +293,27 @@ def test_reconcile_uncertain_worker_after_repository_restart_without_reinvoke(tm
 
     second = SQLiteRepository(db)
     assert second.get_task(task.id).payload["external_execution_state"] == "unconfirmed"
+    # The protected host reacquires the original token from durable local
+    # authority, not from the untrusted worker result.
+    import sqlite3
+    with sqlite3.connect(db) as connection:
+        token = connection.execute(
+            "SELECT execution_claim_token FROM tasks WHERE id = ?", (task.id,),
+        ).fetchone()[0]
+    assert token
     reads = []
     def read_only(bound):
         reads.append(bound.request_id)
         return verified_result(bound)
 
-    assert adapter.reconcile(second, read_result=read_only) is True
+    assert adapter.reconcile(second, claim_token=token, read_result=read_only) is True
     assert reads == [request.request_id]
     assert launches == [request.request_id]
     persisted = second.get_task(task.id)
     assert persisted.status is TaskStatus.COMPLETED
     assert persisted.lease_lock is None
     assert persisted.payload["result"]["independent_qa_verified"] is False
-    assert adapter.reconcile(second, read_result=read_only) is False
+    assert adapter.reconcile(second, claim_token=token, read_result=read_only) is False
     assert len(reads) == 1
     second.close()
 
@@ -325,10 +333,39 @@ def test_reconcile_refuses_unverified_or_unrelated_receipt(tmp_path):
         verify=lambda *_: False,
     )
     assert Executor(adapter, repo, AuditLogger(repo)).execute(repo.get_task(task.id)).status == "blocked"
+    import sqlite3
+    with sqlite3.connect(repo.db_path) as connection:
+        token = connection.execute(
+            "SELECT execution_claim_token FROM tasks WHERE id = ?", (task.id,),
+        ).fetchone()[0]
+    assert token
     with pytest.raises(ExternalExecutionOutcomeUncertain):
-        adapter.reconcile(repo, read_result=lambda bound: verified_result(bound))
+        adapter.reconcile(repo, claim_token=token, read_result=lambda bound: verified_result(bound))
     with pytest.raises(ExternalExecutionOutcomeUncertain):
-        adapter.reconcile(repo, read_result=lambda bound: verified_result(bound, base_sha="c" * 40))
+        adapter.reconcile(repo, claim_token=token, read_result=lambda bound: verified_result(bound, base_sha="c" * 40))
     assert repo.get_task(task.id).status is TaskStatus.RUNNING
     assert repo.get_task(task.id).lease_lock is not None
+    repo.close()
+
+
+def test_reconciler_rejects_wrong_claim_token_without_settlement(tmp_path):
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+
+    request = worker_request()
+    repo = SQLiteRepository(str(tmp_path / "claimed.sqlite"))
+    repo.create_task(task_for(request, status=TaskStatus.DRAFT, lease_lock=None))
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=lambda _: (_ for _ in ()).throw(RuntimeError("unconfirmed")),
+        verify=lambda *_: True,
+    )
+    outcome = Executor(adapter, repo, AuditLogger(repo)).execute(repo.get_task(request.task_id))
+    assert outcome.blockers == ["external_execution_outcome_uncertain"]
+    assert adapter.reconcile(
+        repo, claim_token="wrong-claim", read_result=lambda bound: verified_result(bound),
+    ) is False
+    assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
+    assert repo.get_task(request.task_id).lease_lock is not None
     repo.close()
