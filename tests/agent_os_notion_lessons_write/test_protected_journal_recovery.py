@@ -78,14 +78,28 @@ def test_late_insertion_and_interrupted_cursor_writer(tmp_path):
     assert first_after_restart[:2] == (key(1), key(2))
 
 
-def test_untrusted_record_is_discoverable_but_unreadable(tmp_path):
+@pytest.mark.parametrize("entry_kind", ["symlink", "dangling_symlink", "directory"])
+def test_nonregular_staged_record_fails_closed_without_losing_valid_entries(tmp_path, entry_kind):
     log = journal(tmp_path)
     stage(tmp_path, [1, 3])
     corrupt = tmp_path / ("learning-" + key(2).split(":")[1] + ".json")
-    corrupt.symlink_to("/dev/null")
-    assert log.staged_learning_page() == ((key(1), key(2), key(3)), False)
+    if entry_kind == "symlink":
+        corrupt.symlink_to("/dev/null")
+    elif entry_kind == "dangling_symlink":
+        corrupt.symlink_to(tmp_path / "not-present")
+    else:
+        corrupt.mkdir()
+
+    with pytest.raises(JournalUnavailable, match="learning-stage-corrupt"):
+        log.staged_learning_page()
     with pytest.raises(JournalUnavailable):
         log.read_staged_learning(key(2))
+
+    if entry_kind == "directory":
+        corrupt.rmdir()
+    else:
+        corrupt.unlink()
+    assert log.staged_learning_page() == ((key(1), key(3)), False)
     assert journal(tmp_path).read_staged_learning(key(3)) == ADVISORY
 
 

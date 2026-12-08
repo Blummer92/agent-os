@@ -233,7 +233,12 @@ class FileTaskRequestJournal:
                     if entry.name.startswith("learning-") and entry.name.endswith(".json"):
                         raise JournalUnavailable("learning-stage-corrupt")
                     continue
-                # The protected read checks the file type and content.
+                # Reject symlinks and other non-regular records before a key
+                # enters the recovery stream, as in staged_learning_keys.
+                # Do not silently skip a malformed stage: it may be pending.
+                if not entry.is_file(follow_symlinks=False):
+                    raise JournalUnavailable("learning-stage-corrupt")
+                # The protected read still verifies the record's contents.
                 key = "ckr6-learning-v1:" + match.group(1)
                 if after is None or key > after:
                     yield key
