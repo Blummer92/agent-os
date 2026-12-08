@@ -30,7 +30,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from ..ckr6_gate_revalidate import WORKFLOW as GATE_WORKFLOW_FILE, select_run
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from .autonomous_aggregate import _CONTEXT
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import verify_producer_run_artifact
 from .autonomous_runner import CycleOutcome, run_once
@@ -47,6 +49,21 @@ RECEIPT_ARTIFACT_NAME = "ckr6-direct-receipt"
 RECEIPT_ARTIFACT_MEMBER = "receipt.json"
 _MAX_RECEIPT = 70000
 _STATUS_PREFIX = "ckr6 receipt sha256:"
+VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
+_AGGREGATE_GATE_JOB = "Agent OS aggregate gate"
+# Only the owner's own decision withdraws a published result. An unreadable or
+# incomplete source blocks new work without rewriting what was already verified.
+_WITHDRAWN = frozenset({
+    "ckr6-owner-authorization-authorization-revoked",
+    "ckr6-owner-authorization-authorization-superseded",
+    # A newer owner record for the same task with different content.
+    "ckr6-owner-authorization-binding-mismatch",
+})
+
+
+def producer_run_title(pr_number: int) -> str:
+    """Must equal the producer workflow's ``run-name``."""
+    return f"ckr6-direct pr-{pr_number}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,7 +186,8 @@ class Ckr6AutonomyService:
                     dispatcher=self._dispatcher, transport=self._transport, now=now)
             except (WakeBlocked, ProtectedStateBlocked, TaskApprovalBlocked,
                     DispatchBlocked, ValueError) as exc:
-                results.append(ReconcileOutcome(pr, "blocked", None, _reason(exc)))
+                results.append(self._withdraw_if_revoked(repository, pr)
+                               or ReconcileOutcome(pr, "blocked", None, _reason(exc)))
                 continue
             results.append(self.advance(pr, now=now))
         return tuple(results)
@@ -183,20 +201,95 @@ class Ckr6AutonomyService:
                 return ReconcileOutcome(pr_number, "idle")
             head, stage = due
             if stage == "produce":
+                self._dispatcher.record_dispatch(
+                    repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head,
+                    until=now + self._produce_lease, max_dispatches=self._max_attempts)
+                # Visible to the Validation Gate as "not yet accepted" for this head.
+                self._status.create_commit_status(
+                    head, state="pending", context=_CONTEXT,
+                    description="ckr6 evaluation required")
                 self._transport.dispatch_workflow(
                     PRODUCER_WORKFLOW_FILE, ref="main", inputs={"pr_number": str(pr_number)})
-                self._dispatcher.mark_dispatched(
-                    repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head,
-                    until=now + self._produce_lease)
                 return ReconcileOutcome(pr_number, "producer-dispatched", head)
             outcome = run_once(
                 **self._cycle_args(pr_number, now), stage="publish",
-                trusted_run_id="0", lease_seconds=self._publish_lease)
+                trusted_run_id="0", lease_seconds=self._publish_lease,
+                after_publish=lambda accepted: self._refresh_checks(pr_number, accepted))
             return ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
         except DispatchBlocked as exc:
             return ReconcileOutcome(pr_number, "blocked", None, str(exc))
         except Exception:
             return ReconcileOutcome(pr_number, "retry-pending", None, "ckr6-autonomy-advance-unavailable")
+
+    # ------------------------------------------ existing checks and withdrawal
+    def _latest_run(self, pull: Mapping[str, object], workflow: str) -> Mapping[str, object] | None:
+        listing = self._transport.list_workflow_runs(workflow, {
+            "event": "pull_request", "head_sha": pull["head"]["sha"], "per_page": "100"})
+        if workflow == GATE_WORKFLOW_FILE:
+            run_id = select_run(pull, listing)
+        else:
+            run_id = max((r["id"] for r in listing["workflow_runs"]
+                          if r.get("head_sha") == pull["head"]["sha"]
+                          and r.get("path") == f".github/workflows/{workflow}"), default=None)
+        return None if run_id is None else self._transport.read_workflow_run(str(run_id))
+
+    def _refresh_gate(self, pull: Mapping[str, object], *, admitted: bool) -> None:
+        """Re-run the existing mutation gate when its verdict is out of date."""
+        run = self._latest_run(pull, GATE_WORKFLOW_FILE)
+        if run is None or run.get("status") != "completed":
+            raise RuntimeError("ckr6-autonomy-gate-run-not-ready")
+        if (run.get("conclusion") == "success") != admitted:
+            self._transport.rerun_workflow_run(str(run["id"]))
+
+    def _refresh_checks(self, pr_number: int, head: str) -> None:
+        pull = self._transport.read_pull(pr_number)
+        if pull["head"]["sha"] != head:
+            return  # superseded; the newer head has its own work item
+        self._refresh_gate(pull, admitted=True)
+        # The Validation Gate is re-run only when CKR6 was the sole reason it
+        # stayed closed: its aggregate job passed and only the final gate failed.
+        run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
+        if run is None:
+            return
+        if run.get("status") != "completed":
+            raise RuntimeError("ckr6-autonomy-validation-run-not-ready")
+        if run.get("conclusion") != "failure":
+            return
+        jobs = self._transport.list_run_jobs(str(run["id"]))
+        failed = {j.get("name") for j in jobs if j.get("conclusion") not in ("success", "skipped")}
+        aggregated = any(j.get("name") == "Run aggregate validation"
+                         and j.get("conclusion") == "success" for j in jobs)
+        if aggregated and failed == {_AGGREGATE_GATE_JOB}:
+            self._transport.rerun_workflow_run(str(run["id"]), failed_jobs_only=True)
+
+    def _withdraw_if_revoked(self, repository: str, pr_number: int) -> ReconcileOutcome | None:
+        """Invalidate published results once the owner revokes the grant.
+
+        The tombstone is written last, so any earlier failure is retried on the
+        next pass and a later deletion of the revocation cannot revive the grant.
+        """
+        try:
+            installed = self._store.installed(repository, pr_number)
+            if installed is None:
+                return None
+            try:
+                self._intake.require_current(_open_record(installed.record, self._approval_key))
+                return None
+            except TaskApprovalBlocked as exc:
+                reason = str(exc)
+            if reason not in _WITHDRAWN:
+                return None
+            pull = self._transport.read_pull(pr_number)
+            head = pull["head"]["sha"]
+            for sha in {head, installed.latest_accepted_head} - {None}:
+                self._status.create_commit_status(
+                    sha, state="failure", context=_CONTEXT,
+                    description="ckr6 owner authorization withdrawn")
+            self._refresh_gate(pull, admitted=False)
+            self._store.revoke(repository, pr_number)
+            return ReconcileOutcome(pr_number, "withdrawn", head, reason)
+        except Exception:
+            return ReconcileOutcome(pr_number, "retry-pending", None, "ckr6-autonomy-withdrawal-incomplete")
 
     # ------------------------------------------------- producer workflow
     def produce(self, pr_number: int, *, run_id: str,
@@ -257,4 +350,5 @@ def _reason(exc: Exception) -> str:
 __all__ = [
     "AssignmentMetadata", "Ckr6AutonomyService", "ReconcileOutcome",
     "PRODUCER_WORKFLOW_FILE", "RECEIPT_ARTIFACT_NAME", "RECEIPT_ARTIFACT_MEMBER",
+    "producer_run_title",
 ]

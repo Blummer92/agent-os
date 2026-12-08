@@ -20,13 +20,15 @@ A proposal, the HMAC-sealed record, and the SQLite store confer no authority.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from datetime import datetime, timezone
 
 from scripts.agent_os_execution_checkpoint.identity import domain_digest
 
+from ..ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
 from ..execution_authorization_source import (
+    EXECUTION_AUTHORIZATION_COMMENT_MARKER,
     ExecutionAuthorizationSourceStatus,
     ExecutionAuthorizationSourceTransport,
     reacquire_execution_authorization,
@@ -94,6 +96,63 @@ def owner_authorization_id(approval: ScopedTaskApproval, *, owner_login: str) ->
     return json.loads(line)["authorization_id"]
 
 
+def require_owner_current(
+    transport: ExecutionAuthorizationSourceTransport, approval: ScopedTaskApproval, *,
+    evaluated_at: str,
+) -> None:
+    """The one owner-grant check shared by intake, host, producer and gate."""
+    if type(approval) is not ScopedTaskApproval:
+        raise TaskApprovalBlocked("ckr6-task-approval-invalid")
+    try:
+        result = reacquire_execution_authorization(
+            transport=transport, evaluated_at=evaluated_at,
+            expected_authorization_id=approval.decision_id, **_bindings(approval),
+        )
+    except TaskApprovalBlocked:
+        raise
+    except (TypeError, ValueError):
+        raise TaskApprovalBlocked("ckr6-owner-authorization-invalid") from None
+    if result.status is not ExecutionAuthorizationSourceStatus.CURRENT:
+        reason = result.reason_codes[0].value
+        raise TaskApprovalBlocked("ckr6-owner-authorization-" + reason)
+    evidence = result.evidence
+    if (evidence is None or evidence.authorized_at != approval.approved_at
+            or evidence.expires_at != approval.expires_at):
+        raise TaskApprovalBlocked("ckr6-owner-authorization-binding-mismatch")
+
+
+def strict_owner_read_json(read_json: Callable[..., object]) -> Callable[..., object]:
+    """Apply the mutation gate's owner predicate to the authorization source reads.
+
+    ``execution_authorization_source`` matches the owner by login only. CKR6
+    admission also requires the pinned numeric account id and an unedited record.
+    A suspect owner record makes the whole source unavailable: dropping just that
+    record could revive an older grant when the suspect one is a revocation.
+    """
+    def read(path: str, params: object) -> object:
+        value = read_json(path, params)
+        if path.count("/") == 3:  # /repos/{owner}/{name}
+            owner = value.get("owner") if isinstance(value, Mapping) else None
+            if (not isinstance(owner, Mapping) or owner.get("login") != DEFAULT_ALLOWED_ACTOR
+                    or owner.get("id") != DEFAULT_ALLOWED_ACTOR_ID):
+                raise ValueError("repository owner is not the pinned owner")
+        elif path.endswith("/comments") and type(value) is list:
+            for item in value:
+                user = item.get("user") if isinstance(item, Mapping) else None
+                if not isinstance(user, Mapping) or type(user.get("login")) is not str:
+                    raise ValueError("comment author unavailable")
+                body = item.get("body")
+                if (user["login"].casefold() == DEFAULT_ALLOWED_ACTOR.casefold()
+                        and type(body) is str
+                        and body.startswith(EXECUTION_AUTHORIZATION_COMMENT_MARKER)
+                        and (user.get("id") != DEFAULT_ALLOWED_ACTOR_ID
+                             or type(item.get("created_at")) is not str
+                             or item.get("updated_at") != item["created_at"])):
+                    raise ValueError("owner authorization record is not trustworthy")
+        return value
+    return read
+
+
 class OwnerAuthorizedIntake:
     """Read-only adapter from the owner authorization source to CKR6 intake.
 
@@ -119,24 +178,7 @@ class OwnerAuthorizedIntake:
 
     def require_current(self, approval: ScopedTaskApproval) -> None:
         """Raise unless the owner's current record authorizes exactly ``approval``."""
-        if type(approval) is not ScopedTaskApproval:
-            raise TaskApprovalBlocked("ckr6-task-approval-invalid")
-        try:
-            result = reacquire_execution_authorization(
-                transport=self._transport, evaluated_at=self._now(),
-                expected_authorization_id=approval.decision_id, **_bindings(approval),
-            )
-        except TaskApprovalBlocked:
-            raise
-        except (TypeError, ValueError):
-            raise TaskApprovalBlocked("ckr6-owner-authorization-invalid") from None
-        if result.status is not ExecutionAuthorizationSourceStatus.CURRENT:
-            reason = result.reason_codes[0].value
-            raise TaskApprovalBlocked("ckr6-owner-authorization-" + reason)
-        evidence = result.evidence
-        if (evidence is None or evidence.authorized_at != approval.approved_at
-                or evidence.expires_at != approval.expires_at):
-            raise TaskApprovalBlocked("ckr6-owner-authorization-binding-mismatch")
+        require_owner_current(self._transport, approval, evaluated_at=self._now())
 
     def read_intake_approval(self, proposal: ScopedTaskApproval) -> ScopedTaskApproval:
         """Admit a host-built proposal only when the owner authorized it exactly."""

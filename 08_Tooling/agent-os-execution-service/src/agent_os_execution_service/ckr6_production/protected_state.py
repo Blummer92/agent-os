@@ -180,6 +180,22 @@ class ProtectedApprovalState:
         except sqlite3.Error:
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
 
+    def installed(self, repository: str, pr_number: int) -> ApprovalSnapshot | None:
+        """The stored record WITHOUT the owner check, for withdrawal only.
+
+        Never use this to admit anything: ``snapshot`` is the authorizing read.
+        """
+        _target(repository, pr_number)
+        with self._connect() as con:
+            row = self._get(con, repository, pr_number)
+        if row is None or row[2]:
+            return None
+        record, digest, _, latest = row
+        _record(record)
+        if hashlib.sha256(record).hexdigest() != digest:
+            raise ProtectedStateBlocked("ckr6-protected-record-corrupt")
+        return ApprovalSnapshot(record, latest)
+
     def snapshot(self, repository: str, pr_number: int) -> ApprovalSnapshot | None:
         _target(repository, pr_number)
         try:

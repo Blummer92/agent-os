@@ -19,6 +19,7 @@ from agent_os_execution_service.ckr6_production.autonomous_dispatch import (
 from agent_os_execution_service.ckr6_production.autonomous_runner import (
     enqueue_live_pr, run_once,
 )
+from agent_os_execution_service.ckr6_production.task_approval import ScopedTaskApproval
 
 REPO, ISSUE, PR = "Blummer92/agent-os", 4254, 4255
 A, B, C = ("a" * 40, "b" * 40, "c" * 40)
@@ -79,6 +80,12 @@ class Store:
             head_sha=event_head, task_approval_id="original-intake:1",
             issue_digest=("b" if self.changed else "a") * 64,
             changed_paths=("code.py",),
+            approval=ScopedTaskApproval(
+                decision_id="original-intake:1", task_id="task-1", repository=repository,
+                issue_number=ISSUE, issue_digest="a" * 64, pr_number=pr_number,
+                head_ref="ckr6-test", base_ref="main", base_sha=C, first_head_sha=A,
+                allowed_paths=("code.py",), approved_at="2026-12-07T18:00:00Z",
+                expires_at="2026-12-08T18:00:00Z"),
         )
 
     def snapshot(self, repository, number):

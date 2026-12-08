@@ -1,4 +1,6 @@
 name: Agent OS CKR6 Autonomous Producer
+# The mutation gate selects producer runs by this exact title.
+run-name: ckr6-direct pr-${{ inputs.pr_number }}
 
 # Direct CKR6 producer for ONE owner-authorized assignment (#4254).
 #

@@ -102,6 +102,7 @@ class DurableHeadDispatcher:
                     lease_until INTEGER NOT NULL DEFAULT 0,
                     next_retry INTEGER NOT NULL DEFAULT 0,
                     dispatched_until INTEGER NOT NULL DEFAULT 0,
+                    dispatches INTEGER NOT NULL DEFAULT 0,
                     receipt BLOB,
                     UNIQUE(repository, pr_number, head_sha))""")
         except DispatchBlocked:
@@ -222,17 +223,35 @@ class DurableHeadDispatcher:
             return None  # a producer run was already requested for this head
         return head, ("publish" if has_receipt else "produce")
 
-    def mark_dispatched(self, *, repository: str, pr_number: int, head_sha: str,
-                        until: int) -> None:
-        """Suppress duplicate producer requests; never affects claim fencing."""
+    def record_dispatch(self, *, repository: str, pr_number: int, head_sha: str,
+                        until: int, max_dispatches: int) -> None:
+        """Durable intent, written BEFORE asking the provider for a producer run.
+
+        A lost acknowledgement therefore waits out ``until`` instead of asking
+        again at once, and runs that never claim cannot be requested forever.
+        Claim fencing still decides which run may produce.
+        """
         self._target(repository, pr_number, head_sha)
         self._now(until)
+        if type(max_dispatches) is not int or not 1 <= max_dispatches <= 20:
+            raise DispatchBlocked("ckr6-dispatch-policy-invalid")
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
+            row = con.execute(
+                """SELECT seq,dispatches FROM head_attempts WHERE repository=?
+                   AND pr_number=? AND head_sha=? AND status IN ('pending','working')""",
+                (repository, pr_number, head_sha)).fetchone()
+            if row is None:
+                con.execute("COMMIT")
+                raise DispatchBlocked("ckr6-dispatch-state-changed")
+            seq, dispatches = row
+            if dispatches >= max_dispatches:
+                con.execute("UPDATE head_attempts SET status='blocked' WHERE seq=?", (seq,))
+                con.execute("COMMIT")
+                raise DispatchBlocked("ckr6-dispatch-attempt-limit")
             con.execute(
-                """UPDATE head_attempts SET dispatched_until=? WHERE repository=?
-                   AND pr_number=? AND head_sha=? AND status='pending'""",
-                (until, repository, pr_number, head_sha))
+                "UPDATE head_attempts SET dispatched_until=?,dispatches=? WHERE seq=?",
+                (until, dispatches + 1, seq))
             con.execute("COMMIT")
 
     def claim(self, *, repository: str, pr_number: int, now: int,

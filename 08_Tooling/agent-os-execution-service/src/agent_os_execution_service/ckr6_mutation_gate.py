@@ -85,7 +85,7 @@ import json
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Callable, Mapping, Sequence
 
@@ -546,6 +546,44 @@ def evaluate_mutation_boundary(
     )
 
 
+DIRECT_ADMITTED = "ckr6-direct-evidence-admitted"
+# Manual verdicts that mean "no owner request speaks about this head". Every
+# other verdict, including any blocked or unanswered request for this head,
+# stands: producer evidence never overrides it.
+_DIRECT_ELIGIBLE = frozenset({REQUEST_MISSING, REQUEST_HEAD_UNBOUND})
+
+
+def apply_direct_evidence(
+    manual: GateDecision, *, env: Mapping[str, str], repository: str, pr_number: int,
+    issue_number: int, head_sha: str,
+) -> GateDecision:
+    """Second admission route: verified autonomous producer evidence (#4254).
+
+    Inert unless ``AGENT_OS_CKR6_AUTONOMY=enabled``. An outstanding
+    ``failed-repair`` request keeps its own retry re-entry, and a PR-thread
+    (exact-file) request has no linked issue to hold an owner grant.
+    """
+    if (manual.admitted or manual.reason_code not in _DIRECT_ELIGIBLE
+            or manual.operation == "failed-repair"
+            or env.get("AGENT_OS_CKR6_AUTONOMY") != "enabled"
+            or repository != ALLOWED_REPOSITORY or issue_number == pr_number):
+        return manual
+    # Imported here: these modules import this one.
+    from .ckr6_production import gate_evidence
+
+    try:
+        run_id, status = gate_evidence.verify_direct_admission(
+            gate_evidence.build_gate_transport(lambda: env["GITHUB_TOKEN"]),
+            pr_number=pr_number, issue_number=issue_number, head_sha=head_sha)
+    except gate_evidence.DirectEvidenceBlocked as exc:
+        # Keep the manual verdict's own remediation text; only append ours.
+        note = f"direct evidence: {exc}"
+        return replace(manual, detail=f"{manual.detail}; {note}" if manual.detail else note)
+    return GateDecision(
+        True, DIRECT_ADMITTED, operation="issue-start", status=status,
+        detail=f"producer_run_id={run_id}")
+
+
 # ``http_get(url, headers) -> (status_code, body_bytes)``, the same
 # injectable transport contract as the shared reader, so tests never touch
 # the network.
@@ -987,6 +1025,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         head_branch=head_branch,
         head_sha=head_sha,
     )
+    if head_repository == args.repository:
+        decision = apply_direct_evidence(
+            decision, env=os.environ, repository=args.repository, pr_number=pr_number,
+            issue_number=issue_number, head_sha=head_sha)
     print(json.dumps(decision.as_dict(), sort_keys=True))
     return 0 if decision.admitted else 1
 

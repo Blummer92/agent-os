@@ -17,6 +17,7 @@ from typing import Any, Mapping
 from .. import ckr6_github_bridge as bridge
 from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
 from .github_transport import bind_live_pull_request
+from .task_approval import approval_payload
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _RUN = re.compile(r"[1-9][0-9]{0,19}\Z")
@@ -175,6 +176,9 @@ def produce_direct_head(
         "repository": repository, "pr_number": pr_number,
         "issue_number": issue, "head_sha": event_head,
         "task_approval_id": before.task_approval_id,
+        # Non-secret scope the owner authorized. A keyless verifier recomputes the
+        # owner-record binding from it; it cannot widen what the owner signed.
+        "approval": approval_payload(before.approval),
         "issue_digest": before.issue_digest,
         "result_digest": hashlib.sha256(result_bytes).hexdigest(),
         "status": result["status"],
@@ -201,17 +205,30 @@ def verify_direct_receipt(receipt: object, *, receipt_key: bytes) -> dict:
     if not isinstance(p, Mapping) or type(mac) is not str:
         raise DirectCkr6Blocked("ckr6-direct-receipt-invalid")
     p = dict(p)
-    expected = {
-        "schema", "producer_run_id", "repository", "pr_number",
-        "issue_number", "head_sha", "task_approval_id", "issue_digest",
-        "result_digest", "status", "result", "issued_at",
-    }
-    if set(p) != expected or p.get("schema") != _SCHEMA:
-        raise DirectCkr6Blocked("ckr6-direct-receipt-invalid")
+    _require_schema(p)
     encoded = _canonical(p)
     if len(encoded) > _MAX_RECEIPT_BYTES or len(mac) != 64 or not hmac.compare_digest(
             hmac.digest(key, _DOMAIN + encoded, "sha256").hex(), mac):
         raise DirectCkr6Blocked("ckr6-direct-receipt-unauthenticated")
+    return validate_receipt_payload(p)
+
+
+def _require_schema(p: Mapping[str, object]) -> None:
+    expected = {
+        "schema", "producer_run_id", "repository", "pr_number",
+        "issue_number", "head_sha", "task_approval_id", "issue_digest",
+        "result_digest", "status", "result", "issued_at", "approval",
+    }
+    if set(p) != expected or p.get("schema") != _SCHEMA:
+        raise DirectCkr6Blocked("ckr6-direct-receipt-invalid")
+
+
+def validate_receipt_payload(payload: object) -> dict:
+    """Content checks only. Origin must be proven separately (MAC or provider run)."""
+    if not isinstance(payload, Mapping):
+        raise DirectCkr6Blocked("ckr6-direct-receipt-invalid")
+    p = dict(payload)
+    _require_schema(p)
     if (p.get("repository") != _REPO or type(p.get("pr_number")) is not int
             or type(p.get("issue_number")) is not int
             or type(p.get("head_sha")) is not str

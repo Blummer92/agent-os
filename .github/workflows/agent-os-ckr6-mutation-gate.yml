@@ -96,6 +96,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
           ROUTE_PR: ${{ github.event.pull_request.number }}
+          # Second route (#4254): verified autonomous producer evidence under an
+          # owner authorization record. Unset repository variable = disabled,
+          # and the manual route behaves exactly as before.
+          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
         run: |
           # No issue-primary substitution. For an authenticated exact-file
           # Draft, the PR thread is the CKR6 request/result authority. The

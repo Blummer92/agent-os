@@ -41,7 +41,9 @@ from .autonomous_dispatch import DurableHeadDispatcher
 from .autonomous_service import Ckr6AutonomyService
 from .github_transport import GitHubRestTransport, GitHubTransportError, env_token_source
 from .http import UrllibHttpClient
-from .owner_authorization import OwnerAuthorizedIntake, owner_authorization_comment
+from .owner_authorization import (
+    OwnerAuthorizedIntake, owner_authorization_comment, strict_owner_read_json,
+)
 from .protected_state import ProtectedApprovalState
 from .task_approval import ScopedTaskApproval
 
@@ -91,7 +93,8 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool) -> Ckr6Au
         token_source=env_token_source(status_env) if with_status_writer else _no_credential)
     clock = lambda: datetime.now(timezone.utc)  # noqa: E731
     intake = OwnerAuthorizedIntake(
-        transport=HostGitHubReadTransport(read_json=read.read_json), key=approval_key, clock=clock)
+        transport=HostGitHubReadTransport(read_json=strict_owner_read_json(read.read_json)),
+        key=approval_key, clock=clock)
     store = ProtectedApprovalState(state / "approvals.db", original_is_active=intake.original_is_active)
     writer = env.get("AGENT_OS_CKR6_STATUS_WRITER", "") or "status-writer-not-configured"
     return Ckr6AutonomyService(

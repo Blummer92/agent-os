@@ -44,6 +44,7 @@ from .http import HttpClient, HttpTransportError
 GITHUB_API_BASE_URL = "https://api.github.com"
 _USER_AGENT = "agent-os-ckr6-production"
 _RUN_ID = re.compile(r"[1-9][0-9]{0,19}\Z")
+_WORKFLOW_FILE = re.compile(r"[A-Za-z0-9_.-]+\.ya?ml")
 _SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 # Hosts GitHub uses for the signed, short-lived artifact download redirect.
 _ARTIFACT_HOST_SUFFIXES = (".blob.core.windows.net", ".actions.githubusercontent.com")
@@ -153,7 +154,7 @@ class GitHubRestTransport:
             if status == 404:
                 raise GitHubTransportError("github-not-found")
             raise GitHubTransportError("github-unexpected-status")
-        if expect == 204:
+        if expect == 204 or (expect == 201 and not response.body.strip()):
             return None
         try:
             return json.loads(response.body.decode("utf-8"))
@@ -351,6 +352,45 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-artifact-archive-invalid")
         return data
 
+    def list_workflow_runs(self, workflow_file: str, params: Mapping[str, str]) -> dict[str, Any]:
+        """One newest-first page of a workflow's runs."""
+        if type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file):
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call(
+            "GET", f"/repos/{self._repository}/actions/workflows/{workflow_file}/runs?"
+            + urlencode(sorted(params.items())))
+        if (not isinstance(value, dict) or type(value.get("workflow_runs")) is not list
+                or any(not isinstance(r, dict) for r in value["workflow_runs"])):
+            raise GitHubTransportError("github-response-invalid")
+        return value
+
+    def list_run_jobs(self, run_id: str) -> list[dict[str, Any]]:
+        if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call(
+            "GET", f"/repos/{self._repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+        rows = value.get("jobs") if isinstance(value, dict) else None
+        if (type(rows) is not list or value.get("total_count") != len(rows)
+                or any(not isinstance(r, dict) for r in rows)):
+            raise GitHubTransportError("github-response-invalid")
+        return rows
+
+    def rerun_workflow_run(self, run_id: str, *, failed_jobs_only: bool = False) -> None:
+        if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
+            raise GitHubTransportError("github-identifier-invalid")
+        action = "rerun-failed-jobs" if failed_jobs_only else "rerun"
+        self._call("POST", f"/repos/{self._repository}/actions/runs/{run_id}/{action}", {}, expect=201)
+
+    def read_branch_head(self, branch: str) -> str:
+        if type(branch) is not str or not re.fullmatch(r"[A-Za-z0-9_./-]{1,200}", branch) or ".." in branch:
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call("GET", f"/repos/{self._repository}/git/ref/heads/{branch}")
+        target = value.get("object") if isinstance(value, dict) else None
+        sha = target.get("sha") if isinstance(target, dict) else None
+        if type(sha) is not str or not _SHA40.fullmatch(sha):
+            raise GitHubTransportError("github-response-invalid")
+        return sha
+
     def create_commit_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """One POST with this transport's (status-writer) credential; never retried."""
         if (type(sha) is not str or not _SHA40.fullmatch(sha) or state not in _STATUS_STATES
@@ -371,7 +411,7 @@ class GitHubRestTransport:
         return rows
 
     def dispatch_workflow(self, workflow_file: str, *, ref: str, inputs: Mapping[str, str]) -> None:
-        if (type(workflow_file) is not str or not re.fullmatch(r"[A-Za-z0-9_.-]+\.ya?ml", workflow_file)
+        if (type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file)
                 or ref != "main" or not isinstance(inputs, Mapping)
                 or any(type(k) is not str or type(v) is not str for k, v in inputs.items())):
             raise GitHubTransportError("github-dispatch-invalid")

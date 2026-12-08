@@ -357,9 +357,11 @@ class ModelGateway:
             return early
         trace = self._trace(request.invocation_id)
         try:
-            proof, admitted_result = self._admitter.admit(
-                request, trace, cancel, staged_issue_start_id=staged_issue_start_id,
-            )
+            # Pass the staged id only when there is one: ordinary invocations
+            # keep the admitter's established three-argument call.
+            staged = ({} if staged_issue_start_id is None
+                      else {"staged_issue_start_id": staged_issue_start_id})
+            proof, admitted_result = self._admitter.admit(request, trace, cancel, **staged)
             if require_guidance and proof.result_status != "sufficient":
                 raise StopBoundary("one-shot-pilot-guidance-required")
             provider_prompt = self._admitted_prompt(request, proof, admitted_result, trace)

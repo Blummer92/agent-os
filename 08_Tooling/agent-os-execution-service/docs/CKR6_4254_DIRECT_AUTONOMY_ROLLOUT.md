@@ -1,10 +1,10 @@
 # CKR6 issue #4254 — direct autonomy under one owner authorization
 
-**Status (2026-12-07): the source-level lifecycle is connected end to end and
-proven only in an isolated local simulation of GitHub. It is NOT deployed or
-hosted-qualified. PR #4255 stays a Draft.** This change does not alter branch
-protection, rulesets, credentials, the canonical CKR6 engine, the Validation
-Gate / authoritative aggregate workflow, or merge/closure authority.
+**Status (2026-12-08): connected in source to the mutation gate and the
+Validation Gate, proven only against a simulated GitHub. NOT deployed or
+hosted-qualified. PR #4255 stays a Draft.** Both gate integrations are inert
+until the repository variable `AGENT_OS_CKR6_AUTONOMY` is `enabled`. No
+workflow permission, ruleset, credential or merge/closure authority changes.
 
 ## Responsibility owners (one each)
 
@@ -20,6 +20,38 @@ Gate / authoritative aggregate workflow, or merge/closure authority.
 | Independent exact-head verification | `autonomous_run_evidence` + `autonomous_aggregate` |
 | GitHub I/O | `GitHubRestTransport` (single seam; reads, run/artifact, commit status, workflow dispatch) |
 | Composition | `ckr6_production/autonomous_service.Ckr6AutonomyService`, CLI `autonomous_cli` |
+| CKR6 admission of a head | existing `ckr6_mutation_gate`, second route in `ckr6_production/gate_evidence` |
+| Overall validation | existing Validation Gate (`scripts/agent_os_aggregate_gate.py`), CKR6 as a closing-only conjunct |
+
+## Authorization: what exists and what is missing
+
+An existing `agent-os-execution-authorization/v1` record cannot authorize
+continued CKR6 evaluation: it binds one operation, invocation, request,
+command plan and exact SHA, and the reader rejects any mismatch. Issue #4254
+has no such record (no comments as of 2026-12-07) and states it is not a grant.
+Missing, and not created by this change:
+
+1. a governance decision accepting operation `ckr6-pr-task-approval`, in which
+   `expected_sha` is the lineage anchor of a bounded multi-head scope;
+2. one owner-authored record of that operation per assignment.
+
+## Gate behaviour
+
+**Mutation gate.** The manual route runs first and is unchanged. Producer
+evidence is consulted only when the manual verdict is `ckr6-request-missing` or
+`ckr6-request-head-unbound` (and not an outstanding `failed-repair`). Admission
+needs: a successful `workflow_dispatch` producer run on a commit contained in
+`main`; its receipt for this exact head; the owner's current record for the
+receipt's scope (pinned login and account id, unedited); live PR head, issue
+criteria, lineage and changed files. The gate job runs PR code, so it holds no
+key and **does not verify the receipt MAC**; the host aggregate does. Origin at
+the gate rests on GitHub's run/artifact provenance.
+
+**Validation Gate.** The newest `agent-os/ckr6-direct-aggregate` status from
+`AGENT_OS_CKR6_STATUS_WRITER` is read for the verdict SHA with the job's
+existing status scope. `success` changes nothing; `pending` publishes nothing
+and fails the job; anything else closes the gate. A head the host has not seen
+yet carries no status and is not blocked here; the mutation gate still blocks it.
 
 ## Lifecycle
 
@@ -38,8 +70,9 @@ Gate / authoritative aggregate workflow, or merge/closure authority.
    unavailable source deactivates the approval.
 3. `autonomous_cli reconcile` (host timer; a signed webhook may also wake it)
    reads the **live** PR head, enqueues it (forward-only, rewind/divergence
-   refused, older heads superseded) and dispatches the producer workflow with
-   only `pr_number`.
+   refused, older heads superseded), records dispatch intent, publishes
+   `pending` and dispatches the producer workflow with only `pr_number`.
+   Requests that never produce are limited to `max_attempts`.
 4. The producer workflow (trusted self-hosted runner, `main` only) runs
    `autonomous_cli produce`: claims the produce stage, rebinds grant, criteria,
    scope and head before and after the canonical CKR6 call, stores the signed
@@ -51,51 +84,70 @@ Gate / authoritative aggregate workflow, or merge/closure authority.
    verifies the receipt MAC/head/result digests, re-verifies live grant and
    head, publishes `pending`, reads it back (status creator must be the
    configured writer), CASes the cursor, publishes and re-reads `success`.
-6. A new head repeats 3–5 with no owner action. Failed producer runs discard
+6. After acceptance the host re-runs the head's mutation gate, and the failed
+   Validation Gate job only when its aggregate job passed and the final gate
+   job was the sole failure.
+7. On owner revocation or supersession the host publishes `failure`, re-runs a
+   passing mutation gate and tombstones the assignment. An unreadable source
+   blocks new work and withdraws nothing.
+8. A new head repeats 3–6 with no owner action. Failed producer runs discard
    the receipt and request a new run; in-progress runs and provider errors
    retry with bounded backoff; expired leases are reclaimed after a crash.
 
 ## Remaining external blockers (hosted autonomy is NOT claimed)
 
-1. **Authoritative aggregate integration** — `agent-os/ckr6-direct-aggregate`
-   is not consumed by the Validation Gate. `agent-os-validation.yml` and
-   `scripts/agent_os_aggregate_gate.py` are CI-authority paths
-   (`scripts/agent_os_trusted_status_publisher.AUTHORITY_PATHS`) and need an
-   independently governed change; requiring the context needs a separately
-   approved ruleset change.
-2. **Trusted runner** — runner group restricted to this workflow at
+1. **Authorization** — items 1 and 2 above.
+2. **Excluded-surface approval** — this change edits three workflows and the
+   Validation Gate script. The trusted status publisher will not self-certify it.
+3. **Trusted runner** — runner group restricted to the producer workflow at
    `refs/heads/main`, label `agent-os-ckr6-trusted`, with the protected state
-   volume (`AGENT_OS_CKR6_STATE_DIR`), 0600 key files and the installed
-   runtime. A workflow edited on another branch must not reach this runner.
-3. **Host process** — scheduled `reconcile` (e.g. every 5 minutes) with
-   `AGENT_OS_CKR6_AUTONOMY=enabled`, a read/dispatch credential
-   (`actions:write`) and a separate `statuses:write` credential plus its
-   login; optional webhook endpoint (no HTTP server ships here).
-4. **Key custody** — generation/rotation of the approval and receipt keys.
-   The receipt key is symmetric (producer and aggregate share it); aggregate
-   independence rests on the provider run/artifact check.
-5. **Revocation after success** — an existing `success` status is not
-   withdrawn when the owner revokes or the issue changes; the consumer must
-   recheck at decision time or an invalidation job must be added.
-6. **Whole-volume rollback** of the protected store is not detected; the
-   owner record still governs every read, but tombstones/cursor could roll back.
-7. **Hosted A→B qualification** — not run. Requires approval, real run IDs,
-   artifact digests, status IDs and exact SHAs.
+   volume, 0600 key files and the installed runtime.
+4. **Host** — scheduled `reconcile` with `AGENT_OS_CKR6_AUTONOMY=enabled`, a
+   read credential with `actions:write` (dispatch and re-run) and a separate
+   `statuses:write` credential plus its login.
+5. **Repository variables** — `AGENT_OS_CKR6_AUTONOMY`,
+   `AGENT_OS_CKR6_STATUS_WRITER`.
+6. **Key custody** — generation and rotation of both keys. No retired-key
+   rejection test exists.
+7. **Rollback witness** — whole-volume restore of the protected store is not
+   detected. The gate reads neither the store nor its cursor, and the owner
+   record governs every decision; the host's tombstones and forward-only cursor
+   could roll back.
+8. **Hosted A→B qualification** — not run (`CKR6_4254_QUALIFICATION.md`).
+
+## Known limits
+
+- **A moved base ends autonomy for that PR (design blocker).** The grant pins
+  `base_sha`. In simulation, if the PR reports a newer base for B: B is blocked;
+  a replacement grant is refused (`ckr6-protected-record-conflict`); and once
+  the owner has posted that replacement record, the next reconcile treats the
+  old grant as withdrawn, publishes `failure` on the already accepted head and
+  tombstones the PR. When GitHub advances a PR's reported base is not verified
+  here. Grant renewal and re-basing need a governance decision.
+- Expiry blocks new work and new gate admissions but does not withdraw
+  already published results.
+- `AGENT_OS_CKR6_STATUS_WRITER` must name a dedicated identity. Naming a shared
+  one such as `github-actions[bot]` would let other workflows write the status.
+- A Draft final-candidate `workflow_dispatch` run is not re-run by the host.
+- Already published `agent-os/authoritative-aggregate` results are not
+  rewritten on revocation; the re-run mutation gate carries the invalidation.
+- A branch reset to an earlier evaluated head is admitted by the gate for that
+  same content; the host refuses to advance to it.
+- Deleting the owner's revocation comment would restore the gate route (the
+  host tombstone still refuses new work).
+- Evidence discovery reads one page of 100 producer runs and fails closed.
 
 ## Local evidence (simulation, not hosted proof)
 
-`tests/test_ckr6_autonomous_e2e.py` drives the production modules over an
-in-memory GitHub REST double: one owner record → head A → automatic CKR6 →
-head B → automatic CKR6 → independently re-verified B, with zero additional
-owner comments, plus revocation, missing/non-owner/wider records, supersession,
-stale prior-head receipts, rewind, divergence, out-of-scope heads, failed and
-in-progress runs, tampered artifacts, `pull_request_target` runs, foreign
-status writers, crash after success and restart from disk.
-`tests/test_ckr6_autonomous_cli.py` covers the kill switch, key-file trust and
-credential separation.
+`tests/test_ckr6_direct_gate.py` runs the real gate entrypoint and aggregate
+decisions: one owner record → A → B → admission for B, plus missing grant,
+revocation, stale head, forged or off-main runs, widened scope, edited owner
+record, and failed independent validation. `tests/test_ckr6_autonomous_e2e.py`
+covers the host lifecycle and `tests/test_ckr6_autonomous_cli.py` the kill
+switch and key trust.
 
 ## Rollback
 
-Leave `AGENT_OS_CKR6_AUTONOMY` unset (every runtime command exits 3) and do not
-register the runner. Existing manual CKR6 and mutation/aggregate gates are
-untouched. Never clear protected revocation tombstones or reset the cursor.
+Unset the repository variable: both gates return to manual-only behaviour. Stop
+the host timer and leave `AGENT_OS_CKR6_AUTONOMY` unset on the host (runtime
+commands exit 3). Never clear revocation tombstones or reset the cursor.

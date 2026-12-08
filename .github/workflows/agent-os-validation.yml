@@ -1394,6 +1394,25 @@ jobs:
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/agent_os_aggregate_gate.py resolve-authority >> "$GITHUB_OUTPUT"
+      - name: Resolve CKR6 direct evidence for the verdict SHA
+        # Conjunct only (#4254): can close this gate, never open it. Uses this
+        # job's existing statuses scope; unset repository variable = no effect.
+        id: ckr6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
+          CKR6_STATUS_WRITER: ${{ vars.AGENT_OS_CKR6_STATUS_WRITER }}
+        run: |
+          set -euo pipefail
+          statuses='[]'
+          if [[ "$CKR6_AUTONOMY" == enabled ]]; then
+            statuses="$(
+              gh api --paginate \
+                "/repos/$GITHUB_REPOSITORY/commits/$FRONTEND_EXPECTED_SHA/statuses?per_page=100" \
+                | jq -sc 'add // []'
+            )"
+          fi
+          python3 scripts/agent_os_aggregate_gate.py ckr6 <<<"$statuses" >> "$GITHUB_OUTPUT"
       - name: Publish terminal authoritative aggregate status
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1409,6 +1428,8 @@ jobs:
           STATUS_SHA: ${{ steps.terminal_authority.outputs.head_sha }}
           PENDING_STATUS_ID: ${{ needs.validate.outputs.pending_status_id }}
           TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
+          CKR6_RESULT: ${{ steps.ckr6.outputs.ckr6_result }}
         run: |
           set -euo pipefail
           decision="$(python3 scripts/agent_os_aggregate_gate.py status)"
@@ -1448,4 +1469,6 @@ jobs:
           FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
+          CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
+          CKR6_RESULT: ${{ steps.ckr6.outputs.ckr6_result }}
         run: python3 scripts/agent_os_aggregate_gate.py

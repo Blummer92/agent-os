@@ -125,6 +125,29 @@ def seal_intake_approval(approval: ScopedTaskApproval, *, key: bytes) -> bytes:
     return canonical_json_bytes({"approval": payload, "mac": _tag(canonical_json_bytes(payload), key)})
 
 
+def approval_from_payload(payload: object) -> ScopedTaskApproval:
+    """Parse the JSON form of an approval. Parsing confers no authority."""
+    _require(
+        type(payload) is dict and set(payload) == {f.name for f in fields(ScopedTaskApproval)}
+        and type(payload["allowed_paths"]) is list,
+        "ckr6-task-approval-invalid",
+    )
+    try:
+        return ScopedTaskApproval(**{**payload, "allowed_paths": tuple(payload["allowed_paths"])})
+    except TaskApprovalBlocked:
+        raise
+    except (ValueError, TypeError):
+        raise TaskApprovalBlocked("ckr6-task-approval-invalid") from None
+
+
+def approval_payload(approval: ScopedTaskApproval) -> dict[str, object]:
+    return {**asdict(approval), "allowed_paths": list(approval.allowed_paths)}
+
+
+def task_approval_identity(approval: ScopedTaskApproval) -> str:
+    return domain_digest(_DOMAIN, asdict(approval))
+
+
 def _open_record(record: bytes | None, key: bytes) -> ScopedTaskApproval:
     _require(record is not None, "ckr6-task-approval-missing")
     _require(type(record) is bytes and 0 < len(record) <= _MAX_RECORD, "ckr6-task-approval-invalid")
@@ -147,7 +170,7 @@ def _open_record(record: bytes | None, key: bytes) -> ScopedTaskApproval:
             hmac.compare_digest(_tag(canonical_json_bytes(payload), key), wrapped["mac"]),
             "ckr6-task-approval-unauthenticated",
         )
-        return ScopedTaskApproval(**{**payload, "allowed_paths": tuple(payload["allowed_paths"])})
+        return approval_from_payload(payload)
     except TaskApprovalBlocked:
         raise
     except (ValueError, TypeError, OverflowError, RecursionError):
@@ -242,6 +265,7 @@ class VerifiedTaskHead:
     issue_digest: str
     criteria: tuple[AcceptanceCriterion, ...]
     changed_paths: tuple[str, ...]
+    approval: ScopedTaskApproval
 
 
 def bind_current_task_head(
@@ -269,6 +293,21 @@ def bind_current_task_head(
     approval = _open_record(record, key)
     _require(approval.repository == repository and approval.pr_number == pr_number,
              "ckr6-task-approval-target-mismatch")
+    verified = verify_task_head(transport, approval, event_head, clock=clock)
+    current = _read_record(read_active, repository, pr_number)
+    _require(type(current) is bytes and current == record, "ckr6-task-approval-record-changed")
+    _check_time(approval, clock())
+    return verified
+
+
+def verify_task_head(
+    transport: GitHubRestTransport, approval: ScopedTaskApproval, event_head: str, *,
+    clock: Callable[[], datetime],
+) -> VerifiedTaskHead:
+    """Live PR, criteria, lineage and exact-file checks for ``approval`` on one head.
+
+    The caller must separately establish that ``approval`` is owner-authorized.
+    """
     _check_time(approval, clock())
     count = _read_target(transport, approval, event_head)
     criteria = _read_criteria(transport, approval)
@@ -293,11 +332,9 @@ def bind_current_task_head(
     # Check the live input again every time. An old evaluation isn't proof for B.
     _read_criteria(transport, approval)
     _require(_read_target(transport, approval, event_head) == count, "ckr6-task-approval-change-evidence-invalid")
-    current = _read_record(read_active, repository, pr_number)
-    _require(type(current) is bytes and current == record, "ckr6-task-approval-record-changed")
     _check_time(approval, clock())
     return VerifiedTaskHead(
-        domain_digest(_DOMAIN, asdict(approval)),
-        repository, approval.issue_number, pr_number, event_head, approval.base_sha,
-        approval.issue_digest, criteria, paths,
+        task_approval_identity(approval),
+        approval.repository, approval.issue_number, approval.pr_number, event_head,
+        approval.base_sha, approval.issue_digest, criteria, paths, approval,
     )

@@ -99,6 +99,33 @@ def _frontend_message(block: FrontendBlock) -> str:
     )
 
 
+# Direct CKR6 evidence (#4254), published by the trusted CKR6 host for one head.
+# It is a conjunct only: it can close this gate and can never open it.
+CKR6_STATUS_CONTEXT = "agent-os/ckr6-direct-aggregate"
+_CKR6_OPEN = frozenset({"accepted", "not-applicable"})
+
+
+def ckr6_evidence_state(
+    statuses: Iterable[Mapping[str, object]], *, writer: str, enabled: bool
+) -> str:
+    """Project one exact SHA's statuses to accepted/pending/blocked/not-applicable.
+
+    ``not-applicable`` means autonomy is off or the CKR6 host never claimed this
+    head; the mutation gate remains the CKR6 admission authority in that case.
+    Only the newest status of the context counts, and only from ``writer``.
+    """
+    if not enabled:
+        return "not-applicable"
+    rows = [entry for entry in statuses if entry.get("context") == CKR6_STATUS_CONTEXT]
+    if not rows:
+        return "not-applicable"
+    newest = max(rows, key=lambda entry: int(entry.get("id") or 0))
+    creator = newest.get("creator")
+    if not writer or not isinstance(creator, Mapping) or creator.get("login") != writer:
+        return "blocked"
+    return {"success": "accepted", "pending": "pending"}.get(newest.get("state"), "blocked")
+
+
 def evaluate_aggregate_gate(
     validate_result: str,
     plan_result: str = "",
@@ -106,6 +133,7 @@ def evaluate_aggregate_gate(
     frontend_required: bool = False,
     frontend_tested_sha: str = "",
     frontend_expected_sha: str = "",
+    ckr6_state: str = "not-applicable",
 ) -> tuple[bool, str]:
     """Decide the gate disposition from the authoritative aggregate job result.
 
@@ -129,6 +157,12 @@ def evaluate_aggregate_gate(
     block = frontend_blocker(frontend_result, frontend_required, frontend_tested_sha, frontend_expected_sha)
     if block is not None:
         return False, _frontend_message(block)
+    if validate_result == "success" and ckr6_state not in _CKR6_OPEN:
+        return (
+            False,
+            f"CKR6 direct evidence for this head is {ckr6_state or 'unreported'}; "
+            "the gate is closed.",
+        )
     if validate_result == "success":
         return True, _OPEN
     return (
@@ -181,6 +215,7 @@ def decide_terminal_status(
     frontend_required: bool = False,
     frontend_tested_sha: str = "",
     frontend_expected_sha: str = "",
+    ckr6_state: str = "not-applicable",
 ) -> TerminalStatus | None:
     """Map the authoritative run disposition to the terminal commit status.
 
@@ -202,6 +237,14 @@ def decide_terminal_status(
         # a skipped/missing/cancelled/other-SHA result is "no verdict", never a pass.
         return TerminalStatus(block.state, f"{block.reason} on this exact head; no verdict can pass")
     if validate_result == "success":
+        if ckr6_state == "pending":
+            # Publish nothing: this run keeps its own pending status, so a re-run
+            # of the failed gate job can still publish success once CKR6 accepts.
+            if reused:
+                return TerminalStatus("pending", "CKR6 evaluation not yet accepted for this exact head")
+            return None
+        if ckr6_state not in _CKR6_OPEN:
+            return TerminalStatus("error", "CKR6 evidence rejected for this exact head; no verdict can pass")
         if reused:
             return None
         if aggregate_outcome == "success":
@@ -308,6 +351,23 @@ def resolve_authority_main() -> int:
     return 0
 
 
+def _ckr6_state_from_env(env_get) -> str:
+    """Fail closed when autonomy is enabled and the resolved state is missing."""
+    if env_get("CKR6_AUTONOMY", "") != "enabled":
+        return "not-applicable"
+    return env_get("CKR6_RESULT", "") or "blocked"
+
+
+def ckr6_main() -> int:
+    """Read the SHA's status list on stdin; print ``GITHUB_OUTPUT`` line."""
+    env = os.environ.get
+    state = ckr6_evidence_state(
+        json.load(sys.stdin), writer=env("CKR6_STATUS_WRITER", ""),
+        enabled=env("CKR6_AUTONOMY", "") == "enabled")
+    print(f"ckr6_result={state}")
+    return 0
+
+
 def status_main() -> int:
     """Print the terminal status as JSON, or nothing when none may be published."""
     env = os.environ.get
@@ -323,6 +383,7 @@ def status_main() -> int:
         frontend_required=_frontend_required_from_env(env),
         frontend_tested_sha=env("FRONTEND_TESTED_SHA", ""),
         frontend_expected_sha=env("FRONTEND_EXPECTED_SHA", ""),
+        ckr6_state=_ckr6_state_from_env(env),
     )
     if decision is not None:
         print(json.dumps(decision._asdict()))
@@ -337,9 +398,12 @@ def main() -> int:
     frontend_required = _frontend_required_from_env(os.environ.get)
     tested_sha = os.environ.get("FRONTEND_TESTED_SHA", "")
     expected_sha = os.environ.get("FRONTEND_EXPECTED_SHA", "")
+    ckr6_state = _ckr6_state_from_env(os.environ.get)
     gate_open, message = evaluate_aggregate_gate(
-        validate_result, plan_result, frontend_result, frontend_required, tested_sha, expected_sha
+        validate_result, plan_result, frontend_result, frontend_required, tested_sha, expected_sha,
+        ckr6_state,
     )
+    print(f"CKR6 direct evidence: {ckr6_state}")
     print(f"plan job result: {plan_result or 'unreported'}")
     print(
         f"frontend job result: {frontend_result or 'unreported'} (required: {frontend_required}); "
@@ -351,6 +415,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["ckr6"]:
+        sys.exit(ckr6_main())
     if sys.argv[1:] == ["status"]:
         sys.exit(status_main())
     if sys.argv[1:] == ["resolve-authority"]:

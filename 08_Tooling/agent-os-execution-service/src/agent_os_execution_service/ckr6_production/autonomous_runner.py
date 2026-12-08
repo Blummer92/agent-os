@@ -29,6 +29,7 @@ _RETRYABLE = frozenset({
     "ckr6-aggregate-success-unconfirmed",
     "ckr6-dispatch-store-unavailable",
     "ckr6-aggregate-producer-run-failed",
+    "ckr6-aggregate-gate-rerun-pending",
 })
 # The producer run completed unsuccessfully: request a NEW run, never reuse it.
 _REPRODUCE = frozenset({"ckr6-aggregate-producer-run-failed"})
@@ -66,6 +67,7 @@ def run_once(
     on_produced: Callable[[bytes], None] | None = None,
     lease_seconds: int = 120,
     max_attempts: int = 6,
+    after_publish: Callable[[str], None] | None = None,
 ) -> CycleOutcome:
     """One durable step; call again on a new event or scheduled recovery.
 
@@ -75,6 +77,8 @@ def run_once(
     ``stage`` pins the step to ``produce`` (producer workflow) or ``publish``
     (host aggregate). ``on_produced`` receives the durably stored receipt so the
     producer run can attach exactly those bytes as its artifact.
+    ``after_publish`` asks the existing required checks to re-read the accepted
+    head; until it succeeds the head stays queued for another attempt.
     """
     claim = dispatcher.claim(repository=repository, pr_number=pr_number, now=now,
                              lease_seconds=lease_seconds, max_attempts=max_attempts,
@@ -105,6 +109,12 @@ def run_once(
             approval_key=approval_key, store=store, transport=transport,
             read_trusted_run=read_trusted_run, clock=clock,
             publish_status=publish_status, read_status=read_status)
+
+        if after_publish is not None:
+            try:
+                after_publish(claim.head_sha)
+            except Exception:
+                raise AggregateBlocked("ckr6-aggregate-gate-rerun-pending") from None
 
         def confirm():
             try:

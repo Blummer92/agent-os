@@ -36,6 +36,7 @@ from agent_os_execution_service.ckr6_production.github_transport import GitHubRe
 from agent_os_execution_service.ckr6_production.http import HttpResponse
 from agent_os_execution_service.ckr6_production.owner_authorization import (
     OwnerAuthorizedIntake, owner_authorization_comment, owner_authorization_id,
+    strict_owner_read_json,
 )
 from agent_os_execution_service.ckr6_production.protected_state import ProtectedApprovalState
 from agent_os_execution_service.ckr6_production.task_approval import (
@@ -44,10 +45,13 @@ from agent_os_execution_service.ckr6_production.task_approval import (
 
 REPO, ISSUE, PR, OWNER = "Blummer92/agent-os", 4254, 4255, "Blummer92"
 WRITER = "agent-os-ckr6-status[bot]"
+OWNER_ID = 32861845
+GATE_FILE = "agent-os-ckr6-mutation-gate.yml"
+VALIDATION_FILE = "agent-os-validation.yml"
 BASE, A, B, C, D = ("0" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40)
 MAIN = "e" * 40
-PARENT = {BASE: None, A: BASE, B: A, C: B, D: BASE}
-FILES = {A: ["src/a.py"], B: ["src/b.py"], C: ["src/outside.py"], D: ["src/a.py"]}
+PARENT = {BASE: None, A: BASE, B: A, C: B, D: BASE, MAIN: None}
+FILES = {A: ["src/a.py"], B: ["src/b.py"], C: ["src/outside.py"], D: ["src/a.py"], MAIN: []}
 BODY = "## Acceptance criteria\n- [ ] Preserve both requirements.\n- [ ] Preserve exact head.\n"
 T0 = datetime(2026, 12, 7, 20, tzinfo=timezone.utc)
 APPROVAL_KEY, RECEIPT_KEY = b"k" * 32, b"r" * 32
@@ -82,13 +86,40 @@ class FakeGitHub:
         self.writes: list[tuple[str, str]] = []
         self.unauthenticated_artifact_reads = 0
         self.on_pull_read = None
+        self.pr_comments: list[dict] = []
+        self.checks: dict[tuple[str, str], dict] = {}  # (workflow file, head) -> run
+        self.jobs: dict[int, list[dict]] = {}
+        self.reruns: list[tuple[int, str]] = []
 
     # ----------------------------------------------------------- helpers
     def comment(self, author: str, body: str) -> None:
         self.comments.append({
-            "id": len(self.comments) + 1, "user": {"login": author},
-            "created_at": _ts(self.clock()), "body": body,
+            "id": len(self.comments) + 1,
+            "user": {"login": author, "id": OWNER_ID if author == OWNER else 999},
+            "created_at": _ts(self.clock()), "updated_at": _ts(self.clock()), "body": body,
         })
+
+    def check(self, workflow: str, head: str, conclusion: str = "failure") -> dict:
+        """The provider's pull_request run of a gate workflow for an exact head."""
+        run = self.checks.get((workflow, head))
+        if run is None:
+            run_id = 48000000000 + len(self.checks) + 1
+            run = self.checks[(workflow, head)] = {
+                "id": run_id, "event": "pull_request", "path": f".github/workflows/{workflow}",
+                "head_sha": head, "head_branch": "ckr6-work", "repository": {"full_name": REPO},
+                "pull_requests": [{"number": PR}], "created_at": _ts(self.clock()),
+                "status": "completed", "conclusion": conclusion, "run_attempt": 1,
+            }
+        return run
+
+    def workflow_runs(self, workflow: str, query: dict) -> list[dict]:
+        if workflow == service_mod.PRODUCER_WORKFLOW_FILE:
+            return sorted(self.runs.values(), key=lambda r: -r["id"])
+        head = query.get("head_sha", self.head)
+        if workflow == GATE_FILE:
+            return [self.check(workflow, head)]  # GitHub runs the gate for every push
+        run = self.checks.get((workflow, head))
+        return [] if run is None else [run]
 
     def _compare(self, base, head):
         if base in _ancestors(head):
@@ -97,7 +128,7 @@ class FakeGitHub:
         elif head in _ancestors(base):
             path, status, merge = [], "behind", head
         else:
-            merge = next(s for s in _ancestors(head) if s in _ancestors(base))
+            merge = next((s for s in _ancestors(head) if s in _ancestors(base)), "f" * 40)
             path, status = [], "diverged"
         files = sorted({f for sha in path for f in FILES[sha]})
         return {"status": status, "base_commit": {"sha": base},
@@ -118,6 +149,7 @@ class FakeGitHub:
         run_id = 47900000000 + len(self.runs) + 1
         self.runs[run_id] = {
             "id": run_id, "repository": {"full_name": REPO}, "path": _SOURCE,
+            "display_title": f"ckr6-direct pr-{PR}",
             "head_branch": "main", "head_sha": MAIN, "event": "workflow_dispatch",
             "status": "in_progress", "conclusion": None,
         }
@@ -149,7 +181,21 @@ class FakeGitHub:
         repo = f"/repos/{REPO}"
         if method == "GET":
             if path == repo:
-                return self._json(200, {"owner": {"login": OWNER, "type": "User"}})
+                return self._json(200, {"owner": {"login": OWNER, "id": OWNER_ID, "type": "User"}})
+            query = dict(pair.split("=", 1) for pair in parts.query.split("&") if "=" in pair)
+            if path == f"{repo}/issues/{PR}/comments":
+                return self._json(200, list(self.pr_comments))
+            if path.startswith(f"{repo}/issues/") and path.endswith("/comments") \
+                    and path.split("/")[-2] not in (str(ISSUE), str(PR)):
+                return self._json(200, [])
+            if path == f"{repo}/git/ref/heads/main":
+                return self._json(200, {"ref": "refs/heads/main", "object": {"type": "commit", "sha": MAIN}})
+            if path.startswith(f"{repo}/actions/workflows/") and path.endswith("/runs"):
+                rows = self.workflow_runs(path.split("/")[-2], query)
+                return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
+            if path == f"{repo}/actions/runs":
+                rows = [self.check(GATE_FILE, query["head_sha"])]
+                return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
             if path == f"{repo}/issues/{ISSUE}":
                 return self._json(200, {"number": ISSUE, "state": "open", "body": self.issue_body})
             if path == f"{repo}/issues/{ISSUE}/comments":
@@ -161,9 +207,13 @@ class FakeGitHub:
                 return self._json(200, self._compare(base, head))
             if path.startswith(f"{repo}/actions/runs/"):
                 rest = path[len(f"{repo}/actions/runs/"):].split("/")
-                run = self.runs.get(int(rest[0]))
+                run = self.runs.get(int(rest[0])) or next(
+                    (c for c in self.checks.values() if c["id"] == int(rest[0])), None)
                 if run is None:
                     return self._json(404, {})
+                if rest[1:] == ["jobs"]:
+                    jobs = self.jobs.get(int(rest[0]), [])
+                    return self._json(200, {"total_count": len(jobs), "jobs": jobs})
                 if len(rest) == 1:
                     return self._json(200, run)
                 rows = [] if int(rest[0]) not in self.artifacts else [{
@@ -184,6 +234,9 @@ class FakeGitHub:
                 row = {"id": len(self.writes), **payload, "creator": {"login": login}}
                 self.statuses.setdefault(sha, []).insert(0, row)
                 return self._json(201, row)
+            if path.endswith(("/rerun", "/rerun-failed-jobs")):
+                self.reruns.append((int(path.split("/")[-2]), path.rsplit("/", 1)[1]))
+                return self._json(201, {})
             if path == f"{repo}/actions/workflows/{service_mod.PRODUCER_WORKFLOW_FILE}/dispatches":
                 self.dispatches.append(payload)
                 return HttpResponse(204, {}, b"")
@@ -252,7 +305,7 @@ def world(tmp_path):
         read = GitHubRestTransport(gh, repository=REPO, token_source=lambda: "read-token")
         status = GitHubRestTransport(gh, repository=REPO, token_source=lambda: "status-token")
         intake = OwnerAuthorizedIntake(
-            transport=HostGitHubReadTransport(read_json=read.read_json),
+            transport=HostGitHubReadTransport(read_json=strict_owner_read_json(read.read_json)),
             key=APPROVAL_KEY, clock=clock)
         store = ProtectedApprovalState(state / "approvals.db", original_is_active=intake.original_is_active)
         return service_mod.Ckr6AutonomyService(
@@ -295,7 +348,7 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     assert {login for login, _ in world.gh.writes} == {"agent-os-ckr6-host", WRITER}
     status_writes = [p for login, p in world.gh.writes if "/statuses/" in p]
     assert all(login == WRITER for login, p in world.gh.writes if "/statuses/" in p)
-    assert len(status_writes) == 4  # pending + success for A, then for B
+    assert len(status_writes) == 6  # per head: evaluation required, publishing, success
     assert world.gh.unauthenticated_artifact_reads >= 2
 
     # Independently re-verify the latest-head result from provider evidence.
@@ -346,8 +399,10 @@ def test_owner_revocation_stops_the_next_head(world):
     world.authorize(approval, active=False)  # owner's revocation record
     world.gh.head = B
     world.tick()
-    assert [o.state for o in world.host.reconcile()] == ["blocked"]
-    assert world.gh.dispatches == [] and world.gh.success_heads() == [A]
+    assert [o.state for o in world.host.reconcile()] == ["withdrawn"]
+    # no new work, and the earlier published result no longer reads as success
+    assert world.gh.dispatches == [] and world.gh.success_heads() == []
+    assert world.gh.statuses[A][0]["state"] == "failure"
 
 
 def test_revocation_between_production_and_publication_blocks_result(world):
@@ -501,13 +556,13 @@ def test_crash_after_success_before_queue_completion_recovers_once(world, monkey
         world.host.reconcile()
     monkeypatch.undo()
     assert world.gh.success_heads() == [A]
-    writes = len(world.gh.writes)
+    statuses = list(world.gh.statuses[A])
 
     world.tick(30)
     assert world.host.reconcile()[0].state == "idle"  # lease still held
     world.tick(600)  # lease expired: restart recovery
     assert world.host.reconcile()[0].state == "verified-current-head"
-    assert len(world.gh.writes) == writes  # no duplicate/downgrading status write
+    assert world.gh.statuses[A] == statuses  # no duplicate/downgrading status write
     assert world.host.reconcile()[0].state == "idle"
 
 
