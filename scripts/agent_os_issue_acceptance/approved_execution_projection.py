@@ -12,7 +12,6 @@ from scripts.agent_os_execution_capabilities import (
 )
 
 from .approval_records import (
-    APPROVAL_INVALIDATION_REASON_CODES,
     APPROVAL_RECORD_SUPPORTED_SCHEMA_VERSIONS,
     ApprovalApplicabilityResult,
     ApprovalKind,
@@ -24,10 +23,14 @@ from .approval_records import (
     _cohorts,
     _decode_transport_payload,
     _optional_timestamp,
+    _reason_codes,
     _reconstruct_transport_cohort,
     _require_exact_transport_keys,
     _require_fixed_false,
     _require_string_array,
+    _sha40,
+    _sha256,
+    _strings,
     _text,
     _timestamp,
     compute_current_approval_binding,
@@ -43,8 +46,6 @@ _APPROVAL_ID_RE = re.compile(r"^approval:[0-9a-f]{64}$")
 _APPROVAL_REVISION_RE = re.compile(r"^approval-revision:[0-9a-f]{64}$")
 _PROPOSAL_ID_RE = re.compile(r"^draft-task-proposal:[0-9a-f]{64}$")
 _ISSUEPLAN_ID_RE = re.compile(r"^issueplan-current-state:[0-9a-f]{64}$")
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _RESULT_STATUSES = frozenset(
     {"complete", "stale", "blocked", "invalid", "needs-decision"}
 )
@@ -425,39 +426,9 @@ def _failure(
     return ApprovedExecutionProjectionResult(status, None, reasons, details)
 
 
-def _strings(
-    values: tuple[str, ...], name: str, *, allow_empty: bool
-) -> tuple[str, ...]:
-    if isinstance(values, str):
-        raise TypeError(f"{name} must be a sequence")
-    result = tuple(sorted(set(values)))
-    if (not allow_empty and not result) or not all(
-        isinstance(item, str) and item for item in result
-    ):
-        raise ValueError(f"{name} must contain non-empty strings")
-    return result
-
-
-def _reason_codes(values: tuple[str, ...]) -> tuple[str, ...]:
-    if isinstance(values, str):
-        raise TypeError("reason_codes must be a sequence")
-    result = tuple(sorted(set(values)))
-    if not set(result) <= APPROVAL_INVALIDATION_REASON_CODES:
-        raise ValueError("reason_codes must use the ratified vocabulary")
-    return result
-
-
 def _matches(value: object, pattern: re.Pattern[str], name: str) -> None:
     if not isinstance(value, str) or not pattern.fullmatch(value):
         raise ValueError(f"{name} is malformed")
-
-
-def _sha40(value: object, name: str) -> None:
-    _matches(value, _SHA40_RE, name)
-
-
-def _sha256(value: object, name: str) -> None:
-    _matches(value, _SHA256_RE, name)
 
 
 _PROJECTION_TRANSPORT_KEYS = frozenset(

@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from enum import Enum
 from typing import Any, Literal
@@ -905,12 +905,7 @@ def _semantic_subject_payload(
         "planning_result_digest": binding.planning_result_digest,
         "supplied_node_ids": list(binding.supplied_node_ids),
         "cohort_summaries": [
-            {
-                "node_ids": list(cohort.node_ids),
-                "classification": cohort.classification,
-                "reason_codes": list(cohort.reason_codes),
-            }
-            for cohort in binding.cohort_summaries
+            _cohort_transport_payload(cohort) for cohort in binding.cohort_summaries
         ],
         "issueplan_current_state_evidence_id": (
             binding.issueplan_current_state_evidence_id
@@ -1234,6 +1229,8 @@ def _cohorts(values: Iterable[HandoffCohort]) -> tuple[HandoffCohort, ...]:
 def _strings(
     values: Iterable[str], name: str, *, allow_empty: bool
 ) -> tuple[str, ...]:
+    if isinstance(values, str):
+        raise TypeError(f"{name} must be a sequence")
     result = tuple(sorted(set(values)))
     if (not allow_empty and not result) or not all(
         isinstance(item, str) and item for item in result
@@ -1555,35 +1552,22 @@ def _approval_record_transport_payload(record: ApprovalRecord) -> dict[str, Any]
 
 
 def _approval_binding_values_from_transport(raw: Mapping[str, Any]) -> dict[str, Any]:
-    for name in ("supplied_node_ids", "allowed_files", "forbidden_paths", "required_tests"):
-        _require_string_array(raw[name], name)
+    # Derive constructor values from the ApprovalBinding inventory, mirroring
+    # reconstruct_approved_execution_projection; the caller has already
+    # enforced the exact transport key set, so every field is present.
+    arrays = {
+        name: _require_string_array(raw[name], name)
+        for name in ("supplied_node_ids", "allowed_files", "forbidden_paths", "required_tests")
+    }
     cohorts_raw = raw["cohort_summaries"]
     if not isinstance(cohorts_raw, list):
         raise ValueError("cohort_summaries must be a JSON array")
     cohorts = tuple(_reconstruct_transport_cohort(item) for item in cohorts_raw)
-    return {
-        "proposal_version": raw["proposal_version"],
-        "proposal_id": raw["proposal_id"],
-        "handoff_digest": raw["handoff_digest"],
-        "graph_digest": raw["graph_digest"],
-        "planning_result_digest": raw["planning_result_digest"],
-        "repository": raw["repository"],
-        "base_branch": raw["base_branch"],
-        "evaluated_repository_sha": raw["evaluated_repository_sha"],
-        "evaluator_commit_sha": raw["evaluator_commit_sha"],
-        "supplied_node_ids": tuple(raw["supplied_node_ids"]),
-        "cohort_summaries": cohorts,
-        "issueplan_current_state_evidence_id": raw["issueplan_current_state_evidence_id"],
-        "repository_state_evidence_id": raw["repository_state_evidence_id"],
-        "repository_evidence_type": raw["repository_evidence_type"],
-        "tested_repository_sha": raw["tested_repository_sha"],
-        "source_snapshot_fingerprint": raw["source_snapshot_fingerprint"],
-        "scanner_result_fingerprint": raw["scanner_result_fingerprint"],
-        "implementation_contract_fingerprint": raw["implementation_contract_fingerprint"],
-        "allowed_files": tuple(raw["allowed_files"]),
-        "forbidden_paths": tuple(raw["forbidden_paths"]),
-        "required_tests": tuple(raw["required_tests"]),
+    values = {
+        item.name: raw[item.name] for item in fields(ApprovalBinding) if item.init
     }
+    values.update(arrays, cohort_summaries=cohorts)
+    return values
 
 
 def _cohort_transport_payload(cohort: HandoffCohort) -> dict[str, Any]:
