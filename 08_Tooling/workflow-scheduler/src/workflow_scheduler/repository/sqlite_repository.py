@@ -807,7 +807,7 @@ class SQLiteRepository:
                      "is_transient": False}
                 )
                 self._insert_event(
-                    conn, event, task_id, row["workflow_id"], {
+                    conn.cursor(), event, task_id, row["workflow_id"], {
                         "__workflow_scheduler_audit_envelope_version__": 1,
                         "timestamp": updated,
                         "event_type": event,
