@@ -919,3 +919,73 @@ def test_store_without_claim_methods_is_rejected_at_construction():
 
     with pytest.raises(TypeError, match="claim"):
         GovernedResumeBindings(lambda _: None, lambda _: None, completion_store=ReceiptOnlyStore())
+
+
+@pytest.mark.parametrize("failing_read", [1, 2])
+def test_receipt_lookup_failure_at_each_claim_boundary_is_fail_closed(failing_read):
+    """The shared read helper preserves the pre-claim and post-claim fences."""
+    class FailNthReadStore(FakeCompletionStore):
+        def __init__(self):
+            super().__init__()
+            self.lookups = 0
+            self.releases = []
+
+        def find_completed(self, handoff_id):
+            self.lookups += 1
+            if self.lookups == failing_read:
+                raise OSError("private receipt store error")
+            return None
+
+        def release_claim(self, handoff_id, run_id):
+            self.releases.append((handoff_id, run_id))
+            return super().release_claim(handoff_id, run_id)
+
+    store = FailNthReadStore()
+    dispatched = []
+    payload = json.loads(run_governed_resume(
+        ["--handoff-id", H],
+        bindings=_admitted_bindings(dispatched.append, completion_store=store),
+    ))
+
+    assert payload["status"] == "needs-decision"
+    assert payload["reason_codes"] == ["completion-receipt-unavailable"]
+    assert payload["scheduler_dispatch_count"] == 0
+    assert dispatched == []
+    assert store.lookups == failing_read
+    assert store.find_claim(H) is None
+    assert len(store.releases) == (0 if failing_read == 1 else 1)
+
+
+def test_receipt_lookup_failure_after_foreign_claim_does_not_release_other_owner():
+    """A timeout's recheck cannot release or replace another delivery's claim."""
+    class PostWaitOutageStore(FakeCompletionStore):
+        def __init__(self):
+            super().__init__()
+            self._claims[H] = {"handoff_id": H, "run_id": "a" * 32}
+            self.lookups = 0
+            self.waits = 0
+
+        def find_completed(self, handoff_id):
+            self.lookups += 1
+            if self.lookups == 2:
+                raise OSError("post-wait readback failed")
+            return None
+
+        def wait_for_completed(self, handoff_id, *, timeout_seconds):
+            self.waits += 1
+            return None
+
+    store = PostWaitOutageStore()
+    dispatched = []
+    payload = json.loads(run_governed_resume(
+        ["--handoff-id", H],
+        bindings=_admitted_bindings(
+            dispatched.append, completion_store=store, claim_wait_seconds=0,
+        ),
+    ))
+    assert payload["status"] == "needs-decision"
+    assert payload["reason_codes"] == ["completion-receipt-unavailable"]
+    assert payload["scheduler_dispatch_count"] == 0
+    assert store.lookups == 2 and store.waits == 1
+    assert store.find_claim(H)["run_id"] == "a" * 32
+    assert dispatched == []
