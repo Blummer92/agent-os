@@ -628,7 +628,12 @@ class WorkflowSchedulerCLI:
                     completed.add(task.id)
                 elif result.status == "retry_scheduled":
                     retry_pending.add(task.id)
-                elif {"lease_acquisition", "task_state_conflict"}.intersection(result.checks_failed):
+                elif (
+                    "external_execution_outcome_uncertain" in result.blockers
+                    or {"lease_acquisition", "task_state_conflict"}.intersection(result.checks_failed)
+                ):
+                    # An unconfirmed external outcome retains the running claim;
+                    # never classify it as a terminal blocked task.
                     reconcile_task(task.id)
                 elif result.status == "blocked" and result.blockers in (
                     [StopConditionChecker.APPROVAL_ENGINE_DEFERRED], ["adapter_approval_required"],
@@ -673,7 +678,18 @@ class WorkflowSchedulerCLI:
                 )
             # No failure or completion is inferred from a lost claim.
             # The winning runner remains responsible for reconciliation.
-            reason = "tasks_executing_elsewhere" if in_flight_elsewhere else "task_state_conflict"
+            # An unknown worker outcome is different from an ordinary peer
+            # still executing. Both retain the claim and forbid redispatch.
+            unconfirmed = sorted(
+                t.id for t in live_tasks
+                if t.id in in_flight_elsewhere
+                and t.payload.get("external_execution_state") == "unconfirmed"
+            )
+            reason = (
+                "external_execution_outcome_uncertain" if unconfirmed
+                else "tasks_executing_elsewhere" if in_flight_elsewhere
+                else "task_state_conflict"
+            )
             return self._format_response(
                 status="blocked",
                 blockers=[reason],
@@ -681,6 +697,7 @@ class WorkflowSchedulerCLI:
                 next_owner="system",
                 workflow_id=workflow_id,
                 in_flight_task_ids=sorted(in_flight_elsewhere),
+                unreconciled_task_ids=unconfirmed,
                 conflict_task_ids=sorted(state_conflicts),
             )
 
