@@ -466,14 +466,15 @@ def test_host_github_transport_reports_an_incomplete_comment_source_truthfully()
     """A bounded read that could not see every comment is never called complete."""
     comment = {
         "id": 1,
-        "user": {"login": "Blummer92"},
+        "user": {"login": "Blummer92", "id": 32861845},
         "created_at": "2026-08-21T12:00:00Z",
+        "updated_at": "2026-08-21T12:00:00Z",
         "body": "not an authorization record",
     }
 
     def read_json(path, parameters):
         if path == "/repos/Blummer92/agent-os":
-            return {"owner": {"login": "Blummer92", "type": "User"}}
+            return {"owner": {"login": "Blummer92", "id": 32861845, "type": "User"}}
         return [dict(comment, id=index + 1) for index in range(ghread.COMMENTS_PAGE_SIZE)]
 
     transport = ghread.HostGitHubReadTransport(read_json=read_json, max_comment_pages=1)

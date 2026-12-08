@@ -34,11 +34,9 @@ from scripts.agent_os_issue_acceptance import (  # noqa: E402
     PlanningBindingEvidence,
     build_planning_binding_evidence,
     HandoffCohort,
-    SchedulerPlanningHandoff,
     build_approval_candidate,
     build_issueplan_current_state_evidence,
     compute_current_approval_binding,
-    compute_handoff_digest,
     compute_planning_binding_fingerprint,
     compute_semantic_approval_subject,
     evaluate_approval_applicability,
@@ -54,12 +52,12 @@ from scripts.agent_os_issue_acceptance.issueplan_scanner import (  # noqa: E402
 )
 from workflow_scheduler.planning import build_draft_task_proposals  # noqa: E402
 
+from approval_projection_fixtures import planning_handoff_fixture  # noqa: E402
+
 HEAD_SHA = "a" * 40
 BASE_SHA = "b" * 40
 EVALUATOR_SHA = "d" * 40
 OTHER_SHA = "e" * 40
-GRAPH_DIGEST = "1" * 64
-PLANNING_DIGEST = "2" * 64
 CONTRACT_DIGEST = "3" * 64
 CREATED_AT = "2026-07-20T12:00:00Z"
 APPROVED_AT = "2026-07-20T12:10:00Z"
@@ -67,46 +65,7 @@ EXPIRES_AT = "2026-07-20T13:00:00Z"
 
 
 def _handoff(**changes):
-    payload = {
-        "contract_version": "0.2.0",
-        "planning_result_version": "0.1.0",
-        "evaluator_commit_sha": EVALUATOR_SHA,
-        "repository": "blummer92/agent-os",
-        "base_branch": "main",
-        "evaluated_repository_sha": HEAD_SHA,
-        "supplied_node_ids": ["issue-398"],
-        "graph_digest": GRAPH_DIGEST,
-        "planning_result_digest": PLANNING_DIGEST,
-        "cohort_summaries": [
-            {
-                "node_ids": ["issue-398"],
-                "classification": "parallel-candidate",
-                "reason_codes": ["covered-no-deterministic-conflict"],
-            }
-        ],
-        "planning_scope": "supplied-graph-only",
-        "execution_authorized": False,
-        "created_at": "2026-07-20T11:00:00Z",
-        "handoff_digest": "0" * 64,
-    }
-    payload.update(changes)
-    payload["handoff_digest"] = compute_handoff_digest(payload)
-    return SchedulerPlanningHandoff(
-        contract_version=payload["contract_version"],
-        planning_result_version=payload["planning_result_version"],
-        evaluator_commit_sha=payload["evaluator_commit_sha"],
-        repository=payload["repository"],
-        base_branch=payload["base_branch"],
-        evaluated_repository_sha=payload["evaluated_repository_sha"],
-        supplied_node_ids=tuple(payload["supplied_node_ids"]),
-        graph_digest=payload["graph_digest"],
-        planning_result_digest=payload["planning_result_digest"],
-        cohort_summaries=tuple(
-            HandoffCohort(**item) for item in payload["cohort_summaries"]
-        ),
-        created_at=payload["created_at"],
-        handoff_digest=payload["handoff_digest"],
-    )
+    return planning_handoff_fixture("issue-398", **changes)
 
 
 def _issueplan(
