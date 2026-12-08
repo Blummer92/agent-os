@@ -141,3 +141,88 @@ def select_qa_risk(request: QaRiskRequest) -> QaRiskPlan:
         head_sha=request.head_sha, risk=risk, capabilities=capabilities,
         reasons=tuple(sorted(reasons)), changed_paths=paths,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class QaValidationProjection:
+    """Canonical command plan plus independently required QA capabilities.
+
+    The existing #remote-validation selector owns command selection. This
+    projection never upgrades a static or focused plan by inventing commands.
+    Missing capabilities remain explicit until a qualified runner reports them.
+    """
+
+    risk_plan: QaRiskPlan
+    canonical_validation_plan_id: str
+    canonical_profile: str
+    canonical_commands: tuple[str, ...]
+    missing_capabilities: tuple[str, ...]
+    blockers: tuple[str, ...]
+    execution_authorized: bool = False
+    qa_passed: bool = False
+    acceptance_authorized: bool = False
+
+
+def project_qa_validation(
+    request: QaRiskRequest,
+    *,
+    pull_request: int,
+    rule_map: dict[str, object],
+) -> QaValidationProjection:
+    """Reuse the canonical selector and refuse fake risk-coverage claims.
+
+    The caller supplies authenticated exact changed paths, prior outcomes,
+    and the already-reviewed canonical validation rule map. This is pure
+    planning, not a GitHub read, worker dispatch, or result attestation.
+    """
+    from scripts.agent_os_remote_validation import (
+        SelectionInput,
+        select_validation_plan,
+        validate_validation_plan,
+        validation_plan_id,
+    )
+
+    if type(pull_request) is not int or pull_request <= 0:
+        raise ValueError("qa-pr-binding-invalid")
+    risk = select_qa_risk(request)
+    canonical = select_validation_plan(
+        SelectionInput(
+            repository=request.repository,
+            pull_request=pull_request,
+            base_sha=request.base_sha,
+            head_sha=request.head_sha,
+            changed_files=risk.changed_paths,
+        ),
+        rule_map,
+    )
+    if validate_validation_plan(canonical):
+        raise ValueError("qa-canonical-validation-plan-invalid")
+    if (
+        canonical.repository != risk.repository
+        or canonical.base_sha != risk.base_sha
+        or canonical.head_sha != risk.head_sha
+    ):
+        raise ValueError("qa-canonical-identity-drift")
+
+    # This selector does not assume which tests actually ran. Even the static
+    # and focused profiles are only planned, not executed. Specialized QA is
+    # outside the canonical fixed-command plan until a capable provider binds
+    # real exact-head execution evidence.
+    blockers = []
+    if canonical.profile == "manual-review":
+        blockers.append("qa-canonical-selection-requires-review")
+    if canonical.profile == "static" and risk.risk != "low":
+        blockers.append("qa-risk-exceeds-static-validation")
+    if risk.risk == "high":
+        blockers.append("qa-specialized-capabilities-not-dispatched")
+    elif risk.risk == "medium":
+        blockers.append("qa-independent-verification-not-dispatched")
+
+    return QaValidationProjection(
+        risk_plan=risk,
+        canonical_validation_plan_id=validation_plan_id(canonical),
+        canonical_profile=canonical.profile,
+        canonical_commands=canonical.commands,
+        missing_capabilities=risk.capabilities,
+        blockers=tuple(blockers),
+    )
