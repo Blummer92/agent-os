@@ -13,7 +13,7 @@ from typing import Any, Callable, Mapping
 
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .github_transport import bind_live_pull_request
-from .task_approval import approval_from_payload
+from .task_approval import _read_criteria, approval_from_payload
 from .autonomous_producer import (
     DirectCkr6Blocked, produce_direct_head,
     decode_direct_receipt as _decode_receipt,
@@ -87,11 +87,12 @@ def verify_completed_head(
     # The protected reads above can revalidate the owner over the network.
     # Do not return an earlier head observation as current after those reads.
     try:
+        approval = approval_from_payload(receipt.payload["approval"])
+        _read_criteria(transport, approval)
         current = bind_live_pull_request(
             transport.read_pull(pr_number), repository=repository,
             pr_number=pr_number, head_sha=head_sha,
-            issue_number=receipt.payload["issue_number"])
-        approval = approval_from_payload(receipt.payload["approval"])
+            issue_number=approval.issue_number)
         if current != (approval.head_ref, approval.base_ref, approval.base_sha):
             raise ValueError
     except Exception:

@@ -997,3 +997,21 @@ def test_protected_reader_rechecks_base_after_status_readback(world, monkeypatch
     monkeypatch.setattr(world.host, "read_status", read_then_change_base)
     with pytest.raises(ValueError, match="ckr6-aggregate-approval-or-head-changed"):
         world.host.verify_completed(PR, A)
+
+
+def test_protected_reader_rechecks_issue_after_status_readback(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    assert world.host.verify_completed(PR, A).head_sha == A
+    read_status = world.host.read_status
+
+    def read_then_change_issue(*args):
+        confirmed = read_status(*args)
+        world.gh.issue_body += "\n- [ ] Additional approval criterion\n"
+        return confirmed
+
+    monkeypatch.setattr(world.host, "read_status", read_then_change_issue)
+    writes = list(world.gh.writes)
+    with pytest.raises(ValueError, match="ckr6-aggregate-approval-or-head-changed"):
+        world.host.verify_completed(PR, A)
+    assert world.gh.writes == writes
