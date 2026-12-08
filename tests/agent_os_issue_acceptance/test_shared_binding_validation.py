@@ -189,6 +189,26 @@ def test_shared_normalisation_orders_cohorts_identically_on_both_constructors():
     assert binding.required_tests == projection.required_tests
 
 
+@pytest.mark.parametrize(
+    "field",
+    (
+        "repository_state_evidence_id",
+        "handoff_digest",
+        "graph_digest",
+        "planning_result_digest",
+        "source_snapshot_fingerprint",
+        "scanner_result_fingerprint",
+        "implementation_contract_fingerprint",
+        "evaluated_repository_sha",
+        "evaluator_commit_sha",
+        "tested_repository_sha",
+    ),
+)
+def test_each_shared_digest_field_is_validated(which, field):
+    with pytest.raises(ValueError, match=f"^{field} must be"):
+        _build(which, **{field: "invalid"})
+
+
 # Group 2 — bare-string arrays (4 fields x 2 ctors = 8 cases).
 @pytest.mark.parametrize(
     "field,value",

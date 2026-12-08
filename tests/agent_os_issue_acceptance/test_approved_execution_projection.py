@@ -1143,40 +1143,109 @@ def test_projection_wire_has_independent_canonical_bytes_and_content_id() -> Non
 
 
 @pytest.mark.parametrize("entrypoint", ("projection", "result"))
-def test_reconstruct_accepts_immutable_top_level_mapping_without_authority(
-    entrypoint: str,
-) -> None:
+def test_reconstruct_preserves_supported_top_level_payload_types(entrypoint: str) -> None:
     result = _build()
-    projection = result.projection
-    assert projection is not None
     if entrypoint == "projection":
-        encoded = serialize_approved_execution_projection(projection)
-        payload = json.loads(encoded)
-        restored = approved_execution_projection.reconstruct_approved_execution_projection(
-            MappingProxyType(payload)
-        )
-        assert serialize_approved_execution_projection(restored) == encoded
-        constructor = approved_execution_projection.reconstruct_approved_execution_projection
+        assert result.projection is not None
+        value = result.projection
+        serialize = serialize_approved_execution_projection
+        reconstruct = approved_execution_projection.reconstruct_approved_execution_projection
     else:
-        encoded = approved_execution_projection.serialize_approved_execution_projection_result(
-            result
+        value = result
+        serialize = approved_execution_projection.serialize_approved_execution_projection_result
+        reconstruct = approved_execution_projection.reconstruct_approved_execution_projection_result
+
+    encoded = serialize(value)
+    payload = json.loads(encoded)
+    for supported in (payload, encoded, encoded.decode("utf-8")):
+        assert serialize(reconstruct(supported)) == encoded
+    with pytest.raises(TypeError, match="must be bytes, string, or mapping"):
+        reconstruct(MappingProxyType(payload))
+
+
+@pytest.mark.parametrize(
+    "reconstruct",
+    (
+        approved_execution_projection.reconstruct_approved_execution_projection,
+        approved_execution_projection.reconstruct_approved_execution_projection_result,
+    ),
+    ids=("projection", "result"),
+)
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    (
+        (b"\xff", "must be UTF-8 JSON"),
+        ("{", "must contain valid JSON"),
+        ("[]", "must contain a JSON object"),
+    ),
+)
+def test_projection_reconstructors_reject_invalid_transport(reconstruct, payload, message):
+    with pytest.raises(ValueError, match=message):
+        reconstruct(payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    (
+        ("proposal_id", "invalid", "proposal_id is malformed"),
+        ("approval_id", "invalid", "approval_id is malformed"),
+        ("approval_revision", "invalid", "approval_revision is malformed"),
+        ("issueplan_current_state_evidence_id", "invalid", "issueplan_current_state_evidence_id"),
+        ("repository", "single-component", "repository must use owner/name form"),
+        ("proposal_version", "", "proposal_version"),
+        ("base_branch", "", "base_branch"),
+        ("approval_authorizer_id", "", "approval_authorizer_id"),
+        ("approval_decision_id", "", "approval_decision_id"),
+        ("approval_kind", "unknown", "approval_kind is unsupported"),
+        ("approval_state", "pending", "projection requires approved approval state"),
+        ("approval_revision_number", 1, "requires a decision revision"),
+        ("approval_decision_at", "invalid", "approval_decision_at"),
+        ("approval_expires_at", "invalid", "approval_expires_at"),
+        ("approval_supersedes_id", "invalid", "approval_supersedes_id is malformed"),
+        ("repository_evidence_type", "unknown", "repository_evidence_type is unsupported"),
+        ("projected_at", "invalid", "projected_at"),
+    ),
+)
+def test_projection_constructor_checks_each_field(field, value, message):
+    projection = _build().projection
+    assert projection is not None
+
+    with pytest.raises(ValueError, match=message):
+        replace(projection, **{field: value})
+
+
+@pytest.mark.parametrize(
+    ("status", "has_projection", "reason_codes", "message"),
+    (
+        ("unexpected", False, (), "unsupported projection result status"),
+        ("complete", False, (), "complete result requires one projection"),
+        ("complete", True, ("candidate.changed",), "complete result cannot carry reason codes"),
+        ("stale", True, ("candidate.changed",), "non-complete result cannot carry a projection"),
+        ("stale", False, (), "non-complete result requires reason codes"),
+    ),
+)
+def test_projection_result_constructor_checks_status_shape(
+    status, has_projection, reason_codes, message
+):
+    projection = _build().projection if has_projection else None
+
+    with pytest.raises(ValueError, match=message):
+        approved_execution_projection.ApprovedExecutionProjectionResult(
+            status, projection, reason_codes
         )
-        payload = json.loads(encoded)
-        restored = approved_execution_projection.reconstruct_approved_execution_projection_result(
-            MappingProxyType(payload)
-        )
-        assert (
-            approved_execution_projection.serialize_approved_execution_projection_result(restored)
-            == encoded
-        )
-        constructor = approved_execution_projection.reconstruct_approved_execution_projection_result
-    for name in ("authoritative", "execution_authorized", "side_effects_performed"):
-        forged = dict(payload)
-        forged[name] = True
-        with pytest.raises(ValueError):
-            constructor(MappingProxyType(forged))
-    expanded = dict(payload)
-    expanded["unrecognized_authority"] = True
-    with pytest.raises(ValueError, match="unknown fields"):
-        constructor(MappingProxyType(expanded))
+
+
+def test_projection_result_serialization_preserves_utf8_and_framing() -> None:
+    result = approved_execution_projection.ApprovedExecutionProjectionResult(
+        "stale", None, ("candidate.changed",), ("révision",)
+    )
+    encoded = approved_execution_projection.serialize_approved_execution_projection_result(
+        result
+    )
+
+    assert "révision".encode("utf-8") in encoded
+    assert encoded.endswith(b"}\n")
+    assert approved_execution_projection.reconstruct_approved_execution_projection_result(
+        encoded
+    ) == result
 

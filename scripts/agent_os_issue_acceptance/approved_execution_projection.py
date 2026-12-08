@@ -448,12 +448,20 @@ _PROJECTION_RESULT_TRANSPORT_KEYS = frozenset(
 )
 
 
+def _decode_projection_transport_payload(
+    payload: bytes | str | dict[str, Any], name: str
+) -> Mapping[str, Any]:
+    if not isinstance(payload, (bytes, str, dict)):
+        raise TypeError(f"{name} must be bytes, string, or mapping")
+    return _decode_transport_payload(payload, name)
+
+
 def reconstruct_approved_execution_projection(
     payload: bytes | str | dict[str, Any],
 ) -> ApprovedExecutionProjection:
     """Strictly reconstruct one projection and reverify its supplied identity."""
 
-    raw = _decode_transport_payload(payload, "approved execution projection")
+    raw = _decode_projection_transport_payload(payload, "approved execution projection")
     _require_exact_transport_keys(
         raw, _PROJECTION_TRANSPORT_KEYS, "approved execution projection"
     )
@@ -510,7 +518,7 @@ def reconstruct_approved_execution_projection_result(
 ) -> ApprovedExecutionProjectionResult:
     """Strictly reconstruct one projection result without creating authority."""
 
-    raw = _decode_transport_payload(payload, "projection result")
+    raw = _decode_projection_transport_payload(payload, "projection result")
     _require_exact_transport_keys(
         raw, _PROJECTION_RESULT_TRANSPORT_KEYS, "projection result"
     )
