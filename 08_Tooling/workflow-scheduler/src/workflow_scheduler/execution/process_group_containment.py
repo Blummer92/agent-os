@@ -363,7 +363,7 @@ class InvocationProcessGroup:
                 stderr=subprocess.PIPE,
                 preexec_fn=(lambda: _apply_rlimits_in_child(validated)) if validated else None,
             )
-        except OSError as exc:
+        except (OSError, subprocess.SubprocessError) as exc:
             raise ProcessGroupLaunchError(f"could not spawn {argv[0]!r}: {exc}") from exc
         try:
             pgid = os.getpgid(proc.pid)

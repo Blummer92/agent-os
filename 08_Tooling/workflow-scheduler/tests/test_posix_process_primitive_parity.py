@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -109,42 +110,6 @@ def test_survivor_semantics_still_exclude_zombies_and_other_groups(
     assert posix._pgid_live_survivors(900) == [1]
 
 
-@pytest.mark.parametrize(
-    ("rlimits", "fragment"),
-    (
-        ({"UNKNOWN_RLIMIT": (1, 2)}, "unknown rlimit key"),
-        ({"RLIMIT_CPU": (True, 2)}, "must map to a (soft, hard) int pair"),
-        ({"RLIMIT_CPU": (2, -2)}, "bounds must be >= -1"),
-        ({"RLIMIT_CPU": (1,)}, "must map to a (soft, hard) int pair"),
-    ),
-)
-def test_rlimit_validation_keeps_both_typed_pre_spawn_refusals(
-    monkeypatch: pytest.MonkeyPatch,
-    rlimits: dict[object, tuple],
-    fragment: str,
-) -> None:
-    def fail_spawn(*args: object, **kwargs: object) -> None:
-        raise AssertionError("never spawn on invalid rlimits")
-    monkeypatch.setattr(posix.subprocess, "Popen", fail_spawn)
-    with pytest.raises(posix.PosixProcessAdapterError) as posix_error:
-        posix._validate_rlimits(rlimits)
-    with pytest.raises(group.ProcessGroupLaunchError) as group_error:
-        group._validate_rlimits(rlimits)
-    assert fragment in str(posix_error.value)
-    assert fragment in str(group_error.value)
-
-
-def test_resource_unavailable_preserves_distinct_error_types(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(posix, "_resource", None)
-    monkeypatch.setattr(group, "_resource", None)
-    with pytest.raises(posix.PosixProcessAdapterError, match="resource module"):
-        posix._resolve_rlimit_key("RLIMIT_CPU")
-    with pytest.raises(group.ProcessGroupLaunchError, match="resource module"):
-        group._resolve_rlimit_key("RLIMIT_CPU")
-
-
 def test_shared_cgroup_probe_uses_same_bounded_venue_checks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -185,16 +150,21 @@ def test_distinct_rlimit_preexec_hooks_remain_in_their_original_modules() -> Non
     ("rlimits", "message"),
     (
         ({"RLIMIT_NO_SUCH_LIMIT": (1, 2)}, "unknown rlimit key"),
+        ({"RUSAGE_SELF": (1, 2)}, "unknown rlimit key"),
+        ({10**6: (1, 2)}, "unknown rlimit key"),
+        ({"RLIMIT_CPU": (2, 1)}, "soft bound must not exceed hard bound"),
+        ({"RLIMIT_CPU": (-1, 1)}, "soft bound must not exceed hard bound"),
         ({"RLIMIT_CPU": (True, 2)}, "must map to a (soft, hard) int pair"),
         ({"RLIMIT_CPU": (1,)}, "must map to a (soft, hard) int pair"),
         ({"RLIMIT_CPU": (1.5, 2)}, "must map to a (soft, hard) int pair"),
         ({"RLIMIT_CPU": (2, -2)}, "bounds must be >= -1"),
+        (None, "the resource module is unavailable"),
     ),
 )
 @pytest.mark.parametrize("surface", ("bounded", "invocation"))
 def test_public_launch_rejects_invalid_rlimits_before_popen(
     monkeypatch: pytest.MonkeyPatch,
-    rlimits: dict[object, tuple],
+    rlimits: dict[object, tuple] | None,
     message: str,
     surface: str,
 ) -> None:
@@ -202,6 +172,11 @@ def test_public_launch_rejects_invalid_rlimits_before_popen(
     def unexpected_spawn(*args: object, **kwargs: object) -> None:
         raise AssertionError("Popen reached with invalid rlimits")
 
+    if os.name != "posix":
+        pytest.skip("public resource-limit launch tests require POSIX")
+    if rlimits is None:
+        monkeypatch.setattr(posix if surface == "bounded" else group, "_resource", None)
+        rlimits = {"RLIMIT_CPU": (1, 2)}
     monkeypatch.setattr(posix.subprocess, "Popen", unexpected_spawn)
     if surface == "bounded":
         with pytest.raises(posix.PosixProcessAdapterError, match=re.escape(message)):
@@ -215,6 +190,23 @@ def test_public_launch_rejects_invalid_rlimits_before_popen(
                 rlimits=rlimits,
                 invocation_id="mutation-boundary-rejection",
             )
+
+
+def test_invocation_child_setup_failure_keeps_typed_launch_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_preexec(*args: object, **kwargs: object) -> None:
+        assert callable(kwargs["preexec_fn"])
+        raise subprocess.SubprocessError("Exception occurred in preexec_fn.")
+
+    if group._resource is None:
+        pytest.skip("POSIX resource module unavailable")
+    monkeypatch.setattr(group.subprocess, "Popen", fail_preexec)
+    with pytest.raises(group.ProcessGroupLaunchError, match="could not spawn") as caught:
+        group.InvocationProcessGroup.launch(
+            [sys.executable, "-c", "pass"], rlimits={"RLIMIT_CPU": (1, 2)}, invocation_id="setup"
+        )
+    assert isinstance(caught.value.__cause__, subprocess.SubprocessError)
 
 
 @pytest.mark.parametrize("module", (posix, group))
@@ -268,11 +260,12 @@ def test_public_launch_child_observes_enforced_nofile_limit(surface: str) -> Non
             rlimits={"RLIMIT_NOFILE": (limit, limit)},
             invocation_id="mutation-child-rlimit",
         ) as invocation:
+            invocation.drain(timeout=10.0)
             invocation.reap()
-            invocation.drain()
-            assert invocation._reap_status() == "reaped:exited:0"
             assert invocation._stdout_tail.decode("utf-8").strip() == f"{limit} {limit}"
-        assert invocation.containment_record()["rlimits_applied"] == {
+        record = invocation.containment_record()
+        assert record["reap_status"] == "reaped:exited:0"
+        assert record["rlimits_applied"] == {
             "RLIMIT_NOFILE": [limit, limit]
         }
     assert resource_module.getrlimit(resource_module.RLIMIT_NOFILE) == original
@@ -303,7 +296,7 @@ def test_mutation_live_group_members_are_sorted_numerically() -> None:
     ) == [3, 21, 111]
 
 
-@pytest.mark.parametrize("bounds", ((0, 0), (-1, -1)))
+@pytest.mark.parametrize("bounds", ((0, 0), (1, -1), (-1, -1)))
 def test_mutation_legal_rlimit_boundaries_are_accepted_by_both_callers(
     bounds: tuple[int, int],
 ) -> None:

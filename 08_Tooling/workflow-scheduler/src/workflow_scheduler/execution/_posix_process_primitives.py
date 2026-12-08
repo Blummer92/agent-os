@@ -22,8 +22,13 @@ def resolve_rlimit_key(
     if resource_module is None:
         raise error_type("the resource module is unavailable")
     if isinstance(key, int) and not isinstance(key, bool):
+        try:
+            # The OS can support numeric IDs Python does not name.
+            resource_module.getrlimit(key)
+        except (ValueError, OverflowError, OSError) as exc:
+            raise error_type(f"unknown rlimit key: {key!r}") from exc
         return key
-    if isinstance(key, str):
+    if isinstance(key, str) and key.startswith("RLIMIT_"):
         resolved = getattr(resource_module, key, None)
         if isinstance(resolved, int) and not isinstance(resolved, bool):
             return resolved
@@ -53,6 +58,10 @@ def validate_rlimits(
         if soft < -1 or hard < -1:
             raise error_type(
                 f"rlimit {key!r} bounds must be >= -1 (RLIM_INFINITY), got {(soft, hard)}"
+            )
+        if hard != -1 and (soft == -1 or soft > hard):
+            raise error_type(
+                f"rlimit {key!r} soft bound must not exceed hard bound, got {(soft, hard)}"
             )
         validated[resolve_key(key)] = (soft, hard)
     return validated
