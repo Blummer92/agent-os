@@ -1,5 +1,6 @@
 """Scheduler coding-worker binding and durable settlement tests."""
 from dataclasses import replace
+from datetime import datetime, timezone
 
 import pytest
 
@@ -68,6 +69,7 @@ def task_for(request, **overrides):
         idempotency_key=request.request_id,
         mode=TaskMode.PRODUCTION, production_ready=True,
         status=TaskStatus.RUNNING,
+        lease_lock=datetime.now(timezone.utc),
         payload={"coding_worker_request_id": request.request_id},
     )
     values.update(overrides)
@@ -79,7 +81,7 @@ def test_real_verified_worker_stage_only_not_parent_acceptance():
     observations = []
     result = verified_result(request)
     adapter = GovernedCodingWorkerTaskAdapter(
-        request=request,
+        request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda bound: observations.append(("invoke", bound)) or result,
         verify=lambda bound, actual: observations.append(("verify", actual)) or True,
     )
@@ -106,7 +108,7 @@ def test_invalid_task_never_invokes_worker(overrides):
     request = worker_request()
     called = []
     adapter = GovernedCodingWorkerTaskAdapter(
-        request=request,
+        request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda _: called.append("invoke"),
         verify=lambda *_: called.append("verify"),
     )
@@ -119,7 +121,8 @@ def test_worker_invocation_error_keeps_outcome_uncertain():
     def broken(_):
         raise RuntimeError("private diagnostics")
     adapter = GovernedCodingWorkerTaskAdapter(
-        request=request, invoke=broken, verify=lambda *_: True,
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=broken, verify=lambda *_: True,
     )
     with pytest.raises(ExternalExecutionOutcomeUncertain):
         adapter.execute(task_for(request))
@@ -128,7 +131,7 @@ def test_worker_invocation_error_keeps_outcome_uncertain():
 def test_missing_readback_does_not_accept_worker_self_report():
     request = worker_request()
     adapter = GovernedCodingWorkerTaskAdapter(
-        request=request,
+        request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda _: verified_result(request),
         verify=lambda *_: False,
     )
@@ -140,7 +143,7 @@ def test_cross_head_worker_result_refused_even_if_verify_would_pass():
     request = worker_request()
     checked = []
     adapter = GovernedCodingWorkerTaskAdapter(
-        request=request,
+        request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda _: verified_result(request, base_sha="c" * 40),
         verify=lambda *_: checked.append("unexpected") or True,
     )
@@ -152,7 +155,7 @@ def test_cross_head_worker_result_refused_even_if_verify_would_pass():
 def test_confirmed_worker_error_settles_as_failure():
     request = worker_request()
     adapter = GovernedCodingWorkerTaskAdapter(
-        request=request,
+        request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda _: verified_result(
             request, status=CodingWorkerStatus.EXECUTION_FAILURE,
         ),
@@ -164,7 +167,7 @@ def test_confirmed_worker_error_settles_as_failure():
 def test_reported_out_of_scope_path_is_not_success():
     request = worker_request()
     adapter = GovernedCodingWorkerTaskAdapter(
-        request=request,
+        request=request, workflow_id="workflow-4267", expected_owner="system",
         invoke=lambda _: verified_result(
             request, files_changed=(".github/workflows/bypass.yml",),
         ),
@@ -178,6 +181,7 @@ def test_unsupported_test_capability_fails_before_invocation():
     with pytest.raises(ValueError, match="implementation-stage"):
         GovernedCodingWorkerTaskAdapter(
             request=replace(request, operation=CodingWorkerOperation.TEST, request_id=""),
+            workflow_id="workflow-4267", expected_owner="system",
             invoke=lambda _: None,
             verify=lambda *_: True,
         )
