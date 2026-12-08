@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from multiprocessing import get_context
 from threading import Barrier
 import hashlib
 import hmac
@@ -33,7 +34,7 @@ from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_
 from agent_os_execution_service.host_github_read_transport import HostGitHubReadTransport
 from agent_os_execution_service.ckr6_production import autonomous_service as service_mod
 from agent_os_execution_service.ckr6_production.autonomous_aggregate import _CONTEXT, _SOURCE
-from agent_os_execution_service.ckr6_production.autonomous_dispatch import DurableHeadDispatcher
+from agent_os_execution_service.ckr6_production.autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
 from agent_os_execution_service.ckr6_production.http import HttpResponse
 from agent_os_execution_service.ckr6_production.owner_authorization import (
@@ -388,6 +389,85 @@ def test_concurrent_duplicate_wakes_reserve_only_one_producer_dispatch(world, mo
     assert sorted(out.state for out in outcomes) == ["idle", "producer-dispatched"]
     assert world.gh.dispatches == [{"ref": "main", "inputs": {"pr_number": str(PR)}}]
     assert original_due(repository=REPO, pr_number=PR, now=now) is None
+
+
+@pytest.mark.parametrize("workers", [2, 5, 10, 20])
+def test_parallel_independent_dispatch_connections_reserve_once(world, workers):
+    """All connections observe due before racing the same protected SQLite row."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=now)
+    barrier = Barrier(workers)
+
+    def reserve(_):
+        # Each worker owns a separate dispatcher and SQLite connection.
+        queue = DurableHeadDispatcher(world.state / "heads.db")
+        assert queue.due_stage(repository=REPO, pr_number=PR, now=now) == (A, "produce")
+        barrier.wait(timeout=20)
+        try:
+            queue.record_dispatch(
+                repository=REPO, pr_number=PR, head_sha=A,
+                now=now, until=now + 1800, max_dispatches=10)
+            return "reserved"
+        except DispatchBlocked as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        decisions = list(pool.map(reserve, range(workers)))
+    assert decisions.count("reserved") == 1
+    assert decisions.count("ckr6-dispatch-already-dispatched") == workers - 1
+    assert world.host._dispatcher.due_stage(repository=REPO, pr_number=PR, now=now) is None
+
+
+def _child_reserve_dispatch(db_path, barrier, output, now):
+    """Top-level fork-safe worker: no inherited in-memory dispatcher state."""
+    queue = DurableHeadDispatcher(db_path)
+    try:
+        stage = queue.due_stage(repository=REPO, pr_number=PR, now=now)
+        if stage != (A, "produce"):
+            raise AssertionError(f"unexpected stage: {stage}")
+        barrier.wait(timeout=20)
+        queue.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=now, until=now + 1800, max_dispatches=10)
+        output.put("reserved")
+    except DispatchBlocked as exc:
+        output.put(str(exc))
+    except Exception as exc:
+        output.put(f"unexpected-{type(exc).__name__}")
+
+
+def test_separate_processes_cannot_duplicate_dispatch(world):
+    """Independent processes sharing the protected DB must agree on one intent."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=now)
+    ctx = get_context("fork")
+    workers = 5
+    barrier, output = ctx.Barrier(workers), ctx.Queue()
+    procs = [ctx.Process(
+        target=_child_reserve_dispatch,
+        args=(world.state / "heads.db", barrier, output, now),
+    ) for _ in range(workers)]
+    try:
+        for proc in procs:
+            proc.start()
+        for proc in procs:
+            proc.join(timeout=30)
+        assert all(proc.exitcode == 0 for proc in procs)
+        decisions = [output.get(timeout=3) for _ in procs]
+        assert decisions.count("reserved") == 1
+        assert decisions.count("ckr6-dispatch-already-dispatched") == workers - 1
+    finally:
+        for proc in procs:
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=5)
+        output.close()
 
 
 def test_webhook_wake_and_duplicate_delivery_are_idempotent(world):
