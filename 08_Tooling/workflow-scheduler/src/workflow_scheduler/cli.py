@@ -699,6 +699,7 @@ class WorkflowSchedulerCLI:
                 in_flight_task_ids=sorted(in_flight_elsewhere),
                 unreconciled_task_ids=unconfirmed,
                 conflict_task_ids=sorted(state_conflicts),
+                final_status=current_workflow.status.value,
             )
 
         if (approval_pending or retry_pending or paused) and not failed and not blocked and not cancelled:
