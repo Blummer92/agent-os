@@ -123,7 +123,7 @@ def test_a_and_b_producer_runs_do_not_bypass_protected_gate(world, run_gate):
 
 def test_rewound_old_success_cannot_reopen_admission_or_aggregate(world, run_gate):
     """After B is accepted, an old provider success on A remains advisory only."""
-    from agent_os_execution_service.ckr6_production.autonomous_aggregate import AggregateBlocked
+    from agent_os_execution_service.ckr6_production.autonomous_dispatch import DispatchBlocked
 
     registered(world)
     world.cycle()  # Accept A.
@@ -138,7 +138,7 @@ def test_rewound_old_success_cannot_reopen_admission_or_aggregate(world, run_gat
     rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
     state, terminal, allowed = aggregate_for(world, A)
     assert (state, terminal, allowed) == ("accepted", "error", False)
-    with pytest.raises(AggregateBlocked, match="head-not-latest-completed"):
+    with pytest.raises(DispatchBlocked, match="head-not-latest-completed"):
         world.host.verify_completed(PR, A)
     assert world.store.snapshot(REPO, PR).latest_accepted_head == B
 
