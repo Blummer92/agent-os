@@ -153,7 +153,7 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
         from agent_os_execution_service.ckr6_production.journal import (
             FileTaskRequestJournal, JournalUnavailable,
         )
-        from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+        from agent_os_notion_binding import read_adapter_factory_for_token
 
         journal = JournalReader(os.environ["AGENT_OS_LEARNING_JOURNAL_SOCKET"],
                                 journal_uid=int(os.environ["AGENT_OS_LEARNING_JOURNAL_UID"]))
@@ -161,9 +161,10 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
         receipts = FileTaskRequestJournal(receipt_directory, task_id="learning-receipts")
         record = _receipt_writer(receipts)
 
+        readback_factory = read_adapter_factory_for_token(token)
+
         def reader(_request_id):
-            return LessonsReadback(config.source_id,
-                                   adapter_factory=lambda: NotionReadOnlyAdapter(token=token))
+            return LessonsReadback(config.source_id, adapter_factory=readback_factory)
 
         def client_factory(request_id):
             from .admission import WriteBlocked
