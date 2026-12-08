@@ -594,7 +594,7 @@ def test_completed_parent_cannot_claim_a_new_task(open_repo):
 
 
 def test_external_worker_uncertainty_preserves_durable_claim_for_reconciliation(open_repo):
-    from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+    from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 
     repo = open_repo()
     task = task_for(repo, payload={"expected": "unchanged"})
