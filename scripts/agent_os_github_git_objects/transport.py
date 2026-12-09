@@ -147,16 +147,24 @@ class PyGithubGitObjectTransport:
             raise GitObjectTransportError("update-ref", "malformed-success-response", mutation_state=MutationState.UNCERTAIN) from error
 
     def update_ref_cas(self, repository: str, *, branch: str, commit_sha: str,
-                       expected_old_sha: str, force: bool = False) -> GitRefSnapshot:
+                       expected_old_sha: str, guard_branch: str,
+                       expected_guard_sha: str, force: bool = False) -> GitRefSnapshot:
         """Atomic exact-old-SHA ref update using GraphQL updateRefs(beforeOid).
 
         REST update_ref(force=False) is fast-forward-only, not compare-and-swap.
+        The authorization ref is also compared with its original OID in the
+        SAME atomic mutation, as an unchanged no-op RefUpdate. Revocation must
+        advance this ref; publishing with the old grant then fails at GitHub.
         A GraphQL response containing errors or an uncertain post-write read
         must never be treated as a successful or retryable publication.
         """
         repository, branch = require_repository(repository), require_branch(branch)
         commit_sha = require_sha40(commit_sha, "commit_sha")
         expected_old_sha = require_sha40(expected_old_sha, "expected_old_sha")
+        guard_branch = require_branch(guard_branch)
+        expected_guard_sha = require_sha40(expected_guard_sha, "expected_guard_sha")
+        if guard_branch == branch:
+            raise ValueError("authorization ref must be separate from publication ref")
         if force is not False:
             raise ValueError("force ref updates are not supported")
         info = self._read("read-repository-node", f"/repos/{repository}")
@@ -171,12 +179,20 @@ class PyGithubGitObjectTransport:
             "query": query,
             "variables": {"input": {
                 "repositoryId": repo_id,
-                "refUpdates": [{
-                    "name": "refs/heads/" + branch,
-                    "beforeOid": expected_old_sha,
-                    "afterOid": commit_sha,
-                    "force": False,
-                }],
+                "refUpdates": [
+                    {
+                        "name": "refs/heads/" + guard_branch,
+                        "beforeOid": expected_guard_sha,
+                        "afterOid": expected_guard_sha,
+                        "force": False,
+                    },
+                    {
+                        "name": "refs/heads/" + branch,
+                        "beforeOid": expected_old_sha,
+                        "afterOid": commit_sha,
+                        "force": False,
+                    },
+                ],
             }},
         }
         response = self._write("update-ref-cas", "POST", "/graphql", request)
