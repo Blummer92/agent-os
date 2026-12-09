@@ -134,6 +134,38 @@ def test_fail_closed_without_enforcement():
         )
 
 
+def test_protected_scheduler_rejects_simulation_adapter(tmp_path):
+    from workflow_scheduler.adapters.noop_adapter import NoopAdapter
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+
+    repository = SQLiteRepository(str(tmp_path / "scheduler.db"))
+    try:
+        with pytest.raises(ingress.SubmissionBlocked, match="controlled-scheduler-simulation-refused"):
+            ingress.scheduler_claimed_dispatch(
+                repository=repository, audit_logger=AuditLogger(repository=repository),
+                adapter=NoopAdapter(), expected_task_id=TASK,
+            )
+    finally:
+        repository.close()
+
+
+def test_protected_scheduler_rejects_fake_success_adapter(tmp_path):
+    from workflow_scheduler.adapters.fake_adapters import FakeSuccessAdapter
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.audit import AuditLogger
+
+    repository = SQLiteRepository(str(tmp_path / "scheduler.db"))
+    try:
+        with pytest.raises(ingress.SubmissionBlocked, match="controlled-scheduler-simulation-refused"):
+            ingress.scheduler_claimed_dispatch(
+                repository=repository, audit_logger=AuditLogger(repository=repository),
+                adapter=FakeSuccessAdapter(), expected_task_id=TASK,
+            )
+    finally:
+        repository.close()
+
+
 def test_real_host_preflight_is_used_not_a_simulated_admission(tmp_path):
     """Actual TrustedCoderHost.run with the canonical GitHub bridge simulator."""
     from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
