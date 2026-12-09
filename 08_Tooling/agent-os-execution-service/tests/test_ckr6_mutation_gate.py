@@ -1232,3 +1232,54 @@ def test_ckr6_markdown_mask_does_not_promote_hidden_linkage():
     assert "Part of #3690" not in masked
     assert "Part of #4265" in masked
     assert ckr6_mutation_gate._linked_issue_from_pr_body(body) == 4265
+
+
+@pytest.mark.parametrize(("status", "payload", "reason"), [
+    (500, b"[]", "github-api-failure"),
+    (200, b"not-json", "github-api-unexpected-response"),
+    (200, b"{}", "github-api-unexpected-response"),
+    (200, b"[1]", "github-api-unexpected-response"),
+])
+def test_shared_github_comment_list_decoder_rejects_untrusted_responses(
+    status, payload, reason,
+):
+    from agent_os_execution_service.ckr6_github_reader import (
+        _parse_comment_records, GitHubIssueCommentReadUnavailable,
+    )
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as exc:
+        _parse_comment_records(status, payload)
+    assert exc.value.reason_code == reason
+
+
+def test_shared_github_comment_list_decoder_preserves_original_mapping_records():
+    from agent_os_execution_service.ckr6_github_reader import _parse_comment_records
+    original = [{"id": 1, "body": "one"}, {"id": 2, "body": "two"}]
+    assert _parse_comment_records(200, json.dumps(original).encode()) == original
+    assert _parse_comment_records(200, b"[]") == []
+
+
+def test_gate_and_trusted_reader_use_same_comment_decoder(monkeypatch):
+    from agent_os_execution_service import ckr6_github_reader as reader_module
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    records = [{"id": 1, "body": "test"}]
+    encoded = json.dumps(records).encode()
+    class Provider:
+        def get_installation_token(self):
+            return "fake-token"
+
+    calls = []
+    def fake_get(url, headers):
+        calls.append((url, headers))
+        return 200, encoded
+
+    reader = reader_module.GitHubIssueCommentReader(
+        token_provider=Provider(), http_get=fake_get,
+    )
+    assert reader.read_issue_comments(reader_module.ALLOWED_REPOSITORY, 1) == records
+    paginated = gate.PaginatedIssueCommentReader(
+        token_provider=Provider(), http_get=fake_get,
+    )
+    assert paginated._get_json_list("https://api.github.com/fake") == records
+    assert len(calls) == 2
+    assert all(call[1]["Authorization"] == "Bearer fake-token" for call in calls)
