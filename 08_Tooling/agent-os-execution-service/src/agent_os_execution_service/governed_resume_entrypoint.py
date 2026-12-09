@@ -422,6 +422,11 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
         run_id is not None
         and bindings.completion_store is not None
         and receipt_recorded
+        # The claimed worker retains its original lease and workspace when
+        # external effects are unresolved. Releasing the outer handoff claim
+        # would let another delivery recreate/clean that recovery workspace.
+        # Operator-controlled evidence reconciliation must precede re-entry.
+        and "workspace.reconciliation-pending" not in _reason_values(pilot_result)
     ):
         _release_claim_quietly(bindings.completion_store, handoff_id, run_id)
     return _pilot_evidence(
