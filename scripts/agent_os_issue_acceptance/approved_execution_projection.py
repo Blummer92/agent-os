@@ -27,6 +27,7 @@ from .approval_records import (
     _reason_codes,
     _require_exact_transport_keys,
     _require_fixed_false,
+    _require_string_array,
     _text,
     _timestamp,
     _validate_binding_digests,
