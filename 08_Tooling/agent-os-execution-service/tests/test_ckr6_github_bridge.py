@@ -143,20 +143,26 @@ def test_event_parser_fails_closed_on_unknown_or_mismatched_input(bad):
         )
 
 
-def test_issue_start_not_needed_classification_performs_zero_provider_reads(monkeypatch):
+def test_issue_start_opt_out_still_reads_complete_canonical_snapshot(monkeypatch):
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=False))
-    result = bridge.classify_envelope(envelope)
-    assert result["retrieval_required"] is False
-    assert result["notion_read_performed"] is False
+    classification = bridge.classify_envelope(envelope)
+    assert classification["retrieval_required"] is True
+    assert classification["notion_read_performed"] is False
 
+    reads = []
     monkeypatch.setattr(
         bridge,
         "resolve_lesson_read_route",
-        lambda: (_ for _ in ()).throw(AssertionError("reader route must not resolve")),
+        lambda: type("Route", (), {"execute_read": staticmethod(
+            lambda query: reads.append(query) or {"results": [], "has_more": False}
+        )})(),
     )
     executed = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert reads
     assert executed["status"] == "not-needed"
     assert executed["selected_lesson_ids"] == []
+    assert executed["retrieval_required"] is True
+    assert executed["notion_read_performed"] is True
     assert executed["side_effects_performed"] is False
 
 
@@ -291,7 +297,7 @@ def test_explicit_failed_repair_opt_out_is_transported_not_reclassified():
             repair_context="failed-pr-repair",
         )
     )
-    assert bridge.classify_envelope(envelope)["retrieval_required"] is False
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
 
 
 @pytest.mark.parametrize(
@@ -521,23 +527,25 @@ def test_2851_result_comment_parse_rejects_non_canonical(bad):
 
 
 def test_2851_execute_envelope_carries_handoff_projection(monkeypatch):
-    # The host-consumable unit must survive the bridge projection.
+    # The host-consumable projection must reflect a completed actual read.
+    reads = []
     monkeypatch.setattr(
         bridge,
         "resolve_lesson_read_route",
-        lambda: (_ for _ in ()).throw(AssertionError("zero-read path must not resolve")),
+        lambda: type("Route", (), {"execute_read": staticmethod(
+            lambda query: reads.append(query) or {"results": [], "has_more": False}
+        )})(),
     )
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=False))
     result = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert reads
     assert result["status"] == "not-needed"
-    assert result["handoff_projection"]["known_facts"] == [
-        "coding-knowledge-sufficiency:not-needed",
-        # #3418: materiality provenance travels with the host-consumable unit.
-        "coding-knowledge-materiality:caller-asserted-not-material",
-        # PR-1: observational selection basis; no retrieval occurred, so
-        # selection was not evaluated (not "evaluated and found nothing").
-        "coding-knowledge-selection-basis:not-evaluated",
-    ]
+    assert result["notion_read_performed"] is True
+    facts = result["handoff_projection"]["known_facts"]
+    assert "coding-knowledge-sufficiency:not-needed" in facts
+    assert "coding-knowledge-materiality:independent-assessment-required" in facts
+    assert "coding-knowledge-selection-basis:no-relevant-signal" in facts
+    assert result["side_effects_performed"] is False
 
 
 def _postback_event():

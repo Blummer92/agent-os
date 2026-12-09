@@ -270,7 +270,22 @@ def test_sufficient_result_admits_exactly_one_backend_call_in_trace_order():
 
 # --------------------------------------------------------------------------- P03
 def test_not_needed_requires_independent_nonmaterial_classification():
-    gateway, store, backend, _ = build(producer=not_needed_result)
+    # Legacy zero-read not-needed remains covered by the dedicated rejection test.
+    # This case verifies the complete canonical negative actually reaches the model.
+    from agent_memory_context_manager.lesson_retrieval_orchestrator import (
+        COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,
+    )
+
+    def complete_negative(envelope, request_id):
+        return not_needed_result(
+            envelope, request_id,
+            reason_codes=[COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+            materiality_source="independent-assessment-required",
+            selected_lessons=[], retrieval_required=True,
+            notion_read_performed=True,
+        )
+
+    gateway, store, backend, _ = build(producer=complete_negative)
     out = gateway.invoke(request(task_reference="fix a typo", library_hints=(),
                                  language_hints=(), capability_keywords=()))
     assert out.admitted is True
@@ -680,11 +695,14 @@ def test_forged_or_blocked_results_never_admit(changes, reason):
     assert gateway.stats.receipts_issued == 0
 
 
-def test_sufficient_for_a_request_the_planner_calls_nonmaterial_is_refused():
-    gateway, store, backend, _ = build()  # producer says sufficient
+def test_sufficient_lesson_found_for_sparse_request_is_not_suppressed():
+    gateway, store, backend, _ = build()  # producer found relevant lesson
     out = gateway.invoke(request(task_reference="fix a typo", library_hints=(), language_hints=(),
                                  capability_keywords=()))
-    assert (out.admitted, out.reason) == (False, "sufficient-with-nonmaterial-request") and backend.calls == []
+    # Sparse hints cannot suppress an independently completed positive assessment.
+    assert (out.admitted, out.reason) == (True, "admitted")
+    assert backend.calls == ["do the work"]
+    assert out.admission.selected_lesson_ids == ("LL-87",)
 
 
 def test_caller_cannot_assert_materiality_or_admission():
@@ -2061,7 +2079,7 @@ def test_rpc_one_shot_keeps_the_host_binding_and_is_single_use(matches):
 
 
 def test_rpc_one_shot_does_not_send_unadorned_prompt_when_guidance_not_needed():
-    rows = [lesson()]
+    rows = []  # completed empty snapshot, not an unverified nonmatch
     gateway, provider, _ = guidance_gateway(rows, fetch=selected_reader(rows))
     task = issue_start(prompt="Fix a typo.").with_(
         task_reference="Fix a typo.", known_knowledge_refs=(), capability_keywords=(), ecosystem_hints=(),

@@ -676,10 +676,12 @@ def test_issue_start_consumer_rejects_non_string_status_as_invalid_result(status
 
 
 @pytest.mark.parametrize("status", ["not-needed", "sufficient", "unavailable-safe-fallback"])
-def test_p1_issue_start_admitting_outcomes_are_consumed_and_admit(status):
+def test_p1_issue_start_consumption_refuses_unavailable_fallback(status):
     changes = COMPLETE_ISSUE_START if status == "not-needed" else {"status": status}
     payload = _consume(_comment(_result(**changes)))
-    assert bridge.ckr6_result_admits_boundary(payload) is True
+    assert bridge.ckr6_result_admits_boundary(payload) is (
+        status != "unavailable-safe-fallback"
+    )
 
 
 @pytest.mark.parametrize("changes", [
