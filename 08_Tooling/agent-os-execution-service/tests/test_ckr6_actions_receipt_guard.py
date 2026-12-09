@@ -93,3 +93,44 @@ def test_worker_composition_rejects_unverified_prewrite_before_provider():
             scheduler_claim=None, worker_request=None,
             provider_invoke=lambda _: None, verify_result=lambda *_: True,
         )
+
+
+def test_repair_worker_refuses_issue_start_only_receipt_even_if_all_other_bindings_match():
+    from agent_os_execution_service.ckr6_actions_receipt_guard import require_claim_bound_worker
+    from agent_os_execution_service.coding_worker_contract import (
+        CodingWorkerRequest, CodingWorkerOperation, CODING_WORKER_SCHEMA_VERSION,
+    )
+
+    repair = CodingWorkerRequest(
+        schema_version=CODING_WORKER_SCHEMA_VERSION,
+        task_id="repair-attempt-1",
+        repository="Blummer92/agent-os",
+        issue_or_handoff_identity="2425",
+        base_sha=HEAD,
+        workspace_identity="isolated-checkout",
+        operation=CodingWorkerOperation.REPAIR,
+        implementation_packet_source_identity="packet-1",
+        executor_handoff_id="handoff-1",
+        allowed_paths=("scratch/",),
+        forbidden_paths=(".github/",),
+    )
+    claim = {
+        "workflow_id": "wf-1",
+        "task_id": repair.task_id,
+        "owner": "Blummer92",
+        "request_id": repair.request_id,
+        "repository": repair.repository,
+        "pr_number": PR,
+        "head_sha": HEAD,
+        "issue_number": ISSUE,
+    }
+    invoked = []
+    with pytest.raises(ValueError, match="ckr6-failed-repair-reentry-unconnected"):
+        require_claim_bound_worker(
+            admitting_receipt(), event(),
+            scheduler_claim=claim,
+            worker_request=repair,
+            provider_invoke=lambda _: invoked.append("invoked"),
+            verify_result=lambda *_: True,
+        )
+    assert invoked == []
