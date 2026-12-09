@@ -93,7 +93,6 @@ from .live_route_context import (
     build_live_route_context,
     verify_exact_lineage,
 )
-from .models import parse_canonical_utc
 from .pre_publication_evidence_store import load_source_pre_publication_evidence
 from .production_handoff_publication import (
     _bundle_payload,
@@ -110,6 +109,7 @@ from .production_host_bootstrap import (
     build_subprocess_verifier_runner,
     canonical_evaluated_at,
     load_production_host_configuration,
+    resolve_host_runtime_inputs,
 )
 
 _CAPSULE_ID_RE = re.compile(r"^pre-publication-evidence:[0-9a-f]{64}$", re.ASCII)
@@ -231,13 +231,17 @@ def activate_first_publication_from_host(
     if type(identity) is not FirstPublicationActivationIdentity:
         raise TypeError("identity must be exact FirstPublicationActivationIdentity")
     try:
-        config = configuration or load_production_host_configuration()
-        if type(config) is not ProductionHostConfiguration:
-            raise FirstPublicationHostObservationError("host-configuration-malformed")
-        now = evaluated_at or canonical_evaluated_at()
-        parse_canonical_utc(now)
-        github = transport or build_host_github_read_transport_from_environment()
-        verifier = run_verifier or build_subprocess_verifier_runner()
+        config, now, github, verifier = resolve_host_runtime_inputs(
+            configuration=configuration,
+            evaluated_at=evaluated_at,
+            transport=transport,
+            run_verifier=run_verifier,
+            error_type=FirstPublicationHostObservationError,
+            configuration_loader=load_production_host_configuration,
+            clock=canonical_evaluated_at,
+            transport_factory=build_host_github_read_transport_from_environment,
+            verifier_factory=build_subprocess_verifier_runner,
+        )
         command = run_command or _subprocess_command
         blob_reader = governance_blob_reader or _github_blob_sha
 
