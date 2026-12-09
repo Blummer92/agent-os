@@ -138,6 +138,18 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
                 or fresh.status not in ("sufficient", "not-needed")
                 or fresh.request_comment_id != decision.request_comment_id):
             raise PrewriteBlocked("prewrite-ckr6-changed")
+        # The second CKR6 read is not the last authority read: an owner may
+        # revoke/edit the selector or the PR head while that read is in flight.
+        # Recheck both immediately before issuing even a bounded receipt.
+        final_comment = transport.read_comment(event_comment["id"])
+        if (type(final_comment) is not dict
+                or any(final_comment.get(key) != event_comment.get(key) for key in (
+                    "id", "body", "created_at", "updated_at", "issue_url", "html_url"))
+                or _record(final_comment.get("user")).get("id") != gate.DEFAULT_ALLOWED_ACTOR_ID
+                or _record(final_comment.get("user")).get("login") != gate.DEFAULT_ALLOWED_ACTOR):
+            raise PrewriteBlocked("prewrite-comment-changed")
+        if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
+            raise PrewriteBlocked("prewrite-pr-changed")
         return {**blocked, "admitted": True, "reason": "prewrite-ckr6-admitted",
                 "pr_number": pr, "head_sha": head,
                 "request_comment_id": fresh.request_comment_id}
