@@ -542,9 +542,14 @@ def test_trusted_host_can_inject_adapter_without_changing_default_cli(tmp_path):
         db_path=str(tmp_path / "hosted.sqlite"), adapter=hosted_adapter,
     )
     try:
-        assert isinstance(default.executor.adapter, NoopAdapter)
-        assert default.adapter is default.executor.adapter
+        # A NoopAdapter opts into ExecutionRequest and is therefore wrapped
+        # by the executor's compatibility bridge. Verify the original source
+        # adapter rather than assuming the dispatch adapter is unwrapped.
+        assert isinstance(default.adapter, NoopAdapter)
+        assert default.executor.source_adapter is default.adapter
+        assert default.executor.adapter._adapter is default.adapter
         assert hosted.adapter is hosted_adapter
+        assert hosted.executor.source_adapter is hosted_adapter
         assert hosted.executor.adapter is hosted_adapter
     finally:
         default.repository.close()
