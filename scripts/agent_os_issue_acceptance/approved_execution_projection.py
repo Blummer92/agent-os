@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
-from datetime import datetime
 from typing import Any, Literal
 
 from scripts.agent_os_execution_capabilities import (
@@ -13,13 +12,25 @@ from scripts.agent_os_execution_capabilities import (
 )
 
 from .approval_records import (
-    APPROVAL_INVALIDATION_REASON_CODES,
     APPROVAL_RECORD_SUPPORTED_SCHEMA_VERSIONS,
     ApprovalApplicabilityResult,
     ApprovalKind,
     ApprovalRecord,
     ApprovalState,
-    _cohorts,
+    _approval_binding_constructor_values,
+    _binding_collection_transport_values,
+    _binding_collection_values_from_transport,
+    _canonical_transport_bytes,
+    _decode_transport_payload,
+    _normalize_binding_arrays,
+    _optional_timestamp,
+    _reason_codes,
+    _require_exact_transport_keys,
+    _require_fixed_false,
+    _require_string_array,
+    _text,
+    _timestamp,
+    _validate_binding_digests,
     compute_current_approval_binding,
     evaluate_approval_applicability,
 )
@@ -29,14 +40,10 @@ from .scheduler_handoff import HandoffCohort
 
 APPROVED_EXECUTION_PROJECTION_SCHEMA_VERSION = "1.0"
 
-_PROJECTION_ID_RE = re.compile(r"^approved-execution-projection:[0-9a-f]{64}$")
 _APPROVAL_ID_RE = re.compile(r"^approval:[0-9a-f]{64}$")
 _APPROVAL_REVISION_RE = re.compile(r"^approval-revision:[0-9a-f]{64}$")
 _PROPOSAL_ID_RE = re.compile(r"^draft-task-proposal:[0-9a-f]{64}$")
 _ISSUEPLAN_ID_RE = re.compile(r"^issueplan-current-state:[0-9a-f]{64}$")
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _RESULT_STATUSES = frozenset(
     {"complete", "stale", "blocked", "invalid", "needs-decision"}
 )
@@ -96,22 +103,7 @@ class ApprovedExecutionProjection:
             _ISSUEPLAN_ID_RE,
             "issueplan_current_state_evidence_id",
         )
-        _sha256(self.repository_state_evidence_id, "repository_state_evidence_id")
-        for name in (
-            "handoff_digest",
-            "graph_digest",
-            "planning_result_digest",
-            "source_snapshot_fingerprint",
-            "scanner_result_fingerprint",
-            "implementation_contract_fingerprint",
-        ):
-            _sha256(getattr(self, name), name)
-        for name in (
-            "evaluated_repository_sha",
-            "evaluator_commit_sha",
-            "tested_repository_sha",
-        ):
-            _sha40(getattr(self, name), name)
+        _validate_binding_digests(self)
         for name in (
             "proposal_version",
             "repository",
@@ -146,19 +138,7 @@ class ApprovedExecutionProjection:
         }:
             raise ValueError("repository_evidence_type is unsupported")
 
-        nodes = _strings(self.supplied_node_ids, "supplied_node_ids", allow_empty=False)
-        cohorts = _cohorts(self.cohort_summaries)
-        covered = tuple(sorted(node for cohort in cohorts for node in cohort.node_ids))
-        if covered != nodes:
-            raise ValueError("cohort_summaries must cover supplied_node_ids exactly")
-        object.__setattr__(self, "supplied_node_ids", nodes)
-        object.__setattr__(self, "cohort_summaries", cohorts)
-        for name in ("allowed_files", "forbidden_paths", "required_tests"):
-            object.__setattr__(
-                self,
-                name,
-                _strings(getattr(self, name), name, allow_empty=True),
-            )
+        _normalize_binding_arrays(self)
 
         expected_id = _projection_id(_semantic_payload(self))
         if self.projection_id and self.projection_id != expected_id:
@@ -326,8 +306,6 @@ def build_approved_execution_projection(
         projection = ApprovedExecutionProjection(
             schema_version=schema_version,
             projection_id="",
-            proposal_version=binding.proposal_version,
-            proposal_id=binding.proposal_id,
             approval_id=approval_record.approval_id,
             approval_revision=approval_record.approval_revision,
             approval_revision_number=approval_record.revision_number,
@@ -338,30 +316,8 @@ def build_approved_execution_projection(
             approval_decision_at=approval_record.decision_at,
             approval_expires_at=approval_record.expires_at,
             approval_supersedes_id=approval_record.supersedes_approval_id,
-            handoff_digest=binding.handoff_digest,
-            graph_digest=binding.graph_digest,
-            planning_result_digest=binding.planning_result_digest,
-            repository=binding.repository,
-            base_branch=binding.base_branch,
-            evaluated_repository_sha=binding.evaluated_repository_sha,
-            evaluator_commit_sha=binding.evaluator_commit_sha,
-            tested_repository_sha=binding.tested_repository_sha,
-            repository_evidence_type=binding.repository_evidence_type,
-            supplied_node_ids=binding.supplied_node_ids,
-            cohort_summaries=binding.cohort_summaries,
-            issueplan_current_state_evidence_id=(
-                binding.issueplan_current_state_evidence_id
-            ),
-            repository_state_evidence_id=binding.repository_state_evidence_id,
-            source_snapshot_fingerprint=binding.source_snapshot_fingerprint,
-            scanner_result_fingerprint=binding.scanner_result_fingerprint,
-            implementation_contract_fingerprint=(
-                binding.implementation_contract_fingerprint
-            ),
-            allowed_files=binding.allowed_files,
-            forbidden_paths=binding.forbidden_paths,
-            required_tests=binding.required_tests,
             projected_at=projected_at,
+            **_approval_binding_constructor_values(binding),
         )
     except (TypeError, ValueError) as exc:
         return _failure("invalid", ("projection.incomplete",), (f"projection:{exc}",))
@@ -375,7 +331,7 @@ def serialize_approved_execution_projection(
     """Serialize one verified projection as canonical UTF-8 JSON plus one newline."""
 
     verified = _verified_projection(projection)
-    return _canonical_bytes(_projection_payload(verified)) + b"\n"
+    return _canonical_transport_bytes(_projection_payload(verified)) + b"\n"
 
 
 def _verified_projection(
@@ -396,10 +352,8 @@ def _semantic_payload(projection: ApprovedExecutionProjection) -> dict[str, Any]
     payload = _projection_payload(projection)
     payload.pop("projection_id")
     payload.pop("projected_at")
-    payload.pop("complete")
-    payload.pop("authoritative")
-    payload.pop("execution_authorized")
-    payload.pop("side_effects_performed")
+    for name in _PROJECTION_POLICY_FIELD_NAMES:
+        payload.pop(name)
     return payload
 
 
@@ -412,18 +366,7 @@ def _projection_payload(projection: ApprovedExecutionProjection) -> dict[str, An
         if item.init
     }
     payload.update(
-        supplied_node_ids=list(projection.supplied_node_ids),
-        cohort_summaries=[
-            {
-                "node_ids": list(cohort.node_ids),
-                "classification": cohort.classification,
-                "reason_codes": list(cohort.reason_codes),
-            }
-            for cohort in projection.cohort_summaries
-        ],
-        allowed_files=list(projection.allowed_files),
-        forbidden_paths=list(projection.forbidden_paths),
-        required_tests=list(projection.required_tests),
+        _binding_collection_transport_values(projection),
         complete=True,
         authoritative=False,
         execution_authorized=False,
@@ -435,16 +378,7 @@ def _projection_payload(projection: ApprovedExecutionProjection) -> dict[str, An
 
 
 def _projection_id(payload: object) -> str:
-    return f"approved-execution-projection:{hashlib.sha256(_canonical_bytes(payload)).hexdigest()}"
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
+    return f"approved-execution-projection:{hashlib.sha256(_canonical_transport_bytes(payload)).hexdigest()}"
 
 
 def _failure(
@@ -455,57 +389,14 @@ def _failure(
     return ApprovedExecutionProjectionResult(status, None, reasons, details)
 
 
-def _strings(
-    values: tuple[str, ...], name: str, *, allow_empty: bool
-) -> tuple[str, ...]:
-    if isinstance(values, str):
-        raise TypeError(f"{name} must be a sequence")
-    result = tuple(sorted(set(values)))
-    if (not allow_empty and not result) or not all(
-        isinstance(item, str) and item for item in result
-    ):
-        raise ValueError(f"{name} must contain non-empty strings")
-    return result
-
-
-def _reason_codes(values: tuple[str, ...]) -> tuple[str, ...]:
-    if isinstance(values, str):
-        raise TypeError("reason_codes must be a sequence")
-    result = tuple(sorted(set(values)))
-    if not set(result) <= APPROVAL_INVALIDATION_REASON_CODES:
-        raise ValueError("reason_codes must use the ratified vocabulary")
-    return result
-
-
 def _matches(value: object, pattern: re.Pattern[str], name: str) -> None:
     if not isinstance(value, str) or not pattern.fullmatch(value):
         raise ValueError(f"{name} is malformed")
 
 
-def _text(value: object, name: str) -> None:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{name} must be a non-empty string")
-
-
-def _sha40(value: object, name: str) -> None:
-    _matches(value, _SHA40_RE, name)
-
-
-def _sha256(value: object, name: str) -> None:
-    _matches(value, _SHA256_RE, name)
-
-
-def _timestamp(value: object, name: str) -> datetime:
-    if not isinstance(value, str) or not _TIMESTAMP_RE.fullmatch(value):
-        raise ValueError(f"{name} must be an RFC3339 UTC timestamp")
-    try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
-    except ValueError as exc:
-        raise ValueError(f"{name} must be a valid RFC3339 UTC timestamp") from exc
-
-
-def _optional_timestamp(value: object, name: str) -> datetime | None:
-    return None if value is None else _timestamp(value, name)
+_PROJECTION_POLICY_FIELD_NAMES = frozenset(
+    {"complete", "authoritative", "execution_authorized", "side_effects_performed"}
+)
 
 
 _PROJECTION_TRANSPORT_KEYS = frozenset(
@@ -544,11 +435,7 @@ _PROJECTION_TRANSPORT_KEYS = frozenset(
         "forbidden_paths",
         "required_tests",
         "projected_at",
-        "complete",
-        "authoritative",
-        "execution_authorized",
-        "side_effects_performed",
-    }
+    } | _PROJECTION_POLICY_FIELD_NAMES
 )
 _PROJECTION_RESULT_TRANSPORT_KEYS = frozenset(
     {
@@ -556,12 +443,16 @@ _PROJECTION_RESULT_TRANSPORT_KEYS = frozenset(
         "projection",
         "reason_codes",
         "details",
-        "complete",
-        "authoritative",
-        "execution_authorized",
-        "side_effects_performed",
-    }
+    } | _PROJECTION_POLICY_FIELD_NAMES
 )
+
+
+def _decode_projection_transport_payload(
+    payload: bytes | str | dict[str, Any], name: str
+) -> Mapping[str, Any]:
+    if not isinstance(payload, (bytes, str, dict)):
+        raise TypeError(f"{name} must be bytes, string, or mapping")
+    return _decode_transport_payload(payload, name)
 
 
 def reconstruct_approved_execution_projection(
@@ -570,7 +461,7 @@ def reconstruct_approved_execution_projection(
     """Strictly reconstruct one projection and reverify its supplied identity."""
 
     raw = _decode_projection_transport_payload(payload, "approved execution projection")
-    _require_projection_transport_keys(
+    _require_exact_transport_keys(
         raw, _PROJECTION_TRANSPORT_KEYS, "approved execution projection"
     )
     if raw["complete"] is not True:
@@ -578,32 +469,14 @@ def reconstruct_approved_execution_projection(
     _require_projection_fixed_false(raw, "projection")
     if type(raw["approval_revision_number"]) is not int:
         raise ValueError("approval_revision_number must be an integer")
-    supplied_node_ids = _projection_transport_string_array(
-        raw["supplied_node_ids"], "supplied_node_ids"
-    )
-    allowed_files = _projection_transport_string_array(raw["allowed_files"], "allowed_files")
-    forbidden_paths = _projection_transport_string_array(
-        raw["forbidden_paths"], "forbidden_paths"
-    )
-    required_tests = _projection_transport_string_array(raw["required_tests"], "required_tests")
-    cohorts_raw = raw["cohort_summaries"]
-    if not isinstance(cohorts_raw, list):
-        raise ValueError("cohort_summaries must be a JSON array")
-    from .approval_records import _reconstruct_transport_cohort
-
-    cohorts = tuple(_reconstruct_transport_cohort(item) for item in cohorts_raw)
-    constructor_values = {
-        item.name: raw[item.name]
-        for item in fields(ApprovedExecutionProjection)
-        if item.init
+    collection_values = _binding_collection_values_from_transport(raw)
+    constructor_names = {
+        item.name for item in fields(ApprovedExecutionProjection) if item.init
     }
-    constructor_values.update(
-        supplied_node_ids=supplied_node_ids,
-        allowed_files=allowed_files,
-        forbidden_paths=forbidden_paths,
-        required_tests=required_tests,
-        cohort_summaries=cohorts,
-    )
+    if constructor_names != raw.keys() - _PROJECTION_POLICY_FIELD_NAMES:
+        raise ValueError("projection constructor fields do not match the transport schema")
+    constructor_values = {name: raw[name] for name in constructor_names}
+    constructor_values.update(collection_values)
     return ApprovedExecutionProjection(**constructor_values)
 
 
@@ -629,7 +502,7 @@ def serialize_approved_execution_projection_result(
         "execution_authorized": False,
         "side_effects_performed": False,
     }
-    return _canonical_bytes(payload) + b"\n"
+    return _canonical_transport_bytes(payload) + b"\n"
 
 
 def reconstruct_approved_execution_projection_result(
@@ -638,7 +511,7 @@ def reconstruct_approved_execution_projection_result(
     """Strictly reconstruct one projection result without creating authority."""
 
     raw = _decode_projection_transport_payload(payload, "projection result")
-    _require_projection_transport_keys(
+    _require_exact_transport_keys(
         raw, _PROJECTION_RESULT_TRANSPORT_KEYS, "projection result"
     )
     _require_projection_fixed_false(raw, "projection result")
@@ -649,8 +522,8 @@ def reconstruct_approved_execution_projection_result(
         raise ValueError("unsupported projection result status")
     if raw["complete"] != (status == "complete"):
         raise ValueError("projection result complete must match status")
-    reasons = _projection_transport_string_array(raw["reason_codes"], "reason_codes")
-    details = _projection_transport_string_array(raw["details"], "details")
+    reasons = _require_string_array(raw["reason_codes"], "reason_codes")
+    details = _require_string_array(raw["details"], "details")
     projection_raw = raw["projection"]
     if status == "complete":
         if not isinstance(projection_raw, dict):
@@ -667,53 +540,7 @@ def reconstruct_approved_execution_projection_result(
     return ApprovedExecutionProjectionResult(status, projection, reasons, details)
 
 
-def _decode_projection_transport_payload(
-    payload: bytes | str | dict[str, Any], name: str
-) -> dict[str, Any]:
-    if isinstance(payload, dict):
-        return payload
-    if isinstance(payload, bytes):
-        try:
-            text = payload.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise ValueError(f"{name} must be UTF-8 JSON") from exc
-    elif isinstance(payload, str):
-        text = payload
-    else:
-        raise TypeError(f"{name} must be bytes, string, or mapping")
-    try:
-        decoded = json.loads(text)
-    except (json.JSONDecodeError, RecursionError) as exc:
-        raise ValueError(f"{name} must contain valid JSON") from exc
-    if not isinstance(decoded, dict):
-        raise ValueError(f"{name} must contain a JSON object")
-    return decoded
-
-
-def _require_projection_transport_keys(
-    payload: dict[str, Any], expected: frozenset[str], name: str
-) -> None:
-    actual = set(payload)
-    unknown = actual - expected
-    missing = expected - actual
-    if unknown:
-        raise ValueError(f"{name} contains unknown fields: {sorted(unknown)}")
-    if missing:
-        raise ValueError(f"{name} is missing fields: {sorted(missing)}")
-
-
-def _projection_transport_string_array(value: object, name: str) -> tuple[str, ...]:
-    if not isinstance(value, list):
-        raise ValueError(f"{name} must be a JSON array")
-    if not all(isinstance(item, str) for item in value):
-        raise ValueError(f"{name} must contain only strings")
-    return tuple(value)
-
-
-def _require_projection_fixed_false(payload: dict[str, Any], name: str) -> None:
+def _require_projection_fixed_false(payload: Mapping[str, Any], name: str) -> None:
     if payload["authoritative"] is not False:
         raise ValueError(f"{name} authoritative must be false")
-    if payload["execution_authorized"] is not False:
-        raise ValueError(f"{name} execution_authorized must be false")
-    if payload["side_effects_performed"] is not False:
-        raise ValueError(f"{name} side_effects_performed must be false")
+    _require_fixed_false(payload, name)

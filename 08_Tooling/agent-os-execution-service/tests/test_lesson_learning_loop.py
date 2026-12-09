@@ -114,13 +114,13 @@ def test_omitted_materiality_is_reported_as_inferred_never_silent():
         capability_keywords=("ckr6",), execute_read=reader([]),
     )
     assert result["lesson_retrieval_status"] == "not-needed"
-    assert result["materiality_source"] == "inferred-not-material"
-    assert "coding-knowledge-materiality:inferred-not-material" in result["handoff_projection"]["known_facts"]
+    assert result["materiality_source"] == "independent-assessment-required"
+    assert "coding-knowledge-materiality:independent-assessment-required" in result["handoff_projection"]["known_facts"]
     asserted = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os", issue_number=3418, task_reference="issue:#3418",
         specialized_knowledge_required=False, execute_read=reader([]),
     )
-    assert asserted["materiality_source"] == "caller-asserted-not-material"
+    assert asserted["materiality_source"] == "independent-assessment-required"
 
 
 def test_bridge_result_carries_revision_provenance(monkeypatch):

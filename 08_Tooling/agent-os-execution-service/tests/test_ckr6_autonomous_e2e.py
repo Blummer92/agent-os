@@ -298,7 +298,20 @@ class World(SimpleNamespace):
 
 
 @pytest.fixture
-def world(tmp_path):
+def world(tmp_path, monkeypatch):
+    # The protected producer's new relevance obligation must have an honest,
+    # complete canonical read in this fake-GitHub acceptance environment.
+    # An unavailable real reader remains a blocked outcome in production.
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    monkeypatch.setattr(
+        bridge, "resolve_lesson_read_route",
+        lambda: SimpleNamespace(
+            execute_read=lambda query: {
+                "results": [], "has_more": False, "next_cursor": None,
+            },
+            reason_code="configured-canonical-reader",
+        ),
+    )
     now = [T0]
     clock = lambda: now[0]  # noqa: E731
     gh = FakeGitHub(clock)

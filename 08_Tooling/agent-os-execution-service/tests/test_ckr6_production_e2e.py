@@ -292,6 +292,10 @@ def test_routine_worker_requires_opt_in_and_verified_nonmaterial_receipt(stack):
     from dataclasses import replace
 
     service, sim, provider, _, tmp_path = stack
+    # The opt-in nonmaterial route requires an actual complete negative read.
+    # Do not let the default fixture's unrelated lesson cause an unverified
+    # insufficient response for a completely unsignaled typo request.
+    sim.notion.rows.clear()
     host = service.host(spawn_worker=plain_subprocess_spawner)
     assignment = replace(meta(task_id="routine"), task_reference="Fix a typo.", hints={})
     session = host.start_task(assignment)
@@ -308,7 +312,7 @@ def test_routine_worker_requires_opt_in_and_verified_nonmaterial_receipt(stack):
         assert "Fix the typo." in prompt and "Do not merge or push." in prompt
         assert GUIDANCE not in prompt
         assert len(sim.producer_runs) == 1 and sim.producer_runs[0]["selected"] == []
-        assert sim.notion.queries == []
+        assert sim.notion.queries  # independent assessment read was performed
     else:
         assert report["first"]["admitted"] is False
         assert report["first"]["reason"] == "one-shot-pilot-guidance-required"

@@ -5,6 +5,7 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -573,3 +574,195 @@ def test_host_metrics_failure_cannot_override_work_result(tmp_path, monkeypatch)
     assert host.run(meta(), lambda _h, _s: "work-finished") == "work-finished"
     assert service.observer.wait_for_output(2)
     assert service.observer.observer_errors >= 1
+
+
+def _learning_outcome():
+    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+
+    repo = "Blummer92/agent-os"
+    head = "a" * 40
+    ref = f"https://github.com/{repo}/pull/4255/commits/{head}"
+    candidate = {
+        "source_reference": ref, "signal": "substantive-review-finding",
+        "failure_signature": "dispatch-checkpoint-availability",
+        "ecosystem": "agent-os", "capability_kind": "dispatch-evidence",
+        "lesson_summary": "Keep independent readback checks",
+        "what_happened": "The later readback refused after the first reported success.",
+        "severity": "medium", "owner_agent": "Coder",
+        "evidence_refs": [ref], "reusable_rule_proven": True,
+        "what_to_do_next_time": "Deduplicate mapping but retain the two checks.",
+        "guardrail": "Exercise positive initial readback followed by a failed later check.",
+        "root_cause_or_diagnosis": "The lease may change between observations.",
+    }
+    return VerifiedEngineeringOutcome("task-1", repo, 4026, 4255, head, "finding-1", candidate)
+
+
+def test_real_host_hands_off_qualified_outcome_not_worker_payload(tmp_path):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    staged = {}
+
+    def stage(key, payload):
+        if key in staged:
+            assert staged[key] == payload
+            return False
+        staged[key] = payload
+        return True
+
+    worker_output = {"lesson": "worker text must not be ingested"}
+    intake = EngineeringLearningIntake(lambda _: outcome, stage)
+    host = TrustedCoderHost(service, learning_intake=intake)
+    assert host.run(meta(), lambda *_: worker_output) is worker_output
+    assert host.events[-1] == ("learning-proposal-staged", "task-1")
+    proposal = next(iter(staged.values()))
+    assert proposal["outcome"]["status"] == "reusable-new"
+    assert proposal["publication_authorized"] is proposal["activation_authorized"] is False
+    assert "worker text" not in repr(proposal)
+    # Recreate the host but keep the same persistence port. This tests stable
+    # replay identity, not a deployed durable store.
+    restarted = TrustedCoderHost(service, learning_intake=intake)
+    restarted.run(meta(), lambda *_: object())
+    assert restarted.events[-1] == ("learning-event-already-staged", "task-1")
+    assert len(staged) == 1 and sim.posts == 1
+
+
+@pytest.mark.parametrize(("fault", "expected"), [
+    ("untrusted-binding", "learning-evidence-binding-invalid"),
+    ("head-missing", "learning-head-evidence-missing"),
+    ("supersession", "learning-evidence-changed"),
+    ("noise", "learning-outcome-recorded"),
+])
+def test_learning_handler_refuses_misbinding_currentness_and_noise(tmp_path, fault, expected):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, _, _ = build(tmp_path)
+    o = _learning_outcome()
+    if fault == "untrusted-binding":
+        o = replace(o, issue_number=4027)
+    if fault == "head-missing":
+        o = replace(o, candidate={**o.candidate, "evidence_refs": []})
+    if fault == "noise":
+        o = replace(o, candidate={**o.candidate, "signal": "ordinary-pass"})
+    newer = replace(o, head_sha="b" * 40) if fault == "supersession" else o
+    reads = iter((o, newer))
+    staged = []
+    host = TrustedCoderHost(service, learning_intake=EngineeringLearningIntake(
+        lambda _: next(reads), lambda k, p: (staged.append((k, p)) or True)))
+    host.run(meta(), lambda *_: None)
+    assert host.events[-1] == (expected, "task-1")
+    if fault == "noise":
+        assert len(staged) == 1 and staged[0][1]["outcome"]["lesson_proposal"] is None
+    else:
+        assert staged == []
+
+
+def test_disabled_host_does_not_call_learning_source(tmp_path):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    reader = lambda _: pytest.fail("learning source must not be read")
+    intake = EngineeringLearningIntake(reader, lambda *_: pytest.fail("unexpected stage"))
+    disabled, _, _ = build(tmp_path, enabled=False)
+    assert TrustedCoderHost(disabled, learning_intake=intake).run(meta(), lambda *_: "safe") == "safe"
+
+
+@pytest.mark.parametrize("with_reader", [False, True])
+def test_production_host_refuses_direct_learning_intake(tmp_path, with_reader):
+    service, sim, _ = build(tmp_path)
+    kwargs = {"read_verified_learning_outcome": lambda _: None} if with_reader else {}
+    with pytest.raises(ValueError, match="learning-host-composition-invalid"):
+        service.host(learning_intake=object(), **kwargs)
+    assert sim.posts == 0
+
+
+@pytest.mark.parametrize("source_fails", [False, True], ids=["missing", "unavailable"])
+def test_failed_host_work_without_verified_evidence_stages_nothing(tmp_path, source_fails):
+    service, _, _ = build(tmp_path)
+    error = OSError("unverified diagnosis")
+    calls = []
+
+    def read_outcome(task_id):
+        calls.append(task_id)
+        if source_fails:
+            raise TimeoutError("protected reader unavailable")
+        return None
+
+    def work(*_):
+        raise error
+
+    host = service.host(read_verified_learning_outcome=read_outcome)
+
+    with pytest.raises(OSError) as raised:
+        host.run(meta(), work)
+    assert raised.value is error
+    assert calls == ["task-1"]
+    status = "learning-handoff-unavailable" if source_fails else "learning-evidence-unavailable"
+    assert host.events[-1] == (status, "task-1")
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+@pytest.mark.parametrize("work_fails", [False, True], ids=["completed", "failed"])
+def test_installed_host_factory_durably_stages_and_reopens_learning(tmp_path, work_fails):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, clock = build(tmp_path)
+    finding = _learning_outcome()
+    first = service.host(read_verified_learning_outcome=lambda _: finding)
+    error = OSError("untrusted work output")
+
+    def work(*_):
+        if work_fails:
+            raise error
+        return "untrusted work output"
+
+    if work_fails:
+        with pytest.raises(OSError) as raised:
+            first.run(meta(), work)
+        assert raised.value is error
+    else:
+        assert first.run(meta(), work) == "untrusted work output"
+    assert first.events[-1] == ("learning-proposal-staged", finding.assignment_id)
+
+    state = FileTaskRequestJournal(service.config.journal_dir, task_id="reopened")
+    files = list((tmp_path / "ckr6" / "journal").glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    result = state.read_staged_learning(key)
+    assert result["outcome"]["status"] == "reusable-new"
+    assert result["head_sha"] == finding.head_sha
+    assert result["publication_authorized"] is result["activation_authorized"] is False
+    assert "untrusted work output" not in repr(result)
+
+    restarted, _, _ = build(tmp_path, sim=sim, clock=clock)
+    second = restarted.host(read_verified_learning_outcome=lambda _: finding)
+    second.run(meta(), lambda *_: None)
+    assert second.events[-1] == ("learning-event-already-staged", finding.assignment_id)
+    assert state.read_staged_learning(key) == result
+
+
+@pytest.mark.parametrize("disposition", ["learning-publication-blocked", "learning-publication-queued"])
+def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_path, monkeypatch, disposition):
+    from agent_os_execution_service.ckr6_production import learning
+
+    service, _, _ = build(tmp_path)
+    finding = _learning_outcome()
+    events = []
+    qualified = {"status": "reusable-new", "lesson_proposal": {"operation": "create", "catalog_ready": True}}
+    monkeypatch.setattr(learning, "capture_lesson_candidate", lambda _: qualified)
+
+    def publish(key, read_staged):
+        record = read_staged(key)
+        assert record["assignment_id"] == finding.assignment_id
+        assert record["head_sha"] == finding.head_sha
+        assert record["publication_authorized"] is False
+        assert record["activation_authorized"] is False
+        events.append(key)
+        return disposition
+
+    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish)
+    for _ in range(2):
+        assert host.run(meta(), lambda *_: "work-result") == "work-result"
+        assert host.events[-1] == (disposition, finding.assignment_id)
+    assert len(events) == 2 and events[0] == events[1]
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1

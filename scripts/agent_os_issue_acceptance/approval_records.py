@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from enum import Enum
 from typing import Any, Literal
@@ -151,48 +151,8 @@ class ApprovalBinding:
             self.issueplan_current_state_evidence_id
         ):
             raise ValueError("issueplan_current_state_evidence_id is malformed")
-        _sha256(self.repository_state_evidence_id, "repository_state_evidence_id")
-        for name in (
-            "handoff_digest",
-            "graph_digest",
-            "planning_result_digest",
-            "source_snapshot_fingerprint",
-            "scanner_result_fingerprint",
-            "implementation_contract_fingerprint",
-        ):
-            _sha256(getattr(self, name), name)
-        for name in (
-            "evaluated_repository_sha",
-            "evaluator_commit_sha",
-            "tested_repository_sha",
-        ):
-            _sha40(getattr(self, name), name)
-        nodes = _strings(
-            self.supplied_node_ids, "supplied_node_ids", allow_empty=False
-        )
-        cohorts = _cohorts(self.cohort_summaries)
-        covered = tuple(
-            sorted(node for cohort in cohorts for node in cohort.node_ids)
-        )
-        if covered != nodes:
-            raise ValueError("cohort_summaries must cover supplied_node_ids exactly")
-        object.__setattr__(self, "supplied_node_ids", nodes)
-        object.__setattr__(self, "cohort_summaries", cohorts)
-        object.__setattr__(
-            self,
-            "allowed_files",
-            _strings(self.allowed_files, "allowed_files", allow_empty=True),
-        )
-        object.__setattr__(
-            self,
-            "forbidden_paths",
-            _strings(self.forbidden_paths, "forbidden_paths", allow_empty=True),
-        )
-        object.__setattr__(
-            self,
-            "required_tests",
-            _strings(self.required_tests, "required_tests", allow_empty=True),
-        )
+        _validate_binding_digests(self)
+        _normalize_binding_arrays(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -903,15 +863,7 @@ def _semantic_subject_payload(
         "evaluator_commit_sha": binding.evaluator_commit_sha,
         "graph_digest": binding.graph_digest,
         "planning_result_digest": binding.planning_result_digest,
-        "supplied_node_ids": list(binding.supplied_node_ids),
-        "cohort_summaries": [
-            {
-                "node_ids": list(cohort.node_ids),
-                "classification": cohort.classification,
-                "reason_codes": list(cohort.reason_codes),
-            }
-            for cohort in binding.cohort_summaries
-        ],
+        **_binding_collection_transport_values(binding),
         "issueplan_current_state_evidence_id": (
             binding.issueplan_current_state_evidence_id
         ),
@@ -922,9 +874,6 @@ def _semantic_subject_payload(
         "implementation_contract_fingerprint": (
             binding.implementation_contract_fingerprint
         ),
-        "allowed_files": list(binding.allowed_files),
-        "forbidden_paths": list(binding.forbidden_paths),
-        "required_tests": list(binding.required_tests),
         "repository_identity": list(
             repository_state.repository_identity.canonical_key
         ),
@@ -1032,22 +981,11 @@ def _verified_record(record: ApprovalRecord) -> ApprovalRecord:
     if not isinstance(record, ApprovalRecord):
         raise TypeError("record must be ApprovalRecord")
     return ApprovalRecord(
-        schema_version=record.schema_version,
-        approval_id=record.approval_id,
-        approval_revision=record.approval_revision,
-        revision_number=record.revision_number,
-        previous_revision=record.previous_revision,
-        approval_kind=record.approval_kind,
-        state=record.state,
-        binding=record.binding,
-        authorizer_id=record.authorizer_id,
-        decision_id=record.decision_id,
-        decision_at=record.decision_at,
-        expires_at=record.expires_at,
-        supersedes_approval_id=record.supersedes_approval_id,
-        reason_codes=record.reason_codes,
-        details=record.details,
-        semantic_subject_id=record.semantic_subject_id,
+        **{
+            item.name: getattr(record, item.name)
+            for item in fields(ApprovalRecord)
+            if item.init
+        }
     )
 
 
@@ -1094,68 +1032,17 @@ def _approval_revision(record: ApprovalRecord) -> str:
 
 
 def _binding_payload(binding: ApprovalBinding) -> dict[str, Any]:
-    return {
-        "proposal_version": binding.proposal_version,
-        "proposal_id": binding.proposal_id,
-        "handoff_digest": binding.handoff_digest,
-        "graph_digest": binding.graph_digest,
-        "planning_result_digest": binding.planning_result_digest,
-        "repository": binding.repository.casefold(),
-        "base_branch": binding.base_branch,
-        "evaluated_repository_sha": binding.evaluated_repository_sha,
-        "evaluator_commit_sha": binding.evaluator_commit_sha,
-        "supplied_node_ids": list(binding.supplied_node_ids),
-        "cohort_summaries": [
-            {
-                "node_ids": list(cohort.node_ids),
-                "classification": cohort.classification,
-                "reason_codes": list(cohort.reason_codes),
-            }
-            for cohort in binding.cohort_summaries
-        ],
-        "issueplan_current_state_evidence_id": (
-            binding.issueplan_current_state_evidence_id
-        ),
-        "repository_state_evidence_id": binding.repository_state_evidence_id,
-        "repository_evidence_type": binding.repository_evidence_type,
-        "tested_repository_sha": binding.tested_repository_sha,
-        "source_snapshot_fingerprint": binding.source_snapshot_fingerprint,
-        "scanner_result_fingerprint": binding.scanner_result_fingerprint,
-        "implementation_contract_fingerprint": (
-            binding.implementation_contract_fingerprint
-        ),
-        "allowed_files": list(binding.allowed_files),
-        "forbidden_paths": list(binding.forbidden_paths),
-        "required_tests": list(binding.required_tests),
-    }
+    payload = _approval_binding_transport_payload(binding)
+    payload["repository"] = binding.repository.casefold()
+    return payload
 
 
 def _changed_bindings(
     expected: ApprovalBinding, current: ApprovalBinding
 ) -> tuple[str, ...]:
-    names = (
-        "proposal_version",
-        "proposal_id",
-        "handoff_digest",
-        "graph_digest",
-        "planning_result_digest",
-        "repository",
-        "base_branch",
-        "evaluated_repository_sha",
-        "evaluator_commit_sha",
-        "supplied_node_ids",
-        "cohort_summaries",
-        "issueplan_current_state_evidence_id",
-        "repository_state_evidence_id",
-        "repository_evidence_type",
-        "tested_repository_sha",
-        "source_snapshot_fingerprint",
-        "scanner_result_fingerprint",
-        "implementation_contract_fingerprint",
-        "allowed_files",
-        "forbidden_paths",
-        "required_tests",
-    )
+    names = _APPROVAL_BINDING_FIELD_NAMES
+    if set(names) != _APPROVAL_BINDING_TRANSPORT_KEYS:
+        raise ValueError("approval binding fields do not match the transport schema")
     return tuple(
         sorted(
             name
@@ -1265,6 +1152,8 @@ def _cohorts(values: Iterable[HandoffCohort]) -> tuple[HandoffCohort, ...]:
 def _strings(
     values: Iterable[str], name: str, *, allow_empty: bool
 ) -> tuple[str, ...]:
+    if isinstance(values, str):
+        raise TypeError(f"{name} must be a sequence")
     result = tuple(sorted(set(values)))
     if (not allow_empty and not result) or not all(
         isinstance(item, str) and item for item in result
@@ -1310,6 +1199,45 @@ def _optional_timestamp(value: object, name: str) -> datetime | None:
     return None if value is None else _timestamp(value, name)
 
 
+def _validate_binding_digests(binding: object) -> None:
+    # Shared by ApprovalBinding and ApprovedExecutionProjection: both
+    # re-verify these fields in the same relative order, so precedence is unchanged.
+    _sha256(getattr(binding, "repository_state_evidence_id"), "repository_state_evidence_id")
+    for name in (
+        "handoff_digest",
+        "graph_digest",
+        "planning_result_digest",
+        "source_snapshot_fingerprint",
+        "scanner_result_fingerprint",
+        "implementation_contract_fingerprint",
+    ):
+        _sha256(getattr(binding, name), name)
+    for name in (
+        "evaluated_repository_sha",
+        "evaluator_commit_sha",
+        "tested_repository_sha",
+    ):
+        _sha40(getattr(binding, name), name)
+
+
+def _normalize_binding_arrays(binding: object) -> None:
+    # Shared by ApprovalBinding and ApprovedExecutionProjection: both
+    # normalize these fields and re-verify cohort coverage as their last step.
+    nodes = _strings(
+        getattr(binding, "supplied_node_ids"), "supplied_node_ids", allow_empty=False
+    )
+    cohorts = _cohorts(getattr(binding, "cohort_summaries"))
+    covered = tuple(sorted(node for cohort in cohorts for node in cohort.node_ids))
+    if covered != nodes:
+        raise ValueError("cohort_summaries must cover supplied_node_ids exactly")
+    object.__setattr__(binding, "supplied_node_ids", nodes)
+    object.__setattr__(binding, "cohort_summaries", cohorts)
+    for name in ("allowed_files", "forbidden_paths", "required_tests"):
+        object.__setattr__(
+            binding, name, _strings(getattr(binding, name), name, allow_empty=True)
+        )
+
+
 def _digest(value: object) -> str:
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -1340,6 +1268,12 @@ _APPROVAL_BINDING_TRANSPORT_KEYS = frozenset(
         "forbidden_paths",
         "required_tests",
     }
+)
+# The single derived ApprovalBinding field inventory: every consumer that
+# iterates constructor fields or compares bindings derives from this, and
+# each consumer enforces it equals the explicit closed transport whitelist.
+_APPROVAL_BINDING_FIELD_NAMES = tuple(
+    item.name for item in fields(ApprovalBinding) if item.init
 )
 _APPROVAL_RECORD_TRANSPORT_KEYS = frozenset(
     {
@@ -1523,41 +1457,29 @@ def reconstruct_approval_applicability_result(
 
 
 def _approval_binding_constructor_values(binding: ApprovalBinding) -> dict[str, Any]:
+    values = {
+        name: getattr(binding, name) for name in _APPROVAL_BINDING_FIELD_NAMES
+    }
+    if set(values) != _APPROVAL_BINDING_TRANSPORT_KEYS:
+        raise ValueError(
+            "approval binding constructor fields do not match the transport schema"
+        )
+    return values
+
+
+def _binding_collection_transport_values(source: object) -> dict[str, Any]:
     return {
-        "proposal_version": binding.proposal_version,
-        "proposal_id": binding.proposal_id,
-        "handoff_digest": binding.handoff_digest,
-        "graph_digest": binding.graph_digest,
-        "planning_result_digest": binding.planning_result_digest,
-        "repository": binding.repository,
-        "base_branch": binding.base_branch,
-        "evaluated_repository_sha": binding.evaluated_repository_sha,
-        "evaluator_commit_sha": binding.evaluator_commit_sha,
-        "supplied_node_ids": binding.supplied_node_ids,
-        "cohort_summaries": binding.cohort_summaries,
-        "issueplan_current_state_evidence_id": binding.issueplan_current_state_evidence_id,
-        "repository_state_evidence_id": binding.repository_state_evidence_id,
-        "repository_evidence_type": binding.repository_evidence_type,
-        "tested_repository_sha": binding.tested_repository_sha,
-        "source_snapshot_fingerprint": binding.source_snapshot_fingerprint,
-        "scanner_result_fingerprint": binding.scanner_result_fingerprint,
-        "implementation_contract_fingerprint": binding.implementation_contract_fingerprint,
-        "allowed_files": binding.allowed_files,
-        "forbidden_paths": binding.forbidden_paths,
-        "required_tests": binding.required_tests,
+        "supplied_node_ids": list(source.supplied_node_ids),
+        "cohort_summaries": [_cohort_transport_payload(item) for item in source.cohort_summaries],
+        "allowed_files": list(source.allowed_files),
+        "forbidden_paths": list(source.forbidden_paths),
+        "required_tests": list(source.required_tests),
     }
 
 
 def _approval_binding_transport_payload(binding: ApprovalBinding) -> dict[str, Any]:
     values = _approval_binding_constructor_values(binding)
-    return {
-        **values,
-        "supplied_node_ids": list(binding.supplied_node_ids),
-        "cohort_summaries": [_cohort_transport_payload(item) for item in binding.cohort_summaries],
-        "allowed_files": list(binding.allowed_files),
-        "forbidden_paths": list(binding.forbidden_paths),
-        "required_tests": list(binding.required_tests),
-    }
+    return {**values, **_binding_collection_transport_values(binding)}
 
 
 def _approval_record_transport_payload(record: ApprovalRecord) -> dict[str, Any]:
@@ -1585,36 +1507,24 @@ def _approval_record_transport_payload(record: ApprovalRecord) -> dict[str, Any]
     return payload
 
 
-def _approval_binding_values_from_transport(raw: Mapping[str, Any]) -> dict[str, Any]:
-    for name in ("supplied_node_ids", "allowed_files", "forbidden_paths", "required_tests"):
-        _require_string_array(raw[name], name)
+def _binding_collection_values_from_transport(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Decode shared binding arrays/cohorts without weakening caller wire schema."""
+    arrays = {
+        name: _require_string_array(raw[name], name)
+        for name in ("supplied_node_ids", "allowed_files", "forbidden_paths", "required_tests")
+    }
     cohorts_raw = raw["cohort_summaries"]
     if not isinstance(cohorts_raw, list):
         raise ValueError("cohort_summaries must be a JSON array")
     cohorts = tuple(_reconstruct_transport_cohort(item) for item in cohorts_raw)
-    return {
-        "proposal_version": raw["proposal_version"],
-        "proposal_id": raw["proposal_id"],
-        "handoff_digest": raw["handoff_digest"],
-        "graph_digest": raw["graph_digest"],
-        "planning_result_digest": raw["planning_result_digest"],
-        "repository": raw["repository"],
-        "base_branch": raw["base_branch"],
-        "evaluated_repository_sha": raw["evaluated_repository_sha"],
-        "evaluator_commit_sha": raw["evaluator_commit_sha"],
-        "supplied_node_ids": tuple(raw["supplied_node_ids"]),
-        "cohort_summaries": cohorts,
-        "issueplan_current_state_evidence_id": raw["issueplan_current_state_evidence_id"],
-        "repository_state_evidence_id": raw["repository_state_evidence_id"],
-        "repository_evidence_type": raw["repository_evidence_type"],
-        "tested_repository_sha": raw["tested_repository_sha"],
-        "source_snapshot_fingerprint": raw["source_snapshot_fingerprint"],
-        "scanner_result_fingerprint": raw["scanner_result_fingerprint"],
-        "implementation_contract_fingerprint": raw["implementation_contract_fingerprint"],
-        "allowed_files": tuple(raw["allowed_files"]),
-        "forbidden_paths": tuple(raw["forbidden_paths"]),
-        "required_tests": tuple(raw["required_tests"]),
-    }
+    return {**arrays, "cohort_summaries": cohorts}
+
+
+def _approval_binding_values_from_transport(raw: Mapping[str, Any]) -> dict[str, Any]:
+    # The caller enforces the strict approval-binding wire schema.
+    values = {name: raw[name] for name in _APPROVAL_BINDING_FIELD_NAMES}
+    values.update(_binding_collection_values_from_transport(raw))
+    return values
 
 
 def _cohort_transport_payload(cohort: HandoffCohort) -> dict[str, Any]:
