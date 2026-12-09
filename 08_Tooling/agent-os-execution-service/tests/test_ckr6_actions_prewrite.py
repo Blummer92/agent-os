@@ -146,6 +146,23 @@ def test_head_changes_after_ckr6_blocks(monkeypatch):
     assert outcome["admitted"] is False
 
 
+def test_mismatched_request_identity_blocks_even_with_valid_status(monkeypatch):
+    answers = iter([decision(request=700), decision(request=999)])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(answers))
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is False
+
+
+def test_unavailable_provider_blocks_and_returns_no_secret(monkeypatch):
+    transport = FakeTransport()
+    def unavailable(_):
+        raise RuntimeError("private-token-would-leak")
+    transport.read_comment = unavailable
+    outcome = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert outcome["reason"] == "prewrite-source-unavailable"
+    assert "private-token" not in str(outcome)
+
+
 def test_forged_github_comment_readback_cannot_admit(monkeypatch):
     transport = FakeTransport()
     def spoofed(_):
