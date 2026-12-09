@@ -122,6 +122,34 @@ def _parse_comment_record(status: int, body: bytes) -> dict[str, object]:
     return dict(record)
 
 
+def _parse_comment_records(status: int, body: bytes, *, label: str = "comment records") -> list[dict[str, object]]:
+    """Decode one bounded GitHub comment-list response through a shared validator.
+
+    Pagination completeness belongs to the caller. This helper never makes a
+    network request, selects authority, or promotes an incomplete page.
+    """
+    if status != 200:
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-failure", f"GitHub API returned HTTP {status}"
+        )
+    if len(body) > _MAX_RESPONSE_BYTES:
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-unexpected-response", "GitHub API response exceeds the bounded size"
+        )
+    try:
+        records = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-unexpected-response", "GitHub API response is not valid JSON"
+        ) from exc
+    if type(records) is not list or any(not isinstance(item, Mapping) for item in records):
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-unexpected-response",
+            f"GitHub API response is not a list of {label}",
+        )
+    return [dict(item) for item in records]
+
+
 class GitHubIssueCommentReader:
     """Bounded read-only reader for one repository's issue comments."""
 
@@ -159,32 +187,9 @@ class GitHubIssueCommentReader:
             "/comments?per_page=100"
         )
         status, body = self._http_get(
-            url,
-            _READ_HEADERS | {"Authorization": "Bearer " + token},
+            url, _READ_HEADERS | {"Authorization": "Bearer " + token},
         )
-        if status != 200:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-failure", f"GitHub API returned HTTP {status}"
-            )
-        if len(body) > _MAX_RESPONSE_BYTES:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response exceeds the bounded size",
-            )
-        try:
-            comments = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response", "GitHub API response is not valid JSON"
-            ) from exc
-        if type(comments) is not list or any(
-            not isinstance(item, Mapping) for item in comments
-        ):
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response is not a list of comment records",
-            )
-        return [dict(item) for item in comments]
+        return _parse_comment_records(status, body)
 
     def read_issue_comment(self, repository: str, comment_id: int) -> dict[str, object]:
         """Return ONE issue-comment record fetched by its exact GitHub id.
