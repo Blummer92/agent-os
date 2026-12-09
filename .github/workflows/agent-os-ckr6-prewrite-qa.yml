@@ -22,6 +22,8 @@ on:
       - "08_Tooling/agent-os-execution-service/tests/_scheduler_coding_worker_fixtures.py"
       - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py"
       - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py"
+      - "scripts/agent_os_github_git_objects/transport.py"
+      - "tests/agent_os_github_git_objects/test_transport.py"
 
 permissions: {}
 
@@ -67,4 +69,5 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_mutation_gate.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
+            tests/agent_os_github_git_objects/test_transport.py
