@@ -103,6 +103,33 @@ def test_nonregular_staged_record_fails_closed_without_losing_valid_entries(tmp_
     assert journal(tmp_path).read_staged_learning(key(3)) == ADVISORY
 
 
+@pytest.mark.parametrize("replacement", ["symlink", "directory", "fifo"])
+def test_stage_swapped_after_page_listing_is_rejected_on_read(tmp_path, replacement):
+    """Discovery never trusts a name after another actor replaces its inode."""
+    log = journal(tmp_path)
+    stage(tmp_path, [1, 3])
+    assert log.staged_learning_page() == ((key(1), key(3)), False)
+    slot = tmp_path / ("learning-" + key(1).split(":")[1] + ".json")
+    original = tmp_path / "quarantined-original-stage"
+    slot.rename(original)
+    if replacement == "symlink":
+        slot.symlink_to(original)
+    elif replacement == "directory":
+        slot.mkdir()
+    else:
+        os.mkfifo(slot)
+    with pytest.raises(JournalUnavailable):
+        log.read_staged_learning(key(1))
+    assert log.read_staged_learning(key(3)) == ADVISORY
+
+    if replacement == "directory":
+        slot.rmdir()
+    else:
+        slot.unlink()
+    original.rename(slot)
+    assert log.read_staged_learning(key(1)) == ADVISORY
+
+
 def test_corrupt_cursor_is_not_rewound_silently(tmp_path):
     path = tmp_path / publisher._CURSOR_FILE
     path.write_text('{"version":1,"after":null,"unresolved":true}')

@@ -125,8 +125,10 @@ def _save_cursor(directory, after, unresolved):
 def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
     """Run a bounded page, advancing a durable cursor across retained history.
 
-    The supervisor may repeat its existing window schedule: every invocation
-    advances the shared cursor; a completed sweep always rewinds for late keys.
+    This is a *cooperative* processing budget, not a hard in-flight timeout.
+    The supervisor must enforce the independent hard process deadline. Each
+    invocation checkpoints its attempted prefix and a completed sweep rewinds
+    for late keys.
     """
     switch = os.environ.get("AGENT_OS_LEARNING_PUBLISH_ENABLED", "false")
     if switch == "false":
@@ -195,10 +197,12 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
         # An overlapping wake returns without touching events or the cursor.
         with _recovery_lock(receipt_directory):
             after, unresolved = _read_cursor(receipt_directory)
-            keys, more = journal.staged_learning_page(after)
+            # Include broker pagination in the cooperative processing budget.
+            # A timed-out page cannot justify starting even the first event.
             deadline = time.monotonic() + _PAGE_BUDGET_SECONDS
-            for index, key in enumerate(keys):
-                if index and time.monotonic() >= deadline:
+            keys, more = journal.staged_learning_page(after)
+            for key in keys:
+                if time.monotonic() >= deadline:
                     more = True
                     break
                 if not recover(key):

@@ -318,10 +318,57 @@ def test_recovery_deadline_checkpoints_attempted_prefix(monkeypatch, protected):
     second = key(8)
     log.stage_learning_once(first, payload)
     log.stage_learning_once(second, payload)
-    ticks = iter((0.0, 100.0))
+    ticks = iter((0.0, 1.0, 100.0))
     monkeypatch.setattr(runtime.time, "monotonic", lambda: next(ticks))
     assert publish() == "learning-recovery-window-complete"
     cursor, unresolved = runtime._read_cursor(os.environ["AGENT_OS_LEARNING_RECEIPTS_DIR"])
     assert cursor == first
     assert unresolved is False
     assert receipts.read_staged_learning(second) is None
+
+
+def test_deadline_exhausted_during_paging_does_not_start_first_event(
+        monkeypatch, protected):
+    """A slow broker list cannot cause a new publication to start outside budget."""
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    visited = []
+    monkeypatch.setattr(
+        runtime, "consume_protected_event",
+        lambda config, event_key, **ports: visited.append(event_key)
+        or "learning-existing-lesson-verified",
+    )
+    ticks = iter((0.0, 100.0))
+    monkeypatch.setattr(runtime.time, "monotonic", lambda: next(ticks))
+    assert publish() == "learning-recovery-window-complete"
+    assert visited == []
+    assert runtime._read_cursor(os.environ["AGENT_OS_LEARNING_RECEIPTS_DIR"]) == (None, False)
+    assert transport.counts() == (0, 0)
+
+    # A subsequent wake must still discover and attempt the intact staged key.
+    monkeypatch.setattr(runtime.time, "monotonic", lambda: 0.0)
+    assert publish() == "learning-recovery-scan-complete"
+    assert visited == [EVENT]
+    assert transport.counts() == (0, 0)
+
+
+def test_missing_dedicated_reservation_does_not_use_valid_ambient_ci_token(
+        protected, monkeypatch):
+    """Even valid ambient GitHub credentials cannot replace the protected pair."""
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    monkeypatch.setenv("GITHUB_TOKEN", "test-reservation")
+    monkeypatch.setenv("GITHUB_SHA", transport.head)
+    monkeypatch.delenv("AGENT_OS_LEARNING_RESERVATION_TOKEN")
+    assert publish() == "learning-reservation-credential-unavailable"
+    assert transport.counts() == (0, 0)
+    assert receipts.read_staged_learning(EVENT) is None
+
+    # Restore protected credentials but poison ambient values. The pinned
+    # verified SHA and dedicated token still authorize the one create.
+    monkeypatch.setenv("AGENT_OS_LEARNING_RESERVATION_TOKEN", "test-reservation")
+    monkeypatch.setenv("GITHUB_TOKEN", "unrelated-ci-token")
+    monkeypatch.setenv("GITHUB_SHA", BASE)
+    assert publish() == "learning-recovery-scan-complete"
+    assert transport.counts() == (1, 1)
+    assert receipts.read_staged_learning(EVENT) is not None
