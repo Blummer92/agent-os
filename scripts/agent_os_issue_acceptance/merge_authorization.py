@@ -390,6 +390,32 @@ def _validate_merge_binding_identity(binding: Any) -> None:
             raise ValueError("unsupported permitted_merge_method")
 
 
+def _validate_merge_binding_common_fields(binding: Any) -> None:
+    """Validate and canonicalize the common tail without merging v1/v2 authority."""
+    _sha256(binding.changed_scope_fingerprint, "changed_scope_fingerprint")
+    object.__setattr__(
+        binding, "allowed_files", _strings(binding.allowed_files, "allowed_files")
+    )
+    object.__setattr__(
+        binding, "forbidden_paths", _strings(binding.forbidden_paths, "forbidden_paths")
+    )
+    object.__setattr__(
+        binding, "required_tests", _strings(binding.required_tests, "required_tests")
+    )
+    object.__setattr__(
+        binding, "required_check_evidence", _checks(binding.required_check_evidence)
+    )
+    if not isinstance(binding.review_evidence, MergeReviewEvidence):
+        raise TypeError("review_evidence must be MergeReviewEvidence")
+    _sha256(binding.pr_metadata_sha256, "pr_metadata_sha256")
+    object.__setattr__(
+        binding, "closure_admission_ids",
+        _closure_admission_ids(binding.closure_admission_ids),
+    )
+    if binding.draft_ready_state not in {"draft", "ready"}:
+        raise ValueError("draft_ready_state is unsupported")
+
+
 @dataclass(frozen=True, slots=True)
 class MergeAuthorizationBinding:
     repository: str
@@ -428,34 +454,7 @@ class MergeAuthorizationBinding:
             _PROJECTION_ID_RE,
             "approved_execution_projection_id",
         )
-        _sha256(self.changed_scope_fingerprint, "changed_scope_fingerprint")
-        object.__setattr__(
-            self, "allowed_files", _strings(self.allowed_files, "allowed_files")
-        )
-        object.__setattr__(
-            self,
-            "forbidden_paths",
-            _strings(self.forbidden_paths, "forbidden_paths"),
-        )
-        object.__setattr__(
-            self, "required_tests", _strings(self.required_tests, "required_tests")
-        )
-        object.__setattr__(
-            self,
-            "required_check_evidence",
-            _checks(self.required_check_evidence),
-        )
-        if not isinstance(self.review_evidence, MergeReviewEvidence):
-            raise TypeError("review_evidence must be MergeReviewEvidence")
-        _sha256(self.pr_metadata_sha256, "pr_metadata_sha256")
-        object.__setattr__(
-            self,
-            "closure_admission_ids",
-            _closure_admission_ids(self.closure_admission_ids),
-        )
-        if self.draft_ready_state not in {"draft", "ready"}:
-            raise ValueError("draft_ready_state is unsupported")
-
+        _validate_merge_binding_common_fields(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -486,28 +485,7 @@ class MergeAuthorizationBindingV2:
 
     def __post_init__(self) -> None:
         _validate_merge_binding_identity(self)
-        _sha256(self.changed_scope_fingerprint, "changed_scope_fingerprint")
-        object.__setattr__(
-            self, "allowed_files", _strings(self.allowed_files, "allowed_files")
-        )
-        object.__setattr__(
-            self, "forbidden_paths", _strings(self.forbidden_paths, "forbidden_paths")
-        )
-        object.__setattr__(
-            self, "required_tests", _strings(self.required_tests, "required_tests")
-        )
-        object.__setattr__(
-            self, "required_check_evidence", _checks(self.required_check_evidence)
-        )
-        if not isinstance(self.review_evidence, MergeReviewEvidence):
-            raise TypeError("review_evidence must be MergeReviewEvidence")
-        _sha256(self.pr_metadata_sha256, "pr_metadata_sha256")
-        object.__setattr__(
-            self, "closure_admission_ids",
-            _closure_admission_ids(self.closure_admission_ids),
-        )
-        if self.draft_ready_state not in {"draft", "ready"}:
-            raise ValueError("draft_ready_state is unsupported")
+        _validate_merge_binding_common_fields(self)
 
 
 @dataclass(frozen=True, slots=True)
