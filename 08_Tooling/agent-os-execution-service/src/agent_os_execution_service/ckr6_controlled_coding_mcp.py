@@ -21,10 +21,13 @@ from .ckr6_production.host import (
     TaskNotStarted, TaskSession, TrustedCoderHost, TrustedTaskMetadata,
 )
 from .ckr6_production.task_approval import (
-    ScopedTaskApproval, TaskApprovalBlocked, VerifiedTaskHead,
+    ScopedTaskApproval, TaskApprovalBlocked, VerifiedTaskHead, task_approval_identity,
 )
 
 _TASK_ID = re.compile(r"[A-Za-z0-9_.:\\-]{1,128}")
+
+
+_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 class SubmissionBlocked(RuntimeError):
@@ -60,7 +63,8 @@ class ControlledCodingEntrypoint:
         self._authenticate = authenticate_caller
         self._lookup = lookup_protected_task
         self._lock = threading.Lock()
-        self._seen: set[str] = set()
+        self._inflight: set[str] = set()
+        self._dispatched: set[str] = set()
         self._require_enforce()
 
     def _require_enforce(self) -> None:
@@ -87,7 +91,12 @@ class ControlledCodingEntrypoint:
         a = task.approval
         if (type(head) is not VerifiedTaskHead or head.approval != a
                 or head.repository != a.repository or head.issue_number != a.issue_number
-                or head.pr_number != a.pr_number or head.head_sha == a.base_sha
+                or head.pr_number != a.pr_number
+                or head.task_approval_id != task_approval_identity(a)
+                or head.base_sha != a.base_sha or head.issue_digest != a.issue_digest
+                or type(head.head_sha) is not str or _SHA.fullmatch(head.head_sha) is None
+                or head.head_sha == a.base_sha
+                or type(head.changed_paths) is not tuple or not head.changed_paths
                 or not set(head.changed_paths) <= set(a.allowed_paths)):
             raise SubmissionBlocked("controlled-task-currentness-unverified")
         return head
@@ -105,21 +114,35 @@ class ControlledCodingEntrypoint:
             task = self._lookup(task_id)
             self._check_task(task_id, task)
             self._current(task)  # no CKR6 post for an invalid or revoked assignment
-            # In-process duplicate refusal is supplementary only. The protected
-            # Scheduler claim in run_claimed owns restart-safe at-most-once effects.
+            # Reservation is in-process concurrency protection only. The
+            # Scheduler's durable claim owns restart-safe at-most-once effects.
+            # Failed preflight may re-observe its existing journaled request.
             with self._lock:
-                if task_id in self._seen:
+                if task_id in self._inflight or task_id in self._dispatched:
                     raise SubmissionBlocked("controlled-task-already-submitted")
-                self._seen.add(task_id)
+                self._inflight.add(task_id)
+            dispatch_entered = False
+            try:
+                def after_preflight(host: TrustedCoderHost, session: TaskSession) -> None:
+                    nonlocal dispatch_entered
+                    self._require_enforce()
+                    head = self._current(task)
+                    if session.metadata != task.metadata:
+                        raise SubmissionBlocked("controlled-task-binding-changed")
+                    # Mark uncertain BEFORE handing control to the Scheduler.
+                    with self._lock:
+                        self._dispatched.add(task_id)
+                    dispatch_entered = True
+                    task.run_claimed(host, session, head)
 
-            def after_preflight(host: TrustedCoderHost, session: TaskSession) -> None:
-                self._require_enforce()
-                head = self._current(task)  # fresh original grant and head read
-                if session.metadata != task.metadata:
-                    raise SubmissionBlocked("controlled-task-binding-changed")
-                task.run_claimed(host, session, head)
-
-            self._host.run(task.metadata, after_preflight)
+                self._host.run(task.metadata, after_preflight, retry_incomplete=True)
+            finally:
+                with self._lock:
+                    self._inflight.discard(task_id)
+                    # Pre-dispatch refusal is retryable; possible worker
+                    # effects are never retried without durable reconciliation.
+                    if dispatch_entered:
+                        self._dispatched.add(task_id)
             return {"state": "claimed-callback-returned", "execution_authorized": False,
                     "merge_authorized": False, "side_effects_verified": False}
         except (SubmissionBlocked, TaskNotStarted, TaskApprovalBlocked, ValueError):
