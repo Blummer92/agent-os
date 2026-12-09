@@ -63,7 +63,8 @@ def _run(tmp_path, fixture_path, mutant_id, mutated_source=None):
          "import sys; sys.path.insert(0, sys.argv[1]); sys.path.insert(1, sys.argv[2]); "
          "exec(compile(open(sys.argv[3]).read(), sys.argv[3], 'exec'), "
          "{'__name__': '__main__', '__file__': sys.argv[3]})",
-         str(target), str(ROOT / "08_Tooling/workflow-scheduler/src"),\n         str(RUNNER), str(fixture_path), str(target), mutant_id],
+         str(target), str(ROOT / "08_Tooling/workflow-scheduler/src"),
+         str(RUNNER), str(fixture_path), str(target), mutant_id],
         cwd=target, env=env, capture_output=True, text=True, timeout=120,
         check=False,
     )
