@@ -159,3 +159,21 @@ def test_uncertain_launch_remains_claimed_after_restart(tmp_path, monkeypatch):
         assert launches == [request.request_id]
     finally:
         reopened.close()
+
+
+def test_revocation_between_scheduler_claim_and_worker_launch(tmp_path, monkeypatch):
+    answers = iter([admitting_receipt(), {"admitted": False}])
+    monkeypatch.setattr(dispatch, "prewrite_decision",
+                        lambda *_a, **_k: next(answers))
+    repo, request, claim = setup(tmp_path)
+    launches = []
+    try:
+        result = run(repo, request, claim, launches)
+        assert result.status == "blocked"
+        assert launches == []
+        persisted = repo.get_task(request.task_id)
+        assert persisted.status is TaskStatus.RUNNING
+        assert persisted.payload["external_execution_state"] == "dispatch_reserved"
+        assert repo.try_claim_execution(request.task_id) is None
+    finally:
+        repo.close()
