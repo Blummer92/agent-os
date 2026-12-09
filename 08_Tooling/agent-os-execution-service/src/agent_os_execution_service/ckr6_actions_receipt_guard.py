@@ -97,7 +97,6 @@ def require_claim_bound_worker(
     }:
         raise ValueError("ckr6-worker-claim-unbound")
     from .coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
-    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
 
     if type(worker_request) is not CodingWorkerRequest:
         raise ValueError("ckr6-worker-request-invalid")
@@ -123,6 +122,9 @@ def require_claim_bound_worker(
         or not scheduler_claim["owner"].strip()
     ):
         raise ValueError("ckr6-worker-claim-mismatch")
+    # Import the merged-main adapter only after rejecting a retry without
+    # attempt-specific admission; the Draft branch may not contain that module.
+    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
     return GovernedCodingWorkerTaskAdapter(
         request=worker_request,
         workflow_id=scheduler_claim["workflow_id"],
