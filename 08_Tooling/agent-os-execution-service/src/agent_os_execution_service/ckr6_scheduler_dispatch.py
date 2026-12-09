@@ -92,7 +92,9 @@ def run_admitted_coding_stage(
     )
     from workflow_scheduler.audit import AuditLogger
     from workflow_scheduler.execution import Executor
-    from workflow_scheduler.models import ApprovalDecision, TaskMode, TaskStatus
+    from workflow_scheduler.models import (
+        ApprovalDecision, TaskMode, TaskStatus, WorkflowMode, WorkflowStatus,
+    )
 
     task = repository.get_task(worker_request.task_id)
     if (task is None or task.id != worker_request.task_id
@@ -106,9 +108,18 @@ def run_admitted_coding_stage(
             or task.lease_lock is not None
             or task.payload != {"coding_worker_request_id": worker_request.request_id}):
         raise CodingDispatchBlocked("ckr6-scheduler-task-unbound")
+    workflow = repository.get_workflow(task.workflow_id)
+    if (workflow is None
+            or workflow.mode is not WorkflowMode.PRODUCTION
+            or workflow.status is not WorkflowStatus.RUNNING
+            or workflow.created_by != task.owner
+            or task.id not in workflow.tasks):
+        raise CodingDispatchBlocked("ckr6-scheduler-workflow-not-running")
     approval = repository.get_approval_request(task.id)
     if approval is None or approval.decision is not ApprovalDecision.APPROVED:
         raise CodingDispatchBlocked("ckr6-scheduler-owner-approval-missing")
+    # Enforce the Executor's original workflow-currentness check at claim time.
+    task._require_running_workflow = True
 
     # The receipt is an earlier observation, not a reusable capability.
     fresh = prewrite_decision(event, transport=transport, reader=reader)
