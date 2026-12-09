@@ -115,7 +115,8 @@ def select_qa_risk(request: QaRiskRequest) -> QaRiskPlan:
         reasons.add("surviving-mutations-require-adversarial-qa")
     docs_only = all(p.endswith(_DOC_SUFFIX) for p in paths)
     executable = any(p.endswith(_EXEC_SUFFIX) for p in paths)
-    if not docs_only and not executable:
+    # Unknown files must not be masked by a recognized executable in the same change set.
+    if any(not p.endswith(_DOC_SUFFIX + _EXEC_SUFFIX) for p in paths):
         reasons.add("unknown-file-surface")
 
     if reasons:
