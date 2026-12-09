@@ -272,3 +272,36 @@ def test_final_read_unavailable_fails_closed(monkeypatch):
     assert result["admitted"] is False
     assert result["write_authorized"] is False
     assert result["reason"] == "prewrite-source-unavailable"
+
+
+def test_wrong_linked_issue_is_not_admitted(monkeypatch):
+    changed = pull()
+    changed["body"] = "Part of #2426"
+    transport = FakeTransport([changed])
+    called = []
+    def run_gate(**kwargs):
+        called.append(kwargs["issue_number"])
+        return decision()
+    monkeypatch.setattr(gate.gate, "run_gate", run_gate)
+    # The linked issue is read from the live PR, never the event payload.
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert called == [2426, 2426]
+    assert result["write_authorized"] is False
+    assert result["worker_executed"] is False
+
+
+def test_final_read_owner_identity_change_blocks(monkeypatch):
+    transport = FakeTransport()
+    reads = 0
+    def read_comment(_):
+        nonlocal reads
+        reads += 1
+        record = deepcopy(event()["comment"])
+        if reads == 2:
+            record["user"]["login"] = "different-user"
+        return record
+    transport.read_comment = read_comment
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-comment-changed"
