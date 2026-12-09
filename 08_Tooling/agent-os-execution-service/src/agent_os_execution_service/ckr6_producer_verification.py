@@ -1,0 +1,177 @@
+"""Independent CKR6 producer proof for read-only GitHub Actions prewrite.
+
+Bot-authored comments alone are insufficient. A result must match a completed
+canonical default-branch CKR6 Actions run, its successful execute job, the
+posted comment ID in its run-owned attestation, and the exact result bytes in
+an immutable run artifact. No caller-controlled run ID grants authority.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Any, Mapping
+
+from .ckr6_github_bridge import (
+    CKR6_RESULT_MARKER, GITHUB_REPOSITORY,
+    ckr6_result_admits_boundary, parse_ckr6_result_comment,
+    select_ckr6_result_comment,
+)
+
+WORKFLOW = ".github/workflows/agent-os-ckr6.yml"
+MAX_PRODUCER_RUNS = 200
+MAX_AGE = timedelta(hours=24)
+
+
+class ProducerUnproven(ValueError):
+    """A finite, non-sensitive refusal code."""
+
+
+def utc_time(value: object) -> datetime:
+    if type(value) is not str:
+        raise ProducerUnproven("ckr6-producer-time-invalid")
+    try:
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if result.tzinfo is None:
+            raise ValueError("timezone missing")
+        return result.astimezone(timezone.utc)
+    except ValueError:
+        raise ProducerUnproven("ckr6-producer-time-invalid") from None
+
+
+def verify_producer(
+    transport: Any, reader: Any, *,
+    thread: int, kind: str, request_id: int, request_created: str,
+    request_body: str, selector_created: str,
+    expected_issue: int,
+) -> int:
+    """Return verified result comment ID, or fail without authorizing work.
+
+    A fresh admitted CKR6 result must be evidenced by the same canonical
+    producer run that *actually posted* the selected GitHub comment.
+    """
+    selected_at = utc_time(selector_created)
+    request_at = utc_time(request_created)
+    now = datetime.now(timezone.utc)
+    if not (request_at <= selected_at <= now
+            and selected_at - request_at <= MAX_AGE
+            and now - selected_at <= MAX_AGE):
+        raise ProducerUnproven("ckr6-task-evidence-stale")
+
+    comments = reader.read_issue_comments(GITHUB_REPOSITORY, thread)
+    try:
+        payload = select_ckr6_result_comment(
+            comments,
+            expected_request_comment_id=request_id,
+            expected_request_created_at=request_created,
+            expected_issue_number=thread,
+            expected_repository=GITHUB_REPOSITORY,
+            expected_operation="issue-start",
+            expected_target_kind=kind,
+        )
+    except (ValueError, TypeError):
+        raise ProducerUnproven("ckr6-producer-result-unavailable") from None
+    if not ckr6_result_admits_boundary(payload):
+        raise ProducerUnproven("ckr6-producer-result-blocked")
+    records = []
+    for record in comments:
+        if not isinstance(record, Mapping):
+            continue
+        body = record.get("body")
+        if type(body) is not str or not body.startswith(CKR6_RESULT_MARKER + "\n"):
+            continue
+        try:
+            if parse_ckr6_result_comment(body) == payload:
+                records.append(record)
+        except (ValueError, TypeError):
+            pass
+    # Identical re-posts are not a reason to accept unproved provenance.
+    if not 1 <= len(records) <= 4:
+        raise ProducerUnproven("ckr6-producer-result-ambiguous")
+
+    request_hash = hashlib.sha256(request_body.encode("utf-8")).hexdigest()
+    lower = (selected_at - MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
+    upper = selected_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    runs: list[Mapping[str, Any]] = []
+    for page in range(1, 4):
+        response = transport.list_workflow_runs("agent-os-ckr6.yml", {
+            "event": "issue_comment", "branch": "main",
+            "created": f"{lower}..{upper}", "per_page": "100",
+            "page": str(page),
+        })
+        if type(response) is not dict or type(response.get("workflow_runs")) is not list:
+            raise ProducerUnproven("ckr6-producer-runs-unavailable")
+        batch = response["workflow_runs"]
+        count = response.get("total_count")
+        if (type(count) is not int or count > MAX_PRODUCER_RUNS
+                or any(not isinstance(item, Mapping) for item in batch)):
+            raise ProducerUnproven("ckr6-producer-runs-incomplete")
+        runs.extend(batch)
+        if len(batch) < 100:
+            if len(runs) != count:
+                raise ProducerUnproven("ckr6-producer-runs-incomplete")
+            break
+    else:
+        raise ProducerUnproven("ckr6-producer-runs-incomplete")
+
+    matching: set[int] = set()
+    for run in runs:
+        run_id, attempt = run.get("id"), run.get("run_attempt")
+        repo = run.get("repository")
+        actor = run.get("actor")
+        if (type(run_id) is not int or type(attempt) is not int
+                or attempt < 1
+                or not isinstance(repo, Mapping)
+                or repo.get("full_name") != GITHUB_REPOSITORY
+                or not isinstance(actor, Mapping) or actor.get("id") != 32861845
+                or run.get("path", "").split("@")[0] != WORKFLOW
+                or run.get("event") != "issue_comment"
+                or run.get("head_branch") != "main"
+                or run.get("status") != "completed"
+                or run.get("conclusion") != "success"
+                or utc_time(run.get("created_at")) > selected_at):
+            continue
+        try:
+            jobs = transport.list_run_jobs(str(run_id))
+            if len([job for job in jobs if (
+                isinstance(job, Mapping)
+                and job.get("name") == "Execute finite CKR6 request"
+                and job.get("conclusion") == "success"
+                and job.get("run_attempt") == attempt
+            )]) != 1:
+                continue
+            proof = json.loads(transport.download_run_artifact(
+                str(run_id),
+                name=f"agent-os-ckr6-proof-{run_id}-{attempt}",
+                member="producer-attestation.json", max_bytes=4096))
+            result_bytes = transport.download_run_artifact(
+                str(run_id),
+                name=f"agent-os-ckr6-result-{run_id}-{attempt}",
+                member="result.json", max_bytes=65536)
+            result = json.loads(result_bytes)
+        except (ValueError, UnicodeError, TypeError, KeyError, OSError):
+            continue
+        except Exception:
+            # One producer's unavailable evidence does not establish an
+            # admission. The entire read population is otherwise checked.
+            continue
+        if (type(proof) is not dict
+                or proof.get("schema") != "agent-os-ckr6-producer-v2"
+                or proof.get("repository") != GITHUB_REPOSITORY
+                or proof.get("workflow") != WORKFLOW
+                or proof.get("run_id") != run_id
+                or proof.get("run_attempt") != attempt
+                or proof.get("request_comment_id") != request_id
+                or proof.get("request_created_at") != request_created
+                or proof.get("request_sha256") != request_hash
+                or proof.get("thread_number") != thread
+                or proof.get("result_sha256") != hashlib.sha256(result_bytes).hexdigest()
+                or proof.get("posted_comment_id") not in [r.get("id") for r in records]
+                or type(result) is not dict
+                or result != {k: v for k, v in payload.items()
+                              if k != "request_comment_id"}):
+            continue
+        matching.add(proof["posted_comment_id"])
+    if len(matching) != 1:
+        raise ProducerUnproven("ckr6-producer-unproven")
+    return next(iter(matching))
