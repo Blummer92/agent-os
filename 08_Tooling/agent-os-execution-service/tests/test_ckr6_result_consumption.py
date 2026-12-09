@@ -985,3 +985,16 @@ def test_result_parser_normalizes_recursion_failure(monkeypatch, stage):
         monkeypatch.setattr(bridge, "_canonical_result_json", fail)
     with pytest.raises(ValueError, match="nesting exceeds parser limits"):
         bridge.parse_ckr6_result_comment(bridge.CKR6_RESULT_MARKER + "\n{}")
+
+
+@pytest.mark.parametrize("read_indicator", ["retrieval_required", "notion_read_performed"])
+@pytest.mark.parametrize("unproven", [None, False])
+@pytest.mark.parametrize("operation", ["issue-start", "failed-repair"])
+def test_sufficient_without_completed_lesson_read_never_admits(
+        read_indicator, unproven, operation):
+    payload = _result() if operation == "issue-start" else _failed_repair_result()
+    if unproven is None:
+        del payload[read_indicator]
+    else:
+        payload[read_indicator] = unproven
+    assert bridge.ckr6_result_admits_boundary(payload) is False

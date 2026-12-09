@@ -65,7 +65,7 @@ documentation alone.
 The candidate adds `.github/workflows/agent-os-ckr6-prewrite.yml` and
 `ckr6_actions_prewrite.py`. On a trusted default-branch `issue_comment`
 event it accepts only a personally owner-authored, byte-exact
-`/agent-os begin-coding <40-hex-PR-head>` selector in a top-level PR
+`/agent-os begin-coding <40-hex-PR-head> issue=<linked-issue-number>` selector in a top-level PR
 Conversation. The workflow has read-only permissions and never executes
 candidate code or a worker. The evaluator independently rereads the
 GitHub comment, binds a live open Draft PR and linked issue, consumes the

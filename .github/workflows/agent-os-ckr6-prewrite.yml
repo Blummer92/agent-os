@@ -1,7 +1,7 @@
 name: Agent OS CKR6 Prewrite Admission (GitHub MCP)
 
 # The GitHub MCP connector posts only an owner-authored, immutable
-# /agent-os begin-coding <40-hex-head> selector to a PR Conversation.
+# /agent-os begin-coding <40-hex-head> issue=<linked-issue-number> selector to a PR Conversation.
 # This workflow runs trusted default-branch source and never executes
 # candidate PR code, a coding provider, a shell command from a comment,
 # or a repository mutation. A separate, authorized coding job may depend

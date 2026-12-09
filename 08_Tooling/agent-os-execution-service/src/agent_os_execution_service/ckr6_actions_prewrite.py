@@ -21,7 +21,7 @@ from .ckr6_github_bridge import GITHUB_REPOSITORY
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 from .ckr6_production.http import UrllibHttpClient
 
-_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40})\Z", re.ASCII)
+_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9})\Z", re.ASCII)
 _MAX_EVENT_BYTES = 1024 * 1024
 _MAX_REASON = 100
 
@@ -36,7 +36,7 @@ def _record(value: object) -> Mapping[str, Any]:
     return value
 
 
-def _event_identity(event: object) -> tuple[int, str]:
+def _event_identity(event: object) -> tuple[int, str, int]:
     """The comment is a selector, never a grant or a source of commands."""
     row = _record(event)
     repository = _record(row.get("repository"))
@@ -67,7 +67,7 @@ def _event_identity(event: object) -> tuple[int, str]:
     match = _COMMAND.fullmatch(body)
     if match is None:
         raise PrewriteBlocked("prewrite-command-invalid")
-    return number, match.group("head")
+    return number, match.group("head"), int(match.group("issue"))
 
 
 def _pr_binding(pull: object, pr: int, head: str) -> tuple[int, str]:
@@ -116,7 +116,7 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
     blocked = {"admitted": False, "write_authorized": False,
                "worker_executed": False, "merge_authorized": False}
     try:
-        pr, head = _event_identity(event)
+        pr, head, expected_issue = _event_identity(event)
         # The event is a selector, not evidence: independently reread the
         # immutable comment through GitHub before trusting its author or text.
         event_comment = _record(event)["comment"]
@@ -124,6 +124,8 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
         if not _same_owner_comment(event_comment, fresh_comment):
             raise PrewriteBlocked("prewrite-comment-readback-mismatch")
         issue, branch = _pr_binding(transport.read_pull(pr), pr, head)
+        if issue != expected_issue:
+            raise PrewriteBlocked("prewrite-linked-issue-mismatch")
         decision = gate.run_gate(
             reader=reader, repository=GITHUB_REPOSITORY,
             issue_number=issue, pr_number=pr,

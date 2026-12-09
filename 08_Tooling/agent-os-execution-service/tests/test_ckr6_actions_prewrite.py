@@ -20,7 +20,7 @@ OWNER_ID = 32861845
 
 
 def event(*, head=HEAD, body=None):
-    body = body if body is not None else "/agent-os begin-coding " + head
+    body = body if body is not None else f"/agent-os begin-coding {head} issue={ISSUE}"
     return {
         "action": "created",
         "repository": {"full_name": REPO},
@@ -289,3 +289,51 @@ def test_final_read_owner_identity_change_blocks(monkeypatch):
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
     assert result["admitted"] is False
     assert result["reason"] == "prewrite-comment-changed"
+
+
+def test_wrong_linked_issue_mutation_blocks_before_ckr6(monkeypatch):
+    altered = pull()
+    altered["body"] = "Part of #2426"
+    transport = FakeTransport([altered])
+    monkeypatch.setattr(
+        gate.gate, "run_gate",
+        lambda **_: pytest.fail("wrong linked issue must not reach CKR6"),
+    )
+    result = gate.prewrite_decision(
+        event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-linked-issue-mismatch"
+    assert result["write_authorized"] is False
+    assert transport.calls == 1
+
+
+def test_legacy_head_only_selector_cannot_admit():
+    old = event(body="/agent-os begin-coding " + HEAD)
+    result = gate.prewrite_decision(
+        old, transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-command-invalid"
+
+
+def test_main_refusal_exit_is_nonzero_even_when_runner_could_be_green(
+        monkeypatch, tmp_path, capsys):
+    import json
+
+    event_path = tmp_path / "event.json"
+    event_path.write_text(json.dumps(event()), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    monkeypatch.setattr(
+        gate, "prewrite_decision",
+        lambda *_args, **_kwargs: {
+            "admitted": False, "write_authorized": False,
+            "worker_executed": False, "merge_authorized": False,
+            "reason": "ckr6-boundary-blocked",
+        },
+    )
+    assert gate.main() == 1
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["admitted"] is False
+    assert receipt["write_authorized"] is False
