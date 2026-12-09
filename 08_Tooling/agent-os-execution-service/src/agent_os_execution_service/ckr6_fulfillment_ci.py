@@ -298,8 +298,8 @@ def _verified_not_needed(result: Mapping[str, Any]) -> bool:
         and type(result.get("selected_lesson_ids")) is list
         and result.get("selected_lessons") in ([], None)
         and result.get("materiality_source") != "caller-asserted-material"
-        and result.get("notion_read_performed") is not False
-        and result.get("retrieval_required") is not False
+        and result.get("notion_read_performed") is True
+        and result.get("retrieval_required") is True
     )
 
 
