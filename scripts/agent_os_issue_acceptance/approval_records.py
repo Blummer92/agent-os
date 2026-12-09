@@ -1507,10 +1507,8 @@ def _approval_record_transport_payload(record: ApprovalRecord) -> dict[str, Any]
     return payload
 
 
-def _approval_binding_values_from_transport(raw: Mapping[str, Any]) -> dict[str, Any]:
-    # Derive constructor values from the ApprovalBinding inventory, mirroring
-    # reconstruct_approved_execution_projection; the caller has already
-    # enforced the exact transport key set, so every field is present.
+def _binding_collection_values_from_transport(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Decode shared binding arrays/cohorts without weakening caller wire schema."""
     arrays = {
         name: _require_string_array(raw[name], name)
         for name in ("supplied_node_ids", "allowed_files", "forbidden_paths", "required_tests")
@@ -1519,8 +1517,13 @@ def _approval_binding_values_from_transport(raw: Mapping[str, Any]) -> dict[str,
     if not isinstance(cohorts_raw, list):
         raise ValueError("cohort_summaries must be a JSON array")
     cohorts = tuple(_reconstruct_transport_cohort(item) for item in cohorts_raw)
+    return {**arrays, "cohort_summaries": cohorts}
+
+
+def _approval_binding_values_from_transport(raw: Mapping[str, Any]) -> dict[str, Any]:
+    # The caller enforces the strict approval-binding wire schema.
     values = {name: raw[name] for name in _APPROVAL_BINDING_FIELD_NAMES}
-    values.update(arrays, cohort_summaries=cohorts)
+    values.update(_binding_collection_values_from_transport(raw))
     return values
 
 

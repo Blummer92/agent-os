@@ -19,16 +19,14 @@ from .approval_records import (
     ApprovalState,
     _approval_binding_constructor_values,
     _binding_collection_transport_values,
+    _binding_collection_values_from_transport,
     _canonical_transport_bytes,
-    _cohort_transport_payload,
     _decode_transport_payload,
     _normalize_binding_arrays,
     _optional_timestamp,
     _reason_codes,
-    _reconstruct_transport_cohort,
     _require_exact_transport_keys,
     _require_fixed_false,
-    _require_string_array,
     _text,
     _timestamp,
     _validate_binding_digests,
@@ -470,21 +468,14 @@ def reconstruct_approved_execution_projection(
     _require_projection_fixed_false(raw, "projection")
     if type(raw["approval_revision_number"]) is not int:
         raise ValueError("approval_revision_number must be an integer")
-    arrays = {
-        name: _require_string_array(raw[name], name)
-        for name in ("supplied_node_ids", "allowed_files", "forbidden_paths", "required_tests")
-    }
-    cohorts_raw = raw["cohort_summaries"]
-    if not isinstance(cohorts_raw, list):
-        raise ValueError("cohort_summaries must be a JSON array")
-    cohorts = tuple(_reconstruct_transport_cohort(item) for item in cohorts_raw)
+    collection_values = _binding_collection_values_from_transport(raw)
     constructor_names = {
         item.name for item in fields(ApprovedExecutionProjection) if item.init
     }
     if constructor_names != raw.keys() - _PROJECTION_POLICY_FIELD_NAMES:
         raise ValueError("projection constructor fields do not match the transport schema")
     constructor_values = {name: raw[name] for name in constructor_names}
-    constructor_values.update(arrays, cohort_summaries=cohorts)
+    constructor_values.update(collection_values)
     return ApprovedExecutionProjection(**constructor_values)
 
 
