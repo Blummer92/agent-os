@@ -356,3 +356,54 @@ def test_main_refusal_exit_is_nonzero_even_when_runner_could_be_green(
     receipt = json.loads(capsys.readouterr().out)
     assert receipt["admitted"] is False
     assert receipt["write_authorized"] is False
+
+
+def test_exact_request_task_digest_mismatch_blocks(monkeypatch):
+    altered = event()
+    altered["comment"]["body"] = altered["comment"]["body"].replace(
+        "task=" + altered["comment"]["body"].split("task=")[1],
+        "task=" + "f" * 64,
+    )
+    transport = FakeTransport()
+    transport.read_comment = lambda comment_id: (
+        deepcopy(altered["comment"]) if comment_id == 701
+        else FakeTransport().read_comment(comment_id)
+    )
+    monkeypatch.setattr(
+        gate.gate, "run_gate", lambda **_: pytest.fail("CKR6 must not run"),
+    )
+    result = gate.prewrite_decision(
+        altered, transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-task-mismatch"
+
+
+def test_different_request_id_same_pr_head_blocks(monkeypatch):
+    altered = event()
+    altered["comment"]["body"] = altered["comment"]["body"].replace(
+        "request=700", "request=702")
+    transport = FakeTransport()
+    transport.read_comment = lambda comment_id: (
+        deepcopy(altered["comment"]) if comment_id == 701
+        else FakeTransport().read_comment(comment_id)
+    )
+    monkeypatch.setattr(
+        gate.gate, "run_gate", lambda **_: pytest.fail("CKR6 must not run"),
+    )
+    result = gate.prewrite_decision(
+        altered, transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+
+
+def test_producer_proof_unavailable_blocks(monkeypatch):
+    monkeypatch.setattr(
+        gate, "verify_producer",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("producer unavailable")),
+    )
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["write_authorized"] is False
+    assert result["reason"] == "prewrite-source-unavailable"
