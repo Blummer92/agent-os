@@ -1207,3 +1207,22 @@ def test_cli_help_describes_pr_only_routing(capsys):
     assert " ".join(capsys.readouterr().out.split()).count(
         "only after verifying the exact-file Draft grant"
     ) == 1
+
+
+def test_paginated_read_rejects_cross_page_duplicate_comment_ids():
+    first = [_noise_comment(i) for i in range(1, 101)]
+    second = [_noise_comment(100)]
+    http_get, _ = _fake_http([(200, first), (200, second)])
+    reader = PaginatedIssueCommentReader(
+        token_provider=_token_provider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable):
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+
+
+def test_paginated_read_rejects_unordered_comment_population():
+    rows = [_noise_comment(9), _noise_comment(8)]
+    http_get, _ = _fake_http([(200, rows)])
+    reader = PaginatedIssueCommentReader(
+        token_provider=_token_provider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable):
+        reader.read_issue_comments(REPOSITORY, ISSUE)

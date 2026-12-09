@@ -315,6 +315,99 @@ def test_transport_has_no_generic_request_or_endpoint_parameter() -> None:
         "get_tree",
         "max_read_attempts",
         "update_ref",
+        "update_ref_cas",
     }
     assert "request" not in public
     assert "graphql" not in public
+
+
+def test_update_ref_cas_uses_exact_before_oid_not_rest_fast_forward():
+    client = MagicMock()
+    calls = []
+
+    def respond(method, path, **kwargs):
+        calls.append((method, path, kwargs.get("input")))
+        if (method, path) == ("GET", f"/repos/{REPO}"):
+            return {"Status": "200 OK"}, {"node_id": "R_owned-repository"}
+        if (method, path) == ("POST", "/graphql"):
+            return {"Status": "200 OK"}, {"data": {"updateRefs": {"clientMutationId": None}}}
+        if (method, path) == ("GET", f"/repos/{REPO}/git/ref/heads/agent%2Ftest"):
+            return {"Status": "200 OK"}, {"ref": "refs/heads/agent/test", "object": {"sha": TREE}}
+        raise AssertionError("unexpected operation: " + method + " " + path)
+
+    client.requester.requestJsonAndCheck.side_effect = respond
+    target = PyGithubGitObjectTransport(client)
+    result = target.update_ref_cas(
+        REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
+        guard_branch="agent-os/ckr6-grants/" + "a" * 64,
+        expected_guard_sha="e" * 40, force=False,
+    )
+    assert result.commit_sha == TREE
+    assert [call[1] for call in calls] == [
+        f"/repos/{REPO}", "/graphql",
+        f"/repos/{REPO}/git/ref/heads/agent%2Ftest",
+    ]
+    payload = calls[1][2]
+    assert payload["variables"]["input"] == {
+        "repositoryId": "R_owned-repository",
+        "refUpdates": [
+            {
+                "name": "refs/heads/agent-os/ckr6-grants/" + "a" * 64,
+                "beforeOid": "e" * 40,
+                "afterOid": "e" * 40,
+                "force": False,
+            },
+            {
+                "name": "refs/heads/agent/test",
+                "beforeOid": SHA,
+                "afterOid": TREE,
+                "force": False,
+            },
+        ],
+    }
+    assert "UpdateRefsInput!" in payload["query"]
+
+
+def test_update_ref_cas_rejects_graphql_errors_without_optimistic_success():
+    client = MagicMock()
+    def respond(method, path, **kwargs):
+        if path == f"/repos/{REPO}":
+            return {"Status": "200 OK"}, {"node_id": "R_owned-repository"}
+        if path == "/graphql":
+            return {"Status": "200 OK"}, {
+                "errors": [{"message": "reference no longer points to beforeOid"}],
+                "data": {"updateRefs": None},
+            }
+        raise AssertionError("readback must not occur after GraphQL errors")
+    client.requester.requestJsonAndCheck.side_effect = respond
+    with pytest.raises(GitObjectTransportError) as exc:
+        PyGithubGitObjectTransport(client).update_ref_cas(
+            REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
+            guard_branch="agent-os/ckr6-grants/" + "a" * 64,
+            expected_guard_sha="e" * 40,
+        )
+    assert exc.value.operation == "update-ref-cas"
+    assert exc.value.mutation_state is MutationState.UNCERTAIN
+    assert client.requester.requestJsonAndCheck.call_count == 2
+
+
+def test_update_ref_cas_refuses_missing_repository_identity():
+    target, client = transport_with({"full_name": REPO})
+    with pytest.raises(GitObjectTransportError) as exc:
+        target.update_ref_cas(
+            REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
+            guard_branch="agent-os/ckr6-grants/" + "a" * 64,
+            expected_guard_sha="e" * 40,
+        )
+    assert exc.value.operation == "read-repository-node"
+    assert client.requester.requestJsonAndCheck.call_count == 1
+
+
+def test_update_ref_cas_refuses_guard_same_as_publication_branch():
+    target, client = transport_with({"node_id": "R_owned-repository"})
+    with pytest.raises(ValueError, match="separate"):
+        target.update_ref_cas(
+            REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
+            guard_branch=BRANCH, expected_guard_sha="e" * 40,
+        )
+    assert client.requester.requestJsonAndCheck.call_count == 0

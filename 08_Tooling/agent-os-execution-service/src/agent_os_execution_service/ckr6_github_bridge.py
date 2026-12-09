@@ -1428,6 +1428,14 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     """
     if payload.get("status") == "unavailable-safe-fallback":
         return False
+    # A sufficient finding requires proof that the independent lesson read
+    # was actually required and performed. A bot comment containing only a
+    # status and selected IDs is not read-integrity evidence.
+    if payload.get("status") == "sufficient" and (
+        payload.get("retrieval_required") is not True
+        or payload.get("notion_read_performed") is not True
+    ):
+        return False
     if payload.get("status") == "not-needed" and not result_proves_complete_assessment(payload):
         return False
     if payload.get("operation") == "issue-start":
