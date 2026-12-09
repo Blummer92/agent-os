@@ -1,12 +1,10 @@
-"""Disposable cross-PR QA: #4277 route replay + #4282 storage + #4283 publication.
+"""Regression: governed publication -> durable route/handoff -> current authorization.
 
-This file is deliberately scoped to the QA-only integration branch, not to
-the production PRs. It exercises installed source, not copied helper excerpts.
+Uses the real installed runtime and storage owners. Only remote host evidence
+and final host publisher behavior are supplied by existing test fixtures.
+Process-concurrency and crash-retry cases live in test_4282_installed_process_qa.py.
 """
 from __future__ import annotations
-
-import multiprocessing
-import os
 
 import pytest
 
@@ -21,96 +19,12 @@ from agent_os_execution_service.route_decision_store import (
 from scripts.agent_os_execution_checkpoint.invocation_descriptor import (
     load_invocation_descriptor,
 )
-from scripts.agent_os_execution_checkpoint.store import (
-    CheckpointStoreCapacityExceeded,
-    CheckpointStoreIntegrityConflict,
-)
-from test_route_decision_store import _decision
+from scripts.agent_os_execution_checkpoint.store import CheckpointStoreIntegrityConflict
 from test_3606_pre_pr_authorization_operation import (
     _publisher_case,
     _publish,
     _resolve,
 )
-
-
-def _write_decision_child(root, decision, started, results):
-    import agent_os_execution_service.route_decision_store as store
-
-    store.MAX_ROUTE_DECISIONS = 1
-    if not started.wait(timeout=12):
-        results.put("start-timeout")
-        return
-    try:
-        append_route_decision(root, decision)
-    except CheckpointStoreCapacityExceeded:
-        results.put("capacity")
-    except Exception as exc:
-        results.put("unexpected:" + repr(exc))
-    else:
-        results.put("success")
-
-
-def _crash_before_hardlink_child(root, decision):
-    import scripts.agent_os_execution_checkpoint.store as store
-
-    def terminate_before_publication(*args, **kwargs):
-        os._exit(53)
-
-    store.os.link = terminate_before_publication
-    append_route_decision(root, decision)
-    os._exit(99)
-
-
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX flock and fork")
-def test_real_multiprocess_last_slot_enforces_single_record(tmp_path):
-    ctx = multiprocessing.get_context("fork")
-    started = ctx.Event()
-    results = ctx.Queue()
-    values = (
-        _decision(requested_operation="qa-cross-process-one"),
-        _decision(requested_operation="qa-cross-process-two"),
-    )
-    workers = [
-        ctx.Process(target=_write_decision_child, args=(tmp_path, value, started, results))
-        for value in values
-    ]
-    try:
-        for worker in workers:
-            worker.start()
-        started.set()
-        for worker in workers:
-            worker.join(timeout=25)
-            assert not worker.is_alive(), "storage admission deadlocked"
-            assert worker.exitcode == 0
-        assert sorted(results.get(timeout=5) for _ in workers) == ["capacity", "success"]
-        assert len(list((tmp_path / "route-decisions").glob("*.json"))) == 1
-    finally:
-        for worker in workers:
-            if worker.is_alive():
-                worker.terminate()
-                worker.join(timeout=5)
-
-
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX fork")
-def test_crash_between_temp_fsync_and_link_allows_safe_retry(tmp_path):
-    ctx = multiprocessing.get_context("fork")
-    decision = _decision(requested_operation="qa-crash-recovery")
-    worker = ctx.Process(target=_crash_before_hardlink_child, args=(tmp_path, decision))
-    try:
-        worker.start()
-        worker.join(timeout=25)
-        assert not worker.is_alive(), "crash injector deadlocked"
-        assert worker.exitcode == 53
-        directory = tmp_path / "route-decisions"
-        assert list(directory.glob(".tmp-*.json")), "crash injection did not reach temp publication"
-        assert not list(directory.glob("[!.]*.json")), "partially written record was published"
-        published = append_route_decision(tmp_path, decision)
-        assert published.already_present is False
-        assert load_route_decision(tmp_path, decision.decision_id) == decision
-    finally:
-        if worker.is_alive():
-            worker.terminate()
-            worker.join(timeout=5)
 
 
 def test_production_publication_to_durable_route_handoff_to_current_reacquisition(
