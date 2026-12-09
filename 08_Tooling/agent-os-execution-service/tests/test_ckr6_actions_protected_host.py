@@ -149,3 +149,43 @@ def test_actions_workflow_has_no_unprotected_execution_path():
     assert "ckr6_actions_protected_host" in workflow
     assert "persist-credentials: false" in workflow
     assert "contents: write" not in workflow
+
+
+def test_guarded_host_dispatches_real_scheduler_once_and_refuses_replay(
+    monkeypatch, tmp_path,
+):
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from _scheduler_coding_worker_fixtures import verified_result
+    from test_ckr6_scheduler_dispatch import setup
+
+    receipt = admitting_receipt()
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: receipt)
+    monkeypatch.setattr(dispatch, "prewrite_decision", lambda *_a, **_k: receipt)
+    repo, request, claim = setup(tmp_path)
+    launched = []
+
+    def provider(bound):
+        launched.append(bound.request_id)
+        return verified_result(bound)
+
+    bindings = host.ExecutionBindings(
+        repository=repo, scheduler_claim=claim,
+        worker_request=request, provider_invoke=provider,
+        verify_result=lambda *_: True,
+    )
+    installed = SimpleNamespace(load_admitted_execution=lambda *_: bindings)
+    try:
+        result = host.run_guarded_host(
+            event(), receipt, transport=object(), reader=object(),
+            host=installed,
+        )
+        assert result.status == "pass"
+        assert launched == [request.request_id]
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+            host.run_guarded_host(
+                event(), receipt, transport=object(), reader=object(),
+                host=installed,
+            )
+        assert launched == [request.request_id]
+    finally:
+        repo.close()
