@@ -436,7 +436,7 @@ def load_restart_capsule(
         capsule = deserialize_restart_capsule(payload)
     except (TypeError, ValueError) as exc:
         raise CheckpointStoreIntegrityConflict(str(exc)) from exc
-    if capsule.handoff_id != canonical or path.name != identity.handoff_filename(capsule.handoff_id):
+    if capsule.handoff_id != canonical:
         raise CheckpointStoreIntegrityConflict(
             "persisted restart capsule does not match requested handoff identity"
         )
