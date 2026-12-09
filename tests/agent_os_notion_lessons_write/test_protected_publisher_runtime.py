@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from scripts.agent_os_notion_lessons_write import learning_journal_ipc as ipc
 from scripts.agent_os_notion_lessons_write import protected_publisher as runtime
 
@@ -123,3 +125,4 @@ def test_peer_credential_check_accepts_exact_distinct_uid_and_rejects_mismatch(m
         with pytest.raises(PermissionError, match="learning-journal-peer-unverified"):
             ipc._peer_is(invalid, peer_uid)
         assert invalid.timeouts == []
+

@@ -372,3 +372,80 @@ def test_missing_dedicated_reservation_does_not_use_valid_ambient_ci_token(
     assert publish() == "learning-recovery-scan-complete"
     assert transport.counts() == (1, 1)
     assert receipts.read_staged_learning(EVENT) is not None
+
+
+def test_malformed_record_does_not_starve_later_events(monkeypatch, protected):
+    """A poisoned middle record stays unresolved and visible; later keys still run."""
+    log, receipts, payload, transport = protected
+    seen = []
+    real = runtime.consume_protected_event
+
+    def spy(config, event_key, **ports):
+        result = real(config, event_key, **ports)
+        seen.append((event_key, result))
+        return result
+
+    monkeypatch.setattr(runtime, "consume_protected_event", spy)
+    for n in (1, 2, 3):
+        log.stage_learning_once(key(n), payload)
+    slot = os.path.join(log._dir, "learning-" + key(2).split(":")[1] + ".json")
+    original = open(slot, "rb").read()
+    open(slot, "wb").write(b"{not json")
+
+    assert publish() == "learning-publication-unconfirmed"
+    assert [k for k, _ in seen] == [key(1), key(2), key(3)]
+    assert dict(seen)[key(2)] == "learning-publication-unconfirmed"
+    assert dict(seen)[key(3)] != "learning-publication-unconfirmed"
+    assert transport.counts() == (1, 1)  # only the intact first event created
+
+    open(slot, "wb").write(original)  # operator repairs the record
+    assert publish() == "learning-recovery-scan-complete"
+    assert receipts.read_staged_learning(key(2)) is not None
+    assert transport.counts()[1] <= 3
+
+
+@pytest.mark.parametrize("hang_at, counts, receipt_after", [
+    ("after-reservation", (1, 0), False),
+    ("during-create", (1, 1), True),
+    ("before-independent-readback", (1, 1), True),
+])
+def test_simulated_hard_watchdog_kills_hung_call_without_post_replay(
+        protected, hang_at, counts, receipt_after):
+    """SIMULATION of a supervisor hard deadline; no deployed supervision is claimed.
+
+    The cooperative budget cannot interrupt an in-flight call. An external
+    deadline SIGKILLs the hung publisher; recovery must treat the call as
+    uncertain and never blindly repeat the POST.
+    """
+    import time
+
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    real_stop = transport.stop
+
+    def child():
+        def hang(boundary):
+            if boundary == hang_at:
+                time.sleep(3600)
+            real_stop(boundary)
+
+        transport.stop = hang
+        publish()
+
+    process = multiprocessing.get_context("fork").Process(target=child)
+    process.start()
+    process.join(2.0)  # the simulated hard deadline
+    assert process.is_alive(), "the call must still be in flight at the deadline"
+    assert transport.counts() == counts  # side effects up to the hang point only
+    # An overlapping wake cannot start a second create while the first is hung.
+    assert publish() == "learning-publication-unconfirmed"
+    assert transport.counts() == counts
+    os.kill(process.pid, signal.SIGKILL)
+    process.join(10)
+    assert process.exitcode == -signal.SIGKILL
+    assert receipts.read_staged_learning(EVENT) is None
+    # Restart: the lock died with the process; the reservation stays consumed.
+    assert publish() == ("learning-recovery-scan-complete" if receipt_after
+                         else "learning-publication-unconfirmed")
+    assert transport.counts() == (1, counts[1])
+    assert (receipts.read_staged_learning(EVENT) is not None) is receipt_after

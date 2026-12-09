@@ -21,6 +21,39 @@ Independent QA outcome + original current assignment (external admission require
 - Use a supervisor-owned path notification on the existing journal directory to wake the publisher after changes, and a startup and periodic timer to cover coalesced or lost notifications. Run periodic wakes under the publisher-owned recovery lock. An overlapping wake returns unconfirmed and leaves progress to the running instance. Each invocation attempts up to 128 keys. It checkpoints its attempted prefix when the elapsed processing budget is exhausted. The broker makes one directory pass per page and retains only a bounded set of keys. The staging lock is acquired for the subsequent record read. A 0700 publisher-owned receipt directory also persists a crash-safe page cursor, which rewinds to the beginning after each complete sweep. If a new key is inserted behind the cursor, the next sweep finds it. A checkpoint never constitutes a verified receipt. The 45-second processing budget is **cooperative**, includes journal page retrieval, and is checked **before each event**; an already started event is not interrupted by this check. **Require a separate hard process watchdog before enablement** (for example, a bounded systemd `Type=oneshot` publisher using `TimeoutStartSec` and `KillMode=control-group`); size its deadline to accommodate the 45-second page budget and one in-flight reservation, Notion and readback chain with its provider timeouts. Verify watchdog SIGKILL/restart behavior in the installed host and treat an interrupted provider create as uncertain, never retrying a POST blindly. Treat a corrupt cursor or journal refusal as an unconfirmed recovery run. Do not treat an empty, failed or partial scan as evidence of completed publication. No second queue. Only a verified durable private receipt can skip subsequent publication attempts; the existing permanent reservation remains the second-create guard even when no receipt exists.
 - Publisher configuration starts with `AGENT_OS_LEARNING_PUBLISH_ENABLED=false`. Bind its deployed immutable revision and verified `AGENT_OS_LEARNING_MAIN_SHA`, then the independently established canonical `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID`, exact `AGENT_OS_AUTO_DRAFT_SOURCE_POLICY` and `AGENT_OS_LEARNING_POLICY_REVISION`. The writer's existing `NOTION_TOKEN`, the distinct read-only `AGENT_OS_LEARNING_READBACK_TOKEN`, and the dedicated `AGENT_OS_LEARNING_RESERVATION_TOKEN` authorized for the existing GitHub reservation belong only to the publisher service. The protected publisher passes its freshly verified `AGENT_OS_LEARNING_MAIN_SHA` explicitly to the existing reservation path; the GitHub token and commit SHA never fall back to `GITHUB_TOKEN` or `GITHUB_SHA` on this path. There is no fallback from the independent readback token to the writer credential. Confirm provider permissions independently; different values alone are not proof of least privilege.
 
+## Supervisor reference (default-off; not deployed)
+
+This is an illustrative template, not a deployment. Nothing here is installed, enabled, or verified in a production host. Every unit ships disabled, with `AGENT_OS_LEARNING_PUBLISH_ENABLED=false`.
+
+```ini
+# agent-os-learning-broker.service (journal owner UID; reads only)
+[Service]
+User=agent-os-journal
+Group=agent-os-learning-sock
+RuntimeDirectory=agent-os-learning
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=no     # removes the dead socket on every stop or crash
+Restart=on-failure
+# The broker never unlinks an endpoint; RuntimeDirectory is what makes restart work.
+
+# agent-os-learning-publisher.service (separate publisher UID; Type=oneshot)
+[Service]
+Type=oneshot
+User=agent-os-publisher
+SupplementaryGroups=agent-os-learning-sock
+TimeoutStartSec=180             # hard wall-time cap: 45s cooperative budget + 15s reservation
+                                # + 25s Notion POST + readback and provider reads; re-measure
+KillMode=control-group
+SendSIGKILL=yes
+Environment=AGENT_OS_LEARNING_PUBLISH_ENABLED=false
+```
+
+Hard-deadline expiry is an *uncertain* outcome, never a retry signal. The one-shot reservation stays consumed and the next wake only reconciles through independent readback.
+
+Evidence at the reviewed head (isolated test hosts only):
+- `test_simulated_hard_watchdog_kills_hung_call_without_post_replay` hangs an in-flight call at three boundaries, refuses an overlapping publisher while it holds the lock, SIGKILLs it at a deadline, and proves the restart makes no second POST. It simulates a watchdog; it does not prove one is deployed.
+- A real-kernel run with the broker, publisher and a worker under three distinct unprivileged UIDs showed: a same-group worker with socket access is still refused by `SO_PEERCRED`; a rogue broker under another UID is refused by the publisher; and after `SIGKILL` the broker will **not** restart over its leftover socket (exit 1) until the supervisor clears it. That confirms the `RuntimeDirectory` cleanup above is a hard requirement, not a convenience.
+
 ## Gates outside this draft
 
 The authenticated independent QA feed, current exact-task grant and current create-only policy providers must be provisioned by the protected deployment. The policies also require independent effective-main evidence, original assignment/PR/head binding, QA evidence and exact manifest content digest on each attempt. No blanket token, injected assertion, staged object, or QA job output grants write access. Main and ruleset 19123362 were not effectively protected at the starting readback. Resolve that and qualify the exact canonical Notion schema and actual create defaults out of band. A schema read alone does not prove the defaults. Verify the two distinct service UIDs, installed dependencies, privileged configuration, and revocation with the real supervisor before enablement.
