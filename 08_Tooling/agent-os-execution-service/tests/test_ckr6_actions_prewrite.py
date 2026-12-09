@@ -186,6 +186,31 @@ def test_event_changed_after_github_readback_blocks(monkeypatch):
     assert transport.calls == 0
 
 
+def test_ordering_prewrite_before_guarded_coding_callback(monkeypatch):
+    events = []
+    def checked(**kwargs):
+        events.append("ckr6-verified")
+        return decision()
+    monkeypatch.setattr(gate.gate, "run_gate", checked)
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    if result["admitted"]:
+        events.append("coding-callback")
+    assert events == ["ckr6-verified", "ckr6-verified", "coding-callback"]
+
+
+@pytest.mark.parametrize("ckr_status", ["insufficient", "manual-review", "unavailable-safe-fallback"])
+def test_blocked_ckr6_prevents_guarded_coding_callback(monkeypatch, ckr_status):
+    events = []
+    def checked(**kwargs):
+        events.append("ckr6-refused")
+        return decision(admitted=False, status=ckr_status)
+    monkeypatch.setattr(gate.gate, "run_gate", checked)
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    if result["admitted"]:
+        events.append("coding-callback")
+    assert events == ["ckr6-refused"]
+
+
 def test_workflow_is_read_only_and_never_dispatches_worker():
     from pathlib import Path
     root = next(p for p in Path(__file__).resolve().parents if (p / ".github/workflows").is_dir())
