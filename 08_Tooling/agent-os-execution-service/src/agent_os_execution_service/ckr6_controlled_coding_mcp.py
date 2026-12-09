@@ -209,6 +209,38 @@ def scheduler_claimed_dispatch(
     return dispatch
 
 
+def compose_protected_scheduler_entrypoint(
+    *, authenticate_caller: Callable[[], bool],
+    store: ProtectedApprovalState, intake: OwnerAuthorizedIntake,
+    approval_key: bytes, pr_for_task: Callable[[str], int | None],
+    scheduler_repository: object, scheduler_audit_logger: object,
+    scheduler_adapter: object, expected_task_id: str,
+) -> ControlledCodingEntrypoint:
+    """Trusted deployment composition: existing CKR6 host + Scheduler claim.
+
+    The adapter must already be host-approved and write-restricted. No
+    executable input or worker credential is accepted from MCP. This is
+    intentionally a host-only function, not a tool.
+    """
+    from .ckr6_production.factory import build_production_ckr6_service
+    service = build_production_ckr6_service()
+    if not service.config.enabled or not service.config.require_verified_task_preflight:
+        raise SubmissionBlocked("controlled-ckr6-not-enforcing")
+    dispatch = scheduler_claimed_dispatch(
+        repository=scheduler_repository, audit_logger=scheduler_audit_logger,
+        adapter=scheduler_adapter, expected_task_id=expected_task_id,
+    )
+    lookup = protected_task_lookup(
+        store=store, intake=intake, approval_key=approval_key,
+        transport=service.transport, clock=service.clock,
+        pr_for_task=pr_for_task, run_claimed=dispatch,
+    )
+    return ControlledCodingEntrypoint(
+        host=service.host(), authenticate_caller=authenticate_caller,
+        lookup_protected_task=lookup,
+    )
+
+
 def protected_task_lookup(
     *, store: ProtectedApprovalState, intake: OwnerAuthorizedIntake,
     approval_key: bytes, transport: object, clock: Callable,
