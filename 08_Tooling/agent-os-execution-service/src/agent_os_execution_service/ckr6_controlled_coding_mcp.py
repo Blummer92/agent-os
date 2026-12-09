@@ -205,10 +205,8 @@ def protected_task_lookup(
             if type(sha) is not str or _SHA.fullmatch(sha) is None:
                 raise SubmissionBlocked("controlled-task-currentness-unverified")
             return bind_current_task_head(
-                transport, read_active=lambda repository, number: (
-                    store.snapshot(repository, number).record
-                    if store.snapshot(repository, number) is not None else None
-                ), key=approval_key, repository=approval.repository,
+                transport, read_active=store.read_active,
+                key=approval_key, repository=approval.repository,
                 pr_number=pr, event_head=sha, clock=clock,
             )
         return ProtectedCodingTask(approval, metadata, current, run_claimed)
