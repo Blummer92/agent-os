@@ -72,8 +72,9 @@ def _stub_result():
 def test_preflight_forwards_structural_findings_into_request(monkeypatch):
     captured = {}
 
-    def fake_orchestrate(request, execute_read=None):
+    def fake_orchestrate(request, execute_read=None, *, independent_assessment=None):
         captured["request"] = request
+        captured["independent_assessment"] = independent_assessment
         return _stub_result()
 
     monkeypatch.setattr(
@@ -87,13 +88,15 @@ def test_preflight_forwards_structural_findings_into_request(monkeypatch):
         structural_findings=(FINDING,),
     )
     assert captured["request"].structural_findings == (FINDING,)
+    assert captured["independent_assessment"] is False
 
 
 def test_preflight_defaults_to_empty_structural_findings(monkeypatch):
     captured = {}
 
-    def fake_orchestrate(request, execute_read=None):
+    def fake_orchestrate(request, execute_read=None, *, independent_assessment=None):
         captured["request"] = request
+        captured["independent_assessment"] = independent_assessment
         return _stub_result()
 
     monkeypatch.setattr(
@@ -106,6 +109,7 @@ def test_preflight_defaults_to_empty_structural_findings(monkeypatch):
         specialized_knowledge_required=True,
     )
     assert captured["request"].structural_findings == ()
+    assert captured["independent_assessment"] is False
 
 
 def test_preflight_rejects_non_tuple_structural_findings(monkeypatch):
@@ -295,3 +299,22 @@ def test_preflight_end_to_end_empty_findings_abstains_and_selects():
     assert result["selected_lessons"][0]["selection_reason_codes"] == [
         "applicability-evidence-text-match",
     ]
+
+
+def test_preflight_false_hint_still_requests_independent_assessment(monkeypatch):
+    captured = {}
+
+    def fake_orchestrate(request, execute_read=None, *, independent_assessment=None):
+        captured["request"] = request
+        captured["independent_assessment"] = independent_assessment
+        return _stub_result()
+
+    monkeypatch.setattr(preflight, "orchestrate_lesson_retrieval", fake_orchestrate)
+    activate_issue_start_lesson_preflight(
+        repository="Blummer92/agent-os", issue_number=1,
+        task_reference="task", specialized_knowledge_required=False,
+        structural_findings=(FINDING,),
+    )
+    assert captured["request"].structural_findings == (FINDING,)
+    assert captured["request"].specialized_knowledge_required is True
+    assert captured["independent_assessment"] is True

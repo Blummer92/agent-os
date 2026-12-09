@@ -71,7 +71,7 @@ jobs:
           python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: root-shadow-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
@@ -111,11 +111,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: root-shadow-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: root-shadow-lane-*-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/downloads

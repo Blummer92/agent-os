@@ -20,6 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import COMPLETE_ASSESSMENT_NOT_NEEDED_REASON
 from agent_os_execution_service import ckr6_mutation_gate
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_github_reader import (GitHubIssueCommentReader, GitHubIssueCommentReadUnavailable)
@@ -120,11 +121,20 @@ def _gate(issue_comments, pr_number=None, pr_comments=(), issue_number=ISSUE):
 def test_not_needed_result_admits():
     decision = _gate([_request_record(), _comment(_result(status="not-needed",
         substantial_hypothesis_admissible=True, selected_lesson_ids=[], selected_lessons=[],
-        reason_codes=["knowledge-not-needed"], notion_read_performed=False, retrieval_required=False))])
+        reason_codes=[COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+        materiality_source="independent-assessment-required"))])
     assert decision.admitted is True
     assert decision.reason_code == ADMITTED
     assert decision.operation == "issue-start"
     assert decision.request_comment_id == REQUEST_ID
+
+
+def test_legacy_zero_read_not_needed_result_does_not_admit():
+    # #4254: a caller-opt-out/zero-read not-needed is stale evidence.
+    decision = _gate([_request_record(), _comment(_result(status="not-needed",
+        substantial_hypothesis_admissible=True, selected_lesson_ids=[], selected_lessons=[],
+        reason_codes=["knowledge-not-needed"], notion_read_performed=False, retrieval_required=False))])
+    assert decision.admitted is False
 
 
 def test_sufficient_result_with_lessons_admits():

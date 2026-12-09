@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import heapq
 import json
 import os
 import re
@@ -212,6 +213,46 @@ class FileTaskRequestJournal:
                 return False
             self._write(slot, intended)
         return True
+
+    def staged_learning_page(self, after: str | None = None, *,
+                             limit: int = 128) -> tuple[tuple[str, ...], bool]:
+        """Read one bounded ordered page regardless of retained journal size.
+
+        A key inserted below the cursor during a scan is recovered by a
+        subsequent sweep from the beginning; a page is not authorization.
+        """
+        if ((after is not None and (type(after) is not str
+                or _LEARNING_KEY.fullmatch(after) is None))
+                or type(limit) is not int or not 1 <= limit <= 128):
+            raise JournalUnavailable("learning-discovery-page-invalid")
+
+        def candidates(entries):
+            for entry in entries:
+                match = _LEARNING_FILENAME.fullmatch(entry.name)
+                if match is None:
+                    if entry.name.startswith("learning-") and entry.name.endswith(".json"):
+                        raise JournalUnavailable("learning-stage-corrupt")
+                    continue
+                # Reject symlinks and other non-regular records before a key
+                # enters the recovery stream, as in staged_learning_keys.
+                # Do not silently skip a malformed stage: it may be pending.
+                if not entry.is_file(follow_symlinks=False):
+                    raise JournalUnavailable("learning-stage-corrupt")
+                # The protected read still verifies the record's contents.
+                key = "ckr6-learning-v1:" + match.group(1)
+                if after is None or key > after:
+                    yield key
+
+        try:
+            with os.scandir(self._dir) as entries:
+                # One directory pass with O(limit) memory. Writers publish
+                # immutable names atomically and need not wait for this scan.
+                selected = heapq.nsmallest(limit + 1, candidates(entries))
+            # read_staged_learning checks data and directory durability before
+            # the caller can consume a key listed before its staging fsync.
+        except OSError:
+            raise JournalUnavailable("learning-discovery-unavailable") from None
+        return tuple(selected[:limit]), len(selected) > limit
 
     def staged_learning_keys(self) -> tuple[str, ...]:
         """Discover pending or previously seen keys; never imply write authority.

@@ -177,19 +177,20 @@ def _sufficiency(result):
     return [f for f in _facts(result) if f.startswith("coding-knowledge-sufficiency:")]
 
 
-def test_not_needed_is_not_evaluated_with_no_reads_and_unchanged_admission():
+def test_caller_false_still_retrieves_applicable_lesson():
     calls = []
     result = _run(
-        [_row(10)], specialized_knowledge_required=False, execute_read=_reader([_row(10)], calls)
+        [_row(10)],
+        specialized_knowledge_required=False,
+        execute_read=_reader([_row(10)], calls),
     )
-    assert calls == []
-    assert result["lesson_retrieval_status"] == "not-needed"
+    assert len(calls) == 1
+    assert result["lesson_retrieval_status"] == "sufficient"
+    assert result["selected_lesson_ids"] == ["LL-10"]
     assert result["substantial_hypothesis_admissible"] is True
-    assert result["selected_lesson_ids"] == []
-    assert result["selection_reason_codes"] == ["knowledge-not-needed"]
-    assert _sufficiency(result) == ["coding-knowledge-sufficiency:not-needed"]
-    assert _basis_facts(result) == [FACT + "not-evaluated"]
-    assert result["retrieval_diagnostics"] == {}
+    assert result["materiality_source"] == "independent-assessment-required"
+    assert result["retrieval_diagnostics"]["read_count"] == 1
+    assert _basis_facts(result) == [FACT + "generic-unique"]
 
 
 def test_no_read_executor_is_not_evaluated_and_stays_fail_closed():
@@ -280,8 +281,12 @@ def test_completed_evaluations_with_matches_are_never_not_evaluated():
 def test_hostile_or_unknown_diagnostic_value_falls_back_to_not_evaluated(monkeypatch, hostile):
     real = preflight.orchestrate_lesson_retrieval
 
-    def tampered(request, *, execute_read):
-        value = real(request, execute_read=execute_read)
+    def tampered(request, *, execute_read, independent_assessment=False):
+        value = real(
+            request,
+            execute_read=execute_read,
+            independent_assessment=independent_assessment,
+        )
         return dataclasses.replace(
             value, retrieval_diagnostics={**value.retrieval_diagnostics, "selection_basis": hostile}
         )

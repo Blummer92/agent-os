@@ -594,6 +594,7 @@ class SQLiteRepository:
     def try_claim_execution(
         self, task_id: str, *, require_running_workflow: bool = False,
         snapshot: tuple[str, str] | None = None,
+        prearm_external_reconciliation: bool = False,
     ) -> str | None:
         """Single-winner claim across connections and processes.
 
@@ -602,6 +603,8 @@ class SQLiteRepository:
         dispatch. CLI dispatch additionally requires RUNNING. Running tasks
         are not automatically stolen after a timeout.
         """
+        if type(prearm_external_reconciliation) is not bool:
+            raise ValueError("external recovery prearm must be a bool")
         token = uuid.uuid4().hex
         now = utc_storage_string(utc_now())
         old_status, old_stamp = snapshot or (None, None)
@@ -609,7 +612,9 @@ class SQLiteRepository:
             conn = self._get_connection()
             result = conn.execute(
                 "UPDATE tasks SET status = ?, lease_lock = ?, "
-                "execution_claim_token = ?, updated_at = ? "
+                "execution_claim_token = ?, updated_at = ?, "
+                "payload = CASE WHEN ? THEN json_set(payload, '$.external_execution_state', 'unconfirmed') "
+                "ELSE payload END "
                 "WHERE id = ? AND execution_claim_token IS NULL "
                 "AND lease_lock IS NULL "
                 "AND (? IS NULL OR (status = ? AND updated_at = ?)) "
@@ -620,7 +625,8 @@ class SQLiteRepository:
                 "AND status NOT IN ('draft','pending','running')) "
                 "AND status IN (?, ?, ?, ?, ?)",
                 (
-                    TaskStatus.RUNNING.value, now, token, now, task_id,
+                    TaskStatus.RUNNING.value, now, token, now,
+                    prearm_external_reconciliation, task_id,
                     old_status, old_status, old_stamp, require_running_workflow,
                     TaskStatus.DRAFT.value, TaskStatus.PENDING.value,
                     TaskStatus.APPROVED.value, TaskStatus.QUEUED.value,
@@ -700,6 +706,175 @@ class SQLiteRepository:
                 raise
             _remember(task, task.status.value, new_stamp)
             return True
+
+    def reserve_coding_worker_launch(self, task_id: str, request_id: str, claim_token: str) -> bool:
+        """Atomically consume one launch permit on the original held claim.
+
+        A crash after this transaction cannot rearm or redispatch the worker.
+        Even the original claim token can only reserve once. Unknown outcomes
+        require independent read-only reconciliation.
+        """
+        if any(type(v) is not str or not v for v in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or row["execution_claim_token"] != claim_token or not row["lease_lock"]):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (type(payload) is not dict
+                        or set(payload) != {"coding_worker_request_id", "external_execution_state"}
+                        or payload.get("coding_worker_request_id") != request_id
+                        or payload.get("external_execution_state") != "unconfirmed"):
+                    conn.rollback()
+                    return False
+                payload["external_execution_state"] = "dispatch_reserved"
+                changed = conn.execute(
+                    "UPDATE tasks SET payload = ?, updated_at = ? "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed'",
+                    (json.dumps(payload), utc_storage_string(utc_now()), task_id,
+                     TaskStatus.RUNNING.value, claim_token),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def has_unconfirmed_execution_claim(
+        self, task_id: str, request_id: str, claim_token: str,
+    ) -> bool:
+        """Read-only exact claim check before external receipt inspection.
+
+        The protected recovery host must already possess the original opaque
+        token. Neither a task ID nor a request ID can replace that authority.
+        This check does not permit settlement; settlement rechecks atomically.
+        """
+        if any(type(v) is not str or not v for v in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            row = self._get_connection().execute(
+                "SELECT status, payload, lease_lock FROM tasks "
+                "WHERE id = ? AND execution_claim_token = ?",
+                (task_id, claim_token),
+            ).fetchone()
+            if row is None or row["status"] != TaskStatus.RUNNING.value or not row["lease_lock"]:
+                return False
+            try:
+                payload = json.loads(row["payload"])
+            except (ValueError, TypeError):
+                return False
+            return (
+                type(payload) is dict
+                and payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
+                and payload.get("coding_worker_request_id") == request_id
+            )
+
+    def settle_unconfirmed_execution(
+        self, task_id: str, request_id: str, *, claim_token: str,
+        success: bool, output: dict[str, object] | None = None,
+    ) -> bool:
+        """CAS one independently verified external result without re-dispatch.
+
+        This writer is for a protected host after a separate independent
+        verification step. Task input, worker reports and this method do not
+        confer authorization. Only the exact persisted unconfirmed request
+        may be settled, once, while its original claim remains held.
+        """
+        if (
+            type(task_id) is not str or not task_id
+            or type(request_id) is not str or not request_id
+            or type(claim_token) is not str or not claim_token
+            or type(success) is not bool
+            or (success and type(output) is not dict)
+            or (not success and output is not None)
+        ):
+            raise ValueError("unconfirmed settlement input invalid")
+        payload_output = None
+        if output is not None:
+            try:
+                payload_output = json.loads(json.dumps(output, allow_nan=False))
+            except (TypeError, ValueError, OverflowError, RecursionError):
+                raise ValueError("unconfirmed settlement output invalid") from None
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, workflow_id, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (
+                    row is None or row["status"] != TaskStatus.RUNNING.value
+                    or row["execution_claim_token"] != claim_token
+                    or not row["lease_lock"]
+                ):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (
+                    type(payload) is not dict
+                    or payload.get("external_execution_state") not in ("unconfirmed", "dispatch_reserved")
+                    or payload.get("coding_worker_request_id") != request_id
+                ):
+                    conn.rollback()
+                    return False
+                payload.pop("external_execution_state", None)
+                if success:
+                    payload["result"] = payload_output
+                else:
+                    payload["error"] = "coding-worker-independently-verified-failure"
+                status = TaskStatus.COMPLETED if success else TaskStatus.FAILED
+                updated = utc_storage_string(utc_now())
+                changed = conn.execute(
+                    "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
+                    "lease_lock = NULL, execution_claim_token = NULL "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL",
+                    (status.value, json.dumps(payload), updated, task_id,
+                     TaskStatus.RUNNING.value, row["execution_claim_token"]),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                # Persist terminal evidence in the SAME transaction as claim
+                # release. A crash cannot produce an unaudited settlement.
+                event = "task_completed" if success else "task_failed"
+                detail = (
+                    {"result": payload_output}
+                    if success else
+                    {"error": "coding-worker-independently-verified-failure",
+                     "is_transient": False}
+                )
+                self._insert_event(
+                    conn.cursor(), event, task_id, row["workflow_id"], {
+                        "__workflow_scheduler_audit_envelope_version__": 1,
+                        "timestamp": updated,
+                        "event_type": event,
+                        "task_id": task_id,
+                        "workflow_id": row["workflow_id"],
+                        "status_before": TaskStatus.RUNNING.value,
+                        "status_after": status.value,
+                        "details": detail,
+                    },
+                )
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
 
     def release_execution_claim(self, task_id: str, token: str) -> bool:
         """A different or superseded worker cannot release this claim."""

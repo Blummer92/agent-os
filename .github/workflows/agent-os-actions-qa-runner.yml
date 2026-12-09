@@ -1,0 +1,91 @@
+name: Agent OS Actions QA Runner (read-only)
+# Stage 1 of #4267: real hosted test execution, not autonomous coding.
+# The existing Workflow Scheduler remains the task/claim authority.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/agent-os-actions-qa-runner.yml"
+      - "08_Tooling/workflow-scheduler/**"
+      - "scripts/agent_os_actions_qa_evidence.py"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Exact SHA to qualify; must equal the checked-out branch HEAD"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-os-actions-qa-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  scheduler-qa:
+    name: Bounded Scheduler QA and exact-head evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact event commit
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify immutable checkout identity
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED_SHA" = "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git status --porcelain)" = ""
+      - name: Install bounded test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check "pytest>=8,<10"
+          python -m pip install --disable-pip-version-check -e 08_Tooling/workflow-scheduler
+      - name: Adversarial evidence-parser regression tests
+        run: |
+          python -m pytest -q tests/test_agent_os_actions_qa_evidence.py
+      - name: Run real Scheduler claim and CLI tests
+        id: tests
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -q             08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py             08_Tooling/workflow-scheduler/tests/test_cli.py             --junitxml="$RUNNER_TEMP/scheduler-qa.xml"
+          result=$?
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Write evidence manifest
+        if: always()
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+          TEST_EXIT_CODE: ${{ steps.tests.outputs.exit_code }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUNNER_OS: ${{ runner.os }}
+        run: |
+          python scripts/agent_os_actions_qa_evidence.py             --junit "$RUNNER_TEMP/scheduler-qa.xml"             --output "$RUNNER_TEMP/scheduler-qa-evidence.json"
+      - name: Upload independent hosted artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-os-actions-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/scheduler-qa.xml
+            ${{ runner.temp }}/scheduler-qa-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Fail closed on missing or failed test evidence
+        if: always()
+        env:
+          TEST_EXIT_CODE: ${{ steps.tests.outputs.exit_code }}
+        run: |
+          set -euo pipefail
+          test "$TEST_EXIT_CODE" = "0"
+          test -s "$RUNNER_TEMP/scheduler-qa.xml"
+          test -s "$RUNNER_TEMP/scheduler-qa-evidence.json"
