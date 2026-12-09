@@ -76,6 +76,7 @@ from .production_governed_resume_factory import (
     _validation_expectations,
     _validation_plan,
 )
+from .models import parse_canonical_utc
 from .production_host_bootstrap import (
     PRODUCER_ADAPTER_VERSION,
     ProductionHostConfiguration,
@@ -84,7 +85,6 @@ from .production_host_bootstrap import (
     canonical_evaluated_at,
     assemble_host_repository_observation,
     load_production_host_configuration,
-    resolve_host_runtime_inputs,
 )
 from .post_approval_dependency_identities import (
     post_approval_dependency_identity_evidence,
@@ -138,17 +138,13 @@ def publish_production_handoff(
     if type(identity) is not ProductionHandoffPublicationIdentity:
         raise TypeError("identity must be an exact ProductionHandoffPublicationIdentity")
     try:
-        config, now, github, verifier = resolve_host_runtime_inputs(
-            configuration=configuration,
-            evaluated_at=evaluated_at,
-            transport=transport,
-            run_verifier=run_verifier,
-            error_type=ProductionHandoffPublicationError,
-            configuration_loader=load_production_host_configuration,
-            clock=canonical_evaluated_at,
-            transport_factory=build_host_github_read_transport_from_environment,
-            verifier_factory=build_subprocess_verifier_runner,
-        )
+        config = configuration or load_production_host_configuration()
+        if type(config) is not ProductionHostConfiguration:
+            raise ProductionHandoffPublicationError("host-configuration-malformed")
+        now = evaluated_at or canonical_evaluated_at()
+        parse_canonical_utc(now)
+        github = transport or build_host_github_read_transport_from_environment()
+        verifier = run_verifier or build_subprocess_verifier_runner()
 
         capsule = load_pre_publication_evidence(
             config.checkpoint_store_root, identity.capsule_id
