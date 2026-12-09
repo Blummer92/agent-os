@@ -31,7 +31,10 @@ durable task claim, execute the adapter or grant publication rights.
   changed-file scope, non-force branch update and readback.
 - These entrypoints require trusted, already-provisioned ports: they do not
   create a coding model/provider, Git token, protected storage mount, or
-  production Actions job. The host MUST keep the worker credential-free and
+  production Actions host or provider. A guarded self-hosted Actions job
+  now exists on the candidate PR, disabled until the administrator configures
+  the protected runner, host module, environment and enabled repository
+  variable. The host MUST keep the worker credential-free and
   supply the publisher's Git token only to the separate publisher process.
   An in-memory SQLite connection fails the store check; the deployment must
   ALSO prove that an accepted on-disk path survives independent Actions runs.
@@ -58,15 +61,19 @@ than creating a second Git writer:
   re-evaluated before `create_tree`, `create_commit` and `update_ref`.
   The actual branch update must use
   `PyGithubGitObjectTransport.update_ref_cas`, which calls GitHub's
-  GraphQL `updateRefs` with the original expected `beforeOid`. A
-  missing CAS implementation, stale ref or ambiguous GraphQL result
-  fails closed; the ordinary REST fast-forward-only update is forbidden
-  for protected publication. Source tests exercise revocation after
-  tree/commit creation but before branch-ref update. This narrows the
-  window and establishes exact-old-ref concurrency validation; a
-  fully atomic *CKR6 grant revocation* guarantee still requires a shared
-  protected publication lease or equivalent fencing across the revoker
-  and GitHub ref update. This host-level fence is NOT yet deployed.
+  GraphQL `updateRefs` with TWO atomic conditions: the feature branch
+  must equal its expected previous OID, and the separately protected
+  authorization ref `refs/heads/agent-os/ckr6-grants/<SHA256(request_id)>`
+  must still equal the independently read owner-grant OID. The second
+  update is a no-op on the authorization ref, but a revocation that
+  advances this ref before the server transaction prevents the code ref
+  update. Missing CAS, missing grant OID, stale ref or ambiguous GraphQL
+  outcome fails closed. There is NO REST fast-forward fallback.
+  Host deployment must ensure that all revocation paths update this
+  *protected* authorization ref, with no unauthorized actor able to
+  replace, reset or delete it. Source tests verify the two-ref shape,
+  missing grant and simulated concurrent revocation. These are not live
+  authenticated GitHub service tests.
 - The positive test drives the real `prepare_atomic_commit_from_blobs`
   and `execute_atomic_commit_from_blobs` through a deterministic
   in-memory Git-object transport. This is proof of source composition,
