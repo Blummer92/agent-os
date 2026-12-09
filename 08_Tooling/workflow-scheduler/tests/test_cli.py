@@ -436,3 +436,153 @@ def test_production_workflow_needs_a_non_noop_adapter(cli, tmp_path, workflow_da
         assert len(tasks) == 2 and all(
             task.status is TaskStatus.DRAFT and task.lease_lock is None for task in tasks
         )
+
+
+@pytest.mark.parametrize("restart_state", ("unconfirmed", "dispatch_reserved"))
+def test_uncertain_external_result_keeps_parent_running_across_cli_restart(
+    cli_factory, tmp_path, workflow_data, restart_state,
+):
+    """Regression for QA #4274: the parent never terminalizes an unconfirmed claim."""
+    from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+
+    workflow_data["tasks"] = [workflow_data["tasks"][0]]
+    workflow_data["tasks"][0]["depends_on"] = []
+    first = cli_factory()
+    created = first.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    workflow_id = created["workflow_id"]
+    attempted = []
+
+    class UnconfirmedAdapter:
+        simulation_only = False
+
+        def execute(self, task):
+            attempted.append(task.id)
+            raise ExternalExecutionOutcomeUncertain("simulated provider response lost")
+
+    first.executor.adapter = UnconfirmedAdapter()
+    initial = first.run_workflow(workflow_id)
+
+    assert attempted == ["task-1"]
+    assert initial["status"] == "blocked"
+    assert initial["blockers"] == ["external_execution_outcome_uncertain"]
+    assert initial["unreconciled_task_ids"] == ["task-1"]
+    assert initial["final_status"] == WorkflowStatus.RUNNING.value
+    persisted = first.repository.get_task("task-1")
+    assert persisted.status is TaskStatus.RUNNING and persisted.lease_lock is not None
+    assert persisted.payload["external_execution_state"] == "unconfirmed"
+    assert first.repository.get_workflow(workflow_id).status is WorkflowStatus.RUNNING
+
+    if restart_state == "dispatch_reserved":
+        # Model a committed launch reservation. The separate worker-process
+        # tests prove the atomic reservation and one-permit behavior.
+        with sqlite3.connect(tmp_path / "workflow.db") as connection:
+            changed = connection.execute(
+                "UPDATE tasks SET payload = json_set(payload, '$.external_execution_state', ?) "
+                "WHERE id = ? AND status = ? AND execution_claim_token IS NOT NULL",
+                (restart_state, "task-1", TaskStatus.RUNNING.value),
+            )
+            assert changed.rowcount == 1
+    assert first.repository.get_task("task-1").payload["external_execution_state"] == restart_state
+
+    # A restarted CLI process sees the same durable marker but never launches
+    # the worker again or calls terminal workflow settlement.
+    restarted = cli_factory()
+    restarted.executor.adapter = UnconfirmedAdapter()
+    second = restarted.run_workflow(workflow_id)
+    assert second["status"] == "blocked"
+    assert second["blockers"] == ["external_execution_outcome_uncertain"]
+    assert second["unreconciled_task_ids"] == ["task-1"]
+    assert second["final_status"] == WorkflowStatus.RUNNING.value
+    assert attempted == ["task-1"]
+    assert restarted.repository.get_task("task-1").payload["external_execution_state"] == restart_state
+    assert restarted.repository.get_workflow(workflow_id).status is WorkflowStatus.RUNNING
+
+
+def test_uncertain_claim_blocks_dependent_task_without_dispatch(
+    cli_factory, tmp_path, workflow_data,
+):
+    from workflow_scheduler.execution.executor import ExternalExecutionOutcomeUncertain
+
+    first = cli_factory()
+    created = first.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    calls = []
+
+    class UnconfirmedAdapter:
+        simulation_only = False
+
+        def execute(self, task):
+            calls.append(task.id)
+            raise ExternalExecutionOutcomeUncertain("lost worker reply")
+
+    first.executor.adapter = UnconfirmedAdapter()
+    result = first.run_workflow(created["workflow_id"])
+    assert result["status"] == "blocked"
+    assert result["blockers"] == ["external_execution_outcome_uncertain"]
+    assert result["unreconciled_task_ids"] == ["task-1"]
+    assert calls == ["task-1"]
+    assert first.repository.get_task("task-2").status is TaskStatus.DRAFT
+
+
+def test_trusted_host_can_inject_adapter_without_changing_default_cli(tmp_path):
+    """The host supplies its adapter explicitly; the default remains simulation."""
+    from workflow_scheduler.adapters.base_adapter import TaskAdapter
+    from workflow_scheduler.adapters.noop_adapter import NoopAdapter
+
+    class HostedAdapter(TaskAdapter):
+        simulation_only = False
+
+        def execute(self, task):
+            return {"status": "success", "message": "hosted stage observed"}
+
+    default = WorkflowSchedulerCLI(db_path=str(tmp_path / "default.sqlite"))
+    hosted_adapter = HostedAdapter()
+    hosted = WorkflowSchedulerCLI(
+        db_path=str(tmp_path / "hosted.sqlite"), adapter=hosted_adapter,
+    )
+    try:
+        # A NoopAdapter opts into ExecutionRequest and is therefore wrapped
+        # by the executor's compatibility bridge. Verify the original source
+        # adapter rather than assuming the dispatch adapter is unwrapped.
+        assert isinstance(default.adapter, NoopAdapter)
+        assert default.executor.source_adapter is default.adapter
+        assert default.executor.adapter._adapter is default.adapter
+        assert hosted.adapter is hosted_adapter
+        assert hosted.executor.source_adapter is hosted_adapter
+        assert hosted.executor.adapter is hosted_adapter
+    finally:
+        default.repository.close()
+        hosted.repository.close()
+
+
+@pytest.mark.parametrize("invalid", [object(), "noop", 42, False])
+def test_host_adapter_injection_rejects_non_adapter_before_database_open(tmp_path, invalid):
+    path = tmp_path / "must-not-exist.sqlite"
+    with pytest.raises(TypeError, match="host-bound adapter"):
+        WorkflowSchedulerCLI(db_path=str(path), adapter=invalid)
+    assert not path.exists()
+
+
+def test_injected_noop_still_cannot_execute_production(tmp_path):
+    from workflow_scheduler.adapters.noop_adapter import NoopAdapter
+
+    cli = WorkflowSchedulerCLI(
+        db_path=str(tmp_path / "production.sqlite"), adapter=NoopAdapter(),
+    )
+    try:
+        plan = {
+            "workflow_id": "injected-noop-production",
+            "title": "No simulated production",
+            "mode": "Production",
+            "tasks": [{"id": "work", "action": "fixture:work"}],
+        }
+        path = tmp_path / "plan.yaml"
+        path.write_text(yaml.safe_dump(plan))
+        assert cli.create_workflow(str(path))["status"] == "pass"
+        result = cli.run_workflow(plan["workflow_id"])
+        assert result["status"] == "blocked"
+        assert result["blockers"] == ["production_adapter_required"]
+        assert cli.repository.get_task("work").status is TaskStatus.DRAFT
+    finally:
+        cli.repository.close()

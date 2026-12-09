@@ -99,7 +99,7 @@ class EngineeringLearningIntake:
                 # Replay is a wake for reconciliation, not permission to repeat a POST.
                 dispatch = self.dispatch_staged(event_key)
                 if dispatch in ("learning-publication-verified", "learning-publication-blocked",
-                                "learning-existing-lesson-verified"):
+                                "learning-existing-lesson-verified", "learning-publication-queued"):
                     return dispatch
                 return "learning-publication-unconfirmed"
             if staged is False:
