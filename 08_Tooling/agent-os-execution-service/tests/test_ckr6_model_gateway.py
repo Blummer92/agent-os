@@ -1632,7 +1632,9 @@ def test_B5_failed_repair_sufficient_needs_a_valid_selection_like_issue_start(id
 def test_B5b_a_sufficient_result_that_says_retrieval_was_not_required_is_refused():
     gateway, store, backend, _ = build(producer=lambda e, r: sufficient_result(e, r, retrieval_required=False))
     out = gateway.invoke(request())
-    assert (out.admitted, out.reason) == (False, "result-contradicts-materiality") and backend.calls == []
+    # The shared R07 consumer now refuses the false retrieval claim before
+    # the gateway reaches its narrower materiality diagnostic.
+    assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted") and backend.calls == []
 
 
 def test_B7_a_request_subclass_cannot_swap_the_prompt_after_the_receipt_is_bound():
