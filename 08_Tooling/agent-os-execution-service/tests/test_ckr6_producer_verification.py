@@ -20,6 +20,19 @@ SELECTOR_AT = "2026-12-09T17:02:00Z"
 REQUEST_BODY = '/agent-os ckr6 {"issue_number":4281,"operation":"issue-start","repository":"Blummer92/agent-os","task_reference":"PR #4281 ' + "a" * 40 + '"}'
 
 
+class FrozenDatetime(datetime):
+    """Preserve timestamp parsing while controlling wall-clock freshness."""
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc)
+
+
+class TwoDaysLater(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 11, 17, 3, tzinfo=timezone.utc)
+
+
 class Reader:
     def __init__(self, records):
         self.records = records
@@ -93,9 +106,7 @@ def verify(transport, record, *, selector=SELECTOR_AT):
 
 def test_exact_result_and_producer_attestation_matches(monkeypatch):
     from agent_os_execution_service import ckr6_producer_verification as module
-    monkeypatch.setattr(module, "datetime", type("Clock", (), {
-        "now": staticmethod(lambda tz: datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc)),
-    }))
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
     result, record = fixture()
     assert verify(Transport(result, record), record) == 900
 
@@ -110,15 +121,15 @@ def test_exact_result_and_producer_attestation_matches(monkeypatch):
 ])
 def test_producer_misbinding_is_refused(monkeypatch, changed):
     from agent_os_execution_service import ckr6_producer_verification as module
-    monkeypatch.setattr(module, "datetime", type("Clock", (), {
-        "now": staticmethod(lambda tz: datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc)),
-    }))
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
     result, record = fixture()
     with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
         verify(Transport(result, record, **changed), record)
 
 
-def test_stale_selector_fails_before_producer_read():
+def test_stale_selector_fails_before_producer_read(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", TwoDaysLater)
     result, record = fixture()
     with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
         verify(Transport(result, record), record)
@@ -126,9 +137,7 @@ def test_stale_selector_fails_before_producer_read():
 
 def test_synthetic_bot_record_without_matching_run_is_refused(monkeypatch):
     from agent_os_execution_service import ckr6_producer_verification as module
-    monkeypatch.setattr(module, "datetime", type("Clock", (), {
-        "now": staticmethod(lambda tz: datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc)),
-    }))
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
     result, record = fixture()
     transport = Transport(result, record)
     transport.run["conclusion"] = "failure"
