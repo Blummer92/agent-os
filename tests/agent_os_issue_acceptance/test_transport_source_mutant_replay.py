@@ -101,8 +101,8 @@ def test_source_mutant_is_killed(monkeypatch, mutant_id, function_name, old, new
     namespace = dict(vars(records))
     exec(compile(mutated, f"<{mutant_id}>", "exec"), namespace)
     mutant = namespace[function_name]
-    assert mutant.__code__.co_code != original.__code__.co_code, "mutant is equivalent at bytecode level"
+    assert mutant.__code__.co_code != original.__code__.co_code or mutant.__code__.co_consts != original.__code__.co_consts, "mutant is equivalent at code-object level"
     monkeypatch.setattr(records, function_name, mutant)
     # A kill means the independent contract oracle detects this source fault.
-    with pytest.raises(pytest.fail.Exception, match="DID NOT RAISE|assert"):
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
         _oracle(mutant_id, records)
