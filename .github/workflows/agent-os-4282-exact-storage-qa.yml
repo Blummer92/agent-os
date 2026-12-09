@@ -29,6 +29,16 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_governed_resume_restart_capsule.py \
             08_Tooling/agent-os-execution-service/tests/test_4282_installed_process_qa.py \
             --junitxml=storage-4282-junit.xml
+      - name: Run full installed execution-service regression suite
+        run: |
+          python -m pytest -q 08_Tooling/agent-os-execution-service/tests --junitxml=full-execution-service-4282.xml
+      - name: Upload full execution-service JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr4282-full-execution-junit
+          path: full-execution-service-4282.xml
+          if-no-files-found: warn
       - name: Upload exact-source storage JUnit
         if: always()
         uses: actions/upload-artifact@v4
