@@ -156,10 +156,12 @@ def test_real_host_preflight_is_used_not_a_simulated_admission(tmp_path):
         host=host, authenticate_caller=lambda: True,
         lookup_protected_task=lambda _: task,
     )
-    # The fixture's lesson preflight is real, but the task reference and
-    # hints are not the matching lesson request; refuse instead of executing.
-    assert entry.submit(TASK)["state"] == "blocked"
+    # This exercises the actual CKR6 preflight and its real result-consumer
+    # contract, without allowing any worker launch in the test.
+    outcome = entry.submit(TASK)
     assert github.posts == 1
+    assert outcome["state"] == "blocked"
+    assert outcome["execution_authorized"] is False
 
 
 def test_profile_requires_installed_trusted_host(monkeypatch):
