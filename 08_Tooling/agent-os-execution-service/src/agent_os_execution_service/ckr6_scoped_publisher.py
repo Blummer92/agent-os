@@ -206,9 +206,24 @@ def publish_scoped_result(
             fresh()
             return self._upstream.create_commit(*args, **kwargs)
 
-        def update_ref(self, *args: Any, **kwargs: Any) -> Any:
+        def update_ref(self, repository_name: str, *, branch: str,
+                       commit_sha: str, force: bool = False) -> Any:
             fresh()
-            return self._upstream.update_ref(*args, **kwargs)
+            # REST force=false only checks fast-forward, not exact old SHA.
+            # Protected publication requires a host transport implementing
+            # GitHub GraphQL updateRefs(beforeOid=expected_head_sha) or an
+            # equivalent exact-compare-and-swap. Never silently downgrade
+            # to the ordinary REST update_ref method.
+            if (repository_name != atomic_request.repository
+                    or branch != atomic_request.branch or force is not False):
+                raise PublicationBlocked("ckr6-publish-ref-scope-mismatch")
+            cas = getattr(self._upstream, "update_ref_cas", None)
+            if not callable(cas):
+                raise PublicationBlocked("ckr6-publish-atomic-ref-update-unavailable")
+            return cas(
+                repository_name, branch=branch, commit_sha=commit_sha,
+                expected_old_sha=atomic_request.expected_head_sha, force=False,
+            )
 
     guarded_transport = GuardedGitTransport(git_transport)
     fresh()
