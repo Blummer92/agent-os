@@ -1,0 +1,151 @@
+"""Independent guarded Actions -> canonical Scheduler host dispatch tests."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service import ckr6_actions_protected_host as host
+from test_ckr6_actions_prewrite import event
+from test_ckr6_actions_receipt_guard import admitting_receipt
+
+
+def test_missing_admission_never_calls_host_or_scheduler(monkeypatch):
+    called = []
+    fake = SimpleNamespace(load_admitted_execution=lambda receipt: called.append("load"))
+    monkeypatch.setattr(
+        host, "prewrite_decision",
+        lambda *args, **kwargs: called.append("read") or admitting_receipt(),
+    )
+    with pytest.raises(host.ProtectedHostBlocked, match="receipt-not-admitted"):
+        host.run_guarded_host(event(), {"admitted": False},
+                              transport=object(), reader=object(), host=fake)
+    assert called == []
+
+
+def test_stale_admission_never_loads_protected_task(monkeypatch):
+    called = []
+    fake = SimpleNamespace(load_admitted_execution=lambda receipt: called.append("load"))
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: {"admitted": False})
+    with pytest.raises(host.ProtectedHostBlocked, match="current-admission-refused"):
+        host.run_guarded_host(
+            event(), admitting_receipt(), transport=object(),
+            reader=object(), host=fake,
+        )
+    assert called == []
+
+
+def test_host_without_approved_provider_fails_closed(monkeypatch):
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    with pytest.raises(host.ProtectedHostBlocked, match="provider-not-installed"):
+        host.run_guarded_host(
+            event(), admitting_receipt(), transport=object(),
+            reader=object(), host=object(),
+        )
+
+
+def test_invalid_bindings_do_not_dispatch(monkeypatch):
+    called = []
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    fake = SimpleNamespace(
+        load_admitted_execution=lambda *_: {"provider_invoke": lambda *_: True},
+    )
+    monkeypatch.setattr(host, "run_admitted_coding_stage",
+                        lambda *_a, **_k: called.append("dispatched"))
+    with pytest.raises(host.ProtectedHostBlocked, match="bindings-invalid"):
+        host.run_guarded_host(
+            event(), admitting_receipt(), transport=object(),
+            reader=object(), host=fake,
+        )
+    assert called == []
+
+
+def test_fresh_admission_dispatches_exact_host_claim_through_existing_scheduler(monkeypatch):
+    observations = []
+    receipt = admitting_receipt()
+    monkeypatch.setattr(
+        host, "prewrite_decision",
+        lambda *_a, **_k: observations.append("fresh") or receipt,
+    )
+    provider = lambda *_: "provider-result"
+    verifier = lambda *_: True
+    bindings = host.ExecutionBindings(
+        repository=object(),
+        scheduler_claim={
+            "workflow_id": "wf-1", "task_id": "task-1",
+            "request_id": "request-1",
+        },
+        worker_request=object(),
+        provider_invoke=provider,
+        verify_result=verifier,
+    )
+    protected = SimpleNamespace(
+        load_admitted_execution=lambda observed: (
+            observations.append("load"), bindings
+        )[1],
+    )
+    def dispatch(observed_receipt, observed_event, **kwargs):
+        observations.append("executor")
+        assert observed_receipt is receipt
+        assert kwargs["scheduler_claim"] == bindings.scheduler_claim
+        assert kwargs["provider_invoke"] is provider
+        assert kwargs["verify_result"] is verifier
+        return SimpleNamespace(status="pass")
+    monkeypatch.setattr(host, "run_admitted_coding_stage", dispatch)
+    output = host.run_guarded_host(
+        event(), receipt, transport=object(), reader=object(), host=protected,
+    )
+    assert output.status == "pass"
+    assert observations == ["fresh", "load", "executor"]
+
+
+def test_actions_entrypoint_refuses_untrusted_runner_before_loading_host(
+    monkeypatch, tmp_path, capsys,
+):
+    data = tmp_path / "event.json"
+    data.write_text(json.dumps(event()), encoding="utf-8")
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(json.dumps(admitting_receipt()), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Blummer92/agent-os")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "github-hosted")
+    def forbidden():
+        raise AssertionError("untrusted runner must not load protected host")
+    monkeypatch.setattr(host, "_load_protected_host", forbidden)
+    assert host.main(["--event", str(data), "--receipt", str(receipt)]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "blocked"
+
+
+def test_host_installation_is_never_a_checkout_fallback(monkeypatch, tmp_path):
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", tmp_path / "absent.py")
+    with pytest.raises(host.ProtectedHostBlocked, match="installation-missing"):
+        host._load_protected_host()
+
+
+def test_bounded_json_rejects_symlinks_and_empty_files(tmp_path):
+    target = tmp_path / "data.json"
+    target.write_text("{}", encoding="utf-8")
+    alias = tmp_path / "alias.json"
+    alias.symlink_to(target)
+    with pytest.raises(host.ProtectedHostBlocked, match="symlink"):
+        host._read_bounded_json(str(alias))
+    target.write_bytes(b"")
+    with pytest.raises(host.ProtectedHostBlocked, match="size-invalid"):
+        host._read_bounded_json(str(target))
+
+
+def test_actions_workflow_has_no_unprotected_execution_path():
+    workflow = (
+        Path(__file__).resolve().parents[4]
+        / ".github/workflows/agent-os-ckr6-prewrite.yml"
+    ).read_text(encoding="utf-8")
+    assert "needs: [prewrite-admission]" in workflow
+    assert "vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true'" in workflow
+    assert "runs-on: [self-hosted, agent-os-ckr6-protected]" in workflow
+    assert "environment: agent-os-ckr6-protected" in workflow
+    assert "ckr6_actions_protected_host" in workflow
+    assert "persist-credentials: false" in workflow
+    assert "contents: write" not in workflow
