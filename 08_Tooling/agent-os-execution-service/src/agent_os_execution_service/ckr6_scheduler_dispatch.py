@@ -74,11 +74,20 @@ def run_admitted_coding_stage(
     if not receipt_is_admitted(receipt, event):
         raise CodingDispatchBlocked("ckr6-scheduler-prewrite-refused")
     require_protected_scheduler_store(repository)
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        # Executor has already reserved the durable launch when this runs.
+        # A revoked CKR6 result may strand that claim for reconciliation,
+        # but it can never start the provider or authorize a repository write.
+        latest = prewrite_decision(event, transport=transport, reader=reader)
+        if latest != receipt:
+            raise CodingDispatchBlocked("ckr6-scheduler-admission-revoked")
+        return provider_invoke(bound)
+
     adapter = require_claim_bound_worker(
         receipt, event,
         scheduler_claim=scheduler_claim,
         worker_request=worker_request,
-        provider_invoke=provider_invoke,
+        provider_invoke=guarded_invoke,
         verify_result=verify_result,
     )
     from workflow_scheduler.audit import AuditLogger
