@@ -257,7 +257,7 @@ def test_selector_revoked_during_final_ckr6_read_blocks(monkeypatch):
             record["updated_at"] = "2026-12-09T16:01:00Z"
         return record
 
-    transport.read_comment = read_comment
+    transport.read_comment = lambda comment_id: (read_comment(comment_id) if comment_id == 701 else FakeTransport().read_comment(comment_id))
     monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
     assert reads == 2
@@ -285,7 +285,7 @@ def test_final_read_unavailable_fails_closed(monkeypatch):
             raise OSError("unavailable")
         return deepcopy(event()["comment"])
 
-    transport.read_comment = read_comment
+    transport.read_comment = lambda comment_id: (read_comment(comment_id) if comment_id == 701 else FakeTransport().read_comment(comment_id))
     monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
     assert result["admitted"] is False
@@ -303,7 +303,7 @@ def test_final_read_owner_identity_change_blocks(monkeypatch):
         if reads == 2:
             record["user"]["login"] = "different-user"
         return record
-    transport.read_comment = read_comment
+    transport.read_comment = lambda comment_id: (read_comment(comment_id) if comment_id == 701 else FakeTransport().read_comment(comment_id))
     monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
     assert result["admitted"] is False
