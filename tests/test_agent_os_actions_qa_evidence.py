@@ -4,10 +4,11 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 import subprocess
+import xml.etree.ElementTree as ET
 
 import pytest
 
-from scripts.agent_os_actions_qa_evidence import build_evidence
+from scripts.agent_os_actions_qa_evidence import build_evidence, verify_readback
 
 
 def _env(*, code="0", head="a" * 40):
@@ -54,9 +55,8 @@ def test_valid_exact_head_real_cases(monkeypatch, tmp_path):
 ])
 def test_malformed_or_misleading_junit_refused(monkeypatch, tmp_path, xml):
     monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "a" * 40 + "\n")
-    with pytest.raises((ValueError, Exception)) as err:
+    with pytest.raises((ValueError, ET.ParseError)):
         build_evidence(_junit(tmp_path, xml=xml), _env())
-    assert err.value is not None
 
 
 @pytest.mark.parametrize("env,actual", [
@@ -75,3 +75,62 @@ def test_nonzero_test_exit_never_passes(monkeypatch, tmp_path):
     monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "a" * 40 + "\n")
     result = build_evidence(_junit(tmp_path), _env(code="1"))
     assert result["status"] == "fail"
+
+def _verify(manifest, xml, **metadata):
+    return verify_readback(
+        manifest,
+        xml,
+        **({
+            "repository": "Blummer92/agent-os", "head_sha": "a" * 40,
+            "run_id": 100, "run_attempt": 1, "event": "pull_request", "conclusion": "success",
+        } | metadata),
+    )
+
+
+def test_readback_matches_positive_provider_metadata(monkeypatch, tmp_path):
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "a" * 40 + "\n")
+    path = _junit(tmp_path)
+    assert _verify(build_evidence(path, _env()), path.read_bytes()) == "pass"
+
+
+@pytest.mark.parametrize("metadata", [
+    {"repository": "other/project"}, {"head_sha": "b" * 40}, {"run_id": 101},
+    {"run_attempt": 2}, {"event": "workflow_dispatch"}, {"conclusion": "failure"},
+])
+def test_readback_rejects_mismatched_provider_metadata(monkeypatch, tmp_path, metadata):
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "a" * 40 + "\n")
+    path = _junit(tmp_path)
+    with pytest.raises(ValueError):
+        _verify(build_evidence(path, _env()), path.read_bytes(), **metadata)
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("junit_sha256", "b" * 64), ("tests", 0), ("failures", False),
+    ("exit_code", True), ("status", "fail"), ("independent_qa_verified", True),
+    ("parent_acceptance_verified", True), ("external_write_authorized", True),
+])
+def test_readback_refuses_inconsistent_or_authorizing_manifest(monkeypatch, tmp_path, field, bad):
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "a" * 40 + "\n")
+    path = _junit(tmp_path)
+    manifest = build_evidence(path, _env())
+    manifest[field] = bad
+    with pytest.raises(ValueError):
+        _verify(manifest, path.read_bytes())
+
+
+def test_readback_refuses_modified_junit(monkeypatch, tmp_path):
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "a" * 40 + "\n")
+    path = _junit(tmp_path)
+    with pytest.raises(ValueError):
+        _verify(build_evidence(path, _env()), path.read_bytes() + b"\n")
+
+
+def test_all_skipped_is_not_success(monkeypatch, tmp_path):
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "a" * 40 + "\n")
+    path = _junit(tmp_path, xml='<testsuite tests="1" failures="0" errors="0" skipped="1">'
+                  '<testcase name="a"><skipped/></testcase></testsuite>')
+    manifest = build_evidence(path, _env())
+    assert manifest["status"] == "fail"
+    assert _verify(manifest, path.read_bytes(), conclusion="failure") == "fail"
+    with pytest.raises(ValueError):
+        _verify(manifest, path.read_bytes())
