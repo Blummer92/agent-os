@@ -14,7 +14,7 @@ from agent_os_execution_service.ckr6_production.host import (
     TaskNotStarted, TrustedCoderHost, TrustedTaskMetadata,
 )
 from agent_os_execution_service.ckr6_production.task_approval import (
-    ScopedTaskApproval, VerifiedTaskHead,
+    ScopedTaskApproval, VerifiedTaskHead, task_approval_identity,
 )
 
 REPO = "Blummer92/agent-os"
@@ -41,7 +41,7 @@ def protected_task(*, verified=True, changed_paths=("src/fix.py",), callback=Non
         if not verified:
             raise ValueError("revoked")
         return VerifiedTaskHead(
-            "trusted-approval-id", REPO, ISSUE, PR, HEAD, BASE, approval.issue_digest,
+            task_approval_identity(approval), REPO, ISSUE, PR, HEAD, BASE, approval.issue_digest,
             (), changed_paths, approval,
         )
     return ingress.ProtectedCodingTask(
@@ -58,7 +58,7 @@ def controller(*, task=None, authenticated=True, mode=Ckr6Mode.ENFORCE,
                                ceiling=Ckr6Mode.ENFORCE),
         mode=SimpleNamespace(current=lambda: mode),
     )
-    def run(metadata, callback):
+    def run(metadata, callback, *, retry_incomplete=False):
         calls.append("ckr6-start")
         if result != "admitted":
             raise TaskNotStarted("task-preflight-not-admitted")
@@ -146,6 +146,52 @@ def test_profile_contains_only_task_submission(monkeypatch):
     server = ingress.build_controlled_coding_mcp()
     tools = asyncio.run(server.list_tools())
     assert {t.name for t in tools} == {"submit_agent_os_ckr6_controlled_task_tool"}
-    schema = tools[0].inputSchema
+    schema = tools[0].input_schema
     assert set(schema["properties"]) == {"task_id"}
     assert "required" in schema and schema["required"] == ["task_id"]
+
+
+@pytest.mark.parametrize("changed", [
+    {"task_approval_id": "wrong"}, {"base_sha": "d" * 40},
+    {"issue_digest": "e" * 64}, {"head_sha": "z" * 40},
+    {"head_sha": BASE}, {"changed_paths": ()},
+    {"changed_paths": ("outside.py",)},
+])
+def test_corrupt_verified_head_never_dispatches(changed):
+    task = protected_task()
+    original = task.verify_current
+    def forged():
+        from dataclasses import replace
+        return replace(original(), **changed)
+    task = ingress.ProtectedCodingTask(task.approval, task.metadata, forged, task.run_claimed)
+    entry, calls = controller(task=task)
+    assert entry.submit(TASK)["state"] == "blocked"
+    assert calls == []
+
+
+def test_preflight_refusal_can_retry_before_any_dispatch():
+    entry, calls = controller(result="missing")
+    assert entry.submit(TASK)["state"] == "blocked"
+    assert calls == ["ckr6-start"]
+    # The second request reuses the original task and journaled CKR6 request.
+    # No coding callback is dispatched on the failed first attempt.
+    def admitted(metadata, callback, *, retry_incomplete=False):
+        assert retry_incomplete is True
+        calls.append("ckr6-start")
+        calls.append("ckr6-admitted")
+        callback(entry._host, SimpleNamespace(metadata=metadata))
+    entry._host.run = admitted
+    assert entry.submit(TASK)["state"] == "claimed-callback-returned"
+    assert calls == ["ckr6-start", "ckr6-start", "ckr6-admitted", "coding-dispatch"]
+
+
+def test_uncertain_dispatch_cannot_retry():
+    calls = []
+    def fail(*_):
+        calls.append("started")
+        raise RuntimeError("lost acknowledgement")
+    entry, events = controller(task=protected_task(callback=fail))
+    assert entry.submit(TASK)["state"] == "blocked"
+    assert calls == ["started"]
+    assert entry.submit(TASK)["state"] == "blocked"
+    assert calls == ["started"]
