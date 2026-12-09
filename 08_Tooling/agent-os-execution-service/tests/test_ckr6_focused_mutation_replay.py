@@ -28,9 +28,19 @@ CASES = [
 def run_case(filename, selector, plugin=None):
     cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     env = os.environ.copy()
+    root = TESTS.parents[2]
+    sources = [
+        root,
+        root / "08_Tooling" / "agent-os-execution-service" / "src",
+        root / "08_Tooling" / "agent-memory-context-manager" / "src",
+        root / "08_Tooling" / "reusable-capability-registry" / "src",
+        root / "08_Tooling" / "workflow-scheduler" / "src",
+        root / "src",
+    ]
     if plugin:
         cmd += ["-p", "ckr6_mutant_plugin"]
-        env["PYTHONPATH"] = str(plugin) + os.pathsep + env.get("PYTHONPATH", "")
+        sources.insert(0, plugin)
+    env["PYTHONPATH"] = os.pathsep.join(map(str, sources)) + os.pathsep + env.get("PYTHONPATH", "")
     cmd += [str(TESTS / filename), "-k", selector]
     return subprocess.run(cmd, cwd=TESTS, env=env, capture_output=True, text=True, timeout=90, check=False)
 
