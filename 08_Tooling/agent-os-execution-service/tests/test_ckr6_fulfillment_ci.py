@@ -690,10 +690,19 @@ def test_no_match_with_other_selection_basis_is_red(tmp_path):
 
 @pytest.mark.parametrize("changes", [
     {"notion_read_performed": False}, {"retrieval_required": False},
+    {"notion_read_performed": None}, {"retrieval_required": None},
     {"materiality_source": "caller-asserted-material"}, {"selected_lesson_ids": ["LL-1"]},
-], ids=["denies-read", "denies-requirement", "caller-material", "selection"])
+], ids=["denies-read", "denies-requirement", "missing-read-proof", "missing-requirement-proof", "caller-material", "selection"])
 def test_not_needed_without_complete_assessment_evidence_is_red(tmp_path, changes):
     result = copy.deepcopy(NOT_NEEDED) | changes
+    assert run(tmp_path, build_routes(result=result))[0].passed is False
+
+
+
+@pytest.mark.parametrize("missing", ["notion_read_performed", "retrieval_required"])
+def test_not_needed_omitted_read_evidence_is_red(tmp_path, missing):
+    result = copy.deepcopy(NOT_NEEDED)
+    result.pop(missing)
     assert run(tmp_path, build_routes(result=result))[0].passed is False
 
 
