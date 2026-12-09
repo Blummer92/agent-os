@@ -1283,3 +1283,27 @@ def test_gate_and_trusted_reader_use_same_comment_decoder(monkeypatch):
     assert paginated._get_json_list("https://api.github.com/fake") == records
     assert len(calls) == 2
     assert all(call[1]["Authorization"] == "Bearer fake-token" for call in calls)
+
+
+def test_gate_rejects_cross_page_duplicate_comment_identity():
+    page_one = [_noise_comment(i) for i in range(1, 101)]
+    page_two = [_noise_comment(100)]
+    http_get, calls = _fake_http([(200, page_one), (200, page_two)])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+    decision = run_gate(reader=reader, repository=REPOSITORY, issue_number=ISSUE)
+    assert decision.admitted is False
+    assert decision.reason_code == READ_UNAVAILABLE
+    assert decision.detail == "github-api-unexpected-response"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("bad_id", [None, True, 0, "101"])
+def test_gate_rejects_noncanonical_comment_ids(bad_id):
+    page = [_noise_comment(1)]
+    page[0]["id"] = bad_id
+    http_get, _ = _fake_http([(200, page)])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+    decision = run_gate(reader=reader, repository=REPOSITORY, issue_number=ISSUE)
+    assert decision.admitted is False
+    assert decision.reason_code == READ_UNAVAILABLE
+    assert decision.detail == "github-api-unexpected-response"
