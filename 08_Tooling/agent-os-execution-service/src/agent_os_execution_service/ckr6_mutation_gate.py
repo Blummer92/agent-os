@@ -106,6 +106,7 @@ from .ckr6_github_reader import (
     GitHubIssueCommentReadUnavailable,
     _urllib_http_get,
     _MAX_RESPONSE_BYTES,
+    _COMMENT_PAGE_SIZE,
     _parse_comment_records,
     read_bounded_comment_pages,
     _READ_HEADERS as _SHARED_READ_HEADERS,
@@ -140,10 +141,6 @@ EVENT_INVALID = "ckr6-event-invalid"
 
 _MAX_EVENT_BYTES = 1024 * 1024
 
-# Read bounds mirroring the shared reader's: one bounded page per request,
-# a bounded number of pages, a bounded response size.
-_COMMENT_PAGE_SIZE = 100
-_MAX_COMMENT_PAGES = 50  # 5000 comments; deeper threads fail closed.
 _WORKFLOW_RUN_PAGE_SIZE = 100
 _MAX_WORKFLOW_RUN_PAGES = 10
 _CKR6_GATE_WORKFLOW_PATH = ".github/workflows/agent-os-ckr6-mutation-gate.yml"
@@ -514,14 +511,11 @@ HttpGet = Callable[[str, dict[str, str]], "tuple[int, bytes]"]
 class PaginatedIssueCommentReader:
     """Completeness-checked trusted reads for the gate's decision inputs.
 
-    The shared ``GitHubIssueCommentReader`` reads ONE oldest-first page of
-    comments with no completeness signal; on a thread deeper than 100
-    comments a newer owner request would be invisible and the gate would
-    decide on a stale subset. This reader paginates to exhaustion with a
-    bounded page count and fails closed when completeness cannot be
-    established. It also reads server-created Actions workflow runs for
-    the exact branch/head rather than lossy repository Events. Provider
-    reads remain GET-only, bounded, and the token is never logged.
+    Reuses the canonical GitHub reader's bounded, stable-pagination check
+    so both consumers reject incomplete or shifted comment populations.
+    This reader also verifies server-created Actions workflow runs for the
+    exact branch/head rather than lossy repository Events. Provider reads
+    remain GET-only, bounded, and the token is never logged.
     """
 
     def __init__(
