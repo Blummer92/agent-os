@@ -103,6 +103,16 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
                "worker_executed": False, "merge_authorized": False}
     try:
         pr, head = _event_identity(event)
+        # The event is a selector, not evidence: independently reread the
+        # immutable comment through GitHub before trusting its author or text.
+        event_comment = _record(event)["comment"]
+        fresh_comment = transport.read_comment(event_comment["id"])
+        if (type(fresh_comment) is not dict
+                or any(fresh_comment.get(key) != event_comment.get(key) for key in (
+                    "id", "body", "created_at", "updated_at", "issue_url", "html_url"))
+                or _record(fresh_comment.get("user")).get("id") != gate.DEFAULT_ALLOWED_ACTOR_ID
+                or _record(fresh_comment.get("user")).get("login") != gate.DEFAULT_ALLOWED_ACTOR):
+            raise PrewriteBlocked("prewrite-comment-readback-mismatch")
         issue, branch = _pr_binding(transport.read_pull(pr), pr, head)
         decision = gate.run_gate(
             reader=reader, repository=GITHUB_REPOSITORY,
