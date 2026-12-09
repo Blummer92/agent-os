@@ -70,6 +70,7 @@ def do_publish(repo, request, claim, result, atomic, confirm,
         scheduler_claim=claim, worker_request=request, worker_result=result,
         repository=repo, github_reader=reader, ckr6_reader=object(),
         verified_worker_readback=lambda *_: True,
+        read_verified_blob_entries=lambda *_: atomic.entries,
         current_publish_grant=current_grant,
         atomic_request=atomic, confirmation=confirm,
         git_transport=github_transport or Mock(),
@@ -147,5 +148,101 @@ def test_worker_scope_mismatch_prevents_git_writes(tmp_path, monkeypatch):
                        current_grant=lambda: grant(claim, result, wrong),
                        github_transport=git)
         assert git.mock_calls == []
+    finally:
+        repo.close()
+
+
+def test_different_blob_same_path_is_refused(tmp_path, monkeypatch):
+    repo, req, claim, result, atomic, confirm = prepared(tmp_path, monkeypatch)
+    git = Mock()
+    monkeypatch.setattr(publisher, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    monkeypatch.setattr(publisher, "_pr_binding", lambda *_a: (2425, atomic.branch))
+    forged = AtomicCommitRequest(
+        repository=atomic.repository, branch=atomic.branch,
+        expected_head_sha=atomic.expected_head_sha,
+        allowed_paths=atomic.allowed_paths,
+        entries=(GitTreeEntry(atomic.entries[0].path, "100644", "blob", "f" * 40),),
+        message=atomic.message, invocation_id=atomic.invocation_id,
+    )
+    trusted_entries = atomic.entries
+    try:
+        with pytest.raises(publisher.PublicationBlocked, match="blob-identity-mismatch"):
+            publisher.publish_scoped_result(
+                admitting_receipt(), event(),
+                scheduler_claim=claim, worker_request=req, worker_result=result,
+                repository=repo,
+                github_reader=type("Reader", (), {"read_pull": lambda *_: {}})(),
+                ckr6_reader=object(),
+                verified_worker_readback=lambda *_: True,
+                read_verified_blob_entries=lambda *_: trusted_entries,
+                current_publish_grant=lambda: grant(claim, result, forged),
+                atomic_request=forged, confirmation=confirm,
+                git_transport=git,
+            )
+        assert git.mock_calls == []
+    finally:
+        repo.close()
+
+
+def test_changed_mode_same_blob_is_refused(tmp_path, monkeypatch):
+    repo, req, claim, result, atomic, confirm = prepared(tmp_path, monkeypatch)
+    git = Mock()
+    mode_swapped = AtomicCommitRequest(
+        repository=atomic.repository, branch=atomic.branch,
+        expected_head_sha=atomic.expected_head_sha,
+        allowed_paths=atomic.allowed_paths,
+        entries=(GitTreeEntry(atomic.entries[0].path, "100755", "blob", atomic.entries[0].sha),),
+        message=atomic.message, invocation_id=atomic.invocation_id,
+    )
+    try:
+        with pytest.raises(publisher.PublicationBlocked, match="blob-identity-mismatch"):
+            publisher.publish_scoped_result(
+                admitting_receipt(), event(),
+                scheduler_claim=claim, worker_request=req, worker_result=result,
+                repository=repo,
+                github_reader=type("Reader", (), {"read_pull": lambda *_: {}})(),
+                ckr6_reader=object(), verified_worker_readback=lambda *_: True,
+                read_verified_blob_entries=lambda *_: atomic.entries,
+                current_publish_grant=lambda: grant(claim, result, mode_swapped),
+                atomic_request=mode_swapped, confirmation=confirm,
+                git_transport=git,
+            )
+        assert git.mock_calls == []
+    finally:
+        repo.close()
+
+
+def test_revocation_during_git_object_write_does_not_update_ref(tmp_path, monkeypatch):
+    monkeypatch.setattr(publisher, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    monkeypatch.setattr(publisher, "_pr_binding", lambda *_a: (2425, "agent/2425-test"))
+    repo, req, claim, result, atomic, confirm = prepared(tmp_path, monkeypatch)
+    git = Mock()
+    calls = []
+    plan = object()
+    from scripts.agent_os_github_git_objects import atomic_commit as commit
+    def mock_planner(request, transport):
+        calls.append("plan")
+        return plan, object()
+    def mock_executor(plan_arg, confirmation_arg, transport):
+        transport.create_tree(req.repository, base_tree_sha="a" * 40, entries=atomic.entries)
+        transport.create_commit(req.repository, tree_sha="b" * 40, parent_sha=req.base_sha, message="test")
+        transport.update_ref(req.repository, branch=atomic.branch, commit_sha="c" * 40, force=False)
+        return object()
+    monkeypatch.setattr(commit, "prepare_atomic_commit_from_blobs", mock_planner)
+    monkeypatch.setattr(commit, "execute_atomic_commit_from_blobs", mock_executor)
+    # Initial read, post-plan read, pre-tree read, pre-commit read, then
+    # revocation before the final ref update.
+    checks = iter([True, True, True, True, False])
+    def next_grant():
+        if next(checks):
+            return grant(claim, result, atomic)
+        return {"authorized": False}
+    try:
+        with pytest.raises(publisher.PublicationBlocked, match="grant-missing"):
+            do_publish(repo, req, claim, result, atomic, confirm,
+                       current_grant=next_grant, github_transport=git)
+        assert git.create_tree.call_count == 1
+        assert git.create_commit.call_count == 1
+        assert git.update_ref.call_count == 0
     finally:
         repo.close()
