@@ -617,3 +617,52 @@ def test_production_http_reader_bounds_download(monkeypatch):
         "https://api.github.com/repos/Blummer92/agent-os/issues/2425/comments",
         {"Authorization": "Bearer test"})
     assert status == 200 and body == b"[]"
+
+
+def test_shared_reader_reads_beyond_first_page_and_keeps_token_private() -> None:
+    page_one = [{"id": i, "body": f"record {i}"} for i in range(1, 101)]
+    page_two = [{"id": 101, "body": "newest"}]
+    urls = []
+
+    def http_get(url, headers):
+        urls.append(url)
+        assert headers["Authorization"] == "Bearer " + TOKEN
+        assert TOKEN not in url
+        return 200, json.dumps(page_one if len(urls) == 1 else page_two).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    rows = reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert len(rows) == 101
+    assert rows[-1]["id"] == 101
+    assert len(urls) == 2
+    assert urls[0].endswith("/comments?per_page=100")
+    assert urls[1].endswith("/comments?per_page=100&page=2")
+    assert TOKEN not in json.dumps(rows)
+
+
+def test_shared_reader_rejects_duplicate_ids_across_pages() -> None:
+    page_one = [{"id": i, "body": "first"} for i in range(1, 101)]
+    page_two = [{"id": 100, "body": "duplicate"}]
+    count = 0
+
+    def http_get(url, headers):
+        nonlocal count
+        count += 1
+        return 200, json.dumps(page_one if count == 1 else page_two).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert count == 2
+
+
+@pytest.mark.parametrize("bad_id", [None, True, 0, "1"])
+def test_shared_reader_rejects_malformed_comment_ids(bad_id) -> None:
+    reader = GitHubIssueCommentReader(
+        token_provider=_StaticProvider(),
+        http_get=lambda url, headers: (200, json.dumps([{"id": bad_id}]).encode()),
+    )
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
