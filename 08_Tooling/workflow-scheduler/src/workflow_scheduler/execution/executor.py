@@ -13,7 +13,7 @@ from workflow_scheduler.adapters import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.execution.retry_manager import RetryManager
 from workflow_scheduler.governance import StopConditionChecker
-from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
+from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus, WorkflowMode
 from workflow_scheduler.repository import SQLiteRepository
 from workflow_scheduler.time_utils import utc_now
 
@@ -173,6 +173,11 @@ class Executor:
                 result = self._handle_preflight_block(current, stop)
                 vars(task).update(vars(current))
                 return result
+            # The CLI preflight is not a trust boundary. Direct Executor callers,
+            # including approved production tasks, must never convert a
+            # simulation-only result into durable completion evidence.
+            if self._simulation_targets_production(current):
+                return _blocked("production_adapter_required", "Production work requires a real adapter")
             issue = self._audit(lambda: self.audit_logger.log_governance_check_passed(current))
             if issue is not None:
                 return issue
@@ -187,6 +192,21 @@ class Executor:
             return result
         except _STORE_ERRORS:
             return self._task_state_conflict()
+
+    def _simulation_targets_production(self, task: Task) -> bool:
+        """Fail closed for production-marked tasks at the public execution boundary.
+
+        Also check the persisted parent: direct callers need not pass through
+        WorkflowSchedulerCLI.run_workflow(). A missing parent is legitimate
+        for isolated task executions, which still enforce task-level markers.
+        """
+        if getattr(self.adapter, "simulation_only", False) is not True:
+            return False
+        if task.mode is TaskMode.PRODUCTION or task.production_ready:
+            return True
+        get_workflow = getattr(self.repository, "get_workflow", None)
+        workflow = get_workflow(task.workflow_id) if callable(get_workflow) else None
+        return workflow is not None and workflow.mode is WorkflowMode.PRODUCTION
 
     @staticmethod
     def _same_task(task: Task, current: Optional[Task]) -> bool:
