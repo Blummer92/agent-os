@@ -528,10 +528,14 @@ class TrustedCoderHost:
                     "result-pending", "result-timeout", "result-read-unavailable",
                     "result-snapshot-incomplete", "result-refused",
                 ):
-                    session = self._run_task_start(metadata)
+                    # Reuse the recorded request only. Never retry a pending
+                    # or uncertain write. start_task owns its normal claim
+                    # creation; this branch only consumes existing evidence.
+                    refreshed = self._run_task_start(metadata)
                     with self._lock:
                         if self._sessions.get(metadata.task_id) is not None:
-                            self._sessions[metadata.task_id] = session
+                            self._sessions[metadata.task_id] = refreshed
+                    session = refreshed
             self._require_preflight(session)
             try:
                 return work(self, session)
