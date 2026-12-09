@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from copy import deepcopy
+import hashlib
+from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
 
 import pytest
 
@@ -20,7 +22,9 @@ OWNER_ID = 32861845
 
 
 def event(*, head=HEAD, body=None):
-    body = body if body is not None else f"/agent-os begin-coding {head} issue={ISSUE}"
+    request_body = COMMAND_PREFIX + '{"issue_number":4281,"operation":"issue-start","repository":"Blummer92/agent-os","task_reference":"PR #4281 ' + head + '"}'
+    digest = hashlib.sha256(request_body.encode("utf-8")).hexdigest()
+    body = body if body is not None else f"/agent-os begin-coding {head} issue={ISSUE} request=700 task={digest}"
     return {
         "action": "created",
         "repository": {"full_name": REPO},
@@ -52,8 +56,17 @@ class FakeTransport:
         self.calls = 0
 
     def read_comment(self, comment_id):
-        assert comment_id == 701
-        return deepcopy(event()["comment"])
+        if comment_id == 701:
+            return deepcopy(event()["comment"])
+        if comment_id == 700:
+            original = deepcopy(event()["comment"])
+            original["id"] = 700
+            original["body"] = COMMAND_PREFIX + '{"issue_number":4281,"operation":"issue-start","repository":"Blummer92/agent-os","task_reference":"PR #4281 ' + HEAD + '"}'
+            original["html_url"] = f"https://github.com/{REPO}/pull/{PR}#issuecomment-700"
+            original["created_at"] = "2026-12-09T15:59:00Z"
+            original["updated_at"] = original["created_at"]
+            return original
+        raise AssertionError("unknown comment")
 
     def read_pull(self, number):
         assert number == PR
@@ -70,6 +83,11 @@ class FakeReader:
 def decision(*, admitted=True, status="sufficient", operation="issue-start", request=700):
     return SimpleNamespace(admitted=admitted, status=status, operation=operation,
                            request_comment_id=request, reason_code="admitted" if admitted else "blocked")
+
+
+@pytest.fixture(autouse=True)
+def _stub_producer_proof(monkeypatch):
+    monkeypatch.setattr(gate, "verify_producer", lambda *args, **kwargs: 900)
 
 
 @pytest.mark.parametrize("change", [
