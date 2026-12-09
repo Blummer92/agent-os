@@ -983,20 +983,22 @@ def test_current_authorized_caller_executes_shared_candidate_compiler_once(
         calls.append(kwargs)
         return compiled
 
-    monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
     if entrypoint == "publication":
         case = _publisher_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
         result = _publish(case)
         assert type(result) is ExecutorHandoff
         assert len(case.published) == 1
         packet = case.fixture.packet
     elif entrypoint == "validation":
         case = _caller_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
         assert _run_caller(case) is case.returned
         assert len(case.delegated) == 1
         packet = case.fixture.packet
     else:
         case = _producer_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
         with pytest.raises(_ReachedPastAuthorization):
             _activate(case)
         assert len(case.spy.results) == 1
@@ -1022,19 +1024,21 @@ def test_candidate_compiler_rejection_blocks_authorization_and_downstream(
         calls.append(kwargs)
         raise ValueError("stale candidate compiler evidence")
 
-    monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
     if entrypoint == "publication":
         case = _publisher_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
         with pytest.raises(ProductionHandoffPublicationError) as exc:
             _publish(case)
         assert case.published == []
     elif entrypoint == "validation":
         case = _caller_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
         with pytest.raises(ProductionAuthorizedValidationCallerError) as exc:
             _run_caller(case)
         assert case.delegated == []
     else:
         case = _producer_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
         with pytest.raises(FirstPublicationHostObservationError) as exc:
             _activate(case)
     assert len(calls) == 1
