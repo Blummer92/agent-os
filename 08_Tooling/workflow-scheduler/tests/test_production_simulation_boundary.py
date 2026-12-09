@@ -98,3 +98,91 @@ def test_cli_mixed_mode_blocks_before_any_state_change(tmp_path, parent_mode, ma
     assert cli.adapter.get_execution_log() == []
     assert cli.show_audit_log()["event_count"] == before
     cli.repository.close()
+
+
+def test_direct_standalone_draft_task_keeps_legacy_execution_contract():
+    """Task-only callers do not need a parent workflow row."""
+    repo = SQLiteRepository(":memory:")
+    task = task_for()
+    repo.create_task(task)
+    adapter = NoopAdapter()
+    result = Executor(adapter, repo, AuditLogger(repository=repo)).execute(repo.get_task(task.id))
+    assert result.success is True
+    assert repo.get_task(task.id).status is TaskStatus.COMPLETED
+    assert len(adapter.get_execution_log()) == 1
+    repo.close()
+
+
+def test_direct_standalone_production_marker_refuses_simulation():
+    """A missing parent cannot hide a persisted production marker."""
+    repo = SQLiteRepository(":memory:")
+    task = task_for(production_ready=True)
+    repo.create_task(task)
+    adapter = NoopAdapter()
+    result = Executor(adapter, repo, AuditLogger(repository=repo)).execute(repo.get_task(task.id))
+    assert result.status == "blocked"
+    assert "production_adapter_required" in result.blockers
+    assert repo.get_task(task.id).status is TaskStatus.DRAFT
+    assert repo.get_task(task.id).lease_lock is None
+    assert adapter.get_execution_log() == []
+    repo.close()
+
+
+@pytest.mark.parametrize("marker", ["parent", "mode", "ready"])
+def test_reopened_executor_refuses_persisted_production_scope(tmp_path, marker):
+    path = str(tmp_path / "restart.db")
+    repo = SQLiteRepository(path)
+    task = task_for(**(
+        {"mode": TaskMode.PRODUCTION} if marker == "mode"
+        else {"production_ready": True} if marker == "ready" else {}
+    ))
+    plan = WorkflowPlan(workflow_id="wf", title="restart", created_by="test",
+                        mode=WorkflowMode.PRODUCTION if marker == "parent" else WorkflowMode.DRAFT,
+                        tasks=[task.id], dependencies={task.id: []})
+    assert repo.create_workflow_with_tasks(plan, [task])
+    stale = repo.get_task(task.id)
+    repo.close()
+
+    reopened = SQLiteRepository(path)
+    adapter = NoopAdapter()
+    result = Executor(adapter, reopened, AuditLogger(repository=reopened)).execute(stale)
+    assert result.status == "blocked"
+    assert "production_adapter_required" in result.blockers
+    assert reopened.get_task(task.id).status is TaskStatus.DRAFT
+    assert reopened.get_task(task.id).lease_lock is None
+    assert adapter.get_execution_log() == []
+    reopened.close()
+
+
+def test_reopened_real_adapter_completes_explicitly_approved_production_task(tmp_path):
+    """A real adapter remains eligible; the simulation fence is not universal."""
+    path = str(tmp_path / "real.db")
+    repo = SQLiteRepository(path)
+    task = task_for(mode=TaskMode.PRODUCTION, production_ready=True)
+    plan = WorkflowPlan(workflow_id="wf", title="real", created_by="test",
+                        mode=WorkflowMode.PRODUCTION,
+                        tasks=[task.id], dependencies={task.id: []})
+    assert repo.create_workflow_with_tasks(plan, [task])
+    repo.create_approval_request(ApprovalRequest(
+        id="approved", task_id=task.id, requested_by="test",
+        decision=ApprovalDecision.APPROVED))
+    repo.close()
+
+    class RealAdapter:
+        simulation_only = False
+
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, value):
+            self.calls.append(value.id)
+            return {"success": True, "error": None, "output": {"real_execution": True}}
+
+    reopened = SQLiteRepository(path)
+    adapter = RealAdapter()
+    result = Executor(adapter, reopened, AuditLogger(repository=reopened)).execute(reopened.get_task(task.id))
+    assert result.success is True
+    assert adapter.calls == ["task"]
+    assert reopened.get_task(task.id).status is TaskStatus.COMPLETED
+    assert reopened.get_task(task.id).lease_lock is None
+    reopened.close()

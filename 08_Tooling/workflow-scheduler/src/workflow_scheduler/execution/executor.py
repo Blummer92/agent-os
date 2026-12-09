@@ -166,21 +166,13 @@ class Executor:
             if getattr(task, "_require_running_workflow", False):
                 current._require_running_workflow = True
 
-            # Recheck persisted modes at the public dispatch boundary. A CLI
-            # guard alone cannot protect direct or restarted Executor calls.
-            if getattr(self.adapter, "simulation_only", False) is True:
-                workflow = self.repository.get_workflow(current.workflow_id)
-                if workflow is None:
-                    return self._task_state_conflict()
-                if (
-                    current.mode is TaskMode.PRODUCTION
-                    or current.production_ready is True
-                    or workflow.mode is WorkflowMode.PRODUCTION
-                ):
-                    return _blocked(
-                        "production_adapter_required",
-                        "Production workflows or tasks require a real execution adapter.",
-                    )
+            # Check persisted modes before governance writes or claim admission.
+            # Direct/restarted callers do not pass through the CLI guard.
+            if self._simulation_targets_production(current):
+                return _blocked(
+                    "production_adapter_required",
+                    "Production workflows or tasks require a real execution adapter.",
+                )
 
             stop = StopConditionChecker.check_all_stop_conditions(
                 task=current, ownership_registry=ownership_registry, source_of_truth_db=self.repository,
@@ -189,11 +181,6 @@ class Executor:
                 result = self._handle_preflight_block(current, stop)
                 vars(task).update(vars(current))
                 return result
-            # The CLI preflight is not a trust boundary. Direct Executor callers,
-            # including approved production tasks, must never convert a
-            # simulation-only result into durable completion evidence.
-            if self._simulation_targets_production(current):
-                return _blocked("production_adapter_required", "Production work requires a real adapter")
             issue = self._audit(lambda: self.audit_logger.log_governance_check_passed(current))
             if issue is not None:
                 return issue
