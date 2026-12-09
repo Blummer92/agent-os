@@ -46,11 +46,13 @@ The uploaded six-view LikeC4 audit uncovered two previously under-tested
 publishing controls. They are patched in the existing publisher rather
 than creating a second Git writer:
 
-- Publication requires the host's independently verified exact
-  `GitTreeEntry(path, mode, "blob", sha)` tuple, not just the worker's
-  reported paths or an arbitrary caller-requested Git blob SHA. A
-  different SHA with the same path and a changed executable mode are
-  rejected before any Git transport access.
+- Publication requires the protected host to reread exact
+  `(path, Git mode, file bytes)` from an independently verified immutable
+  workspace snapshot, not worker-reported paths or caller-proposed blob IDs.
+  The publisher independently calculates the canonical Git blob SHA from
+  `blob <size>\\0<bytes>` and rejects a changed SHA or executable mode
+  before any Git transport access. The host must protect that workspace
+  snapshot from worker races; a callback alone is not proof of isolation.
 - The canonical two-phase Git writer is wrapped in an authorization-aware
   transport. Current CKR6, PR head and independent publication grant are
   re-evaluated before `create_tree`, `create_commit` and `update_ref`.
@@ -64,8 +66,8 @@ than creating a second Git writer:
   in-memory Git-object transport. This is proof of source composition,
   not a live authenticated remote branch write.
 - GitHub-hosted exact-head QA for these changes:
-  [run 48386446980](https://github.com/Blummer92/agent-os/actions/runs/48386446980)
-  (359 passed on commit `ac6a95937bdd1377aff5bba5f225f945019ffd73`).
+  [run 48387246617](https://github.com/Blummer92/agent-os/actions/runs/48387246617)
+  (359 passed on commit `84c509b6b0a2f99fe55d97267670cdd1b7c0a54d`).
 
 **Deployment still open:**
 - Default-branch producer run-attestation artifact upload and prewrite
