@@ -85,10 +85,23 @@ def _read_bounded_json(path: str) -> object:
     file = Path(path)
     if file.is_symlink():
         raise ProtectedHostBlocked("ckr6-host-input-symlink")
-    raw = file.read_bytes()
-    if not 0 < len(raw) <= _MAX_JSON_BYTES:
-        raise ProtectedHostBlocked("ckr6-host-input-size-invalid")
-    return json.loads(raw)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(file, flags)
+    try:
+        observed = os.fstat(fd)
+        if not stat.S_ISREG(observed.st_mode):
+            raise ProtectedHostBlocked("ckr6-host-input-not-regular")
+        if not 0 < observed.st_size <= _MAX_JSON_BYTES:
+            raise ProtectedHostBlocked("ckr6-host-input-size-invalid")
+        with os.fdopen(fd, "rb") as stream:
+            fd = -1
+            raw = stream.read(_MAX_JSON_BYTES + 1)
+        if not 0 < len(raw) <= _MAX_JSON_BYTES:
+            raise ProtectedHostBlocked("ckr6-host-input-size-invalid")
+        return json.loads(raw)
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def _load_protected_host() -> Any:
