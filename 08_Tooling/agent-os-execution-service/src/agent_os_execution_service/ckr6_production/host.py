@@ -19,7 +19,8 @@ Ordering is enforced in code, not documentation:
 In ``off`` mode task start records ``disabled`` and does no I/O. In ``observe``
 mode it posts one request and observes the result without gating work. In
 ``enforce`` mode the same observation runs, and model access additionally goes
-through the admitted gateway; neither mode blocks Coder from editing.
+through the admitted gateway. An explicitly configured strict preflight
+also blocks work in enforce mode until the task result is verified.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
-from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from ..ckr6_github_bridge import GITHUB_REPOSITORY, ckr6_result_admits_boundary
 from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationRequest
 from ..ckr6_model_gateway.rpc import GatewayRpcServer
 from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
@@ -43,9 +44,17 @@ from ..ckr6_mutation_gate import (
 )
 from ..ckr6_task_start import TaskStartObservation, observe_task_start
 from .config import Ckr6Mode
-from .github_transport import GitHubTransportError
+from .github_transport import GitHubTransportError, PullRequestBinding, bind_live_pull_request
 from .http import HttpTransportError
 from .journal import FileTaskRequestJournal, JournalUnavailable
+from .learning import EngineeringLearningIntake
+from .task_approval import (
+    ScopedTaskApproval,
+    TaskApprovalBlocked,
+    VerifiedTaskHead,
+    bind_current_task_head,
+    seal_intake_approval,
+)
 
 _TASK_ID = re.compile(r"[A-Za-z0-9_.:\-]{1,128}")
 _MAX_HINTS_PER_FIELD = 20
@@ -148,10 +157,12 @@ class TrustedCoderHost:
 
     def __init__(self, service: Any, *,
                  spawn_worker: Callable[..., Any] = spawn_isolated_worker,
-                 write_file: Callable[[str, bytes], None] | None = None) -> None:
+                 write_file: Callable[[str, bytes], None] | None = None,
+                 learning_intake: EngineeringLearningIntake | None = None) -> None:
         self._service = service
         self._spawn = spawn_worker
         self._write_file = write_file or _write_file
+        self._learning_intake = learning_intake
         self._lock = threading.Lock()
         self._sessions: dict[str, TaskSession] = {}
         self._starting: dict[str, tuple[TrustedTaskMetadata, threading.Event]] = {}
@@ -200,6 +211,60 @@ class TrustedCoderHost:
                 self._starting.pop(task_id, None)
             waiter.set()
 
+    def register_pr_task_approval(
+        self,
+        task_id: str,
+        *,
+        pr_number: int,
+        head_sha: str,
+        read_intake_approval: Callable[[str], ScopedTaskApproval | None],
+        publish_active: Callable[[str, int, bytes], None],
+        key: bytes,
+    ) -> VerifiedTaskHead:
+        """Trusted PR-creation hook: project an existing intake decision, never mint one.
+
+        The trusted host supplies both adapters, not the worker. The publisher
+        must atomically check the intake's active decision, then store once
+        or confirm identical bytes. It must not restore a revoked record.
+        This hook never posts a GitHub comment or changes task authority.
+        """
+        session = self._session(task_id)
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        try:
+            a = read_intake_approval(task_id)
+        except (OSError, RuntimeError, ValueError):
+            raise TaskApprovalBlocked("ckr6-task-approval-source-unavailable") from None
+        if type(a) is not ScopedTaskApproval:
+            raise TaskApprovalBlocked("ckr6-task-approval-missing")
+        metadata = session.metadata
+        if (
+            a.task_id != metadata.task_id or a.repository != metadata.repository
+            or (a.issue_number,) != metadata.linked_issue_numbers or a.pr_number != pr_number
+            or a.first_head_sha != head_sha
+        ):
+            raise TaskApprovalBlocked("ckr6-task-approval-intake-mismatch")
+        record = seal_intake_approval(a, key=key)
+
+        def read_still_active(_repository: str, _pr: int) -> bytes | None:
+            return record if read_intake_approval(task_id) == a else None
+
+        binding = bind_current_task_head(
+            self._service.transport,
+            read_active=read_still_active, key=key,
+            repository=metadata.repository, pr_number=pr_number,
+            event_head=head_sha, clock=self._service.clock,
+        )
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        try:
+            publish_active(metadata.repository, pr_number, record)
+        except (OSError, RuntimeError, ValueError):
+            # Do not retry an uncertain write from here. The protected
+            # publisher owns atomicity and authoritative readback.
+            raise TaskApprovalBlocked("ckr6-task-approval-publish-unconfirmed") from None
+        return binding
+
     def refresh_pr_request(
         self, metadata: TrustedTaskMetadata, *, pr_number: int, event_head_sha: str,
     ) -> TaskStartObservation:
@@ -220,28 +285,15 @@ class TrustedCoderHost:
         sha = event_head_sha.lower()
         transport = self._service.transport
 
-        def current_ref() -> str:
-            pull = transport.read_pull(pr_number)
-            head, base = pull.get("head"), pull.get("base")
-            if not isinstance(head, Mapping) or not isinstance(base, Mapping):
-                raise ValueError("pr-identity-invalid")
-            if pull.get("number") != pr_number or pull.get("state") != "open" or any(
-                not isinstance(side.get("repo"), Mapping) or side["repo"].get("full_name") != metadata.repository
-                for side in (head, base)
-            ):
-                raise ValueError("pr-identity-invalid")
-            if head.get("sha") != sha:
-                raise ValueError("pr-head-not-current")
-            if _linked_issue_from_pr_body(pull.get("body")) != issue:
-                raise ValueError("pr-issue-mismatch")
-            ref = head.get("ref")
-            if type(ref) is not str or not ref.strip():
-                raise ValueError("pr-identity-invalid")
-            return ref
+        def current_binding() -> PullRequestBinding:
+            return bind_live_pull_request(
+                transport.read_pull(pr_number), repository=metadata.repository,
+                pr_number=pr_number, head_sha=sha, issue_number=issue,
+            )
 
         try:
-            ref = current_ref()
-            observed_at = transport.read_pr_head_observed_at(pr_number, ref, sha)
+            initial = current_binding()
+            observed_at = transport.read_pr_head_observed_at(pr_number, initial.head_ref, sha)
             # GitHub timestamps have second precision and the gate is strict.
             if observed_at is None or int(self._service.clock().timestamp()) <= _parse_github_ts(observed_at).timestamp():
                 return TaskStartObservation("pr-head-not-observed")
@@ -260,7 +312,7 @@ class TrustedCoderHost:
         bound = replace(metadata, task_id=f"pr:{pr_number}:{sha}", task_reference=task_reference)
 
         def verify_current() -> None:
-            if self._service.mode.current() is Ckr6Mode.OFF or current_ref() != ref:
+            if self._service.mode.current() is Ckr6Mode.OFF or current_binding() != initial:
                 raise ValueError("pr-write-no-longer-eligible")
 
         def guarded_post(issue_number: int, body: str) -> int:
@@ -271,11 +323,74 @@ class TrustedCoderHost:
         finally:
             self._queue_metrics()
         try:
-            if current_ref() != ref:
-                return TaskStartObservation("pr-head-not-current")
+            if current_binding() != initial:
+                return TaskStartObservation("pr-binding-changed")
         except (GitHubTransportError, ValueError):
             return TaskStartObservation("pr-binding-changed")
         return observation
+
+    def evaluate_authorized_pr_head(
+        self, metadata: TrustedTaskMetadata, *,
+        protected_state: Any, pr_number: int, head_sha: str,
+        approval_key: bytes,
+    ):
+        """Trusted host-only handoff to canonical CKR6 and independent gate.
+
+        A PR event cannot call this without original authenticated task
+        metadata, the protected active-record store and the host-owned key.
+        The returned value is evidence, never approval to merge or publish.
+        """
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        from .authorized_head_lifecycle import evaluate_authorized_head
+        return evaluate_authorized_head(
+            host=self, metadata=metadata, store=protected_state,
+            transport=self._service.transport, key=approval_key,
+            clock=self._service.clock, pr_number=pr_number, head_sha=head_sha,
+        )
+
+    def enqueue_ckr6_direct_head(
+        self, *, dispatcher: Any, repository: str, pr_number: int,
+        issue_number: int, now: int,
+    ):
+        """Trusted wake only; event fields grant no evaluation authority."""
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        from .autonomous_runner import enqueue_live_pr
+        return enqueue_live_pr(
+            dispatcher, transport=self._service.transport,
+            repository=repository, pr_number=pr_number,
+            issue_number=issue_number, now=now,
+        )
+
+    def run_ckr6_direct_head_once(
+        self, *, dispatcher: Any, protected_state: Any,
+        repository: str, pr_number: int, now: int,
+        original_metadata: Callable[[str, int], TrustedTaskMetadata],
+        approval_key: bytes, receipt_key: bytes, trusted_run_id: str,
+        read_trusted_run: Callable[[str], Mapping[str, object]],
+        publish_status: Callable[[str, str, str, str], None],
+        read_status: Callable[[str, str, str, str], bool],
+    ):
+        """Explicit trusted-host pump; not a deployed Actions workflow.
+
+        Caller owns host credential isolation, durable queue, independent run
+        verification and exact-head status transport. Never accept any of
+        those callbacks/keys from an event, PR code, worker or chat.
+        """
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            raise TaskApprovalBlocked("ckr6-task-approval-host-disabled")
+        from .autonomous_runner import run_once
+        return run_once(
+            dispatcher=dispatcher, store=protected_state,
+            transport=self._service.transport, repository=repository,
+            pr_number=pr_number, now=now,
+            original_metadata=original_metadata,
+            approval_key=approval_key, receipt_key=receipt_key,
+            trusted_run_id=trusted_run_id, clock=self._service.clock,
+            read_trusted_run=read_trusted_run,
+            publish_status=publish_status, read_status=read_status,
+        )
 
     def _run_task_start(
         self, metadata: TrustedTaskMetadata, *, post_comment: Callable[[int, str], int] | None = None,
@@ -368,8 +483,29 @@ class TrustedCoderHost:
             raise TaskNotStarted("task-start-required-before-edit")
         return session
 
+    def _require_preflight(self, session: TaskSession) -> None:
+        service = self._service
+        if not service.config.require_verified_task_preflight:
+            return
+        if service.mode.current() is not Ckr6Mode.ENFORCE:
+            raise TaskNotStarted("task-preflight-not-enforcing")
+        obs = session.observation
+        result = obs.result
+        if (
+            obs.reason != "result-consumed"
+            or type(obs.request_comment_id) is not int or obs.request_comment_id < 1
+            or not isinstance(result, Mapping)
+            or result.get("request_comment_id") != obs.request_comment_id
+            or result.get("repository") != session.metadata.repository
+            or (result.get("issue_number"),) != session.metadata.linked_issue_numbers
+            or result.get("operation") != "issue-start"
+            or result.get("status") not in ("sufficient", "not-needed")
+            or not ckr6_result_admits_boundary(result)
+        ):
+            raise TaskNotStarted("task-preflight-not-admitted")
+
     def edit(self, task_id: str, path: str, data: bytes) -> None:
-        self._session(task_id)
+        self._require_preflight(self._session(task_id))
         with self._lock:
             self.events.append(("edit", task_id))
         self._write_file(path, data)
@@ -378,7 +514,16 @@ class TrustedCoderHost:
         """Normal task lifecycle; schedule metrics export after work."""
         try:
             session = self.start_task(metadata)
-            return work(self, session)
+            self._require_preflight(session)
+            try:
+                return work(self, session)
+            finally:
+                # Task failure is a wake, not evidence. Only the protected
+                # outcome reader can supply a finding; never pass work output.
+                if self._learning_intake is not None and self._service.mode.current() is not Ckr6Mode.OFF:
+                    learning_status = self._learning_intake.after_task(session.metadata)
+                    with self._lock:
+                        self.events.append((learning_status, session.metadata.task_id))
         finally:
             self._queue_metrics()
 
@@ -394,6 +539,7 @@ class TrustedCoderHost:
         service = self._service
         if service.gateway is None or service.mode.current() is not Ckr6Mode.ENFORCE:
             raise WorkerRefused("ckr6-not-enforcing")
+        self._require_preflight(session)
         meta = session.metadata
         if len(meta.linked_issue_numbers) != 1:
             raise WorkerRefused("issue-link-not-unique")
@@ -406,7 +552,20 @@ class TrustedCoderHost:
             issue_number=meta.linked_issue_numbers[0], task_reference=meta.task_reference, prompt=prompt_binding,
             **{name: tuple(meta.hints.get(name, ())) for name in HINT_FIELDS})
         binding.validate()
-        server = GatewayRpcServer(service.gateway, binding, one_shot_pilot=True)
+        # The worker cannot supply a request ID. The gateway independently
+        # revalidates the owner, exact envelope, thread and fresh result.
+        request_id = session.observation.request_comment_id
+        if type(request_id) is not int or request_id < 1:
+            raise WorkerRefused("task-start-receipt-unavailable")
+        server = GatewayRpcServer(
+            service.gateway, binding, one_shot_pilot=True, staged_issue_start_id=request_id,
+            allow_staged_nonmaterial=(
+                service.config.allow_verified_nonmaterial_issue_start
+                and session.observation.reason == "result-consumed"
+                and session.observation.result is not None
+                and session.observation.result.get("status") == "not-needed"
+            ),
+        )
         parent, child = socket.socketpair()
         try:
             child_fd = child.fileno()

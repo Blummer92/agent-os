@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from workflow_scheduler.adapters import NoopAdapter
+from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.audit.audit_logger import AuditHistoryError
 from workflow_scheduler.dependencies import DependencyResolver
@@ -67,7 +68,13 @@ def _compute_batch_rollup(member_statuses: List[TaskStatus]) -> str:
 class WorkflowSchedulerCLI:
     """Command-line interface for Workflow Scheduler."""
 
-    def __init__(self, db_path: str = "workflow_scheduler.db", max_workers: int = 1):
+    def __init__(
+        self,
+        db_path: str = "workflow_scheduler.db",
+        max_workers: int = 1,
+        *,
+        adapter: TaskAdapter | None = None,
+    ):
         """Initialize CLI with database backend.
 
         Args:
@@ -76,10 +83,18 @@ class WorkflowSchedulerCLI:
                 dependency-ready pass in run_workflow (default 1 = fully
                 sequential; only the "run" command's --max-workers flag
                 sets this above 1). Must be >= 1.
+            adapter: An already-constructed, host-bound TaskAdapter. Only a
+                trusted in-process caller may supply this dependency. The
+                ordinary command-line entrypoint intentionally keeps NoopAdapter
+                and remains unable to execute Production workflows by default.
+                Supplying an adapter does not grant admission or accept its
+                worker/QA evidence; the Scheduler retains all normal guards.
         """
+        if adapter is not None and not isinstance(adapter, TaskAdapter):
+            raise TypeError("host-bound adapter must implement TaskAdapter")
         self.repository = SQLiteRepository(db_path)
         self.audit_logger = AuditLogger(repository=self.repository)
-        self.adapter = NoopAdapter()
+        self.adapter = adapter if adapter is not None else NoopAdapter()
         self.executor = Executor(
             adapter=self.adapter,
             repository=self.repository,
@@ -628,7 +643,12 @@ class WorkflowSchedulerCLI:
                     completed.add(task.id)
                 elif result.status == "retry_scheduled":
                     retry_pending.add(task.id)
-                elif {"lease_acquisition", "task_state_conflict"}.intersection(result.checks_failed):
+                elif (
+                    "external_execution_outcome_uncertain" in result.blockers
+                    or {"lease_acquisition", "task_state_conflict"}.intersection(result.checks_failed)
+                ):
+                    # An unconfirmed external outcome retains the running claim;
+                    # never classify it as a terminal blocked task.
                     reconcile_task(task.id)
                 elif result.status == "blocked" and result.blockers in (
                     [StopConditionChecker.APPROVAL_ENGINE_DEFERRED], ["adapter_approval_required"],
@@ -673,7 +693,18 @@ class WorkflowSchedulerCLI:
                 )
             # No failure or completion is inferred from a lost claim.
             # The winning runner remains responsible for reconciliation.
-            reason = "tasks_executing_elsewhere" if in_flight_elsewhere else "task_state_conflict"
+            # An unknown worker outcome is different from an ordinary peer
+            # still executing. Both retain the claim and forbid redispatch.
+            unconfirmed = sorted(
+                t.id for t in live_tasks
+                if t.id in in_flight_elsewhere
+                and t.payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
+            )
+            reason = (
+                "external_execution_outcome_uncertain" if unconfirmed
+                else "tasks_executing_elsewhere" if in_flight_elsewhere
+                else "task_state_conflict"
+            )
             return self._format_response(
                 status="blocked",
                 blockers=[reason],
@@ -681,7 +712,9 @@ class WorkflowSchedulerCLI:
                 next_owner="system",
                 workflow_id=workflow_id,
                 in_flight_task_ids=sorted(in_flight_elsewhere),
+                unreconciled_task_ids=unconfirmed,
                 conflict_task_ids=sorted(state_conflicts),
+                final_status=current_workflow.status.value,
             )
 
         if (approval_pending or retry_pending or paused) and not failed and not blocked and not cancelled:

@@ -63,9 +63,9 @@ def envelope(operation: str, specialized: bool | None = False, **hints):
 @pytest.mark.parametrize(
     ("operation", "specialized", "expected_read", "expected_escalation", "reason", "hints"),
     [
-        ("issue-start", False, False, "none", "knowledge-not-needed", {}),
+        ("issue-start", False, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
         ("issue-start", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
-        ("failed-repair", False, False, "none", "knowledge-not-needed", {}),
+        ("failed-repair", False, True, "filtered-data-source-query", "failed-pr-repair-material-use-evaluation-required", {}),
         ("failed-repair", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
         ("lesson-candidate", False, False, "none", "learning-operation:lesson-candidate", {}),
         ("lesson-refinement", False, True, "known-reference", "learning-operation:lesson-refinement", {}),
@@ -73,7 +73,7 @@ def envelope(operation: str, specialized: bool | None = False, **hints):
          "failed-pr-repair-material-use-evaluation-required", {}),
         ("failed-repair", None, True, "filtered-data-source-query",
          "ci-diagnosis-material-use-evaluation-required", {"repair_context": "ci-diagnosis"}),
-        ("failed-repair", False, False, "none", "knowledge-not-needed", {"repair_context": "ci-diagnosis"}),
+        ("failed-repair", False, True, "filtered-data-source-query", "ci-diagnosis-material-use-evaluation-required", {"repair_context": "ci-diagnosis"}),
         ("issue-start", None, True, "known-reference", "lesson-known-reference-retrieval-required",
          {"known_knowledge_refs": ["LL-71"]}),
     ],
@@ -117,9 +117,9 @@ def test_sparse_issue_start_does_not_inherit_failed_repair_context():
 
     result = bridge.classify_envelope(request)
 
-    assert result["retrieval_required"] is False
-    assert result["recommended_escalation"] == "none"
-    assert result["reason_codes"] == ["knowledge-not-needed"]
+    assert result["retrieval_required"] is True
+    assert result["recommended_escalation"] == "filtered-data-source-query"
+    assert result["reason_codes"] == ["lesson-retrieval-required"]
 
 
 @pytest.mark.parametrize(
@@ -173,6 +173,8 @@ def test_issue_start_classifier_agrees_with_producer_on_scope_only_hints(hint, v
         hint: [value],
     })
     produced = bridge.execute_envelope(request, retrieval_required=False)
-    assert produced["status"] == "not-needed"
-    assert produced["materiality_source"] == "inferred-not-material"
-    assert bridge.classify_envelope(request)["retrieval_required"] is False
+    # Scope-only hints still require a canonical read. Without a bound reader,
+    # the bridge must refuse rather than synthesize a negative assessment.
+    assert produced["status"] == "manual-review"
+    assert produced["substantial_hypothesis_admissible"] is False
+    assert bridge.classify_envelope(request)["retrieval_required"] is True

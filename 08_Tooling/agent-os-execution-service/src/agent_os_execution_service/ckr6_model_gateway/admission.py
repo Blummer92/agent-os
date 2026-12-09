@@ -7,6 +7,8 @@ import json
 from datetime import datetime, timedelta
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import lessons_explicitly_required
+
 from .. import ckr6_github_bridge as bridge
 from ..ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _trusted_boundary_requests
 from .contract import (
@@ -45,7 +47,7 @@ class Ckr6Admitter:
         self._clock = clock
         self._sleep = sleep
         self.verify_failed_attempt = verify_failed_attempt
-        self._verify_unavailability = verify_canonical_unavailability
+        # The constructor retains the verifier argument for existing callers.
         self._lookup_staged_issue_start = lookup_staged_issue_start
 
     # ------------------------------------------------------------------ helpers
@@ -88,7 +90,8 @@ class Ckr6Admitter:
             expected_operation=request.operation, expected_attempt_id=request.attempt_id)
 
     # ------------------------------------------------------------------- admit
-    def admit(self, request: InvocationRequest, trace: Trace, cancel: Any = None) -> tuple[AdmissionProof, dict[str, object]]:
+    def admit(self, request: InvocationRequest, trace: Trace, cancel: Any = None, *,
+              staged_issue_start_id: int | None = None) -> tuple[AdmissionProof, dict[str, object]]:
         cfg = self._config
         request.validate()
         if request.repository not in cfg.allowed_repositories:
@@ -96,11 +99,17 @@ class Ckr6Admitter:
         self._check_cancel(cancel, "cancelled-before-admission")
         try:
             envelope = bridge.parse_envelope(request.envelope_payload())
-            expected_material = bool(bridge.classify_envelope(envelope)["retrieval_required"])
+            # Two distinct facts (#4254). ``assessment_required``: the canonical
+            # classifier demands an independent relevance assessment (always,
+            # at issue start and failed-repair re-entry). ``expected_material``:
+            # the request names a lesson or library that a negative assessment
+            # can never dismiss. Neither is caller-assertable.
+            assessment_required = bool(bridge.classify_envelope(envelope)["retrieval_required"])
+            expected_material = lessons_explicitly_required(bridge._request(envelope))
         except (ValueError, TypeError):
             raise StopBoundary("envelope-invalid") from None
         trace.record("materiality-classified", expected_material=expected_material,
-                     source="canonical-classify_envelope")
+                     assessment_required=assessment_required, source="canonical-classify_envelope")
         if request.operation == "failed-repair":
             try:
                 verified = self.verify_failed_attempt is not None and self.verify_failed_attempt(request) is True
@@ -118,14 +127,18 @@ class Ckr6Admitter:
             raise StopBoundary("envelope-roundtrip-mismatch") from None
         trace.record("request-prepared", body_sha256=sha256_text(body))
         self._check_cancel(cancel, "cancelled-before-post")
-        reuse = self._lookup_staged_issue_start is not None
+        if staged_issue_start_id is not None and self._lookup_staged_issue_start is not None:
+            raise StopBoundary("staged-request-source-conflict")
+        reuse = staged_issue_start_id is not None or self._lookup_staged_issue_start is not None
         if reuse:
             if request.operation != "issue-start" or request.kind != "normal":
                 raise StopBoundary("staged-issue-start-only")
             try:
                 # This resolver is owned by the trusted host and keyed to the
                 # full invocation identity, not a worker-supplied comment ID.
-                comment_id = self._lookup_staged_issue_start(request.request_hash())
+                comment_id = staged_issue_start_id
+                if comment_id is None:
+                    comment_id = self._lookup_staged_issue_start(request.request_hash())
             except Exception:
                 raise StopBoundary("staged-request-read-unavailable") from None
             if type(comment_id) is not int or comment_id < 1:
@@ -205,7 +218,7 @@ class Ckr6Admitter:
         trace.record("result-reread-verified", result_sha256=result_sha)
         self._verify_result_records(comments_after_reread, result, created, deadline)
 
-        selected = self._decide(request, result, expected_material, trace)
+        selected = self._decide(request, result, expected_material, assessment_required, trace)
         now = self._clock()
         if now >= deadline:
             raise StopBoundary("deadline-expired-before-admission")
@@ -251,7 +264,7 @@ class Ckr6Admitter:
 
     # ---------------------------------------------------------------- decision
     def _decide(self, request: InvocationRequest, result: Mapping[str, object], expected_material: bool,
-                trace: Trace) -> tuple[str, ...]:
+                assessment_required: bool, trace: Trace) -> tuple[str, ...]:
         if not bridge.ckr6_result_admits_boundary(result):  # the EXISTING repository decision
             raise StopBoundary("repository-r07-boundary-not-admitted")
         if any(result.get(flag) is not False for flag in bridge._AUTHORITY_FLAGS):
@@ -272,18 +285,28 @@ class Ckr6Admitter:
             else:
                 raise StopBoundary("repair-reentry-outcome-not-admissible")
         else:
-            kind = {"sufficient": "material", "not-needed": "nonmaterial",
-                    "unavailable-safe-fallback": "fallback"}.get(str(status), "")
+            kind = {"sufficient": "material", "not-needed": "nonmaterial"}.get(str(status), "")
             if not kind:
                 raise StopBoundary("issue-start-status-not-admissible")
         if kind == "nonmaterial":
             if expected_material:
+                # Explicit lesson/library requirements cannot be dismissed by
+                # an empty snapshot, even if the read itself completed.
                 raise StopBoundary("materiality-downgrade")
-            if selected or result.get("notion_read_performed") not in (False, None):
-                raise StopBoundary("not-needed-must-carry-no-lessons-and-no-read")
-            trace.record("nonmaterial-classification-verified")
+            if assessment_required:
+                # D vs E/F/G: only the canonical complete-snapshot assessment
+                # shape proves "no applicable lesson". A zero-read not-needed,
+                # a stale/forged reason, a selection, or a result claiming no
+                # read cannot stand in for the required assessment.
+                if not bridge.result_proves_complete_assessment(result):
+                    raise StopBoundary("not-needed-without-complete-independent-assessment")
+                trace.record("nonmaterial-classification-verified", kind="complete-assessment")
+            else:
+                if selected or result.get("notion_read_performed") not in (False, None):
+                    raise StopBoundary("not-needed-must-carry-no-lessons-and-no-read")
+                trace.record("nonmaterial-classification-verified", kind="zero-read")
         elif kind == "material":
-            if not expected_material:
+            if not assessment_required:
                 raise StopBoundary("sufficient-with-nonmaterial-request")
             if (not isinstance(selected_raw, list) or not selected_raw or len(set(selected_raw)) != len(selected_raw)
                     or any(type(item) is not str or not item.strip() for item in selected_raw)):
@@ -295,14 +318,4 @@ class Ckr6Admitter:
                     not isinstance(lessons, list)
                     or [l.get("lesson_id") if isinstance(l, Mapping) else None for l in lessons] != list(selected)):
                 raise StopBoundary("selection-incoherent")
-        else:  # fallback
-            if not expected_material:
-                raise StopBoundary("nonmaterial-fallback")
-            try:
-                verified = self._verify_unavailability is not None and self._verify_unavailability(request, result) is True
-            except Exception:  # noqa: BLE001
-                verified = False
-            if not verified:
-                raise StopBoundary("canonical-unavailability-not-verified")
-            trace.record("canonical-unavailability-verified")
         return selected

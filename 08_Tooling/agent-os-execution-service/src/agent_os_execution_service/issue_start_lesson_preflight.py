@@ -37,7 +37,6 @@ _ADMISSIBLE = frozenset(
     {
         LessonRetrievalStatus.NOT_NEEDED,
         LessonRetrievalStatus.SUFFICIENT,
-        LessonRetrievalStatus.UNAVAILABLE_SAFE_FALLBACK,
     }
 )
 
@@ -159,13 +158,14 @@ def resolve_issue_start_materiality(
     known_knowledge_refs: tuple[str, ...],
     library_hints: tuple[str, ...],
 ) -> tuple[bool, str]:
-    """Keep #2780's issue-start policy shared by the producer and classifier."""
-    if specialized_knowledge_required is None:
-        material = bool(known_knowledge_refs or library_hints)
-        return material, "inferred-material" if material else "inferred-not-material"
-    return specialized_knowledge_required, (
-        "caller-asserted-material" if specialized_knowledge_required else "caller-asserted-not-material"
-    )
+    """Require independent assessment; missing hints are not negative proof.
+
+    Caller-supplied False is advisory. A complete canonical read may still
+    establish an evidence-backed ``not-needed`` result.
+    """
+    if specialized_knowledge_required is True:
+        return True, "caller-asserted-material"
+    return True, "independent-assessment-required"
 
 
 def activate_issue_start_lesson_preflight(
@@ -225,7 +225,10 @@ def activate_issue_start_lesson_preflight(
                 _requested_lesson_skips(raw, wanted, skipped, seen_ids)
             return raw
 
-    result = orchestrate_lesson_retrieval(request, execute_read=bounded_read)
+    result = orchestrate_lesson_retrieval(
+        request, execute_read=bounded_read,
+        independent_assessment=specialized_knowledge_required is not True,
+    )
     # Rejected eligible candidates take precedence. Never duplicate a selected
     # ID in the rejection list or expand the existing five-record output cap.
     rejected = [dict(item) for item in result.rejected_candidate_provenance][:MAX_LESSON_RECORDS]

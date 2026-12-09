@@ -1,0 +1,418 @@
+"""Durable, fail-closed PR-head attempt queue for a trusted CKR6 host.
+
+A PR webhook merely wakes enqueue_current(). Workers independently rebind the
+original grant and live SHA through the direct producer and aggregate. This
+module has NO GitHub credentials and publishes NO statuses by itself.
+"""
+from __future__ import annotations
+
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+from typing import Any
+
+from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
+from .github_transport import bind_live_pull_request
+
+_SHA = re.compile(r"[0-9a-f]{40}\Z")
+_STAGES = ("produce", "publish")
+
+
+class DispatchBlocked(ValueError):
+    """Finite stop reason, no path/SQL/provider exception text."""
+
+
+@dataclass(frozen=True, slots=True)
+class HeadClaim:
+    seq: int
+    repository: str
+    pr_number: int
+    head_sha: str
+    generation: int
+    attempt: int
+    stage: str
+    receipt: bytes | None = None
+
+
+class DurableHeadDispatcher:
+    """Single protected queue shared by all trusted workers, not runner-local."""
+
+    def __init__(self, file: str | Path):
+        self._file = Path(file)
+        if not self._file.is_absolute():
+            raise DispatchBlocked("ckr6-dispatch-path-invalid")
+
+    def _verify_file(self):
+        try:
+            parent = os.lstat(self._file.parent)
+            f = os.lstat(self._file)
+            if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid()
+                    or stat.S_IMODE(parent.st_mode) & 0o077
+                    or self._file.parent.resolve() != self._file.parent
+                    or not stat.S_ISREG(f.st_mode) or f.st_uid != os.geteuid()
+                    or stat.S_IMODE(f.st_mode) & 0o177):
+                raise DispatchBlocked("ckr6-dispatch-file-untrusted")
+        except DispatchBlocked:
+            raise
+        except (OSError, RuntimeError):
+            raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
+
+    @contextmanager
+    def _connect(self, *, timeout: int = 5):
+        self._verify_file()
+        con = None
+        try:
+            con = sqlite3.connect(self._file, timeout=timeout, isolation_level=None)
+            if con.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+                raise DispatchBlocked("ckr6-dispatch-journal-unavailable")
+            con.execute("PRAGMA synchronous=FULL")
+            yield con
+        except DispatchBlocked:
+            raise
+        except sqlite3.Error:
+            raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
+        finally:
+            if con is not None:
+                con.close()
+
+    def bootstrap(self):
+        """Explicit trusted initialization only; missing store never auto-repairs."""
+        if self._file.exists():
+            raise DispatchBlocked("ckr6-dispatch-already-exists")
+        try:
+            parent = os.lstat(self._file.parent)
+            if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid()
+                    or stat.S_IMODE(parent.st_mode) & 0o077
+                    or self._file.parent.resolve() != self._file.parent):
+                raise DispatchBlocked("ckr6-dispatch-directory-untrusted")
+            fd = os.open(self._file, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            os.close(fd)
+            with self._connect() as con:
+                con.execute("""CREATE TABLE head_attempts(
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
+                    head_sha TEXT NOT NULL, status TEXT NOT NULL,
+                    generation INTEGER NOT NULL DEFAULT 0,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    lease_until INTEGER NOT NULL DEFAULT 0,
+                    next_retry INTEGER NOT NULL DEFAULT 0,
+                    dispatched_until INTEGER NOT NULL DEFAULT 0,
+                    dispatches INTEGER NOT NULL DEFAULT 0,
+                    receipt BLOB,
+                    UNIQUE(repository, pr_number, head_sha))""")
+        except DispatchBlocked:
+            raise
+        except (OSError, sqlite3.Error):
+            raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
+
+    @staticmethod
+    def _target(repository, pr_number, head=None):
+        if repository != _REPO or type(pr_number) is not int or pr_number < 1:
+            raise DispatchBlocked("ckr6-dispatch-target-invalid")
+        if head is not None and (type(head) is not str or _SHA.fullmatch(head) is None):
+            raise DispatchBlocked("ckr6-dispatch-head-invalid")
+
+    @staticmethod
+    def _now(now):
+        if type(now) is not int or now < 0:
+            raise DispatchBlocked("ckr6-dispatch-clock-invalid")
+
+    def enqueue_current(self, *, transport: Any, repository: str, pr_number: int,
+                        issue_number: int, now: int) -> str:
+        """Ignore event SHA: resolve and enqueue ONLY provider's live head.
+
+        Event order is not trusted. The independent producer still verifies the
+        original approval and full changed-file scope before doing any work.
+        """
+        self._target(repository, pr_number)
+        self._now(now)
+        if type(issue_number) is not int or issue_number < 1:
+            raise DispatchBlocked("ckr6-dispatch-issue-invalid")
+        try:
+            pull = transport.read_pull(pr_number)
+            head = pull["head"]["sha"]
+            self._target(repository, pr_number, head)
+            bind_live_pull_request(
+                pull, repository=repository, pr_number=pr_number,
+                head_sha=head, issue_number=issue_number)
+        except Exception:
+            raise DispatchBlocked("ckr6-dispatch-head-unavailable") from None
+        # Remote Git comparison must not hold the SQLite write lock: take
+        # a read snapshot, compare outside the transaction, then fence any
+        # concurrent queue movement under BEGIN IMMEDIATE before writing.
+        with self._connect() as con:
+            latest = con.execute(
+                """SELECT head_sha FROM head_attempts WHERE repository=?
+                   AND pr_number=? ORDER BY seq DESC LIMIT 1""",
+                (repository, pr_number)).fetchone()
+        if latest is not None and latest[0] != head:
+            try:
+                comparison = transport.read_base_comparison(latest[0], head)
+                base = comparison.get("base_commit")
+                merge = comparison.get("merge_base_commit")
+            except Exception:
+                raise DispatchBlocked("ckr6-dispatch-progression-unavailable") from None
+            if (not isinstance(comparison, dict)
+                    or comparison.get("status") != "ahead"
+                    or not isinstance(base, dict) or base.get("sha") != latest[0]
+                    or not isinstance(merge, dict) or merge.get("sha") != latest[0]):
+                raise DispatchBlocked("ckr6-dispatch-head-not-forward")
+        with self._connect() as con:
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                latest_now = con.execute(
+                    """SELECT head_sha FROM head_attempts WHERE repository=?
+                       AND pr_number=? ORDER BY seq DESC LIMIT 1""",
+                    (repository, pr_number)).fetchone()
+                if latest_now != latest:
+                    raise DispatchBlocked("ckr6-dispatch-state-changed")
+                row = con.execute(
+                    "SELECT status FROM head_attempts WHERE repository=? AND pr_number=? AND head_sha=?",
+                    (repository, pr_number, head)).fetchone()
+                if row is None:
+                    con.execute(
+                        """INSERT INTO head_attempts(repository,pr_number,head_sha,status,next_retry)
+                           VALUES (?,?,?,'pending',?)""",
+                        (repository, pr_number, head, now))
+                # Never revive a permanently blocked/revoked head from a new
+                # event. A new grant requires a separately authorized task.
+                con.execute(
+                    """UPDATE head_attempts SET status='superseded'
+                       WHERE repository=? AND pr_number=? AND head_sha<>?
+                       AND status IN ('pending','working','produced','publishing')""",
+                    (repository, pr_number, head))
+                con.execute("COMMIT")
+            except sqlite3.Error:
+                raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
+        # If a new head appeared during the DB write, the caller receives a
+        # STOP. A newer wake/reconciliation pass will enqueue the new head.
+        try:
+            if transport.read_pull(pr_number)["head"]["sha"] != head:
+                raise DispatchBlocked("ckr6-dispatch-head-superseded")
+        except DispatchBlocked:
+            raise
+        except Exception:
+            raise DispatchBlocked("ckr6-dispatch-head-unavailable") from None
+        return head
+
+    def read_latest_completed_receipt(
+        self, *, repository: str, pr_number: int, head_sha: str,
+    ) -> tuple[int, int, bytes]:
+        """Read only the latest durable row, never search back for a success."""
+        self._target(repository, pr_number, head_sha)
+        self._verify_file()
+        try:
+            with closing(sqlite3.connect(self._file.as_uri() + "?mode=ro", uri=True, timeout=5)) as con:
+                row = con.execute(
+                    """SELECT seq,generation,head_sha,status,receipt
+                       FROM head_attempts WHERE repository=? AND pr_number=?
+                       ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
+        except sqlite3.Error:
+            raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
+        if row is None or row[2] != head_sha or row[3] != "done":
+            raise DispatchBlocked("ckr6-dispatch-head-not-latest-completed")
+        seq, generation, _, _, receipt = row
+        if type(receipt) is not bytes or not 0 < len(receipt) <= 70000:
+            raise DispatchBlocked("ckr6-dispatch-receipt-invalid")
+        return seq, generation, receipt
+
+    def due_stage(self, *, repository: str, pr_number: int, now: int) -> tuple[str, str] | None:
+        """Read-only: (head, stage) of the latest active head when a claim is due.
+
+        Lets the host decide WHERE a stage runs (producer workflow vs host
+        publisher) without taking a lease. Claim fencing still decides who wins.
+        """
+        self._target(repository, pr_number)
+        self._now(now)
+        with self._connect() as con:
+            row = con.execute(
+                """SELECT head_sha,status,lease_until,next_retry,receipt IS NOT NULL,
+                   dispatched_until FROM head_attempts WHERE repository=? AND pr_number=? AND status IN
+                   ('pending','working','produced','publishing')
+                   ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
+        if row is None:
+            return None
+        head, status, lease, due, has_receipt, dispatched = row
+        if due > now or (status in ("working", "publishing") and lease > now):
+            return None
+        if not has_receipt and dispatched > now:
+            return None  # a producer run was already requested for this head
+        return head, ("publish" if has_receipt else "produce")
+
+    def record_dispatch(self, *, repository: str, pr_number: int, head_sha: str,
+                        now: int, until: int, max_dispatches: int) -> None:
+        """Atomically reserve ONE producer dispatch before provider I/O.
+
+        due_stage is advisory. All admission checks must be repeated under
+        BEGIN IMMEDIATE so concurrent webhooks/recovery workers cannot both
+        dispatch after observing the same pending head. An expired reservation
+        can be retried, but a stale head or an active producer lease cannot.
+        """
+        self._target(repository, pr_number, head_sha)
+        self._now(now)
+        self._now(until)
+        if until <= now or type(max_dispatches) is not int or not 1 <= max_dispatches <= 20:
+            raise DispatchBlocked("ckr6-dispatch-policy-invalid")
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute(
+                """SELECT seq,head_sha,status,dispatches,dispatched_until,
+                          next_retry,lease_until,receipt
+                   FROM head_attempts WHERE repository=? AND pr_number=?
+                   ORDER BY seq DESC LIMIT 1""",
+                (repository, pr_number)).fetchone()
+            if row is None or row[1] != head_sha or row[2] not in ("pending", "working") or row[7] is not None:
+                raise DispatchBlocked("ckr6-dispatch-state-changed")
+            seq, _, status, dispatches, reserved, retry, lease, _ = row
+            if reserved > now:
+                raise DispatchBlocked("ckr6-dispatch-already-dispatched")
+            if retry > now or (status == "working" and lease > now):
+                raise DispatchBlocked("ckr6-dispatch-state-changed")
+            if dispatches >= max_dispatches:
+                con.execute("UPDATE head_attempts SET status='blocked' WHERE seq=?", (seq,))
+                con.execute("COMMIT")
+                raise DispatchBlocked("ckr6-dispatch-attempt-limit")
+            con.execute(
+                "UPDATE head_attempts SET dispatched_until=?,dispatches=? WHERE seq=?",
+                (until, dispatches + 1, seq))
+            con.execute("COMMIT")
+
+    def claim(self, *, repository: str, pr_number: int, now: int,
+              lease_seconds: int = 120, max_attempts: int = 6,
+              stage: str | None = None) -> HeadClaim | None:
+        """Recover expired leases after restart; generation fences old workers.
+
+        ``stage`` restricts the claim to one stage: the producer workflow only
+        produces and the host publisher only publishes. A mismatch takes no lease.
+        """
+        self._target(repository, pr_number)
+        self._now(now)
+        if (type(lease_seconds) is not int or not 30 <= lease_seconds <= 3600
+                or type(max_attempts) is not int or not 1 <= max_attempts <= 20
+                or (stage is not None and stage not in _STAGES)):
+            raise DispatchBlocked("ckr6-dispatch-policy-invalid")
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute(
+                """SELECT seq,head_sha,status,generation,attempts,receipt,lease_until
+                   FROM head_attempts
+                   WHERE repository=? AND pr_number=? AND status IN
+                   ('pending','working','produced','publishing')
+                   ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
+            if row is None:
+                con.execute("COMMIT")
+                return None
+            seq, head, status, generation, attempts, receipt, lease = row
+            due = con.execute("SELECT next_retry FROM head_attempts WHERE seq=?", (seq,)).fetchone()[0]
+            if due > now or (status in ("working", "publishing") and lease > now):
+                con.execute("COMMIT")
+                return None
+            if attempts >= max_attempts:
+                con.execute("UPDATE head_attempts SET status='blocked' WHERE seq=?", (seq,))
+                con.execute("COMMIT")
+                raise DispatchBlocked("ckr6-dispatch-attempt-limit")
+            row_stage = "publish" if receipt is not None else "produce"
+            if stage is not None and stage != row_stage:
+                con.execute("COMMIT")
+                return None
+            stage = row_stage
+            generation += 1
+            con.execute(
+                """UPDATE head_attempts SET status=?,generation=?,attempts=?,
+                   lease_until=? WHERE seq=?""",
+                ("publishing" if stage == "publish" else "working",
+                 generation, attempts + 1, now + lease_seconds, seq))
+            con.execute("COMMIT")
+        return HeadClaim(seq, repository, pr_number, head, generation,
+                         attempts + 1, stage, receipt)
+
+    def _assert_claim(self, con, claim: HeadClaim, required: str):
+        if not isinstance(claim, HeadClaim):
+            raise DispatchBlocked("ckr6-dispatch-claim-invalid")
+        row = con.execute(
+            """SELECT status,generation,head_sha FROM head_attempts
+               WHERE seq=? AND repository=? AND pr_number=?""",
+            (claim.seq, claim.repository, claim.pr_number)).fetchone()
+        if row != (required, claim.generation, claim.head_sha):
+            raise DispatchBlocked("ckr6-dispatch-claim-stale")
+
+    @contextmanager
+    def cursor_fence(self, claim: HeadClaim):
+        """Serialize a protected cursor write with local supersession/reclaim.
+
+        The protected store calls this only for its local COMMIT. Do not wait
+        for the queue writer while holding the protected store's writer lock.
+        It cannot lock the remote GitHub ref.
+        """
+        with self._connect(timeout=0) as con:
+            con.execute("BEGIN IMMEDIATE")
+            self._assert_claim(con, claim, "publishing")
+            yield  # read-only transaction; _connect closes and releases the lock
+
+    def produced(self, claim: HeadClaim, receipt: bytes):
+        """Store signed evidence before remote publish; never store secrets."""
+        if type(receipt) is not bytes or not 0 < len(receipt) <= 70000:
+            raise DispatchBlocked("ckr6-dispatch-receipt-invalid")
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            self._assert_claim(con, claim, "working")
+            con.execute("UPDATE head_attempts SET status='produced',receipt=?,lease_until=0 WHERE seq=?",
+                        (receipt, claim.seq))
+            con.execute("COMMIT")
+
+    def completed(self, claim: HeadClaim, *, verify_published):
+        """Mark complete only after an independently verified exact-head status."""
+        self._complete_verified(claim, verify_evidence=verify_published)
+
+    def _complete_verified(self, claim: HeadClaim, *, verify_evidence):
+        """Mark the current generation done only after the consumer verifies evidence."""
+        def require_evidence():
+            try:
+                verified = verify_evidence()
+            except DispatchBlocked:
+                raise
+            except Exception:
+                raise DispatchBlocked("ckr6-dispatch-publication-unavailable") from None
+            if verified is not True:
+                raise DispatchBlocked("ckr6-dispatch-publication-unverified")
+        require_evidence()
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            self._assert_claim(con, claim, "publishing")
+            # Recheck while holding the store lock; a stale worker's lease
+            # generation can never complete a newer attempt.
+            require_evidence()
+            con.execute("UPDATE head_attempts SET status='done',lease_until=0 WHERE seq=?", (claim.seq,))
+            con.execute("COMMIT")
+
+    def failed(self, claim: HeadClaim, *, now: int, retryable: bool,
+               discard_receipt: bool = False):
+        """Bounded backoff; revoked or ambiguous grants must never retry open.
+
+        ``discard_receipt`` returns a publish-stage head to production when its
+        producer run conclusively failed, so a NEW trusted run re-evaluates it.
+        """
+        self._now(now)
+        if type(retryable) is not bool or type(discard_receipt) is not bool or (
+                discard_receipt and (not retryable or claim.stage != "publish")):
+            raise DispatchBlocked("ckr6-dispatch-policy-invalid")
+        if not retryable:
+            status = "blocked"
+        elif claim.stage == "publish" and not discard_receipt:
+            status = "produced"
+        else:
+            status = "pending"
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            self._assert_claim(con, claim, "publishing" if claim.stage == "publish" else "working")
+            con.execute(
+                """UPDATE head_attempts SET status=?,lease_until=0,next_retry=?,
+                   dispatched_until=0,receipt=CASE WHEN ? THEN NULL ELSE receipt END WHERE seq=?""",
+                (status,
+                 now + min(3600, 30 * 2 ** min(claim.attempt, 7)) if retryable else now,
+                 int(discard_receipt), claim.seq))
+            con.execute("COMMIT")

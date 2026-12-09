@@ -424,3 +424,42 @@ check the current remote head, establish issue-primary or exact-file route
 authority, select lessons, perform Notion reads, post a request, admit
 mutations, or authorize Ready/merge. A trusted host must still verify the
 canonical GitHub state and follow the existing CKR6 and governance gates.
+
+## Trusted task approval across PR heads (#4254)
+
+A CKR6 host can register one existing task-intake decision after it binds the
+task to a PR. `TrustedCoderHost.register_pr_task_approval` reads the original
+decision from the trusted intake adapter, checks it against the registered
+task and live PR, and passes authenticated bytes to the protected active-record
+publisher. It does not approve the task, post a command, or expose a signing
+operation to a worker.
+
+A trusted evaluator takes repository, PR number and full head SHA as a wake-up
+only. `bind_current_task_head` reads the active record out-of-band and verifies
+its HMAC with the dedicated deployment key. The record is bounded to one task,
+decision, repository, issue body digest, PR, branch, base SHA, first approved branch head, exact file set and
+an expiry of at most seven days. The current issue must still have its complete
+canonical criterion set. Changed files are read for the exact base/head pair,
+including both sides of renames. The evaluator rereads the issue, PR and
+approval after checking scope. Head B gets a new binding with the same
+approval ID but a different head SHA; the binding for A does not apply to B.
+A replacement branch tip which does not descend from the original approved
+head is out of scope. Hosted rollout must also prohibit rewinds of the live
+branch (or verify progression against a trusted last-accepted head).
+
+The dedicated key is for trusted intake and the protected evaluator only.
+Never expose it or a writeable approval store to PR checkout code, a worker,
+or event inputs. HMAC detects record tampering; it does not establish revocation
+or protect against a compromised holder of the key. The storage adapter must
+atomically check the current intake decision when publishing, write once or
+confirm identical bytes, and refuse to restore revoked records. The resolver
+must read current state, including revocation, without cache fallback.
+Use the returned binding only as exact-head producer input. It is not a
+materiality verdict, permission to mutate, or proof for the aggregate.
+
+This slice adds no workflow trigger, credential provisioning, store deployment,
+status publisher or change to the manual bridge. Rollout requires configuring the
+trusted intake/publisher and reader, integrating the producer and independent
+aggregate consumer, and proving both heads in an approved hosted test. To
+revert this slice, remove the hook and verifier or revert the commit; the
+existing comment path and branch protection are unchanged.

@@ -221,7 +221,9 @@ def test_protected_push_runs_full_chain_and_keeps_draft_dormant(monkeypatch, rep
     code, receipt, transport, refs = invoke(monkeypatch, repo, None)
     assert (code, refs, len(transport.posts), len(transport.gets)) == (0, 1, 1, 2)
     assert receipt == {"status": "persisted", "reason_code": "exact-canonical-readback-confirmed",
-                       "write_attempts": 1, "lesson_id": "LL-93", "verification": "verified-current-state"}
+                       "write_attempts": 1, "lesson_id": "LL-93", "verification": "verified-current-state",
+                       "activation_disposition": "standing-activation-authorization-required"}
+    assert PAGE_ID not in json.dumps(receipt) and SOURCE_ID not in json.dumps(receipt)
     assert transport.trace == ["title", "scan", "title", "scan", "reserve-ref", "notion-post"]
     assert activation_prerequisites(transport.row) == {
         "required_fields_present": False, "missing_owner_activation": ["Surface Before Work?"],
@@ -366,3 +368,18 @@ def test_receipt_distinguishes_recovered_identity_from_normal_creation(monkeypat
     assert (code, receipt["status"], receipt["verification"]) == (0, "persisted", "verified-current-state")
     assert receipt["create_receipt_recovered"] is True
     assert len(transport.posts) == refs == receipt["write_attempts"] == 1
+
+
+def test_activation_handoff_failure_does_not_erase_dormant_write(monkeypatch, repo):
+    from scripts.agent_os_notion_lessons_write import activation_intent
+
+    def unavailable(**_):
+        raise OSError("intent store unavailable")
+
+    monkeypatch.setattr(activation_intent, "prepare_activation_intent", unavailable)
+    code, receipt, transport, refs = invoke(monkeypatch, repo, None)
+    assert (code, refs, len(transport.posts)) == (0, 1, 1)
+    assert receipt["status"] == "persisted"
+    assert receipt["verification"] == "verified-current-state"
+    assert receipt["write_attempts"] == 1
+    assert receipt["activation_disposition"] == "activation-intent-unverified"

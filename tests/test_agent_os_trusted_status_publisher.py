@@ -539,3 +539,82 @@ def test_each_coverage_authority_input_independently_prevents_certification():
         assert "not certified" in result["description"], path
         assert pub.evaluate(source(conclusion="failure"), jobs(), changed)["state"] == "failure", path
         assert pub.evaluate(source(), jobs()[1:], changed)["state"] == "error", path
+
+
+def _shadow_api(endpoint):
+    if "/jobs?" in endpoint:
+        j = jobs()
+        next(r for r in j if r["name"] == "Agent OS aggregate gate").update(conclusion="failure")
+        return {"jobs": j}
+    return fake_api(endpoint)
+
+
+def test_shadow_joins_protected_completion_without_returning_status_success():
+    seen = []
+
+    def proof(repo, number, sha):
+        seen.append((repo, number, sha))
+        return True
+
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        result = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                            protected_completion=proof)
+    assert seen == [(REPO, 42, SHA)]
+    assert result["state"] == "shadow-verified"
+    assert "no status published" in result["description"]
+
+
+def test_shadow_refuses_wrong_or_missing_completion():
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        outcome = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                             protected_completion=lambda *_: False)
+    assert outcome["state"] == "pending"
+
+
+def test_shadow_preserves_trust_path_exclusions_before_reading_private_proof():
+    def api(endpoint):
+        if "/files?" in endpoint:
+            return [{"filename": pub.SOURCE_PATH}]
+        return _shadow_api(endpoint)
+
+    with patch.object(pub, "api", side_effect=api),          patch.object(pub, "read_protected_completion") as proof:
+        result = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                            protected_completion=proof)
+    assert result["state"] == "pending"
+    proof.assert_not_called()
+
+
+def test_shadow_requires_actual_aggregate_execution():
+    def api(endpoint):
+        if "/jobs?" in endpoint:
+            return {"jobs": _reuse_jobs()}
+        return _shadow_api(endpoint)
+
+    with patch.object(pub, "api", side_effect=api),          patch.object(pub, "read_protected_completion") as proof:
+        result = pub.decide({"workflow_run": source()}, REPO, protected_completion=proof)
+    assert result["state"] == "pending"
+    proof.assert_not_called()
+
+
+def test_shadow_refuses_source_head_or_attempt_changed_during_proof():
+    for changed_head, changed_attempt in [(True, False), (False, True)]:
+        pr_after = None if changed_head else pr()
+        attempt_after = (RUN_ID, ATTEMPT + 1) if changed_attempt else (RUN_ID, ATTEMPT)
+        with patch.object(pub, "api", side_effect=_shadow_api),              patch.object(pub, "lookup_pr", side_effect=[pr(), pr_after]),              patch.object(pub, "latest_attempt", side_effect=[(RUN_ID, ATTEMPT), attempt_after]):
+            result = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                                protected_completion=lambda *_: True)
+        assert result["state"] is None
+
+
+def test_shadow_cli_cannot_publish(tmp_path, capsys):
+    import pytest
+
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps({"workflow_run": source(conclusion="failure")}))
+    opts = ["--event", str(path), "--repository", REPO, "--protected-ckr6-shadow"]
+    with patch.object(pub, "api", side_effect=_shadow_api),          patch.object(pub, "read_protected_completion", return_value=True),          patch.object(pub.subprocess, "run", side_effect=AssertionError("shadow must never publish")):
+        assert pub.main(opts) == 0
+        assert json.loads(capsys.readouterr().out)["state"] == "shadow-verified"
+        with pytest.raises(SystemExit) as conflict:
+            pub.main(opts + ["--publish"])
+        assert conflict.value.code == 2

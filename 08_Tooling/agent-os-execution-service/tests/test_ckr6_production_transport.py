@@ -255,4 +255,4 @@ def test_decision_backstop_refuses_authority_even_when_r07_would_admit(flag):
     forged = {**result, flag: True}
     assert bridge.ckr6_result_admits_boundary(forged)  # the shared predicate alone would admit
     with pytest.raises(StopBoundary, match="authority-flag-missing-or-nonfalse"):
-        a._decide(issue_start(), forged, True, Trace(clock))
+        a._decide(issue_start(), forged, True, True, Trace(clock))

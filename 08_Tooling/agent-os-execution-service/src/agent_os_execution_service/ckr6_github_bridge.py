@@ -18,6 +18,7 @@ from typing import Any, Mapping, TypedDict, cast
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 from agent_memory_context_manager.lesson_preflight import RepairContext, plan_lesson_preflight
 from agent_memory_context_manager.lesson_activation_bridge import _AREA_ECOSYSTEM, _LEARNING_TYPE_CAPABILITY
+from agent_memory_context_manager.lesson_retrieval_orchestrator import is_complete_assessment_not_needed
 
 from .ckr6_github_reader import (
     ALLOWED_REPOSITORY as GITHUB_REPOSITORY,
@@ -688,9 +689,34 @@ def execute_envelope(
     retrieval_required: bool,
     diagnostics_sink: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
-    route = resolve_lesson_read_route() if retrieval_required else None
+    # Reject malformed direct callers before any provider route is resolved.
+    # Previously the old zero-read route reached the downstream validator.
+    if envelope.operation == "failed-repair":
+        if envelope.attempt_id is None:
+            raise ValueError("attempt_id must be non-empty exact text")
+        if envelope.failed_hypothesis is None:
+            raise TypeError("failed_hypothesis must be a string")
+        if envelope.result_summary is None:
+            raise TypeError("result_summary must be a string")
+    # A caller cannot suppress a mandatory assessment with a stale False hint.
+    required = retrieval_required or bool(classify_envelope(envelope)["retrieval_required"])
+    route = resolve_lesson_read_route() if required else None
     return _execute_with_read_route(
-        envelope, retrieval_required=retrieval_required, route=route, diagnostics_sink=diagnostics_sink,
+        envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
+    )
+
+
+def _completed_lesson_read(raw: Mapping[str, object]) -> bool:
+    """Evidence of a completed bounded lesson-read operation."""
+    diagnostics = raw.get("retrieval_diagnostics")
+    if not isinstance(diagnostics, Mapping):
+        return False
+    count = diagnostics.get("read_count")
+    return (
+        type(count) is int
+        and count > 0
+        and raw.get("lesson_retrieval_status") in ("sufficient", "not-needed")
+        and diagnostics.get("incomplete_reason_code") is None
     )
 
 
@@ -770,6 +796,8 @@ def _execute_with_read_route(
             "selected_lesson_ids": raw["selected_lesson_ids"],
             "selected_lessons": raw["selected_lessons"],
             "materiality_source": raw["materiality_source"],
+            "retrieval_required": retrieval_required,
+            "notion_read_performed": _completed_lesson_read(raw),
             "canonical_github_refs": raw["canonical_github_refs"],
             "rejected_candidate_provenance": raw["rejected_candidate_provenance"],
             "handoff_projection": handoff,
@@ -796,7 +824,10 @@ def _execute_with_read_route(
         result_summary=envelope.result_summary,
         repair_context=envelope.repair_context,
         execute_read=reader,
+        include_guidance_digest=True,
     )
+    if not isinstance(raw, Mapping) or raw.get("attempt_id") != envelope.attempt_id:
+        raise ValueError("failed-repair activation does not match the requested attempt")
     _record_diagnostics(diagnostics_sink, raw)
     return {
         "operation": envelope.operation,
@@ -806,6 +837,11 @@ def _execute_with_read_route(
         "retry_reentry_outcome": raw["retry_reentry_outcome"],
         "lesson_disposition": raw["lesson_disposition"],
         "reason_codes": raw["reason_codes"],
+        # #4254: retry reason_codes are boundary codes, so carry one finite
+        # assessment-basis value instead of raw (possibly provider) codes.
+        "materiality_source": _failed_repair_assessment_source(envelope, raw),
+        "retrieval_required": retrieval_required,
+        "notion_read_performed": _completed_lesson_read(raw),
         "selected_lesson_ids": raw["selected_lesson_ids"],
         "selected_lessons": raw["selected_lessons"],
         "canonical_github_refs": raw["canonical_github_refs"],
@@ -814,13 +850,29 @@ def _execute_with_read_route(
         # R07: carry the exact failed attempt through the bounded result
         # projection. Without it no consumer of the result comment could
         # prove the result was produced for the current attempt.
-        "attempt_id": envelope.attempt_id,
+        "attempt_id": raw["attempt_id"],
         "execution_authorized": False,
         "github_writes_authorized": False,
         "merge_authorized": False,
         "closure_authorized": False,
         "side_effects_performed": False,
     }
+
+
+# Finite failed-repair assessment-basis vocabulary (#4254). Only the canonical
+# complete-snapshot shape reports ``independent-assessment-complete``; trusted
+# consumers admit a not-material re-entry only with that value.
+FAILED_REPAIR_ASSESSMENT_COMPLETE = "independent-assessment-complete"
+
+
+def _failed_repair_assessment_source(envelope: Ckr6Envelope, raw: Mapping[str, object]) -> str:
+    if is_complete_assessment_not_needed(
+        raw.get("lesson_retrieval_status"), raw.get("selection_reason_codes"), raw.get("selected_lesson_ids"),
+    ):
+        return FAILED_REPAIR_ASSESSMENT_COMPLETE
+    if envelope.specialized_knowledge_required is True:
+        return "caller-asserted-material"
+    return "independent-assessment-required"
 
 
 class _GitHubActionsTokenProvider:
@@ -990,7 +1042,7 @@ _AUTHORITY_FLAGS = (
     "side_effects_performed",
 )
 # Mirrors ISSUE_START_LESSON_PREFLIGHT.md "Admission signal".
-_ISSUE_START_ADMITTING = frozenset({"not-needed", "sufficient", "unavailable-safe-fallback"})
+_ISSUE_START_ADMITTING = frozenset({"not-needed", "sufficient"})
 # Mirrors RetryReentryOutcome admitting values (failed-repair-lesson-reentry.md).
 _RETRY_ADMITTING = frozenset({"consumed", "not-material"})
 # Canonical activate_repair_retry_lessons._retry_outcome mapping; preserve
@@ -1121,7 +1173,8 @@ def _check_admission_semantics(payload: Mapping[str, object], operation: str) ->
             raise ValueError("issue-start result must not claim mutation admission")
         if type(status) is not str:
             raise ValueError("CKR6 result status must be a string")
-        if admissible != (status in _ISSUE_START_ADMITTING):
+        # Older producers marked fallback admissible. Keep it as STOP evidence.
+        if status != "unavailable-safe-fallback" and admissible != (status in _ISSUE_START_ADMITTING):
             raise ValueError("CKR6 result status contradicts its admission flag")
     elif operation == "failed-repair":
         if admissible not in (None, False):
@@ -1318,6 +1371,38 @@ def select_ckr6_result_comment(
     )
 
 
+def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
+    """Whether a ``not-needed`` result carries completed-assessment evidence (#4254).
+
+    Issue start: the canonical complete-snapshot reason as the only reason
+    code. Failed repair (whose reason_codes are retry-boundary codes): the
+    finite ``independent-assessment-complete`` basis and a not-material
+    disposition. Both: an empty selection, no caller-asserted materiality,
+    and no claim that the required read did not happen.
+    """
+    operation = payload.get("operation")
+    selected = payload.get("selected_lesson_ids")
+    if (
+        payload.get("status") != "not-needed"
+        or type(selected) is not list or selected
+        or payload.get("selected_lessons") not in ([], None)
+        or payload.get("retrieval_required") is not True
+        or payload.get("notion_read_performed") is not True
+        or payload.get("materiality_source") == "caller-asserted-material"
+    ):
+        return False
+    if operation == "issue-start":
+        codes = payload.get("reason_codes")
+        return type(codes) is list and is_complete_assessment_not_needed("not-needed", codes, selected)
+    if operation == "failed-repair":
+        return (
+            payload.get("materiality_source") == FAILED_REPAIR_ASSESSMENT_COMPLETE
+            and payload.get("lesson_disposition") == "not-material"
+            and payload.get("retry_reentry_outcome") == "not-material"
+        )
+    return False
+
+
 def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     """Return True only if a CONSUMED result admits its own boundary.
 
@@ -1333,9 +1418,18 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     bucket (an empty ranked set is INSUFFICIENT) and deduplicates identities
     before selection -- so this changes no real-traffic behavior; it closes
     the consumer gap where a forged sufficient-with-empty record admitted.
-    ``not-needed`` and ``unavailable-safe-fallback`` legitimately carry empty
-    selections and are unchanged.
+    Provider unavailability blocks admission, including legacy fallback records.
+
+    #4254: issue start and failed-repair re-entry always require an
+    independent relevance assessment, so ``not-needed`` admits only with the
+    canonical completed-assessment evidence (:func:`result_proves_complete_assessment`).
+    A legacy zero-read or caller-opt-out ``not-needed`` record is stale
+    evidence and stays blocked.
     """
+    if payload.get("status") == "unavailable-safe-fallback":
+        return False
+    if payload.get("status") == "not-needed" and not result_proves_complete_assessment(payload):
+        return False
     if payload.get("operation") == "issue-start":
         if payload.get("status") == "sufficient":
             selected = payload.get("selected_lesson_ids")

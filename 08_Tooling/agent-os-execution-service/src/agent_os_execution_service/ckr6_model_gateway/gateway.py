@@ -64,6 +64,7 @@ class ModelGateway:
                  lookup_staged_issue_start: Callable[[str], int | None] | None = None,
                  guidance_read_rows: SelectedLessonRowReader | None = None,
                  guidance_host_instructions: str | None = None,
+                 allow_verified_nonmaterial_issue_start: bool = False,
                  mode_gate: Callable[[], bool] | None = None,
                  observer: Callable[..., None] | None = None) -> None:
         # Guidance policy is all-or-nothing. Production composition
@@ -86,6 +87,9 @@ class ModelGateway:
             or not callable(verify_binding_current)
         ):
             raise ValueError("staged-request-requires-verified-guidance-and-current-binding")
+        if type(allow_verified_nonmaterial_issue_start) is not bool:
+            raise ValueError("nonmaterial-issue-start-policy-invalid")
+        self._allow_verified_nonmaterial_issue_start = allow_verified_nonmaterial_issue_start
         self._guidance_read_rows = guidance_read_rows
         self._guidance_host_instructions = guidance_host_instructions
         self._config = config
@@ -189,6 +193,20 @@ class ModelGateway:
         """
         if self._guidance_read_rows is None:
             return request.prompt
+        if (
+            self._allow_verified_nonmaterial_issue_start
+            and request.operation == "issue-start" and request.kind == "normal"
+            and proof.result_status == "not-needed" and proof.expected_material is False
+            and not proof.selected_lesson_ids
+        ):
+            # Ckr6Admitter authenticated the result and checked that it carried
+            # no selection or lesson read. Keep authoritative host guidance.
+            from ..ckr_guidance_delivery import DeliveryRefused, compose_nonmaterial_context
+
+            try:
+                return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt)
+            except DeliveryRefused as exc:
+                raise StopBoundary("guidance-" + exc.reason) from None
         if proof.result_status != "sufficient":
             raise StopBoundary("guidance-selection-not-sufficient")
         from ..ckr_guidance_delivery import (
@@ -309,7 +327,8 @@ class ModelGateway:
         return exc.reason if isinstance(exc, StopBoundary) else "admission-internal-error"
 
     # ---------------------------------------------------------------- invoke
-    def invoke(self, request: InvocationRequest, *, cancel: Any = None, require_guidance: bool = False) -> InvocationOutcome:
+    def invoke(self, request: InvocationRequest, *, cancel: Any = None, require_guidance: bool = False,
+               staged_issue_start_id: int | None = None) -> InvocationOutcome:
         """One full CKR6 admission -> one receipt -> one provider call. Every kind
         (normal/retry/resume/tool-continuation/subagent) gets a FRESH admission here."""
         gated = self._gate(request)
@@ -323,6 +342,12 @@ class ModelGateway:
             if require_guidance and not self.guidance_pilot_configured:
                 raise StopBoundary("one-shot-pilot-requires-guidance")
             request_hash = request.request_hash()
+            if staged_issue_start_id is not None:
+                if type(staged_issue_start_id) is not int or staged_issue_start_id < 1:
+                    raise StopBoundary("staged-request-not-bound")
+                if not self.guidance_pilot_configured:
+                    raise StopBoundary("staged-request-requires-verified-guidance")
+                request_hash = sha256_text(f"staged-issue-start:{staged_issue_start_id}:{request_hash}")
             if require_guidance:
                 request_hash = sha256_text("requires-guidance:" + request_hash)
         except (StopBoundary, TypeError, ValueError) as exc:
@@ -332,7 +357,11 @@ class ModelGateway:
             return early
         trace = self._trace(request.invocation_id)
         try:
-            proof, admitted_result = self._admitter.admit(request, trace, cancel)
+            # Pass the staged id only when there is one: ordinary invocations
+            # keep the admitter's established three-argument call.
+            staged = ({} if staged_issue_start_id is None
+                      else {"staged_issue_start_id": staged_issue_start_id})
+            proof, admitted_result = self._admitter.admit(request, trace, cancel, **staged)
             if require_guidance and proof.result_status != "sufficient":
                 raise StopBoundary("one-shot-pilot-guidance-required")
             provider_prompt = self._admitted_prompt(request, proof, admitted_result, trace)
