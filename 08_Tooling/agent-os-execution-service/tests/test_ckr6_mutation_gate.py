@@ -1197,3 +1197,38 @@ def test_cli_help_describes_pr_only_routing(capsys):
     assert " ".join(capsys.readouterr().out.split()).count(
         "only after verifying the exact-file Draft grant"
     ) == 1
+
+
+@pytest.mark.parametrize("body", [
+    "Part of #3690",
+    "<!-- Part of #3690 -->\\nPart of #4265",
+    "```markdown\\nPart of #3690\\n```\\nPart of #4265",
+    "    Part of #3690\\nPart of #4265",
+    "> Part of #3690\\nPart of #4265",
+    "Example `Part of #3690`\\nPart of #4265",
+    "~~ignored~~ Part of #4265",
+    "Part of #4265\\r\\n",
+])
+def test_ckr6_markdown_mask_uses_canonical_parser(body):
+    """Mutation guard: CKR6 linkage cannot drift from GitHub-effective masking."""
+    from scripts.agent_os_issue_acceptance.parse_pr import (
+        _mask_non_authoritative_markdown as canonical_mask,
+    )
+    assert ckr6_mutation_gate._mask_non_authoritative_markdown is canonical_mask
+    assert ckr6_mutation_gate._mask_non_authoritative_markdown(body) == canonical_mask(body)
+
+
+def test_ckr6_markdown_mask_does_not_promote_hidden_linkage():
+    from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
+    body = (
+        "<!-- Part of #3690 -->\\n"
+        "```\\nPart of #3690\\n```\\n"
+        "    Part of #3690\\n"
+        "> Part of #3690\\n"
+        "Example `Part of #3690`\\n"
+        "Part of #4265\\n"
+    )
+    masked = _mask_non_authoritative_markdown(body)
+    assert "Part of #3690" not in masked
+    assert "Part of #4265" in masked
+    assert ckr6_mutation_gate._linked_issue_from_pr_body(body) == 4265
