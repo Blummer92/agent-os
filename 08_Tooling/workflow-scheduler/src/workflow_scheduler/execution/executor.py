@@ -409,10 +409,15 @@ class Executor:
 
     def _acquire_lease(self, task: Task) -> tuple[Optional[str], Optional[Task]]:
         """Return one claim and fresh row; lack of readback never permits release."""
-        token = self.repository.try_claim_execution(
-            task.id, require_running_workflow=getattr(task, "_require_running_workflow", False),
-            snapshot=task._repository_snapshot,
-        )
+        claim_kwargs = {
+            "require_running_workflow": getattr(task, "_require_running_workflow", False),
+            "snapshot": task._repository_snapshot,
+        }
+        # Only simulator dispatches need the additional claim-level fence.
+        # Preserve the legacy repository protocol for real adapters.
+        if getattr(self.adapter, "simulation_only", False) is True:
+            claim_kwargs["forbid_simulated_production"] = True
+        token = self.repository.try_claim_execution(task.id, **claim_kwargs)
         if type(token) is not str or not token.strip():
             return None, None
         claimed = self.repository.get_task(task.id)

@@ -186,3 +186,33 @@ def test_reopened_real_adapter_completes_explicitly_approved_production_task(tmp
     assert reopened.get_task(task.id).status is TaskStatus.COMPLETED
     assert reopened.get_task(task.id).lease_lock is None
     reopened.close()
+
+
+@pytest.mark.parametrize("parent_mode,marker,expect_claim", [
+    (WorkflowMode.PRODUCTION, None, False),
+    (WorkflowMode.DRAFT, "mode", False),
+    (WorkflowMode.GATE, "ready", False),
+    (WorkflowMode.DRAFT, None, True),
+])
+def test_claim_sql_atomically_rejects_simulated_production(parent_mode, marker, expect_claim):
+    """The SQL predicate protects the admission transaction, not just preflight."""
+    repo = SQLiteRepository(":memory:")
+    task = task_for(**(
+        {"mode": TaskMode.PRODUCTION} if marker == "mode"
+        else {"production_ready": True} if marker == "ready" else {}
+    ))
+    plan = WorkflowPlan(workflow_id="wf", title="claim", created_by="test",
+                        mode=parent_mode, tasks=[task.id], dependencies={task.id: []})
+    assert repo.create_workflow_with_tasks(plan, [task])
+    persisted = repo.get_task(task.id)
+    token = repo.try_claim_execution(
+        task.id, snapshot=persisted._repository_snapshot,
+        forbid_simulated_production=True,
+    )
+    assert (token is not None) is expect_claim
+    if token is not None:
+        assert repo.release_execution_claim(task.id, token) is True
+    else:
+        assert repo.get_task(task.id).status is TaskStatus.DRAFT
+        assert repo.get_task(task.id).lease_lock is None
+    repo.close()

@@ -594,6 +594,7 @@ class SQLiteRepository:
     def try_claim_execution(
         self, task_id: str, *, require_running_workflow: bool = False,
         snapshot: tuple[str, str] | None = None,
+        forbid_simulated_production: bool = False,
     ) -> str | None:
         """Single-winner claim across connections and processes.
 
@@ -618,10 +619,15 @@ class SQLiteRepository:
                 "AND NOT EXISTS (SELECT 1 FROM workflows "
                 "WHERE workflow_id = tasks.workflow_id "
                 "AND status NOT IN ('draft','pending','running')) "
+                "AND (NOT ? OR (mode != ? AND production_ready = 0 "
+                "AND NOT EXISTS (SELECT 1 FROM workflows "
+                "WHERE workflow_id = tasks.workflow_id AND mode = ?))) "
                 "AND status IN (?, ?, ?, ?, ?)",
                 (
                     TaskStatus.RUNNING.value, now, token, now, task_id,
                     old_status, old_status, old_stamp, require_running_workflow,
+                    forbid_simulated_production, TaskMode.PRODUCTION.value,
+                    WorkflowMode.PRODUCTION.value,
                     TaskStatus.DRAFT.value, TaskStatus.PENDING.value,
                     TaskStatus.APPROVED.value, TaskStatus.QUEUED.value,
                     TaskStatus.RETRY_SCHEDULED.value,
