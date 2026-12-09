@@ -134,6 +134,34 @@ def test_fail_closed_without_enforcement():
         )
 
 
+def test_real_host_preflight_is_used_not_a_simulated_admission(tmp_path):
+    """Actual TrustedCoderHost.run with the canonical GitHub bridge simulator."""
+    from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+    from ckr_v2_fixtures import FakeClock, PagedNotion, lesson, notion_adapter, write_config
+    from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
+
+    clock = FakeClock()
+    pager = PagedNotion([lesson()])
+    github = GitHubApiSim(clock, notion=pager)
+    env = write_config(tmp_path, require_verified_task_preflight=True)
+    start = clock()
+    service = build_production_ckr6_service(
+        env, github_http=SimHttpClient(github), notion_adapter=notion_adapter(pager),
+        clock=clock, sleep=clock.sleep,
+        monotonic=lambda: (clock() - start).total_seconds(), wait=clock.sleep,
+    )
+    host = service.host()
+    task = protected_task(callback=lambda *_: pytest.fail("no unverified worker"))
+    entry = ingress.ControlledCodingEntrypoint(
+        host=host, authenticate_caller=lambda: True,
+        lookup_protected_task=lambda _: task,
+    )
+    # The fixture's lesson preflight is real, but the task reference and
+    # hints are not the matching lesson request; refuse instead of executing.
+    assert entry.submit(TASK)["state"] == "blocked"
+    assert github.posts == 1
+
+
 def test_profile_requires_installed_trusted_host(monkeypatch):
     monkeypatch.setattr(ingress, "_INSTALLED", None)
     with pytest.raises(ingress.SubmissionBlocked, match="controlled-host-not-installed"):
