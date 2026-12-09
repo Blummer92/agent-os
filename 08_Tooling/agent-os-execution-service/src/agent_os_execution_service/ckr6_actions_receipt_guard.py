@@ -17,6 +17,7 @@ _ADMITTED_KEYS = frozenset({
     "admitted", "write_authorized", "worker_executed", "merge_authorized",
     "reason", "pr_number", "head_sha", "linked_issue_number",
     "request_comment_id", "selector_comment_id",
+    "task_digest", "producer_result_comment_id",
 })
 
 
@@ -30,10 +31,12 @@ def receipt_is_admitted(receipt: object, event: object) -> bool:
             or type(receipt.get("request_comment_id")) is not int
             or receipt["request_comment_id"] < 1
             or type(receipt.get("selector_comment_id")) is not int
-            or receipt["selector_comment_id"] < 1):
+            or receipt["selector_comment_id"] < 1
+            or type(receipt.get("producer_result_comment_id")) is not int
+            or receipt["producer_result_comment_id"] < 1):
         return False
     try:
-        pr, sha, issue = _event_identity(event)
+        pr, sha, issue, request_id, task_hash = _event_identity(event)
         selector_id = event["comment"]["id"]
     except (PrewriteBlocked, TypeError, KeyError, ValueError):
         return False
@@ -42,6 +45,8 @@ def receipt_is_admitted(receipt: object, event: object) -> bool:
         and receipt["head_sha"] == sha
         and receipt["linked_issue_number"] == issue
         and receipt["selector_comment_id"] == selector_id
+        and receipt["request_comment_id"] == request_id
+        and receipt["task_digest"] == task_hash
     )
 
 
