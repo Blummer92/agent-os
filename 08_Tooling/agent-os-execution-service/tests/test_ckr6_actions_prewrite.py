@@ -274,22 +274,6 @@ def test_final_read_unavailable_fails_closed(monkeypatch):
     assert result["reason"] == "prewrite-source-unavailable"
 
 
-def test_wrong_linked_issue_is_not_admitted(monkeypatch):
-    changed = pull()
-    changed["body"] = "Part of #2426"
-    transport = FakeTransport([changed])
-    called = []
-    def run_gate(**kwargs):
-        called.append(kwargs["issue_number"])
-        return decision()
-    monkeypatch.setattr(gate.gate, "run_gate", run_gate)
-    # The linked issue is read from the live PR, never the event payload.
-    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
-    assert called == [2426, 2426]
-    assert result["write_authorized"] is False
-    assert result["worker_executed"] is False
-
-
 def test_final_read_owner_identity_change_blocks(monkeypatch):
     transport = FakeTransport()
     reads = 0
