@@ -40,6 +40,7 @@ def test_read_evidence_removal_is_killed(indicator, value):
 
 
 def test_wrong_linked_issue_is_killed(monkeypatch):
+    monkeypatch.setattr(pre, "verify_producer", lambda *args, **kwargs: 900)
     check = """        if issue != expected_issue:
             raise PrewriteBlocked("prewrite-linked-issue-mismatch")
 """
