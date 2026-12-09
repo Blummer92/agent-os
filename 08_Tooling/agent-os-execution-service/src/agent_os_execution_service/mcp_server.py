@@ -1657,14 +1657,6 @@ def main() -> None:
             raise RuntimeError("Agent OS structural profile tool containment failed")
         local.run(transport="stdio")
         return
-    elif profile == "chatgpt-ckr6-controlled-coding":
-        # A separate one-tool instance, never a widening of the four-tool
-        # CKR6 opt-in surface. A protected host must install the controller
-        # before startup; without it startup fails closed.
-        from .ckr6_controlled_coding_mcp import build_controlled_coding_mcp
-
-        build_controlled_coding_mcp().run(transport="stdio")
-        return
     elif profile in _MCP_PUBLICATION_PROFILES:
         _apply_publication_profile(mcp, profile)
     else:
