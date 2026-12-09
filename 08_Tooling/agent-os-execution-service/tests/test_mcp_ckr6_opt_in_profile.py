@@ -399,9 +399,11 @@ def test_wrapper_forged_record_cannot_admit() -> None:
     genuine = _comment(_result())
     _install_reader([forged, genuine])
     result = _consume()
-    # The forged record is discarded before ambiguity checks; the genuine
-    # record still admits.
-    assert result["ckr6_admits_boundary"] is True
+    # Two server records with the same comment ID are an untrusted
+    # population, even when one record would pass result provenance checks.
+    # The reader must reject duplicates before result selection.
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["github-api-unexpected-response"]
     _install_reader([forged])
     result = _consume()
     assert result["ckr6_admits_boundary"] is False
