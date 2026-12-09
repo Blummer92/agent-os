@@ -187,3 +187,94 @@ def test_oversized_claude_prompt_rejected_before_worker_claim():
             receipt_reader=lambda *_: None,
             workspace_reader=lambda *_: None,
         )
+
+
+def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
+    tmp_path, monkeypatch,
+):
+    """Crash after durable receipt but before Scheduler settlement: no relaunch."""
+    import sqlite3
+
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
+    from workflow_scheduler.repository import SQLiteRepository
+    from _scheduler_coding_worker_fixtures import task_for
+
+    request = worker_request()
+    receipts = {}
+    launches = []
+    workspace_paths = []
+    host = ProtectedClaudeCodingWorkerHost(
+        request=request,
+        workflow_id="workflow-4267",
+        expected_owner="system",
+        implementation_packet={"objective": "bounded change"},
+        packet_source_fingerprint="1" * 64,
+        source_identity_fingerprint="2" * 64,
+        executable_path="/usr/local/bin/claude",
+        observed_version="2.1.233",
+        authenticated=True,
+        working_directory="/workspace/agent-os",
+        receipt_writer=lambda bound, result: receipts.__setitem__(bound.request_id, result),
+        receipt_reader=lambda bound: receipts.get(bound.request_id),
+        workspace_reader=lambda bound: CodingWorkerWorkspaceReadback(
+            repository=bound.repository,
+            base_sha=bound.base_sha,
+            workspace_identity=bound.workspace_identity,
+            changed_paths=tuple(workspace_paths),
+        ),
+    )
+    result = verified_result(request, files_changed=())
+    def native_run(*args, **kwargs):
+        launches.append(request.request_id)
+        return _process_result()
+    monkeypatch.setattr(
+        "agent_os_execution_service.coding_worker_claude_scheduler_host.run_bounded_posix_process",
+        native_run,
+    )
+    monkeypatch.setattr(
+        "agent_os_execution_service.coding_worker_claude_scheduler_host.normalize_claude_coding_worker_result",
+        lambda **kwargs: result,
+    )
+    db = str(tmp_path / "restart.sqlite")
+    first = SQLiteRepository(db)
+    try:
+        first.create_task(task_for(request, status=TaskStatus.DRAFT, lease_lock=None))
+        first.create_approval_request(ApprovalRequest(
+            id="host-restart-approved", task_id=request.task_id,
+            requested_by="system", decision=ApprovalDecision.APPROVED,
+        ))
+        original = host._invoke
+        def receipt_then_lost_ack(bound):
+            original(bound)
+            raise RuntimeError("lost Scheduler acknowledgment after receipt")
+        host.adapter._invoke = receipt_then_lost_ack
+        initial = Executor(host.adapter, first, AuditLogger(first)).execute(
+            first.get_task(request.task_id)
+        )
+        assert initial.status == "blocked"
+        assert initial.blockers == ["external_execution_outcome_uncertain"]
+        assert launches == [request.request_id]
+        assert receipts[request.request_id] == result
+    finally:
+        first.close()
+
+    with sqlite3.connect(db) as connection:
+        claim_token = connection.execute(
+            "SELECT execution_claim_token FROM tasks WHERE id = ?",
+            (request.task_id,),
+        ).fetchone()[0]
+    assert claim_token
+    second = SQLiteRepository(db)
+    try:
+        assert second.try_claim_execution(request.task_id) is None
+        assert host.reconcile(second, claim_token=claim_token) is True
+        settled = second.get_task(request.task_id)
+        assert settled.status is TaskStatus.COMPLETED
+        assert settled.lease_lock is None
+        assert settled.payload["result"]["independent_qa_verified"] is False
+        assert host.reconcile(second, claim_token=claim_token) is False
+        assert launches == [request.request_id]
+    finally:
+        second.close()
