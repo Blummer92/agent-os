@@ -1219,6 +1219,60 @@ def select_executor_route(
     )
 
 
+# Inputs owned by #918 and common to first publication and deterministic replay.
+# Authority identity and write permissions are deliberately excluded: each
+# producer must bind those from its own trusted records.
+_SHARED_ROUTE_SELECTION_FIELDS = (
+    "repository",
+    "issue_or_handoff_identity",
+    "requested_operation",
+    "required_capabilities",
+    "governed_runner_capabilities",
+    "governed_runner_available",
+    "external_fallback_available",
+    "external_fallback_explicitly_permitted",
+    "external_fallback_capabilities",
+    "created_at",
+    "expires_at",
+    "invalidation_conditions",
+    "authority_ambiguous",
+    "ownership_ambiguous",
+    "source_of_truth_ambiguous",
+    "target_ambiguous",
+    "scope_ambiguous",
+    "excluded_surface_involved",
+    "evidence_stale",
+    "evidence_contradictory",
+    "irreversible_or_uncertain_mutation",
+    "prior_route_or_none",
+)
+
+
+def _shared_route_selection_inputs(source: object) -> dict[str, object]:
+    """Project non-authorizing #918 selector inputs without supplying defaults."""
+
+    return {name: getattr(source, name) for name in _SHARED_ROUTE_SELECTION_FIELDS}
+
+
+def _replay_route_selection_inputs(
+    decision: ExecutorRouteDecision,
+) -> dict[str, object]:
+    """Recover ALL selector inputs from a canonical decision for exact replay.
+
+    An added selector parameter must have a corresponding persisted decision
+    field. Missing fields fail closed instead of silently taking a default.
+    """
+    from inspect import signature
+
+    inputs = _shared_route_selection_inputs(decision)
+    inputs.update(
+        (name, getattr(decision, name))
+        for name in signature(select_executor_route).parameters
+        if name not in inputs
+    )
+    return inputs
+
+
 def build_executor_handoff(
     decision: ExecutorRouteDecision,
     *,
