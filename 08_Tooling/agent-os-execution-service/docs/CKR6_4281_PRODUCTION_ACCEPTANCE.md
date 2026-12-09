@@ -56,11 +56,17 @@ than creating a second Git writer:
 - The canonical two-phase Git writer is wrapped in an authorization-aware
   transport. Current CKR6, PR head and independent publication grant are
   re-evaluated before `create_tree`, `create_commit` and `update_ref`.
-  Source tests exercise revocation after tree/commit creation but before
-  branch-ref update. This narrows the window; a fully atomic revocation
-  guarantee requires a shared protected publication lease or equivalent
-  fencing across the revoker and GitHub ref update. It is NOT yet
-  established by this repo.
+  The actual branch update must use
+  `PyGithubGitObjectTransport.update_ref_cas`, which calls GitHub's
+  GraphQL `updateRefs` with the original expected `beforeOid`. A
+  missing CAS implementation, stale ref or ambiguous GraphQL result
+  fails closed; the ordinary REST fast-forward-only update is forbidden
+  for protected publication. Source tests exercise revocation after
+  tree/commit creation but before branch-ref update. This narrows the
+  window and establishes exact-old-ref concurrency validation; a
+  fully atomic *CKR6 grant revocation* guarantee still requires a shared
+  protected publication lease or equivalent fencing across the revoker
+  and GitHub ref update. This host-level fence is NOT yet deployed.
 - The positive test drives the real `prepare_atomic_commit_from_blobs`
   and `execute_atomic_commit_from_blobs` through a deterministic
   in-memory Git-object transport. This is proof of source composition,
