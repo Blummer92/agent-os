@@ -86,7 +86,7 @@ def verify_producer(
         except (ValueError, TypeError):
             pass
     # Identical re-posts are not a reason to accept unproved provenance.
-    if not 1 <= len(records) <= 4:
+    if len(records) != 1:
         raise ProducerUnproven("ckr6-producer-result-ambiguous")
 
     request_hash = hashlib.sha256(request_body.encode("utf-8")).hexdigest()
@@ -166,7 +166,7 @@ def verify_producer(
                 or proof.get("request_sha256") != request_hash
                 or proof.get("thread_number") != thread
                 or proof.get("result_sha256") != hashlib.sha256(result_bytes).hexdigest()
-                or proof.get("posted_comment_id") not in [r.get("id") for r in records]
+                or proof.get("posted_comment_id") != records[0].get("id")
                 or type(result) is not dict
                 or result != {k: v for k, v in payload.items()
                               if k != "request_comment_id"}):
