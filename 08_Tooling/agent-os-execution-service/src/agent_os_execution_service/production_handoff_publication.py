@@ -82,6 +82,7 @@ from .production_host_bootstrap import (
     VerifierInvocation,
     build_subprocess_verifier_runner,
     canonical_evaluated_at,
+    assemble_host_repository_observation,
     load_production_host_configuration,
 )
 from .post_approval_dependency_identities import (
@@ -361,25 +362,14 @@ def _repository_observation(*, config, packet, capsule, payload, evaluated_at, r
     identity = _repository_identity(payload.get("repository_identity"))
     if identity.host != config.repository_host:
         raise ProductionHandoffPublicationError("repository-host-mismatch")
-    from scripts.agent_os_execution_capabilities.models import RepositoryEvidenceType
-
-    return build_repository_observation_from_verifier_stdout(
-        stdout,
+    return assemble_host_repository_observation(
+        stdout=stdout,
         producer_adapter=PRODUCER_ADAPTER,
-        producer_adapter_version=PRODUCER_ADAPTER_VERSION,
         correlation_id=packet.invocation_id,
         repository_identity=identity,
-        contract_fingerprint=capsule.approval_record.binding.implementation_contract_fingerprint,
-        observed_at=evaluated_at,
-        freshness_boundary=packet.freshness_boundary,
-        evidence_type=RepositoryEvidenceType.BRANCH_HEAD,
-        requested_ref=packet.base_branch,
-        requested_sha=packet.base_sha,
-        tested_sha=None,
-        pushed_sha=None,
-        proposed_pr_sha=None,
-        synthetic_merge_sha=None,
-        external_build_sha=packet.external_build_sha,
+        packet=packet,
+        capsule=capsule,
+        evaluated_at=evaluated_at,
     )
 
 
