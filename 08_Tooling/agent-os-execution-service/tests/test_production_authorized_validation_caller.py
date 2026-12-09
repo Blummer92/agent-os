@@ -21,7 +21,7 @@ def test_caller_reuses_existing_owners_and_delegates_once() -> None:
     assert "reconstruct_authorized_validation_lifecycle_request(payload)" in source
     assert "pilot_reconstruction_evidence(request)" in source
     assert "reacquire_execution_authorization(" in source
-    assert "prepare_current_candidate_packet(" in source
+    assert "prepare_current_candidate_approval(" in source
     assert "runtime.verify(pilot)" in source
 
 
@@ -66,8 +66,9 @@ def test_all_host_entrypoints_share_candidate_preparation() -> None:
     assert publication._prepare_current_candidate_packet is publication.prepare_current_candidate_packet
     assert observation.prepare_current_candidate_packet is publication.prepare_current_candidate_packet
     assert inspect.getsource(publication.prepare_current_candidate_packet).count("prepare_candidate_packet(") == 1
-    assert "prepare_current_candidate_packet(" in inspect.getsource(observation.activate_first_publication_from_host)
-    assert "prepare_current_candidate_packet(" in inspect.getsource(caller.run_production_authorized_validation)
+    assert "prepare_current_candidate_approval(" in inspect.getsource(observation.activate_first_publication_from_host)
+    assert "prepare_current_candidate_approval(" in inspect.getsource(caller.run_production_authorized_validation)
+    assert inspect.getsource(publication.prepare_current_candidate_approval).count("prepare_current_candidate_packet(") == 1
 
 
 def test_shared_candidate_rebuild_forwards_exact_canonical_inputs(monkeypatch) -> None:
