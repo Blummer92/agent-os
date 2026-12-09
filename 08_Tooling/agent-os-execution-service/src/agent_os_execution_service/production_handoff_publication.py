@@ -208,15 +208,9 @@ def publish_production_handoff(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = prepare_current_candidate_packet(
-            packet=packet,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observation=observation,
-            now=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, capsule, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=capsule, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
         )
 
         preauth_inputs = _runtime_inputs(
@@ -229,12 +223,7 @@ def publish_production_handoff(
             authorization_present=False,
         )
         preauth_stage = prepare_execution_packet(approval_stage, preauth_inputs)
-        if (
-            not preauth_stage.packet_complete
-            or preauth_stage.request_fingerprint is None
-            or preauth_stage.command_plan_id is None
-        ):
-            raise ProductionHandoffPublicationError("execution-packet-incomplete")
+        require_complete_preauthorization(preauth_stage, ProductionHandoffPublicationError)
 
         authorization = reacquire_execution_authorization(
             transport=github,
@@ -310,6 +299,16 @@ def publish_production_handoff(
         raise
     except (TypeError, ValueError, LookupError, OSError, RuntimeError) as exc:
         raise ProductionHandoffPublicationError("production-publication-failed-closed") from exc
+
+
+def require_complete_preauthorization(stage: object, error_type: type[RuntimeError]) -> None:
+    """Reject incomplete preauthorization without granting execution authority."""
+    if (
+        not stage.packet_complete
+        or stage.request_fingerprint is None
+        or stage.command_plan_id is None
+    ):
+        raise error_type("execution-packet-incomplete")
 
 
 def _bundle_payload(serialized: str) -> dict[str, object]:
@@ -413,6 +412,20 @@ def prepare_current_candidate_packet(*, packet, issue_reader, repository_reader,
         external_build_sha=packet.external_build_sha,
         compiler_evaluated_at=now,
     )
+
+
+def prepare_current_candidate_approval(
+    *, packet, capsule, issue_reader, repository_reader, observation, now
+):
+    """Rebuild one current approval using the existing canonical owners.
+
+    The caller retains its own authorization and downstream execution boundary.
+    """
+    prepared = prepare_current_candidate_packet(
+        packet=packet, issue_reader=issue_reader,
+        repository_reader=repository_reader, observation=observation, now=now,
+    )
+    return _rebuild_approval(prepared, packet, capsule, now, observation)
 
 
 # Preserve the original callable identity for existing imports and test consumers.
