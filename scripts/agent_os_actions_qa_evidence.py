@@ -31,10 +31,19 @@ def build_evidence(junit: Path, environ: dict[str, str]) -> dict[str, object]:
     for suite in suites:
         if suite.tag != "testsuite":
             raise ValueError("invalid suite")
+        observed = dict.fromkeys(counts, 0)
+        for case in suite:
+            if case.tag != "testcase":
+                continue
+            observed["tests"] += 1
+            for kind, element in (("failures", "failure"), ("errors", "error"), ("skipped", "skipped")):
+                observed[kind] += int(case.find(element) is not None)
         for key in counts:
             value = suite.attrib.get(key, "")
             if not value.isascii() or not value.isdecimal():
                 raise ValueError("invalid JUnit count")
+            if int(value) != observed[key]:
+                raise ValueError("JUnit summary conflicts with testcases")
             counts[key] += int(value)
     if counts["tests"] == 0 or counts["failures"] + counts["errors"] > counts["tests"]:
         raise ValueError("invalid test counts")
