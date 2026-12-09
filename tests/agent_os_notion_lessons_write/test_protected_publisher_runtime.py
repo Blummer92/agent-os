@@ -85,3 +85,41 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(JournalUnavailable):
                 runtime._receipt_writer(reopened)(key(0), {**entry, "revision": "different"})
             self.assertEqual(reopened.read_staged_learning(key(0))["revision"], "rev")
+
+
+def test_peer_credential_check_accepts_exact_distinct_uid_and_rejects_mismatch(monkeypatch):
+    """Synthetic SO_PEERCRED contract; real two-UID supervisor remains separate."""
+    import socket
+    import struct
+    from scripts.agent_os_notion_lessons_write import learning_journal_ipc as ipc
+
+    class Socket:
+        family = socket.AF_UNIX
+        type = socket.SOCK_STREAM
+
+        def __init__(self, uid):
+            self.uid = uid
+            self.timeouts = []
+
+        def getsockopt(self, level, option, size):
+            assert level == socket.SOL_SOCKET
+            assert option == socket.SO_PEERCRED
+            assert size == struct.calcsize("3i")
+            return struct.pack("3i", 123, self.uid, 123)
+
+        def settimeout(self, timeout):
+            self.timeouts.append(timeout)
+
+    current = os.geteuid()
+    peer_uid = current + 1234
+    monkeypatch.setattr(ipc.os, "geteuid", lambda: current)
+    if not hasattr(socket, "SO_PEERCRED"):
+        pytest.skip("Linux SO_PEERCRED is unavailable")
+    valid = Socket(peer_uid)
+    ipc._peer_is(valid, peer_uid)
+    assert valid.timeouts == [ipc._TIMEOUT]
+    for observed in (current, peer_uid + 1):
+        invalid = Socket(observed)
+        with pytest.raises(PermissionError, match="learning-journal-peer-unverified"):
+            ipc._peer_is(invalid, peer_uid)
+        assert invalid.timeouts == []

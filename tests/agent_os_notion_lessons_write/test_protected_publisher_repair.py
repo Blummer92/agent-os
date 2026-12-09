@@ -309,3 +309,26 @@ def test_scan_status_and_late_arrivals_across_restarts(protected, monkeypatch):
     assert publish() == "learning-publication-unconfirmed"
     assert visited[129] == key(0)
     assert transport.counts() == (0, 0)
+
+
+def test_recovery_deadline_checkpoints_attempted_prefix(monkeypatch, protected):
+    """Two-record page: the deadline must leave the second event pending."""
+    log, receipts, payload, transport = protected
+    first = key(7)
+    second = key(8)
+    log.stage_learning_once(first, payload)
+    log.stage_learning_once(second, payload)
+    original_page = log.staged_learning_page
+
+    def two_record_page(after=None):
+        keys, more = original_page(after)
+        return keys, more
+
+    monkeypatch.setattr(log, "staged_learning_page", two_record_page)
+    ticks = iter((0.0, 100.0))
+    monkeypatch.setattr(runtime.time, "monotonic", lambda: next(ticks))
+    assert publish() == "learning-recovery-window-complete"
+    cursor, unresolved = runtime._read_cursor(os.environ["AGENT_OS_LEARNING_RECEIPTS_DIR"])
+    assert cursor == first
+    assert unresolved is False
+    assert receipts.read_staged_learning(second) is None
