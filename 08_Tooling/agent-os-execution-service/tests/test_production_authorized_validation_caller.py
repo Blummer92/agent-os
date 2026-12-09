@@ -341,7 +341,7 @@ def test_preauthorization_completion_gate_preserves_rejection(
 
 @pytest.mark.parametrize("entrypoint", ("publication", "validation", "first-publication"))
 def test_shared_host_runtime_inputs_keep_entrypoint_error_and_factory_order(entrypoint):
-    from types import SimpleNamespace
+    from pathlib import Path
     from agent_os_execution_service.production_host_bootstrap import (
         ProductionHostConfiguration,
         resolve_host_runtime_inputs,
