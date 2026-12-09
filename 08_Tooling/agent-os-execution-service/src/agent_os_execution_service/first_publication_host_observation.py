@@ -100,6 +100,8 @@ from .production_handoff_publication import (
     _rebuild_advisory,
     _rebuild_approval,
     prepare_current_candidate_packet,
+    prepare_current_candidate_approval,
+    require_complete_preauthorization,
     _repository_observation,
     _runtime_inputs,
 )
@@ -278,15 +280,9 @@ def activate_first_publication_from_host(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(issue_transport)
-        prepared = prepare_current_candidate_packet(
-            packet=packet,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observation=observation,
-            now=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, source, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=source, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
         )
         preauth = _runtime_inputs(
             packet=packet,
@@ -300,12 +296,7 @@ def activate_first_publication_from_host(
         from scripts.agent_os_candidate_packet.execution_packet_stage import prepare_execution_packet
 
         preauth_stage = prepare_execution_packet(approval_stage, preauth)
-        if (
-            not preauth_stage.packet_complete
-            or preauth_stage.request_fingerprint is None
-            or preauth_stage.command_plan_id is None
-        ):
-            raise FirstPublicationHostObservationError("execution-packet-incomplete")
+        require_complete_preauthorization(preauth_stage, FirstPublicationHostObservationError)
         authorization = reacquire_execution_authorization(
             transport=github,
             repository=packet.repository,
