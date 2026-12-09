@@ -1,0 +1,135 @@
+name: Agent OS CKR6 Prewrite Admission (GitHub MCP)
+
+# The GitHub MCP connector posts only an owner-authored, immutable
+# /agent-os begin-coding <40-hex-head> issue=<linked-issue-number> selector to a PR Conversation.
+# This workflow runs trusted default-branch source and never executes
+# candidate PR code, a coding provider, a shell command from a comment,
+# or a repository mutation. A separate, authorized coding job may depend
+# on this check only after an independently bound durable Scheduler claim.
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: agent-os-ckr6-prewrite-${{ github.repository_id }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  prewrite-admission:
+    name: Verify CKR6 before controlled coding
+    if: >-
+      github.repository == 'Blummer92/agent-os' &&
+      github.actor == 'Blummer92' &&
+      github.event.issue.pull_request != null &&
+      startsWith(github.event.comment.body, '/agent-os begin-coding ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted default-branch source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify source is the default-branch event commit
+        env:
+          EVENT_SHA: ${{ github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          test "$EVENT_REF" = "refs/heads/main"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+      - name: Install existing CKR6 runtime
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Require authenticated exact-head CKR6 admission
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_prewrite > "$RUNNER_TEMP/ckr6-prewrite-receipt.json"
+          python -m agent_os_execution_service.ckr6_actions_receipt_guard \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-prewrite-receipt.json"
+
+      # A bounded receipt is NOT coding authority. This artifact merely
+      # transfers the admission evaluator output to the protected host, which
+      # must revalidate it independently before accessing Scheduler state.
+      - name: Preserve non-authorizing prewrite evidence
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-prewrite-receipt.json
+          if-no-files-found: error
+          retention-days: 1
+
+  claim-bound-coding:
+    name: Dispatch admitted task through protected Scheduler host
+    needs: [prewrite-admission]
+    # Explicit administrator enablement and a separately approved runner
+    # are prerequisites. A GitHub-hosted ephemeral worker cannot satisfy
+    # the existing protected SQLite claim and credential-isolation contract.
+    if: >-
+      ${{ needs.prewrite-admission.result == 'success' &&
+          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true' }}
+    runs-on: [self-hosted, agent-os-ckr6-protected]
+    environment: agent-os-ckr6-protected
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out default-branch trusted code without credentials
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assert exact canonical default-branch source
+        env:
+          EVENT_SHA: ${{ github.sha }}
+          EVENT_REF: ${{ github.ref }}
+          EXPECTED_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED_REPOSITORY" = "Blummer92/agent-os"
+          test "$EVENT_REF" = "refs/heads/main"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+      - name: Retrieve bounded receipt only from this workflow run
+        uses: actions/download-artifact@v7
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - name: Install verified default-branch runtime before granting token
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Revalidate admission and reserve Scheduler coding claim
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = "self-hosted"
+          python -m agent_os_execution_service.ckr6_actions_protected_host \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json"

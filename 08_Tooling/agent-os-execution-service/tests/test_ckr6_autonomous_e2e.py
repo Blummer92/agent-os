@@ -1,0 +1,1138 @@
+"""Isolated end-to-end proof of the direct CKR6 lifecycle under ONE owner grant.
+
+Everything below the HTTP boundary is production code: ``GitHubRestTransport``
+(reads, run/artifact download, commit statuses, workflow dispatch), the
+existing ``HostGitHubReadTransport`` + ``execution_authorization_source`` owner
+record reader, ``ProtectedApprovalState`` and ``DurableHeadDispatcher`` on real
+SQLite files, the canonical CKR6 bridge engine (NOT monkeypatched), the direct
+producer, run-evidence verifier, and the exact-head aggregate.
+
+Only GitHub itself is simulated (``FakeGitHub`` speaks the REST shapes those
+modules read) and the producer workflow run is simulated by calling the same
+``produce`` entrypoint the workflow invokes. Passing this file does NOT prove
+hosted autonomy: no real Actions run, artifact store, runner group, credential
+or webhook delivery is exercised.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from multiprocessing import get_context
+from threading import Barrier
+import hashlib
+import hmac
+import io
+import json
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+import zipfile
+
+import pytest
+
+from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+
+from agent_os_execution_service.host_github_read_transport import HostGitHubReadTransport
+from agent_os_execution_service.ckr6_production import autonomous_service as service_mod
+from agent_os_execution_service.ckr6_production.autonomous_aggregate import _CONTEXT, _SOURCE
+from agent_os_execution_service.ckr6_production.autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
+from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
+from agent_os_execution_service.ckr6_production.http import HttpResponse
+from agent_os_execution_service.ckr6_production.owner_authorization import (
+    OwnerAuthorizedIntake, owner_authorization_comment, owner_authorization_id,
+    strict_owner_read_json,
+)
+from agent_os_execution_service.ckr6_production.protected_state import ProtectedApprovalState
+from agent_os_execution_service.ckr6_production.task_approval import (
+    ScopedTaskApproval, TaskApprovalBlocked,
+)
+
+REPO, ISSUE, PR, OWNER = "Blummer92/agent-os", 4254, 4255, "Blummer92"
+WRITER = "agent-os-ckr6-status[bot]"
+WRITER_ID = 87000
+OWNER_ID = 32861845
+GATE_FILE = "agent-os-ckr6-mutation-gate.yml"
+VALIDATION_FILE = "agent-os-validation.yml"
+BASE, A, B, C, D = ("0" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40)
+MAIN = "e" * 40
+PARENT = {BASE: None, A: BASE, B: A, C: B, D: BASE, MAIN: None}
+FILES = {A: ["src/a.py"], B: ["src/b.py"], C: ["src/outside.py"], D: ["src/a.py"], MAIN: []}
+BODY = "## Acceptance criteria\n- [ ] Preserve both requirements.\n- [ ] Preserve exact head.\n"
+T0 = datetime(2026, 12, 7, 20, tzinfo=timezone.utc)
+APPROVAL_KEY, RECEIPT_KEY = b"k" * 32, b"r" * 32
+WEBHOOK_SECRET = b"w" * 32
+TOKENS = {"read-token": "agent-os-ckr6-host", "status-token": WRITER}
+
+
+def _ts(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _ancestors(sha):
+    out = []
+    while sha is not None:
+        out.append(sha)
+        sha = PARENT[sha]
+    return out
+
+
+class FakeGitHub:
+    """In-memory GitHub REST surface (HttpClient protocol)."""
+
+    def __init__(self, clock):
+        self.clock = clock
+        self.head = A
+        self.issue_body = BODY
+        self.comments: list[dict] = []
+        self.statuses: dict[str, list[dict]] = {}
+        self.dispatches: list[dict] = []
+        self.runs: dict[int, dict] = {}
+        self.artifacts: dict[int, bytes] = {}
+        self.writes: list[tuple[str, str]] = []
+        self.unauthenticated_artifact_reads = 0
+        self.on_pull_read = None
+        self.pr_comments: list[dict] = []
+        self.checks: dict[tuple[str, str], dict] = {}  # (workflow file, head) -> run
+        self.jobs: dict[int, list[dict]] = {}
+        self.reruns: list[tuple[int, str]] = []
+
+    # ----------------------------------------------------------- helpers
+    def comment(self, author: str, body: str) -> None:
+        self.comments.append({
+            "id": len(self.comments) + 1,
+            "user": {"login": author, "id": OWNER_ID if author == OWNER else 999},
+            "created_at": _ts(self.clock()), "updated_at": _ts(self.clock()), "body": body,
+        })
+
+    def check(self, workflow: str, head: str, conclusion: str = "failure") -> dict:
+        """The provider's pull_request run of a gate workflow for an exact head."""
+        run = self.checks.get((workflow, head))
+        if run is None:
+            run_id = 48000000000 + len(self.checks) + 1
+            run = self.checks[(workflow, head)] = {
+                "id": run_id, "event": "pull_request", "path": f".github/workflows/{workflow}",
+                "head_sha": head, "head_branch": "ckr6-work", "repository": {"full_name": REPO},
+                "pull_requests": [{"number": PR}], "created_at": _ts(self.clock()),
+                "status": "completed", "conclusion": conclusion, "run_attempt": 1,
+            }
+        return run
+
+    def workflow_runs(self, workflow: str, query: dict) -> list[dict]:
+        if workflow == service_mod.PRODUCER_WORKFLOW_FILE:
+            return sorted(self.runs.values(), key=lambda r: -r["id"])
+        head = query.get("head_sha", self.head)
+        if workflow == GATE_FILE:
+            return [self.check(workflow, head)]  # GitHub runs the gate for every push
+        run = self.checks.get((workflow, head))
+        return [] if run is None else [run]
+
+    def _compare(self, base, head):
+        if base in _ancestors(head):
+            path = _ancestors(head)[: _ancestors(head).index(base)]
+            status, merge = ("identical" if base == head else "ahead"), base
+        elif head in _ancestors(base):
+            path, status, merge = [], "behind", head
+        else:
+            merge = next((s for s in _ancestors(head) if s in _ancestors(base)), "f" * 40)
+            path, status = [], "diverged"
+        files = sorted({f for sha in path for f in FILES[sha]})
+        return {"status": status, "base_commit": {"sha": base},
+                "merge_base_commit": {"sha": merge},
+                "files": [{"filename": f, "status": "modified"} for f in files]}
+
+    def pull(self):
+        if self.on_pull_read is not None:
+            self.on_pull_read()
+        side = {"repo": {"full_name": REPO}}
+        files = self._compare(BASE, self.head)["files"]
+        return {"id": 9001, "number": PR, "state": "open", "body": f"Part of #{ISSUE}",
+                "changed_files": len(files),
+                "head": {**side, "ref": "ckr6-work", "sha": self.head},
+                "base": {**side, "ref": "main", "sha": BASE}}
+
+    def new_run(self) -> str:
+        run_id = 47900000000 + len(self.runs) + 1
+        self.runs[run_id] = {
+            "id": run_id, "repository": {"full_name": REPO}, "path": _SOURCE,
+            "display_title": f"ckr6-direct pr-{PR}",
+            "head_branch": "main", "head_sha": MAIN, "event": "workflow_dispatch",
+            "status": "in_progress", "conclusion": None,
+        }
+        return str(run_id)
+
+    def finish_run(self, run_id: str, conclusion: str, artifact: bytes | None) -> None:
+        run = self.runs[int(run_id)]
+        run.update(status="completed", conclusion=conclusion)
+        if artifact is not None:
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(service_mod.RECEIPT_ARTIFACT_MEMBER, artifact)
+            self.artifacts[int(run_id)] = buffer.getvalue()
+
+    def success_heads(self):
+        return [sha for sha, rows in self.statuses.items()
+                if rows and rows[0]["context"] == _CONTEXT and rows[0]["state"] == "success"]
+
+    # ------------------------------------------------------------ server
+    def request(self, method, url, *, headers, body=None):
+        parts = urlsplit(url)
+        path = parts.path
+        if parts.hostname == "pipelines.actions.githubusercontent.com":
+            assert "Authorization" not in headers, "GitHub token leaked to artifact storage"
+            self.unauthenticated_artifact_reads += 1
+            return self._json(200, raw=self.artifacts[int(path.rsplit("/", 1)[1])])
+        assert parts.hostname == "api.github.com"
+        login = TOKENS[headers["Authorization"].removeprefix("Bearer ")]
+        repo = f"/repos/{REPO}"
+        if method == "GET":
+            if path == repo:
+                return self._json(200, {"owner": {"login": OWNER, "id": OWNER_ID, "type": "User"}})
+            query = dict(pair.split("=", 1) for pair in parts.query.split("&") if "=" in pair)
+            if path == f"{repo}/issues/{PR}/comments":
+                return self._json(200, list(self.pr_comments))
+            if path.startswith(f"{repo}/issues/") and path.endswith("/comments") \
+                    and path.split("/")[-2] not in (str(ISSUE), str(PR)):
+                return self._json(200, [])
+            if path == f"{repo}/git/ref/heads/main":
+                return self._json(200, {"ref": "refs/heads/main", "object": {"type": "commit", "sha": MAIN}})
+            if path.startswith(f"{repo}/actions/workflows/") and path.endswith("/runs"):
+                rows = self.workflow_runs(path.split("/")[-2], query)
+                return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
+            if path == f"{repo}/actions/runs":
+                rows = [self.check(GATE_FILE, query["head_sha"])]
+                return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
+            if path == f"{repo}/issues/{ISSUE}":
+                return self._json(200, {"number": ISSUE, "state": "open", "body": self.issue_body})
+            if path == f"{repo}/issues/{ISSUE}/comments":
+                return self._json(200, list(self.comments))
+            if path == f"{repo}/pulls/{PR}":
+                return self._json(200, self.pull())
+            if path.startswith(f"{repo}/compare/"):
+                base, head = path.rsplit("/", 1)[1].split("...")
+                return self._json(200, self._compare(base, head))
+            if path.startswith(f"{repo}/actions/runs/"):
+                rest = path[len(f"{repo}/actions/runs/"):].split("/")
+                run = self.runs.get(int(rest[0])) or next(
+                    (c for c in self.checks.values() if c["id"] == int(rest[0])), None)
+                if run is None:
+                    return self._json(404, {})
+                if rest[1:] == ["jobs"]:
+                    jobs = self.jobs.get(int(rest[0]), [])
+                    return self._json(200, {"total_count": len(jobs), "jobs": jobs})
+                if len(rest) == 1:
+                    return self._json(200, run)
+                rows = [] if int(rest[0]) not in self.artifacts else [{
+                    "id": int(rest[0]), "name": service_mod.RECEIPT_ARTIFACT_NAME,
+                    "expired": False, "size_in_bytes": len(self.artifacts[int(rest[0])]),
+                    "workflow_run": {"id": int(rest[0])}}]
+                return self._json(200, {"total_count": len(rows), "artifacts": rows})
+            if path.startswith(f"{repo}/actions/artifacts/"):
+                artifact = path.split("/")[-2]
+                return HttpResponse(302, {"location": f"https://pipelines.actions.githubusercontent.com/a/{artifact}"}, b"")
+            if path.startswith(f"{repo}/commits/") and path.endswith("/statuses"):
+                return self._json(200, list(self.statuses.get(path.split("/")[-2], [])))
+        if method == "POST":
+            payload = json.loads(body)
+            self.writes.append((login, path))
+            if path.startswith(f"{repo}/statuses/"):
+                sha = path.rsplit("/", 1)[1]
+                row = {"id": len(self.writes), **payload, "creator": {"login": login, "type": "Bot", "id": WRITER_ID}}
+                self.statuses.setdefault(sha, []).insert(0, row)
+                return self._json(201, row)
+            if path.endswith(("/rerun", "/rerun-failed-jobs")):
+                self.reruns.append((int(path.split("/")[-2]), path.rsplit("/", 1)[1]))
+                return self._json(201, {})
+            if path == f"{repo}/actions/workflows/{service_mod.PRODUCER_WORKFLOW_FILE}/dispatches":
+                self.dispatches.append(payload)
+                return HttpResponse(204, {}, b"")
+            if path.endswith("/comments"):
+                raise AssertionError("the autonomous lifecycle must never post a comment")
+        raise AssertionError(f"unexpected {method} {path}")
+
+    @staticmethod
+    def _json(status, value=None, raw=None):
+        return HttpResponse(status, {}, raw if raw is not None else json.dumps(value).encode())
+
+
+class World(SimpleNamespace):
+    def proposal(self, **changes):
+        fields = dict(
+            decision_id="execution-authorization:" + "0" * 64,
+            task_id="task-4254-direct", repository=REPO, issue_number=ISSUE,
+            issue_digest=issue_body_digest(BODY), pr_number=PR,
+            head_ref="ckr6-work", base_ref="main", base_sha=BASE, first_head_sha=A,
+            allowed_paths=("src/a.py", "src/b.py"),
+            approved_at=_ts(T0 - timedelta(hours=1)), expires_at=_ts(T0 + timedelta(days=2)),
+        )
+        fields.update(changes)
+        draft = ScopedTaskApproval(**fields)
+        return ScopedTaskApproval(**{**fields, "decision_id": owner_authorization_id(draft, owner_login=OWNER)})
+
+    def authorize(self, approval, *, author=OWNER, active=True):
+        """The repository owner's ONE original authorization (or its revocation)."""
+        self.gh.comment(author, owner_authorization_comment(approval, owner_login=OWNER,
+                                                            execution_authorized=active))
+
+    def tick(self, seconds=60):
+        self.now[0] += timedelta(seconds=seconds)
+
+    def run_producer(self, conclusion="success"):
+        """Simulate the default-branch producer workflow on the trusted runner."""
+        request = self.gh.dispatches.pop(0)
+        assert request == {"ref": "main", "inputs": {"pr_number": str(PR)}}
+        run_id = self.gh.new_run()
+        produced = []
+        outcome = self.producer.produce(PR, run_id=run_id, write_artifact=produced.append)
+        self.gh.finish_run(run_id, conclusion, produced[0] if produced else None)
+        return outcome
+
+    def cycle(self):
+        """One autonomous head: host detects -> producer run -> host aggregate."""
+        first = self.host.reconcile()
+        assert [o.state for o in first] == ["producer-dispatched"], first
+        produced = self.run_producer()
+        assert produced.state == "awaiting-independent-aggregate", produced
+        self.tick()
+        published = self.host.reconcile()
+        assert [o.state for o in published] == ["verified-current-head"], published
+        return published[0]
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    # The protected producer's new relevance obligation must have an honest,
+    # complete canonical read in this fake-GitHub acceptance environment.
+    # An unavailable real reader remains a blocked outcome in production.
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    monkeypatch.setattr(
+        bridge, "resolve_lesson_read_route",
+        lambda: SimpleNamespace(
+            execute_read=lambda query: {
+                "results": [], "has_more": False, "next_cursor": None,
+            },
+            reason_code="configured-canonical-reader",
+        ),
+    )
+    now = [T0]
+    clock = lambda: now[0]  # noqa: E731
+    gh = FakeGitHub(clock)
+    state = tmp_path / "trusted"
+    state.mkdir(mode=0o700)
+
+    def make_service():
+        read = GitHubRestTransport(gh, repository=REPO, token_source=lambda: "read-token")
+        status = GitHubRestTransport(gh, repository=REPO, token_source=lambda: "status-token")
+        intake = OwnerAuthorizedIntake(
+            transport=HostGitHubReadTransport(read_json=strict_owner_read_json(read.read_json)),
+            key=APPROVAL_KEY, clock=clock)
+        store = ProtectedApprovalState(state / "approvals.db", original_is_active=intake.original_is_active)
+        return service_mod.Ckr6AutonomyService(
+            transport=read, status_transport=status, store=store,
+            dispatcher=DurableHeadDispatcher(state / "heads.db"), intake=intake,
+            approval_key=APPROVAL_KEY, receipt_key=RECEIPT_KEY, clock=clock,
+            status_writer_login=WRITER, status_writer_id=WRITER_ID), store
+
+    host, store = make_service()
+    store.bootstrap()
+    DurableHeadDispatcher(state / "heads.db").bootstrap()
+    producer, _ = make_service()  # separate process sharing the protected volume
+    return World(gh=gh, now=now, host=host, producer=producer, store=store, state=state)
+
+
+def registered(world):
+    approval = world.proposal()
+    world.authorize(approval)
+    world.host.register(approval)
+    return approval
+
+
+# --------------------------------------------------------------- happy path
+def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(world):
+    registered(world)
+    assert len(world.gh.comments) == 1  # the single original owner authorization
+
+    a = world.cycle()
+    assert a.head_sha == A and world.gh.success_heads() == [A]
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == A
+
+    world.gh.head = B  # the agent pushes the next commit; nobody comments
+    world.tick()
+    b = world.cycle()
+    assert b.head_sha == B and sorted(world.gh.success_heads()) == [A, B]
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+    # Zero additional owner commands, CKR6 requests, reruns or re-approvals.
+    assert len(world.gh.comments) == 1
+    assert {login for login, _ in world.gh.writes} == {"agent-os-ckr6-host", WRITER}
+    status_writes = [p for login, p in world.gh.writes if "/statuses/" in p]
+    assert all(login == WRITER for login, p in world.gh.writes if "/statuses/" in p)
+    assert len(status_writes) == 6  # per head: evaluation required, publishing, success
+    assert world.gh.unauthenticated_artifact_reads >= 2
+
+    # Independently re-verify the latest-head result from provider evidence.
+    latest = world.gh.statuses[B][0]
+    digest = latest["description"].removeprefix("ckr6 receipt sha256:")
+    assert world.host.read_status(B, _CONTEXT, "success", digest) is True
+    run = max(world.gh.runs)
+    evidence = world.host.read_trusted_run(str(run))
+    assert evidence["candidate_sha"] == B and evidence["receipt_digest"] == digest
+    assert world.host.reconcile()[0].state == "idle"
+
+
+def test_concurrent_duplicate_wakes_reserve_only_one_producer_dispatch(world, monkeypatch):
+    """Both workers observe due before either reserves; only one may dispatch."""
+    registered(world)
+    # Enqueue without invoking advance so the race is forced at the same head.
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=int(world.now[0].timestamp()))
+    queue = world.host._dispatcher
+    original_due = queue.due_stage
+    both_read_due = Barrier(2)
+
+    def synchronized_due(*, repository, pr_number, now):
+        result = original_due(repository=repository, pr_number=pr_number, now=now)
+        assert result == (A, "produce")
+        both_read_due.wait(timeout=10)
+        return result
+
+    monkeypatch.setattr(queue, "due_stage", synchronized_due)
+    now = int(world.now[0].timestamp())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: world.host.advance(PR, now=now), range(2)))
+    assert sorted(out.state for out in outcomes) == ["idle", "producer-dispatched"]
+    assert world.gh.dispatches == [{"ref": "main", "inputs": {"pr_number": str(PR)}}]
+    assert original_due(repository=REPO, pr_number=PR, now=now) is None
+
+
+@pytest.mark.parametrize("workers", [2, 5, 10, 20])
+def test_parallel_independent_dispatch_connections_reserve_once(world, workers):
+    """All connections observe due before racing the same protected SQLite row."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=now)
+    barrier = Barrier(workers)
+
+    def reserve(_):
+        # Each worker owns a separate dispatcher and SQLite connection.
+        queue = DurableHeadDispatcher(world.state / "heads.db")
+        assert queue.due_stage(repository=REPO, pr_number=PR, now=now) == (A, "produce")
+        barrier.wait(timeout=20)
+        try:
+            queue.record_dispatch(
+                repository=REPO, pr_number=PR, head_sha=A,
+                now=now, until=now + 1800, max_dispatches=10)
+            return "reserved"
+        except DispatchBlocked as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        decisions = list(pool.map(reserve, range(workers)))
+    assert decisions.count("reserved") == 1
+    assert decisions.count("ckr6-dispatch-already-dispatched") == workers - 1
+    assert world.host._dispatcher.due_stage(repository=REPO, pr_number=PR, now=now) is None
+
+
+def _child_reserve_dispatch(db_path, barrier, output, now):
+    """Top-level fork-safe worker: no inherited in-memory dispatcher state."""
+    queue = DurableHeadDispatcher(db_path)
+    try:
+        stage = queue.due_stage(repository=REPO, pr_number=PR, now=now)
+        if stage != (A, "produce"):
+            raise AssertionError(f"unexpected stage: {stage}")
+        barrier.wait(timeout=20)
+        queue.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=now, until=now + 1800, max_dispatches=10)
+        output.put("reserved")
+    except DispatchBlocked as exc:
+        output.put(str(exc))
+    except Exception as exc:
+        output.put(f"unexpected-{type(exc).__name__}")
+
+
+def test_separate_processes_cannot_duplicate_dispatch(world):
+    """Independent processes sharing the protected DB must agree on one intent."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=now)
+    ctx = get_context("fork")
+    workers = 5
+    barrier, output = ctx.Barrier(workers), ctx.Queue()
+    procs = [ctx.Process(
+        target=_child_reserve_dispatch,
+        args=(world.state / "heads.db", barrier, output, now),
+    ) for _ in range(workers)]
+    try:
+        for proc in procs:
+            proc.start()
+        for proc in procs:
+            proc.join(timeout=30)
+        assert all(proc.exitcode == 0 for proc in procs)
+        decisions = [output.get(timeout=3) for _ in procs]
+        assert decisions.count("reserved") == 1
+        assert decisions.count("ckr6-dispatch-already-dispatched") == workers - 1
+    finally:
+        for proc in procs:
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=5)
+        output.close()
+
+
+def test_webhook_wake_and_duplicate_delivery_are_idempotent(world):
+    registered(world)
+    body = json.dumps({"action": "synchronize", "repository": {"full_name": REPO},
+                       "pull_request": {"number": PR, "head": {"sha": D}}}).encode()
+    sig = "sha256=" + hmac.digest(WEBHOOK_SECRET, body, "sha256").hex()
+    for _ in range(2):
+        out = world.host.receive_webhook(body=body, signature=sig, webhook_secret=WEBHOOK_SECRET)
+        assert out.state == "queued" and out.head_sha == A  # live SHA, not event SHA
+    assert len(world.gh.dispatches) == 1
+
+
+# ------------------------------------------------- original authorization
+def test_registration_without_owner_record_is_rejected(world):
+    with pytest.raises(TaskApprovalBlocked, match="authorization-missing"):
+        world.host.register(world.proposal())
+    assert world.store.active_targets() == ()
+
+
+def test_non_owner_record_cannot_authorize(world):
+    approval = world.proposal()
+    world.authorize(approval, author="mallory")
+    with pytest.raises(TaskApprovalBlocked, match="authorization-missing"):
+        world.host.register(approval)
+
+
+def test_proposal_wider_than_owner_record_is_rejected(world):
+    world.authorize(world.proposal())
+    wider = world.proposal(allowed_paths=("src/a.py", "src/b.py", "src/outside.py"))
+    with pytest.raises(TaskApprovalBlocked, match="ckr6-owner-authorization-"):
+        world.host.register(wider)
+
+
+def test_owner_revocation_stops_the_next_head(world):
+    approval = registered(world)
+    world.cycle()
+    world.authorize(approval, active=False)  # owner's revocation record
+    world.gh.head = B
+    world.tick()
+    assert [o.state for o in world.host.reconcile()] == ["withdrawn"]
+    # no new work, and the earlier published result no longer reads as success
+    assert world.gh.dispatches == [] and world.gh.success_heads() == []
+    assert world.gh.statuses[A][0]["state"] == "failure"
+
+
+def test_revocation_between_production_and_publication_blocks_result(world):
+    approval = registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.authorize(approval, active=False)
+    world.tick()
+    world.host.reconcile()
+    assert world.gh.success_heads() == []
+
+
+# ------------------------------------------------------- head progression
+def test_superseded_during_production_only_latest_head_is_accepted(world):
+    registered(world)
+    world.host.reconcile()
+
+    def push_b():
+        world.gh.on_pull_read = None
+        world.gh.head = B
+    calls = []
+    world.gh.on_pull_read = lambda: (calls.append(1), len(calls) == 6 and push_b())
+    blocked = world.run_producer()
+    assert blocked.state == "blocked" and blocked.reason == "ckr6-direct-head-or-grant-changed"
+    world.tick()
+    world.cycle()
+    assert world.gh.success_heads() == [B]
+
+
+def test_stale_prior_head_receipt_is_never_published(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()          # receipt for A is stored
+    world.gh.head = B             # B arrives before the aggregate runs
+    world.tick()
+    out = world.host.reconcile()  # enqueue B supersedes A, B producer requested
+    assert [o.state for o in out] == ["producer-dispatched"] and out[0].head_sha == B
+    assert world.gh.success_heads() == []
+    world.run_producer()
+    world.tick()
+    world.host.reconcile()
+    assert world.gh.success_heads() == [B]
+
+
+@pytest.mark.parametrize("bad_head", [A, D], ids=["rewound", "divergent"])
+def test_rewound_or_divergent_head_after_acceptance_is_rejected(world, bad_head):
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.cycle()
+    world.gh.head = bad_head
+    world.tick()
+    out = world.host.reconcile()
+    assert [o.state for o in out] == ["blocked"]
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+    assert world.gh.dispatches == []
+
+
+def test_out_of_scope_head_is_never_accepted(world):
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.cycle()
+    world.gh.head = C  # touches src/outside.py
+    world.tick()
+    assert [o.state for o in world.host.reconcile()] == ["producer-dispatched"]
+    blocked = world.run_producer()
+    assert (blocked.state, blocked.reason) == ("blocked", "ckr6-direct-approval-unavailable")
+    world.tick()
+    assert world.host.reconcile()[0].state == "idle"
+    assert C not in world.gh.success_heads()
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+
+# ----------------------------------------------- producer evidence / retry
+def test_failed_producer_run_is_reproduced_by_a_new_run(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer(conclusion="failure")
+    world.tick()
+    out = world.host.reconcile()
+    assert out[0].state == "retry-pending" and out[0].reason == "ckr6-aggregate-producer-run-failed"
+    world.tick(3600)
+    world.cycle()
+    assert world.gh.success_heads() == [A] and len(world.gh.runs) == 2
+
+
+def test_in_progress_producer_run_is_retried_not_trusted(world):
+    registered(world)
+    world.host.reconcile()
+    request = world.gh.dispatches.pop(0)
+    run_id = world.gh.new_run()
+    produced = []
+    world.producer.produce(int(request["inputs"]["pr_number"]), run_id=run_id,
+                           write_artifact=produced.append)
+    world.tick()
+    assert world.host.reconcile()[0].state == "retry-pending"
+    world.gh.finish_run(run_id, "success", produced[0])
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+
+
+def test_tampered_artifact_is_rejected(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    run = max(world.gh.runs)
+    data = zipfile.ZipFile(io.BytesIO(world.gh.artifacts[run])).read("receipt.json")
+    forged = data.replace(b'"not-needed"', b'"sufficient"', 1)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("receipt.json", forged)
+    world.gh.artifacts[run] = buffer.getvalue()
+    world.tick()
+    out = world.host.reconcile()
+    assert (out[0].state, out[0].reason) == ("blocked", "ckr6-aggregate-run-untrusted")
+    assert world.gh.success_heads() == []
+
+
+def test_pull_request_target_run_is_not_producer_evidence(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.gh.runs[max(world.gh.runs)]["event"] = "pull_request_target"
+    world.tick()
+    out = world.host.reconcile()
+    assert (out[0].state, out[0].reason) == ("blocked", "ckr6-aggregate-run-untrusted")
+    assert world.gh.success_heads() == []
+
+
+def test_status_from_another_writer_does_not_count(world):
+    registered(world)
+    assert world.host.read_status(A, _CONTEXT, "success", "0" * 64) is False
+    world.gh.statuses[A] = [{"context": _CONTEXT, "state": "success",
+                             "description": "ckr6 receipt sha256:" + "0" * 64,
+                             "creator": {"login": "mallory"}}]
+    assert world.host.read_status(A, _CONTEXT, "success", "0" * 64) is False
+
+
+# ------------------------------------------------------- crash / restart
+def test_crash_after_success_before_queue_completion_recovers_once(world, monkeypatch):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+
+    def crash(*_args, **_kwargs):
+        raise SystemExit("worker killed after success status")
+    monkeypatch.setattr(DurableHeadDispatcher, "completed", crash)
+    with pytest.raises(SystemExit):
+        world.host.reconcile()
+    monkeypatch.undo()
+    assert world.gh.success_heads() == [A]
+    statuses = list(world.gh.statuses[A])
+
+    world.tick(30)
+    assert world.host.reconcile()[0].state == "idle"  # lease still held
+    world.tick(600)  # lease expired: restart recovery
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.gh.statuses[A] == statuses  # no duplicate/downgrading status write
+    assert world.host.reconcile()[0].state == "idle"
+
+
+def test_restart_with_fresh_service_objects_continues(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    # Rebuild every object from the protected volume, as after a host reboot.
+    read = world.host._transport
+    intake = world.host._intake
+    store = ProtectedApprovalState(world.state / "approvals.db", original_is_active=intake.original_is_active)
+    fresh = service_mod.Ckr6AutonomyService(
+        transport=read, status_transport=world.host._status, store=store,
+        dispatcher=DurableHeadDispatcher(world.state / "heads.db"), intake=intake,
+        approval_key=APPROVAL_KEY, receipt_key=RECEIPT_KEY, clock=world.host._clock,
+        status_writer_login=WRITER, status_writer_id=WRITER_ID)
+    assert fresh.reconcile()[0].state == "verified-current-head"
+    assert world.gh.success_heads() == [A]
+
+
+def test_missing_protected_store_is_not_an_empty_approval(world):
+    registered(world)
+    (world.state / "approvals.db").unlink()
+    with pytest.raises(Exception, match="ckr6-protected-source-unavailable"):
+        world.host.reconcile()
+    assert world.gh.dispatches == []
+
+
+def test_receipt_digest_binds_artifact_bytes(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    run = max(world.gh.runs)
+    data = zipfile.ZipFile(io.BytesIO(world.gh.artifacts[run])).read("receipt.json")
+    payload = json.loads(data)["payload"]
+    assert payload["head_sha"] == A and payload["producer_run_id"] == str(run)
+    world.tick()
+    world.host.reconcile()
+    status = world.gh.statuses[A][0]["description"].removeprefix("ckr6 receipt sha256:")
+    expected = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert status == expected  # the published status names exactly this artifact
+
+
+def test_host_status_readback_pins_numeric_writer_id(world):
+    world.gh.statuses[A] = [{
+        "id": 1, "context": _CONTEXT, "state": "pending",
+        "description": "ckr6 receipt sha256:" + "0" * 64,
+        "creator": {"login": WRITER, "type": "Bot", "id": WRITER_ID},
+    }]
+    assert world.host.read_status(A, _CONTEXT, "pending", "0" * 64)
+    world.gh.statuses[A][0]["creator"]["id"] = WRITER_ID + 1
+    assert not world.host.read_status(A, _CONTEXT, "pending", "0" * 64)
+
+def test_advisory_success_recovers_without_rewriting_after_cursor_interruption(world, monkeypatch):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+
+    def interrupt(*_args, **_kwargs):
+        raise SystemExit("worker interrupted before cursor commit")
+
+    monkeypatch.setattr(ProtectedApprovalState, "record_published_head", interrupt)
+    with pytest.raises(SystemExit):
+        world.host.reconcile()
+    monkeypatch.undo()
+    assert world.gh.success_heads() == [A]
+    assert world.store.snapshot(REPO, PR).latest_accepted_head is None
+    observed = list(world.gh.statuses[A])
+
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == A
+    assert world.gh.statuses[A] == observed
+
+
+def test_independent_host_requires_run_revision_on_canonical_main(world):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    run_id = max(world.gh.runs)
+    world.gh.runs[int(run_id)]["head_sha"] = B
+    world.tick()
+    outcome = world.host.reconcile()[0]
+    assert outcome.state == "blocked"
+    assert outcome.reason == "ckr6-aggregate-run-untrusted"
+    assert world.store.snapshot(REPO, PR).latest_accepted_head is None
+    assert world.gh.success_heads() == []
+
+
+def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkeypatch):
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    observed = []
+
+    def refresh(_pr, head):
+        observed.append(head)
+        world.gh.head = B
+
+    monkeypatch.setattr(world.host, "_refresh_checks", refresh)
+    result = world.host.reconcile()[0]
+    assert observed == [A]
+    assert (result.state, result.reason) == (
+        "blocked", "ckr6-aggregate-approval-or-head-changed")
+    assert B not in world.gh.success_heads()
+
+
+def test_protected_reader_refuses_rewind_after_newer_completion(world):
+    registered(world)
+    world.cycle()
+    assert world.host.verify_completed(PR, A).head_sha == A
+
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    writes = list(world.gh.writes)
+    dispatches = list(world.gh.dispatches)
+
+    assert world.host.verify_completed(PR, B).head_sha == B
+
+    world.gh.head = A
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+    with pytest.raises(ValueError, match="approval-or-head-changed"):
+        world.host.verify_completed(PR, B)
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+    assert world.gh.writes == writes
+    assert world.gh.dispatches == dispatches
+
+
+def test_protected_reader_refuses_pending_and_revoked_work(world):
+    approval = registered(world)
+    world.host.reconcile()
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+
+    world.run_producer()
+    world.tick()
+    world.host.reconcile()
+    world.authorize(approval, active=False)
+    with pytest.raises(ValueError, match="revoked"):
+        world.host.verify_completed(PR, A)
+
+
+def test_protected_reader_does_not_accept_broken_producer_receipt(world):
+    registered(world)
+    world.cycle()
+    world.gh.artifacts[max(world.gh.runs)] = b"unavailable bytes"
+    with pytest.raises(ValueError, match="run-unavailable"):
+        world.host.verify_completed(PR, A)
+
+
+def test_protected_pilot_observes_completion_without_accepting_a_rewind(world, monkeypatch, tmp_path, capsys):
+    from scripts import agent_os_trusted_status_publisher as pilot
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    registered(world)
+    world.cycle()
+    run = {
+        "id": 12, "run_attempt": 1, "workflow_id": 123, "head_sha": A,
+        "head_branch": "ckr6-work", "event": "pull_request", "status": "completed",
+        "conclusion": "failure", "path": pilot.SOURCE_PATH, "repository": {"full_name": REPO},
+    }
+    ready = {"number": PR, "head": {"sha": A}}
+    jobs = [{
+        "run_id": 12, "run_attempt": 1, "name": name,
+        "conclusion": "failure" if name == "Agent OS aggregate gate" else "success",
+        "steps": [{"name": step, "conclusion": "success"}
+                  for step in pilot.REQUIRED_STEPS.get(name, ())],
+    } for name in pilot.JOBS]
+    monkeypatch.setattr(pilot, "lookup_pr", lambda *_: ready)
+    monkeypatch.setattr(pilot, "latest_attempt", lambda *_: (12, 1))
+    monkeypatch.setattr(pilot, "changed_paths", lambda *_: {"src/a.py"})
+    monkeypatch.setattr(pilot, "jobs_for_attempt", lambda *_: jobs)
+    monkeypatch.setenv("AGENT_OS_CKR6_AUTONOMY", "enabled")
+
+    def build(_env, *, with_status_writer, verify_status_writer):
+        assert not with_status_writer
+        assert verify_status_writer
+        return world.host
+
+    monkeypatch.setattr(autonomous_cli, "build_service", build)
+    event = tmp_path / "run-event.json"
+    event.write_text(json.dumps({"workflow_run": run}))
+    args = ["--repository", REPO, "--event", str(event), "--protected-ckr6-shadow"]
+    writes = list(world.gh.writes)
+    assert pilot.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "shadow-verified"
+    assert world.gh.writes == writes
+
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    world.gh.head = A
+    writes = list(world.gh.writes)
+    assert pilot.main(args) == 1
+    assert json.loads(capsys.readouterr().out)["state"] is None
+    assert world.gh.writes == writes
+
+
+def test_protected_reader_rechecks_head_after_final_state_read(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    lookup = world.host._dispatcher.read_latest_completed_receipt
+    reads = 0
+
+    def rewind_after_final_read(**kwargs):
+        nonlocal reads
+        record = lookup(**kwargs)
+        reads += 1
+        if reads == 2:
+            world.gh.head = A
+        return record
+
+    monkeypatch.setattr(world.host._dispatcher, "read_latest_completed_receipt",
+                        rewind_after_final_read)
+    with pytest.raises(ValueError, match="approval-or-head-changed"):
+        world.host.verify_completed(PR, B)
+    assert reads == 2
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+
+def test_cursor_remote_readback_does_not_hold_queue_writer(world, monkeypatch):
+    import sqlite3
+
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    record = ProtectedApprovalState.record_published_head
+    acquired = []
+
+    def checked_record(self, *args, verify_published, **kwargs):
+        def readback():
+            # No sleeps: another connection can briefly take the same SQLite
+            # write lock that a second PR would need while provider I/O runs.
+            with sqlite3.connect(world.host._dispatcher._file, timeout=0) as con:
+                con.execute("BEGIN IMMEDIATE")
+                acquired.append(True)
+                con.rollback()
+            return verify_published()
+
+        return record(self, *args, verify_published=readback, **kwargs)
+
+    monkeypatch.setattr(ProtectedApprovalState, "record_published_head", checked_record)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert acquired == [True]
+    assert world.host.verify_completed(PR, A).head_sha == A
+
+
+def test_busy_queue_at_cursor_commit_rolls_back_and_can_retry(world, monkeypatch):
+    from contextlib import contextmanager
+    import sqlite3
+
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    queue = world.host._dispatcher
+    fence = queue.cursor_fence
+
+    @contextmanager
+    def busy_fence(claim):
+        with sqlite3.connect(queue._file, timeout=0) as con:
+            con.execute("BEGIN IMMEDIATE")
+            with fence(claim):
+                yield
+
+    monkeypatch.setattr(queue, "cursor_fence", busy_fence)
+    outcome = world.host.reconcile()[0]
+    assert (outcome.state, outcome.reason) == (
+        "retry-pending", "ckr6-aggregate-publication-unconfirmed")
+    assert world.store.snapshot(REPO, PR).latest_accepted_head is None
+    assert world.gh.success_heads() == [A]  # advisory only
+    statuses = list(world.gh.statuses[A])
+    monkeypatch.undo()
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.gh.statuses[A] == statuses
+    assert world.host.verify_completed(PR, A).head_sha == A
+
+@pytest.mark.parametrize("change", ["missing", "pending", "wrong-receipt", "untrusted-writer"])
+def test_protected_reader_requires_current_authenticated_status(world, change):
+    registered(world)
+    world.cycle()
+    latest = world.gh.statuses[A][0]
+    if change == "missing":
+        world.gh.statuses.pop(A)
+    elif change == "pending":
+        latest["state"] = "pending"
+    elif change == "wrong-receipt":
+        latest["description"] = "ckr6 receipt sha256:" + "0" * 64
+    else:
+        latest["creator"]["id"] = 41898282
+    writes = list(world.gh.writes)
+    with pytest.raises(ValueError, match="ckr6-aggregate-success-unconfirmed"):
+        world.host.verify_completed(PR, A)
+    assert world.gh.writes == writes
+
+
+def test_protected_reader_rechecks_base_after_status_readback(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    pull = world.gh.pull
+    read_status = world.host.read_status
+
+    def changed_base():
+        result = pull()
+        result["base"]["sha"] = "f" * 40
+        return result
+
+    def read_then_change_base(*args):
+        confirmed = read_status(*args)
+        monkeypatch.setattr(world.gh, "pull", changed_base)
+        return confirmed
+
+    monkeypatch.setattr(world.host, "read_status", read_then_change_base)
+    with pytest.raises(ValueError, match="ckr6-aggregate-approval-or-head-changed"):
+        world.host.verify_completed(PR, A)
+
+
+def test_protected_reader_rechecks_issue_after_status_readback(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    assert world.host.verify_completed(PR, A).head_sha == A
+    read_status = world.host.read_status
+
+    def read_then_change_issue(*args):
+        confirmed = read_status(*args)
+        world.gh.issue_body += "\n- [ ] Additional approval criterion\n"
+        return confirmed
+
+    monkeypatch.setattr(world.host, "read_status", read_then_change_issue)
+    writes = list(world.gh.writes)
+    with pytest.raises(ValueError, match="ckr6-aggregate-approval-or-head-changed"):
+        world.host.verify_completed(PR, A)
+    assert world.gh.writes == writes
+
+
+def test_protected_reader_rechecks_queue_after_final_provider_read(world, monkeypatch):
+    registered(world)
+    world.cycle()
+    queue = world.host._dispatcher
+    transport = world.host._transport
+    lookup = queue.read_latest_completed_receipt
+    read_pull = transport.read_pull
+    reads = 0
+    queued = []
+
+    def count_completed_reads(**kwargs):
+        nonlocal reads
+        record = lookup(**kwargs)
+        reads += 1
+        return record
+
+    def read_with_concurrent_successor(pr_number):
+        pull = read_pull(pr_number)
+        if reads == 2 and not queued:
+            # Record a successor as the final provider read returns its snapshot.
+            world.gh.head = B
+            queued.append(B)
+            assert queue.enqueue_current(
+                transport=transport, repository=REPO, pr_number=PR,
+                issue_number=ISSUE, now=int(world.now[0].timestamp())) == B
+        return pull
+
+    monkeypatch.setattr(queue, "read_latest_completed_receipt", count_completed_reads)
+    monkeypatch.setattr(transport, "read_pull", read_with_concurrent_successor)
+    writes = list(world.gh.writes)
+    with pytest.raises(ValueError, match="ckr6-dispatch-head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+    assert queued == [B]
+    assert world.gh.writes == writes
+
+
+def test_trusted_admission_cli_requires_latest_protected_completion(world, monkeypatch, tmp_path, capsys):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+    from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+
+    registered(world)
+    world.cycle()
+
+    def build(_env, *, with_status_writer, verify_status_writer):
+        assert not with_status_writer and verify_status_writer
+        return world.host
+
+    class Reader:
+        def __init__(self, *, token_provider):
+            pass
+
+        def read_head_observed_at(self, *_args):
+            return _ts(T0)
+
+        def read_issue_comments(self, repository, issue):
+            assert repository == REPO
+            return list(world.gh.comments) if issue == ISSUE else []
+
+    monkeypatch.setattr(cli, "build_service", build)
+    monkeypatch.setattr(gate, "PaginatedIssueCommentReader", Reader)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled"}
+    event = tmp_path / "event.json"
+
+    def candidate(pull):
+        event.write_text(json.dumps({"pull_request": pull}))
+
+    def decide():
+        writes = list(world.gh.writes)
+        code = cli.main(["trusted-admission", "--event", str(event)], env=env)
+        result = json.loads(capsys.readouterr().out)
+        assert world.gh.writes == writes
+        return code, result
+
+    first = world.gh.pull()
+    candidate(first)
+    assert decide() == (0, gate.GateDecision(True, gate.ADMITTED, operation="issue-start",
+                                             status="not-needed").as_dict())
+
+    candidate(dict(first, body=f"Part of #{ISSUE + 1}"))
+    code, result = decide()
+    assert code == 1 and result["admitted"] is False
+
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    candidate(world.gh.pull())
+    assert decide()[0] == 0
+
+    world.gh.head = A
+    candidate(first)
+    code, result = decide()
+    assert code == 1 and result["admitted"] is False
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+
+
+def test_trusted_completion_cannot_override_manual_denial():
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    manual = gate.GateDecision(False, gate.BOUNDARY_BLOCKED)
+    def unexpected(*args):
+        pytest.fail("protected completion must not run after an explicit denial")
+
+    assert gate.apply_direct_evidence(
+        manual, env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
+        repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A,
+        protected_completion=unexpected) == manual

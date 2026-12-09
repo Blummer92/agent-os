@@ -420,6 +420,9 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
         run_id is not None
         and bindings.completion_store is not None
         and receipt_recorded
+        # Preserve main's unresolved workspace lease/recovery barrier.
+        # Do not release the outer claim before independent reconciliation.
+        and "workspace.reconciliation-pending" not in _reason_values(pilot_result)
     ):
         _release_claim_quietly(bindings.completion_store, handoff_id, run_id)
     return _pilot_evidence(

@@ -49,6 +49,7 @@ WORKFLOW = ROOT / ".github/workflows/agent-os-ckr6.yml"
 _REPORTER_COMMAND = re.compile(
     r"(python3?\s+(?:scripts/ckr6_failure_postback\.py|-m\s+agent_os_execution_service\.ckr6_github_bridge))"
     r'((?:\s+--[\w-]+\s+(?:"[^"|;&\s]*"|[\w.-]+))+)'
+    r'(\s+>\s+"\$RUNNER_TEMP/agent-os-ckr6/postback\.json")?'
 )
 _FLAG_PAIR = re.compile(r'(--[\w-]+)\s+("[^"|;&\s]*"|[\w.-]+)')
 # Exact arguments of each reporter as the workflow passes them today. A flag
@@ -109,7 +110,16 @@ def _emits(step: dict) -> bool:
     if match is None:
         return False
     pairs = _FLAG_PAIR.findall(match.group(2))
-    expected = _EXPECTED_ARGS[re.sub(r"\s+", " ", match.group(1)).split(" ", 1)[1]]
+    reporter = re.sub(r"\s+", " ", match.group(1)).split(" ", 1)[1]
+    expected = _EXPECTED_ARGS[reporter]
+    capture = match.group(3) or ""
+    if reporter == "-m agent_os_execution_service.ckr6_github_bridge":
+        # Capture the server-created postback ID for producer attestation.
+        # Reject all other redirections, shell wrappers and command chaining.
+        if capture != ' > "$RUNNER_TEMP/agent-os-ckr6/postback.json"':
+            return False
+    elif capture:
+        return False
     condition = re.sub(r"\s", "", str(step["if"])) if "if" in step else None
     token = re.sub(r"\s", "", str(step.get("env", {}).get("GITHUB_TOKEN", "")))
     return (
@@ -243,6 +253,20 @@ def test_every_reporter_invocation_is_reliably_shaped() -> None:
         for step in job.get("steps", []):
             if _names_reporter(step):
                 assert _emits(step), f"{name}:{step.get('name')} names a reporter it cannot be shown to run"
+
+
+def test_postback_capture_is_exact_and_cannot_be_repointed() -> None:
+    steps = _workflow()["jobs"]["execute"]["steps"]
+    postback = next(
+        step for step in steps if step.get("name") == "Post bounded CKR6 result to issue"
+    )
+    assert _emits(postback)
+    for modified in (
+        postback["run"].replace("postback.json\"", "unbound.json\""),
+        postback["run"].replace(' > "$RUNNER_TEMP/agent-os-ckr6/postback.json"', " || true"),
+        postback["run"] + "\nexit 0",
+    ):
+        assert not _emits({**postback, "run": modified})
 
 
 def test_execute_failure_with_a_working_runtime_has_two_emitters_so_dedupe_decides() -> None:

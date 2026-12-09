@@ -703,6 +703,18 @@ def test_shared_reader_rejects_comment_edit_between_scans() -> None:
     assert len(calls) == 4
 
 
+def test_shared_reader_rejects_out_of_order_comment_ids() -> None:
+    reader = GitHubIssueCommentReader(
+        token_provider=_StaticProvider(),
+        http_get=lambda url, headers: (
+            200, json.dumps([{"id": 9}, {"id": 8}]).encode(),
+        ),
+    )
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+
+
 def test_shared_reader_rejects_duplicate_ids_across_pages() -> None:
     page_one = [{"id": i, "body": "first"} for i in range(1, 101)]
     page_two = [{"id": 100, "body": "duplicate"}]

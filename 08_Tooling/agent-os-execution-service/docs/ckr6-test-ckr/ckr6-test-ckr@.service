@@ -1,0 +1,23 @@
+[Unit]
+Description=Read-only CKR6 qualification for test-ckr PR %i
+After=network-online.target
+Wants=network-online.target
+ConditionPathIsExecutable=/opt/ckr6-test-ckr/venv/bin/python
+
+[Service]
+Type=oneshot
+User=ckr6-test-ckr
+Group=ckr6-test-ckr
+WorkingDirectory=/var/lib/ckr6-test-ckr
+EnvironmentFile=/etc/ckr6-test-ckr/read.env
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ckr6-test-ckr
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=8min
+ExecStart=/opt/ckr6-test-ckr/venv/bin/python -I -m agent_os_execution_service.ckr6_production.sandbox_local produce %i
+ExecStart=/opt/ckr6-test-ckr/venv/bin/python -I -m agent_os_execution_service.ckr6_production.sandbox_local verify-next %i

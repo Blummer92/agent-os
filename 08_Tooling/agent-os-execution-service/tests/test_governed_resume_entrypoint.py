@@ -739,6 +739,51 @@ def test_failed_dispatch_releases_the_claim_and_records_nothing(tmp_path):
     assert len(dispatched) == 2
 
 
+def test_external_worker_reconciliation_retains_outer_handoff_claim(tmp_path):
+    """A Pilot hold cannot become a second handoff/workspace dispatch."""
+    from agent_os_execution_service.invocation_completion_receipt import (
+        InvocationCompletionStore,
+    )
+
+    store = InvocationCompletionStore.for_store_root(tmp_path / "store")
+    (tmp_path / "store" / "invocations").mkdir(parents=True)
+    dispatched = []
+
+    def dispatch(pilot_input):
+        dispatched.append(pilot_input)
+        return PilotResult(
+            status="quarantined",
+            reason_codes=(
+                "executor.possible-partial-effects",
+                "workspace.reconciliation-pending",
+                "lease.release-withheld-unproven-termination",
+            ),
+            lease_released=False,
+            workspace_filesystem_cleaned=False,
+            workspace_metadata_cleaned=False,
+            termination_confirmed=False,
+            validation_attempted=False,
+            validation_passed=False,
+        )
+
+    first = json.loads(run_governed_resume(
+        ["--handoff-id", H],
+        bindings=_admitted_bindings(dispatch, completion_store=store, claim_wait_seconds=0),
+    ))
+    assert first["status"] == "quarantined"
+    assert first["retained_lease"] is True
+    assert store.find_claim(H) is not None
+    assert store.find_completed(H) is None
+
+    second = json.loads(run_governed_resume(
+        ["--handoff-id", H],
+        bindings=_admitted_bindings(dispatch, completion_store=store, claim_wait_seconds=0),
+    ))
+    assert second["status"] == "blocked"
+    assert second["reason_codes"] == ["invocation-already-claimed"]
+    assert len(dispatched) == 1
+
+
 def test_dispatch_exception_retains_claim_until_outcome_is_reconciled(tmp_path):
     from agent_os_execution_service.invocation_completion_receipt import (
         InvocationCompletionStore,

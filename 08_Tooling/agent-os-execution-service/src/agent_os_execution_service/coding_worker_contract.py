@@ -48,6 +48,34 @@ class CodingWorkerStatus(str, Enum):
     EXECUTION_FAILURE = "execution-failure"
 
 
+_REQUEST_AUTHORITY_FIELDS = (
+    "execution_authorized",
+    "merge_authorized",
+    "closure_authorized",
+    "external_writes_authorized",
+)
+_RESULT_AUTHORITY_FIELDS = (
+    "execution_authorized",
+    "validation_authorized",
+    "ready_for_review_authorized",
+    "merge_authorized",
+    "closure_authorized",
+    "external_writes_authorized",
+)
+
+
+def _strip_fixed_false_authorities(
+    payload: dict[str, object], names: tuple[str, ...]
+) -> dict[str, object]:
+    for name in names:
+        if payload[name] is not False:
+            raise ValueError(f"{name} must be false")
+    values = dict(payload)
+    for name in names:
+        values.pop(name)
+    return values
+
+
 def _text(name: str, value: object, maximum: int = MAX_TEXT_BYTES) -> str:
     if type(value) is not str:
         raise TypeError(f"{name} must be an exact string")
@@ -178,22 +206,7 @@ class CodingWorkerRequest:
     def from_dict(cls, payload: object) -> "CodingWorkerRequest":
         if type(payload) is not dict or set(payload) != {item.name for item in fields(cls)}:
             raise ValueError("coding-worker request contains unknown or missing fields")
-        for name in (
-            "execution_authorized",
-            "merge_authorized",
-            "closure_authorized",
-            "external_writes_authorized",
-        ):
-            if payload[name] is not False:
-                raise ValueError(f"{name} must be false")
-        values = dict(payload)
-        for name in (
-            "execution_authorized",
-            "merge_authorized",
-            "closure_authorized",
-            "external_writes_authorized",
-        ):
-            values.pop(name)
+        values = _strip_fixed_false_authorities(payload, _REQUEST_AUTHORITY_FIELDS)
         values["operation"] = CodingWorkerOperation(values["operation"])
         values["allowed_paths"] = tuple(values["allowed_paths"])
         values["forbidden_paths"] = tuple(values["forbidden_paths"])
@@ -280,20 +293,7 @@ class CodingWorkerResult:
     def from_dict(cls, payload: object) -> "CodingWorkerResult":
         if type(payload) is not dict or set(payload) != {item.name for item in fields(cls)}:
             raise ValueError("coding-worker result contains unknown or missing fields")
-        authority_fields = (
-            "execution_authorized",
-            "validation_authorized",
-            "ready_for_review_authorized",
-            "merge_authorized",
-            "closure_authorized",
-            "external_writes_authorized",
-        )
-        for name in authority_fields:
-            if payload[name] is not False:
-                raise ValueError(f"{name} must be false")
-        values = dict(payload)
-        for name in authority_fields:
-            values.pop(name)
+        values = _strip_fixed_false_authorities(payload, _RESULT_AUTHORITY_FIELDS)
         values["status"] = CodingWorkerStatus(values["status"])
         for name in (
             "files_inspected",

@@ -105,3 +105,75 @@ def test_store_module_performs_no_network_or_process_effects() -> None:
             imported.add(node.module)
     forbidden = ("subprocess", "socket", "requests", "urllib", "google.cloud", "boto", "github")
     assert not any(any(token in name.lower() for token in forbidden) for name in imported)
+
+
+def test_route_store_capacity_and_idempotent_retry(tmp_path, monkeypatch) -> None:
+    import agent_os_execution_service.route_decision_store as store
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreCapacityExceeded
+
+    monkeypatch.setattr(store, "MAX_ROUTE_DECISIONS", 1)
+    first = _decision()
+    second = _decision(requested_operation="different-operation")
+    original = append_route_decision(tmp_path, first)
+    with pytest.raises(CheckpointStoreCapacityExceeded, match="at capacity"):
+        append_route_decision(tmp_path, second)
+    retry = append_route_decision(tmp_path, first)
+    assert retry.already_present is True
+    assert retry.path == original.path
+
+
+def test_route_store_rejects_oversized_records_before_creating_directory(
+    tmp_path, monkeypatch
+) -> None:
+    import agent_os_execution_service.route_decision_store as store
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreCapacityExceeded
+
+    monkeypatch.setattr(store, "MAX_ROUTE_DECISION_BYTES", 1)
+    with pytest.raises(CheckpointStoreCapacityExceeded, match="per-record size bound"):
+        append_route_decision(tmp_path, _decision())
+    assert not (tmp_path / "route-decisions").exists()
+
+
+@pytest.mark.parametrize("payload", (b"not-json", b"\xff", b"[]", b'{"tampered":true}'))
+def test_route_store_rejects_corrupt_records(tmp_path, payload) -> None:
+    value = _decision()
+    path = append_route_decision(tmp_path, value).path
+    path.write_bytes(payload)
+    with pytest.raises(CheckpointStoreIntegrityConflict):
+        load_route_decision(tmp_path, value.decision_id)
+
+
+def test_route_store_rejects_symlinked_record(tmp_path) -> None:
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreUnavailable
+
+    value = _decision()
+    path = append_route_decision(tmp_path, value).path
+    path.unlink()
+    path.symlink_to(tmp_path / "missing-target")
+    with pytest.raises(CheckpointStoreUnavailable):
+        load_route_decision(tmp_path, value.decision_id)
+
+
+def test_route_store_concurrent_distinct_appends_respect_capacity(tmp_path, monkeypatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    import agent_os_execution_service.route_decision_store as store
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreCapacityExceeded
+
+    monkeypatch.setattr(store, "MAX_ROUTE_DECISIONS", 1)
+    barrier = Barrier(2, timeout=10)
+    decisions = (_decision(), _decision(requested_operation="other-operation"))
+
+    def attempt(decision):
+        barrier.wait()
+        try:
+            append_route_decision(tmp_path, decision)
+        except CheckpointStoreCapacityExceeded:
+            return "capacity"
+        return "ok"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = tuple(pool.map(attempt, decisions))
+    assert sorted(outcomes) == ["capacity", "ok"]
+    assert len(list((tmp_path / "route-decisions").glob("*.json"))) == 1
