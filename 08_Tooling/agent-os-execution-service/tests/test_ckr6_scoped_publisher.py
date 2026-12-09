@@ -3,6 +3,7 @@
 The qualified host must supply an independent live grant source and a
 separate Git transport. A fake publisher here is a composition test only.
 """
+import hashlib
 import os
 from unittest.mock import Mock
 import pytest
@@ -21,6 +22,13 @@ from test_ckr6_actions_prewrite import event
 from test_ckr6_actions_receipt_guard import admitting_receipt
 
 
+_VERIFIED_BYTES = b"independently verified coding-worker content\\n"
+
+
+def _verified_git_blob_sha(data):
+    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + bytes((0,)) + data).hexdigest()
+
+
 def prepared(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "prewrite_decision",
                         lambda *_a, **_k: admitting_receipt())
@@ -33,7 +41,7 @@ def prepared(tmp_path, monkeypatch):
         branch="agent/2425-test",
         expected_head_sha=worker_request.base_sha,
         allowed_paths=(path,),
-        entries=(GitTreeEntry(path, "100644", "blob", "b" * 40),),
+        entries=(GitTreeEntry(path, "100644", "blob", _verified_git_blob_sha(_VERIFIED_BYTES)),),
         message="test publication",
         invocation_id=worker_request.request_id,
     )
@@ -70,7 +78,7 @@ def do_publish(repo, request, claim, result, atomic, confirm,
         scheduler_claim=claim, worker_request=request, worker_result=result,
         repository=repo, github_reader=reader, ckr6_reader=object(),
         verified_worker_readback=lambda *_: True,
-        read_verified_blob_entries=lambda *_: atomic.entries,
+        read_verified_file_bytes=lambda *_: {e.path: (e.mode, _VERIFIED_BYTES) for e in atomic.entries},
         current_publish_grant=current_grant,
         atomic_request=atomic, confirmation=confirm,
         git_transport=github_transport or Mock(),
@@ -174,7 +182,7 @@ def test_different_blob_same_path_is_refused(tmp_path, monkeypatch):
                 github_reader=type("Reader", (), {"read_pull": lambda *_: {}})(),
                 ckr6_reader=object(),
                 verified_worker_readback=lambda *_: True,
-                read_verified_blob_entries=lambda *_: trusted_entries,
+                read_verified_file_bytes=lambda *_: {e.path: (e.mode, _VERIFIED_BYTES) for e in trusted_entries},
                 current_publish_grant=lambda: grant(claim, result, forged),
                 atomic_request=forged, confirmation=confirm,
                 git_transport=git,
@@ -202,7 +210,7 @@ def test_changed_mode_same_blob_is_refused(tmp_path, monkeypatch):
                 repository=repo,
                 github_reader=type("Reader", (), {"read_pull": lambda *_: {}})(),
                 ckr6_reader=object(), verified_worker_readback=lambda *_: True,
-                read_verified_blob_entries=lambda *_: atomic.entries,
+                read_verified_file_bytes=lambda *_: {e.path: (e.mode, _VERIFIED_BYTES) for e in atomic.entries},
                 current_publish_grant=lambda: grant(claim, result, mode_swapped),
                 atomic_request=mode_swapped, confirmation=confirm,
                 git_transport=git,
