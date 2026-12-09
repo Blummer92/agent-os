@@ -172,7 +172,7 @@ def publish_scoped_result(
         grant_oid = grant.get("authorization_oid") if type(grant) is dict else None
         if (type(grant_oid) is not str
                 or re.fullmatch(r"[0-9a-f]{40}", grant_oid) is None):
-            raise PublicationBlocked("ckr6-publish-authorization-ref-unbound")
+            raise PublicationBlocked("ckr6-publish-owner-grant-missing")
         expected = {
             "authorized": True,
             "authorization_ref": authorization_ref,
