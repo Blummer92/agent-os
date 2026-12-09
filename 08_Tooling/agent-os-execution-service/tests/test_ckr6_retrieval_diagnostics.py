@@ -385,15 +385,41 @@ def test_main_cli_writes_sanitized_diagnostics_next_to_trusted_result(monkeypatc
 
 def test_workflow_artifact_manifest_preserves_trusted_result_and_diagnostics():
     from pathlib import Path
+    import yaml
+
     root = Path(__file__).resolve().parents[3]
-    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
-    upload = workflow.split("- name: Publish bounded CKR6 evidence", 1)[1].split(
-        "- name: Post bounded CKR6 result to issue", 1
-    )[0]
-    assert upload.count("uses: actions/upload-artifact@v7") == 1
-    assert "${{ runner.temp }}/agent-os-ckr6/result.json" in upload
-    assert "${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json" in upload
-    assert "if-no-files-found: warn" in upload
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    )
+    steps = workflow["jobs"]["execute"]["steps"]
+    by_name = {step["name"]: step for step in steps}
+    names = list(by_name)
+
+    # Exact producer proof cannot be published before the comment is posted
+    # and its server-created ID is bound to the canonical result bytes.
+    assert names.index("Post bounded CKR6 result to issue") < names.index(
+        "Bind CKR6 result to exact producer and posted comment"
+    ) < names.index("Publish exact producer attestation artifact")
+
+    result = by_name["Publish exact result artifact"]
+    proof = by_name["Publish exact producer attestation artifact"]
+    diagnostic = by_name["Publish sanitized retrieval diagnostics"]
+
+    for upload, expected_name, expected_path in (
+        (result, "agent-os-ckr6-result-", "${{ runner.temp }}/agent-os-ckr6/result.json"),
+        (proof, "agent-os-ckr6-proof-", "${{ runner.temp }}/agent-os-ckr6/producer-attestation.json"),
+        (diagnostic, "agent-os-ckr6-diagnostics-", "${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json"),
+    ):
+        assert upload["uses"] == "actions/upload-artifact@v7"
+        assert upload["with"]["name"].startswith(expected_name)
+        assert upload["with"]["path"] == expected_path
+        assert upload["with"]["retention-days"] == 3
+
+    assert result["with"]["if-no-files-found"] == "error"
+    assert proof["with"]["if-no-files-found"] == "error"
+    assert diagnostic["with"]["if-no-files-found"] == "ignore"
+    assert result["if"] == proof["if"] == "${{ success() }}"
+    assert diagnostic["if"] == "${{ always() }}"
 
 
 def _issue_start_envelope():

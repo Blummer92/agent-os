@@ -1,0 +1,77 @@
+name: Agent OS CKR6 Prewrite Adversarial QA
+
+# This workflow qualifies candidate PR code only as read-only test input.
+# It cannot dispatch coding, mutate the repository, or attest production activation.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/agent-os-ckr6-prewrite.yml"
+      - ".github/workflows/agent-os-ckr6-prewrite-qa.yml"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_receipt_guard.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_mutation_replay.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_verification.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py"
+      - "08_Tooling/agent-os-execution-service/tests/_scheduler_coding_worker_fixtures.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
+      - ".github/workflows/agent-os-ckr6-prewrite.yml"
+      - "scripts/agent_os_github_git_objects/transport.py"
+      - "tests/agent_os_github_git_objects/test_transport.py"
+
+permissions: {}
+
+jobs:
+  ck6-prewrite-qa:
+    name: CKR6 prewrite adversarial tests (exact head)
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout candidate at exact SHA without write credentials
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Install existing runtime and test tools
+        run: |
+          python -m pip install --disable-pip-version-check pytest
+          python -m pip install --disable-pip-version-check \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Run adversarial prewrite and shared CKR6 result tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_receipt_guard.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_mutation_replay.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_verification.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_mutation_gate.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
+            tests/agent_os_github_git_objects/test_transport.py

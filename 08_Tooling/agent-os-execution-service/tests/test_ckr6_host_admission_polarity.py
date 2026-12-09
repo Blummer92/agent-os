@@ -29,6 +29,8 @@ def _admitted(flag: bool) -> bool:
         "status": "sufficient" if flag else "insufficient",
         "selected_lesson_ids": ["LL-1"] if flag else [],
         "substantial_hypothesis_admissible": flag,
+        "retrieval_required": True,
+        "notion_read_performed": True,
     }
     return bridge.ckr6_result_admits_boundary(result)
 

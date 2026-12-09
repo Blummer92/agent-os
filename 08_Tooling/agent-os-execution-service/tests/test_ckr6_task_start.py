@@ -482,12 +482,12 @@ def test_comment_snapshot_requires_stable_canonical_count(counts, expected):
 def test_complete_multipage_snapshot_preserves_ambiguity():
     connector = FakeConnector()
     connector.issue["comments"] = 101
-    first = [{"id": i} for i in range(100, 199)] + [result_comment()]
+    first = [{"id": i} for i in range(100, 199)] + [result_comment(comment_id=199)]
     seen = []
 
     def read_page(_issue, page):
         seen.append(page)
-        return first if page == 1 else [result_comment(comment_id=53, selected_lesson_ids=["LL-9"])]
+        return first if page == 1 else [result_comment(comment_id=200, selected_lesson_ids=["LL-9"])]
 
     observation = connector.start(read_comment_page=read_page)
     assert observation.reason == "result-refused"
