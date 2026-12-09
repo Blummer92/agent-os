@@ -150,6 +150,30 @@ def _parse_comment_records(status: int, body: bytes, *, label: str = "comment re
     return [dict(item) for item in records]
 
 
+_COMMENT_PAGE_SIZE = 100
+_MAX_COMMENT_PAGES = 50
+
+
+def read_bounded_comment_pages(fetch_page, *, require_unique_ids=False):
+    """Exhaust bounded comment pages, refusing incomplete or unstable reads."""
+    records, seen = [], set()
+    for page in range(1, _MAX_COMMENT_PAGES + 1):
+        batch = fetch_page(page)
+        if (type(batch) is not list or len(batch) > _COMMENT_PAGE_SIZE
+                or any(not isinstance(item, Mapping) for item in batch)):
+            raise ValueError("comment-population-incomplete")
+        if require_unique_ids:
+            ids = [item.get("id") for item in batch]
+            if (any(type(value) is not int or value <= 0 for value in ids)
+                    or len(set(ids)) != len(ids) or seen.intersection(ids)):
+                raise ValueError("comment-population-incomplete")
+            seen.update(ids)
+        records.extend(dict(item) for item in batch)
+        if len(batch) < _COMMENT_PAGE_SIZE:
+            return records
+    raise ValueError("comment-population-incomplete")
+
+
 class GitHubIssueCommentReader:
     """Bounded read-only reader for one repository's issue comments."""
 
@@ -182,14 +206,24 @@ class GitHubIssueCommentReader:
         if type(issue_number) is not int or isinstance(issue_number, bool) or issue_number < 1:
             raise ValueError("issue_number must be a positive integer")
         token = self._read_token()
-        url = (
-            f"{GITHUB_API_BASE_URL}/repos/{repository}/issues/{issue_number}"
-            "/comments?per_page=100"
-        )
-        status, body = self._http_get(
-            url, _READ_HEADERS | {"Authorization": "Bearer " + token},
-        )
-        return _parse_comment_records(status, body)
+
+        def fetch_page(page: int) -> list[dict[str, object]]:
+            url = (
+                f"{GITHUB_API_BASE_URL}/repos/{repository}/issues/{issue_number}"
+                f"/comments?per_page={_COMMENT_PAGE_SIZE}"
+                + (f"&page={page}" if page > 1 else "")
+            )
+            status, body = self._http_get(
+                url, _READ_HEADERS | {"Authorization": "Bearer " + token},
+            )
+            return _parse_comment_records(status, body)
+
+        try:
+            return read_bounded_comment_pages(fetch_page, require_unique_ids=True)
+        except ValueError:
+            raise GitHubIssueCommentReadUnavailable(
+                "github-api-unexpected-response", "comment pagination population incomplete",
+            ) from None
 
     def read_issue_comment(self, repository: str, comment_id: int) -> dict[str, object]:
         """Return ONE issue-comment record fetched by its exact GitHub id.
