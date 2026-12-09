@@ -1,0 +1,179 @@
+"""Opt-in protected-host composition of #722 Claude Code with the Scheduler claim.
+
+Only the existing Scheduler's claimed dispatch may reach the bounded POSIX
+process runner. A protected host owns its separate durable receipt reader/writer,
+current Git/workspace readback, provider attestation, and task admission.
+This module does not register a CLI adapter, discover credentials, authorize
+a new task, provide a recovery retry, or accept worker assertions as QA.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
+from workflow_scheduler.execution.posix_process_adapter import run_bounded_posix_process
+
+from .coding_worker_claude_adapter import (
+    build_claude_coding_worker_invocation,
+    normalize_claude_coding_worker_result,
+)
+from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult
+from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerWorkspaceReadback:
+    """Host-observed facts, never copied from a provider result or task payload."""
+
+    repository: str
+    base_sha: str
+    workspace_identity: str
+    changed_paths: tuple[str, ...]
+
+
+class ProtectedClaudeCodingWorkerHost:
+    """One claim-bound Claude implementation stage and read-only recovery seam.
+
+    The receipt ports must be durable and host-owned; the workspace port must
+    observe the real checkout independently of the provider. No self-reported
+    changed paths or locally fabricated receipts qualify as verification.
+    """
+
+    def __init__(
+        self,
+        *,
+        request: CodingWorkerRequest,
+        workflow_id: str,
+        expected_owner: str,
+        implementation_packet: Mapping[str, object],
+        packet_source_fingerprint: str,
+        source_identity_fingerprint: str,
+        executable_path: str,
+        observed_version: str,
+        authenticated: bool,
+        working_directory: str,
+        receipt_writer: Callable[[CodingWorkerRequest, CodingWorkerResult], None],
+        receipt_reader: Callable[[CodingWorkerRequest], CodingWorkerResult | None],
+        workspace_reader: Callable[[CodingWorkerRequest], CodingWorkerWorkspaceReadback],
+        timeout_seconds: float = 120.0,
+        max_turns: int = 8,
+        environment: dict[str, str] | None = None,
+    ) -> None:
+        if type(request) is not CodingWorkerRequest:
+            raise TypeError("exact CodingWorkerRequest required")
+        if not callable(receipt_writer) or not callable(receipt_reader) or not callable(workspace_reader):
+            raise TypeError("separate protected receipt and workspace readback ports are required")
+        if type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 300:
+            raise ValueError("timeout_seconds must be within the bounded policy")
+        if environment is not None and (
+            type(environment) is not dict
+            or any(type(key) is not str or type(value) is not str for key, value in environment.items())
+        ):
+            raise TypeError("environment must be a protected-host string mapping")
+        self.request = request
+        self._receipt_writer = receipt_writer
+        self._receipt_reader = receipt_reader
+        self._workspace_reader = workspace_reader
+        self._timeout_seconds = timeout_seconds
+        self._environment = dict(environment) if environment is not None else None
+        self.invocation = build_claude_coding_worker_invocation(
+            request=request,
+            implementation_packet=implementation_packet,
+            packet_source_fingerprint=packet_source_fingerprint,
+            source_identity_fingerprint=source_identity_fingerprint,
+            executable_path=executable_path,
+            observed_version=observed_version,
+            authenticated=authenticated,
+            working_directory=working_directory,
+            max_turns=max_turns,
+        )
+        self.adapter = GovernedCodingWorkerTaskAdapter(
+            request=request,
+            workflow_id=workflow_id,
+            expected_owner=expected_owner,
+            invoke=self._invoke,
+            verify=self._verify,
+        )
+
+    def _readback_identity(self, observation: object) -> bool:
+        request = self.request
+        return (
+            type(observation) is CodingWorkerWorkspaceReadback
+            and observation.repository == request.repository
+            and observation.base_sha == request.base_sha
+            and observation.workspace_identity == request.workspace_identity
+            and type(observation.changed_paths) is tuple
+            and all(type(p) is str and p and not p.startswith("/") and "\\" not in p
+                    and all(part not in ("", ".", "..") for part in p.split("/"))
+                    for p in observation.changed_paths)
+            and len(set(observation.changed_paths)) == len(observation.changed_paths)
+        )
+
+    def _invoke(self, request: CodingWorkerRequest) -> CodingWorkerResult:
+        if request is not self.request:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-host-request-mismatch")
+        # This read is after the Scheduler's durable dispatch reservation.
+        # A dirty/wrong checkout never authorizes launching a provider.
+        baseline = self._workspace_reader(request)
+        if not self._readback_identity(baseline) or baseline.changed_paths:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-host-preflight-unconfirmed")
+        native = self.invocation.native_invocation
+        try:
+            outcome = run_bounded_posix_process(
+                native.argv,
+                cwd=native.working_directory,
+                env=self._environment,
+                timeout_seconds=self._timeout_seconds,
+                max_output_bytes=65_536,
+            )
+        except Exception:
+            # An error after attempted spawn can conceal live side effects.
+            raise ExternalExecutionOutcomeUncertain("coding-worker-native-outcome-uncertain") from None
+        if (
+            not outcome.started
+            or not outcome.termination_confirmed
+            or not outcome.child_exit_observed
+            or not outcome.communication_completed
+            or outcome.stdout_truncated
+            or outcome.stderr_truncated
+        ):
+            raise ExternalExecutionOutcomeUncertain("coding-worker-native-termination-unconfirmed")
+        try:
+            result = normalize_claude_coding_worker_result(
+                request=request,
+                invocation_id=native.invocation_id,
+                exit_code=outcome.return_code,
+                stdout=outcome.stdout_text.encode("utf-8"),
+                stderr=outcome.stderr_text.encode("utf-8"),
+                timed_out=outcome.timeout_observed,
+            )
+            # The host receipt is committed BEFORE Scheduler stage settlement.
+            # Losing its acknowledgment leaves the original claim held.
+            self._receipt_writer(request, result)
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
+        return result
+
+    def _verify(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        if request is not self.request or type(result) is not CodingWorkerResult:
+            return False
+        # Distinct host-owned receipt and Git/workspace reads; never rely on
+        # the provider's assertions to prove the changed-path set.
+        recorded = self._receipt_reader(request)
+        observed = self._workspace_reader(request)
+        return (
+            type(recorded) is CodingWorkerResult
+            and recorded == result
+            and self._readback_identity(observed)
+            and set(observed.changed_paths) == set(result.files_changed)
+        )
+
+    def reconcile(self, repository: object, *, claim_token: str) -> bool:
+        """Read only the original host receipt; never relaunch the worker."""
+        return self.adapter.reconcile(
+            repository, claim_token=claim_token, read_result=self._receipt_reader,
+        )
+
+
+__all__ = ["CodingWorkerWorkspaceReadback", "ProtectedClaudeCodingWorkerHost"]
