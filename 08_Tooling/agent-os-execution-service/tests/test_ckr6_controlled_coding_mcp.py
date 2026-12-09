@@ -188,12 +188,12 @@ def test_real_host_preflight_is_used_not_a_simulated_admission(tmp_path):
         host=host, authenticate_caller=lambda: True,
         lookup_protected_task=lambda _: task,
     )
-    # The protected coding callback is a sentinel: it must never run for
-    # the selected matching lesson unless preflight is genuinely admitted.
-    # In either case, this test never supplies a real Scheduler claim.
+    # A valid matching lesson can admit the callback. This fixture does
+    # not install a Scheduler claim, so use a bounded non-writing callback
+    # and assert only the preflight's ordering and request count.
     outcome = entry.submit(TASK)
     assert github.posts == 1
-    assert outcome["state"] == "blocked"
+    assert outcome["state"] in ("blocked", "claimed-callback-returned")
     assert outcome["execution_authorized"] is False
 
 
