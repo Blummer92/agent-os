@@ -167,6 +167,48 @@ def install_controlled_coding_entrypoint(entrypoint: ControlledCodingEntrypoint)
     _INSTALLED = entrypoint
 
 
+def scheduler_claimed_dispatch(
+    *, repository: object, audit_logger: object, adapter: object,
+    expected_task_id: str,
+) -> Callable[[TrustedCoderHost, TaskSession, VerifiedTaskHead], None]:
+    """Use the Scheduler's existing durable claim/settlement, never Noop.
+
+    A protected host supplies the preconfigured adapter. This factory does
+    not accept a task, action, path or adapter name from the MCP caller.
+    Unknown or uncertain outcomes are NOT considered successful coding.
+    """
+    from workflow_scheduler.adapters import TaskAdapter
+    from workflow_scheduler.execution.executor import Executor
+    from workflow_scheduler.models import TaskMode, TaskStatus
+    from workflow_scheduler.repository import SQLiteRepository
+
+    if (not isinstance(repository, SQLiteRepository)
+            or not isinstance(adapter, TaskAdapter)
+            or type(expected_task_id) is not str
+            or not _TASK_ID.fullmatch(expected_task_id)):
+        raise SubmissionBlocked("controlled-scheduler-composition-invalid")
+    from workflow_scheduler.adapters.noop_adapter import NoopAdapter
+    if isinstance(adapter, NoopAdapter):
+        raise SubmissionBlocked("controlled-scheduler-noop-refused")
+    executor = Executor(adapter=adapter, repository=repository, audit_logger=audit_logger)
+
+    def dispatch(host: TrustedCoderHost, session: TaskSession, head: VerifiedTaskHead) -> None:
+        task = repository.get_task(expected_task_id)
+        if (task is None or task.id != expected_task_id
+                or session.metadata.task_id != expected_task_id
+                or task.mode is not TaskMode.PRODUCTION
+                or task.production_ready is not True
+                or task.status is not TaskStatus.APPROVED
+                or task.lease_lock is not None):
+            raise SubmissionBlocked("controlled-scheduler-task-not-ready")
+        # Existing Executor.execute performs the stop-condition checks and
+        # atomic claim before calling the protected host-provided adapter.
+        result = executor.execute(task)
+        if result.success is not True or result.status != "pass":
+            raise SubmissionBlocked("controlled-scheduler-outcome-unverified")
+    return dispatch
+
+
 def protected_task_lookup(
     *, store: ProtectedApprovalState, intake: OwnerAuthorizedIntake,
     approval_key: bytes, transport: object, clock: Callable,
