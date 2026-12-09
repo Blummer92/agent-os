@@ -70,3 +70,24 @@ def test_receipt_cli_missing_or_malformed_file_refuses(tmp_path):
     assert main(["--event", str(incoming), "--receipt", str(outgoing)]) == 1
     outgoing.write_text("not JSON", encoding="utf-8")
     assert main(["--event", str(incoming), "--receipt", str(outgoing)]) == 1
+
+
+
+def test_worker_composition_rejects_missing_protected_claim():
+    from agent_os_execution_service.ckr6_actions_receipt_guard import require_claim_bound_worker
+    with pytest.raises(ValueError, match="claim-unbound"):
+        require_claim_bound_worker(
+            admitting_receipt(), event(),
+            scheduler_claim=None, worker_request=None,
+            provider_invoke=lambda _: None, verify_result=lambda *_: True,
+        )
+
+
+def test_worker_composition_rejects_unverified_prewrite_before_provider():
+    from agent_os_execution_service.ckr6_actions_receipt_guard import require_claim_bound_worker
+    with pytest.raises(ValueError, match="prewrite-refused"):
+        require_claim_bound_worker(
+            {**admitting_receipt(), "admitted": False}, event(),
+            scheduler_claim=None, worker_request=None,
+            provider_invoke=lambda _: None, verify_result=lambda *_: True,
+        )

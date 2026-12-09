@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Mapping
 from pathlib import Path
 
 from .ckr6_actions_prewrite import PrewriteBlocked, _event_identity
@@ -65,3 +64,57 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+
+def require_claim_bound_worker(
+    receipt: object,
+    event: object,
+    *,
+    scheduler_claim: object,
+    worker_request: object,
+    provider_invoke: object,
+    verify_result: object,
+) -> object:
+    """Construct the existing durable-claim adapter only with trusted inputs.
+
+    This does not execute a worker or grant a write. The caller must run the
+    adapter through workflow_scheduler.execution.Executor on a durable
+    SQLiteRepository, not call execute() or _execute_worker_stage() directly.
+    """
+    if not receipt_is_admitted(receipt, event):
+        raise ValueError("ckr6-worker-prewrite-refused")
+    if not callable(provider_invoke) or not callable(verify_result):
+        raise ValueError("ckr6-worker-provider-unavailable")
+    if type(scheduler_claim) is not dict or set(scheduler_claim) != {
+        "workflow_id", "task_id", "owner", "request_id", "repository",
+        "pr_number", "head_sha", "issue_number",
+    }:
+        raise ValueError("ckr6-worker-claim-unbound")
+    from .coding_worker_contract import CodingWorkerRequest
+    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+
+    if type(worker_request) is not CodingWorkerRequest:
+        raise ValueError("ckr6-worker-request-invalid")
+    if (
+        scheduler_claim["repository"] != "Blummer92/agent-os"
+        or scheduler_claim["pr_number"] != receipt["pr_number"]
+        or scheduler_claim["head_sha"] != receipt["head_sha"]
+        or scheduler_claim["issue_number"] != receipt["linked_issue_number"]
+        or scheduler_claim["request_id"] != worker_request.request_id
+        or scheduler_claim["task_id"] != worker_request.task_id
+        or worker_request.repository != scheduler_claim["repository"]
+        or worker_request.base_sha != receipt["head_sha"]
+        or type(scheduler_claim["workflow_id"]) is not str
+        or not scheduler_claim["workflow_id"].strip()
+        or type(scheduler_claim["owner"]) is not str
+        or not scheduler_claim["owner"].strip()
+    ):
+        raise ValueError("ckr6-worker-claim-mismatch")
+    return GovernedCodingWorkerTaskAdapter(
+        request=worker_request,
+        workflow_id=scheduler_claim["workflow_id"],
+        expected_owner=scheduler_claim["owner"],
+        invoke=provider_invoke,
+        verify=verify_result,
+    )

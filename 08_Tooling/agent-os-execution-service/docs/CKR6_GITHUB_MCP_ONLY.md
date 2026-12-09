@@ -77,6 +77,14 @@ all writing/execution/merge authority flags to be false, and fails if the
 receipt is missing or `admitted` is anything other than literal `true`.
 The receipt verifier prevents a forced-green CLI process status from being
 mistaken for admission; it does not confer worker or write authority.
+The provider-neutral adapter composition in `ckr6_actions_receipt_guard`
+rejects a missing claim, missing worker provider, invalid request, or
+misbound repository/issue/PR/head/task before constructing the existing
+`GovernedCodingWorkerTaskAdapter`. This is a fail-closed integration seam,
+not a deployed Actions worker. Only the existing Scheduler Executor with
+durable SQLite claim reservation can invoke the adapter. No protected
+Scheduler store, provider runtime, or worker credential has been deployed
+into the prewrite workflow.
 
 This is **not** a working coding dispatch. There is no Actions coding job
 or provider-neutral worker in the repository's existing Stage 1 Actions
