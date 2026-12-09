@@ -313,9 +313,14 @@ class InMemoryGitWriter:
         )
 
     def update_ref(self, repo, *, branch, commit_sha, force=False):
+        raise AssertionError("protected publisher must not fall back to REST update_ref")
+
+    def update_ref_cas(self, repo, *, branch, commit_sha,
+                       expected_old_sha, force=False):
         from scripts.agent_os_github_git_objects.models import GitRefSnapshot
         assert branch == self.branch and force is False
         assert commit_sha == self.commit_sha
+        assert expected_old_sha == self.head
         self.mutations.append("update_ref")
         self.head = commit_sha
         return GitRefSnapshot(repo, branch, self.head)
@@ -375,5 +380,35 @@ def test_revocation_during_real_atomic_writer_before_ref_update(tmp_path, monkey
             )
         assert git.mutations == ["create_tree", "create_commit"]
         assert git.head == original_head
+    finally:
+        repo.close()
+
+
+def test_protected_publisher_refuses_transport_without_exact_cas(tmp_path, monkeypatch):
+    from scripts.agent_os_github_git_objects.atomic_commit import (
+        prepare_atomic_commit_from_blobs,
+    )
+    monkeypatch.setattr(publisher, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    monkeypatch.setattr(publisher, "_pr_binding", lambda *_a: (2425, "agent/2425-test"))
+    repo, req, claim, result, atomic, _ = prepared(tmp_path, monkeypatch)
+    git = InMemoryGitWriter(atomic)
+    original = git.head
+    plan, _ = prepare_atomic_commit_from_blobs(atomic, git)
+    assert plan is not None
+    confirm = AtomicCommitConfirmation(
+        invocation_id=atomic.invocation_id,
+        operation_fingerprint=plan.operation_fingerprint,
+        repository=atomic.repository, branch=atomic.branch,
+        expected_head_sha=atomic.expected_head_sha, confirmed=True,
+    )
+    git.update_ref_cas = None
+    try:
+        with pytest.raises(publisher.PublicationBlocked,
+                           match="atomic-ref-update-unavailable"):
+            do_publish(repo, req, claim, result, atomic, confirm,
+                       current_grant=lambda: grant(claim, result, atomic),
+                       github_transport=git)
+        assert git.head == original
+        assert git.mutations == ["create_tree", "create_commit"]
     finally:
         repo.close()
