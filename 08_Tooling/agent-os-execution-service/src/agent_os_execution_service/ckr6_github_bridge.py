@@ -57,10 +57,6 @@ RESULT_FIELDS = frozenset({
     "retry_reentry_outcome",
     "lesson_disposition",
     "reason_codes",
-    # The postback attaches its trusted Actions run identity; its matching
-    # result.json artifact supplies independently read provider evidence.
-    "producer_run_id",
-    "producer_run_attempt",
     "selected_lesson_ids",
     "selected_lessons",
     "materiality_source",
