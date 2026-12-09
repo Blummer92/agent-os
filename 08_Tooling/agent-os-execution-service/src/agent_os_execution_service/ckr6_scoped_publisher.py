@@ -7,6 +7,7 @@ It reuses the existing two-phase, exact-path, non-force Git object writer.
 from __future__ import annotations
 
 from collections.abc import Callable
+import hashlib
 from typing import Any
 
 from .ckr6_actions_prewrite import _pr_binding, prewrite_decision
@@ -32,7 +33,7 @@ def publish_scoped_result(
     github_reader: Any,
     ckr6_reader: Any,
     verified_worker_readback: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
-    read_verified_blob_entries: Callable[[CodingWorkerRequest, CodingWorkerResult], object],
+    read_verified_file_bytes: Callable[[CodingWorkerRequest, CodingWorkerResult], object],
     current_publish_grant: Callable[[], object],
     atomic_request: Any,
     confirmation: Any,
@@ -66,7 +67,7 @@ def publish_scoped_result(
             or type(atomic_request) is not AtomicCommitRequest
             or type(confirmation) is not AtomicCommitConfirmation
             or not callable(verified_worker_readback)
-            or not callable(read_verified_blob_entries)
+            or not callable(read_verified_file_bytes)
             or not callable(current_publish_grant)):
         raise PublicationBlocked("ckr6-publish-inputs-untrusted")
     task = repository.get_task(worker_request.task_id)
@@ -95,23 +96,6 @@ def publish_scoped_result(
         raise PublicationBlocked("ckr6-publish-claim-not-settled")
     if verified_worker_readback(worker_request, worker_result) is not True:
         raise PublicationBlocked("ckr6-publish-worker-unverified")
-    # Read exact Git blob identities from the independently trusted workspace
-    # verifier, NEVER from worker output or the caller's proposed Git request.
-    # Paths alone cannot authorize publication of different file contents or
-    # an executable-mode change.
-    try:
-        independently_verified_entries = read_verified_blob_entries(
-            worker_request, worker_result,
-        )
-    except Exception:
-        raise PublicationBlocked("ckr6-publish-blob-evidence-unavailable") from None
-    if (type(independently_verified_entries) is not tuple
-            or any(type(entry) is not GitTreeEntry for entry in independently_verified_entries)
-            or independently_verified_entries != atomic_request.entries
-            or tuple(entry.path for entry in independently_verified_entries)
-                != atomic_request.allowed_paths):
-        raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
-
     pr, head = receipt["pr_number"], receipt["head_sha"]
     if (atomic_request.repository != worker_request.repository
             or atomic_request.expected_head_sha != head
@@ -129,6 +113,37 @@ def publish_scoped_result(
                 for forbidden in worker_request.forbidden_paths
             ) for path in worker_result.files_changed)):
         raise PublicationBlocked("ckr6-publish-scope-mismatch")
+
+    # Independently read the actual bytes and modes from a protected,
+    # immutable workspace snapshot. Calculate Git object SHA-1 in this
+    # trusted process; never accept the worker/caller's claimed blob IDs.
+    try:
+        verified_files = read_verified_file_bytes(worker_request, worker_result)
+    except Exception:
+        raise PublicationBlocked("ckr6-publish-blob-evidence-unavailable") from None
+    if (type(verified_files) is not dict
+            or set(verified_files) != set(atomic_request.allowed_paths)
+            or len(verified_files) > 64):
+        raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
+    independently_verified_entries = []
+    total_size = 0
+    for path in atomic_request.allowed_paths:
+        item = verified_files[path]
+        if type(item) is not tuple or len(item) != 2:
+            raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
+        mode, data = item
+        if (mode not in ("100644", "100755") or type(data) is not bytes
+                or len(data) > 4 * 1024 * 1024):
+            raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
+        total_size += len(data)
+        if total_size > 16 * 1024 * 1024:
+            raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
+        git_data = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+        independently_verified_entries.append(
+            GitTreeEntry(path, mode, "blob", hashlib.sha1(git_data).hexdigest())
+        )
+    if tuple(independently_verified_entries) != atomic_request.entries:
+        raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
 
     def fresh() -> None:
         from .ckr6_actions_prewrite import PrewriteBlocked
