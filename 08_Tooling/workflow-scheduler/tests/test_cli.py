@@ -481,3 +481,48 @@ def test_nonproduction_workflow_with_production_task_can_use_real_adapter(
     assert result["status"] != "pass"
     assert recorder.task_ids == []
     assert cli.repository.get_task("task-1").status is TaskStatus.APPROVAL_PENDING
+
+
+@pytest.mark.parametrize("workflow_mode,task_field", [
+    ("Production", None),
+    ("Draft", "mode"),
+    ("Gate", "production_ready"),
+])
+@pytest.mark.parametrize("reopen", [False, True], ids=["direct", "reopened"])
+def test_public_executor_refuses_simulated_production_before_claim(
+    cli_factory, tmp_path, workflow_data, workflow_mode, task_field, reopen,
+):
+    """Direct dispatch and restart cannot bypass the CLI simulation guard."""
+    workflow_data["mode"] = workflow_mode
+    if task_field is not None:
+        workflow_data["tasks"][0][task_field] = (
+            "Production" if task_field == "mode" else True
+        )
+    writer = cli_factory()
+    created = writer.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    worker = cli_factory() if reopen else writer
+    noop = worker.executor.adapter
+    original = worker.repository.get_task("task-1")
+    result = worker.executor.execute(original)
+    persisted = worker.repository.get_task("task-1")
+    assert result.status == "blocked"
+    assert "production_adapter_required" in result.blockers
+    assert noop.get_execution_log() == []
+    assert persisted.status is TaskStatus.DRAFT
+    assert persisted.lease_lock is None
+
+
+def test_public_executor_preserves_nonproduction_real_adapter_path(
+    cli, tmp_path, workflow_data,
+):
+    """A genuine adapter still executes ordinary Draft work."""
+    created = cli.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    recorder = RecordingAdapter()
+    cli.executor.adapter = recorder
+    task = cli.repository.get_task("task-1")
+    result = cli.executor.execute(task)
+    assert result.success is True
+    assert recorder.task_ids == ["task-1"]
+    assert cli.repository.get_task("task-1").status is TaskStatus.COMPLETED
