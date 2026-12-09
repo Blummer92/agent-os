@@ -129,6 +129,7 @@ def run_production_authorized_validation(
         approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
             packet=packet, capsule=view, issue_reader=issue_reader,
             repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
         if approval_stage.projection is None:
             raise ProductionAuthorizedValidationCallerError("projection-incomplete")
