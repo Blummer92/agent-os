@@ -193,7 +193,7 @@ def test_public_caller_uses_canonical_approval_and_fails_closed(monkeypatch, ent
         capsule = NS(
             candidate_packet=packet, checkpoint_id="checkpoint",
             required_environment_spec=NS(required_environment_id="environment"),
-            validation_bundle_json="{}",
+            validation_bundle_json="{}", validation_plan_id="plan",
         )
         route = NS(
             selected_route=publication.ExecutorRoute.CHATGPT_GOVERNED_RUNNER,
@@ -289,6 +289,7 @@ def test_current_approval_uses_exact_canonical_preparation_and_blocks_error(monk
     result = publication.prepare_current_candidate_approval(
         packet=packet, capsule=capsule, issue_reader=reader,
         repository_reader=repository_reader, observation=observation, now="now",
+        approval_rebuilder=rebuild,
     )
     assert result == ("approval", "proposal", "plan", "state")
     assert calls == [
@@ -305,6 +306,7 @@ def test_current_approval_uses_exact_canonical_preparation_and_blocks_error(monk
         publication.prepare_current_candidate_approval(
             packet=packet, capsule=capsule, issue_reader=reader,
             repository_reader=repository_reader, observation=observation, now="now",
+            approval_rebuilder=rebuild,
         )
     assert not calls
 
