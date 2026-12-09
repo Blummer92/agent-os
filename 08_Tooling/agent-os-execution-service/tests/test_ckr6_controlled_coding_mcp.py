@@ -188,8 +188,9 @@ def test_real_host_preflight_is_used_not_a_simulated_admission(tmp_path):
         host=host, authenticate_caller=lambda: True,
         lookup_protected_task=lambda _: task,
     )
-    # This exercises the actual CKR6 preflight and its real result-consumer
-    # contract, without allowing any worker launch in the test.
+    # The protected coding callback is a sentinel: it must never run for
+    # the selected matching lesson unless preflight is genuinely admitted.
+    # In either case, this test never supplies a real Scheduler claim.
     outcome = entry.submit(TASK)
     assert github.posts == 1
     assert outcome["state"] == "blocked"
