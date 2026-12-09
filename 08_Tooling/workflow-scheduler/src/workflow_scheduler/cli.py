@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from workflow_scheduler.adapters import NoopAdapter
+from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.audit.audit_logger import AuditHistoryError
 from workflow_scheduler.dependencies import DependencyResolver
@@ -67,7 +68,13 @@ def _compute_batch_rollup(member_statuses: List[TaskStatus]) -> str:
 class WorkflowSchedulerCLI:
     """Command-line interface for Workflow Scheduler."""
 
-    def __init__(self, db_path: str = "workflow_scheduler.db", max_workers: int = 1):
+    def __init__(
+        self,
+        db_path: str = "workflow_scheduler.db",
+        max_workers: int = 1,
+        *,
+        adapter: TaskAdapter | None = None,
+    ):
         """Initialize CLI with database backend.
 
         Args:
@@ -76,10 +83,18 @@ class WorkflowSchedulerCLI:
                 dependency-ready pass in run_workflow (default 1 = fully
                 sequential; only the "run" command's --max-workers flag
                 sets this above 1). Must be >= 1.
+            adapter: An already-constructed, host-bound TaskAdapter. Only a
+                trusted in-process caller may supply this dependency. The
+                ordinary command-line entrypoint intentionally keeps NoopAdapter
+                and remains unable to execute Production workflows by default.
+                Supplying an adapter does not grant admission or accept its
+                worker/QA evidence; the Scheduler retains all normal guards.
         """
+        if adapter is not None and not isinstance(adapter, TaskAdapter):
+            raise TypeError("host-bound adapter must implement TaskAdapter")
         self.repository = SQLiteRepository(db_path)
         self.audit_logger = AuditLogger(repository=self.repository)
-        self.adapter = NoopAdapter()
+        self.adapter = adapter if adapter is not None else NoopAdapter()
         self.executor = Executor(
             adapter=self.adapter,
             repository=self.repository,
