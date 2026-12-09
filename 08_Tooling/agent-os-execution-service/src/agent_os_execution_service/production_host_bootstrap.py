@@ -280,33 +280,6 @@ def build_subprocess_verifier_runner(
     return run
 
 
-def resolve_host_runtime_inputs(
-    *,
-    configuration: ProductionHostConfiguration | None,
-    evaluated_at: str | None,
-    transport: object | None,
-    run_verifier: object | None,
-    error_type: type[RuntimeError],
-    configuration_loader: Callable[[], ProductionHostConfiguration],
-    clock: Callable[[], str],
-    transport_factory: Callable[[], object],
-    verifier_factory: Callable[[], object],
-) -> tuple[ProductionHostConfiguration, str, object, object]:
-    """Reuse host input validation without hiding caller-owned factories.
-
-    Explicit injected factories preserve each production entrypoint's test
-    hooks and ensure caller-specific errors remain unchanged.
-    """
-    config = configuration or configuration_loader()
-    if type(config) is not ProductionHostConfiguration:
-        raise error_type("host-configuration-malformed")
-    now = evaluated_at or clock()
-    parse_canonical_utc(now)
-    github = transport or transport_factory()
-    verifier = run_verifier or verifier_factory()
-    return config, now, github, verifier
-
-
 def assemble_host_repository_observation(
     *,
     stdout: str,
