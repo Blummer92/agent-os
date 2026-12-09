@@ -166,3 +166,24 @@ def test_host_rejects_bad_timeout_and_missing_ports():
             receipt_writer=lambda *_: None, receipt_reader=lambda *_: None,
             workspace_reader=lambda *_: None, timeout_seconds=301,
         )
+
+
+def test_oversized_claude_prompt_rejected_before_worker_claim():
+    from workflow_scheduler.execution.posix_process_adapter import MAX_ARGUMENT_BYTES
+
+    with pytest.raises(ValueError, match="bounded POSIX argv limits"):
+        ProtectedClaudeCodingWorkerHost(
+            request=worker_request(),
+            workflow_id="workflow-4267",
+            expected_owner="system",
+            implementation_packet={"objective": "x" * MAX_ARGUMENT_BYTES},
+            packet_source_fingerprint="1" * 64,
+            source_identity_fingerprint="2" * 64,
+            executable_path="/usr/local/bin/claude",
+            observed_version="2.1.233",
+            authenticated=True,
+            working_directory="/workspace/agent-os",
+            receipt_writer=lambda *_: None,
+            receipt_reader=lambda *_: None,
+            workspace_reader=lambda *_: None,
+        )
