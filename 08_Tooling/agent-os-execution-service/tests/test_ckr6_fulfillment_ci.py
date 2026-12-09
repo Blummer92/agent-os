@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import COMPLETE_ASSESSMENT_NOT_NEEDED_REASON
 from agent_os_execution_service import ckr6_fulfillment_ci as ci
 from agent_os_execution_service.ckr6_lesson_fulfillment import (
     LandingSubject, check_lesson_fulfillment,
@@ -96,8 +97,14 @@ NO_MATCH = _result(status="insufficient", reason_codes=["no-relevant-candidate"]
                    selected_lessons=[], substantial_hypothesis_admissible=False,
                    handoff_projection={"known_facts": ["coding-knowledge-selection-basis:no-relevant-signal"],
                                        "prior_decisions": [], "allowed_inspect_first": [], "stop_conditions": []})
-NOT_NEEDED = _result(status="not-needed", reason_codes=["knowledge-not-needed"], selected_lesson_ids=[],
-                     selected_lessons=[], notion_read_performed=False, retrieval_required=False)
+# #4254: the producer's only issue-start not-needed is a completed independent
+# assessment of a complete canonical snapshot.
+NOT_NEEDED = _result(status="not-needed", reason_codes=[COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+                     selected_lesson_ids=[], selected_lessons=[],
+                     materiality_source="independent-assessment-required")
+LEGACY_ZERO_READ_NOT_NEEDED = _result(status="not-needed", reason_codes=["knowledge-not-needed"],
+                                      selected_lesson_ids=[], selected_lessons=[],
+                                      notion_read_performed=False, retrieval_required=False)
 MISSING = object()
 
 
@@ -213,10 +220,13 @@ def test_b_verified_complete_no_match_passes(tmp_path):
 
 
 def test_b2_verified_not_needed_passes(tmp_path):
-    not_needed = _result(status="not-needed", reason_codes=["knowledge-not-needed"], selected_lesson_ids=[],
-                         selected_lessons=[], notion_read_performed=False, retrieval_required=False)
-    check, _, _ = run(tmp_path, build_routes(result=not_needed))
+    check, _, _ = run(tmp_path, build_routes(result=copy.deepcopy(NOT_NEEDED)))
     assert (check.passed, check.reason) == (True, "verified-complete-no-match")
+
+
+def test_b2_legacy_zero_read_not_needed_is_stale_and_red(tmp_path):
+    check, _, _ = run(tmp_path, build_routes(result=copy.deepcopy(LEGACY_ZERO_READ_NOT_NEEDED)))
+    assert (check.passed, check.reason) == (False, "lookup-unavailable")
 
 
 @pytest.mark.parametrize("mutate", ["comments-502", "comments-transport", "no-result", "token-absent", "token-blank",
@@ -678,9 +688,21 @@ def test_no_match_with_other_selection_basis_is_red(tmp_path):
     assert run(tmp_path, build_routes(result=result))[0].reason == "lookup-unavailable"
 
 
-def test_not_needed_that_performed_a_read_is_red(tmp_path):
-    result = _result(status="not-needed", reason_codes=["knowledge-not-needed"], selected_lesson_ids=[],
-                     selected_lessons=[], notion_read_performed=True, retrieval_required=False)
+@pytest.mark.parametrize("changes", [
+    {"notion_read_performed": False}, {"retrieval_required": False},
+    {"notion_read_performed": None}, {"retrieval_required": None},
+    {"materiality_source": "caller-asserted-material"}, {"selected_lesson_ids": ["LL-1"]},
+], ids=["denies-read", "denies-requirement", "missing-read-proof", "missing-requirement-proof", "caller-material", "selection"])
+def test_not_needed_without_complete_assessment_evidence_is_red(tmp_path, changes):
+    result = copy.deepcopy(NOT_NEEDED) | changes
+    assert run(tmp_path, build_routes(result=result))[0].passed is False
+
+
+
+@pytest.mark.parametrize("missing", ["notion_read_performed", "retrieval_required"])
+def test_not_needed_omitted_read_evidence_is_red(tmp_path, missing):
+    result = copy.deepcopy(NOT_NEEDED)
+    result.pop(missing)
     assert run(tmp_path, build_routes(result=result))[0].passed is False
 
 
@@ -927,8 +949,10 @@ def test_ordinary_passing_testcase_passes_and_foreign_vocabulary_does_not(tmp_pa
 
 # Canonical not-needed (r4789420021), through the public consumer.
 @pytest.mark.parametrize("reasons", [MISSING, None, [], ["other"], ["no-relevant-candidate"],
-                                     ["knowledge-not-needed", "extra"], "knowledge-not-needed"],
-                         ids=["missing", "null", "empty", "other", "no-match-code", "extra", "string"])
+                                     ["knowledge-not-needed"],
+                                     [COMPLETE_ASSESSMENT_NOT_NEEDED_REASON, "extra"],
+                                     COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+                         ids=["missing", "null", "empty", "other", "no-match-code", "legacy-zero-read", "extra", "string"])
 def test_public_consumer_requires_the_canonical_not_needed_reason(reasons):
     result = copy.deepcopy(NOT_NEEDED)
     if reasons is MISSING:
