@@ -144,11 +144,17 @@ class ProtectedClaudeCodingWorkerHost:
         except Exception:
             # An error after attempted spawn can conceal live side effects.
             raise ExternalExecutionOutcomeUncertain("coding-worker-native-outcome-uncertain") from None
+        # A timed-out or cancelled worker may have edited files despite a
+        # clean process reap. Hold the original claim for independent
+        # reconciliation rather than settling its normalized failure.
         if (
             not outcome.started
             or not outcome.termination_confirmed
             or not outcome.child_exit_observed
             or not outcome.communication_completed
+            or outcome.possible_partial_effects
+            or outcome.timeout_observed
+            or outcome.cancellation_requested
             or outcome.stdout_truncated
             or outcome.stderr_truncated
         ):
