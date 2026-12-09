@@ -206,6 +206,7 @@ PILOT_REASON_CODES: frozenset[str] = frozenset(
         "workspace.filesystem-cleanup-failed",
         "workspace.metadata-cleanup-failed",
         "workspace.force-cleanup-forbidden",
+        "workspace.reconciliation-pending",
         "executor.duplicate-dispatch",
         "executor.failed",
         "executor.exception",
