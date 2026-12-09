@@ -146,6 +146,57 @@ class PyGithubGitObjectTransport:
         except Exception as error:
             raise GitObjectTransportError("update-ref", "malformed-success-response", mutation_state=MutationState.UNCERTAIN) from error
 
+    def update_ref_cas(self, repository: str, *, branch: str, commit_sha: str,
+                       expected_old_sha: str, force: bool = False) -> GitRefSnapshot:
+        """Atomic exact-old-SHA ref update using GraphQL updateRefs(beforeOid).
+
+        REST update_ref(force=False) is fast-forward-only, not compare-and-swap.
+        A GraphQL response containing errors or an uncertain post-write read
+        must never be treated as a successful or retryable publication.
+        """
+        repository, branch = require_repository(repository), require_branch(branch)
+        commit_sha = require_sha40(commit_sha, "commit_sha")
+        expected_old_sha = require_sha40(expected_old_sha, "expected_old_sha")
+        if force is not False:
+            raise ValueError("force ref updates are not supported")
+        info = self._read("read-repository-node", f"/repos/{repository}")
+        repo_id = info.get("node_id") if isinstance(info, dict) else None
+        if type(repo_id) is not str or not repo_id:
+            raise GitObjectTransportError("read-repository-node", "malformed-response")
+        query = (
+            "mutation($input: UpdateRefsInput!) { "
+            "updateRefs(input: $input) { clientMutationId } }"
+        )
+        request = {
+            "query": query,
+            "variables": {"input": {
+                "repositoryId": repo_id,
+                "refUpdates": [{
+                    "name": "refs/heads/" + branch,
+                    "beforeOid": expected_old_sha,
+                    "afterOid": commit_sha,
+                    "force": False,
+                }],
+            }},
+        }
+        response = self._write("update-ref-cas", "POST", "/graphql", request)
+        payload = response.get("data") if type(response) is dict else None
+        if (type(response) is not dict
+                or response.get("errors")
+                or type(payload) is not dict
+                or type(payload.get("updateRefs")) is not dict):
+            raise GitObjectTransportError(
+                "update-ref-cas", "graphql-outcome-unconfirmed",
+                mutation_state=MutationState.UNCERTAIN,
+            )
+        result = self.get_ref(repository, branch)
+        if result.commit_sha != commit_sha:
+            raise GitObjectTransportError(
+                "update-ref-cas", "post-update-head-unconfirmed",
+                mutation_state=MutationState.UNCERTAIN,
+            )
+        return result
+
     def _read(self, operation: str, url: str, *, parameters: dict[str, str] | None = None) -> Any:
         try:
             return request_json(self.client, "GET", url, parameters=parameters, max_attempts=self.max_read_attempts, retry_server_errors=True, retry_transport_errors=True).payload
