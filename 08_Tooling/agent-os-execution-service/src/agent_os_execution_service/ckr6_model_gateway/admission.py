@@ -289,10 +289,9 @@ class Ckr6Admitter:
             if not kind:
                 raise StopBoundary("issue-start-status-not-admissible")
         if kind == "nonmaterial":
-            if expected_material and not (
-                assessment_required
-                and bridge.result_proves_complete_assessment(result)
-            ):
+            if expected_material:
+                # Explicit lesson/library requirements cannot be dismissed by
+                # an empty snapshot, even if the read itself completed.
                 raise StopBoundary("materiality-downgrade")
             if assessment_required:
                 # D vs E/F/G: only the canonical complete-snapshot assessment
