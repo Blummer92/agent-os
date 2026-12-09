@@ -26,9 +26,9 @@ def _rejects_value_error(entrypoint, payload, expected_fragment):
 
 
 def main() -> int:
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 7:
         raise SystemExit("usage: transport_mutant_api_runner.py FIXTURE_JSON ISOLATED_ROOT MUTANT_ID")
-    fixture_file, root_arg, mutant_id = sys.argv[1:]
+    fixture_file, root_arg, mutant_id = sys.argv[4:]
     root = Path(root_arg).resolve()
     for module in (records, projection):
         path = Path(module.__file__).resolve()
