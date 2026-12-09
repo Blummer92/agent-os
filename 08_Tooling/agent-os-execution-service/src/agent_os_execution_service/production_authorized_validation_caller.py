@@ -35,12 +35,12 @@ from .production_handoff_publication import (
     prepare_current_candidate_approval,
     _repository_observation,
 )
+from .models import parse_canonical_utc
 from .production_host_bootstrap import (
     ProductionHostConfiguration,
     build_subprocess_verifier_runner,
     canonical_evaluated_at,
     load_production_host_configuration,
-    resolve_host_runtime_inputs,
 )
 
 
@@ -81,17 +81,13 @@ def run_production_authorized_validation(
         if request.schema_version != AUTHORIZED_VALIDATION_VNEXT_SCHEMA_VERSION:
             raise ProductionAuthorizedValidationCallerError("authorized-validation-v1.1-required")
         bundle, invalidation_events = pilot_reconstruction_evidence(request)
-        config, now, github, verifier = resolve_host_runtime_inputs(
-            configuration=configuration,
-            evaluated_at=evaluated_at,
-            transport=transport,
-            run_verifier=run_verifier,
-            error_type=ProductionAuthorizedValidationCallerError,
-            configuration_loader=load_production_host_configuration,
-            clock=canonical_evaluated_at,
-            transport_factory=build_host_github_read_transport_from_environment,
-            verifier_factory=build_subprocess_verifier_runner,
-        )
+        config = configuration or load_production_host_configuration()
+        if type(config) is not ProductionHostConfiguration:
+            raise ProductionAuthorizedValidationCallerError("host-configuration-malformed")
+        now = evaluated_at or canonical_evaluated_at()
+        parse_canonical_utc(now)
+        github = transport or build_host_github_read_transport_from_environment()
+        verifier = run_verifier or build_subprocess_verifier_runner()
 
         packet = request.candidate_packet
         runtime = request.execution_packet_stage.runtime_configuration
