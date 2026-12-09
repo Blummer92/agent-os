@@ -139,7 +139,7 @@ def test_bounded_json_rejects_symlinks_and_empty_files(tmp_path):
 
 def test_actions_workflow_has_no_unprotected_execution_path():
     workflow = (
-        Path(__file__).resolve().parents[4]
+        Path(__file__).resolve().parents[3]
         / ".github/workflows/agent-os-ckr6-prewrite.yml"
     ).read_text(encoding="utf-8")
     assert "needs: [prewrite-admission]" in workflow
