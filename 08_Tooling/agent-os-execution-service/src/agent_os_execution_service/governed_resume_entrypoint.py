@@ -49,6 +49,7 @@ COMPLETION_RECEIPT_UNRECORDED_REASON = "completion-receipt-unrecorded"
 COMPLETION_CLAIM_UNAVAILABLE_REASON = "completion-claim-unavailable"
 INVOCATION_ALREADY_CLAIMED_REASON = "invocation-already-claimed"
 DEFAULT_CLAIM_WAIT_SECONDS = 5.0
+CKR6_PROTECTED_CODING_REASON = "ckr6-protected-scheduler-required"
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,6 +335,14 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
             handoff_id=handoff_id,
             status=blocked_status,
             reasons=reasons,
+        )
+
+    # CKR6-prewrite-protected Scheduler is the sole coding route. Refuse
+    # legacy Pilot coding before any durable completion claim or dispatch.
+    if getattr(pilot_input, "execution_mode", None) == "standard":
+        return _blocked_evidence(
+            handoff_id=handoff_id, status="blocked",
+            reasons=(CKR6_PROTECTED_CODING_REASON,),
         )
 
     run_id: str | None = None

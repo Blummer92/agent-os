@@ -1034,3 +1034,32 @@ def test_receipt_lookup_failure_after_foreign_claim_does_not_release_other_owner
     assert store.lookups == 2 and store.waits == 1
     assert store.find_claim(H)["run_id"] == "a" * 32
     assert dispatched == []
+
+
+# A standard-mode reconstruction may be admitted by the legacy resolver, but
+# cannot reach a completion claim or dispatch without the protected CKR6 path.
+def test_standard_mode_refuses_before_completion_claim_or_dispatch():
+    class CodingPilot:
+        execution_mode = "standard"
+
+    class ForbiddenStore:
+        def find_completed(self, *args): raise AssertionError("receipt read before CKR6")
+        def record_completed(self, *args): raise AssertionError("receipt write before CKR6")
+        def find_claim(self, *args): raise AssertionError("claim read before CKR6")
+        def claim(self, *args): raise AssertionError("claim before CKR6")
+        def release_claim(self, *args): raise AssertionError("release before CKR6")
+        def wait_for_completed(self, *args, **kwargs): raise AssertionError("wait before CKR6")
+
+    dispatched = []
+    payload = json.loads(run_governed_resume(
+        ["--handoff-id", H],
+        bindings=GovernedResumeBindings(
+            lambda _: Result(Status.ADMITTED, ("admitted",), CodingPilot()),
+            dispatched.append, completion_store=ForbiddenStore(),
+        ),
+    ))
+    assert payload["status"] == "blocked"
+    assert payload["reason_codes"] == ["ckr6-protected-scheduler-required"]
+    assert payload["scheduler_dispatch_count"] == 0
+    assert payload["accepted"] is False
+    assert dispatched == []

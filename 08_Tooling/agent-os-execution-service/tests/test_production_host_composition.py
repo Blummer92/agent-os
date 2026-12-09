@@ -118,6 +118,8 @@ def _base_kwargs(lease_directory: str, *, runtime_configuration_provider) -> dic
 
 
 class FakePilotInput:
+    execution_mode = "validation-only"
+
     """Test double standing in for SingleIssuePilotInput.
 
     Tests that exercise composition/wiring (not the real #1218/#758 type
@@ -677,3 +679,30 @@ def test_no_network_or_external_effects_are_performed_by_this_module():
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
     assert not (imported & forbidden)
+
+
+@pytest.mark.parametrize("mode", ["standard", "unknown", None])
+def test_production_resume_rejects_legacy_coding_mode_before_adapters(
+    monkeypatch, store_root, lease_directory, mode,
+):
+    """A direct production dispatch cannot bypass the CKR6 protected host."""
+    monkeypatch.setattr(phc, "SingleIssuePilotInput", FakePilotInput)
+    called = []
+    monkeypatch.setattr(phc, "build_concrete_runtime_adapters",
+                        lambda *args, **kw: called.append("adapters"))
+    monkeypatch.setattr(phc, "run_single_issue_pilot",
+                        lambda *args, **kw: called.append("pilot"))
+
+    def runtime_configuration(_pilot):
+        called.append("configuration")
+        raise AssertionError("configuration must not run for coding")
+
+    bindings = build_production_governed_resume_bindings(
+        **_base_kwargs(lease_directory, runtime_configuration_provider=runtime_configuration)
+    )
+    candidate = FakePilotInput()
+    candidate.execution_mode = mode
+    with pytest.raises(ProductionHostCompositionError,
+                       match="ckr6-protected-scheduler-required"):
+        bindings.dispatch(candidate)
+    assert called == []

@@ -257,3 +257,21 @@ focused tests, this section, the `scripts.agent_os_candidate_packet_live_input`
 packaging entry, and the CHANGELOG record. Leave #1303, #1287, #1320, #1300,
 #1238, #1218/#1253, Scheduler leases, checkpoint evidence, and external
 resources unchanged.
+
+## CKR6-protected production coding boundary
+
+The fixed governed-resume entrypoint is **validation-only**. Standard-mode
+coding handoffs return `blocked` with reason
+`ckr6-protected-scheduler-required` before completion claims and before
+process-executor dispatch. Production composition independently refuses
+non-validation-only mode for direct callers. The legacy Pilot path is not an
+alternative coding authority.
+
+Coding instead goes through the existing `agent-os-ckr6-prewrite.yml`
+workflow and its protected Scheduler Executor, with exact-head CKR6 producer
+verification, a durable claim and an independent recheck before provider
+invocation. The existing `ckr6_model_gateway.ModelGateway` can compose
+verified selected lesson guidance into its provider prompt; a real protected
+provider and runner must still be provisioned and tested before claiming
+runtime delivery. Direct GitHub MCP write capability requires separate
+host-level restrictions; these Python checks do not control GitHub credentials.
