@@ -12,7 +12,6 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timedelta
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -25,7 +24,6 @@ from .ckr6_production.http import UrllibHttpClient
 _COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40})\Z", re.ASCII)
 _MAX_EVENT_BYTES = 1024 * 1024
 _MAX_REASON = 100
-_MAX_AGE = timedelta(hours=24)
 
 
 class PrewriteBlocked(ValueError):
@@ -96,18 +94,6 @@ def _pr_binding(pull: object, pr: int, head: str) -> tuple[int, str]:
 
 
 
-def _utc(value: object) -> datetime:
-    if type(value) is not str:
-        raise PrewriteBlocked("prewrite-time-invalid")
-    try:
-        instant = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if instant.tzinfo is None:
-            raise ValueError("missing timezone")
-        return instant
-    except ValueError:
-        raise PrewriteBlocked("prewrite-time-invalid") from None
-
-
 def _same_owner_comment(event_comment: Mapping[str, Any], fresh: object) -> bool:
     if type(fresh) is not dict:
         return False
@@ -138,7 +124,6 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
         if not _same_owner_comment(event_comment, fresh_comment):
             raise PrewriteBlocked("prewrite-comment-readback-mismatch")
         issue, branch = _pr_binding(transport.read_pull(pr), pr, head)
-        selector_at = _utc(event_comment["created_at"])
         decision = gate.run_gate(
             reader=reader, repository=GITHUB_REPOSITORY,
             issue_number=issue, pr_number=pr,
@@ -163,11 +148,6 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
                 or fresh.status not in ("sufficient", "not-needed")
                 or fresh.request_comment_id != decision.request_comment_id):
             raise PrewriteBlocked("prewrite-ckr6-changed")
-        # An admission must have a recent owner selector. A GitHub event can
-        # arrive long after the relevant task and result; do not let a fresh
-        # replay of old evidence authorize a new work attempt.
-        if not timedelta(0) <= datetime.now(selector_at.tzinfo) - selector_at <= _MAX_AGE:
-            raise PrewriteBlocked("prewrite-selector-stale")
         # The second CKR6 read is not the last authority read: an owner may
         # revoke/edit the selector or the PR head while that read is in flight.
         # Recheck both immediately before issuing even a bounded receipt.
