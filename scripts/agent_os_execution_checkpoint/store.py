@@ -317,9 +317,11 @@ def _append_bounded_record(
     avoiding the count-then-write race across distinct content identities.
     Callers retain their wire identity, namespace, and error vocabulary.
     """
+    # Preserve the old per-record admission order: oversized payloads never
+    # create a directory. A lock is still required for the capacity decision.
+    if len(payload) > max_record_bytes:
+        raise CheckpointStoreCapacityExceeded(oversized_message)
     with _issue_write_lock(directory):
-        if len(payload) > max_record_bytes:
-            raise CheckpointStoreCapacityExceeded(oversized_message)
         destination = directory / filename
         _reject_symlink(destination)
         if not destination.exists():
