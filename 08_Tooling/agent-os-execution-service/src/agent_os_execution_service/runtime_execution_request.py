@@ -552,10 +552,6 @@ def load_runtime_execution_request(
         raise RuntimeExecutionRequestIntegrityError(
             "persisted runtime request does not match requested handoff identity"
         )
-    if path.name != identity.handoff_filename(request.handoff_id):
-        raise CheckpointStoreIntegrityConflict(
-            "runtime request filename does not match handoff identity"
-        )
     return request
 
 
