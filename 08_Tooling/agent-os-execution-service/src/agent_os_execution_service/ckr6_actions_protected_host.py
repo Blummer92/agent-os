@@ -85,7 +85,7 @@ def _read_bounded_json(path: str) -> object:
     file = Path(path)
     if file.is_symlink():
         raise ProtectedHostBlocked("ckr6-host-input-symlink")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
     fd = os.open(file, flags)
     try:
         observed = os.fstat(fd)
