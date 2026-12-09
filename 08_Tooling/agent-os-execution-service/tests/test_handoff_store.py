@@ -191,3 +191,31 @@ def test_handoff_store_rejects_symlinked_record(tmp_path) -> None:
     path.symlink_to(tmp_path / "missing-target")
     with pytest.raises(CheckpointStoreUnavailable):
         load_executor_handoff(tmp_path, value.handoff_id)
+
+
+def test_handoff_store_concurrent_distinct_appends_respect_capacity(tmp_path, monkeypatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    import agent_os_execution_service.handoff_store as store
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreCapacityExceeded
+
+    monkeypatch.setattr(store, "MAX_EXECUTOR_HANDOFFS", 1)
+    barrier = Barrier(2, timeout=10)
+    handoffs = (
+        _handoff(),
+        _handoff(_runner_decision(requested_operation="other-operation")),
+    )
+
+    def attempt(handoff):
+        barrier.wait()
+        try:
+            append_executor_handoff(tmp_path, handoff)
+        except CheckpointStoreCapacityExceeded:
+            return "capacity"
+        return "ok"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = tuple(pool.map(attempt, handoffs))
+    assert sorted(outcomes) == ["capacity", "ok"]
+    assert len(list((tmp_path / "executor-handoffs").glob("*.json"))) == 1
