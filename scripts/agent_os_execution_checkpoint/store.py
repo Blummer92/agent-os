@@ -331,6 +331,29 @@ def _append_bounded_record(
         return _atomic_write(directory, filename, payload)
 
 
+def _read_persisted_record_bytes(
+    directory: Path,
+    filename: str,
+    record_id: str,
+    *,
+    not_found_type: type[LookupError],
+) -> bytes:
+    """Read an immutable record with existing path-safety and missing semantics.
+
+    The caller owns canonical identity validation, deserialization, size
+    limits and any store-specific integrity exception.
+    """
+    _reject_symlink(directory)
+    path = directory / filename
+    _reject_symlink(path)
+    try:
+        return path.read_bytes()
+    except FileNotFoundError as exc:
+        raise not_found_type(record_id) from exc
+    except OSError as exc:
+        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
+
+
 def _load_bounded_json_record(
     directory: Path,
     filename: str,
@@ -342,15 +365,9 @@ def _load_bounded_json_record(
     malformed_message: str,
 ) -> object:
     """Read bounded JSON without changing store-specific reconstruction rules."""
-    _reject_symlink(directory)
-    path = directory / filename
-    _reject_symlink(path)
-    try:
-        payload = path.read_bytes()
-    except FileNotFoundError as exc:
-        raise not_found_type(record_id) from exc
-    except OSError as exc:
-        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
+    payload = _read_persisted_record_bytes(
+        directory, filename, record_id, not_found_type=not_found_type
+    )
     if len(payload) > max_record_bytes:
         raise CheckpointStoreIntegrityConflict(oversized_message)
     try:
