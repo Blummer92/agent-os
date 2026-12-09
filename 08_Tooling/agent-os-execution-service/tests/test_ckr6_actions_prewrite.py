@@ -1,0 +1,157 @@
+"""Adversarial GitHub Actions CKR6 prewrite gate tests.
+
+No network, GitHub write, model invocation or worker execution.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service import ckr6_actions_prewrite as gate
+
+REPO = "Blummer92/agent-os"
+PR = 4281
+ISSUE = 2425
+HEAD = "a" * 40
+OTHER = "b" * 40
+OWNER_ID = 32861845
+
+
+def event(*, head=HEAD, body=None):
+    body = body if body is not None else "/agent-os begin-coding " + head
+    return {
+        "action": "created",
+        "repository": {"full_name": REPO},
+        "sender": {"id": OWNER_ID},
+        "issue": {"number": PR, "pull_request": {"url": "https://api.github.com/pr"}},
+        "comment": {
+            "id": 701, "user": {"id": OWNER_ID, "login": "Blummer92"},
+            "body": body,
+            "created_at": "2026-12-09T16:00:00Z",
+            "updated_at": "2026-12-09T16:00:00Z",
+            "issue_url": f"https://api.github.com/repos/{REPO}/issues/{PR}",
+            "html_url": f"https://github.com/{REPO}/pull/{PR}#issuecomment-701",
+        },
+    }
+
+
+def pull(*, head=HEAD):
+    return {
+        "number": PR, "state": "open", "draft": True,
+        "body": f"Part of #{ISSUE}",
+        "head": {"sha": head, "ref": "agent/approved", "repo": {"full_name": REPO}},
+        "base": {"ref": "main", "repo": {"full_name": REPO}},
+    }
+
+
+class FakeTransport:
+    def __init__(self, records=None):
+        self.records = list(records or [pull()])
+        self.calls = 0
+
+    def read_pull(self, number):
+        assert number == PR
+        self.calls += 1
+        return self.records[min(self.calls - 1, len(self.records) - 1)]
+
+
+class FakeReader:
+    def __init__(self, decisions):
+        self.decisions = decisions
+        self.calls = 0
+
+
+def decision(*, admitted=True, status="sufficient", operation="issue-start", request=700):
+    return SimpleNamespace(admitted=admitted, status=status, operation=operation,
+                           request_comment_id=request, reason_code="admitted" if admitted else "blocked")
+
+
+@pytest.mark.parametrize("change", [
+    lambda x: x.update(action="edited"),
+    lambda x: x["repository"].update(full_name="other/repo"),
+    lambda x: x["sender"].update(id=7),
+    lambda x: x["comment"]["user"].update(id=7),
+    lambda x: x["comment"].update(updated_at="2026-12-09T16:00:01Z"),
+    lambda x: x["comment"].update(body="/agent-os begin-coding " + HEAD + " extra"),
+    lambda x: x["issue"].pop("pull_request"),
+    lambda x: x["comment"].update(html_url=f"https://github.com/{REPO}/issues/{PR}#issuecomment-701"),
+])
+def test_untrusted_event_never_reads_provider(change):
+    obj = event()
+    change(obj)
+    transport = FakeTransport()
+    reader = FakeReader([])
+    assert gate.prewrite_decision(obj, transport=transport, reader=reader)["admitted"] is False
+    assert transport.calls == 0
+
+
+@pytest.mark.parametrize("changed", [
+    {"head": OTHER}, {"draft": False}, {"body": "Part of #2425\nPart of #2426"},
+    {"body": "No governing issue"}, {"base": {"ref": "dev", "repo": {"full_name": REPO}}},
+])
+def test_stale_or_invalid_pr_cannot_reach_gate(monkeypatch, changed):
+    p = pull()
+    for key, value in changed.items():
+        if key == "head":
+            p["head"]["sha"] = value
+        else:
+            p[key] = value
+    transport = FakeTransport([p])
+    reader = FakeReader([])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: pytest.fail("CKR6 must not run"))
+    assert gate.prewrite_decision(event(), transport=transport, reader=reader)["admitted"] is False
+
+
+@pytest.mark.parametrize("value", [
+    decision(admitted=False), decision(status="insufficient"),
+    decision(status="manual-review"), decision(operation="failed-repair"),
+    decision(status="unavailable-safe-fallback"),
+])
+def test_blocked_ckr6_never_admits(monkeypatch, value):
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: value)
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is False and outcome["write_authorized"] is False
+
+
+def test_valid_ckr6_is_rechecked_before_next_stage(monkeypatch):
+    calls = []
+    def check(**kwargs):
+        calls.append(kwargs["head_sha"])
+        return decision()
+    monkeypatch.setattr(gate.gate, "run_gate", check)
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is True
+    assert outcome["write_authorized"] is False
+    assert outcome["worker_executed"] is False
+    assert calls == [HEAD, HEAD]
+
+
+def test_revocation_or_new_request_between_reads_blocks(monkeypatch):
+    decisions = iter([decision(), decision(request=702)])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(decisions))
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is False
+
+
+def test_head_changes_after_ckr6_blocks(monkeypatch):
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    outcome = gate.prewrite_decision(
+        event(), transport=FakeTransport([pull(), pull(head=OTHER)]), reader=FakeReader([]))
+    assert outcome["admitted"] is False
+
+
+def test_workflow_is_read_only_and_never_dispatches_worker():
+    from pathlib import Path
+    root = next(p for p in Path(__file__).resolve().parents if (p / ".github/workflows").is_dir())
+    workflow = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
+    assert "issue_comment:" in workflow
+    assert "persist-credentials: false" in workflow
+    assert "contents: read" in workflow
+    assert "issues: read" in workflow
+    assert "pull-requests: read" in workflow
+    assert "issues: write" not in workflow
+    assert "contents: write" not in workflow
+    assert "run: python -m agent_os_execution_service.ckr6_actions_prewrite" in workflow
+    assert "coding-worker" not in workflow
