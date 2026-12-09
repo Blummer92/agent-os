@@ -26,15 +26,16 @@ from .execution_authorization_source import (
 )
 from .first_publication_source_capture import run_production_authorized_validation_with_source_capture
 from .host_github_read_transport import build_host_github_read_transport_from_environment
-from .models import parse_canonical_utc
 from .production_handoff_publication import (
     PRE_PR_DEVELOPER_LOOP_OPERATION,
     _pilot_input,
     _rebuild_advisory,
     _rebuild_approval,
-    _prepare_current_candidate_packet,
+    prepare_current_candidate_packet,
+    prepare_current_candidate_approval,
     _repository_observation,
 )
+from .models import parse_canonical_utc
 from .production_host_bootstrap import (
     ProductionHostConfiguration,
     build_subprocess_verifier_runner,
@@ -125,15 +126,10 @@ def run_production_authorized_validation(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = _prepare_current_candidate_packet(
-            packet=packet,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observation=observation,
-            now=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, view, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=view, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
         if approval_stage.projection is None:
             raise ProductionAuthorizedValidationCallerError("projection-incomplete")

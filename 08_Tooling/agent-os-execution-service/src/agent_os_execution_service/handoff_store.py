@@ -19,20 +19,15 @@ Scheduler admission.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.agent_os_execution_checkpoint import identity
 from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
 from scripts.agent_os_execution_checkpoint.store import (
-    CheckpointStoreCapacityExceeded,
     CheckpointStoreIntegrityConflict,
-    CheckpointStoreUnavailable,
-    _atomic_write,
-    _ensure_dir,
-    _existing_records_footprint,
-    _reject_symlink,
+    _append_bounded_record,
+    _load_bounded_json_record,
 )
 
 from .executor_routing import ExecutorHandoff
@@ -74,23 +69,16 @@ def append_executor_handoff(
     if type(handoff) is not ExecutorHandoff:
         raise TypeError("handoff must be an exact ExecutorHandoff")
     directory = _executor_handoff_directory(store_root)
-    _reject_symlink(directory)
-    _ensure_dir(directory)
     filename = identity.handoff_filename(_canonical_handoff_id(handoff.handoff_id))
     payload = canonical_json_bytes(handoff.to_dict())
-    if len(payload) > MAX_EXECUTOR_HANDOFF_BYTES:
-        raise CheckpointStoreCapacityExceeded(
-            "executor handoff exceeds the per-record size bound"
-        )
-    destination = directory / filename
-    if not destination.exists():
-        count, total_bytes = _existing_records_footprint(directory)
-        if (
-            count + 1 > MAX_EXECUTOR_HANDOFFS
-            or total_bytes + len(payload) > MAX_EXECUTOR_HANDOFF_STORE_BYTES
-        ):
-            raise CheckpointStoreCapacityExceeded("executor handoff store is at capacity")
-    path, already_present = _atomic_write(directory, filename, payload)
+    path, already_present = _append_bounded_record(
+        directory, filename, payload,
+        max_record_bytes=MAX_EXECUTOR_HANDOFF_BYTES,
+        max_records=MAX_EXECUTOR_HANDOFFS,
+        max_store_bytes=MAX_EXECUTOR_HANDOFF_STORE_BYTES,
+        oversized_message="executor handoff exceeds the per-record size bound",
+        capacity_message="executor handoff store is at capacity",
+    )
     return AppendExecutorHandoffOutcome(
         handoff_id=handoff.handoff_id, path=path, already_present=already_present
     )
@@ -101,23 +89,14 @@ def load_executor_handoff(store_root: Path | str, handoff_id: str) -> ExecutorHa
 
     canonical = _canonical_handoff_id(handoff_id)
     directory = _executor_handoff_directory(store_root)
-    _reject_symlink(directory)
-    path = directory / identity.handoff_filename(canonical)
-    _reject_symlink(path)
-    try:
-        payload = path.read_bytes()
-    except FileNotFoundError as exc:
-        raise ExecutorHandoffNotFound(canonical) from exc
-    except OSError as exc:
-        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
-    if len(payload) > MAX_EXECUTOR_HANDOFF_BYTES:
-        raise CheckpointStoreIntegrityConflict("executor handoff exceeds the bounded size")
-    try:
-        decoded = json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise CheckpointStoreIntegrityConflict(
-            "executor handoff is not valid UTF-8 JSON"
-        ) from exc
+    filename = identity.handoff_filename(canonical)
+    decoded = _load_bounded_json_record(
+        directory, filename, canonical,
+        not_found_type=ExecutorHandoffNotFound,
+        max_record_bytes=MAX_EXECUTOR_HANDOFF_BYTES,
+        oversized_message="executor handoff exceeds the bounded size",
+        malformed_message="executor handoff is not valid UTF-8 JSON",
+    )
     try:
         handoff = ExecutorHandoff.from_dict(decoded)
     except (TypeError, ValueError) as exc:
@@ -125,9 +104,5 @@ def load_executor_handoff(store_root: Path | str, handoff_id: str) -> ExecutorHa
     if handoff.handoff_id != canonical:
         raise CheckpointStoreIntegrityConflict(
             "persisted executor handoff does not match requested handoff identity"
-        )
-    if path.name != identity.handoff_filename(handoff.handoff_id):
-        raise CheckpointStoreIntegrityConflict(
-            "handoff-keyed filename does not match executor handoff identity"
         )
     return handoff

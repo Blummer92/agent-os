@@ -603,3 +603,45 @@ def test_route_timestamp_uses_the_canonical_seconds_contract(timestamp: str) -> 
 def test_route_identifier_uses_the_canonical_ascii_contract(value: str) -> None:
     with pytest.raises(ValueError, match=r"^operating_mode_decision_id_or_none: identifier is not canonical$"):
         decision(operating_mode_decision_id_or_none=value)
+
+
+def test_route_replay_input_contract_covers_every_selector_parameter() -> None:
+    from agent_os_execution_service.executor_routing import (
+        _replay_route_selection_inputs,
+        _shared_route_selection_inputs,
+    )
+
+    route = runner_decision(
+        ExecutorCapability.CHECKOUT,
+        external_fallback_capabilities=(ExecutorCapability.CHECKOUT,),
+        prior_route_or_none=ExecutorRoute.CHATGPT_GOVERNED_RUNNER,
+    )
+    inputs = _replay_route_selection_inputs(route)
+    assert set(inputs) == set(inspect.signature(select_executor_route).parameters)
+    assert inputs["external_fallback_capabilities"] == (ExecutorCapability.CHECKOUT,)
+    assert inputs["prior_route_or_none"] is ExecutorRoute.CHATGPT_GOVERNED_RUNNER
+    assert select_executor_route(**inputs) == route
+    shared = _shared_route_selection_inputs(route)
+    assert "authorization_id_or_none" not in shared
+    assert "execution_authorized" not in shared
+
+
+@pytest.mark.parametrize(
+    "extra",
+    (
+        {"external_fallback_capabilities": (ExecutorCapability.CHECKOUT,)},
+        {"prior_route_or_none": ExecutorRoute.CHATGPT_GOVERNED_RUNNER},
+        {
+            "external_fallback_capabilities": (ExecutorCapability.CHECKOUT,),
+            "prior_route_or_none": ExecutorRoute.CHATGPT_GOVERNED_RUNNER,
+        },
+    ),
+)
+def test_governed_route_replay_preserves_identity_for_optional_inputs(extra) -> None:
+    from agent_os_execution_service.executor_routing import _replay_route_selection_inputs
+
+    route = runner_decision(ExecutorCapability.CHECKOUT, **extra)
+    replayed = select_executor_route(**_replay_route_selection_inputs(route))
+    assert replayed.selected_route is ExecutorRoute.CHATGPT_GOVERNED_RUNNER
+    assert replayed.decision_id == route.decision_id
+    assert replayed == route
