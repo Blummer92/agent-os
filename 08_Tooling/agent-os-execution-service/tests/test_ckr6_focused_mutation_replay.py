@@ -38,7 +38,7 @@ def run_case(filename, selector, plugin=None):
 def test_mutation_killed(case, tmp_path):
     name, module, target, before, after, filename, selector = case
     baseline = run_case(filename, selector)
-    assert baseline.returncode == 0 and re.search(r"\\b[1-9]\\d* passed\\b", baseline.stdout), f"BASELINE {name}: {baseline.stdout[-1800:]} {baseline.stderr[-1000:]}"
+    assert baseline.returncode == 0 and re.search(r"\b[1-9]\d* passed\b", baseline.stdout), f"BASELINE {name}: {baseline.stdout[-1800:]} {baseline.stderr[-1000:]}"
     plugin = (
         "import importlib,inspect,textwrap\n"
         "def pytest_configure(config):\n"
@@ -52,7 +52,7 @@ def test_mutation_killed(case, tmp_path):
     )
     (tmp_path / "ckr6_mutant_plugin.py").write_text(plugin)
     replay = run_case(filename, selector, tmp_path)
-    assert replay.returncode == 1 and re.search(r"\\b[1-9]\\d* failed\\b", replay.stdout) and ("AssertionError" in replay.stdout or "Failed:" in replay.stdout), f"SURVIVED/INCONCLUSIVE {name}: {replay.stdout[-2500:]} {replay.stderr[-1000:]}"
+    assert replay.returncode == 1 and re.search(r"\b[1-9]\d* failed\b", replay.stdout) and ("AssertionError" in replay.stdout or "Failed:" in replay.stdout), f"SURVIVED/INCONCLUSIVE {name}: {replay.stdout[-2500:]} {replay.stderr[-1000:]}"
 
 @pytest.mark.parametrize("filename,selector", [
     ("test_ckr6_model_gateway.py", "test_concurrent_duplicates_produce_exactly_one_post_and_one_backend_call"),
@@ -63,4 +63,4 @@ def test_mutation_killed(case, tmp_path):
 ], ids=["concurrent-dispatch","result-edit","attempt-supersession","http-error","provider-timeout"])
 def test_fault_injection(filename, selector):
     result = run_case(filename, selector)
-    assert result.returncode == 0 and re.search(r"\\b[1-9]\\d* passed\\b", result.stdout), f"FAULT FAILURE {filename}:{selector}: {result.stdout[-1800:]} {result.stderr[-1000:]}"
+    assert result.returncode == 0 and re.search(r"\b[1-9]\d* passed\b", result.stdout), f"FAULT FAILURE {filename}:{selector}: {result.stdout[-1800:]} {result.stderr[-1000:]}"
