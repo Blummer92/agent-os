@@ -21,6 +21,7 @@ from agent_os_execution_service.invocation_reconstruction import (
     reconstruct_governed_invocation,
 )
 from workflow_scheduler.execution.single_issue_pilot import run_single_issue_pilot
+from agent_os_execution_service.governed_resume_entrypoint import _validation_only_pilot_dispatch
 
 H = "executor-handoff:" + "a" * 64
 PACKAGE_SRC = Path(__file__).parents[1] / "src"
@@ -39,6 +40,10 @@ class Result:
     status: Status
     reason_codes: tuple[str, ...]
     pilot_input: object | None
+
+
+class ValidationOnlyInput:
+    execution_mode = "validation-only"
 
 
 @dataclass
@@ -72,7 +77,7 @@ def test_accepts_only_exact_canonical_handoff_argv():
 
 def test_reconstruction_precedes_single_dispatch():
     calls = []
-    pilot = object()
+    pilot = ValidationOnlyInput()
 
     def reconstruct(handoff_id):
         calls.append(("reconstruct", handoff_id))
@@ -131,7 +136,7 @@ def test_admitted_without_pilot_input_fails_closed():
 
 
 def test_dispatch_result_is_not_flattened_to_success():
-    reconstruction = Result(Status.ADMITTED, ("admitted",), object())
+    reconstruction = Result(Status.ADMITTED, ("admitted",), ValidationOnlyInput())
     pilot = PilotResult(
         status="quarantined",
         reason_codes=("executor.termination-unconfirmed",),
@@ -158,7 +163,7 @@ def test_dispatch_result_is_not_flattened_to_success():
 
 
 def test_validation_failure_maps_to_existing_host_terminal_vocabulary():
-    reconstruction = Result(Status.ADMITTED, ("admitted",), object())
+    reconstruction = Result(Status.ADMITTED, ("admitted",), ValidationOnlyInput())
     pilot = PilotResult(
         status="failed",
         reason_codes=("validation.failed",),
@@ -204,7 +209,7 @@ def test_bounded_evidence_does_not_echo_command_text():
 
 def test_main_module_entrypoint_preserves_reconstruction_before_dispatch(capsys):
     calls = []
-    pilot = object()
+    pilot = ValidationOnlyInput()
 
     def reconstruct(handoff_id):
         calls.append(("reconstruct", handoff_id))
@@ -245,7 +250,7 @@ def test_main_malformed_argv_fails_before_reconstruction():
 
     def reconstruct(handoff_id):
         reconstruct_calls.append(handoff_id)
-        return Result(Status.ADMITTED, ("admitted",), object())
+        return Result(Status.ADMITTED, ("admitted",), ValidationOnlyInput())
 
     with pytest.raises(ValueError):
         main(
@@ -265,7 +270,7 @@ def test_main_rejects_arbitrary_shell_payload_in_handoff_position():
 
 def test_default_main_selects_production_factory_after_argv_validation(monkeypatch, capsys):
     calls = []
-    pilot = object()
+    pilot = ValidationOnlyInput()
 
     def reconstruct(handoff_id):
         calls.append(("reconstruct", handoff_id))
@@ -323,7 +328,7 @@ def test_build_governed_resume_bindings_reuses_canonical_functions_without_dupli
     assert bindings.reconstruct.keywords["evaluated_at"] == "2026-08-18T00:00:00Z"
 
     assert isinstance(bindings.dispatch, functools.partial)
-    assert bindings.dispatch.func is run_single_issue_pilot
+    assert bindings.dispatch.func is _validation_only_pilot_dispatch
 
 
 def test_module_invoked_as_cli_executes_and_fails_closed_without_host_configuration():
@@ -492,6 +497,7 @@ def _admitted_bindings(dispatch, completion_store=None, claim_wait_seconds=5.0):
         issue_numbers=(560,),
         invocation_id="invocation:1",
         source_head_sha="a" * 40,
+        execution_mode="validation-only",
     )
 
     def reconstruct(handoff_id):
@@ -1063,3 +1069,39 @@ def test_standard_mode_refuses_before_completion_claim_or_dispatch():
     assert payload["scheduler_dispatch_count"] == 0
     assert payload["accepted"] is False
     assert dispatched == []
+
+
+@pytest.mark.parametrize("mode", ["standard", "other", None])
+def test_untrusted_mode_never_claims_completion_or_dispatches(mode):
+    from types import SimpleNamespace
+
+    attempted = []
+    candidate = SimpleNamespace(execution_mode=mode)
+    bindings = GovernedResumeBindings(
+        lambda _: Result(Status.ADMITTED, ("admitted",), candidate),
+        attempted.append,
+    )
+    payload = json.loads(run_governed_resume(["--handoff-id", H], bindings=bindings))
+    assert payload["status"] == "blocked"
+    assert payload["reason_codes"] == ["ckr6-protected-scheduler-required"]
+    assert payload["scheduler_dispatch_count"] == 0
+    assert attempted == []
+
+
+@pytest.mark.parametrize("mode", ["standard", "other", None])
+def test_direct_composed_dispatch_cannot_launch_legacy_coding(monkeypatch, mode):
+    from types import SimpleNamespace
+    from agent_os_execution_service import governed_resume_entrypoint as entry
+
+    calls = []
+    monkeypatch.setattr(entry, "run_single_issue_pilot",
+                        lambda *_a, **_kw: calls.append("pilot"))
+    bindings = build_governed_resume_bindings(
+        descriptor_loader=lambda _: None, resolver=None, lease_reader=None,
+        evaluated_at="2026-08-18T00:00:00Z",
+        lease=None, workspace=None, executor=None, validator=None,
+        cancelled=lambda: False,
+    )
+    with pytest.raises(ValueError, match="ckr6-protected-scheduler-required"):
+        bindings.dispatch(SimpleNamespace(execution_mode=mode))
+    assert calls == []

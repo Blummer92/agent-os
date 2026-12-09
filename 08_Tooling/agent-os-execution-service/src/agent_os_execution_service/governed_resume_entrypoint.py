@@ -38,7 +38,10 @@ from typing import Callable, Sequence
 from .invocation_completion_receipt import build_completion_receipt
 from .invocation_reconstruction import reconstruct_governed_invocation
 
-from workflow_scheduler.execution.single_issue_pilot import run_single_issue_pilot
+from workflow_scheduler.execution.single_issue_pilot import (
+    VALIDATION_ONLY_EXECUTION_MODE,
+    run_single_issue_pilot,
+)
 
 HANDOFF_RE = re.compile(r"\Aexecutor-handoff:[0-9a-f]{64}\Z")
 SCHEMA = "agent-os-governed-resume-host-evidence/v1"
@@ -339,7 +342,7 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
 
     # CKR6-prewrite-protected Scheduler is the sole coding route. Refuse
     # legacy Pilot coding before any durable completion claim or dispatch.
-    if getattr(pilot_input, "execution_mode", None) == "standard":
+    if getattr(pilot_input, "execution_mode", None) != VALIDATION_ONLY_EXECUTION_MODE:
         return _blocked_evidence(
             handoff_id=handoff_id, status="blocked",
             reasons=(CKR6_PROTECTED_CODING_REASON,),
@@ -439,6 +442,24 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
     )
 
 
+def _validation_only_pilot_dispatch(
+    pilot_input: object, *, lease: object, workspace: object,
+    executor: object | None, validator: object,
+    cancelled: Callable[[], bool],
+) -> object:
+    """Direct callers of composed bindings cannot bypass CKR6 by skipping resume.
+
+    Coding lives exclusively behind the separately protected Scheduler stage;
+    this legacy composition is retained for validation and recovery only.
+    """
+    if getattr(pilot_input, "execution_mode", None) != VALIDATION_ONLY_EXECUTION_MODE:
+        raise ValueError(CKR6_PROTECTED_CODING_REASON)
+    return run_single_issue_pilot(
+        pilot_input, lease=lease, workspace=workspace, executor=executor,
+        validator=validator, cancelled=cancelled,
+    )
+
+
 def build_governed_resume_bindings(
     *,
     descriptor_loader: Callable[[str], object],
@@ -471,7 +492,7 @@ def build_governed_resume_bindings(
         evaluated_at=evaluated_at,
     )
     dispatch = functools.partial(
-        run_single_issue_pilot,
+        _validation_only_pilot_dispatch,
         lease=lease,
         workspace=workspace,
         executor=executor,

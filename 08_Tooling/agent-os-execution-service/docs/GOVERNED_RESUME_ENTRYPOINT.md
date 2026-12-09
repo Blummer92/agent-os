@@ -275,3 +275,15 @@ verified selected lesson guidance into its provider prompt; a real protected
 provider and runner must still be provisioned and tested before claiming
 runtime delivery. Direct GitHub MCP write capability requires separate
 host-level restrictions; these Python checks do not control GitHub credentials.
+
+
+### Fail-closed legacy mode guard
+
+The public entrypoint and its direct-composition helper accept only an
+explicit `validation-only` pilot execution mode. Missing, unknown and `standard`
+modes are denied **before** any completion claim, worker launch or mutation;
+callers cannot bypass this by invoking the composed dispatch directly. The
+legacy validation/recovery fixtures remain intact and explicitly designate
+validation-only inputs. The protected `agent-os-ckr6-prewrite.yml` Scheduler
+path, not this legacy Pilot, owns coding; its runner, separate publisher and
+model provider still require independent qualification and installation.
