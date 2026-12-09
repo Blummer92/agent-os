@@ -111,8 +111,8 @@ def test_repair_worker_refuses_issue_start_only_receipt_even_if_all_other_bindin
         operation=CodingWorkerOperation.REPAIR,
         implementation_packet_source_identity="packet-1",
         executor_handoff_id="handoff-1",
-        allowed_paths=("scratch/",),
-        forbidden_paths=(".github/",),
+        allowed_paths=("scratch",),
+        forbidden_paths=(".github",),
     )
     claim = {
         "workflow_id": "wf-1",
