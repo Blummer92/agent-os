@@ -510,32 +510,10 @@ class TrustedCoderHost:
             self.events.append(("edit", task_id))
         self._write_file(path, data)
 
-    def run(
-        self, metadata: TrustedTaskMetadata,
-        work: Callable[["TrustedCoderHost", TaskSession], Any], *,
-        retry_incomplete: bool = False,
-    ) -> Any:
-        """Normal task lifecycle; optionally reread a journaled incomplete preflight.
-
-        This never creates a new CKR6 request: the existing journal's recorded
-        comment ID is reused. An uncertain write stays pending and fail-closed.
-        The opt-in retry is used only by the protected coding submission route.
-        """
+    def run(self, metadata: TrustedTaskMetadata, work: Callable[["TrustedCoderHost", TaskSession], Any]) -> Any:
+        """Normal task lifecycle; schedule metrics export after work."""
         try:
             session = self.start_task(metadata)
-            if retry_incomplete and session.observation.reason != "result-consumed":
-                if session.observation.reason in (
-                    "result-pending", "result-timeout", "result-read-unavailable",
-                    "result-snapshot-incomplete", "result-refused",
-                ):
-                    # Reuse the recorded request only. Never retry a pending
-                    # or uncertain write. start_task owns its normal claim
-                    # creation; this branch only consumes existing evidence.
-                    refreshed = self._run_task_start(metadata)
-                    with self._lock:
-                        if self._sessions.get(metadata.task_id) is not None:
-                            self._sessions[metadata.task_id] = refreshed
-                    session = refreshed
             self._require_preflight(session)
             try:
                 return work(self, session)
