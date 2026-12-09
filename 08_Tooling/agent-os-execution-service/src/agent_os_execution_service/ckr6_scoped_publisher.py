@@ -138,7 +138,7 @@ def publish_scoped_result(
         total_size += len(data)
         if total_size > 16 * 1024 * 1024:
             raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
-        git_data = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+        git_data = b"blob " + str(len(data)).encode("ascii") + bytes((0,)) + data
         independently_verified_entries.append(
             GitTreeEntry(path, mode, "blob", hashlib.sha1(git_data).hexdigest())
         )
