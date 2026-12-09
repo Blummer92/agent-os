@@ -339,7 +339,8 @@ def test_update_ref_cas_uses_exact_before_oid_not_rest_fast_forward():
     target = PyGithubGitObjectTransport(client)
     result = target.update_ref_cas(
         REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
-        force=False,
+        guard_branch="agent-os/ckr6-grants/" + "a" * 64,
+        expected_guard_sha="e" * 40, force=False,
     )
     assert result.commit_sha == TREE
     assert [call[1] for call in calls] == [
@@ -349,12 +350,20 @@ def test_update_ref_cas_uses_exact_before_oid_not_rest_fast_forward():
     payload = calls[1][2]
     assert payload["variables"]["input"] == {
         "repositoryId": "R_owned-repository",
-        "refUpdates": [{
-            "name": "refs/heads/agent/test",
-            "beforeOid": SHA,
-            "afterOid": TREE,
-            "force": False,
-        }],
+        "refUpdates": [
+            {
+                "name": "refs/heads/agent-os/ckr6-grants/" + "a" * 64,
+                "beforeOid": "e" * 40,
+                "afterOid": "e" * 40,
+                "force": False,
+            },
+            {
+                "name": "refs/heads/agent/test",
+                "beforeOid": SHA,
+                "afterOid": TREE,
+                "force": False,
+            },
+        ],
     }
     assert "UpdateRefsInput!" in payload["query"]
 
@@ -374,6 +383,8 @@ def test_update_ref_cas_rejects_graphql_errors_without_optimistic_success():
     with pytest.raises(GitObjectTransportError) as exc:
         PyGithubGitObjectTransport(client).update_ref_cas(
             REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
+            guard_branch="agent-os/ckr6-grants/" + "a" * 64,
+            expected_guard_sha="e" * 40,
         )
     assert exc.value.operation == "update-ref-cas"
     assert exc.value.mutation_state is MutationState.UNCERTAIN
@@ -385,6 +396,18 @@ def test_update_ref_cas_refuses_missing_repository_identity():
     with pytest.raises(GitObjectTransportError) as exc:
         target.update_ref_cas(
             REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
+            guard_branch="agent-os/ckr6-grants/" + "a" * 64,
+            expected_guard_sha="e" * 40,
         )
     assert exc.value.operation == "read-repository-node"
     assert client.requester.requestJsonAndCheck.call_count == 1
+
+
+def test_update_ref_cas_refuses_guard_same_as_publication_branch():
+    target, client = transport_with({"node_id": "R_owned-repository"})
+    with pytest.raises(ValueError, match="separate"):
+        target.update_ref_cas(
+            REPO, branch=BRANCH, commit_sha=TREE, expected_old_sha=SHA,
+            guard_branch=BRANCH, expected_guard_sha="e" * 40,
+        )
+    assert client.requester.requestJsonAndCheck.call_count == 0
