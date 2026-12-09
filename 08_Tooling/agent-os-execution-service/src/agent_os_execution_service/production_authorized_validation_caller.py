@@ -33,6 +33,7 @@ from .production_handoff_publication import (
     _rebuild_advisory,
     _rebuild_approval,
     prepare_current_candidate_packet,
+    prepare_current_candidate_approval,
     _repository_observation,
 )
 from .production_host_bootstrap import (
@@ -125,15 +126,9 @@ def run_production_authorized_validation(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = prepare_current_candidate_packet(
-            packet=packet,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observation=observation,
-            now=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, view, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=view, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
         )
         if approval_stage.projection is None:
             raise ProductionAuthorizedValidationCallerError("projection-incomplete")
