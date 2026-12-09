@@ -630,16 +630,77 @@ def test_shared_reader_reads_beyond_first_page_and_keeps_token_private() -> None
         urls.append(url)
         assert headers["Authorization"] == "Bearer " + TOKEN
         assert TOKEN not in url
-        return 200, json.dumps(page_one if len(urls) == 1 else page_two).encode()
+        return 200, json.dumps(page_one if len(urls) % 2 else page_two).encode()
 
     reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
     rows = reader.read_issue_comments(REPOSITORY, ISSUE)
     assert len(rows) == 101
     assert rows[-1]["id"] == 101
-    assert len(urls) == 2
+    assert len(urls) == 4
     assert urls[0].endswith("/comments?per_page=100")
     assert urls[1].endswith("/comments?per_page=100&page=2")
+    assert urls[2:] == urls[:2]  # The second pass validates population stability.
     assert TOKEN not in json.dumps(rows)
+
+
+def test_shared_reader_rejects_deleted_first_comment_during_pagination() -> None:
+    # A page-1 deletion moves the newest record onto page 1. The first
+    # offset-based scan sees only the original page-1 records; on reread
+    # the population differs and must not be accepted as complete.
+    comments = [{"id": i, "body": f"record {i}"} for i in range(1, 102)]
+    calls = []
+
+    def http_get(url, headers):
+        calls.append(url)
+        page = 2 if "&page=2" in url else 1
+        batch = [dict(row) for row in comments[(page - 1) * 100:page * 100]]
+        if len(calls) == 1:
+            comments.pop(0)
+        return 200, json.dumps(batch).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert len(calls) == 4
+
+
+def test_shared_reader_rejects_late_insert_during_pagination() -> None:
+    comments = [{"id": i, "body": f"record {i}"} for i in range(1, 102)]
+    calls = []
+
+    def http_get(url, headers):
+        calls.append(url)
+        page = 2 if "&page=2" in url else 1
+        batch = [dict(row) for row in comments[(page - 1) * 100:page * 100]]
+        if len(calls) == 2:
+            comments.append({"id": 102, "body": "new owner request"})
+        return 200, json.dumps(batch).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert len(calls) == 4
+
+
+def test_shared_reader_rejects_comment_edit_between_scans() -> None:
+    comments = [{"id": i, "body": "original"} for i in range(1, 102)]
+    calls = []
+
+    def http_get(url, headers):
+        calls.append(url)
+        page = 2 if "&page=2" in url else 1
+        batch = [dict(row) for row in comments[(page - 1) * 100:page * 100]]
+        if len(calls) == 2:
+            comments[-1]["body"] = "edited"
+        return 200, json.dumps(batch).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert len(calls) == 4
 
 
 def test_shared_reader_rejects_duplicate_ids_across_pages() -> None:
