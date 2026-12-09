@@ -48,14 +48,18 @@ Relationship to neighboring vocabularies (reconciled, not duplicated):
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Literal
 
-from .coding_worker_contract import CodingWorkerOperation
+from .coding_worker_contract import (
+    CodingWorkerOperation,
+    _canonical_json,
+    _digest,
+    _identifier,
+    _text,
+)
 
 REASONING_PROFILE_SCHEMA_VERSION = "1.0"
 MAX_IDENTIFIER_LENGTH = 256
@@ -64,7 +68,6 @@ MAX_ITEMS = 256
 MAX_REASONS = 32
 MAX_EVIDENCE_REFS = 64
 
-_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,255}$", re.ASCII)
 _TIMESTAMP_RE = re.compile(
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
     re.ASCII,
@@ -149,19 +152,8 @@ class RiskLevel(str, Enum):
     HIGH = "high"
 
 
-def _text(name: str, value: object, maximum: int = MAX_TEXT_BYTES) -> str:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be an exact string")
-    if not value or len(value.encode("utf-8")) > maximum:
-        raise ValueError(f"{name} is empty or exceeds its byte bound")
-    return value
 
 
-def _identifier(name: str, value: object) -> str:
-    text = _text(name, value, MAX_IDENTIFIER_LENGTH)
-    if not _IDENTIFIER_RE.fullmatch(text):
-        raise ValueError(f"{name} must use bounded ASCII identifier syntax")
-    return text
 
 
 def _timestamp(name: str, value: object) -> str:
@@ -208,13 +200,8 @@ def _text_tuple(
     return items
 
 
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def _digest(domain: str, payload: object) -> str:
-    material = f"{domain}:v1\0".encode("ascii") + _canonical_json(payload).encode("utf-8")
-    return f"{domain}:{hashlib.sha256(material).hexdigest()}"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

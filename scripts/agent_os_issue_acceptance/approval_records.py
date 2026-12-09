@@ -24,6 +24,10 @@ from .planning_binding import (
     compute_planning_binding_fingerprint,
 )
 from .scheduler_handoff import HandoffCohort
+from .reason_code_dispositions import (
+    BLOCKED as _BLOCKED,
+    NEEDS_DECISION as _NEEDS_DECISION,
+)
 
 APPROVAL_RECORD_SCHEMA_VERSION = "1.0"
 APPROVAL_RECORD_SEMANTIC_SCHEMA_VERSION = "1.1"
@@ -68,25 +72,6 @@ APPROVAL_INVALIDATION_REASON_CODES = frozenset(
         "projection.incomplete",
         "projection.lookup-failed",
         "version.unsupported",
-    }
-)
-_NEEDS_DECISION = frozenset(
-    {
-        "source.partial",
-        "source.inaccessible",
-        "source.unknown-pagination",
-        "scanner.unknown-governed-field",
-        "projection.incomplete",
-        "projection.lookup-failed",
-    }
-)
-_BLOCKED = frozenset(
-    {
-        "source.unsupported",
-        "scanner.multiple-identical",
-        "scanner.multiple-conflicting",
-        "scanner.malformed-candidate",
-        "identity.quarantined",
     }
 )
 _INVALID = frozenset({"version.unsupported"})

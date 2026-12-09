@@ -18,6 +18,10 @@ from enum import Enum
 from typing import Literal
 
 from agent_os_execution_service.executor_routing import ExecutorRoute
+from .state_identity_validation import (
+    require_repository as _state_repository,
+    require_sha40 as _state_sha40,
+)
 
 POST_PR_STATE_AUDIT_SCHEMA_NAME = "agent-os-post-pr-state-audit"
 POST_PR_STATE_AUDIT_SCHEMA_VERSION = "1.0"
@@ -130,18 +134,10 @@ def _optional_positive_int(value: object, name: str) -> int | None:
 
 
 def _repository(value: object) -> str:
-    text = _exact_text(value, "repository", 255)
-    if not _REPOSITORY_RE.fullmatch(text):
-        raise ValueError("repository is malformed")
-    return text
-
+    return _state_repository(value, _exact_text, _REPOSITORY_RE)
 
 def _sha40(value: object, name: str) -> str:
-    text = _exact_text(value, name, 40)
-    if not _SHA40_RE.fullmatch(text):
-        raise ValueError(f"{name} must be a lowercase 40-character SHA")
-    return text
-
+    return _state_sha40(value, name, _exact_text, _SHA40_RE)
 
 def _canonical_text_tuple(values: object, name: str) -> tuple[str, ...]:
     if type(values) is not tuple:
