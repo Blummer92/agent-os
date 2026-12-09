@@ -40,8 +40,10 @@ This is not a substitute for the CKR6 landing gate.
     host through `ckr6_scoped_publisher`. It independently reads the
     immutable workspace bytes/modes, recomputes Git blob SHAs, rechecks
     current CKR6 and a separate owner grant at every write, and requires
-    an exact-old-SHA GraphQL `updateRefs` CAS. The Git token is never
-    accessible to the coding provider.
+    one atomic GitHub GraphQL `updateRefs` operation containing both the
+    exact-old-SHA code branch update and a no-op expected-OID condition
+    for the owner's dedicated CKR6 authorization ref. The Git token is
+    never accessible to the coding provider.
 
 ## Operator provisioning and acceptance
 
@@ -75,10 +77,16 @@ Before enabling the host job, the administrator must:
   CKR6 is insufficient, expired, or revoked, and that a second host cannot
   launch a reserved claim.
 - Qualify a *separate* GitHub publisher service with its own short-lived
-  permission-limited credential, immutable workspace snapshot, current
-  owner publication grant and a coordinated revocation fence. No
-  protected first-write claim is established until the real remote
-  denied/admitted/revoked GitHub branch canary passes.
+  permission-limited credential, immutable workspace snapshot and current
+  owner publication grant. Protect
+  `refs/heads/agent-os/ckr6-grants/<SHA256(request_id)>` so ONLY the
+  authorized grant/revocation service can advance it. All revocations
+  must advance this ref atomically before claiming revocation complete.
+  The protected publisher requires a two-ref GraphQL compare-and-swap,
+  checking both feature-head and authorization-ref OIDs. A grant comment
+  or in-memory revocation without the ref update is NOT a reliable fence.
+  No protected first-write claim is established until an authenticated
+  remote denied/admitted/revoked GitHub branch canary passes.
 
 ## Known limitations
 
