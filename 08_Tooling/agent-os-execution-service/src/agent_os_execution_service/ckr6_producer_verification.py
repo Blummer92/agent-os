@@ -90,7 +90,7 @@ def verify_producer(
         raise ProducerUnproven("ckr6-producer-result-ambiguous")
 
     request_hash = hashlib.sha256(request_body.encode("utf-8")).hexdigest()
-    lower = (selected_at - MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lower = (request_at - MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
     upper = selected_at.strftime("%Y-%m-%dT%H:%M:%SZ")
     runs: list[Mapping[str, Any]] = []
     for page in range(1, 4):
