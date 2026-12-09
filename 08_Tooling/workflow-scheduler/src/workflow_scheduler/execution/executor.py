@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 from workflow_scheduler.adapters import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.execution.retry_manager import RetryManager
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.governance import StopConditionChecker
 from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
@@ -182,7 +183,39 @@ class Executor:
                 return self._lease_unavailable()
             if claimed is None:
                 return self._task_state_conflict()
-            result = self._execute_claimed(claimed, token)
+            try:
+                result = self._execute_claimed(claimed, token)
+            except ExternalExecutionOutcomeUncertain:
+                if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                    # A permit may be committed already. Do not overwrite the
+                    # reserved state with a stale unconfirmed task snapshot.
+                    try:
+                        reloaded = self.repository.get_task(claimed.id)
+                        if reloaded is not None:
+                            vars(claimed).update(vars(reloaded))
+                    except _STORE_ERRORS:
+                        pass
+                    vars(task).update(vars(claimed))
+                    return _blocked(
+                        "external_execution_outcome_uncertain",
+                        "Original external PUT requires read-only reconciliation",
+                    )
+                # Remote administration may have succeeded despite a lost
+                # reply. Retain the claim and a durable reconciliation marker.
+                uncertain = _task_copy(claimed)
+                uncertain.payload["external_execution_state"] = "unconfirmed"
+                uncertain.updated_at = utc_now()
+                try:
+                    marked = self.repository.update_claimed_task(uncertain, token)
+                except _STORE_ERRORS:
+                    marked = False
+                if marked is True:
+                    vars(claimed).update(vars(uncertain))
+                vars(task).update(vars(claimed))
+                return _blocked(
+                    "external_execution_outcome_uncertain",
+                    "External execution outcome requires independent reconciliation",
+                )
             vars(task).update(vars(claimed))
             return result
         except _STORE_ERRORS:
@@ -220,8 +253,15 @@ class Executor:
     def _execute_claimed(self, task: Task, token: str) -> ExecutionResult:
         """Run the adapter on detached input, then apply a validated outcome."""
         try:
-            raw = self.adapter.execute(replace(task))
+            if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                raw = self.adapter.execute_claimed(
+                    replace(task), repository=self.repository, claim_token=token,
+                )
+            else:
+                raw = self.adapter.execute(replace(task))
             problem = _validate_adapter_result(raw)
+        except ExternalExecutionOutcomeUncertain:
+            raise
         except Exception as exc:  # No adapter exception text in responses or durable errors.
             problem = f"adapter raised {type(exc).__name__}"
         if problem is not None:
@@ -362,6 +402,9 @@ class Executor:
 
     def _settle(self, task, next_task, token, outcome, audit, *, approval_request=None) -> ExecutionResult:
         """Accept settlement before outcome audit; never publish a speculative transition."""
+        if (getattr(self.adapter, "prearm_external_reconciliation", False) is True
+                and next_task.status is not TaskStatus.RUNNING):
+            next_task.payload.pop("external_execution_state", None)
         if not self._persist_task(next_task, token, approval_request=approval_request):
             return self._task_state_conflict()
         issue = self._audit(audit) if audit is not None else None
@@ -386,10 +429,13 @@ class Executor:
 
     def _acquire_lease(self, task: Task) -> tuple[Optional[str], Optional[Task]]:
         """Return one claim and fresh row; lack of readback never permits release."""
-        token = self.repository.try_claim_execution(
-            task.id, require_running_workflow=getattr(task, "_require_running_workflow", False),
-            snapshot=task._repository_snapshot,
-        )
+        options = {
+            "require_running_workflow": getattr(task, "_require_running_workflow", False),
+            "snapshot": task._repository_snapshot,
+        }
+        if getattr(self.adapter, "prearm_external_reconciliation", False) is True:
+            options["prearm_external_reconciliation"] = True
+        token = self.repository.try_claim_execution(task.id, **options)
         if type(token) is not str or not token.strip():
             return None, None
         claimed = self.repository.get_task(task.id)
