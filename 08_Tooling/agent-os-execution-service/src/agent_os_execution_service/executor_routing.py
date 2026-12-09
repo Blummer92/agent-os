@@ -1265,11 +1265,9 @@ def _replay_route_selection_inputs(
     from inspect import signature
 
     inputs = _shared_route_selection_inputs(decision)
-    inputs.update(
-        (name, getattr(decision, name))
-        for name in signature(select_executor_route).parameters
-        if name not in inputs
-    )
+    for name in signature(select_executor_route).parameters:
+        if name not in inputs:
+            inputs[name] = getattr(decision, name)
     return inputs
 
 
