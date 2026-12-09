@@ -211,6 +211,7 @@ def publish_production_handoff(
         approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
             packet=packet, capsule=capsule, issue_reader=issue_reader,
             repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
 
         preauth_inputs = _runtime_inputs(
@@ -415,7 +416,8 @@ def prepare_current_candidate_packet(*, packet, issue_reader, repository_reader,
 
 
 def prepare_current_candidate_approval(
-    *, packet, capsule, issue_reader, repository_reader, observation, now
+    *, packet, capsule, issue_reader, repository_reader, observation, now,
+    approval_rebuilder,
 ):
     """Rebuild one current approval using the existing canonical owners.
 
@@ -425,7 +427,7 @@ def prepare_current_candidate_approval(
         packet=packet, issue_reader=issue_reader,
         repository_reader=repository_reader, observation=observation, now=now,
     )
-    return _rebuild_approval(prepared, packet, capsule, now, observation)
+    return approval_rebuilder(prepared, packet, capsule, now, observation)
 
 
 # Preserve the original callable identity for existing imports and test consumers.
