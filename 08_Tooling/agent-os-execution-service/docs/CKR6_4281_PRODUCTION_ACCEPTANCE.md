@@ -16,6 +16,29 @@ Scheduler CLI uses `NoopAdapter`; it does not provide coding execution.
 `require_claim_bound_worker` constructs an adapter but does not acquire a
 durable task claim, execute the adapter or grant publication rights.
 
+## Implemented integration patch
+
+- `ckr6_scheduler_dispatch.run_admitted_coding_stage` requires the exact
+  admitted receipt, an already-created owner-approved Production task, an
+  existing private on-disk SQLite store, and a verified host-supplied provider.
+  It independently reruns CKR6 before Scheduler dispatch and at the actual
+  provider invocation, reusing the canonical Executor's atomic claim and
+  crash-safe reservation. No `NoopAdapter` or direct worker call is used.
+- `ckr6_scoped_publisher.publish_scoped_result` is a separate host-only
+  publication entrypoint, requiring a completed claim, verified worker
+  result, fresh CKR6 and independently read current owner publication grant.
+  It reuses `scripts.agent_os_github_git_objects.atomic_commit` for exact
+  changed-file scope, non-force branch update and readback.
+- These entrypoints require trusted, already-provisioned ports: they do not
+  create a coding model/provider, Git token, protected storage mount, or
+  production Actions job. The host MUST keep the worker credential-free and
+  supply the publisher's Git token only to the separate publisher process.
+  An in-memory SQLite connection fails the store check; the deployment must
+  ALSO prove that an accepted on-disk path survives independent Actions runs.
+- Source-level adversarial tests cover denied/revoked CKR6, owner approval,
+  Scheduler claim persistence, uncertain launches, blocked publishers and
+  authorization recheck across planning; these are not a live provider trial.
+
 ## Deployment blockers (independent acceptance requirements)
 
 1. **Default-branch ingress not deployed.** The read-only
@@ -25,10 +48,11 @@ durable task claim, execute the adapter or grant publication rights.
    put this workflow on main. A separately authorized disposable sandbox
    repository may be used to qualify the flow before production deployment.
 
-2. **No qualified GitHub Actions coding provider or Scheduler dispatch.**
-   The existing adapter's `invoke` and `verify` are trusted injected
-   ports; they are not provider implementations. Do not substitute a shell
-   callback, mock or `NoopAdapter` and claim autonomous coding.
+2. **No qualified GitHub Actions coding provider or deployed Scheduler host.**
+   A guarded existing-Executor composition now exists in source. Its `invoke`
+   and `verify` are trusted injected ports, not provider implementations;
+   the protected production host has not been configured. Do not substitute
+   a shell callback, mock or `NoopAdapter` and claim autonomous coding.
 
 3. **No runner-independent protected Scheduler store.** SQLite claim and
    reservation code exists; ephemeral runner-local SQLite does not establish
@@ -36,11 +60,13 @@ durable task claim, execute the adapter or grant publication rights.
    store, demonstrate concurrent contention and crash reconciliation, and
    prevent a second launch under an uncertain outcome.
 
-4. **No protected code-publication authority.** Reuse the existing
-   `scripts/agent_os_github_git_objects` atomic branch-update
-   implementation, but only from a separately credentialed trusted
-   publisher that rechecks original authorization, exact head, allowed
-   paths, expected ref SHA, immutable claim and revocation. The provider
+4. **Protected publication composition exists but deployment is missing.**
+   `ckr6_scoped_publisher` now reuses
+   `scripts/agent_os_github_git_objects.atomic_commit`, but it must be
+   invoked only from a separately credentialed trusted host. The host must
+   independently read current publisher authorization and enforce token
+   separation from the coding provider; source-level callbacks alone do
+   not establish credential isolation or a deployed publisher. The provider
    process must not receive the publisher's GitHub write credential.
    Native ChatGPT GitHub MCP direct writes remain independent of this
    workflow: they require separate credential/capability restrictions.
@@ -57,11 +83,14 @@ durable task claim, execute the adapter or grant publication rights.
    operation following a failed attempt also requires a host-owned attempt
    state check; the worker operation name is not an authority source.
 
-6. **Governance state and deployment rights.** Issue #2425 is a production
-   acceptance and integration concern. Reopening it to `open` while the
-   `status:blocked` label remains avoids marking unverified acceptance
-   completed. Production branch protection, credentials and workflow
-   activation require an authorized owner action and subsequent readback.
+6. **Governance and deployment rights.** Issue #2425 is open with
+   `status:blocked`. The owner activated main ruleset 19123362;
+   independent GitHub readback confirmed `enforcement=active`, with the
+   authoritative aggregate required and `main.protected=true`.
+   This prevents bypassing protected-main landing; it does **not** restrict
+   direct GitHub MCP feature-branch writes or grant production worker
+   credentials. Workflow activation and credential provisioning remain
+   separate decisions.
 
 ## Required independent evidence
 
@@ -84,6 +113,7 @@ In a separately authorized disposable repo or sandbox, demonstrate:
 - Exact-head hosted pytest, mutation replay, landing gate and final
   authoritative aggregate are all evaluated on the final commit.
 
-Passing 341 offline/hosted regression tests on an older head proves only the
-scoped test suite. **Do not merge or declare automatic coding enforcement
+The new Scheduler/publisher integration test suite reported **353 passed** in
+hosted exact-head QA at `705db3139ce052aa9e01e381beb90062e5a9bdb3`;
+this is scoped source evidence, not a deployed provider or first-write proof. **Do not merge or declare automatic coding enforcement
 until live protected execution and first-write evidence are verified.**
