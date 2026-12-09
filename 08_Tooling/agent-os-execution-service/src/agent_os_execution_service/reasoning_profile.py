@@ -59,6 +59,8 @@ from .coding_worker_contract import (
     _digest,
     _identifier,
     _text,
+    _REQUEST_AUTHORITY_FIELDS,
+    _strip_fixed_false_authorities,
 )
 
 REASONING_PROFILE_SCHEMA_VERSION = "1.0"
@@ -280,22 +282,7 @@ class TaskReasoningProfile:
     def from_dict(cls, payload: object) -> "TaskReasoningProfile":
         if type(payload) is not dict or set(payload) != {item.name for item in fields(cls)}:
             raise ValueError("reasoning profile contains unknown or missing fields")
-        for name in (
-            "execution_authorized",
-            "merge_authorized",
-            "closure_authorized",
-            "external_writes_authorized",
-        ):
-            if payload[name] is not False:
-                raise ValueError(f"{name} must be false")
-        values = dict(payload)
-        for name in (
-            "execution_authorized",
-            "merge_authorized",
-            "closure_authorized",
-            "external_writes_authorized",
-        ):
-            values.pop(name)
+        values = _strip_fixed_false_authorities(payload, _REQUEST_AUTHORITY_FIELDS)
         values["task_class"] = TaskClass(values["task_class"])
         operation = values["work_operation_or_none"]
         values["work_operation_or_none"] = (
