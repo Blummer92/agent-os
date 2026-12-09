@@ -59,3 +59,43 @@ Do not claim a fully automatic native ChatGPT pre-coding hook without
 host capability evidence. Do not run a coding job, merge, enable
 production, or change branch protection on the strength of this
 documentation alone.
+
+## GitHub Actions prewrite admission candidate (#4281)
+
+The candidate adds `.github/workflows/agent-os-ckr6-prewrite.yml` and
+`ckr6_actions_prewrite.py`. On a trusted default-branch `issue_comment`
+event it accepts only a personally owner-authored, byte-exact
+`/agent-os begin-coding <40-hex-PR-head>` selector in a top-level PR
+Conversation. The workflow has read-only permissions and never executes
+candidate code or a worker. The evaluator independently rereads the
+GitHub comment, binds a live open Draft PR and linked issue, consumes the
+existing `ckr6_mutation_gate.run_gate` result, and rechecks the exact
+PR/head and newest request before returning a non-writing admission receipt.
+
+This is **not** a working coding dispatch. There is no Actions coding job
+or provider-neutral worker in the repository's existing Stage 1 Actions
+QA runner. The candidate has no durable Scheduler claim and no code-write
+credential. Even an admitted prewrite result is only a prerequisite for
+a separately implemented protected coding job, not execution permission.
+The existing mutation gate is a landing-only boundary and is reused as
+a conservative evidence consumer here, not renamed into a pre-coding
+proof. The current PR is Draft, so its new issue_comment workflow is
+**not live** until merged into default-branch source.
+
+### Required remaining acceptance
+
+1. Exact-head installed-package and adversarial regression tests pass.
+2. A protected, authorized provider-neutral coding adapter and durable
+   Scheduler claim are connected to a downstream Actions job.
+3. The downstream job independently verifies the original claim, the
+   prewrite result, the current PR head and permission scope immediately
+   before its first mutation; a forged or stale receipt never unlocks it.
+4. A live GitHub MCP/Actions sentinel proves zero writes for missing,
+   insufficient, forged, revoked, and stale CKR6 results, then proves
+   the first write follows an independently verified sufficient result.
+5. Other direct GitHub MCP writes remain outside this workflow and are
+   not automatically intercepted. Mechanical system-wide enforcement
+   requires limiting their credentials or restricting those write routes.
+
+No Claude, Pilot, custom MCP server, external ChatGPT host, deployment
+activation, merge, or ruleset change is authorized by this candidate.
