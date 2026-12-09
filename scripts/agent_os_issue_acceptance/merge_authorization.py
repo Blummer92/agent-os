@@ -380,6 +380,16 @@ class PullRequestMergeEvidence:
         object.__setattr__(self, "evidence_id", expected)
 
 
+def _validate_merge_binding_identity(binding: Any) -> None:
+        _repository(binding.repository)
+        _positive_int(binding.pull_request_number, "pull_request_number")
+        _sha40(binding.exact_head_sha, "exact_head_sha")
+        _text(binding.target_base_branch, "target_base_branch")
+        _base_identity(binding.base_sha_or_evidence_id)
+        if binding.permitted_merge_method not in _MERGE_METHODS:
+            raise ValueError("unsupported permitted_merge_method")
+
+
 @dataclass(frozen=True, slots=True)
 class MergeAuthorizationBinding:
     repository: str
@@ -404,13 +414,7 @@ class MergeAuthorizationBinding:
     draft_ready_state: Literal["draft", "ready"]
 
     def __post_init__(self) -> None:
-        _repository(self.repository)
-        _positive_int(self.pull_request_number, "pull_request_number")
-        _sha40(self.exact_head_sha, "exact_head_sha")
-        _text(self.target_base_branch, "target_base_branch")
-        _base_identity(self.base_sha_or_evidence_id)
-        if self.permitted_merge_method not in _MERGE_METHODS:
-            raise ValueError("unsupported permitted_merge_method")
+        _validate_merge_binding_identity(self)
         _matches(self.approval_id, _APPROVAL_ID_RE, "approval_id")
         _matches(self.approval_revision, _APPROVAL_REVISION_RE, "approval_revision")
         _matches(
@@ -481,13 +485,7 @@ class MergeAuthorizationBindingV2:
     draft_ready_state: Literal["draft", "ready"]
 
     def __post_init__(self) -> None:
-        _repository(self.repository)
-        _positive_int(self.pull_request_number, "pull_request_number")
-        _sha40(self.exact_head_sha, "exact_head_sha")
-        _text(self.target_base_branch, "target_base_branch")
-        _base_identity(self.base_sha_or_evidence_id)
-        if self.permitted_merge_method not in _MERGE_METHODS:
-            raise ValueError("unsupported permitted_merge_method")
+        _validate_merge_binding_identity(self)
         _sha256(self.changed_scope_fingerprint, "changed_scope_fingerprint")
         object.__setattr__(
             self, "allowed_files", _strings(self.allowed_files, "allowed_files")
