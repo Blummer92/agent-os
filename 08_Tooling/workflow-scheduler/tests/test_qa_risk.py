@@ -38,6 +38,22 @@ def test_unknown_extension_escalates():
     assert "unknown-file-surface" in result.reasons
 
 
+@pytest.mark.parametrize("paths", [
+    ("src/change.py", "internal/new_schema.capnp"),
+    ("internal/new_schema.capnp", "src/change.py"),
+    ("docs/README.md", "src/change.py", "internal/new_schema.capnp"),
+    ("internal/new_schema.capnp", "docs/README.md", "src/change.py"),
+])
+def test_unknown_changed_path_is_high_risk_in_mixed_changes(paths):
+    result = select_qa_risk(request(paths))
+    assert result.risk == "high"
+    assert "unknown-file-surface" in result.reasons
+    assert "mutation" in result.capabilities
+    assert result.execution_authorized is False
+    assert result.independent_qa_passed is False
+    assert result.acceptance_authorized is False
+
+
 def test_previous_failure_escalates_documentation():
     result = select_qa_risk(request(
         ("docs/README.md",), prior_failure_ids=("mutation:12",),
