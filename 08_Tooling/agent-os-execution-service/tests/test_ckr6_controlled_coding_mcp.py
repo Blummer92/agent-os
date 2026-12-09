@@ -108,11 +108,12 @@ def test_admitted_preflight_precedes_coding_and_duplicate_refuses():
 def test_revocation_between_preflight_and_callback_blocks_dispatch():
     task = protected_task()
     reads = []
+    original_current = task.verify_current
     def current():
         reads.append("read")
         if len(reads) > 1:
             raise ValueError("revoked")
-        return task.verify_current()
+        return original_current()
     task = ingress.ProtectedCodingTask(task.approval, task.metadata, current, task.run_claimed)
     entry, calls = controller(task=task)
     assert entry.submit(TASK)["state"] == "blocked"
