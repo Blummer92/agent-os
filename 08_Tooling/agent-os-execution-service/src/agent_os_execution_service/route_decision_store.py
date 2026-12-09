@@ -110,8 +110,4 @@ def load_route_decision(
         raise CheckpointStoreIntegrityConflict(
             "persisted route decision does not match requested decision identity"
         )
-    if path.name != _filename_for_decision_id(route_decision.decision_id):
-        raise CheckpointStoreIntegrityConflict(
-            "decision-keyed filename does not match route decision identity"
-        )
     return route_decision
