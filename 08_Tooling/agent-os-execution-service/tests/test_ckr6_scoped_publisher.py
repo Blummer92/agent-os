@@ -467,3 +467,25 @@ def test_atomic_revocation_ref_update_blocks_unchanged_cached_grant(
         assert git.mutations == ["create_tree", "create_commit"]
     finally:
         repo.close()
+
+
+def test_owner_revocation_ref_oid_drift_is_refused_before_tree_creation(
+    tmp_path, monkeypatch,
+):
+    monkeypatch.setattr(publisher, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    monkeypatch.setattr(publisher, "_pr_binding", lambda *_a: (2425, "agent/2425-test"))
+    repo, req, claim, result, atomic, confirm = prepared(tmp_path, monkeypatch)
+    git = InMemoryGitWriter(atomic)
+    first = grant(claim, result, atomic)
+    second = {**first, "authorization_oid": "f" * 40}
+    grants = iter([first, second])
+    try:
+        with pytest.raises(publisher.PublicationBlocked, match="authorization-ref-changed"):
+            do_publish(
+                repo, req, claim, result, atomic, confirm,
+                current_grant=lambda: next(grants), github_transport=git,
+            )
+        assert git.mutations == []
+        assert git.head == atomic.expected_head_sha
+    finally:
+        repo.close()
