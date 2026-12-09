@@ -8,20 +8,23 @@ Runs ONLY from trusted default-branch GitHub Actions workflow source.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from . import ckr6_mutation_gate as gate
-from .ckr6_github_bridge import GITHUB_REPOSITORY
+from .ckr6_github_bridge import GITHUB_REPOSITORY, COMMAND_PREFIX, parse_envelope, _command_payload
+from .ckr6_producer_verification import verify_producer
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 from .ckr6_production.http import UrllibHttpClient
 
-_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9})\Z", re.ASCII)
+_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9}) request=(?P<request>[1-9][0-9]{0,19}) task=(?P<task>[0-9a-f]{64})\Z", re.ASCII)
 _MAX_EVENT_BYTES = 1024 * 1024
 _MAX_REASON = 100
 
@@ -36,7 +39,7 @@ def _record(value: object) -> Mapping[str, Any]:
     return value
 
 
-def _event_identity(event: object) -> tuple[int, str, int]:
+def _event_identity(event: object) -> tuple[int, str, int, int, str]:
     """The comment is a selector, never a grant or a source of commands."""
     row = _record(event)
     repository = _record(row.get("repository"))
@@ -67,7 +70,8 @@ def _event_identity(event: object) -> tuple[int, str, int]:
     match = _COMMAND.fullmatch(body)
     if match is None:
         raise PrewriteBlocked("prewrite-command-invalid")
-    return number, match.group("head"), int(match.group("issue"))
+    return (number, match.group("head"), int(match.group("issue")),
+            int(match.group("request")), match.group("task"))
 
 
 def _pr_binding(pull: object, pr: int, head: str) -> tuple[int, str]:
@@ -107,6 +111,49 @@ def _same_owner_comment(event_comment: Mapping[str, Any], fresh: object) -> bool
     )
 
 
+
+
+def _request_scope(transport: Any, *, pr: int, head: str, issue: int,
+                   request_id: int, task_hash: str, selector_at: str
+                   ) -> tuple[int, str, str, str]:
+    """Bind the immutable CKR6 command, its exact task and current PR head."""
+    record = _record(transport.read_comment(request_id))
+    user = _record(record.get("user"))
+    thread_url = record.get("issue_url")
+    pr_thread = thread_url == (
+        f"https://api.github.com/repos/{GITHUB_REPOSITORY}/issues/{pr}")
+    issue_thread = thread_url == (
+        f"https://api.github.com/repos/{GITHUB_REPOSITORY}/issues/{issue}")
+    thread = pr if pr_thread else issue
+    kind = "pr" if pr_thread else "issue"
+    url_kind = "pull" if pr_thread else "issues"
+    if (not (pr_thread or issue_thread)
+            or record.get("id") != request_id
+            or user.get("id") != gate.DEFAULT_ALLOWED_ACTOR_ID
+            or user.get("login") != gate.DEFAULT_ALLOWED_ACTOR
+            or record.get("updated_at") != record.get("created_at")
+            or record.get("html_url") != (
+                f"https://github.com/{GITHUB_REPOSITORY}/{url_kind}/{thread}"
+                f"#issuecomment-{request_id}")):
+        raise PrewriteBlocked("prewrite-request-untrusted")
+    body = record.get("body")
+    if type(body) is not str or not body.startswith(COMMAND_PREFIX):
+        raise PrewriteBlocked("prewrite-request-invalid")
+    try:
+        envelope = parse_envelope(_command_payload(body[len(COMMAND_PREFIX):]))
+    except (TypeError, ValueError):
+        raise PrewriteBlocked("prewrite-request-invalid") from None
+    heads = {m.group(0).lower() for m in gate._HEAD_REFERENCE_RE.finditer(
+        envelope.task_reference)}
+    if (envelope.repository != GITHUB_REPOSITORY
+            or envelope.operation != "issue-start"
+            or envelope.issue_number != thread
+            or gate._target_pr_numbers(envelope.task_reference) != {pr}
+            or heads != {head}
+            or hashlib.sha256(body.encode("utf-8")).hexdigest() != task_hash):
+        raise PrewriteBlocked("prewrite-task-mismatch")
+    return thread, kind, record["created_at"], body
+
 def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str, object]:
     """Authorize proceeding to the next protected stage, never writing.
 
@@ -116,7 +163,7 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
     blocked = {"admitted": False, "write_authorized": False,
                "worker_executed": False, "merge_authorized": False}
     try:
-        pr, head, expected_issue = _event_identity(event)
+        pr, head, expected_issue, request_id, task_hash = _event_identity(event)
         # The event is a selector, not evidence: independently reread the
         # immutable comment through GitHub before trusting its author or text.
         event_comment = _record(event)["comment"]
@@ -126,6 +173,10 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
         issue, branch = _pr_binding(transport.read_pull(pr), pr, head)
         if issue != expected_issue:
             raise PrewriteBlocked("prewrite-linked-issue-mismatch")
+        thread, kind, request_at, request_body = _request_scope(
+            transport, pr=pr, head=head, issue=issue,
+            request_id=request_id, task_hash=task_hash,
+            selector_at=event_comment["created_at"])
         decision = gate.run_gate(
             reader=reader, repository=GITHUB_REPOSITORY,
             issue_number=issue, pr_number=pr,
@@ -133,7 +184,8 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             head_sha=head,
         )
         if (decision.admitted is not True or decision.operation != "issue-start"
-                or decision.status not in ("sufficient", "not-needed")):
+                or decision.status not in ("sufficient", "not-needed")
+                or decision.request_comment_id != request_id):
             return {**blocked, "reason": decision.reason_code[:_MAX_REASON]}
         # After reading CKR6 evidence, prove the PR's grant context and
         # exact head have not moved. Re-evaluate latest comment population
@@ -148,8 +200,14 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
         )
         if (fresh.admitted is not True or fresh.operation != "issue-start"
                 or fresh.status not in ("sufficient", "not-needed")
-                or fresh.request_comment_id != decision.request_comment_id):
+                or fresh.request_comment_id != request_id):
             raise PrewriteBlocked("prewrite-ckr6-changed")
+        verified_result_comment_id = verify_producer(
+            transport, reader, thread=thread, kind=kind,
+            request_id=request_id, request_created=request_at,
+            request_body=request_body, selector_created=event_comment["created_at"],
+            expected_issue=issue,
+        )
         # The second CKR6 read is not the last authority read: an owner may
         # revoke/edit the selector or the PR head while that read is in flight.
         # Recheck both immediately before issuing even a bounded receipt.
@@ -158,11 +216,20 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             raise PrewriteBlocked("prewrite-comment-changed")
         if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
             raise PrewriteBlocked("prewrite-pr-changed")
+        # Refuse a late request edit or deletion before issuing the receipt.
+        if _request_scope(
+            transport, pr=pr, head=head, issue=issue,
+            request_id=request_id, task_hash=task_hash,
+            selector_at=event_comment["created_at"],
+        ) != (thread, kind, request_at, request_body):
+            raise PrewriteBlocked("prewrite-request-changed")
         return {**blocked, "admitted": True, "reason": "prewrite-ckr6-admitted",
                 "pr_number": pr, "head_sha": head,
                 "request_comment_id": fresh.request_comment_id,
                 "selector_comment_id": event_comment["id"],
-                "linked_issue_number": issue}
+                "linked_issue_number": issue,
+                "task_digest": task_hash,
+                "producer_result_comment_id": verified_result_comment_id}
     except PrewriteBlocked as exc:
         return {**blocked, "reason": str(exc)}
     except Exception:  # no provider text, tokens, or comment bodies in receipts
