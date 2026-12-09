@@ -39,6 +39,47 @@ durable task claim, execute the adapter or grant publication rights.
   Scheduler claim persistence, uncertain launches, blocked publishers and
   authorization recheck across planning; these are not a live provider trial.
 
+
+## Diagram-linked independent hardening (2026-12-09)
+
+The uploaded six-view LikeC4 audit uncovered two previously under-tested
+publishing controls. They are patched in the existing publisher rather
+than creating a second Git writer:
+
+- Publication requires the host's independently verified exact
+  `GitTreeEntry(path, mode, "blob", sha)` tuple, not just the worker's
+  reported paths or an arbitrary caller-requested Git blob SHA. A
+  different SHA with the same path and a changed executable mode are
+  rejected before any Git transport access.
+- The canonical two-phase Git writer is wrapped in an authorization-aware
+  transport. Current CKR6, PR head and independent publication grant are
+  re-evaluated before `create_tree`, `create_commit` and `update_ref`.
+  Source tests exercise revocation after tree/commit creation but before
+  branch-ref update. This narrows the window; a fully atomic revocation
+  guarantee requires a shared protected publication lease or equivalent
+  fencing across the revoker and GitHub ref update. It is NOT yet
+  established by this repo.
+- The positive test drives the real `prepare_atomic_commit_from_blobs`
+  and `execute_atomic_commit_from_blobs` through a deterministic
+  in-memory Git-object transport. This is proof of source composition,
+  not a live authenticated remote branch write.
+- GitHub-hosted exact-head QA for these changes:
+  [run 48386446980](https://github.com/Blummer92/agent-os/actions/runs/48386446980)
+  (359 passed on commit `ac6a95937bdd1377aff5bba5f225f945019ffd73`).
+
+**Deployment still open:**
+- Default-branch producer run-attestation artifact upload and prewrite
+  issue-comment workflow activation must land through normal protection.
+- A real non-Claude coding provider, protected independent write-token
+  publisher and cross-run durable Scheduler store must be provisioned and
+  executed with denied/admitted/revoked real-coding/first-write tests.
+- Protected-main currently requires `agent-os/authoritative-aggregate`,
+  not the separate CKR6 mutation-boundary check; its fail-closed
+  relationship must be independently established or the CKR6 check made
+  required by an authorized administrator.
+- Exact-head CKR6 gate and actual lesson evidence must succeed; no
+  `insufficient` or stale-head result can be treated as admission.
+
 ## Deployment blockers (independent acceptance requirements)
 
 1. **Default-branch ingress not deployed.** The read-only
