@@ -16,6 +16,12 @@ on:
       - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py"
       - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
       - "08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py"
+      - "08_Tooling/agent-os-execution-service/tests/_scheduler_coding_worker_fixtures.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py"
 
 permissions: {}
 
@@ -59,4 +65,6 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_mutation_replay.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_verification.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_mutation_gate.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py
