@@ -167,6 +167,18 @@ jobs:
                   )
           PY
 
+      - name: Bind CKR6 result to this producer run and request
+        if: ${{ always() }}
+        env:
+          AGENT_OS_EVENT: ${{ github.event_path }}
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/agent-os-ckr6/result.json"
+          python -m agent_os_execution_service.ckr6_producer_attestation \
+            --event "$AGENT_OS_EVENT" \
+            --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
+            --output "$RUNNER_TEMP/agent-os-ckr6/producer-attestation.json"
+
       - name: Publish bounded CKR6 evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -174,6 +186,7 @@ jobs:
           name: agent-os-ckr6-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/agent-os-ckr6/result.json
+            ${{ runner.temp }}/agent-os-ckr6/producer-attestation.json
             ${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json
           if-no-files-found: warn
           retention-days: 3
