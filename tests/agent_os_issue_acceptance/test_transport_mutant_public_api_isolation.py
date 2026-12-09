@@ -60,10 +60,10 @@ def _run(tmp_path, fixture_path, mutant_id, mutated_source=None):
     # Run the runner from the isolated cwd, not from the original tests tree.
     result = subprocess.run(
         [sys.executable, "-I", "-c",
-         "import sys; sys.path.insert(0, sys.argv[1]); "
-         "exec(compile(open(sys.argv[2]).read(), sys.argv[2], 'exec'), "
-         "{'__name__': '__main__', '__file__': sys.argv[2]})",
-         str(target), str(RUNNER), str(fixture_path), str(target), mutant_id],
+         "import sys; sys.path.insert(0, sys.argv[1]); sys.path.insert(1, sys.argv[2]); "
+         "exec(compile(open(sys.argv[3]).read(), sys.argv[3], 'exec'), "
+         "{'__name__': '__main__', '__file__': sys.argv[3]})",
+         str(target), str(ROOT / "08_Tooling/workflow-scheduler/src"),\n         str(RUNNER), str(fixture_path), str(target), mutant_id],
         cwd=target, env=env, capture_output=True, text=True, timeout=120,
         check=False,
     )
