@@ -964,6 +964,8 @@ class _PilotState:
     cancellation_requested: bool = False
     termination_confirmed: bool = False
     possible_partial_effects: bool = False
+    # Opt-in durable worker reconciliation must outlive Pilot teardown.
+    external_reconciliation_pending: bool = False
 
     validation_attempts: int = 0
     validation_started: bool | None = None
@@ -1868,9 +1870,16 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
 
     state.executor_dispatch_attempts = 1
     state.executor_called = True
+    # Only explicitly bound persistent executors request this stronger hold.
+    # Generic Pilot executors retain their existing teardown contract.
+    retains_external_claim = (
+        getattr(executor, "requires_durable_external_reconciliation", False) is True
+    )
     try:
         observation = executor.run(request)
     except Exception as exc:  # noqa: BLE001 - unknown termination is unsafe
+        if retains_external_claim:
+            state.external_reconciliation_pending = True
         # An ordinary executor exception proves nothing about termination or
         # effects, so it becomes fail-closed evidence.
         state.executor_started = True
@@ -1887,6 +1896,8 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
             quarantine=True,
         ) from exc
     except BaseException:
+        if retains_external_claim:
+            state.external_reconciliation_pending = True
         # Process-level termination is not an outcome this orchestrator may
         # report. It is recorded as unsafe and then propagates to the outer
         # teardown boundary, which releases the lease and cleans the workspace
@@ -1899,6 +1910,8 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
         observation.started, observation.cancellation_requested,
         observation.termination_confirmed, observation.possible_partial_effects,
     ):
+        if retains_external_claim:
+            state.external_reconciliation_pending = True
         state.possible_partial_effects = True
         raise state.stop(
             "quarantined",
@@ -1913,6 +1926,10 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
     )
     state.termination_confirmed = bool(observation.termination_confirmed)
     state.possible_partial_effects = bool(observation.possible_partial_effects)
+    if retains_external_claim and (
+        not observation.termination_confirmed or observation.possible_partial_effects
+    ):
+        state.external_reconciliation_pending = True
     state.changed_paths = tuple(observation.changed_paths)
 
     if state.possible_partial_effects:
@@ -2224,6 +2241,13 @@ def _cleanup_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) 
     handle = state.workspace_handle
     if handle is None or not state.workspace_created or state.workspace_cleanup_attempts:
         return
+    if state.external_reconciliation_pending:
+        # A protected worker may have committed side effects without returning
+        # its receipt. The original workspace is readback evidence; ordinary
+        # teardown must not destroy it or release the owning lease.
+        state.reason_codes.add("workspace.reconciliation-pending")
+        state.quarantined = True
+        return
 
     state.workspace_cleanup_attempts = 1
     try:
@@ -2317,7 +2341,10 @@ def _release_permitted(state: _PilotState) -> bool:
     that becomes available while its process tree survives is the two-active-
     owners failure this fence exists to prevent.
     """
-    return not _execution_started(state) or _termination_proven(state)
+    return (
+        not state.external_reconciliation_pending
+        and (not _execution_started(state) or _termination_proven(state))
+    )
 
 
 def _release_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
