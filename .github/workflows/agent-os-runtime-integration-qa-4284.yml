@@ -45,6 +45,7 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_production_handoff_publication.py \
             08_Tooling/agent-os-execution-service/tests/test_first_publication_source_activation.py \
             08_Tooling/agent-os-execution-service/tests/test_current_invocation_resolver.py \
+            08_Tooling/agent-os-execution-service/tests/test_4282_installed_process_qa.py \
             08_Tooling/agent-os-execution-service/tests/test_cross_pr_runtime_storage_integration_qa.py \
             --junitxml="$CI_JUNIT_DIR/storage-integration.xml"
       - name: Preserve JUnit evidence
