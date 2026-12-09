@@ -224,3 +224,51 @@ def test_workflow_is_read_only_and_never_dispatches_worker():
     assert "contents: write" not in workflow
     assert "run: python -m agent_os_execution_service.ckr6_actions_prewrite" in workflow
     assert "coding-worker" not in workflow
+
+
+def test_selector_revoked_during_final_ckr6_read_blocks(monkeypatch):
+    transport = FakeTransport()
+    reads = 0
+
+    def read_comment(_):
+        nonlocal reads
+        reads += 1
+        record = deepcopy(event()["comment"])
+        if reads == 2:
+            record["updated_at"] = "2026-12-09T16:01:00Z"
+        return record
+
+    transport.read_comment = read_comment
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert reads == 2
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-comment-changed"
+
+
+def test_head_moves_during_final_ckr6_read_blocks(monkeypatch):
+    transport = FakeTransport([pull(), pull(), pull(head=OTHER)])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert transport.calls == 3
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-head-not-current"
+
+
+def test_final_read_unavailable_fails_closed(monkeypatch):
+    transport = FakeTransport()
+    reads = 0
+
+    def read_comment(_):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            raise OSError("unavailable")
+        return deepcopy(event()["comment"])
+
+    transport.read_comment = read_comment
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["write_authorized"] is False
+    assert result["reason"] == "prewrite-source-unavailable"
