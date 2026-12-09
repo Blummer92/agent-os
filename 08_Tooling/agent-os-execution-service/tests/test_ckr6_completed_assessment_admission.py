@@ -39,11 +39,21 @@ def completed_result(envelope, request_id, **changes):
 @pytest.mark.parametrize("factory", [request, repair])
 def test_completed_assessment_can_admit(factory):
     gateway, store, backend, _ = build(producer=completed_result)
-    outcome = gateway.invoke(factory())
+    outcome = gateway.invoke(factory(library_hints=()))
 
     assert outcome.admitted is True
     assert len(backend.calls) == 1
     assert outcome.admission.selected_lesson_ids == ()
+
+
+@pytest.mark.parametrize("factory", [request, repair])
+def test_completed_empty_snapshot_cannot_dismiss_explicit_library(factory):
+    gateway, store, backend, _ = build(producer=completed_result)
+    outcome = gateway.invoke(factory(library_hints=("pydantic",)))
+
+    assert outcome.admitted is False
+    assert outcome.reason == "materiality-downgrade"
+    assert backend.calls == []
 
 
 @pytest.mark.parametrize("factory", [request, repair])
