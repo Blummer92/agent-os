@@ -823,7 +823,8 @@ def test_paginated_read_finds_newest_request_beyond_first_page():
                           created_at="2026-11-11T08:01:00Z")
     page_one = [old_request, old_result] + [_noise_comment(i) for i in range(3, 101)]
     newer_request = _request_record(comment_id=101, created_at="2026-11-11T10:00:00Z")
-    http_get, calls = _fake_http([(200, page_one), (200, [newer_request])])
+    http_get, calls = _fake_http([(200, page_one), (200, [newer_request]),
+                                  (200, page_one), (200, [newer_request])])
     reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
     comments = reader.read_issue_comments(REPOSITORY, ISSUE)
     assert len(comments) == 101
@@ -841,7 +842,8 @@ def test_paginated_read_completes_on_full_page_plus_empty_page():
                 _comment(_result(), request_comment_id=1, comment_id=2,
                          created_at="2026-11-11T08:01:00Z")]
     page_one += [_noise_comment(i) for i in range(3, 101)]
-    http_get, _ = _fake_http([(200, page_one), (200, [])])
+    http_get, _ = _fake_http([(200, page_one), (200, []),
+                              (200, page_one), (200, [])])
     reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
     comments = reader.read_issue_comments(REPOSITORY, ISSUE)
     assert len(comments) == 100
@@ -850,6 +852,29 @@ def test_paginated_read_completes_on_full_page_plus_empty_page():
         allowed_actor=OWNER,
     )
     assert decision.admitted is True
+
+
+def test_gate_rejects_page_shift_that_would_hide_newest_owner_request():
+    # Page one contains an admitted owner request plus its result. If comment
+    # 1 is deleted after page one, offset page two is empty even though the
+    # latest (unanswered) owner request 101 still exists. Neither the stale
+    # admitted pair nor the incomplete first read may authorize the gate.
+    old_request = _request_record(comment_id=1, created_at="2026-11-11T08:00:00Z")
+    old_result = _comment(_result(), request_comment_id=1, comment_id=2,
+                          created_at="2026-11-11T08:01:00Z")
+    page_one = [old_request, old_result] + [_noise_comment(i) for i in range(3, 101)]
+    newest = _request_record(comment_id=101, created_at="2026-11-11T10:00:00Z")
+    shifted_page_one = page_one[1:] + [newest]
+    http_get, calls = _fake_http([
+        (200, page_one), (200, []),
+        (200, shifted_page_one), (200, []),
+    ])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+    decision = run_gate(reader=reader, repository=REPOSITORY, issue_number=ISSUE)
+    assert decision.admitted is False
+    assert decision.reason_code == READ_UNAVAILABLE
+    assert decision.detail == "github-api-unexpected-response"
+    assert len(calls) == 4
 
 
 def test_paginated_read_fails_closed_beyond_bounded_page_count():
