@@ -173,7 +173,7 @@ def test_handoff_store_rejects_oversized_records_before_creating_directory(
     assert not (tmp_path / "executor-handoffs").exists()
 
 
-@pytest.mark.parametrize("payload", [b"not-json", b"\\xff", b"[]", b'{"tampered":true}'])
+@pytest.mark.parametrize("payload", [b"not-json", b"\xff", b"[]", b'{"tampered":true}'])
 def test_handoff_store_rejects_corrupt_records(tmp_path, payload) -> None:
     value = _handoff()
     path = append_executor_handoff(tmp_path, value).path
