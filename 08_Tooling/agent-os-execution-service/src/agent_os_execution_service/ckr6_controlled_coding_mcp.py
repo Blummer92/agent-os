@@ -164,6 +164,46 @@ def install_controlled_coding_entrypoint(entrypoint: ControlledCodingEntrypoint)
     _INSTALLED = entrypoint
 
 
+def compose_protected_coding_entrypoint(
+    *, authenticate_caller: Callable[[], bool],
+    lookup_protected_task: Callable[[str], ProtectedCodingTask | None],
+) -> ControlledCodingEntrypoint:
+    """Compose the existing production CKR6 host in a privileged process.
+
+    Host credentials and adapters must be provisioned outside the MCP client.
+    A missing strict preflight setting or effective enforcement refuses startup.
+    This composition deliberately does not invent a Scheduler coding adapter.
+    """
+    from .ckr6_production.factory import build_production_ckr6_service
+
+    service = build_production_ckr6_service()
+    if not service.config.enabled or not service.config.require_verified_task_preflight:
+        raise SubmissionBlocked("controlled-ckr6-not-enforcing")
+    return ControlledCodingEntrypoint(
+        host=service.host(),
+        authenticate_caller=authenticate_caller,
+        lookup_protected_task=lookup_protected_task,
+    )
+
+
+def run_protected_coding_mcp(
+    *, authenticate_caller: Callable[[], bool],
+    lookup_protected_task: Callable[[str], ProtectedCodingTask | None],
+) -> None:
+    """Trusted host entrypoint, not callable through MCP tools.
+
+    The deployment must independently restrict the stdio peer, protect
+    credentials and ensure all writes go through the claimed callback.
+    """
+    install_controlled_coding_entrypoint(
+        compose_protected_coding_entrypoint(
+            authenticate_caller=authenticate_caller,
+            lookup_protected_task=lookup_protected_task,
+        )
+    )
+    build_controlled_coding_mcp().run(transport="stdio")
+
+
 def build_controlled_coding_mcp() -> MCPServer:
     """Refuse startup when no trusted host has installed the entrypoint."""
     if _INSTALLED is None:
