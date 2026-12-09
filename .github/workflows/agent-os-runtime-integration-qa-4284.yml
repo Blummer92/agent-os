@@ -48,6 +48,11 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_4282_installed_process_qa.py \
             08_Tooling/agent-os-execution-service/tests/test_cross_pr_runtime_storage_integration_qa.py \
             --junitxml="$CI_JUNIT_DIR/storage-integration.xml"
+      - name: Run full combined installed execution-service regression suite
+        env:
+          CI_JUNIT_DIR: ${{ runner.temp }}/integration-junit
+        run: |
+          python -m pytest -q 08_Tooling/agent-os-execution-service/tests --junitxml="$CI_JUNIT_DIR/full-combined-execution.xml"
       - name: Preserve JUnit evidence
         if: always()
         uses: actions/upload-artifact@v4
