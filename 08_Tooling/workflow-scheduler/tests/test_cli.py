@@ -523,3 +523,61 @@ def test_uncertain_claim_blocks_dependent_task_without_dispatch(
     assert result["unreconciled_task_ids"] == ["task-1"]
     assert calls == ["task-1"]
     assert first.repository.get_task("task-2").status is TaskStatus.DRAFT
+
+
+def test_trusted_host_can_inject_adapter_without_changing_default_cli(tmp_path):
+    """The host supplies its adapter explicitly; the default remains simulation."""
+    from workflow_scheduler.adapters.base_adapter import TaskAdapter
+    from workflow_scheduler.adapters.noop_adapter import NoopAdapter
+
+    class HostedAdapter(TaskAdapter):
+        simulation_only = False
+
+        def execute(self, task):
+            return {"status": "success", "message": "hosted stage observed"}
+
+    default = WorkflowSchedulerCLI(db_path=str(tmp_path / "default.sqlite"))
+    hosted_adapter = HostedAdapter()
+    hosted = WorkflowSchedulerCLI(
+        db_path=str(tmp_path / "hosted.sqlite"), adapter=hosted_adapter,
+    )
+    try:
+        assert isinstance(default.executor.adapter, NoopAdapter)
+        assert default.adapter is default.executor.adapter
+        assert hosted.adapter is hosted_adapter
+        assert hosted.executor.adapter is hosted_adapter
+    finally:
+        default.repository.close()
+        hosted.repository.close()
+
+
+@pytest.mark.parametrize("invalid", [object(), "noop", 42, False])
+def test_host_adapter_injection_rejects_non_adapter_before_database_open(tmp_path, invalid):
+    path = tmp_path / "must-not-exist.sqlite"
+    with pytest.raises(TypeError, match="host-bound adapter"):
+        WorkflowSchedulerCLI(db_path=str(path), adapter=invalid)
+    assert not path.exists()
+
+
+def test_injected_noop_still_cannot_execute_production(tmp_path):
+    from workflow_scheduler.adapters.noop_adapter import NoopAdapter
+
+    cli = WorkflowSchedulerCLI(
+        db_path=str(tmp_path / "production.sqlite"), adapter=NoopAdapter(),
+    )
+    try:
+        plan = {
+            "workflow_id": "injected-noop-production",
+            "title": "No simulated production",
+            "mode": "Production",
+            "tasks": [{"id": "work", "action": "fixture:work"}],
+        }
+        path = tmp_path / "plan.yaml"
+        path.write_text(yaml.safe_dump(plan))
+        assert cli.create_workflow(str(path))["status"] == "pass"
+        result = cli.run_workflow(plan["workflow_id"])
+        assert result["status"] == "blocked"
+        assert result["blockers"] == ["production_adapter_required"]
+        assert cli.repository.get_task("work").status is TaskStatus.DRAFT
+    finally:
+        cli.repository.close()
