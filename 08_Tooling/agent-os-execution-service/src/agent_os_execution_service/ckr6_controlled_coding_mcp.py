@@ -202,7 +202,11 @@ def scheduler_claimed_dispatch(
                 or task.mode is not TaskMode.PRODUCTION
                 or task.production_ready is not True
                 or task.status is not TaskStatus.APPROVED
-                or task.lease_lock is not None):
+                or task.lease_lock is not None
+                or task.payload.get("repository") != head.repository
+                or task.payload.get("issue_number") != head.issue_number
+                or task.payload.get("pr_number") != head.pr_number
+                or task.payload.get("head_sha") != head.head_sha):
             raise SubmissionBlocked("controlled-scheduler-task-not-ready")
         # Existing Executor.execute performs the stop-condition checks and
         # atomic claim before calling the protected host-provided adapter.
