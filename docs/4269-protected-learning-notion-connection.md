@@ -52,7 +52,7 @@ Hard-deadline expiry is an *uncertain* outcome, never a retry signal. The one-sh
 
 Evidence at the reviewed head (isolated test hosts only):
 - `test_simulated_hard_watchdog_kills_hung_call_without_post_replay` hangs an in-flight call at three boundaries, refuses an overlapping publisher while it holds the lock, SIGKILLs it at a deadline, and proves the restart makes no second POST. It simulates a watchdog; it does not prove one is deployed.
-- A real-kernel run with the broker, publisher and a worker under three distinct unprivileged UIDs showed: a same-group worker with socket access is still refused by `SO_PEERCRED`; a rogue broker under another UID is refused by the publisher; and after `SIGKILL` the broker will **not** restart over its leftover socket (exit 1) until the supervisor clears it. That confirms the `RuntimeDirectory` cleanup above is a hard requirement, not a convenience.
+- An out-of-tree real-kernel run (root-only, so deliberately not a repository test: the aggregate rejects skipped tests) with the broker, publisher and a worker under three distinct unprivileged UIDs showed: a same-group worker with socket access is still refused by `SO_PEERCRED`; a rogue broker under another UID is refused by the publisher; and after `SIGKILL` the broker will **not** restart over its leftover socket (exit 1) until the supervisor clears it. That confirms the `RuntimeDirectory` cleanup above is a hard requirement, not a convenience.
 
 ## Gates outside this draft
 
