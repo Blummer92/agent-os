@@ -8,7 +8,6 @@ mutants, not an exhaustive MAB/MCDE mutation campaign.
 from __future__ import annotations
 
 import inspect
-import json
 import textwrap
 
 import pytest
@@ -105,5 +104,5 @@ def test_source_mutant_is_killed(monkeypatch, mutant_id, function_name, old, new
     assert mutant.__code__.co_code != original.__code__.co_code, "mutant is equivalent at bytecode level"
     monkeypatch.setattr(records, function_name, mutant)
     # A kill means the independent contract oracle detects this source fault.
-    with pytest.raises(AssertionError):
+    with pytest.raises(pytest.fail.Exception, match="DID NOT RAISE|assert"):
         _oracle(mutant_id, records)
