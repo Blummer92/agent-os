@@ -107,6 +107,7 @@ from .ckr6_github_reader import (
     _urllib_http_get,
     _MAX_RESPONSE_BYTES,
     _parse_comment_records,
+    read_bounded_comment_pages,
     _READ_HEADERS as _SHARED_READ_HEADERS,
     GitHubIssueCommentReader,
 )
@@ -510,26 +511,6 @@ HttpGet = Callable[[str, dict[str, str]], "tuple[int, bytes]"]
 
 
 
-def read_bounded_comment_pages(fetch_page, *, require_unique_ids=False):
-    """Exhaust bounded comment pages, refusing incomplete or unstable reads."""
-    records, seen = [], set()
-    for page in range(1, _MAX_COMMENT_PAGES + 1):
-        batch = fetch_page(page)
-        if (type(batch) is not list or len(batch) > _COMMENT_PAGE_SIZE
-                or any(not isinstance(item, Mapping) for item in batch)):
-            raise ValueError("comment-population-incomplete")
-        if require_unique_ids:
-            ids = [item.get("id") for item in batch]
-            if (any(type(value) is not int or value <= 0 for value in ids)
-                    or len(set(ids)) != len(ids) or seen.intersection(ids)):
-                raise ValueError("comment-population-incomplete")
-            seen.update(ids)
-        records.extend(dict(item) for item in batch)
-        if len(batch) < _COMMENT_PAGE_SIZE:
-            return records
-    raise ValueError("comment-population-incomplete")
-
-
 class PaginatedIssueCommentReader:
     """Completeness-checked trusted reads for the gate's decision inputs.
 
@@ -586,7 +567,7 @@ class PaginatedIssueCommentReader:
                 lambda page: self._get_json_list(
                     f"{GITHUB_API_BASE_URL}/repos/{repository}/issues/{issue_number}"
                     f"/comments?per_page={_COMMENT_PAGE_SIZE}&page={page}"
-                )
+                ), require_unique_ids=True,
             )
         except ValueError:
             raise GitHubIssueCommentReadUnavailable(
