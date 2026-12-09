@@ -22,6 +22,9 @@ on:
       - "08_Tooling/agent-os-execution-service/tests/_scheduler_coding_worker_fixtures.py"
       - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py"
       - "08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
+      - ".github/workflows/agent-os-ckr6-prewrite.yml"
       - "scripts/agent_os_github_git_objects/transport.py"
       - "tests/agent_os_github_git_objects/test_transport.py"
 
@@ -70,4 +73,5 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
             tests/agent_os_github_git_objects/test_transport.py
