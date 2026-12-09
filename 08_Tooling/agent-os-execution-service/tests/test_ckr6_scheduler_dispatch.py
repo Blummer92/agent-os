@@ -11,7 +11,9 @@ import pytest
 
 from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
 from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
-from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
+from workflow_scheduler.models import (
+    ApprovalDecision, ApprovalRequest, TaskStatus, WorkflowMode, WorkflowPlan,
+)
 from workflow_scheduler.repository import SQLiteRepository
 
 from _scheduler_coding_worker_fixtures import worker_request, verified_result, task_for
@@ -26,7 +28,13 @@ def setup(tmp_path, *, approved=True):
     os.chmod(path, 0o600)
     request = worker_request()
     task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
-    repository.create_task(task)
+    plan = WorkflowPlan(
+        workflow_id=task.workflow_id, title="CKR6 guarded coding task",
+        created_by=task.owner, mode=WorkflowMode.PRODUCTION,
+    )
+    plan.add_task(task.id)
+    plan.mark_running()
+    assert repository.create_workflow_with_tasks(plan, [task]) is True
     if approved:
         repository.create_approval_request(ApprovalRequest(
             id="approved-task", task_id=request.task_id,
@@ -175,5 +183,22 @@ def test_revocation_between_scheduler_claim_and_worker_launch(tmp_path, monkeypa
         assert persisted.status is TaskStatus.RUNNING
         assert persisted.payload["external_execution_state"] == "dispatch_reserved"
         assert repo.try_claim_execution(request.task_id) is None
+    finally:
+        repo.close()
+
+
+def test_workflow_not_running_never_claims_or_launches(tmp_path, monkeypatch):
+    monkeypatch.setattr(dispatch, "prewrite_decision",
+                        lambda *_a, **_k: admitting_receipt())
+    repo, request, claim = setup(tmp_path)
+    calls = []
+    try:
+        workflow = repo.get_workflow(claim["workflow_id"])
+        workflow.mark_paused()
+        assert repo.update_workflow(workflow) is True
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="workflow-not-running"):
+            run(repo, request, claim, calls)
+        assert calls == []
+        assert repo.get_task(request.task_id).status is TaskStatus.DRAFT
     finally:
         repo.close()
