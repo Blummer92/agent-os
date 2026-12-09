@@ -318,13 +318,6 @@ def test_recovery_deadline_checkpoints_attempted_prefix(monkeypatch, protected):
     second = key(8)
     log.stage_learning_once(first, payload)
     log.stage_learning_once(second, payload)
-    original_page = log.staged_learning_page
-
-    def two_record_page(after=None):
-        keys, more = original_page(after)
-        return keys, more
-
-    monkeypatch.setattr(log, "staged_learning_page", two_record_page)
     ticks = iter((0.0, 100.0))
     monkeypatch.setattr(runtime.time, "monotonic", lambda: next(ticks))
     assert publish() == "learning-recovery-window-complete"
