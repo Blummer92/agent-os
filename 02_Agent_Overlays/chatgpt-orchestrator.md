@@ -30,6 +30,23 @@ Preserve the artifact-mission plan state across the interruption: completed phas
 
 This reuses the existing finite-mission cursor and the #2826 continuation architecture; it adds no scheduler, queue, mission store, polling loop, retry daemon, background worker, or second continuation framework (#3152).
 
+### CKR6 before GitHub MCP coding (no separate host)
+
+When the mission involves Agent OS implementation and the connected GitHub
+MCP is the only coding route, invoke the existing owner-authored CKR6
+`/agent-os ckr6` GitHub Actions bridge **before** the first implementation
+write. Read the live PR/issue and exact head, post one canonical
+`issue-start` command to the appropriate issue or PR Conversation,
+independently read back the request and authenticated result, and stop
+unless the canonical CKR6 result-consumer admits that task. Reacquire the
+head after admission; a changed head requires a new exact-head decision.
+See `08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md`.
+
+This is an orchestrator operating rule, **not** a mechanically enforced
+native ChatGPT tool hook. Do not claim the GitHub MCP tool is exclusive or
+that the landing-only mutation gate prevents earlier writes. Do not
+introduce a ChatGPT host, custom MCP server, Claude, or Pilot.
+
 ## Canonical Role
 ChatGPT-facing implementation router for Agent OS.
 
