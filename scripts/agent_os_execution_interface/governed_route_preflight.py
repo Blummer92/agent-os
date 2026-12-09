@@ -44,6 +44,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Literal, Sequence
 
+from .repository_identity import is_repository_name
+
 GOVERNED_ROUTE_PREFLIGHT_SCHEMA_NAME = "agent-os.execution-interface-governed-route-preflight"
 GOVERNED_ROUTE_PREFLIGHT_SCHEMA_VERSION = "1.0"
 
@@ -57,7 +59,6 @@ GOVERNED_CHECKOUT_MARKERS: tuple[str, ...] = (
     "scripts/agent_os_execution_checkpoint/handoff_discovery.py",
 )
 
-_REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 _HANDOFF_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 
 #: The existing #1203 bounded issue-comment ingress command shape. The adapter
@@ -150,7 +151,7 @@ class GovernedRoutePreflightResult:
             raise ValueError("reason_codes must be sorted and unique")
         if self.repository is not None and (
             type(self.repository) is not str
-            or _REPOSITORY_RE.fullmatch(self.repository) is None
+            or not is_repository_name(self.repository)
         ):
             raise ValueError("repository must be None or owner/name syntax")
         if self.issue_number is not None and (
@@ -289,7 +290,7 @@ def resolve_governed_route_preflight(
 
     # A governed checkout whose repository identity cannot be resolved is
     # ambiguous, not generic. Fail closed rather than guessing an owner/name.
-    if type(repository) is not str or _REPOSITORY_RE.fullmatch(repository) is None:
+    if not is_repository_name(repository):
         return _result(
             status=GovernedRoutePreflightStatus.NEEDS_DECISION,
             reasons=(GovernedRoutePreflightReason.REPOSITORY_IDENTITY_UNRESOLVED,),
