@@ -118,6 +118,9 @@ def test_dirty_workspace_blocks_before_process(monkeypatch):
     ("stdout_truncated", True),
     ("stderr_truncated", True),
     ("started", False),
+    ("timeout_observed", True),
+    ("cancellation_requested", True),
+    ("possible_partial_effects", True),
 ])
 def test_unconfirmed_process_cannot_settle_or_write_receipt(monkeypatch, field, value):
     host, receipts, _ = _host()
