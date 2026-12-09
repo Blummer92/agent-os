@@ -23,6 +23,9 @@ from .ckr6_production.host import (
 from .ckr6_production.task_approval import (
     ScopedTaskApproval, TaskApprovalBlocked, VerifiedTaskHead, task_approval_identity,
 )
+from .ckr6_production.protected_state import ProtectedApprovalState
+from .ckr6_production.owner_authorization import OwnerAuthorizedIntake
+from .ckr6_production.task_approval import _open_record, bind_current_task_head
 
 _TASK_ID = re.compile(r"[A-Za-z0-9_.:\\-]{1,128}")
 
@@ -162,6 +165,54 @@ def install_controlled_coding_entrypoint(entrypoint: ControlledCodingEntrypoint)
     if type(entrypoint) is not ControlledCodingEntrypoint or _INSTALLED is not None:
         raise SubmissionBlocked("controlled-host-installation-invalid")
     _INSTALLED = entrypoint
+
+
+def protected_task_lookup(
+    *, store: ProtectedApprovalState, intake: OwnerAuthorizedIntake,
+    approval_key: bytes, transport: object, clock: Callable,
+    pr_for_task: Callable[[str], int | None],
+    run_claimed: Callable[[TrustedCoderHost, TaskSession, VerifiedTaskHead], None],
+) -> Callable[[str], ProtectedCodingTask | None]:
+    """Bind the existing owner-grant store and live-head verifier.
+
+    The task-to-PR index is trusted host state; neither PR nor scope comes
+    from the MCP argument. A missing index/approval fails closed. The callback
+    MUST be backed by the existing Scheduler's durable claimed executor.
+    """
+    if not callable(pr_for_task) or not callable(run_claimed):
+        raise SubmissionBlocked("controlled-task-provider-invalid")
+    def lookup(task_id: str) -> ProtectedCodingTask | None:
+        pr = pr_for_task(task_id)
+        if type(pr) is not int or pr < 1:
+            return None
+        snapshot = store.snapshot("Blummer92/agent-os", pr)
+        if snapshot is None:
+            return None
+        approval = _open_record(snapshot.record, approval_key)
+        if approval.task_id != task_id or approval.pr_number != pr:
+            return None
+        intake.require_current(approval)
+        metadata = TrustedTaskMetadata(
+            task_id=approval.task_id, repository=approval.repository,
+            linked_issue_numbers=(approval.issue_number,),
+            task_reference=f"Owner-authorized task {approval.task_id} for issue {approval.issue_number}",
+        )
+        def current() -> VerifiedTaskHead:
+            intake.require_current(approval)
+            live = transport.read_pull(pr)
+            head = live.get("head") if isinstance(live, dict) else None
+            sha = head.get("sha") if isinstance(head, dict) else None
+            if type(sha) is not str or _SHA.fullmatch(sha) is None:
+                raise SubmissionBlocked("controlled-task-currentness-unverified")
+            return bind_current_task_head(
+                transport, read_active=lambda repository, number: (
+                    store.snapshot(repository, number).record
+                    if store.snapshot(repository, number) is not None else None
+                ), key=approval_key, repository=approval.repository,
+                pr_number=pr, event_head=sha, clock=clock,
+            )
+        return ProtectedCodingTask(approval, metadata, current, run_claimed)
+    return lookup
 
 
 def compose_protected_coding_entrypoint(
