@@ -12,7 +12,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
-from workflow_scheduler.execution.posix_process_adapter import run_bounded_posix_process
+from workflow_scheduler.execution.posix_process_adapter import (
+    MAX_ARGUMENT_BYTES,
+    MAX_COMMAND_BYTES,
+    run_bounded_posix_process,
+)
 
 from .coding_worker_claude_adapter import (
     build_claude_coding_worker_invocation,
@@ -88,6 +92,16 @@ class ProtectedClaudeCodingWorkerHost:
             working_directory=working_directory,
             max_turns=max_turns,
         )
+        # The canonical Claude prompt can be 32 KiB, while the existing
+        # bounded POSIX executor permits at most 4 KiB per argv item.
+        # Reject the mismatch BEFORE a Scheduler claim or provider launch;
+        # do not broaden global process limits or strand a reserved claim.
+        arguments = self.invocation.native_invocation.argv
+        if (
+            any(len(arg.encode("utf-8")) > MAX_ARGUMENT_BYTES for arg in arguments)
+            or sum(len(arg.encode("utf-8")) for arg in arguments) > MAX_COMMAND_BYTES
+        ):
+            raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
         self.adapter = GovernedCodingWorkerTaskAdapter(
             request=request,
             workflow_id=workflow_id,
