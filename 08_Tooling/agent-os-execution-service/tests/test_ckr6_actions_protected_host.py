@@ -189,3 +189,51 @@ def test_guarded_host_dispatches_real_scheduler_once_and_refuses_replay(
         assert launched == [request.request_id]
     finally:
         repo.close()
+
+
+def test_claim_remains_single_use_in_a_separate_os_process(
+    monkeypatch, tmp_path,
+):
+    import subprocess
+    import sys
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from _scheduler_coding_worker_fixtures import verified_result
+    from test_ckr6_scheduler_dispatch import setup
+
+    receipt = admitting_receipt()
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: receipt)
+    monkeypatch.setattr(dispatch, "prewrite_decision", lambda *_a, **_k: receipt)
+    repo, req, claim = setup(tmp_path)
+    launches = []
+    bindings = host.ExecutionBindings(
+        repository=repo, scheduler_claim=claim,
+        worker_request=req,
+        provider_invoke=lambda bound: launches.append(bound.request_id) or verified_result(bound),
+        verify_result=lambda *_: True,
+    )
+    try:
+        result = host.run_guarded_host(
+            event(), receipt, transport=object(), reader=object(),
+            host=SimpleNamespace(load_admitted_execution=lambda *_: bindings),
+        )
+        assert result.status == "pass"
+        assert launches == [req.request_id]
+    finally:
+        repo.close()
+
+    script = (
+        "import sys\n"
+        "from workflow_scheduler.repository import SQLiteRepository\n"
+        "from workflow_scheduler.models import TaskStatus\n"
+        "repo=SQLiteRepository(sys.argv[1])\n"
+        "task=repo.get_task(sys.argv[2])\n"
+        "assert task.status is TaskStatus.COMPLETED\n"
+        "assert repo.try_claim_execution(sys.argv[2]) is None\n"
+        "repo.close()\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", script,
+         str(tmp_path / "worker.sqlite"), req.task_id],
+        capture_output=True, text=True, timeout=20, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
