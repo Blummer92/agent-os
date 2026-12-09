@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import hashlib
+import re
 from typing import Any
 
 from .ckr6_actions_prewrite import _pr_binding, prewrite_decision
@@ -145,7 +146,15 @@ def publish_scoped_result(
     if tuple(independently_verified_entries) != atomic_request.entries:
         raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
 
+    authorization_branch = (
+        "agent-os/ckr6-grants/"
+        + hashlib.sha256(worker_request.request_id.encode("utf-8")).hexdigest()
+    )
+    authorization_ref = "refs/heads/" + authorization_branch
+    initial_authorization_oid: str | None = None
+
     def fresh() -> None:
+        nonlocal initial_authorization_oid
         from .ckr6_actions_prewrite import PrewriteBlocked
         decision = prewrite_decision(
             event, transport=github_reader, reader=ckr6_reader,
@@ -160,8 +169,14 @@ def publish_scoped_result(
                 or branch != atomic_request.branch):
             raise PublicationBlocked("ckr6-publish-head-mismatch")
         grant = current_publish_grant()
+        grant_oid = grant.get("authorization_oid") if type(grant) is dict else None
+        if (type(grant_oid) is not str
+                or re.fullmatch(r"[0-9a-f]{40}", grant_oid) is None):
+            raise PublicationBlocked("ckr6-publish-authorization-ref-unbound")
         expected = {
             "authorized": True,
+            "authorization_ref": authorization_ref,
+            "authorization_oid": grant_oid,
             "workflow_id": task.workflow_id,
             "task_id": task.id,
             "request_id": worker_request.request_id,
@@ -173,6 +188,10 @@ def publish_scoped_result(
         }
         if type(grant) is not dict or grant != expected:
             raise PublicationBlocked("ckr6-publish-owner-grant-missing")
+        if initial_authorization_oid is None:
+            initial_authorization_oid = grant_oid
+        elif grant_oid != initial_authorization_oid:
+            raise PublicationBlocked("ckr6-publish-authorization-ref-changed")
 
     # A Git writer can perform multiple requests after planning. Require
     # admission AND an independent publish grant immediately before EACH
@@ -222,7 +241,10 @@ def publish_scoped_result(
                 raise PublicationBlocked("ckr6-publish-atomic-ref-update-unavailable")
             return cas(
                 repository_name, branch=branch, commit_sha=commit_sha,
-                expected_old_sha=atomic_request.expected_head_sha, force=False,
+                expected_old_sha=atomic_request.expected_head_sha,
+                guard_branch=authorization_branch,
+                expected_guard_sha=initial_authorization_oid,
+                force=False,
             )
 
     guarded_transport = GuardedGitTransport(git_transport)
