@@ -4,8 +4,8 @@ No network, GitHub write, model invocation or worker execution.
 """
 from __future__ import annotations
 
-from copy import deepcopy
 from types import SimpleNamespace
+from copy import deepcopy
 
 import pytest
 
@@ -50,6 +50,10 @@ class FakeTransport:
     def __init__(self, records=None):
         self.records = list(records or [pull()])
         self.calls = 0
+
+    def read_comment(self, comment_id):
+        assert comment_id == 701
+        return deepcopy(event()["comment"])
 
     def read_pull(self, number):
         assert number == PR
@@ -140,6 +144,29 @@ def test_head_changes_after_ckr6_blocks(monkeypatch):
     outcome = gate.prewrite_decision(
         event(), transport=FakeTransport([pull(), pull(head=OTHER)]), reader=FakeReader([]))
     assert outcome["admitted"] is False
+
+
+def test_forged_github_comment_readback_cannot_admit(monkeypatch):
+    transport = FakeTransport()
+    def spoofed(_):
+        altered = deepcopy(event()["comment"])
+        altered["user"]["id"] = 9999
+        return altered
+    transport.read_comment = spoofed
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: pytest.fail("should not read gate"))
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert transport.calls == 0
+
+
+def test_event_changed_after_github_readback_blocks(monkeypatch):
+    transport = FakeTransport()
+    bad = event()
+    bad["comment"]["body"] = "/agent-os begin-coding " + OTHER
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: pytest.fail("should not run"))
+    outcome = gate.prewrite_decision(bad, transport=transport, reader=FakeReader([]))
+    assert outcome["admitted"] is False
+    assert transport.calls == 0
 
 
 def test_workflow_is_read_only_and_never_dispatches_worker():
