@@ -96,11 +96,18 @@ def require_claim_bound_worker(
         "pr_number", "head_sha", "issue_number",
     }:
         raise ValueError("ckr6-worker-claim-unbound")
-    from .coding_worker_contract import CodingWorkerRequest
+    from .coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
     from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
 
     if type(worker_request) is not CodingWorkerRequest:
         raise ValueError("ckr6-worker-request-invalid")
+    # PR #4281's evidence is issue-start only. In particular a previously
+    # admitted issue-start must never be recycled for a subsequent failed
+    # repair attempt: that attempt has its own canonical CKR6 obligation.
+    # Do not launch a repair worker until a separate protected retry gate
+    # is connected and independently verified for the exact failed attempt.
+    if worker_request.operation is CodingWorkerOperation.REPAIR:
+        raise ValueError("ckr6-failed-repair-reentry-unconnected")
     if (
         scheduler_claim["repository"] != "Blummer92/agent-os"
         or scheduler_claim["pr_number"] != receipt["pr_number"]
