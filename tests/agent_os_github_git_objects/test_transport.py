@@ -315,6 +315,7 @@ def test_transport_has_no_generic_request_or_endpoint_parameter() -> None:
         "get_tree",
         "max_read_attempts",
         "update_ref",
+        "update_ref_cas",
     }
     assert "request" not in public
     assert "graphql" not in public
