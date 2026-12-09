@@ -105,8 +105,4 @@ def load_executor_handoff(store_root: Path | str, handoff_id: str) -> ExecutorHa
         raise CheckpointStoreIntegrityConflict(
             "persisted executor handoff does not match requested handoff identity"
         )
-    if path.name != identity.handoff_filename(handoff.handoff_id):
-        raise CheckpointStoreIntegrityConflict(
-            "handoff-keyed filename does not match executor handoff identity"
-        )
     return handoff
