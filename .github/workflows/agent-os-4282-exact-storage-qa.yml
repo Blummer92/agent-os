@@ -1,0 +1,38 @@
+name: Agent OS exact #4282 installed storage QA
+on:
+  push:
+    branches:
+      - qa/4282-post-fix-exact-source-20261209
+permissions:
+  contents: read
+jobs:
+  isolated-storage-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install exact-source runtime
+        run: |
+          python -m pip install --upgrade pip setuptools
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e .
+          python -m pip install -e ./08_Tooling/agent-os-execution-service
+      - name: Run isolated storage tests and multiprocessing fault injection
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_handoff_store.py \
+            08_Tooling/agent-os-execution-service/tests/test_route_decision_store.py \
+            08_Tooling/agent-os-execution-service/tests/test_runtime_execution_request.py \
+            08_Tooling/agent-os-execution-service/tests/test_governed_resume_restart_capsule.py \
+            08_Tooling/agent-os-execution-service/tests/test_4282_installed_process_qa.py \
+            --junitxml=storage-4282-junit.xml
+      - name: Upload exact-source storage JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr4282-exact-source-junit
+          path: storage-4282-junit.xml
+          if-no-files-found: warn
