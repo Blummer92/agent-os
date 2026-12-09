@@ -1,0 +1,47 @@
+name: Agent OS isolated 3-PR storage and runtime integration QA
+on:
+  push:
+    branches:
+      - qa/three-pr-runtime-storage-integration-20261209
+  pull_request:
+    paths:
+      - '08_Tooling/agent-os-execution-service/**'
+      - '.github/workflows/agent-os-runtime-integration-qa-4284.yml'
+permissions:
+  contents: read
+jobs:
+  exact-head-integration-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install development runtime packages
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install execution-service and required local distributions
+        run: |
+          python -m pip install --upgrade pip setuptools
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e ./08_Tooling/agent-os-execution-service
+      - name: Run exact installed-source storage and combined runtime tests
+        env:
+          CI_JUNIT_DIR: ${{ runner.temp }}/integration-junit
+        run: |
+          mkdir -p "$CI_JUNIT_DIR"
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_handoff_store.py \
+            08_Tooling/agent-os-execution-service/tests/test_route_decision_store.py \
+            08_Tooling/agent-os-execution-service/tests/test_runtime_execution_request.py \
+            08_Tooling/agent-os-execution-service/tests/test_governed_resume_restart_capsule.py \
+            08_Tooling/agent-os-execution-service/tests/test_3606_pre_pr_authorization_operation.py \
+            08_Tooling/agent-os-execution-service/tests/test_production_authorized_validation_caller.py \
+            08_Tooling/agent-os-execution-service/tests/test_cross_pr_runtime_storage_integration_qa.py \
+            --junitxml="$CI_JUNIT_DIR/storage-integration.xml"
+      - name: Preserve JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-head-storage-integration
+          path: ${{ runner.temp }}/integration-junit/
+          if-no-files-found: warn
