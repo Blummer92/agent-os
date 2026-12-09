@@ -48,10 +48,8 @@ from scripts.agent_os_execution_checkpoint.store import (
     CheckpointStoreCapacityExceeded,
     CheckpointStoreIntegrityConflict,
     CheckpointStoreUnavailable,
-    _atomic_write,
-    _ensure_dir,
-    _existing_records_footprint,
-    _reject_symlink,
+    _append_bounded_record,
+    _read_persisted_record_bytes,
 )
 from scripts.agent_os_issue_acceptance.approval_records import (
     ApprovalRecord,
@@ -405,15 +403,16 @@ def append_restart_capsule(
     if type(capsule) is not GovernedResumeRestartCapsule:
         raise TypeError("capsule must be an exact GovernedResumeRestartCapsule")
     directory = _directory(store_root)
-    _reject_symlink(directory)
-    _ensure_dir(directory)
     payload = serialize_restart_capsule(capsule)
-    destination = directory / identity.handoff_filename(_handoff_id(capsule.handoff_id))
-    if not destination.exists():
-        count, total_bytes = _existing_records_footprint(directory)
-        if count + 1 > MAX_CAPSULES or total_bytes + len(payload) > MAX_CAPSULE_STORE_BYTES:
-            raise CheckpointStoreCapacityExceeded("governed-resume restart capsule store is at capacity")
-    path, already_present = _atomic_write(directory, destination.name, payload)
+    filename = identity.handoff_filename(_handoff_id(capsule.handoff_id))
+    path, already_present = _append_bounded_record(
+        directory, filename, payload,
+        max_record_bytes=MAX_CAPSULE_BYTES,
+        max_records=MAX_CAPSULES,
+        max_store_bytes=MAX_CAPSULE_STORE_BYTES,
+        oversized_message="governed-resume restart capsule exceeds size bound",
+        capacity_message="governed-resume restart capsule store is at capacity",
+    )
     return AppendRestartCapsuleOutcome(
         capsule_id=capsule.capsule_id,
         handoff_id=capsule.handoff_id,
@@ -428,15 +427,11 @@ def load_restart_capsule(
 ) -> GovernedResumeRestartCapsule:
     canonical = _handoff_id(handoff_id)
     directory = _directory(store_root)
-    _reject_symlink(directory)
-    path = directory / identity.handoff_filename(canonical)
-    _reject_symlink(path)
-    try:
-        payload = path.read_bytes()
-    except FileNotFoundError as exc:
-        raise RestartCapsuleNotFound(canonical) from exc
-    except OSError as exc:
-        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
+    filename = identity.handoff_filename(canonical)
+    payload = _read_persisted_record_bytes(
+        directory, filename, canonical,
+        not_found_type=RestartCapsuleNotFound,
+    )
     try:
         capsule = deserialize_restart_capsule(payload)
     except (TypeError, ValueError) as exc:
