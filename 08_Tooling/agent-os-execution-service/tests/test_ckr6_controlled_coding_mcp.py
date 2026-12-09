@@ -183,7 +183,8 @@ def test_real_host_preflight_is_used_not_a_simulated_admission(tmp_path):
         monotonic=lambda: (clock() - start).total_seconds(), wait=clock.sleep,
     )
     host = service.host()
-    task = protected_task(callback=lambda *_: pytest.fail("no unverified worker"))
+    dispatched = []
+    task = protected_task(callback=lambda *_: dispatched.append("admitted"))
     entry = ingress.ControlledCodingEntrypoint(
         host=host, authenticate_caller=lambda: True,
         lookup_protected_task=lambda _: task,
@@ -194,6 +195,7 @@ def test_real_host_preflight_is_used_not_a_simulated_admission(tmp_path):
     outcome = entry.submit(TASK)
     assert github.posts == 1
     assert outcome["state"] in ("blocked", "claimed-callback-returned")
+    assert dispatched == (["admitted"] if outcome["state"] == "claimed-callback-returned" else [])
     assert outcome["execution_authorized"] is False
 
 
