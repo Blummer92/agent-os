@@ -106,6 +106,7 @@ from .ckr6_github_reader import (
     GitHubIssueCommentReadUnavailable,
     _urllib_http_get,
     _MAX_RESPONSE_BYTES,
+    _parse_comment_records,
     _READ_HEADERS as _SHARED_READ_HEADERS,
     GitHubIssueCommentReader,
 )
@@ -561,29 +562,7 @@ class PaginatedIssueCommentReader:
         status, body = self._http_get(
             url, _READ_HEADERS | {"Authorization": "Bearer " + self._token()}
         )
-        if status != 200:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-failure", f"GitHub API returned HTTP {status}"
-            )
-        if len(body) > _MAX_RESPONSE_BYTES:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response exceeds the bounded size",
-            )
-        try:
-            records = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response", "GitHub API response is not valid JSON"
-            ) from exc
-        if type(records) is not list or any(
-            not isinstance(item, Mapping) for item in records
-        ):
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response is not a list of records",
-            )
-        return records
+        return _parse_comment_records(status, body, label="records")
 
     def read_issue_comments(
         self, repository: str, issue_number: int
