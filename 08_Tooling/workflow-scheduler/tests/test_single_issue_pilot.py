@@ -743,7 +743,7 @@ def test_claim_bound_external_reconciliation_retains_workspace_and_lease(uncerta
             )
         )
     result = _run(workspace=workspace, lease=lease, executor=executor)
-    assert result.quarantined
+    assert result.status == "quarantined"
     assert result.workspace_cleanup_attempts == 0
     assert result.lease_release_attempts == 0
     assert workspace.cleanup_calls == []
