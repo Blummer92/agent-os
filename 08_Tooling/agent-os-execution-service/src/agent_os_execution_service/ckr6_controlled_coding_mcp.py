@@ -188,8 +188,9 @@ def scheduler_claimed_dispatch(
             or not _TASK_ID.fullmatch(expected_task_id)):
         raise SubmissionBlocked("controlled-scheduler-composition-invalid")
     from workflow_scheduler.adapters.noop_adapter import NoopAdapter
-    if isinstance(adapter, NoopAdapter):
-        raise SubmissionBlocked("controlled-scheduler-noop-refused")
+    from workflow_scheduler.adapters.fake_adapters import FakeSuccessAdapter
+    if isinstance(adapter, (NoopAdapter, FakeSuccessAdapter)):
+        raise SubmissionBlocked("controlled-scheduler-simulation-refused")
     executor = Executor(adapter=adapter, repository=repository, audit_logger=audit_logger)
 
     def dispatch(host: TrustedCoderHost, session: TaskSession, head: VerifiedTaskHead) -> None:
