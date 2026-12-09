@@ -253,7 +253,10 @@ def protected_task_lookup(
     from the MCP argument. A missing index/approval fails closed. The callback
     MUST be backed by the existing Scheduler's durable claimed executor.
     """
-    if not callable(pr_for_task) or not callable(run_claimed):
+    if (type(store) is not ProtectedApprovalState
+            or type(intake) is not OwnerAuthorizedIntake
+            or type(approval_key) is not bytes or len(approval_key) != 32
+            or not callable(pr_for_task) or not callable(run_claimed)):
         raise SubmissionBlocked("controlled-task-provider-invalid")
     def lookup(task_id: str) -> ProtectedCodingTask | None:
         pr = pr_for_task(task_id)
