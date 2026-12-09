@@ -170,6 +170,7 @@ def test_reopened_real_adapter_completes_explicitly_approved_production_task(tmp
 
     class RealAdapter:
         simulation_only = False
+        accepts_execution_request = False
 
         def __init__(self):
             self.calls = []
