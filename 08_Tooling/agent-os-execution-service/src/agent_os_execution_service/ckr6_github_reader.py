@@ -110,7 +110,7 @@ def _parse_comment_record(status: int, body: bytes) -> dict[str, object]:
         )
     try:
         record = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise GitHubIssueCommentReadUnavailable(
             "github-api-unexpected-response", "GitHub API response is not valid JSON"
         ) from exc
@@ -138,7 +138,7 @@ def _parse_comment_records(status: int, body: bytes, *, label: str = "comment re
         )
     try:
         records = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise GitHubIssueCommentReadUnavailable(
             "github-api-unexpected-response", "GitHub API response is not valid JSON"
         ) from exc
@@ -155,23 +155,37 @@ _MAX_COMMENT_PAGES = 50
 
 
 def read_bounded_comment_pages(fetch_page, *, require_unique_ids=False):
-    """Exhaust bounded comment pages, refusing incomplete or unstable reads."""
-    records, seen = [], set()
-    for page in range(1, _MAX_COMMENT_PAGES + 1):
-        batch = fetch_page(page)
-        if (type(batch) is not list or len(batch) > _COMMENT_PAGE_SIZE
-                or any(not isinstance(item, Mapping) for item in batch)):
-            raise ValueError("comment-population-incomplete")
-        if require_unique_ids:
-            ids = [item.get("id") for item in batch]
-            if (any(type(value) is not int or value <= 0 for value in ids)
-                    or len(set(ids)) != len(ids) or seen.intersection(ids)):
+    """Exhaust bounded pages; fail closed on duplicate IDs or unstable reads.
+
+    GitHub issue-comment pagination uses offsets, not a snapshot. For a
+    multi-page authority read, re-read the bounded population and require
+    identical records in the same order. Any observed insert, delete, edit,
+    page shift, or inconsistent response makes the read unavailable.
+    """
+    def scan():
+        records, seen = [], set()
+        for page in range(1, _MAX_COMMENT_PAGES + 1):
+            batch = fetch_page(page)
+            if (type(batch) is not list or len(batch) > _COMMENT_PAGE_SIZE
+                    or any(not isinstance(item, Mapping) for item in batch)):
                 raise ValueError("comment-population-incomplete")
-            seen.update(ids)
-        records.extend(dict(item) for item in batch)
-        if len(batch) < _COMMENT_PAGE_SIZE:
-            return records
-    raise ValueError("comment-population-incomplete")
+            if require_unique_ids:
+                ids = [item.get("id") for item in batch]
+                if (any(type(value) is not int or value <= 0 for value in ids)
+                        or len(set(ids)) != len(ids) or seen.intersection(ids)):
+                    raise ValueError("comment-population-incomplete")
+                seen.update(ids)
+            records.extend(dict(item) for item in batch)
+            if len(batch) < _COMMENT_PAGE_SIZE:
+                return records, page
+        raise ValueError("comment-population-incomplete")
+
+    records, pages = scan()
+    if require_unique_ids and pages > 1:
+        confirmed, _ = scan()
+        if confirmed != records:
+            raise ValueError("comment-population-incomplete")
+    return records
 
 
 class GitHubIssueCommentReader:
