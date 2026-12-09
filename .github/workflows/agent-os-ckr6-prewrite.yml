@@ -1,0 +1,60 @@
+name: Agent OS CKR6 Prewrite Admission (GitHub MCP)
+
+# The GitHub MCP connector posts only an owner-authored, immutable
+# /agent-os begin-coding <40-hex-head> selector to a PR Conversation.
+# This workflow runs trusted default-branch source and never executes
+# candidate PR code, a coding provider, a shell command from a comment,
+# or a repository mutation. A separate, authorized coding job may depend
+# on this check only after an independently bound durable Scheduler claim.
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: agent-os-ckr6-prewrite-${{ github.repository_id }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  prewrite-admission:
+    name: Verify CKR6 before controlled coding
+    if: >-
+      github.repository == 'Blummer92/agent-os' &&
+      github.actor == 'Blummer92' &&
+      github.event.issue.pull_request != null &&
+      startsWith(github.event.comment.body, '/agent-os begin-coding ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted default-branch source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify source is the default-branch event commit
+        env:
+          EVENT_SHA: ${{ github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          test "$EVENT_REF" = "refs/heads/main"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+      - name: Install existing CKR6 runtime
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Require authenticated exact-head CKR6 admission
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m agent_os_execution_service.ckr6_actions_prewrite
