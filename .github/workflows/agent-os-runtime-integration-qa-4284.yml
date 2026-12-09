@@ -37,6 +37,14 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_governed_resume_restart_capsule.py \
             08_Tooling/agent-os-execution-service/tests/test_3606_pre_pr_authorization_operation.py \
             08_Tooling/agent-os-execution-service/tests/test_production_authorized_validation_caller.py \
+            08_Tooling/agent-os-execution-service/tests/test_executor_routing.py \
+            08_Tooling/agent-os-execution-service/tests/test_handoff_publication.py \
+            08_Tooling/agent-os-execution-service/tests/test_first_publication_producer.py \
+            08_Tooling/agent-os-execution-service/tests/test_first_publication_host_observation.py \
+            08_Tooling/agent-os-execution-service/tests/test_production_host_bootstrap.py \
+            08_Tooling/agent-os-execution-service/tests/test_production_handoff_publication.py \
+            08_Tooling/agent-os-execution-service/tests/test_first_publication_source_activation.py \
+            08_Tooling/agent-os-execution-service/tests/test_current_invocation_resolver.py \
             08_Tooling/agent-os-execution-service/tests/test_cross_pr_runtime_storage_integration_qa.py \
             --junitxml="$CI_JUNIT_DIR/storage-integration.xml"
       - name: Preserve JUnit evidence
