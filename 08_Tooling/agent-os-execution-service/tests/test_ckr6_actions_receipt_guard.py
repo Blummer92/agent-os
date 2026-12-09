@@ -23,6 +23,8 @@ def admitting_receipt():
         "linked_issue_number": ISSUE,
         "selector_comment_id": 701,
         "request_comment_id": 700,
+        "task_digest": event()["comment"]["body"].split(" task=")[1],
+        "producer_result_comment_id": 900,
     }
 
 
