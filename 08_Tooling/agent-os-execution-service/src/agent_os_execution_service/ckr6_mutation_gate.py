@@ -192,52 +192,8 @@ _AUTHORITATIVE_PREFIX_RE = re.compile(
     rf"\b(?:{_EXPLICIT_KEYWORDS}|address(?:es|ed)?)\b[^#\n]{{0,80}}$",
     re.IGNORECASE,
 )
-_INLINE_CODE_RE = re.compile(r"`+[^`\n]*?`+")
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-
-
-def _mask_text(text: str) -> str:
-    return "".join(
-        "\n" if character == "\n" else "\r" if character == "\r" else " "
-        for character in text
-    )
-
-
-def _mask_non_authoritative_markdown(text: str) -> str:
-    """Blank markdown regions GitHub does not treat as prose content.
-
-    Mirrors parse_pr._mask_non_authoritative_markdown so a closing-looking
-    string inside an HTML comment, code fence, indented code block,
-    blockquote, or inline code span cannot bind an issue here either.
-    """
-    masked = _HTML_COMMENT_RE.sub(lambda match: _mask_text(match.group(0)), text)
-    output: list[str] = []
-    fence_marker: str | None = None
-    for line in masked.splitlines(keepends=True):
-        if line.startswith(("    ", "\t")):
-            output.append(_mask_text(line))
-            continue
-        stripped = line.lstrip()
-        fence = re.match(r"(`{3,}|~{3,})(.*)$", stripped.rstrip("\r\n"))
-        if fence_marker is not None:
-            if (
-                fence is not None
-                and fence.group(1)[0] == fence_marker[0]
-                and len(fence.group(1)) >= len(fence_marker)
-                and not fence.group(2).strip(" \t")
-            ):
-                fence_marker = None
-            output.append(_mask_text(line))
-            continue
-        if fence is not None:
-            fence_marker = fence.group(1)
-            output.append(_mask_text(line))
-            continue
-        if stripped.startswith(">"):
-            output.append(_mask_text(line))
-            continue
-        output.append(_INLINE_CODE_RE.sub(lambda match: _mask_text(match.group(0)), line))
-    return "".join(output)
+# Reuse the canonical GitHub-effective Markdown masking implementation.
+from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
 
 
 def _parse_github_ts(value: str) -> datetime:
