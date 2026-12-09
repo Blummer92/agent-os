@@ -1645,18 +1645,6 @@ def postback_result_comment(
     issue_number: int = issue["number"]
     request_comment_id: int = comment["id"]
     payload = result if result is not None else _fallback_result(repository, issue_number)
-    # Producer provenance is never inferred from GitHub's shared bot account.
-    # Only an Actions postback supplies the run/attempt identity that a
-    # downstream verifier can bind to its server-held result.json artifact.
-    run_id = os.environ.get("GITHUB_RUN_ID", "")
-    run_attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
-    if (os.environ.get("GITHUB_EVENT_NAME") == "issue_comment"
-            and os.environ.get("GITHUB_REPOSITORY") == repository
-            and os.environ.get("GITHUB_REF") == "refs/heads/main"
-            and run_id.isdecimal() and run_attempt.isdecimal()
-            and int(run_id) > 0 and int(run_attempt) > 0):
-        payload = {**payload, "producer_run_id": int(run_id),
-                   "producer_run_attempt": int(run_attempt)}
     try:
         body = serialize_ckr6_result_comment(payload, request_comment_id=request_comment_id)
     except _ResultCommentTooLarge:
