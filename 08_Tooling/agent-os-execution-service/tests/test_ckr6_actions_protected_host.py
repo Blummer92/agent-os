@@ -237,3 +237,11 @@ def test_claim_remains_single_use_in_a_separate_os_process(
         capture_output=True, text=True, timeout=20, check=False,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def test_protected_host_rejects_special_file_without_blocking(tmp_path):
+    import os
+    pipe = tmp_path / "host-input-fifo"
+    os.mkfifo(pipe)
+    with pytest.raises(host.ProtectedHostBlocked, match="not-regular"):
+        host._read_bounded_json(str(pipe))
