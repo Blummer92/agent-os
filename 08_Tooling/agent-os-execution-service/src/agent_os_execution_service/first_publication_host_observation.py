@@ -283,6 +283,7 @@ def activate_first_publication_from_host(
         approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
             packet=packet, capsule=source, issue_reader=issue_reader,
             repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
         preauth = _runtime_inputs(
             packet=packet,
