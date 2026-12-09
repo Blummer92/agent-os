@@ -1,15 +1,12 @@
 """Claim-bound Claude host composition: offline fault and readback tests."""
 from __future__ import annotations
 
-from dataclasses import replace
-
 import pytest
 
 from agent_os_execution_service.coding_worker_claude_scheduler_host import (
     CodingWorkerWorkspaceReadback,
     ProtectedClaudeCodingWorkerHost,
 )
-from agent_os_execution_service.coding_worker_contract import CodingWorkerStatus
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.execution.posix_process_adapter import PosixProcessExecutionResult
 from _scheduler_coding_worker_fixtures import worker_request, verified_result
