@@ -6,7 +6,7 @@ It reuses the existing two-phase, exact-path, non-force Git object writer.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any
 
 from .ckr6_actions_prewrite import _pr_binding, prewrite_decision
@@ -32,6 +32,7 @@ def publish_scoped_result(
     github_reader: Any,
     ckr6_reader: Any,
     verified_worker_readback: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    read_verified_blob_entries: Callable[[CodingWorkerRequest, CodingWorkerResult], object],
     current_publish_grant: Callable[[], object],
     atomic_request: Any,
     confirmation: Any,
@@ -46,7 +47,7 @@ def publish_scoped_result(
     """
     from workflow_scheduler.models import TaskMode, TaskStatus
     from scripts.agent_os_github_git_objects.models import (
-        AtomicCommitConfirmation, AtomicCommitRequest,
+        AtomicCommitConfirmation, AtomicCommitRequest, GitTreeEntry,
     )
     from scripts.agent_os_github_git_objects.atomic_commit import (
         prepare_atomic_commit_from_blobs, execute_atomic_commit_from_blobs,
@@ -65,6 +66,7 @@ def publish_scoped_result(
             or type(atomic_request) is not AtomicCommitRequest
             or type(confirmation) is not AtomicCommitConfirmation
             or not callable(verified_worker_readback)
+            or not callable(read_verified_blob_entries)
             or not callable(current_publish_grant)):
         raise PublicationBlocked("ckr6-publish-inputs-untrusted")
     task = repository.get_task(worker_request.task_id)
@@ -93,6 +95,22 @@ def publish_scoped_result(
         raise PublicationBlocked("ckr6-publish-claim-not-settled")
     if verified_worker_readback(worker_request, worker_result) is not True:
         raise PublicationBlocked("ckr6-publish-worker-unverified")
+    # Read exact Git blob identities from the independently trusted workspace
+    # verifier, NEVER from worker output or the caller's proposed Git request.
+    # Paths alone cannot authorize publication of different file contents or
+    # an executable-mode change.
+    try:
+        independently_verified_entries = read_verified_blob_entries(
+            worker_request, worker_result,
+        )
+    except Exception:
+        raise PublicationBlocked("ckr6-publish-blob-evidence-unavailable") from None
+    if (type(independently_verified_entries) is not tuple
+            or any(type(entry) is not GitTreeEntry for entry in independently_verified_entries)
+            or independently_verified_entries != atomic_request.entries
+            or tuple(entry.path for entry in independently_verified_entries)
+                != atomic_request.allowed_paths):
+        raise PublicationBlocked("ckr6-publish-blob-identity-mismatch")
 
     pr, head = receipt["pr_number"], receipt["head_sha"]
     if (atomic_request.repository != worker_request.repository
@@ -141,11 +159,46 @@ def publish_scoped_result(
         if type(grant) is not dict or grant != expected:
             raise PublicationBlocked("ckr6-publish-owner-grant-missing")
 
-    # No Git-object write until the two independent authority observations
-    # and the standard read-only operation plan have succeeded.
+    # A Git writer can perform multiple requests after planning. Require
+    # admission AND an independent publish grant immediately before EACH
+    # mutating Git API call, including the final ref update. This narrows the
+    # revocation window; it does not magically create a cross-service atomic
+    # transaction with GitHub's ref API.
+    class GuardedGitTransport:
+        def __init__(self, upstream: Any):
+            self._upstream = upstream
+
+        def get_ref(self, *args: Any, **kwargs: Any) -> Any:
+            return self._upstream.get_ref(*args, **kwargs)
+
+        def get_commit(self, *args: Any, **kwargs: Any) -> Any:
+            return self._upstream.get_commit(*args, **kwargs)
+
+        def get_tree(self, *args: Any, **kwargs: Any) -> Any:
+            return self._upstream.get_tree(*args, **kwargs)
+
+        def get_blob(self, *args: Any, **kwargs: Any) -> Any:
+            return self._upstream.get_blob(*args, **kwargs)
+
+        def compare(self, *args: Any, **kwargs: Any) -> Any:
+            return self._upstream.compare(*args, **kwargs)
+
+        def create_tree(self, *args: Any, **kwargs: Any) -> Any:
+            fresh()
+            return self._upstream.create_tree(*args, **kwargs)
+
+        def create_commit(self, *args: Any, **kwargs: Any) -> Any:
+            fresh()
+            return self._upstream.create_commit(*args, **kwargs)
+
+        def update_ref(self, *args: Any, **kwargs: Any) -> Any:
+            fresh()
+            return self._upstream.update_ref(*args, **kwargs)
+
+    guarded_transport = GuardedGitTransport(git_transport)
     fresh()
-    plan, initial = prepare_atomic_commit_from_blobs(atomic_request, git_transport)
+    plan, initial = prepare_atomic_commit_from_blobs(atomic_request, guarded_transport)
     if plan is None:
         return initial
-    fresh()  # Revocation or branch change during planning is a hard stop.
-    return execute_atomic_commit_from_blobs(plan, confirmation, git_transport)
+    fresh()
+    return execute_atomic_commit_from_blobs(plan, confirmation, guarded_transport)
