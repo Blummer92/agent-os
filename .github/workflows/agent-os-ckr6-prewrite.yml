@@ -57,4 +57,9 @@ jobs:
       - name: Require authenticated exact-head CKR6 admission
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python -m agent_os_execution_service.ckr6_actions_prewrite
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_prewrite > "$RUNNER_TEMP/ckr6-prewrite-receipt.json"
+          python -m agent_os_execution_service.ckr6_actions_receipt_guard \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-prewrite-receipt.json"

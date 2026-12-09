@@ -71,6 +71,12 @@ candidate code or a worker. The evaluator independently rereads the
 GitHub comment, binds a live open Draft PR and linked issue, consumes the
 existing `ckr6_mutation_gate.run_gate` result, and rechecks the exact
 PR/head and newest request before returning a non-writing admission receipt.
+The workflow then separately checks the structured receipt against the
+owner selector (PR, head, linked issue and selector comment ID), requires
+all writing/execution/merge authority flags to be false, and fails if the
+receipt is missing or `admitted` is anything other than literal `true`.
+The receipt verifier prevents a forced-green CLI process status from being
+mistaken for admission; it does not confer worker or write authority.
 
 This is **not** a working coding dispatch. There is no Actions coding job
 or provider-neutral worker in the repository's existing Stage 1 Actions

@@ -160,7 +160,9 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             raise PrewriteBlocked("prewrite-pr-changed")
         return {**blocked, "admitted": True, "reason": "prewrite-ckr6-admitted",
                 "pr_number": pr, "head_sha": head,
-                "request_comment_id": fresh.request_comment_id}
+                "request_comment_id": fresh.request_comment_id,
+                "selector_comment_id": event_comment["id"],
+                "linked_issue_number": issue}
     except PrewriteBlocked as exc:
         return {**blocked, "reason": str(exc)}
     except Exception:  # no provider text, tokens, or comment bodies in receipts

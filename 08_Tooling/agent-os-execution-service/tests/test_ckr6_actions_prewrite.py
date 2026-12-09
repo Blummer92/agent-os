@@ -222,7 +222,8 @@ def test_workflow_is_read_only_and_never_dispatches_worker():
     assert "pull-requests: read" in workflow
     assert "issues: write" not in workflow
     assert "contents: write" not in workflow
-    assert "run: python -m agent_os_execution_service.ckr6_actions_prewrite" in workflow
+    assert "python -m agent_os_execution_service.ckr6_actions_prewrite" in workflow
+    assert "python -m agent_os_execution_service.ckr6_actions_receipt_guard" in workflow
     assert "coding-worker" not in workflow
 
 

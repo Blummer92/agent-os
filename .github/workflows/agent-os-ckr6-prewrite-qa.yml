@@ -9,6 +9,8 @@ on:
       - ".github/workflows/agent-os-ckr6-prewrite.yml"
       - ".github/workflows/agent-os-ckr6-prewrite-qa.yml"
       - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_receipt_guard.py"
       - "08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite.py"
 
 permissions: {}
@@ -49,5 +51,6 @@ jobs:
         run: |
           python -m pytest -q \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_receipt_guard.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_mutation_gate.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py
