@@ -59,6 +59,11 @@ def prepared(tmp_path, monkeypatch):
 def grant(claim, result, atomic):
     return {
         "authorized": True,
+        "authorization_ref": (
+            "refs/heads/agent-os/ckr6-grants/"
+            + hashlib.sha256(claim["request_id"].encode("utf-8")).hexdigest()
+        ),
+        "authorization_oid": "e" * 40,
         "workflow_id": claim["workflow_id"],
         "task_id": claim["task_id"],
         "request_id": claim["request_id"],
@@ -261,6 +266,7 @@ class InMemoryGitWriter:
 
     def __init__(self, request):
         self.head = request.expected_head_sha
+        self.authorization_oid = "e" * 40
         self.branch = request.branch
         self.parent_tree = "1" * 40
         self.tree_sha = "2" * 40
@@ -316,11 +322,21 @@ class InMemoryGitWriter:
         raise AssertionError("protected publisher must not fall back to REST update_ref")
 
     def update_ref_cas(self, repo, *, branch, commit_sha,
-                       expected_old_sha, force=False):
-        from scripts.agent_os_github_git_objects.models import GitRefSnapshot
+                       expected_old_sha, guard_branch, expected_guard_sha,
+                       force=False):
+        from scripts.agent_os_github_git_objects.models import (
+            GitRefSnapshot, MutationState,
+        )
+        from scripts.agent_os_github_git_objects.transport import GitObjectTransportError
         assert branch == self.branch and force is False
         assert commit_sha == self.commit_sha
-        assert expected_old_sha == self.head
+        assert guard_branch.startswith("agent-os/ckr6-grants/")
+        if (expected_old_sha != self.head
+                or expected_guard_sha != self.authorization_oid):
+            raise GitObjectTransportError(
+                "update-ref-cas", "authorization-ref-changed",
+                mutation_state=MutationState.FAILED_BEFORE_SIDE_EFFECT,
+            )
         self.mutations.append("update_ref")
         self.head = commit_sha
         return GitRefSnapshot(repo, branch, self.head)
@@ -409,6 +425,45 @@ def test_protected_publisher_refuses_transport_without_exact_cas(tmp_path, monke
                        current_grant=lambda: grant(claim, result, atomic),
                        github_transport=git)
         assert git.head == original
+        assert git.mutations == ["create_tree", "create_commit"]
+    finally:
+        repo.close()
+
+
+def test_atomic_revocation_ref_update_blocks_unchanged_cached_grant(
+    tmp_path, monkeypatch,
+):
+    from scripts.agent_os_github_git_objects.atomic_commit import (
+        prepare_atomic_commit_from_blobs,
+    )
+    from scripts.agent_os_github_git_objects.models import AtomicCommitStatus
+    monkeypatch.setattr(publisher, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    monkeypatch.setattr(publisher, "_pr_binding", lambda *_a: (2425, "agent/2425-test"))
+    repo, req, claim, result, atomic, _ = prepared(tmp_path, monkeypatch)
+    git = InMemoryGitWriter(atomic)
+    original_head = git.head
+    plan, _ = prepare_atomic_commit_from_blobs(atomic, git)
+    assert plan is not None
+    confirm = AtomicCommitConfirmation(
+        invocation_id=atomic.invocation_id,
+        operation_fingerprint=plan.operation_fingerprint,
+        repository=atomic.repository,
+        branch=atomic.branch,
+        expected_head_sha=atomic.expected_head_sha,
+        confirmed=True,
+    )
+    # Protected owner revocation advanced the authorization ref between
+    # grant lookup and server CAS. A stale-but-still-authorized cached
+    # grant must NOT let a previously admitted writer update the branch.
+    git.authorization_oid = "f" * 40
+    try:
+        outcome = do_publish(
+            repo, req, claim, result, atomic, confirm,
+            current_grant=lambda: grant(claim, result, atomic),
+            github_transport=git,
+        )
+        assert outcome.status is not AtomicCommitStatus.REF_UPDATED
+        assert git.head == original_head
         assert git.mutations == ["create_tree", "create_commit"]
     finally:
         repo.close()
