@@ -86,10 +86,9 @@ calls `production_governed_resume_factory.build_production_governed_resume_bindi
 That factory reconstructs only the canonical evidence required to instantiate
 the existing #1319 `ProductionHostBootstrap`, then returns the existing #1287
 production bindings. Explicit injected bindings remain unchanged for tests and
-governed callers. `_no_host_composition_bindings` remains the explicit
-fail-closed no-host-composition path, and unavailable or invalid production host
-composition is surfaced through that same fail-closed contract with zero
-Scheduler dispatch. See `PRODUCTION_GOVERNED_RESUME_FACTORY.md` for the exact
+governed callers. Unavailable or invalid production host composition is
+surfaced through the established `host-supplied` fail-closed diagnostic with
+zero Scheduler dispatch. See `PRODUCTION_GOVERNED_RESUME_FACTORY.md` for the exact
 #1217 evidence binding and rollback.
 
 ## Installation contract
@@ -258,3 +257,33 @@ focused tests, this section, the `scripts.agent_os_candidate_packet_live_input`
 packaging entry, and the CHANGELOG record. Leave #1303, #1287, #1320, #1300,
 #1238, #1218/#1253, Scheduler leases, checkpoint evidence, and external
 resources unchanged.
+
+## CKR6-protected production coding boundary
+
+The fixed governed-resume entrypoint is **validation-only**. Standard-mode
+coding handoffs return `blocked` with reason
+`ckr6-protected-scheduler-required` before completion claims and before
+process-executor dispatch. Production composition independently refuses
+non-validation-only mode for direct callers. The legacy Pilot path is not an
+alternative coding authority.
+
+Coding instead goes through the existing `agent-os-ckr6-prewrite.yml`
+workflow and its protected Scheduler Executor, with exact-head CKR6 producer
+verification, a durable claim and an independent recheck before provider
+invocation. The existing `ckr6_model_gateway.ModelGateway` can compose
+verified selected lesson guidance into its provider prompt; a real protected
+provider and runner must still be provisioned and tested before claiming
+runtime delivery. Direct GitHub MCP write capability requires separate
+host-level restrictions; these Python checks do not control GitHub credentials.
+
+
+### Fail-closed legacy mode guard
+
+The public entrypoint and its direct-composition helper accept only an
+explicit `validation-only` pilot execution mode. Missing, unknown and `standard`
+modes are denied **before** any completion claim, worker launch or mutation;
+callers cannot bypass this by invoking the composed dispatch directly. The
+legacy validation/recovery fixtures remain intact and explicitly designate
+validation-only inputs. The protected `agent-os-ckr6-prewrite.yml` Scheduler
+path, not this legacy Pilot, owns coding; its runner, separate publisher and
+model provider still require independent qualification and installation.

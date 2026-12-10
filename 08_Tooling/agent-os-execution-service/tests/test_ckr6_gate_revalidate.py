@@ -602,16 +602,20 @@ def test_postback_result_on_second_page_is_verified_without_mutation(monkeypatch
     got = r._completed_result_for_owner(event, "unused")
     assert got["request_comment_id"] == event["comment"]["id"]
     assert got["receipt_created_at"] == receipt["created_at"]
-    assert len(calls) == 2
+    # Two bounded scans prove a stable population before selecting a result.
+    assert len(calls) == 4
+    assert calls[2:] == calls[:2]
     assert all(method != "POST" for method, _ in calls)
 
 
-@pytest.mark.parametrize("bad_second_page", [
-    [{"id": 300, "user": {"id": 12345}, "body": "duplicate id"}],
-    [{"id": 9001, "user": None, "body": "malformed author"}],
-    [{"id": 9001, "user": {"id": 12345}, "body": "irrelevant"}] * 101,
+@pytest.mark.parametrize("bad_second_page, expected_calls", [
+    ([{"id": 300, "user": {"id": 12345}, "body": "duplicate id"}], 2),
+    ([{"id": 9001, "user": None, "body": "malformed author"}], 4),
+    ([{"id": 9001, "user": {"id": 12345}, "body": "irrelevant"}] * 101, 2),
 ])
-def test_postback_pagination_invalid_second_page_fails_closed(monkeypatch, bad_second_page):
+def test_postback_pagination_invalid_second_page_fails_closed(
+    monkeypatch, bad_second_page, expected_calls,
+):
     event = _event_for({
         "operation": "issue-start", "repository": REPO, "issue_number": 3418,
         "task_reference": "PR #3824 exact head " + SHA,
@@ -628,7 +632,9 @@ def test_postback_pagination_invalid_second_page_fails_closed(monkeypatch, bad_s
     monkeypatch.setattr(r, "api", fake)
     with pytest.raises(r.RevalidationBlocked, match="result-provenance-unverified"):
         r._completed_result_for_owner(event, "unused")
-    assert len(calls) == 2
+    # Malformed author is checked after stable paging; malformed page or
+    # repeated ID is rejected at once, before the second pass.
+    assert len(calls) == expected_calls
     assert all(method != "POST" for method, _ in calls)
 
 

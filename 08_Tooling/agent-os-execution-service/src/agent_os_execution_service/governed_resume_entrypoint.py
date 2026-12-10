@@ -18,9 +18,7 @@ production host bootstrap.  The import is deliberately lazy and occurs only
 after the fixed argv contract has been validated, so malformed caller input
 cannot trigger host configuration, credential, repository, process, or
 Scheduler work.  Explicitly injected bindings remain unchanged for tests and
-other governed callers, and ``_no_host_composition_bindings`` remains the
-explicit fail-closed stand-in when a caller intentionally wants no host
-composition.  If the production factory itself cannot safely compose the host,
+other governed callers. If the production factory cannot safely compose the host,
 the public entrypoint preserves #1238's established ``host-supplied``
 fail-closed diagnostic rather than exposing a new caller-visible error contract.
 """
@@ -40,7 +38,10 @@ from typing import Callable, Sequence
 from .invocation_completion_receipt import build_completion_receipt
 from .invocation_reconstruction import reconstruct_governed_invocation
 
-from workflow_scheduler.execution.single_issue_pilot import run_single_issue_pilot
+from workflow_scheduler.execution.single_issue_pilot import (
+    VALIDATION_ONLY_EXECUTION_MODE,
+    run_single_issue_pilot,
+)
 
 HANDOFF_RE = re.compile(r"\Aexecutor-handoff:[0-9a-f]{64}\Z")
 SCHEMA = "agent-os-governed-resume-host-evidence/v1"
@@ -51,6 +52,7 @@ COMPLETION_RECEIPT_UNRECORDED_REASON = "completion-receipt-unrecorded"
 COMPLETION_CLAIM_UNAVAILABLE_REASON = "completion-claim-unavailable"
 INVOCATION_ALREADY_CLAIMED_REASON = "invocation-already-claimed"
 DEFAULT_CLAIM_WAIT_SECONDS = 5.0
+CKR6_PROTECTED_CODING_REASON = "ckr6-protected-scheduler-required"
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,6 +270,28 @@ def _blocked_for_receipt(handoff_id: str, receipt: object, pilot_input: object) 
     )
 
 
+def _read_completed_evidence(
+    store: object, handoff_id: str, pilot_input: object,
+) -> str | None:
+    """Read and bind a receipt at the caller's existing concurrency boundary.
+
+    None means no receipt; unavailable or mismatched evidence is a fail-closed
+    response. Callers retain responsibility for claim ownership and release.
+    """
+    try:
+        receipt = store.find_completed(handoff_id)
+    except Exception:
+        return _blocked_evidence(
+            handoff_id=handoff_id,
+            status="needs-decision",
+            reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
+        )
+    return (
+        None if receipt is None
+        else _blocked_for_receipt(handoff_id, receipt, pilot_input)
+    )
+
+
 def _release_claim_quietly(store: object, handoff_id: str, run_id: object) -> None:
     """Best-effort claim release by the delivery that owns it."""
     if type(run_id) is not str:
@@ -316,19 +340,20 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
             reasons=reasons,
         )
 
+    # CKR6-prewrite-protected Scheduler is the sole coding route. Refuse
+    # legacy Pilot coding before any durable completion claim or dispatch.
+    if getattr(pilot_input, "execution_mode", None) != VALIDATION_ONLY_EXECUTION_MODE:
+        return _blocked_evidence(
+            handoff_id=handoff_id, status="blocked",
+            reasons=(CKR6_PROTECTED_CODING_REASON,),
+        )
+
     run_id: str | None = None
     if bindings.completion_store is not None:
         store = bindings.completion_store
-        try:
-            prior = store.find_completed(handoff_id)
-        except Exception:
-            return _blocked_evidence(
-                handoff_id=handoff_id,
-                status="needs-decision",
-                reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
-            )
-        if prior is not None:
-            return _blocked_for_receipt(handoff_id, prior, pilot_input)
+        receipt_evidence = _read_completed_evidence(store, handoff_id, pilot_input)
+        if receipt_evidence is not None:
+            return receipt_evidence
 
         run_id = uuid.uuid4().hex
         try:
@@ -355,16 +380,9 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
                 )
             if prior is not None:
                 return _blocked_for_receipt(handoff_id, prior, pilot_input)
-            try:
-                prior = store.find_completed(handoff_id)
-            except Exception:
-                return _blocked_evidence(
-                    handoff_id=handoff_id,
-                    status="needs-decision",
-                    reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
-                )
-            if prior is not None:
-                return _blocked_for_receipt(handoff_id, prior, pilot_input)
+            receipt_evidence = _read_completed_evidence(store, handoff_id, pilot_input)
+            if receipt_evidence is not None:
+                return receipt_evidence
             # Never unlink another delivery's claim on a wait timeout:
             # the owner may still be dispatching or writing its receipt.
             # Recovery of an orphaned claim requires independent evidence.
@@ -375,18 +393,10 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
             )
         # We own the claim. A receipt may have landed while we acquired
         # or replaced it; re-check before dispatching.
-        try:
-            prior = store.find_completed(handoff_id)
-        except Exception:
+        receipt_evidence = _read_completed_evidence(store, handoff_id, pilot_input)
+        if receipt_evidence is not None:
             _release_claim_quietly(store, handoff_id, run_id)
-            return _blocked_evidence(
-                handoff_id=handoff_id,
-                status="needs-decision",
-                reasons=(COMPLETION_RECEIPT_UNAVAILABLE_REASON,),
-            )
-        if prior is not None:
-            _release_claim_quietly(store, handoff_id, run_id)
-            return _blocked_for_receipt(handoff_id, prior, pilot_input)
+            return receipt_evidence
 
     try:
         pilot_result = bindings.dispatch(pilot_input)
@@ -422,15 +432,31 @@ def run_governed_resume(argv: Sequence[str], *, bindings: GovernedResumeBindings
         run_id is not None
         and bindings.completion_store is not None
         and receipt_recorded
-        # The claimed worker retains its original lease and workspace when
-        # external effects are unresolved. Releasing the outer handoff claim
-        # would let another delivery recreate/clean that recovery workspace.
-        # Operator-controlled evidence reconciliation must precede re-entry.
+        # Preserve main's unresolved workspace lease/recovery barrier.
+        # Do not release the outer claim before independent reconciliation.
         and "workspace.reconciliation-pending" not in _reason_values(pilot_result)
     ):
         _release_claim_quietly(bindings.completion_store, handoff_id, run_id)
     return _pilot_evidence(
         handoff_id=handoff_id, result=pilot_result, extra_reasons=extra_reasons
+    )
+
+
+def _validation_only_pilot_dispatch(
+    pilot_input: object, *, lease: object, workspace: object,
+    executor: object | None, validator: object,
+    cancelled: Callable[[], bool],
+) -> object:
+    """Direct callers of composed bindings cannot bypass CKR6 by skipping resume.
+
+    Coding lives exclusively behind the separately protected Scheduler stage;
+    this legacy composition is retained for validation and recovery only.
+    """
+    if getattr(pilot_input, "execution_mode", None) != VALIDATION_ONLY_EXECUTION_MODE:
+        raise ValueError(CKR6_PROTECTED_CODING_REASON)
+    return run_single_issue_pilot(
+        pilot_input, lease=lease, workspace=workspace, executor=executor,
+        validator=validator, cancelled=cancelled,
     )
 
 
@@ -466,7 +492,7 @@ def build_governed_resume_bindings(
         evaluated_at=evaluated_at,
     )
     dispatch = functools.partial(
-        run_single_issue_pilot,
+        _validation_only_pilot_dispatch,
         lease=lease,
         workspace=workspace,
         executor=executor,
@@ -475,13 +501,6 @@ def build_governed_resume_bindings(
     )
     return GovernedResumeBindings(
         reconstruct, dispatch, completion_store, claim_wait_seconds
-    )
-
-
-def _no_host_composition_bindings(handoff_id: str) -> object:
-    raise RuntimeError(
-        "governed-resume requires host-supplied #1218/#1253 composition; "
-        "no production reconstruction/dispatch binding is available"
     )
 
 

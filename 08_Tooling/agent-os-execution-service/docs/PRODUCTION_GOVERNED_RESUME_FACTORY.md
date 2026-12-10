@@ -11,7 +11,7 @@ The installed wrapper remains:
   --handoff-id executor-handoff:<64-lowercase-hex>
 ```
 
-`governed_resume_entrypoint.main()` validates this immutable argv contract before any production host factory is imported or invoked. Explicitly injected `GovernedResumeBindings` remain supported for tests and governed callers. `_no_host_composition_bindings` remains the explicit fail-closed no-host-composition path.
+`governed_resume_entrypoint.main()` validates this immutable argv contract before any production host factory is imported or invoked. Explicitly injected `GovernedResumeBindings` remain supported for tests and governed callers. Failed production host composition instead raises the established fail-closed `host-supplied` diagnostic without dispatch.
 
 ## Default production composition
 

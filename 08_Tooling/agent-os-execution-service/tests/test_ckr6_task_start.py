@@ -492,7 +492,8 @@ def test_complete_multipage_snapshot_preserves_ambiguity():
     observation = connector.start(read_comment_page=read_page)
     assert observation.reason == "result-refused"
     assert observation.result is None
-    assert seen == [1, 2]
+    # The canonical multi-page reader verifies the population on a second scan.
+    assert seen == [1, 2, 1, 2]
 
 
 def test_unknown_github_comment_count_prevents_request():

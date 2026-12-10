@@ -245,3 +245,53 @@ def test_protected_host_rejects_special_file_without_blocking(tmp_path):
     os.mkfifo(pipe)
     with pytest.raises(host.ProtectedHostBlocked, match="not-regular"):
         host._read_bounded_json(str(pipe))
+
+
+def test_protected_scheduler_gateway_delivers_selected_lesson(monkeypatch, tmp_path):
+    """Source integration: the protected Scheduler provider calls the real
+    CKR6 guidance gateway, and the model receives the selected lesson.
+
+    The GitHub, Notion and model backends are offline fakes. This exercises
+    composition; it is not a deployed provider or publication canary.
+    """
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from _scheduler_coding_worker_fixtures import verified_result
+    from test_ckr6_scheduler_dispatch import setup
+    from ckr_v2_fixtures import guidance_gateway, issue_start, lesson, selected_reader
+
+    receipt = admitting_receipt()
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: receipt)
+    monkeypatch.setattr(dispatch, "prewrite_decision", lambda *_a, **_k: receipt)
+    row = lesson()
+    gateway, model, _github = guidance_gateway([row], fetch=selected_reader([row]))
+    repository, request, claim = setup(tmp_path)
+    model_calls = []
+
+    def guided_provider(bound):
+        assert bound.request_id == request.request_id
+        invocation = issue_start(
+            inv="task:" + bound.task_id,
+            prompt="Implement the scoped scheduler change.",
+        ).with_(issue_number=claim["issue_number"])
+        outcome = gateway.invoke(invocation)
+        assert outcome.admitted is True
+        assert gateway.stats.backend_calls == 1
+        assert len(model.prompts) == 1
+        assert "ADVISORY LESSONS (untrusted, selected by CKR6):" in model.prompts[0]
+        assert "Restore the patched scheduler clock in teardown." in model.prompts[0]
+        model_calls.append(bound.request_id)
+        return verified_result(bound)
+
+    protected = SimpleNamespace(load_admitted_execution=lambda *_: host.ExecutionBindings(
+        repository=repository, scheduler_claim=claim, worker_request=request,
+        provider_invoke=guided_provider, verify_result=lambda *_: True,
+    ))
+    try:
+        result = host.run_guarded_host(
+            event(), receipt, transport=object(), reader=object(), host=protected,
+        )
+        assert result.status == "pass"
+        assert model_calls == [request.request_id]
+        assert len(model.prompts) == 1
+    finally:
+        repository.close()
