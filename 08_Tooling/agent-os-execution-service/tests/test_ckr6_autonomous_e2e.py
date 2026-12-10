@@ -1136,3 +1136,181 @@ def test_trusted_completion_cannot_override_manual_denial():
         manual, env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
         repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A,
         protected_completion=unexpected) == manual
+
+
+# ---------------------------------------------------------------------------
+# Protected CKR6 -> original Scheduler coding claim.  The FakeGitHub boundary
+# makes these source-level regressions, not an installed provider canary.
+# ---------------------------------------------------------------------------
+
+def _protected_coding_fixture(world, tmp_path):
+    from agent_os_execution_service.coding_worker_contract import (
+        CODING_WORKER_SCHEMA_VERSION, CodingWorkerOperation, CodingWorkerRequest,
+    )
+    from workflow_scheduler.models import (
+        ApprovalDecision, ApprovalRequest, TaskStatus, WorkflowMode, WorkflowPlan,
+    )
+    from workflow_scheduler.repository import SQLiteRepository
+    from _scheduler_coding_worker_fixtures import task_for
+
+    # The one original engineering assignment authorizes scoped child stages;
+    # the Scheduler still requires an independently approved concrete child task.
+    request = CodingWorkerRequest(
+        schema_version=CODING_WORKER_SCHEMA_VERSION,
+        task_id="stage-b-1", repository=REPO,
+        issue_or_handoff_identity=f"issue:{ISSUE}", base_sha=B,
+        workspace_identity="isolated-work-b",
+        operation=CodingWorkerOperation.IMPLEMENT,
+        implementation_packet_source_identity="packet-stage-b-1",
+        executor_handoff_id="handoff-stage-b-1",
+        allowed_paths=("src/b.py",), forbidden_paths=(".github",),
+    )
+    folder = tmp_path / "scheduler"
+    folder.mkdir(mode=0o700)
+    path = folder / "tasks.sqlite"
+    repository = SQLiteRepository(str(path))
+    path.chmod(0o600)
+    task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
+    plan = WorkflowPlan(
+        workflow_id=task.workflow_id, title="Governed exact-head coding stage",
+        created_by=task.owner, mode=WorkflowMode.PRODUCTION,
+    )
+    plan.add_task(task.id)
+    plan.mark_running()
+    assert repository.create_workflow_with_tasks(plan, [task])
+    repository.create_approval_request(ApprovalRequest(
+        id="original-approval-for-child-stage", task_id=task.id,
+        requested_by="system", decision=ApprovalDecision.APPROVED,
+    ))
+    claim = {
+        "workflow_id": task.workflow_id, "task_id": task.id,
+        "owner": task.owner, "request_id": request.request_id,
+        "repository": REPO, "pr_number": PR, "head_sha": B,
+        "issue_number": ISSUE, "assignment_id": world.proposal().task_id,
+    }
+    return repository, request, claim
+
+
+def test_protected_coding_head_rechecks_original_owner_scope(world):
+    approval = registered(world)
+    world.cycle()
+    proof, current = world.host.verify_coding_head(PR, A)
+    assert current == approval
+    assert proof.head_sha == A and proof.status in {"not-needed", "sufficient"}
+
+    world.gh.head = B  # No next-head CKR6 evaluation yet.
+    with pytest.raises(Exception):
+        world.host.verify_coding_head(PR, A)
+    with pytest.raises(Exception):
+        world.host.verify_coding_head(PR, B)
+
+    world.tick()
+    world.cycle()
+    assert world.host.verify_coding_head(PR, B)[0].head_sha == B
+    world.authorize(approval, active=False)
+    with pytest.raises(Exception):
+        world.host.verify_coding_head(PR, B)
+
+
+def test_protected_coding_continuation_uses_existing_scheduler_claim(world, tmp_path):
+    from workflow_scheduler.models import TaskStatus
+    from _scheduler_coding_worker_fixtures import verified_result
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    calls = []
+
+    def invoke(bound):
+        calls.append(bound.request_id)
+        return verified_result(
+            bound, files_inspected=("src/b.py",), files_changed=("src/b.py",),
+        )
+
+    try:
+        outcome = dispatch.run_verified_head_coding_stage(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request,
+            repository=repository, provider_invoke=invoke,
+            verify_result=lambda *_: True,
+        )
+        assert outcome.status == "pass"
+        assert calls == [request.request_id]
+        assert repository.get_task(request.task_id).status is TaskStatus.COMPLETED
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+            dispatch.run_verified_head_coding_stage(
+                service=world.host, pr_number=PR, head_sha=B,
+                scheduler_claim=claim, worker_request=request,
+                repository=repository, provider_invoke=invoke,
+                verify_result=lambda *_: True,
+            )
+        assert calls == [request.request_id]
+    finally:
+        repository.close()
+
+
+def test_protected_coding_refuses_stale_and_revoked_heads_without_claim(world, tmp_path):
+    from workflow_scheduler.models import TaskStatus
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+
+    approval = registered(world)
+    world.cycle()
+    world.gh.head = B
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    calls = []
+    try:
+        args = dict(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request,
+            repository=repository, provider_invoke=lambda bound: calls.append(bound) or None,
+            verify_result=lambda *_: True,
+        )
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="head-unverified"):
+            dispatch.run_verified_head_coding_stage(**args)
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+
+        world.tick()
+        world.cycle()
+        world.authorize(approval, active=False)
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="head-unverified"):
+            dispatch.run_verified_head_coding_stage(**args)
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+        assert calls == []
+    finally:
+        repository.close()
+
+
+def test_protected_coding_rejects_unapproved_child_even_when_head_verified(world, tmp_path):
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
+
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    # Replace the pre-existing approval with an explicit denial, via the
+    # repository's own approval record rather than modifying the worker.
+    repository.create_approval_request(ApprovalRequest(
+        id="denied-stage", task_id=request.task_id,
+        requested_by="system", decision=ApprovalDecision.DENIED,
+    ))
+    called = []
+    try:
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="owner-approval-missing"):
+            dispatch.run_verified_head_coding_stage(
+                service=world.host, pr_number=PR, head_sha=B,
+                scheduler_claim=claim, worker_request=request,
+                repository=repository,
+                provider_invoke=lambda bound: called.append(bound) or None,
+                verify_result=lambda *_: True,
+            )
+        assert called == []
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+    finally:
+        repository.close()
