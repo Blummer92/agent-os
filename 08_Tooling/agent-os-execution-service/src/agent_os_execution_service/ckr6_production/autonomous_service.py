@@ -25,6 +25,7 @@ Nothing here creates merge, closure, workflow, or branch-protection authority.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -49,6 +50,8 @@ RECEIPT_ARTIFACT_NAME = "ckr6-direct-receipt"
 RECEIPT_ARTIFACT_MEMBER = "receipt.json"
 _MAX_RECEIPT = 70000
 _STATUS_PREFIX = "ckr6 receipt sha256:"
+_SHA = re.compile(r"[0-9a-f]{40}\Z")
+_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
 _AGGREGATE_GATE_JOB = "Agent OS aggregate gate"
 # Only the owner's own decision withdraws a published result. An unreadable or
@@ -207,6 +210,13 @@ class Ckr6AutonomyService:
             results.append(self.advance(pr, now=now))
         return tuple(results)
 
+    def _current_binding(self, pr_number: int, head: str) -> VerifiedTaskHead:
+        """Recheck the protected approval and exact-current issue, PR and scope."""
+        return self._store.bind_current_head(
+            self._transport, repository=GITHUB_REPOSITORY, pr_number=pr_number,
+            event_head=head, key=self._approval_key, clock=self._clock,
+        )
+
     def advance(self, pr_number: int, *, now: int) -> ReconcileOutcome:
         """Route the due stage: produce -> producer workflow, publish -> here."""
         try:
@@ -223,7 +233,8 @@ class Ckr6AutonomyService:
                     current = self._transport.read_pull(pr_number)["head"]["sha"]
                     proof = self.verify_coding_head(pr_number, current)[0]
                 except Exception:
-                    return ReconcileOutcome(pr_number, "idle")
+                    return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
+                            or ReconcileOutcome(pr_number, "idle"))
                 try:
                     if self._on_verified_head(proof) is not True:
                         raise RuntimeError('coding-continuation-not-acknowledged')
@@ -235,13 +246,21 @@ class Ckr6AutonomyService:
             head, stage = due
             self._require_status_identity()
             if stage == "produce":
-                self._dispatcher.record_dispatch(
+                before = self._current_binding(pr_number, head)
+                reservation = self._dispatcher.record_dispatch(
                     repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head,
                     now=now, until=now + self._produce_lease, max_dispatches=self._max_attempts)
-                # Visible to the Validation Gate as "not yet accepted" for this head.
-                self._status.create_commit_status(
-                    head, state="pending", context=_CONTEXT,
-                    description="ckr6 evaluation required")
+                try:
+                    self._status.create_commit_status(
+                        head, state="pending", context=_CONTEXT,
+                        description="ckr6 evaluation required")
+                    if self._current_binding(pr_number, head) != before:
+                        raise DispatchBlocked("ckr6-autonomy-dispatch-binding-changed")
+                except Exception:
+                    # We did not invoke dispatch. Release only this original
+                    # still-current reservation, never an ambiguous invocation.
+                    self._dispatcher._release_undispatched(reservation, now=now)
+                    raise
                 self._transport.dispatch_workflow(
                     PRODUCER_WORKFLOW_FILE, ref="main", inputs={"pr_number": str(pr_number)})
                 return ReconcileOutcome(pr_number, "producer-dispatched", head)
@@ -279,19 +298,29 @@ class Ckr6AutonomyService:
                           and r.get("path") == f".github/workflows/{workflow}"), default=None)
         return None if run_id is None else self._transport.read_workflow_run(str(run_id))
 
-    def _refresh_gate(self, pull: Mapping[str, object], *, admitted: bool) -> None:
+    def _refresh_gate(self, pull: Mapping[str, object], *, admitted: bool,
+                      recheck: Callable[[], None] | None = None) -> None:
         """Re-run the existing mutation gate when its verdict is out of date."""
         run = self._latest_run(pull, GATE_WORKFLOW_FILE)
         if run is None or run.get("status") != "completed":
             raise RuntimeError("ckr6-autonomy-gate-run-not-ready")
         if (run.get("conclusion") == "success") != admitted:
+            if recheck is not None:
+                recheck()
             self._transport.rerun_workflow_run(str(run["id"]))
 
     def _refresh_checks(self, pr_number: int, head: str) -> None:
         pull = self._transport.read_pull(pr_number)
         if pull["head"]["sha"] != head:
             return  # superseded; the newer head has its own work item
-        self._refresh_gate(pull, admitted=True)
+        binding = self._current_binding(pr_number, head)
+
+        def recheck():
+            if self._current_binding(pr_number, head) != binding:
+                raise DispatchBlocked("ckr6-autonomy-refresh-binding-changed")
+
+        self._refresh_gate(pull, admitted=True, recheck=recheck)
+        recheck()
         # The Validation Gate is re-run only when CKR6 was the sole reason it
         # stayed closed: its aggregate job passed and only the final gate failed.
         run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
@@ -306,6 +335,7 @@ class Ckr6AutonomyService:
         aggregated = any(j.get("name") == "Run aggregate validation"
                          and j.get("conclusion") == "success" for j in jobs)
         if aggregated and failed == {_AGGREGATE_GATE_JOB}:
+            recheck()
             self._transport.rerun_workflow_run(str(run["id"]), failed_jobs_only=True)
 
     def _withdraw_if_revoked(self, repository: str, pr_number: int) -> ReconcileOutcome | None:
@@ -414,16 +444,28 @@ class Ckr6AutonomyService:
         if self._writer_id is None:
             raise DispatchBlocked("ckr6-autonomy-status-writer-identity-unavailable")
 
+    @staticmethod
+    def _valid_status_binding(head: str, context: str, state: str, digest: str) -> bool:
+        return (type(head) is str and _SHA.fullmatch(head) is not None
+                and type(context) is str and context == _CONTEXT
+                and type(state) is str and state in ("pending", "success")
+                and type(digest) is str and _DIGEST.fullmatch(digest) is not None)
+
     def publish_status(self, head: str, context: str, state: str, digest: str) -> None:
         self._require_status_identity()
+        if not self._valid_status_binding(head, context, state, digest):
+            raise DispatchBlocked("ckr6-autonomy-status-binding-invalid")
         self._status.create_commit_status(
             head, state=state, context=context, description=_STATUS_PREFIX + digest)
 
     def read_status(self, head: str, context: str, state: str, digest: str) -> bool:
         """Fresh read (read credential) of the newest status for head/context."""
-        if self._writer_id is None:
+        if self._writer_id is None or not self._valid_status_binding(head, context, state, digest):
             return False
-        rows = [r for r in self._transport.list_commit_statuses(head) if r.get("context") == context]
+        received = self._transport.list_commit_statuses(head)
+        if type(received) not in (tuple, list) or any(not isinstance(r, Mapping) for r in received):
+            return False
+        rows = [r for r in received if r.get("context") == context]
         ids = [row.get("id") for row in rows]
         if (not rows or any(type(value) is not int or value <= 0 for value in ids)
                 or len(set(ids)) != len(ids)):
