@@ -590,11 +590,13 @@ def test_out_of_scope_head_is_never_accepted(world):
     world.cycle()
     world.gh.head = C  # touches src/outside.py
     world.tick()
-    assert [o.state for o in world.host.reconcile()] == ["producer-dispatched"]
-    blocked = world.run_producer()
-    assert (blocked.state, blocked.reason) == ("blocked", "ckr6-direct-approval-unavailable")
-    world.tick()
-    assert world.host.reconcile()[0].state == "idle"
+    # Reject the broadened scope at the protected admission boundary, before
+    # a producer workflow is dispatched or a pending status is minted.
+    blocked = world.host.reconcile()
+    assert [o.state for o in blocked] == ["blocked"]
+    assert blocked[0].reason
+    assert world.gh.dispatches == []
+    assert C not in world.gh.statuses
     assert C not in world.gh.success_heads()
     assert world.store.snapshot(REPO, PR).latest_accepted_head == B
 
