@@ -44,254 +44,140 @@ jobs:
   mutation-gate:
     name: CKR6 mutation boundary gate
     runs-on: ubuntu-latest
-    outputs:
-      prewrite_qa_needed: ${{ steps.qa_scope.outputs.prewrite_qa_needed }}
-      learning_qa_needed: ${{ steps.qa_scope.outputs.learning_qa_needed }}
     steps:
       - name: Check out canonical source
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Select exact-head read-only CKR6 QA suites
-        id: qa_scope
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install existing Agent OS runtime
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+
+      - name: Verify exact-file source grant
+        id: exact_file
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ROUTE_PR: ${{ github.event.pull_request.number }}
+          ROUTE_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e
+          python -m scripts.agent_os_issue_acceptance.exact_file_draft_route \
+            --repository "$GITHUB_REPOSITORY" \
+            --pr-number "$ROUTE_PR" \
+            --expected-head "$ROUTE_HEAD" \
+            > "$RUNNER_TEMP/exact-file-route.json"
+          result=$?
+          cat "$RUNNER_TEMP/exact-file-route.json"
+          if [ "$result" -eq 3 ]; then
+            echo "route=issue-primary" >> "$GITHUB_OUTPUT"
+          elif [ "$result" -eq 0 ]; then
+            echo "route=exact-file" >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+
+      - name: Evaluate CKR6 mutation boundary
+        env:
+          # The job's already-present repo-scoped token, used only for
+          # read-only issue-comment GETs. Never logged; the gate prints a
+          # bounded JSON verdict only (no bodies, no token).
+          GITHUB_TOKEN: ${{ github.token }}
+          EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
+          ROUTE_PR: ${{ github.event.pull_request.number }}
+          # Second route (#4254): verified autonomous producer evidence under an
+          # owner authorization record. Unset repository variable = disabled,
+          # and the manual route behaves exactly as before.
+          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
+        run: |
+          # No issue-primary substitution. For an authenticated exact-file
+          # Draft, the PR thread is the CKR6 request/result authority. The
+          # existing gate still requires an exact-head owner request and a
+          # valid admitting producer result; missing/blocked remains red.
+          issue_opt=()
+          if [ "$EXACT_FILE_ROUTE" = "exact-file" ]; then
+            issue_opt=(--issue-number "$ROUTE_PR")
+          fi
+          python -m agent_os_execution_service.ckr6_mutation_gate \
+            --event "$GITHUB_EVENT_PATH" \
+            --repository "${{ github.repository }}" \
+            "${issue_opt[@]}"
+
+  ckr6-qa:
+    name: CKR6 focused independent QA (exact head)
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out candidate exact head (no persisted credentials)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine relevant existing CKR6 QA suites
+        id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          # The immutable event base and head are compared as Git objects;
-          # neither the PR title nor worker-produced text can waive a test.
-          git cat-file -e "${BASE_SHA}^{commit}"
-          git cat-file -e "${HEAD_SHA}^{commit}"
-          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
-          if printf '%s\n' "$changed" | grep -Eq '^(\.github/workflows/agent-os-ckr6-prewrite\.yml|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_receipt_guard\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_mutation_replay\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_verification\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter\.py|08_Tooling/agent-os-execution-service/tests/_scheduler_coding_worker_fixtures\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host\.py|scripts/agent_os_github_git_objects/transport\.py|tests/agent_os_github_git_objects/test_transport\.py|\.github/workflows/agent-os-ckr6-mutation-gate\.yml)
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          prewrite=false
+          learning=false
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              .github/workflows/agent-os-ckr6-prewrite.yml|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py|\
+              scripts/agent_os_github_git_objects/*|\
+              tests/agent_os_github_git_objects/*)
+                prewrite=true ;;
+            esac
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_production_*|\
+              docs/4269-protected-learning-notion-connection.md)
+                learning=true ;;
+            esac
+          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "prewrite=$prewrite" >> "$GITHUB_OUTPUT"
+          echo "learning=$learning" >> "$GITHUB_OUTPUT"
       - name: Set up Python
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' }}
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
-
-      - name: Install existing Agent OS runtime
+      - name: Install existing runtime and test dependencies
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' }}
         run: |
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
-
-      - name: Verify exact-file source grant
-        id: exact_file
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          ROUTE_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set +e
-          python -m scripts.agent_os_issue_acceptance.exact_file_draft_route \
-            --repository "$GITHUB_REPOSITORY" \
-            --pr-number "$ROUTE_PR" \
-            --expected-head "$ROUTE_HEAD" \
-            > "$RUNNER_TEMP/exact-file-route.json"
-          result=$?
-          cat "$RUNNER_TEMP/exact-file-route.json"
-          if [ "$result" -eq 3 ]; then
-            echo "route=issue-primary" >> "$GITHUB_OUTPUT"
-          elif [ "$result" -eq 0 ]; then
-            echo "route=exact-file" >> "$GITHUB_OUTPUT"
-          else
-            exit 1
-          fi
-
-      - name: Evaluate CKR6 mutation boundary
-        env:
-          # The job's already-present repo-scoped token, used only for
-          # read-only issue-comment GETs. Never logged; the gate prints a
-          # bounded JSON verdict only (no bodies, no token).
-          GITHUB_TOKEN: ${{ github.token }}
-          EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          # Second route (#4254): verified autonomous producer evidence under an
-          # owner authorization record. Unset repository variable = disabled,
-          # and the manual route behaves exactly as before.
-          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
-        run: |
-          # No issue-primary substitution. For an authenticated exact-file
-          # Draft, the PR thread is the CKR6 request/result authority. The
-          # existing gate still requires an exact-head owner request and a
-          # valid admitting producer result; missing/blocked remains red.
-          issue_opt=()
-          if [ "$EXACT_FILE_ROUTE" = "exact-file" ]; then
-            issue_opt=(--issue-number "$ROUTE_PR")
-          fi
-          python -m agent_os_execution_service.ckr6_mutation_gate \
-            --event "$GITHUB_EVENT_PATH" \
-            --repository "${{ github.repository }}" \
-            "${issue_opt[@]}"
-; then
-            echo 'prewrite_qa_needed=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'prewrite_qa_needed=false' >> "$GITHUB_OUTPUT"
-          fi
-          if printf '%s\n' "$changed" | grep -Eq '^(08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory\.py|08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_production_e2e\.py|08_Tooling/agent-os-execution-service/tests/test_ckr6_production_journal\.py|docs/4269-protected-learning-notion-connection\.md|\.github/workflows/agent-os-ckr6-mutation-gate\.yml)
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-
-      - name: Install existing Agent OS runtime
-        run: |
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
-
-      - name: Verify exact-file source grant
-        id: exact_file
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          ROUTE_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set +e
-          python -m scripts.agent_os_issue_acceptance.exact_file_draft_route \
-            --repository "$GITHUB_REPOSITORY" \
-            --pr-number "$ROUTE_PR" \
-            --expected-head "$ROUTE_HEAD" \
-            > "$RUNNER_TEMP/exact-file-route.json"
-          result=$?
-          cat "$RUNNER_TEMP/exact-file-route.json"
-          if [ "$result" -eq 3 ]; then
-            echo "route=issue-primary" >> "$GITHUB_OUTPUT"
-          elif [ "$result" -eq 0 ]; then
-            echo "route=exact-file" >> "$GITHUB_OUTPUT"
-          else
-            exit 1
-          fi
-
-      - name: Evaluate CKR6 mutation boundary
-        env:
-          # The job's already-present repo-scoped token, used only for
-          # read-only issue-comment GETs. Never logged; the gate prints a
-          # bounded JSON verdict only (no bodies, no token).
-          GITHUB_TOKEN: ${{ github.token }}
-          EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          # Second route (#4254): verified autonomous producer evidence under an
-          # owner authorization record. Unset repository variable = disabled,
-          # and the manual route behaves exactly as before.
-          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
-        run: |
-          # No issue-primary substitution. For an authenticated exact-file
-          # Draft, the PR thread is the CKR6 request/result authority. The
-          # existing gate still requires an exact-head owner request and a
-          # valid admitting producer result; missing/blocked remains red.
-          issue_opt=()
-          if [ "$EXACT_FILE_ROUTE" = "exact-file" ]; then
-            issue_opt=(--issue-number "$ROUTE_PR")
-          fi
-          python -m agent_os_execution_service.ckr6_mutation_gate \
-            --event "$GITHUB_EVENT_PATH" \
-            --repository "${{ github.repository }}" \
-            "${issue_opt[@]}"
-; then
-            echo 'learning_qa_needed=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'learning_qa_needed=false' >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-
-      - name: Install existing Agent OS runtime
-        run: |
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
-
-      - name: Verify exact-file source grant
-        id: exact_file
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          ROUTE_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set +e
-          python -m scripts.agent_os_issue_acceptance.exact_file_draft_route \
-            --repository "$GITHUB_REPOSITORY" \
-            --pr-number "$ROUTE_PR" \
-            --expected-head "$ROUTE_HEAD" \
-            > "$RUNNER_TEMP/exact-file-route.json"
-          result=$?
-          cat "$RUNNER_TEMP/exact-file-route.json"
-          if [ "$result" -eq 3 ]; then
-            echo "route=issue-primary" >> "$GITHUB_OUTPUT"
-          elif [ "$result" -eq 0 ]; then
-            echo "route=exact-file" >> "$GITHUB_OUTPUT"
-          else
-            exit 1
-          fi
-
-      - name: Evaluate CKR6 mutation boundary
-        env:
-          # The job's already-present repo-scoped token, used only for
-          # read-only issue-comment GETs. Never logged; the gate prints a
-          # bounded JSON verdict only (no bodies, no token).
-          GITHUB_TOKEN: ${{ github.token }}
-          EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          # Second route (#4254): verified autonomous producer evidence under an
-          # owner authorization record. Unset repository variable = disabled,
-          # and the manual route behaves exactly as before.
-          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
-        run: |
-          # No issue-primary substitution. For an authenticated exact-file
-          # Draft, the PR thread is the CKR6 request/result authority. The
-          # existing gate still requires an exact-head owner request and a
-          # valid admitting producer result; missing/blocked remains red.
-          issue_opt=()
-          if [ "$EXACT_FILE_ROUTE" = "exact-file" ]; then
-            issue_opt=(--issue-number "$ROUTE_PR")
-          fi
-          python -m agent_os_execution_service.ckr6_mutation_gate \
-            --event "$GITHUB_EVENT_PATH" \
-            --repository "${{ github.repository }}" \
-            "${issue_opt[@]}"
-
-  ck6-prewrite-qa:
-    name: CKR6 prewrite adversarial tests (exact head)
-    needs: mutation-gate
-    # Keep the independent QA job running even if CKR6 admission is red.
-    if: ${{ always() && needs.mutation-gate.outputs.prewrite_qa_needed == 'true' && github.repository == 'Blummer92/agent-os' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout candidate at exact SHA without write credentials
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - name: Verify exact checkout
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - name: Install existing runtime and test tools
-        run: |
-          python -m pip install --disable-pip-version-check pytest
+          python -m pip install --disable-pip-version-check pytest packaging build
           python -m pip install --disable-pip-version-check \
             -e 08_Tooling/reusable-capability-registry \
             -e 08_Tooling/agent-memory-context-manager \
@@ -299,7 +185,8 @@ jobs:
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
-      - name: Run adversarial prewrite and shared CKR6 result tests
+      - name: Run existing CKR6 prewrite adversarial tests
+        if: ${{ steps.scope.outputs.prewrite == 'true' }}
         env:
           PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
         run: |
@@ -314,38 +201,8 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
             tests/agent_os_github_git_objects/test_transport.py
-
-  ckr6-learning-qa:
-    name: CKR6 verified learning regressions (exact head)
-    needs: mutation-gate
-    if: ${{ always() && needs.mutation-gate.outputs.learning_qa_needed == 'true' && github.repository == 'Blummer92/agent-os' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Check out candidate at exact SHA without write credentials
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - name: Verify exact checkout
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - name: Install existing execution service and test tools
-        run: |
-          python -m pip install --disable-pip-version-check pytest
-          python -m pip install --disable-pip-version-check \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
-      - name: Test trusted CKR6 learning, no-match and replay boundaries
+      - name: Run verified CKR6 learning and no-match regressions
+        if: ${{ steps.scope.outputs.learning == 'true' }}
         env:
           PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
         run: |
