@@ -75,10 +75,11 @@ class EngineeringLearningIntake:
             knowledge_gap = None
             observation = outcome.issue_start_observation
             if observation is not None:
+                if type(observation) is not TaskStartObservation:
+                    return "learning-preflight-binding-invalid"
                 result = observation.result
                 if (
-                    type(observation) is not TaskStartObservation
-                    or observation.reason != "result-consumed"
+                    observation.reason != "result-consumed"
                     or type(observation.request_comment_id) is not int
                     or observation.request_comment_id < 1
                     or not isinstance(result, Mapping)
@@ -115,7 +116,7 @@ class EngineeringLearningIntake:
                       "publication_authorized": False, "activation_authorized": False}
             if knowledge_gap is not None:
                 report["knowledge_gap"] = knowledge_gap
-            # The event identity can be replay after restart; mutable payload,
+            # The event identity can be replayed after restart; mutable payload,
             # revision/currentness drift and uncertainty do not get a second key.
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
