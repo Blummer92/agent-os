@@ -57,7 +57,8 @@ class ProductionCkr6Service:
     wait: Callable[[float], None]
     _flush_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def host(self, *, read_verified_learning_outcome=None, publish_learning_event=None, **kwargs: Any):
+    def host(self, *, read_verified_learning_outcome=None, publish_learning_event=None,
+             read_existing_lessons=None, **kwargs: Any):
         from .host import TrustedCoderHost
         from .learning import EngineeringLearningIntake
 
@@ -69,6 +70,10 @@ class ProductionCkr6Service:
             read_verified_learning_outcome is None or not callable(publish_learning_event)
         ):
             raise ValueError("learning-publication-composition-invalid")
+        if read_existing_lessons is not None and (
+            read_verified_learning_outcome is None or not callable(read_existing_lessons)
+        ):
+            raise ValueError("learning-catalogue-composition-invalid")
         if read_verified_learning_outcome is not None:
             if not self.config.enabled:
                 raise ValueError("learning-host-composition-invalid")
@@ -80,6 +85,7 @@ class ProductionCkr6Service:
                 None if publish_learning_event is None else (
                     lambda event_key: publish_learning_event(event_key, stage.read_staged_learning)
                 ),
+                read_existing_lessons,
             )
         return TrustedCoderHost(self, **kwargs)
 

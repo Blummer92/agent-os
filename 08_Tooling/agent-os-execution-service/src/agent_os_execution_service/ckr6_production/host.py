@@ -525,7 +525,7 @@ class TrustedCoderHost:
             self._queue_metrics()
 
     def _record_learning(self, metadata: TrustedTaskMetadata, *,
-                         expected_outcome=None) -> str:
+                         expected_outcome=None, trusted_no_match=None) -> str:
         """Record verified learning using the one intake installed on this host."""
         intake = self._learning_intake
         if intake is None:
@@ -543,6 +543,10 @@ class TrustedCoderHost:
             and session.observation.completed_no_match
             else None
         )
+        # The Scheduler route has no ``start_task`` session. Its protected launcher may supply the host-consumed
+        # task-start observation instead; the intake rebinds it to repository, issue and a complete no-match.
+        if trusted_no_match is not None:
+            no_match = trusted_no_match
         # OFF may change during the independently authenticated evidence read.
         # Recheck before staging and before any protected publisher wake.
         status = intake.after_task(
@@ -555,7 +559,7 @@ class TrustedCoderHost:
         return status
 
     def after_verified_qa(self, metadata: TrustedTaskMetadata, *,
-                          expected_outcome=None) -> str:
+                          expected_outcome=None, trusted_no_match=None) -> str:
         """Trusted-launcher QA completion, never a coding or publication grant.
 
         The launcher supplies the authenticated QA reader when composing the
@@ -566,7 +570,8 @@ class TrustedCoderHost:
         if type(metadata) is not TrustedTaskMetadata:
             raise TypeError("learning-task-metadata-invalid")
         metadata.validate()
-        return self._record_learning(metadata, expected_outcome=expected_outcome)
+        return self._record_learning(
+            metadata, expected_outcome=expected_outcome, trusted_no_match=trusted_no_match)
 
     def _queue_metrics(self) -> None:
         service = self._service
