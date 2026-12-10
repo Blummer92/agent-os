@@ -105,7 +105,7 @@ def run_verified_qa_handoff(event: object, receipt: object, *,
         if (ports.read_verified_qa(task_id) != outcome
                 or ports.read_current_pr_head(pr) != head):
             return "learning-qa-evidence-changed"
-        return ports.trusted_coder_host.after_verified_qa(metadata)
+        return ports.trusted_coder_host.after_verified_qa(metadata, expected_outcome=outcome)
     except Exception:
         return "learning-qa-handoff-unconfirmed"
 
