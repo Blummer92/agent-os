@@ -264,10 +264,12 @@ def test_selector_revoked_during_final_ckr6_read_blocks(monkeypatch):
 
 
 def test_head_moves_during_final_ckr6_read_blocks(monkeypatch):
-    transport = FakeTransport([pull(), pull(), pull(head=OTHER)])
+    # One final full gate (not two) still rejects a PR head that changes
+    # after the first independently read PR binding.
+    transport = FakeTransport([pull(), pull(head=OTHER)])
     monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
-    assert transport.calls == 3
+    assert transport.calls == 2
     assert result["admitted"] is False
     assert result["reason"] == "prewrite-head-not-current"
 
