@@ -1136,3 +1136,25 @@ def test_trusted_completion_cannot_override_manual_denial():
         manual, env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
         repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A,
         protected_completion=unexpected) == manual
+
+
+def test_reconcile_reports_orphaned_durable_queue_without_dispatch(world):
+    # A queue row can survive a state restore while the independent approval
+    # store no longer holds the original grant. Never silently skip that row.
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    assert world.store.active_targets() == ()
+    assert world.host._dispatcher.active_targets() == ((REPO, PR),)
+    result = world.host.reconcile()
+    assert len(result) == 1 and result[0].state == "blocked"
+    assert world.gh.dispatches == []
+
+
+def test_recovery_inventory_is_bounded_and_does_not_grant_approval(world):
+    queue = world.host._dispatcher
+    assert queue.active_targets() == ()
+    with pytest.raises(DispatchBlocked, match="limit-invalid"):
+        queue.active_targets(limit=0)
