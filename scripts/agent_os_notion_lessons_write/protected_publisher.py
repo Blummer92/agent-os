@@ -280,9 +280,17 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
                 enrolled = digest in reviewed.values()
             except Exception:
                 return False
+            def read_selected(event_key):
+                # The route was selected from the first immutable journal read.
+                # Refuse any changed record BEFORE either consumer creates a client.
+                if event_key != key:
+                    return None
+                selected = journal.read_staged_learning(key)
+                return selected if selected == stage else None
+
             if enrolled:
                 return consume_protected_event(
-                    config, key, read_staged=journal.read_staged_learning,
+                    config, key, read_staged=read_selected,
                     current_main=_main_sha, main_is_protected=_main_protected,
                     policy_is_current=policy_is_current,
                     grant_is_current=grant_is_current,
@@ -293,7 +301,7 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
             if not novel_enabled:
                 return False
             return consume_protected_novel_event(
-                config, key, read_staged=journal.read_staged_learning,
+                config, key, read_staged=read_selected,
                 read_qualification=read_novel_qualification,
                 read_protected_sources=read_protected_sources,
                 current_main=_main_sha, main_is_protected=_main_protected,
