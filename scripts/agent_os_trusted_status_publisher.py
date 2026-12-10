@@ -400,6 +400,26 @@ def decide(
     return result("shadow-verified", "Observed current validation and protected CKR6; no status published")
 
 
+def decide_protected_aggregate(
+    event: dict[str, Any], repository: str, *,
+    protected_completion: Callable[[str, int, str], bool],
+) -> dict[str, Any]:
+    """Trusted-host aggregate candidate, not a GitHub status or write grant.
+
+    Reuse the existing provider-observed validation producer and independently
+    authenticated CKR6 completion. The ordinary GitHub-hosted gate is blocked
+    in autonomous mode; ONLY a separately privileged, approved publisher may
+    use this data-only verdict. An ordinary status or worker assertion cannot
+    stand in for protected_completion.
+    """
+    if not callable(protected_completion):
+        return result("pending", "Protected CKR6 reader is not installed")
+    observed = decide(event, repository, protected_completion=protected_completion)
+    if observed["state"] != "shadow-verified":
+        return result("pending", "Protected aggregate not independently verified")
+    return result("protected-verified", "Validation and protected CKR6 verified; no status published")
+
+
 def read_protected_completion(repository: str, pr_number: int, sha: str) -> bool:
     """Trusted-host-only reader; never load a status-writer credential."""
     if os.environ.get("AGENT_OS_CKR6_AUTONOMY") != "enabled":
