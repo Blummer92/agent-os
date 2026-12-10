@@ -996,3 +996,44 @@ def test_knowledge_gap_replay_conflict_is_not_silently_overwritten(tmp_path):
     assert host.after_verified_qa(meta()) == "learning-handoff-unavailable"
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
     assert sim.posts == 0
+
+
+def test_real_host_no_match_flows_into_verified_learning_record(tmp_path):
+    """A genuine completed CKR6 read, not QA prose, supplies the gap."""
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    sim.notion.rows.clear()
+    finding = _learning_outcome()  # Independent QA; no injected preflight text.
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    session = host.run(meta(), lambda _host, session: session)
+
+    assert session.observation.completed_no_match
+    assert host.events[-1] == ("learning-proposal-staged", "task-1")
+    assert sim.posts == 1
+    files = list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    record = FileTaskRequestJournal(service.config.journal_dir, task_id="read").read_staged_learning(key)
+    assert record["knowledge_gap"] == {
+        "selection_basis": "no-relevant-signal",
+        "request_comment_id": session.observation.request_comment_id,
+    }
+    assert record["outcome"]["status"] == "reusable-new"
+    assert record["publication_authorized"] is record["activation_authorized"] is False
+
+
+def test_real_host_rejects_qa_claim_conflicting_with_no_match_receipt(tmp_path):
+    """Even protected QA may not replace the host's observed CKR6 result."""
+    service, sim, _ = build(tmp_path)
+    sim.notion.rows.clear()
+    observed = _complete_no_match_observation()
+    forged = replace(observed, request_comment_id=observed.request_comment_id + 1)
+    finding = replace(_learning_outcome(), issue_start_observation=forged)
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+
+    session = host.run(meta(), lambda _host, session: session)
+    assert session.observation.completed_no_match
+    assert host.events[-1] == ("learning-preflight-binding-invalid", "task-1")
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert sim.posts == 1
