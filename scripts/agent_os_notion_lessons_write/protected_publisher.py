@@ -37,16 +37,53 @@ def _main_protected():
 
 
 def _receipt_writer(journal):
-    # These identity fields are the same on re-verification of a recovered
-    # page. A different page/revision under the same event is a conflict.
+    """Persist first verified disposition; replay confirms immutable identity."""
+    from agent_os_execution_service.ckr6_production.journal import JournalUnavailable
+
     fields = ("page_id", "lesson_id", "revision", "source_id", "request_id",
               "content_digest", "runtime_head")
 
     def record(event_key, receipt):
-        identity = {field: receipt[field] for field in fields}
-        identity.update(write_causality_established=False, publication_authorized=False, activation_authorized=False)
-        journal.stage_learning_once(event_key, identity)
-        return journal.read_staged_learning(event_key) == identity
+        if type(receipt) is not dict:
+            raise JournalUnavailable("learning-receipt-invalid")
+        try:
+            identity = {name: receipt[name] for name in fields}
+        except KeyError:
+            raise JournalUnavailable("learning-receipt-invalid") from None
+        identity.update(write_causality_established=False,
+                        publication_authorized=False, activation_authorized=False)
+        existing = receipt.get("existing")
+        attempts = receipt.get("write_attempts")
+        recovered = receipt.get("recovered_identity")
+        if (existing is not None and type(existing) is not bool
+                or attempts is not None and (type(attempts) is not int or attempts not in (0, 1))
+                or recovered is not None and type(recovered) is not bool
+                or existing is True and attempts not in (None, 0)
+                or existing is False and attempts not in (None, 1)):
+            raise JournalUnavailable("learning-receipt-disposition-invalid")
+        first = {**identity,
+                 "publication_disposition": (
+                     "reconciled-existing" if existing is True else
+                     "observed-persisted" if existing is False else "unspecified"),
+                 "write_attempts": attempts, "recovered_identity": recovered}
+
+        def identical(saved):
+            return (type(saved) is dict
+                    and all(saved.get(name) == value for name, value in identity.items()))
+        prior = journal.read_staged_learning(event_key)
+        if prior is not None:
+            if not identical(prior):
+                raise JournalUnavailable("learning-receipt-identity-conflict")
+            return True
+        try:
+            journal.stage_learning_once(event_key, first)
+        except JournalUnavailable:
+            prior = journal.read_staged_learning(event_key)
+            if not identical(prior):
+                raise
+            return True
+        return journal.read_staged_learning(event_key) == first
+
     return record
 
 
