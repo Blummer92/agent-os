@@ -72,6 +72,7 @@ def prepare_reviewed_enrollment(
     event_key: str, staged: object, *,
     positive_requests: tuple,
     hard_negative_requests: tuple,
+    independent_metadata: Mapping[str, object],
     catalog_source: str,
     relevance_source: str,
     manifest_bytes: bytes,
@@ -121,11 +122,21 @@ def prepare_reviewed_enrollment(
         raise EnrollmentBlocked("enrollment-create-content-invalid")
     # Reuse the canonical catalog validator; never normalize bad or protected
     # fields into a permitted shape.
+    # CKR5 creates a narrative proposal, but normally cannot know the exact
+    # applicability or catalog Area. Only the separately authenticated QA
+    # metadata reader may supply these descriptive fields. A worker field
+    # cannot override the original candidate or claim protected status.
+    if (type(independent_metadata) is not dict
+            or set(independent_metadata) -
+            {"Area", "Learning Type", "Applies To", "Supporting Cases", "Supporting Source Links"}
+            or set(independent_metadata) & set(entry["properties"])):
+        raise EnrollmentBlocked("enrollment-independent-metadata-invalid")
+    full_values = {**entry["properties"], **independent_metadata}
     values = {
         name: tuple(value) if type(value) is list and (
             name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select"
         ) else value
-        for name, value in entry["properties"].items()
+        for name, value in full_values.items()
     }
     try:
         validated = validate_entry({"target_lesson_id": entry.get("target_lesson_id"),
@@ -151,7 +162,8 @@ def prepare_reviewed_enrollment(
         raise EnrollmentBlocked("enrollment-relevance-" + quality.reason_codes[0])
     pos_ecosystem, positive = _cases(positive_requests, source_ref)
     neg_ecosystem, negative = _cases(hard_negative_requests, source_ref)
-    if pos_ecosystem != neg_ecosystem:
+    if (type(pos_ecosystem) is not str or not pos_ecosystem.strip()
+            or len(pos_ecosystem) > 128 or pos_ecosystem != neg_ecosystem):
         raise EnrollmentBlocked("enrollment-case-ecosystem-mismatch")
 
     if (type(catalog_source) is not str or type(relevance_source) is not str
@@ -167,7 +179,7 @@ def prepare_reviewed_enrollment(
     if len(manifest) >= MAX_ENTRIES or any(v is None for v in manifest.values()):
         raise EnrollmentBlocked("enrollment-manifest-legacy-or-full")
     request_id = "verified-learning-" + hashlib.sha256(event_key.encode("ascii")).hexdigest()[:32]
-    if request_id in manifest or request_id in LESSONS or repr(request_id) in catalog_source:
+    if request_id in manifest or request_id in LESSONS or repr(request_id) in catalog_source or repr(request_id) in relevance_source:
         raise EnrollmentBlocked("enrollment-event-already-enrolled")
 
     # Render quoted Python literals, not code from external documents. The
