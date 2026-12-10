@@ -129,7 +129,17 @@ def run_verified_head_coding_stage(
             }):
         raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
 
-    def require_current() -> None:
+    # Snapshot the exact claim before any protected read. Scheduler and the
+    # Executor still own every durable approval and single-use reservation.
+    scheduler_claim = dict(scheduler_claim)
+    if (any(type(scheduler_claim[k]) is not str or not scheduler_claim[k].strip()
+            for k in ("workflow_id", "task_id", "owner", "request_id", "repository",
+                      "head_sha", "assignment_id"))
+            or any(type(scheduler_claim[k]) is not int or scheduler_claim[k] < 1
+                   for k in ("pr_number", "issue_number"))):
+        raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
+
+    def require_current() -> tuple[object, object]:
         try:
             proof, approval = service.verify_coding_head(pr_number, head_sha)
         except Exception:
@@ -156,14 +166,16 @@ def run_verified_head_coding_stage(
                     str(proof.issue_number), f"issue:{proof.issue_number}",
                 }):
             raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
+        return proof, approval
 
     require_protected_scheduler_store(repository)
-    require_current()
+    preclaim = require_current()
 
     def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
         # This occurs AFTER Executor's atomic one-use launch reservation.
         # Any revoked, stale, or changed original grant blocks provider I/O.
-        require_current()
+        if require_current() != preclaim:
+            raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
         return provider_invoke(bound)
 
     adapter = GovernedCodingWorkerTaskAdapter(
@@ -173,7 +185,6 @@ def run_verified_head_coding_stage(
         invoke=guarded_invoke,
         verify=verify_result,
     )
-    require_current()
     return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
 
 
