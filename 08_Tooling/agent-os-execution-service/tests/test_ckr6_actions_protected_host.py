@@ -342,3 +342,62 @@ def test_authenticated_qa_handoff_requires_current_head_and_qa_evidence():
     assert run() == "learning-qa-evidence-unavailable"
     assert run("failed") == "learning-qa-handoff-blocked"
     assert staged == []
+
+
+def test_late_qa_recovery_reads_completed_scheduler_without_rerunning_worker(monkeypatch):
+    from workflow_scheduler.models import TaskMode, TaskStatus
+    from agent_os_execution_service import ckr6_scheduler_dispatch
+
+    receipt = admitting_receipt()
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_kw: receipt)
+    monkeypatch.setattr(ckr6_scheduler_dispatch, "require_protected_scheduler_store",
+                        lambda _repo: None)
+    claim = {"task_id": "task-1", "workflow_id": "wf-1",
+             "owner": "protected-owner", "request_id": "original-request"}
+    task = SimpleNamespace(
+        id="task-1", workflow_id="wf-1", owner="protected-owner",
+        idempotency_key="original-request", action="coding-worker:implement",
+        mode=TaskMode.PRODUCTION, production_ready=True, status=TaskStatus.COMPLETED,
+        lease_lock=None, payload={"coding_worker_request_id": "original-request",
+                                  "result": {"status": "completed"}},
+    )
+    store = SimpleNamespace(get_task=lambda tid: task if tid == "task-1" else None)
+    qa = host.VerifiedQAHandoffPorts(None, object(), lambda _: None, lambda _: None)
+    bound = host.CompletedQaRecoveryBindings(store, claim, qa)
+    protected = SimpleNamespace(load_completed_qa_recovery=lambda _: bound)
+    observed = []
+    monkeypatch.setattr(host, "run_verified_qa_handoff",
+                        lambda *_a, **kw: observed.append(kw) or "learning-proposal-staged")
+    assert host.resume_verified_qa_handoff(
+        event(), receipt, transport=object(), reader=object(), host=protected,
+    ) == "learning-proposal-staged"
+    assert len(observed) == 1
+    assert observed[0]["task_id"] == "task-1"
+    assert observed[0]["stage_result"].status == "pass"
+    assert observed[0]["ports"] is qa
+    task.status = TaskStatus.RUNNING
+    assert host.resume_verified_qa_handoff(
+        event(), receipt, transport=object(), reader=object(), host=protected,
+    ) == "learning-qa-recovery-task-not-verified"
+    task.status = TaskStatus.COMPLETED
+    task.payload.pop("result")
+    assert host.resume_verified_qa_handoff(
+        event(), receipt, transport=object(), reader=object(), host=protected,
+    ) == "learning-qa-recovery-task-not-verified"
+    assert len(observed) == 1
+
+
+def test_late_qa_recovery_refuses_stale_original_admission(monkeypatch):
+    receipt = admitting_receipt()
+    called = []
+    protected = SimpleNamespace(load_completed_qa_recovery=lambda _: called.append(True))
+    monkeypatch.setattr(host, "prewrite_decision",
+                        lambda *_a, **_kw: {"admitted": False})
+    assert host.resume_verified_qa_handoff(
+        event(), receipt, transport=object(), reader=object(), host=protected,
+    ) == "learning-qa-recovery-head-stale"
+    assert host.resume_verified_qa_handoff(
+        event(), {"admitted": False}, transport=object(), reader=object(),
+        host=protected,
+    ) == "learning-qa-recovery-admission-refused"
+    assert called == []
