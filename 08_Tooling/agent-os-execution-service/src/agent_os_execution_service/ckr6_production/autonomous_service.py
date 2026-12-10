@@ -186,7 +186,15 @@ class Ckr6AutonomyService:
         """
         now = self._now()
         results = []
-        for repository, pr in self._store.active_targets():
+        # Recover across BOTH durable owners. A stranded queue row whose
+        # original approval disappeared is not work authorization, but must
+        # remain visible as a blocked recovery target rather than silently
+        # falling out of the polling loop.
+        approval_targets = set(self._store.active_targets())
+        queued_targets = set(self._dispatcher.active_targets())
+        if len(approval_targets | queued_targets) > 100:
+            raise DispatchBlocked("ckr6-autonomy-recovery-targets-oversized")
+        for repository, pr in sorted(approval_targets | queued_targets):
             try:
                 metadata = self.assignment(repository, pr)
                 reconcile_known_assignments(

@@ -220,6 +220,27 @@ class DurableHeadDispatcher:
             raise DispatchBlocked("ckr6-dispatch-receipt-invalid")
         return seq, generation, receipt
 
+    def active_targets(self, *, limit: int = 100) -> tuple[tuple[str, int], ...]:
+        """Read-only bounded inventory of unsettled producer/publish work.
+
+        This is NOT authorization and never claims a lease. The host must
+        independently bind original protected approvals before taking action.
+        Detect queue orphans so failed persistence joins cannot silently
+        disappear from the regular recovery sweep.
+        """
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise DispatchBlocked("ckr6-dispatch-limit-invalid")
+        with self._connect() as con:
+            rows = con.execute(
+                """SELECT DISTINCT repository,pr_number FROM head_attempts
+                   WHERE status IN ('pending','working','produced','publishing')
+                   ORDER BY repository,pr_number LIMIT ?""", (limit + 1,)).fetchall()
+        if len(rows) > limit:
+            raise DispatchBlocked("ckr6-dispatch-targets-oversized")
+        for repo, pr in rows:
+            self._target(repo, pr)
+        return tuple((repo, pr) for repo, pr in rows)
+
     def due_stage(self, *, repository: str, pr_number: int, now: int) -> tuple[str, str] | None:
         """Read-only: (head, stage) of the latest active head when a claim is due.
 
