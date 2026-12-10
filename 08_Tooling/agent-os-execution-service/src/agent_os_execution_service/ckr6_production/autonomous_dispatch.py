@@ -20,6 +20,13 @@ from .github_transport import bind_live_pull_request
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _STAGES = ("produce", "publish")
+_SCHEMA_VERSION = 2
+_LEGACY_COLUMNS = (
+    "seq", "repository", "pr_number", "head_sha", "status", "generation",
+    "attempts", "lease_until", "next_retry", "dispatched_until",
+    "dispatches", "receipt",
+)
+_CURRENT_COLUMNS = _LEGACY_COLUMNS[:-1] + ("producer_claim_dispatch", "receipt")
 
 
 class DispatchBlocked(ValueError):
@@ -72,8 +79,51 @@ class DurableHeadDispatcher:
         except (OSError, RuntimeError):
             raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
 
+    @staticmethod
+    def _ensure_schema(con):
+        """Upgrade only the known legacy table under SQLite's writer fence.
+
+        A legacy dispatch may already have reached GitHub. Treat every old
+        nonzero intent as claimed/uncertain; migration must never authorize
+        replay of a provider call whose outcome was not durably recorded.
+        """
+        def columns():
+            return tuple(row[1] for row in con.execute("PRAGMA table_info(head_attempts)"))
+
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        found = columns()
+        if version == _SCHEMA_VERSION and found == _CURRENT_COLUMNS:
+            return
+        if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS):
+            raise DispatchBlocked("ckr6-dispatch-schema-unsupported")
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            # A different host process may have completed the migration.
+            version = con.execute("PRAGMA user_version").fetchone()[0]
+            found = columns()
+            if version == _SCHEMA_VERSION and found == _CURRENT_COLUMNS:
+                con.execute("COMMIT")
+                return
+            if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS):
+                raise DispatchBlocked("ckr6-dispatch-schema-unsupported")
+            if found == _LEGACY_COLUMNS:
+                con.execute(
+                    "ALTER TABLE head_attempts ADD COLUMN "
+                    "producer_claim_dispatch INTEGER NOT NULL DEFAULT 0"
+                )
+            con.execute(
+                "UPDATE head_attempts SET producer_claim_dispatch=dispatches "
+                "WHERE dispatches>0"
+            )
+            con.execute("PRAGMA user_version=2")
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+
     @contextmanager
-    def _connect(self, *, timeout: int = 5):
+    def _connect(self, *, timeout: int = 5, bootstrap: bool = False):
         self._verify_file()
         con = None
         try:
@@ -81,6 +131,8 @@ class DurableHeadDispatcher:
             if con.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                 raise DispatchBlocked("ckr6-dispatch-journal-unavailable")
             con.execute("PRAGMA synchronous=FULL")
+            if not bootstrap:
+                self._ensure_schema(con)
             yield con
         except DispatchBlocked:
             raise
@@ -102,7 +154,8 @@ class DurableHeadDispatcher:
                 raise DispatchBlocked("ckr6-dispatch-directory-untrusted")
             fd = os.open(self._file, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
             os.close(fd)
-            with self._connect() as con:
+            with self._connect(bootstrap=True) as con:
+                con.execute("BEGIN IMMEDIATE")
                 con.execute("""CREATE TABLE head_attempts(
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
                     repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
@@ -116,6 +169,8 @@ class DurableHeadDispatcher:
                     producer_claim_dispatch INTEGER NOT NULL DEFAULT 0,
                     receipt BLOB,
                     UNIQUE(repository, pr_number, head_sha))""")
+                con.execute("PRAGMA user_version=2")
+                con.execute("COMMIT")
         except DispatchBlocked:
             raise
         except (OSError, sqlite3.Error):
