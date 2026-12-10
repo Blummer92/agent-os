@@ -20,6 +20,8 @@ from .autonomous_aggregate import _SOURCE, ProducerRunFailed, RunEvidenceRejecte
 # Only the trusted host dispatches the producer, on the default branch. A
 # pull_request_target or repository_dispatch run is never producer evidence.
 _EVENTS = frozenset({"workflow_dispatch"})
+_TERMINAL_FAILURE = frozenset({"failure", "cancelled", "timed_out", "startup_failure"})
+_RUN_ID = re.compile(r"[1-9][0-9]{0,19}\Z")
 
 
 class RunEvidenceBlocked(RunEvidenceRejected):
@@ -69,34 +71,37 @@ def verify_producer_run_artifact(
     must validate artifact ownership/pagination and content type before bytes
     are returned; no local cache or event assertion substitutes for that read.
     """
-    if type(run_id) is not str or not run_id.isdecimal() or not 1 <= len(run_id) <= 20:
+    if type(run_id) is not str or _RUN_ID.fullmatch(run_id) is None:
         raise RunEvidenceBlocked("ckr6-run-id-invalid")
-    try:
-        run = fetch_provider_run(run_id)
-    except Exception:
-        raise RunEvidenceUnavailable("ckr6-run-provider-unavailable") from None
-    try:
+
+    def read_facts():
+        try:
+            run = fetch_provider_run(run_id)
+        except Exception:
+            raise RunEvidenceUnavailable("ckr6-run-provider-unavailable") from None
         if not isinstance(run, Mapping):
-            raise ValueError
+            raise RunEvidenceBlocked("ckr6-run-provider-untrusted")
         repository = run.get("repository")
         if isinstance(repository, Mapping):
             repository = repository.get("full_name")
-        if (str(run.get("id")) != run_id
-                or repository != _REPO
-                or run.get("path") != _SOURCE
-                or run.get("head_branch") != "main"
-                or run.get("event") not in _EVENTS
+        identifier = run.get("id")
+        if (type(identifier) is not int or str(identifier) != run_id
+                or repository != _REPO or run.get("path") != _SOURCE
+                or run.get("head_branch") != "main" or run.get("event") not in _EVENTS
                 or type(run.get("head_sha")) is not str
                 or re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]) is None):
-            raise ValueError
-        completed = run.get("status") == "completed"
-    except Exception:
-        raise RunEvidenceBlocked("ckr6-run-provider-untrusted") from None
-    if not completed:
+            raise RunEvidenceBlocked("ckr6-run-provider-untrusted")
+        return run["head_sha"], run.get("status"), run.get("conclusion"), run.get("run_attempt")
+
+    before = read_facts()
+    revision, state, conclusion, _ = before
+    if state != "completed":
         raise RunEvidenceUnavailable("ckr6-run-in-progress")
-    if run.get("conclusion") != "success":
+    if type(conclusion) is str and conclusion in _TERMINAL_FAILURE:
         raise ProducerRunFailed("ckr6-run-producer-failed")
-    require_main_revision(run["head_sha"])
+    if conclusion != "success":
+        raise RunEvidenceUnavailable("ckr6-run-conclusion-unconfirmed")
+    require_main_revision(revision)
     try:
         blob = fetch_run_artifact(run_id)
     except Exception:
@@ -110,6 +115,9 @@ def verify_producer_run_artifact(
         raise RunEvidenceBlocked("ckr6-run-artifact-untrusted") from None
     if p["producer_run_id"] != run_id:
         raise RunEvidenceBlocked("ckr6-run-artifact-run-mismatch")
+    if read_facts() != before:
+        raise RunEvidenceUnavailable("ckr6-run-provider-changed-during-download")
+    require_main_revision(revision)
     return {
         "id": run_id,
         "repository": _REPO,
