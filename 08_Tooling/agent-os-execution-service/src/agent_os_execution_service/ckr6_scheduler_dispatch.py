@@ -90,6 +90,87 @@ def run_admitted_coding_stage(
         provider_invoke=guarded_invoke,
         verify_result=verify_result,
     )
+    return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+
+
+def run_verified_head_coding_stage(
+    *, service: Any, pr_number: int, head_sha: str,
+    scheduler_claim: object, worker_request: object, repository: Any,
+    provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
+    verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+) -> Any:
+    """Use the original approved Scheduler claim after protected direct CKR6.
+
+    This host-only route consumes no GitHub comment or user-authored receipt.
+    The existing Ckr6AutonomyService independently verifies signed producer
+    evidence, trusted-run origin, the current head, and the live owner grant.
+    It cannot create a Scheduler task or approve an unapproved one.
+    Failed-repair operations retain their separate exact-attempt preflight.
+    """
+    from .ckr6_production.autonomous_aggregate import AggregateReceipt
+    from .ckr6_production.task_approval import ScopedTaskApproval
+    from .coding_worker_contract import CodingWorkerOperation
+    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+
+    if (not callable(provider_invoke) or not callable(verify_result)
+            or type(worker_request) is not CodingWorkerRequest
+            or worker_request.operation is CodingWorkerOperation.REPAIR
+            or type(scheduler_claim) is not dict
+            or set(scheduler_claim) != {
+                "workflow_id", "task_id", "owner", "request_id", "repository",
+                "pr_number", "head_sha", "issue_number",
+            }):
+        raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
+
+    def require_current() -> None:
+        try:
+            proof, approval = service.verify_coding_head(pr_number, head_sha)
+        except Exception:
+            raise CodingDispatchBlocked("ckr6-autonomous-head-unverified") from None
+        if (type(proof) is not AggregateReceipt
+                or type(approval) is not ScopedTaskApproval
+                or proof.repository != approval.repository
+                or proof.pr_number != approval.pr_number
+                or proof.head_sha != head_sha
+                or proof.issue_number != approval.issue_number
+                or proof.task_approval_id == ""
+                or proof.status not in {"sufficient", "not-needed"}
+                or approval.task_id != worker_request.task_id
+                or scheduler_claim["repository"] != proof.repository
+                or scheduler_claim["pr_number"] != pr_number
+                or scheduler_claim["head_sha"] != head_sha
+                or scheduler_claim["issue_number"] != proof.issue_number
+                or scheduler_claim["task_id"] != worker_request.task_id
+                or scheduler_claim["request_id"] != worker_request.request_id
+                or worker_request.repository != proof.repository
+                or worker_request.base_sha != head_sha
+                or worker_request.issue_or_handoff_identity != str(proof.issue_number)
+                or not set(worker_request.allowed_paths) <= set(approval.allowed_paths)):
+            raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
+
+    require_protected_scheduler_store(repository)
+    require_current()
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        # This occurs AFTER Executor's atomic one-use launch reservation.
+        # Any revoked, stale, or changed original grant blocks provider I/O.
+        require_current()
+        return provider_invoke(bound)
+
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=worker_request,
+        workflow_id=scheduler_claim["workflow_id"],
+        expected_owner=scheduler_claim["owner"],
+        invoke=guarded_invoke,
+        verify=verify_result,
+    )
+    require_current()
+    return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+
+
+def _execute_bound_task(repository: Any, scheduler_claim: dict,
+                        worker_request: CodingWorkerRequest, adapter: Any) -> Any:
+    """The one canonical production task/claim/approval/Executor check."""
     from workflow_scheduler.audit import AuditLogger
     from workflow_scheduler.execution import Executor
     from workflow_scheduler.models import (
@@ -120,11 +201,6 @@ def run_admitted_coding_stage(
         raise CodingDispatchBlocked("ckr6-scheduler-owner-approval-missing")
     # Enforce the Executor's original workflow-currentness check at claim time.
     task._require_running_workflow = True
-
-    # The receipt is an earlier observation, not a reusable capability.
-    fresh = prewrite_decision(event, transport=transport, reader=reader)
-    if fresh != receipt:
-        raise CodingDispatchBlocked("ckr6-scheduler-admission-stale")
 
     # Preserve the original Executor -> SQLite claim, atomic launch
     # reservation, crash reconciliation and independent result verification.
