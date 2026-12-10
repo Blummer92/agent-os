@@ -333,6 +333,38 @@ class Ckr6AutonomyService:
             approval_key=self._approval_key, receipt_key=self._receipt_key,
             clock=self._clock, read_trusted_run=self.read_trusted_run, read_status=self.read_status)
 
+    def verify_coding_head(self, pr_number: int, head_sha: str
+                           ) -> tuple[AggregateReceipt, ScopedTaskApproval]:
+        """Protected current-head coding input, never an execution grant.
+
+        A completed producer receipt alone is insufficient: the original owner
+        authorization must still be current, and the live scoped PR/criteria
+        binding must agree after that independent read. The coding host must
+        call this both before acquiring a Scheduler claim and before provider
+        invocation. It cannot mint a new task or owner approval.
+        """
+        from .task_approval import task_approval_identity
+
+        proof = self.verify_completed(pr_number, head_sha)
+        approval = self._approval(GITHUB_REPOSITORY, pr_number)
+        try:
+            self._intake.require_current(approval)
+            binding = self._store.bind_current_head(
+                self._transport, repository=GITHUB_REPOSITORY,
+                pr_number=pr_number, event_head=head_sha,
+                key=self._approval_key, clock=self._clock,
+            )
+            if (binding.approval != approval
+                    or binding.task_approval_id != task_approval_identity(approval)
+                    or binding.task_approval_id != proof.task_approval_id
+                    or binding.issue_number != proof.issue_number
+                    or binding.head_sha != proof.head_sha
+                    or self.verify_completed(pr_number, head_sha) != proof):
+                raise ValueError("current binding changed")
+        except Exception:
+            raise DispatchBlocked("ckr6-coding-authorization-not-current") from None
+        return proof, approval
+
     def read_trusted_run(self, run_id: str) -> Mapping[str, object]:
         return verify_producer_run_artifact(
             run_id=run_id, receipt_key=self._receipt_key,
