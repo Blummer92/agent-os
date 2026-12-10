@@ -859,6 +859,7 @@ def test_protected_pilot_observes_completion_without_accepting_a_rewind(world, m
                   for step in pilot.REQUIRED_STEPS.get(name, ())],
     } for name in pilot.JOBS]
     monkeypatch.setattr(pilot, "lookup_pr", lambda *_: ready)
+    monkeypatch.setattr(pilot, "_current_pr", lambda *_: ready)
     monkeypatch.setattr(pilot, "latest_attempt", lambda *_: (12, 1))
     monkeypatch.setattr(pilot, "changed_paths", lambda *_: {"src/a.py"})
     monkeypatch.setattr(pilot, "jobs_for_attempt", lambda *_: jobs)
