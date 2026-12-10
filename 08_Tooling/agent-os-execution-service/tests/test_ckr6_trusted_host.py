@@ -768,6 +768,25 @@ def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_pa
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
 
 
+
+def test_protected_qa_reader_and_ckr5_reader_must_agree_on_exact_event(tmp_path):
+    """Same task and head with a different QA event cannot silently stage."""
+    service, sim, _ = build(tmp_path)
+    original = _learning_outcome()
+    different_event = replace(original, event_id="finding-2")
+    different_content = replace(original, candidate={
+        **original.candidate, "guardrail": "Different proposed safety invariant.",
+    })
+    for observed in (different_event, different_content):
+        host = service.host(read_verified_learning_outcome=lambda _, row=observed: row)
+        assert host.after_verified_qa(meta(), expected_outcome=original) == "learning-evidence-diverged"
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    stable = service.host(read_verified_learning_outcome=lambda _: original)
+    assert stable.after_verified_qa(meta(), expected_outcome=original) == "learning-proposal-staged"
+    assert stable.after_verified_qa(meta(), expected_outcome=original) == "learning-event-already-staged"
+
+
 def test_qa_completion_stages_once_without_starting_coding(tmp_path):
     """QA completion is a journal-only wake: no task-start POST or worker."""
     from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
