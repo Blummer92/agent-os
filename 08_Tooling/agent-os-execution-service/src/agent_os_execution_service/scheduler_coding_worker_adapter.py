@@ -92,9 +92,11 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             and task.action == "coding-worker:" + request.operation.value
             and type(task.payload) is dict
             and task.payload.get("coding_worker_request_id") == request.request_id
-            and set(task.payload) == (
-                {"coding_worker_request_id", "external_execution_state"}
-                if uncertain else {"coding_worker_request_id"}
+            and set(task.payload) in (
+                (
+                    {"coding_worker_request_id", "external_execution_state"},
+                    {"coding_worker_request_id", "external_execution_state", "guidance_delivery"},
+                ) if uncertain else ({"coding_worker_request_id"},)
             )
             and (
                 not uncertain
@@ -258,6 +260,20 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-verification-unavailable") from None
         if verified is not True:
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-unverified")
+        # Recover the ORIGINAL persisted, text-free launch identity; never
+        # invent it from a newly constructed adapter after a host restart.
+        persisted_delivery = task.payload.get("guidance_delivery")
+        if persisted_delivery is not None:
+            if (self._delivery_binding is not None
+                    and self._delivery_binding != persisted_delivery):
+                raise ExternalExecutionOutcomeUncertain("coding-worker-guidance-binding-changed")
+            if (type(persisted_delivery) is not dict
+                    or set(persisted_delivery) != {
+                        "classification", "guidance_identity_sha256", "launch_context_sha256",
+                    }):
+                raise ExternalExecutionOutcomeUncertain("coding-worker-guidance-binding-unconfirmed")
+        elif self._delivery_binding is not None:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-guidance-binding-missing")
         if not self._scope_matches(request, result):
             # A verified scope violation is a failed stage, not a pass.
             success = False
@@ -271,6 +287,8 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             # is not automatic permission to release or retry the claim.
             return False
         output = self._staged(request, result) if success else None
+        if success and persisted_delivery is not None:
+            output["guidance_delivery"] = dict(persisted_delivery)
         return repository.settle_unconfirmed_execution(
             request.task_id, request.request_id, claim_token=claim_token,
             success=success, output=output,
