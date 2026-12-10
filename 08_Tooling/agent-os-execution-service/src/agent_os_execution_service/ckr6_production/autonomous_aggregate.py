@@ -47,6 +47,28 @@ class AggregateReceipt:
     status: str
     task_approval_id: str
     issue_number: int
+    # The selection comes only from the signed producer payload's own result (digest-validated by the receipt
+    # verifier). Empty when the result selects nothing or its provenance is not derivable; dispatch then fails
+    # closed for a ``sufficient`` result rather than guessing.
+    result_digest: str = ""
+    selection: tuple[tuple[str, str, str], ...] = ()
+    selected_lesson_ids: tuple[str, ...] = ()
+
+
+def _selection_of(p: Mapping[str, object]) -> tuple[tuple[tuple[str, str, str], ...], tuple[str, ...]]:
+    result = p.get("result")
+    if not isinstance(result, Mapping) or result.get("status") != "sufficient":
+        return (), ()
+    items, ids = result.get("selected_lessons"), result.get("selected_lesson_ids")
+    if not isinstance(items, list) or not isinstance(ids, list):
+        return (), ()
+    try:
+        selection = tuple((i["lesson_id"], i["source_revision"], i["guidance_sha256"]) for i in items)
+    except (KeyError, TypeError):
+        return (), ()
+    if not all(type(v) is str for t in selection for v in t) or not all(type(v) is str for v in ids):
+        return (), ()
+    return selection, tuple(ids)
 
 
 def _verified_run(read_trusted_run: Callable[[str], Mapping[str, object]],
@@ -136,6 +158,8 @@ def _verify_current_binding(p: Mapping[str, object], *, approval_key: bytes,
         head_sha=head_sha, producer_run_id=p["producer_run_id"],
         receipt_digest=hashlib.sha256(_canonical(p)).hexdigest(),
         status=p["status"], task_approval_id=p["task_approval_id"], issue_number=p["issue_number"],
+        result_digest=p["result_digest"] if type(p.get("result_digest")) is str else "",
+        selection=_selection_of(p)[0], selected_lesson_ids=_selection_of(p)[1],
     )
 
 

@@ -21,6 +21,13 @@ from test_ckr6_actions_prewrite import event
 from test_ckr6_actions_receipt_guard import admitting_receipt
 
 
+@pytest.fixture(autouse=True)
+def _nonmaterial_authenticated_result(monkeypatch):
+    """These tests exercise claim/launch mechanics under a ``not-needed`` result; material delivery has its own suite."""
+    monkeypatch.setattr(dispatch, "_authenticated_result", lambda *_a, **_k: {
+        "status": "not-needed", "selected_lessons": [], "selected_lesson_ids": []})
+
+
 def setup(tmp_path, *, approved=True):
     os.chmod(tmp_path, 0o700)
     path = tmp_path / "worker.sqlite"

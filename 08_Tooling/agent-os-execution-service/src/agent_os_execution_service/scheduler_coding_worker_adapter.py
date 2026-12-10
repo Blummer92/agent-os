@@ -8,7 +8,7 @@ establish execution, validation or parent acceptance.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
@@ -43,6 +43,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         expected_owner: str,
         invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
         verify: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+        delivery_binding: Mapping[str, str] | None = None,
     ) -> None:
         if type(request) is not CodingWorkerRequest:
             raise TypeError("request must be exact CodingWorkerRequest")
@@ -64,6 +65,13 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         self._expected_owner = expected_owner
         self._invoke = invoke
         self._verify = verify
+        # Text-free identity of guidance verified into the launch; recorded in the existing task output only.
+        if delivery_binding is not None and (
+                not isinstance(delivery_binding, Mapping)
+                or set(delivery_binding) != {"classification", "guidance_identity_sha256", "launch_context_sha256"}
+                or not all(type(v) is str and v for v in delivery_binding.values())):
+            raise ValueError("delivery binding is invalid")
+        self._delivery_binding = dict(delivery_binding) if delivery_binding is not None else None
 
     @staticmethod
     def _within(path: str, root: str) -> bool:
@@ -130,6 +138,12 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             "external_write_authorized": False,
         }
 
+    def _staged(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> dict:
+        output = self._stage_output(request, result)
+        if self._delivery_binding is not None:
+            output["guidance_delivery"] = dict(self._delivery_binding)
+        return output
+
     def execute(self, task: Task) -> dict:
         """Direct/replayed TaskAdapter invocation is not dispatch authority."""
         return {
@@ -193,7 +207,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         if result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
             return {
                 "status": "success", "message": "Coding worker stage independently verified",
-                "output": self._stage_output(request, result),
+                "output": self._staged(request, result),
             }
         if result.status in (CodingWorkerStatus.BLOCKED, CodingWorkerStatus.NEEDS_DECISION):
             return {
@@ -256,7 +270,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             # An independently verified "blocked"/"needs decision" result
             # is not automatic permission to release or retry the claim.
             return False
-        output = self._stage_output(request, result) if success else None
+        output = self._staged(request, result) if success else None
         return repository.settle_unconfirmed_execution(
             request.task_id, request.request_id, claim_token=claim_token,
             success=success, output=output,

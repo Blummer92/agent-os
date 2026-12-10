@@ -9,13 +9,19 @@ from __future__ import annotations
 
 import os
 import stat
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from .ckr6_actions_prewrite import prewrite_decision
 from .ckr6_actions_receipt_guard import (
     receipt_is_admitted, require_claim_bound_worker,
 )
+from .ckr_guidance_delivery import (
+    LAUNCH_BOUND, DeliveryRefused, ResolvedGuidance, advisory_context, guidance_identity_sha256,
+    resolve_guidance, selection_from_verified_result, verify_launch_guidance,
+)
+from .ckr6_model_gateway.contract import sha256_text
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult
 
 
@@ -54,6 +60,117 @@ def require_protected_scheduler_store(repository: object) -> None:
         raise CodingDispatchBlocked("ckr6-scheduler-store-unavailable") from None
 
 
+@dataclass(frozen=True, slots=True)
+class GuidanceCarriage:
+    """The guidance a material coding launch must carry, resolved from the current authenticated CKR6 result.
+
+    ``sufficient`` carries independently resolved guidance; ``not-needed`` carries none. The text lives only in
+    memory (``context``); everything persisted is the text-free identity and digests.
+    """
+
+    status: str
+    guidance: tuple[ResolvedGuidance, ...] = ()
+    identity_sha256: str = ""
+    context_sha256: str = ""
+    context: str = ""
+
+    def binding(self) -> dict[str, str] | None:
+        if not self.guidance:
+            return None
+        return {"classification": LAUNCH_BOUND, "guidance_identity_sha256": self.identity_sha256,
+                "launch_context_sha256": self.context_sha256}
+
+
+def _carriage(status: object, result: Mapping[str, Any] | None,
+              guidance_reader: Callable[[str], Any] | None) -> GuidanceCarriage:
+    """Resolve current guidance for a result, or refuse. There is no plain-prompt fallback for ``sufficient``."""
+    if status == "not-needed":
+        if result is None or result.get("selected_lessons") not in ([], None) \
+                or result.get("selected_lesson_ids") not in ([], None, ()):
+            raise CodingDispatchBlocked("ckr6-guidance-nonmaterial-selection")
+        return GuidanceCarriage("not-needed")
+    if status != "sufficient" or result is None:
+        raise CodingDispatchBlocked("ckr6-guidance-status-invalid")
+    if not callable(guidance_reader):
+        raise CodingDispatchBlocked("ckr6-guidance-required")
+    try:
+        selection = selection_from_verified_result(result)
+        guidance = resolve_guidance(selection, guidance_reader)
+        context = advisory_context(guidance)
+    except DeliveryRefused as exc:
+        raise CodingDispatchBlocked("ckr6-guidance-" + exc.reason) from None
+    except Exception:
+        raise CodingDispatchBlocked("ckr6-guidance-unavailable") from None
+    identity = guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest) for g in guidance])
+    return GuidanceCarriage("sufficient", guidance, identity, sha256_text(context), context)
+
+
+def _guided_invoke(
+    carriage_now: Callable[[], GuidanceCarriage],
+    preclaim: GuidanceCarriage,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any],
+) -> Callable[[CodingWorkerRequest], CodingWorkerResult]:
+    """A provider invocation that cannot start unless the launch carries exactly the current guidance.
+
+    ``guided_launcher(bound, carriage)`` builds the launch but does not start it, returning ``(prompt, run)``. The
+    prompt is checked against independently resolved guidance before ``run`` is called.
+    """
+    def invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        current = carriage_now()
+        if current != preclaim:
+            raise CodingDispatchBlocked("ckr6-guidance-changed")
+        launch = guided_launcher(bound, current)
+        if type(launch) is not tuple or len(launch) != 2 or not callable(launch[1]):
+            raise CodingDispatchBlocked("ckr6-guidance-launch-invalid")
+        problem = verify_launch_guidance(launch[0], current.guidance, current.context_sha256)
+        if problem is not None:
+            raise CodingDispatchBlocked("ckr6-guidance-launch-" + problem)
+        return launch[1]()
+    return invoke
+
+
+def _result_of(proof: Any) -> dict[str, Any]:
+    """The result shape ``selection_from_verified_result`` parses, rebuilt only from the verified aggregate."""
+    return {
+        "status": proof.status,
+        "selected_lessons": [{"lesson_id": a, "source_revision": b, "guidance_sha256": c}
+                             for a, b, c in proof.selection],
+        "selected_lesson_ids": list(proof.selected_lesson_ids),
+    }
+
+
+def _authenticated_result(receipt: Mapping[str, Any], event: object, transport: Any, reader: Any) -> dict:
+    """Re-read the CKR6 result comment the admitted receipt names; never trust a caller-supplied result."""
+    from .ckr6_actions_prewrite import GITHUB_REPOSITORY, _event_identity, _request_scope
+    from .ckr6_github_bridge import CKR6_RESULT_MARKER, parse_ckr6_result_comment, select_ckr6_result_comment
+
+    try:
+        pr, head, issue, request_id, task_hash = _event_identity(event)
+        thread, kind, request_at, _body = _request_scope(
+            transport, pr=pr, head=head, issue=issue, request_id=request_id,
+            task_hash=task_hash, selector_at=event["comment"]["created_at"])  # type: ignore[index]
+        comments = reader.read_issue_comments(GITHUB_REPOSITORY, thread)
+        payload = select_ckr6_result_comment(
+            comments, expected_request_comment_id=request_id, expected_request_created_at=request_at,
+            expected_issue_number=thread, expected_repository=GITHUB_REPOSITORY,
+            expected_operation="issue-start", expected_target_kind=kind)
+        records = [c for c in comments if isinstance(c, Mapping) and type(c.get("body")) is str
+                   and c["body"].startswith(CKR6_RESULT_MARKER + "\n") and _parses_to(c["body"], payload,
+                                                                                      parse_ckr6_result_comment)]
+        if len(records) != 1 or records[0].get("id") != receipt["producer_result_comment_id"]:
+            raise ValueError
+        return dict(payload)
+    except Exception:
+        raise CodingDispatchBlocked("ckr6-guidance-result-unavailable") from None
+
+
+def _parses_to(body: str, payload: Mapping[str, Any], parse: Callable[[str], Any]) -> bool:
+    try:
+        return parse(body) == payload
+    except (ValueError, TypeError):
+        return False
+
+
 def run_admitted_coding_stage(
     receipt: object,
     event: object,
@@ -65,8 +182,13 @@ def run_admitted_coding_stage(
     reader: Any,
     provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
     verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    guidance_reader: Callable[[str], Any] | None = None,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None = None,
 ) -> Any:
     """Execute ONE pre-existing approved Scheduler task under its durable claim.
+
+    A ``sufficient`` CKR6 result is material: it launches only through ``guided_launcher`` with guidance freshly
+    resolved by ``guidance_reader`` and verified into the launch; ``provider_invoke`` serves ``not-needed`` only.
 
     The provider has no GitHub write credentials. Remote publication requires
     a separate independently authorized publisher and is not performed here.
@@ -74,6 +196,17 @@ def run_admitted_coding_stage(
     if not receipt_is_admitted(receipt, event):
         raise CodingDispatchBlocked("ckr6-scheduler-prewrite-refused")
     require_protected_scheduler_store(repository)
+
+    def carriage_now() -> GuidanceCarriage:
+        result = _authenticated_result(receipt, event, transport, reader)
+        return _carriage(result.get("status"), result, guidance_reader)
+
+    preclaim_carriage = carriage_now()
+    if preclaim_carriage.guidance and not callable(guided_launcher):
+        raise CodingDispatchBlocked("ckr6-guided-provider-required")
+    invoke = (_guided_invoke(carriage_now, preclaim_carriage, guided_launcher)
+              if preclaim_carriage.guidance else provider_invoke)
+
     def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
         # Executor has already reserved the durable launch when this runs.
         # A revoked CKR6 result may strand that claim for reconciliation,
@@ -81,7 +214,7 @@ def run_admitted_coding_stage(
         latest = prewrite_decision(event, transport=transport, reader=reader)
         if latest != receipt:
             raise CodingDispatchBlocked("ckr6-scheduler-admission-revoked")
-        return provider_invoke(bound)
+        return invoke(bound)
 
     adapter = require_claim_bound_worker(
         receipt, event,
@@ -89,6 +222,7 @@ def run_admitted_coding_stage(
         worker_request=worker_request,
         provider_invoke=guarded_invoke,
         verify_result=verify_result,
+        delivery_binding=preclaim_carriage.binding(),
     )
     # Preserve the old pre-claim currentness checks as well as the additional
     # last-moment check inside guarded_invoke. A refusal must not reserve a
@@ -104,8 +238,14 @@ def run_verified_head_coding_stage(
     provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
     verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
     read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None = None,
+    guidance_reader: Callable[[str], Any] | None = None,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None = None,
 ) -> Any:
     """Use the original approved Scheduler claim after protected direct CKR6.
+
+    A ``sufficient`` verified result launches only through ``guided_launcher``, with the signed selection
+    re-resolved by ``guidance_reader`` before the claim and again before provider I/O. ``provider_invoke`` serves
+    ``not-needed`` only; there is no plain-prompt fallback for a material task.
 
     This host-only route consumes no GitHub comment or user-authored receipt.
     The existing Ckr6AutonomyService independently verifies signed producer
@@ -172,6 +312,16 @@ def run_verified_head_coding_stage(
     require_protected_scheduler_store(repository)
     preclaim = require_current()
 
+    def carriage_now() -> GuidanceCarriage:
+        proof = require_current()[0]
+        return _carriage(proof.status, _result_of(proof), guidance_reader)
+
+    preclaim_carriage = _carriage(preclaim[0].status, _result_of(preclaim[0]), guidance_reader)
+    if preclaim_carriage.guidance and not callable(guided_launcher):
+        raise CodingDispatchBlocked("ckr6-guided-provider-required")
+    invoke = (_guided_invoke(carriage_now, preclaim_carriage, guided_launcher)
+              if preclaim_carriage.guidance else provider_invoke)
+
     def require_same_binding() -> None:
         if require_current() != preclaim:
             raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
@@ -180,7 +330,7 @@ def run_verified_head_coding_stage(
         # Both sides of the potentially long provider call must remain bound.
         # A post-call refusal leaves the original durable claim unconfirmed.
         require_same_binding()
-        result = provider_invoke(bound)
+        result = invoke(bound)
         require_same_binding()
         return result
 
@@ -197,6 +347,7 @@ def run_verified_head_coding_stage(
         expected_owner=scheduler_claim["owner"],
         invoke=guarded_invoke,
         verify=guarded_verify,
+        delivery_binding=preclaim_carriage.binding(),
     )
     from workflow_scheduler.models import TaskStatus
 

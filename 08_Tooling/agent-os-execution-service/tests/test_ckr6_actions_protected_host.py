@@ -10,6 +10,14 @@ import pytest
 from agent_os_execution_service import ckr6_actions_protected_host as host
 from test_ckr6_actions_prewrite import event
 from test_ckr6_actions_receipt_guard import admitting_receipt
+from agent_os_execution_service import ckr6_scheduler_dispatch as _dispatch
+
+
+@pytest.fixture(autouse=True)
+def _nonmaterial_authenticated_result(monkeypatch):
+    """These tests exercise claim/launch mechanics under a ``not-needed`` result; material delivery has its own suite."""
+    monkeypatch.setattr(_dispatch, "_authenticated_result", lambda *_a, **_k: {
+        "status": "not-needed", "selected_lessons": [], "selected_lesson_ids": []})
 
 
 def test_missing_admission_never_calls_host_or_scheduler(monkeypatch):
