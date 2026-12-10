@@ -400,3 +400,159 @@ def test_manual_route_never_trusts_a_caller_supplied_result():
     """Without the real, re-read CKR6 comment the dispatcher has no result and must refuse."""
     with pytest.raises(dispatch.CodingDispatchBlocked, match="ckr6-guidance-result-unavailable"):
         dispatch._authenticated_result({"producer_result_comment_id": 1}, {}, object(), object())
+
+
+# ------------------------------------------------------------------- crash/restart delivery recovery
+def test_autonomous_material_recovery_uses_original_durable_guidance_without_notion(
+    world, monkeypatch, tmp_path,
+):
+    from workflow_scheduler.repository import SQLiteRepository
+    from agent_os_execution_service.ckr_guidance_delivery import LAUNCH_BOUND
+
+    rows = [lesson(1)]
+    repository, request, claim, selection = ready(world, monkeypatch, tmp_path, rows)
+    launched = []
+
+    def crash_after_launch(bound, carriage):
+        built = launcher_factory([])(bound, carriage)
+        def crash():
+            launched.append(bound.request_id)
+            raise RuntimeError("provider result lost")
+        return built[0], crash
+
+    try:
+        first = stage(
+            world, repository, request, claim, guidance_reader=selected_reader(rows),
+            guided_launcher=crash_after_launch,
+        )
+        assert first.status == "blocked"
+        assert launched == [request.request_id]
+        held = repository.get_task(request.task_id)
+        assert held.status is TaskStatus.RUNNING
+        assert held.payload["guidance_delivery"]["classification"] == LAUNCH_BOUND
+        assert held.payload["guidance_delivery"]["guidance_identity_sha256"] == guidance_identity_sha256(selection)
+        original = dict(held.payload["guidance_delivery"])
+        path = repository.db_path
+    finally:
+        repository.close()
+
+    restarted = SQLiteRepository(path)
+    try:
+        reads = []
+        def read_only(bound):
+            reads.append(bound.request_id)
+            return verified_result(bound, files_changed=("src/b.py",), files_inspected=("src/b.py",))
+
+        recovered = stage(
+            world, restarted, request, claim,
+            guidance_reader=lambda _: pytest.fail("Notion must not be read during recovery"),
+            guided_launcher=lambda *_: pytest.fail("provider must not relaunch"),
+            read_result=read_only,
+        )
+        assert recovered is True and reads == [request.request_id]
+        assert launched == [request.request_id]
+        task = restarted.get_task(request.task_id)
+        assert task.status is TaskStatus.COMPLETED
+        assert _recorded_delivery(task) == original
+    finally:
+        restarted.close()
+
+
+def test_autonomous_material_recovery_without_original_guidance_record_stays_unconfirmed(
+    world, monkeypatch, tmp_path,
+):
+    from workflow_scheduler.repository import SQLiteRepository
+    from workflow_scheduler.execution import Executor
+    rows = [lesson(1)]
+    repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+
+    def crash_before_verified_prompt(bound, carriage):
+        return ("not a valid launch prompt", lambda: pytest.fail("provider must not run"))
+
+    try:
+        refused(lambda: stage(
+            world, repository, request, claim, guidance_reader=selected_reader(rows),
+            guided_launcher=crash_before_verified_prompt,
+        ), "ckr6-guidance-launch-")
+        assert repository.get_task(request.task_id).status is TaskStatus.RUNNING
+        assert "guidance_delivery" not in repository.get_task(request.task_id).payload
+        called = []
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="recovery-binding-unconfirmed"):
+            stage(
+                world, repository, request, claim, read_result=lambda bound:
+                called.append(bound) or verified_result(bound),
+                guidance_reader=lambda _: pytest.fail("Notion must not be re-read"),
+                guided_launcher=lambda *_: pytest.fail("provider must not run"),
+            )
+        assert called == []
+        assert repository.get_task(request.task_id).status is TaskStatus.RUNNING
+    finally:
+        repository.close()
+
+
+def test_manual_material_recovery_retains_durable_guidance_without_notion(
+    tmp_path, monkeypatch,
+):
+    from workflow_scheduler.repository import SQLiteRepository
+
+    rows = [lesson(1)]
+    receipt, ev, repository, request, claim = _manual_setup(tmp_path, monkeypatch, _material(rows))
+    calls = []
+    def lost_provider(bound, carriage):
+        prompt, _run = launcher_factory([])(bound, carriage)
+        def crash():
+            calls.append(bound.request_id)
+            raise RuntimeError("lost provider response")
+        return prompt, crash
+
+    try:
+        initial = _manual(
+            receipt, ev, repository, request, claim,
+            guidance_reader=selected_reader(rows), guided_launcher=lost_provider,
+        )
+        assert initial.status == "blocked"
+        assert calls == [request.request_id]
+        original = dict(repository.get_task(request.task_id).payload["guidance_delivery"])
+        path = repository.db_path
+    finally:
+        repository.close()
+    restarted = SQLiteRepository(path)
+    try:
+        reads = []
+        resumed = _manual(
+            receipt, ev, restarted, request, claim,
+            guidance_reader=lambda _: pytest.fail("Notion must not be read during recovery"),
+            guided_launcher=lambda *_: pytest.fail("provider must not relaunch"),
+            read_result=lambda bound: reads.append(bound.request_id) or verified_result(bound),
+        )
+        assert resumed is True and reads == [request.request_id]
+        assert calls == [request.request_id]
+        assert _recorded_delivery(restarted.get_task(request.task_id)) == original
+    finally:
+        restarted.close()
+
+
+def test_material_recovery_rejects_different_authenticated_selection(
+    world, monkeypatch, tmp_path,
+):
+    rows = [lesson(1)]
+    repository, request, claim, original_selection = ready(world, monkeypatch, tmp_path, rows)
+    try:
+        def crash_after_launch(bound, carriage):
+            prompt, _run = launcher_factory([])(bound, carriage)
+            return prompt, lambda: (_ for _ in ()).throw(RuntimeError("lost receipt"))
+        stage(world, repository, request, claim, guidance_reader=selected_reader(rows),
+              guided_launcher=crash_after_launch)
+        assert repository.get_task(request.task_id).status is TaskStatus.RUNNING
+        selection2 = [("LL-2", original_selection[0][1], original_selection[0][2])]
+        sufficient_service(monkeypatch, selection2, ids=("LL-2",))
+        calls = []
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="recovery-binding-unconfirmed"):
+            stage(world, repository, request, claim,
+                  read_result=lambda bound: calls.append(bound) or verified_result(bound),
+                  guidance_reader=lambda _: pytest.fail("Notion should not be read"),
+                  guided_launcher=lambda *_: pytest.fail("provider should not relaunch"))
+        assert calls == []
+        assert repository.get_task(request.task_id).status is TaskStatus.RUNNING
+    finally:
+        repository.close()
