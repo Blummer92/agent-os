@@ -161,7 +161,7 @@ def run_verified_head_coding_stage(
                 or scheduler_claim["request_id"] != worker_request.request_id
                 or not set(worker_request.allowed_paths) <= set(approval.allowed_paths)
                 or worker_request.repository != proof.repository
-                or worker_request.base_sha != head_sha
+                or worker_request.base_sha != approval.base_sha
                 or worker_request.issue_or_handoff_identity not in {
                     str(proof.issue_number), f"issue:{proof.issue_number}",
                 }):
