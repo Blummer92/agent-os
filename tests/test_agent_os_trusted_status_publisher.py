@@ -618,3 +618,56 @@ def test_shadow_cli_cannot_publish(tmp_path, capsys):
         with pytest.raises(SystemExit) as conflict:
             pub.main(opts + ["--publish"])
         assert conflict.value.code == 2
+
+
+def test_protected_aggregate_candidate_is_data_only():
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        outcome = pub.decide_protected_aggregate(
+            {"workflow_run": source()}, REPO,
+            protected_completion=lambda repository, number, sha: (
+                repository == REPO and number == 42 and sha == SHA
+            ),
+        )
+    assert outcome["state"] == "protected-verified"
+    assert outcome["context"] == pub.CONTEXT
+
+
+def test_protected_aggregate_candidate_refuses_missing_or_false_proof():
+    for completion in (None, lambda *_: False):
+        with patch.object(pub, "api", side_effect=_shadow_api):
+            outcome = pub.decide_protected_aggregate(
+                {"workflow_run": source()}, REPO,
+                protected_completion=completion,
+            )
+        assert outcome["state"] == "pending"
+
+
+def test_protected_aggregate_candidate_refuses_changed_head_and_bad_validation():
+    bad_head = pr(head={"sha": "b" * 40, "ref": "fix/ci", "repo": {"full_name": REPO}})
+    for mock in (
+        patch.object(pub, "lookup_pr", side_effect=[pr(), bad_head]),
+        patch.object(pub, "latest_attempt", side_effect=[(RUN_ID, ATTEMPT), (RUN_ID + 1, ATTEMPT)]),
+    ):
+        with patch.object(pub, "api", side_effect=_shadow_api), mock:
+            outcome = pub.decide_protected_aggregate(
+                {"workflow_run": source()}, REPO,
+                protected_completion=lambda *_: True,
+            )
+        assert outcome["state"] != "protected-verified"
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        outcome = pub.decide_protected_aggregate(
+            {"workflow_run": source(conclusion="cancelled")}, REPO,
+            protected_completion=lambda *_: True,
+        )
+    assert outcome["state"] != "protected-verified"
+
+
+def test_protected_aggregate_candidate_never_calls_status_publisher():
+    with patch.object(pub, "api", side_effect=_shadow_api), patch.object(
+        pub.subprocess, "run", side_effect=AssertionError("No publisher may be called")
+    ):
+        outcome = pub.decide_protected_aggregate(
+            {"workflow_run": source()}, REPO,
+            protected_completion=lambda *_: True,
+        )
+    assert outcome["state"] == "protected-verified"
