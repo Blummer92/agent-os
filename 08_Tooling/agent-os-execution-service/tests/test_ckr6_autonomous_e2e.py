@@ -1654,7 +1654,7 @@ def test_coding_result_is_not_accepted_after_provider_mutates_binding(
         elif mutation == "revoked-grant":
             world.authorize(approval, active=False)
         else:
-            world.gh.issue_body += "\\n- [ ] New scope requirement after provider launch."
+            world.gh.issue_body += "\n- [ ] New scope requirement after provider launch."
         return verified_result(
             bound, files_inspected=("src/b.py",), files_changed=("src/b.py",),
         )
