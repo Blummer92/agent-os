@@ -812,8 +812,7 @@ def test_qa_completion_shares_host_journal_event_key(tmp_path):
 def test_qa_completion_kill_switch_does_not_read_or_stage(tmp_path, disabled_config):
     from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
 
-    service, sim, _ = build(tmp_path, enabled=not disabled_config,
-                            mode="off" if not disabled_config else "observe")
+    service, sim, _ = build(tmp_path, enabled=not disabled_config, mode="observe")
     reader = lambda _: pytest.fail("disabled host must not read QA evidence")
     if disabled_config:
         # Disabled production composition refuses a learning reader, so use
@@ -822,6 +821,9 @@ def test_qa_completion_kill_switch_does_not_read_or_stage(tmp_path, disabled_con
         host = TrustedCoderHost(service, learning_intake=intake)
     else:
         host = service.host(read_verified_learning_outcome=reader)
+        # Verify the operational kill switch is re-read after host creation,
+        # rather than only testing an initially OFF service.
+        Path(service.config.mode_file).write_text("off")
 
     assert host.after_verified_qa(meta()) == "learning-host-disabled"
     assert sim.posts == 0
@@ -851,3 +853,24 @@ def test_qa_completion_rejects_unbound_intake_and_bad_metadata(tmp_path):
     assert sim.posts == 0
     assert host.events == []
     assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_qa_completion_concurrent_replay_stages_one_journal_record(tmp_path):
+    """Concurrent verified QA callbacks share the journal's durable event key."""
+    service, sim, _ = build(tmp_path)
+    finding = _learning_outcome()
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    barrier = threading.Barrier(6)
+
+    def complete(_index):
+        barrier.wait(timeout=10)
+        return host.after_verified_qa(meta())
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(complete, range(6)))
+
+    assert results.count("learning-proposal-staged") == 1
+    assert results.count("learning-event-already-staged") == 5
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+    assert sim.posts == 0
+    assert host._sessions == {}
