@@ -874,3 +874,125 @@ def test_qa_completion_concurrent_replay_stages_one_journal_record(tmp_path):
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
     assert sim.posts == 0
     assert host._sessions == {}
+
+
+# #4269: a completed CKR6 no-match is a learning *opportunity*, not a lesson.
+def _complete_no_match_observation():
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    request_id = 337
+    return TaskStartObservation("result-consumed", request_id, {
+        "operation": "issue-start",
+        "repository": "Blummer92/agent-os",
+        "issue_number": 4026,
+        "request_comment_id": request_id,
+        "status": "insufficient",
+        "reason_codes": ["no-relevant-candidate"],
+        "selected_lesson_ids": [],
+        "selected_lessons": [],
+        "substantial_hypothesis_admissible": False,
+        "handoff_projection": {
+            "known_facts": ["coding-knowledge-selection-basis:no-relevant-signal"],
+        },
+    })
+
+
+def test_no_match_qa_candidate_is_staged_for_existing_writer(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    finding = replace(_learning_outcome(), issue_start_observation=_complete_no_match_observation())
+    dispatched = []
+
+    def publish(event_key, read_staged):
+        record = read_staged(event_key)
+        assert record["knowledge_gap"] == {
+            "selection_basis": "no-relevant-signal", "request_comment_id": 337,
+        }
+        assert record["outcome"]["status"] == "reusable-new"
+        assert record["outcome"]["lesson_proposal"]["operation"] == "create"
+        assert record["publication_authorized"] is False
+        assert record["activation_authorized"] is False
+        dispatched.append(event_key)
+        return "learning-publication-queued"
+
+    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish)
+    assert host.after_verified_qa(meta()) == "learning-publication-queued"
+    assert host.after_verified_qa(meta()) == "learning-publication-queued"
+    assert len(dispatched) == 2 and dispatched[0] == dispatched[1]
+    assert sim.posts == 0  # QA callback must not mint a task-start request
+    assert host._sessions == {}
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="gap-inspector")
+    assert journal.read_staged_learning(dispatched[0])["knowledge_gap"]["request_comment_id"] == 337
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+
+
+def test_no_match_without_independent_qa_cannot_create_lesson(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host(read_verified_learning_outcome=lambda _: None)
+    assert host.after_verified_qa(meta()) == "learning-evidence-unavailable"
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_no_match_with_nonreusable_qa_stages_no_lesson_proposal(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    candidate = {**outcome.candidate, "signal": "ordinary-pass"}
+    finding = replace(outcome, candidate=candidate, issue_start_observation=_complete_no_match_observation())
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    assert host.after_verified_qa(meta()) == "learning-proposal-staged"
+    files = list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    report = FileTaskRequestJournal(service.config.journal_dir, task_id="gap-reader").read_staged_learning(key)
+    assert report["knowledge_gap"]["selection_basis"] == "no-relevant-signal"
+    assert report["outcome"]["lesson_proposal"] is None
+    assert report["publication_authorized"] is False
+    assert sim.posts == 0
+
+
+@pytest.mark.parametrize("fault", [
+    "wrong-repository", "wrong-issue", "wrong-request", "unconsumed",
+    "no-comment-id", "contradictory-admission", "wrong-type",
+])
+def test_no_match_binding_refuses_untrusted_or_inconsistent_evidence(tmp_path, fault):
+    service, sim, _ = build(tmp_path)
+    observation = _complete_no_match_observation()
+    if fault == "wrong-type":
+        observation = {"reason": "result-consumed", "status": "insufficient"}
+    elif fault == "unconsumed":
+        observation = replace(observation, reason="result-pending")
+    elif fault == "no-comment-id":
+        observation = replace(observation, request_comment_id=None)
+    else:
+        result = dict(observation.result)
+        if fault == "wrong-repository":
+            result["repository"] = "another/repo"
+        elif fault == "wrong-issue":
+            result["issue_number"] = 1
+        elif fault == "wrong-request":
+            result["request_comment_id"] = 338
+        else:
+            result["substantial_hypothesis_admissible"] = True
+        observation = replace(observation, result=result)
+    finding = replace(_learning_outcome(), issue_start_observation=observation)
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    assert host.after_verified_qa(meta()) == "learning-preflight-binding-invalid"
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_knowledge_gap_replay_conflict_is_not_silently_overwritten(tmp_path):
+    service, sim, _ = build(tmp_path)
+    finding = replace(_learning_outcome(), issue_start_observation=_complete_no_match_observation())
+    current = [finding]
+    host = service.host(read_verified_learning_outcome=lambda _: current[0])
+
+    assert host.after_verified_qa(meta()) == "learning-proposal-staged"
+    current[0] = replace(finding, issue_start_observation=None)
+    assert host.after_verified_qa(meta()) == "learning-handoff-unavailable"
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+    assert sim.posts == 0
