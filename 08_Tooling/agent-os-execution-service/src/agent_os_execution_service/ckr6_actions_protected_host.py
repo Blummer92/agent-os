@@ -110,6 +110,80 @@ def run_verified_qa_handoff(event: object, receipt: object, *,
         return "learning-qa-handoff-unconfirmed"
 
 
+
+@dataclass(frozen=True, slots=True)
+class CompletedQaRecoveryBindings:
+    """Private verified-QA recovery ports for the original Scheduler claim."""
+
+    repository: Any
+    scheduler_claim: dict[str, object]
+    qa_handoff: VerifiedQAHandoffPorts
+
+
+def resume_verified_qa_handoff(
+    event: object, receipt: object, *, transport: Any, reader: Any, host: Any,
+) -> str:
+    """Re-enter the original independently verified QA after worker exit.
+
+    The protected #4267 completion producer or its existing recovery controller
+    may invoke this only after QA is independently available. Read the original
+    durable Scheduler completion. Do NOT redispatch Coder or create a second
+    task, Notion writer, authority ledger, queue, or workflow.
+    """
+    from .ckr6_scheduler_dispatch import require_protected_scheduler_store
+    from workflow_scheduler.models import TaskMode, TaskStatus
+    from .coding_worker_contract import CodingWorkerOperation
+    from types import SimpleNamespace
+
+    if not receipt_is_admitted(receipt, event):
+        return "learning-qa-recovery-admission-refused"
+    if prewrite_decision(event, transport=transport, reader=reader) != receipt:
+        return "learning-qa-recovery-head-stale"
+    load = getattr(host, "load_completed_qa_recovery", None)
+    if not callable(load):
+        return "learning-qa-recovery-producer-not-installed"
+    try:
+        bound = load(receipt)
+        if (type(bound) is not CompletedQaRecoveryBindings
+                or type(bound.scheduler_claim) is not dict
+                or type(bound.qa_handoff) is not VerifiedQAHandoffPorts):
+            return "learning-qa-recovery-bindings-invalid"
+        claim = bound.scheduler_claim
+        task_id = claim.get("task_id")
+        if (type(task_id) is not str or not task_id
+                or type(claim.get("workflow_id")) is not str
+                or type(claim.get("owner")) is not str
+                or type(claim.get("request_id")) is not str):
+            return "learning-qa-recovery-bindings-invalid"
+        require_protected_scheduler_store(bound.repository)
+        task = bound.repository.get_task(task_id)
+        if (task is None or task.id != task_id
+                or task.workflow_id != claim["workflow_id"]
+                or task.owner != claim["owner"]
+                or task.idempotency_key != claim["request_id"]
+                or task.action not in tuple("coding-worker:" + op.value for op in CodingWorkerOperation)
+                or task.mode is not TaskMode.PRODUCTION
+                or task.production_ready is not True
+                or task.status is not TaskStatus.COMPLETED
+                or task.lease_lock is not None
+                or type(task.payload) is not dict
+                or task.payload.get("coding_worker_request_id") != claim["request_id"]
+                or type(task.payload.get("result")) is not dict):
+            return "learning-qa-recovery-task-not-verified"
+        if prewrite_decision(event, transport=transport, reader=reader) != receipt:
+            return "learning-qa-recovery-head-stale"
+        # A completed Scheduler task is only evidence that coding settled.
+        # The regular protected handoff still independently verifies QA,
+        # same task and exact head, before touching the CKR5 journal.
+        return run_verified_qa_handoff(
+            event, receipt, task_id=task_id,
+            stage_result=SimpleNamespace(status="pass"),
+            ports=bound.qa_handoff,
+        )
+    except Exception:
+        return "learning-qa-recovery-unconfirmed"
+
+
 def run_guarded_host(
     event: object,
     receipt: object,
