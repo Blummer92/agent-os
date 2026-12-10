@@ -83,12 +83,22 @@ def run_admitted_coding_stage(
             raise CodingDispatchBlocked("ckr6-scheduler-admission-revoked")
         return provider_invoke(bound)
 
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        # A model result cannot inherit authorization observed before invocation.
+        # Independently verify the result and then require a fresh CKR6 gate.
+        if verify_result(bound, result) is not True:
+            return False
+        if prewrite_decision(event, transport=transport, reader=reader) != receipt:
+            # Executor retains the original unconfirmed claim for reconciliation.
+            raise CodingDispatchBlocked("ckr6-scheduler-postwork-admission-revoked")
+        return True
+
     adapter = require_claim_bound_worker(
         receipt, event,
         scheduler_claim=scheduler_claim,
         worker_request=worker_request,
         provider_invoke=guarded_invoke,
-        verify_result=verify_result,
+        verify_result=guarded_verify,
     )
     from workflow_scheduler.audit import AuditLogger
     from workflow_scheduler.execution import Executor
