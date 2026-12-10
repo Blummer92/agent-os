@@ -520,12 +520,34 @@ class TrustedCoderHost:
             finally:
                 # Task failure is a wake, not evidence. Only the protected
                 # outcome reader can supply a finding; never pass work output.
-                if self._learning_intake is not None and self._service.mode.current() is not Ckr6Mode.OFF:
-                    learning_status = self._learning_intake.after_task(session.metadata)
-                    with self._lock:
-                        self.events.append((learning_status, session.metadata.task_id))
+                self._record_learning(session.metadata)
         finally:
             self._queue_metrics()
+
+    def _record_learning(self, metadata: TrustedTaskMetadata) -> str:
+        """Record verified learning using the one intake installed on this host."""
+        intake = self._learning_intake
+        if intake is None:
+            return "learning-intake-unavailable"
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            return "learning-host-disabled"
+        status = intake.after_task(metadata)
+        with self._lock:
+            self.events.append((status, metadata.task_id))
+        return status
+
+    def after_verified_qa(self, metadata: TrustedTaskMetadata) -> str:
+        """Trusted-launcher QA completion, never a coding or publication grant.
+
+        The launcher supplies the authenticated QA reader when composing the
+        host. This does not run coding preflight or start a task. It stages
+        candidate evidence only; it cannot publish or activate lessons.
+        Workers have no model-gateway RPC method for this entry.
+        """
+        if type(metadata) is not TrustedTaskMetadata:
+            raise TypeError("learning-task-metadata-invalid")
+        metadata.validate()
+        return self._record_learning(metadata)
 
     def _queue_metrics(self) -> None:
         service = self._service

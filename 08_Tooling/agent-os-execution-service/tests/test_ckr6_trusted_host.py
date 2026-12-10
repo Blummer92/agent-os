@@ -766,3 +766,88 @@ def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_pa
         assert host.events[-1] == (disposition, finding.assignment_id)
     assert len(events) == 2 and events[0] == events[1]
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+
+
+def test_qa_completion_stages_once_without_starting_coding(tmp_path):
+    """QA completion is a journal-only wake: no task-start POST or worker."""
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    finding = _learning_outcome()
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+
+    assert host.after_verified_qa(meta()) == "learning-proposal-staged"
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert host.events == [
+        ("learning-proposal-staged", "task-1"),
+        ("learning-event-already-staged", "task-1"),
+    ]
+    assert sim.posts == 0
+    assert host._sessions == {}
+    files = list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="qa-reader")
+    staged = journal.read_staged_learning(key)
+    assert staged["head_sha"] == finding.head_sha
+    assert staged["publication_authorized"] is False
+    assert staged["activation_authorized"] is False
+
+
+def test_qa_completion_shares_host_journal_event_key(tmp_path):
+    """Existing run() and QA completion must not create parallel records."""
+    service, sim, _ = build(tmp_path)
+    finding = _learning_outcome()
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+
+    assert host.run(meta(), lambda *_: "coded") == "coded"
+    assert host.events[-1] == ("learning-proposal-staged", "task-1")
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert host.events[-1] == ("learning-event-already-staged", "task-1")
+    assert sim.posts == 1
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+
+
+@pytest.mark.parametrize("disabled_config", [False, True], ids=["runtime-off", "disabled"])
+def test_qa_completion_kill_switch_does_not_read_or_stage(tmp_path, disabled_config):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, sim, _ = build(tmp_path, enabled=not disabled_config,
+                            mode="off" if not disabled_config else "observe")
+    reader = lambda _: pytest.fail("disabled host must not read QA evidence")
+    if disabled_config:
+        # Disabled production composition refuses a learning reader, so use
+        # the existing test-only host injection to exercise the OFF branch.
+        intake = EngineeringLearningIntake(reader, lambda *_: pytest.fail("unexpected stage"))
+        host = TrustedCoderHost(service, learning_intake=intake)
+    else:
+        host = service.host(read_verified_learning_outcome=reader)
+
+    assert host.after_verified_qa(meta()) == "learning-host-disabled"
+    assert sim.posts == 0
+    assert host.events == []
+
+
+def test_qa_completion_does_not_accept_worker_output_as_verified_evidence(tmp_path):
+    service, sim, _ = build(tmp_path)
+    worker_output = {"status": "success", "independent_qa_verified": False}
+    host = service.host(read_verified_learning_outcome=lambda _: worker_output)
+
+    assert host.after_verified_qa(meta()) == "learning-evidence-binding-invalid"
+    assert host.events == [("learning-evidence-binding-invalid", "task-1")]
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_qa_completion_rejects_unbound_intake_and_bad_metadata(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+
+    assert host.after_verified_qa(meta()) == "learning-intake-unavailable"
+    with pytest.raises(TypeError, match="learning-task-metadata-invalid"):
+        host.after_verified_qa({"task_id": "task-1"})
+    with pytest.raises(ValueError, match="task-id-invalid"):
+        host.after_verified_qa(meta(task_id="invalid task"))
+    assert sim.posts == 0
+    assert host.events == []
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
