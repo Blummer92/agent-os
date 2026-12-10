@@ -106,6 +106,14 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(runtime._receipt_writer(reopened)(
                 recovered_key, {**entry, "existing": False, "write_attempts": 1}))
             self.assertEqual(reopened.read_staged_learning(recovered_key), recovered)
+            persisted_key = key(2)
+            self.assertTrue(runtime._receipt_writer(reopened)(
+                persisted_key, {**entry, "existing": False, "write_attempts": 1,
+                                "recovered_identity": False}))
+            persisted = reopened.read_staged_learning(persisted_key)
+            self.assertEqual(persisted["publication_disposition"], "observed-persisted")
+            self.assertEqual(persisted["write_attempts"], 1)
+            self.assertFalse(persisted["recovered_identity"])
 
 
 def test_peer_credential_check_accepts_exact_distinct_uid_and_rejects_mismatch(monkeypatch):
