@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 from workflow_scheduler.adapters import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.execution.retry_manager import RetryManager
+from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.governance import StopConditionChecker
 from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus, WorkflowMode
 from workflow_scheduler.repository import SQLiteRepository
@@ -166,8 +167,7 @@ class Executor:
             if getattr(task, "_require_running_workflow", False):
                 current._require_running_workflow = True
 
-            # Check persisted modes before governance writes or claim admission.
-            # Direct/restarted callers do not pass through the CLI guard.
+            # Reconcile persisted production scope before any governance writes.
             if self._simulation_targets_production(current):
                 return _blocked(
                     "production_adapter_required",
@@ -190,19 +190,48 @@ class Executor:
                 return self._lease_unavailable()
             if claimed is None:
                 return self._task_state_conflict()
-            result = self._execute_claimed(claimed, token)
+            try:
+                result = self._execute_claimed(claimed, token)
+            except ExternalExecutionOutcomeUncertain:
+                if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                    # Reservation is already durable. Never overwrite it with
+                    # a pre-dispatch snapshot and accidentally permit replay.
+                    try:
+                        reloaded = self.repository.get_task(claimed.id)
+                        if reloaded is not None:
+                            vars(claimed).update(vars(reloaded))
+                    except _STORE_ERRORS:
+                        pass
+                    vars(task).update(vars(claimed))
+                    return _blocked(
+                        "external_execution_outcome_uncertain",
+                        "Original external launch requires independent reconciliation",
+                    )
+                # The worker may have effects even if the caller lost its
+                # response. Record the uncertainty under the *existing* token
+                # while preserving RUNNING and the claim. This marker survives
+                # a CLI restart and is never a license to redispatch.
+                uncertain = _task_copy(claimed)
+                uncertain.payload["external_execution_state"] = "unconfirmed"
+                uncertain.updated_at = utc_now()
+                try:
+                    marked = self.repository.update_claimed_task(uncertain, token)
+                except _STORE_ERRORS:
+                    marked = False
+                if marked is True:
+                    vars(claimed).update(vars(uncertain))
+                vars(task).update(vars(claimed))
+                return _blocked(
+                    "external_execution_outcome_uncertain",
+                    "External execution outcome requires independent reconciliation",
+                )
             vars(task).update(vars(claimed))
             return result
         except _STORE_ERRORS:
             return self._task_state_conflict()
 
     def _simulation_targets_production(self, task: Task) -> bool:
-        """Fail closed for production-marked tasks at the public execution boundary.
-
-        Also check the persisted parent: direct callers need not pass through
-        WorkflowSchedulerCLI.run_workflow(). A missing parent is legitimate
-        for isolated task executions, which still enforce task-level markers.
-        """
+        """Reject simulated production even for direct or restarted callers."""
         if getattr(self.adapter, "simulation_only", False) is not True:
             return False
         if task.mode is TaskMode.PRODUCTION or task.production_ready:
@@ -243,8 +272,17 @@ class Executor:
     def _execute_claimed(self, task: Task, token: str) -> ExecutionResult:
         """Run the adapter on detached input, then apply a validated outcome."""
         try:
-            raw = self.adapter.execute(replace(task))
+            if getattr(self.adapter, "requires_claim_bound_dispatch", False) is True:
+                raw = self.adapter.execute_claimed(
+                    replace(task), repository=self.repository, claim_token=token,
+                )
+            else:
+                raw = self.adapter.execute(replace(task))
             problem = _validate_adapter_result(raw)
+        except ExternalExecutionOutcomeUncertain:
+            # An unconfirmed external outcome cannot become an ordinary failed
+            # task: the worker may still own side effects. Retain its claim.
+            raise
         except Exception as exc:  # No adapter exception text in responses or durable errors.
             problem = f"adapter raised {type(exc).__name__}"
         if problem is not None:
@@ -385,6 +423,11 @@ class Executor:
 
     def _settle(self, task, next_task, token, outcome, audit, *, approval_request=None) -> ExecutionResult:
         """Accept settlement before outcome audit; never publish a speculative transition."""
+        if (getattr(self.adapter, "prearm_external_reconciliation", False)
+                and next_task.status is not TaskStatus.RUNNING):
+            # An independently verified terminal result releases the recovery
+            # marker together with the original claim; it is never a new attempt.
+            next_task.payload.pop("external_execution_state", None)
         if not self._persist_task(next_task, token, approval_request=approval_request):
             return self._task_state_conflict()
         issue = self._audit(audit) if audit is not None else None
@@ -409,15 +452,15 @@ class Executor:
 
     def _acquire_lease(self, task: Task) -> tuple[Optional[str], Optional[Task]]:
         """Return one claim and fresh row; lack of readback never permits release."""
-        claim_kwargs = {
+        options = {
             "require_running_workflow": getattr(task, "_require_running_workflow", False),
             "snapshot": task._repository_snapshot,
         }
-        # Only simulator dispatches need the additional claim-level fence.
-        # Preserve the legacy repository protocol for real adapters.
+        if getattr(self.adapter, "prearm_external_reconciliation", False) is True:
+            options["prearm_external_reconciliation"] = True
         if getattr(self.adapter, "simulation_only", False) is True:
-            claim_kwargs["forbid_simulated_production"] = True
-        token = self.repository.try_claim_execution(task.id, **claim_kwargs)
+            options["forbid_simulated_production"] = True
+        token = self.repository.try_claim_execution(task.id, **options)
         if type(token) is not str or not token.strip():
             return None, None
         claimed = self.repository.get_task(task.id)

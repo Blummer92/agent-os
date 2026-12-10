@@ -280,6 +280,41 @@ def build_subprocess_verifier_runner(
     return run
 
 
+def assemble_host_repository_observation(
+    *,
+    stdout: str,
+    producer_adapter: str,
+    correlation_id: str,
+    repository_identity: RepositoryIdentity,
+    packet: object,
+    capsule: object,
+    evaluated_at: str,
+) -> RepositoryObservation:
+    """Bind shared canonical verifier fields without choosing their authority.
+
+    Each caller must supply a trusted repository identity and correlation ID;
+    the existing assembler remains the only Git evidence interpreter.
+    """
+    return build_repository_observation_from_verifier_stdout(
+        stdout,
+        producer_adapter=producer_adapter,
+        producer_adapter_version=PRODUCER_ADAPTER_VERSION,
+        correlation_id=correlation_id,
+        repository_identity=repository_identity,
+        contract_fingerprint=capsule.approval_record.binding.implementation_contract_fingerprint,
+        observed_at=evaluated_at,
+        freshness_boundary=packet.freshness_boundary,
+        evidence_type=RepositoryEvidenceType.BRANCH_HEAD,
+        requested_ref=packet.base_branch,
+        requested_sha=packet.base_sha,
+        tested_sha=None,
+        pushed_sha=None,
+        proposed_pr_sha=None,
+        synthetic_merge_sha=None,
+        external_build_sha=packet.external_build_sha,
+    )
+
+
 def build_repository_observation_reader(
     *,
     configuration: ProductionHostConfiguration,
@@ -347,27 +382,18 @@ def build_repository_observation_reader(
             raise ProductionHostBootstrapError(
                 "the repository-state verifier runner must return stdout text"
             )
-        return build_repository_observation_from_verifier_stdout(
-            stdout,
+        return assemble_host_repository_observation(
+            stdout=stdout,
             producer_adapter=PRODUCER_ADAPTER,
-            producer_adapter_version=PRODUCER_ADAPTER_VERSION,
             correlation_id=descriptor.invocation_id,
             repository_identity=_repository_identity(
                 descriptor.repository,
                 host=configuration.repository_host,
                 default_branch=packet.base_branch,
             ),
-            contract_fingerprint=capsule.approval_record.binding.implementation_contract_fingerprint,
-            observed_at=evaluated_at,
-            freshness_boundary=packet.freshness_boundary,
-            evidence_type=RepositoryEvidenceType.BRANCH_HEAD,
-            requested_ref=packet.base_branch,
-            requested_sha=packet.base_sha,
-            tested_sha=None,
-            pushed_sha=None,
-            proposed_pr_sha=None,
-            synthetic_merge_sha=None,
-            external_build_sha=packet.external_build_sha,
+            packet=packet,
+            capsule=capsule,
+            evaluated_at=evaluated_at,
         )
 
     return read
@@ -421,6 +447,24 @@ class ProductionHostBootstrap:
     authorization_transport: ExecutionAuthorizationSourceTransport
     runtime_request: RuntimeExecutionRequest | None = None
 
+    def _canonical_admission_kwargs(
+        self, binding: _InvocationRuntimeConfigurationBinding,
+    ) -> dict[str, object]:
+        """Forward the same trusted currentness sources to both existing paths."""
+        return {
+            "lease_directory": str(self.configuration.lease_directory),
+            "route_decision_reader": self.sources.route_decision,
+            "handoff_reader": self.sources.handoff,
+            "checkpoint_reader": self.sources.checkpoint,
+            "resume_plan_reader": self.sources.resume_plan,
+            "candidate_packet_rebuilder": self.sources.candidate_packet,
+            "runtime_configuration_builder": binding.build,
+            "pilot_input_builder": self.sources.pilot_input,
+            "authorization_transport": self.authorization_transport,
+            "evaluated_at": self.evaluated_at,
+            "runtime_request": self.runtime_request,
+        }
+
     def governed_resume_bindings(
         self,
         *,
@@ -457,23 +501,13 @@ class ProductionHostBootstrap:
             ) from exc
         binding = _InvocationRuntimeConfigurationBinding(self.sources.runtime_configuration)
         return build_production_governed_resume_bindings(
-            lease_directory=str(self.configuration.lease_directory),
-            route_decision_reader=self.sources.route_decision,
-            handoff_reader=self.sources.handoff,
-            checkpoint_reader=self.sources.checkpoint,
-            resume_plan_reader=self.sources.resume_plan,
-            candidate_packet_rebuilder=self.sources.candidate_packet,
-            runtime_configuration_builder=binding.build,
-            pilot_input_builder=self.sources.pilot_input,
-            authorization_transport=self.authorization_transport,
+            **self._canonical_admission_kwargs(binding),
             runtime_configuration_provider=binding.provide,
-            evaluated_at=self.evaluated_at,
             cancelled=cancelled,
             git_runner=git_runner,
             process_cancelled=process_cancelled,
             changed_paths_inspector=changed_paths_inspector,
             dependency_command_runner=dependency_command_runner,
-            runtime_request=self.runtime_request,
             completion_store=completion_store,
         )
 
@@ -488,17 +522,7 @@ class ProductionHostBootstrap:
         self._require_bound_store_root()
         binding = _InvocationRuntimeConfigurationBinding(self.sources.runtime_configuration)
         return build_production_admission_providers(
-            lease_directory=str(self.configuration.lease_directory),
-            route_decision_reader=self.sources.route_decision,
-            handoff_reader=self.sources.handoff,
-            checkpoint_reader=self.sources.checkpoint,
-            resume_plan_reader=self.sources.resume_plan,
-            candidate_packet_rebuilder=self.sources.candidate_packet,
-            runtime_configuration_builder=binding.build,
-            pilot_input_builder=self.sources.pilot_input,
-            authorization_transport=self.authorization_transport,
-            evaluated_at=self.evaluated_at,
-            runtime_request=self.runtime_request,
+            **self._canonical_admission_kwargs(binding),
         )
 
     def _require_bound_store_root(self) -> None:

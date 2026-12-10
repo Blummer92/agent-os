@@ -167,24 +167,8 @@ jobs:
                   )
           PY
 
-      - name: Publish bounded CKR6 evidence
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: agent-os-ckr6-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/agent-os-ckr6/result.json
-            ${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json
-          if-no-files-found: warn
-          retention-days: 3
-
-      # #2851 result-consumption seam: the step summary and artifact above are
-      # not readable through the ChatGPT host's GitHub MCP surface. Post the
-      # bounded result back to the originating issue as a machine-readable
-      # comment so the host can consume it and continue the parent mission.
-      # The comment never starts with "/agent-os ckr6", so it cannot retrigger
-      # this workflow. When result.json is absent, an explicit manual-review
-      # fallback is posted instead of silence.
+      # A proof is published only after the canonical result comment is
+      # successfully posted and its server-created ID is known.
       - name: Post bounded CKR6 result to issue
         if: ${{ always() }}
         env:
@@ -198,7 +182,48 @@ jobs:
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
-            --api-url "$GITHUB_API_URL"
+            --api-url "$GITHUB_API_URL" > "$RUNNER_TEMP/agent-os-ckr6/postback.json"
+
+      - name: Bind CKR6 result to exact producer and posted comment
+        if: ${{ success() }}
+        env:
+          AGENT_OS_EVENT: ${{ github.event_path }}
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/agent-os-ckr6/result.json"
+          test -s "$RUNNER_TEMP/agent-os-ckr6/postback.json"
+          python -m agent_os_execution_service.ckr6_producer_attestation \
+            --event "$AGENT_OS_EVENT" \
+            --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
+            --postback "$RUNNER_TEMP/agent-os-ckr6/postback.json" \
+            --output "$RUNNER_TEMP/agent-os-ckr6/producer-attestation.json"
+
+      - name: Publish exact result artifact
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-os-ckr6-result-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-ckr6/result.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish exact producer attestation artifact
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-os-ckr6-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-ckr6/producer-attestation.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish sanitized retrieval diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-os-ckr6-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json
+          if-no-files-found: ignore
+          retention-days: 3
 
 
   revalidate-after-postback:

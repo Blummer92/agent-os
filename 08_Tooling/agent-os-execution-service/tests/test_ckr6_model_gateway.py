@@ -270,7 +270,22 @@ def test_sufficient_result_admits_exactly_one_backend_call_in_trace_order():
 
 # --------------------------------------------------------------------------- P03
 def test_not_needed_requires_independent_nonmaterial_classification():
-    gateway, store, backend, _ = build(producer=not_needed_result)
+    # Legacy zero-read not-needed remains covered by the dedicated rejection test.
+    # This case verifies the complete canonical negative actually reaches the model.
+    from agent_memory_context_manager.lesson_retrieval_orchestrator import (
+        COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,
+    )
+
+    def complete_negative(envelope, request_id):
+        return not_needed_result(
+            envelope, request_id,
+            reason_codes=[COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+            materiality_source="independent-assessment-required",
+            selected_lessons=[], retrieval_required=True,
+            notion_read_performed=True,
+        )
+
+    gateway, store, backend, _ = build(producer=complete_negative)
     out = gateway.invoke(request(task_reference="fix a typo", library_hints=(),
                                  language_hints=(), capability_keywords=()))
     assert out.admitted is True
@@ -283,7 +298,7 @@ def test_not_needed_for_a_material_request_is_a_downgrade_and_denied():
     # Producer (or forger) claims not-needed although the canonical planner says material.
     gateway, store, backend, _ = build(producer=not_needed_result)
     out = gateway.invoke(request())  # pydantic/python/validators hints -> material
-    assert out.admitted is False and out.reason == "materiality-downgrade"
+    assert out.admitted is False and out.reason == "repository-r07-boundary-not-admitted"
     assert backend.calls == []
 
 
@@ -680,11 +695,14 @@ def test_forged_or_blocked_results_never_admit(changes, reason):
     assert gateway.stats.receipts_issued == 0
 
 
-def test_sufficient_for_a_request_the_planner_calls_nonmaterial_is_refused():
-    gateway, store, backend, _ = build()  # producer says sufficient
+def test_sufficient_lesson_found_for_sparse_request_is_not_suppressed():
+    gateway, store, backend, _ = build()  # producer found relevant lesson
     out = gateway.invoke(request(task_reference="fix a typo", library_hints=(), language_hints=(),
                                  capability_keywords=()))
-    assert (out.admitted, out.reason) == (False, "sufficient-with-nonmaterial-request") and backend.calls == []
+    # Sparse hints cannot suppress an independently completed positive assessment.
+    assert (out.admitted, out.reason) == (True, "admitted")
+    assert backend.calls == ["do the work"]
+    assert out.admission.selected_lesson_ids == ("LL-87",)
 
 
 def test_caller_cannot_assert_materiality_or_admission():
@@ -698,17 +716,23 @@ def test_caller_cannot_assert_materiality_or_admission():
     assert "specialized_knowledge_required" not in request().envelope_payload()
 
 
-def test_unavailable_safe_fallback_is_not_admitted_without_independent_verification():
-    fallback = lambda e, r: sufficient_result(e, r, status="unavailable-safe-fallback", selected_lesson_ids=[],
-                                              selected_lessons=[], notion_read_performed=False)
-    gateway, store, backend, _ = build(producer=fallback)
+@pytest.mark.parametrize("verified", [False, True])
+@pytest.mark.parametrize("legacy_admission_flag", [False, True])
+def test_provider_unavailability_stops_before_backend(verified, legacy_admission_flag):
+    def fallback(envelope, request_id):
+        return sufficient_result(
+            envelope, request_id, status="unavailable-safe-fallback",
+            selected_lesson_ids=[], selected_lessons=[], notion_read_performed=False,
+            substantial_hypothesis_admissible=legacy_admission_flag,
+        )
+
+    gateway, _, backend, _ = build(
+        producer=fallback, verify_canonical_unavailability=lambda req, res: verified,
+    )
     out = gateway.invoke(request())
-    assert (out.admitted, out.reason) == (False, "canonical-unavailability-not-verified") and backend.calls == []
-    gateway, store, backend, _ = build(producer=fallback, verify_canonical_unavailability=lambda req, res: True)
-    assert gateway.invoke(request()).admitted is True and len(backend.calls) == 1
-    gateway, store, backend, _ = build(producer=fallback, verify_canonical_unavailability=lambda req, res: True)
-    out = gateway.invoke(request(task_reference="fix a typo", library_hints=(), language_hints=(), capability_keywords=()))
-    assert (out.admitted, out.reason) == (False, "nonmaterial-fallback") and backend.calls == []
+    assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted")
+    assert backend.calls == []
+    assert gateway.stats.receipts_issued == 0
 
 
 def test_repository_outside_the_allow_list_is_refused_before_any_ingress():
@@ -771,7 +795,7 @@ def test_failed_repair_is_always_material_so_not_material_results_are_downgrades
     for hints in (HINTS, {}):
         gateway, store, backend, _ = build(producer=not_needed_result)
         out = gateway.invoke(repair(task_reference="fix a typo", **({k: () for k in HINTS} if not hints else {})))
-        assert (out.admitted, out.reason) == (False, "materiality-downgrade") and backend.calls == []
+        assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted") and backend.calls == []
 
 
 # ---------------------------------------------------- idempotency / receipts / replay
@@ -1608,7 +1632,9 @@ def test_B5_failed_repair_sufficient_needs_a_valid_selection_like_issue_start(id
 def test_B5b_a_sufficient_result_that_says_retrieval_was_not_required_is_refused():
     gateway, store, backend, _ = build(producer=lambda e, r: sufficient_result(e, r, retrieval_required=False))
     out = gateway.invoke(request())
-    assert (out.admitted, out.reason) == (False, "result-contradicts-materiality") and backend.calls == []
+    # The shared R07 consumer now refuses the false retrieval claim before
+    # the gateway reaches its narrower materiality diagnostic.
+    assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted") and backend.calls == []
 
 
 def test_B7_a_request_subclass_cannot_swap_the_prompt_after_the_receipt_is_bound():
@@ -2055,7 +2081,7 @@ def test_rpc_one_shot_keeps_the_host_binding_and_is_single_use(matches):
 
 
 def test_rpc_one_shot_does_not_send_unadorned_prompt_when_guidance_not_needed():
-    rows = [lesson()]
+    rows = []  # completed empty snapshot, not an unverified nonmatch
     gateway, provider, _ = guidance_gateway(rows, fetch=selected_reader(rows))
     task = issue_start(prompt="Fix a typo.").with_(
         task_reference="Fix a typo.", known_knowledge_refs=(), capability_keywords=(), ecosystem_hints=(),

@@ -106,6 +106,9 @@ from .ckr6_github_reader import (
     GitHubIssueCommentReadUnavailable,
     _urllib_http_get,
     _MAX_RESPONSE_BYTES,
+    _COMMENT_PAGE_SIZE,
+    _parse_comment_records,
+    read_bounded_comment_pages,
     _READ_HEADERS as _SHARED_READ_HEADERS,
     GitHubIssueCommentReader,
 )
@@ -138,10 +141,6 @@ EVENT_INVALID = "ckr6-event-invalid"
 
 _MAX_EVENT_BYTES = 1024 * 1024
 
-# Read bounds mirroring the shared reader's: one bounded page per request,
-# a bounded number of pages, a bounded response size.
-_COMMENT_PAGE_SIZE = 100
-_MAX_COMMENT_PAGES = 50  # 5000 comments; deeper threads fail closed.
 _WORKFLOW_RUN_PAGE_SIZE = 100
 _MAX_WORKFLOW_RUN_PAGES = 10
 _CKR6_GATE_WORKFLOW_PATH = ".github/workflows/agent-os-ckr6-mutation-gate.yml"
@@ -192,52 +191,8 @@ _AUTHORITATIVE_PREFIX_RE = re.compile(
     rf"\b(?:{_EXPLICIT_KEYWORDS}|address(?:es|ed)?)\b[^#\n]{{0,80}}$",
     re.IGNORECASE,
 )
-_INLINE_CODE_RE = re.compile(r"`+[^`\n]*?`+")
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-
-
-def _mask_text(text: str) -> str:
-    return "".join(
-        "\n" if character == "\n" else "\r" if character == "\r" else " "
-        for character in text
-    )
-
-
-def _mask_non_authoritative_markdown(text: str) -> str:
-    """Blank markdown regions GitHub does not treat as prose content.
-
-    Mirrors parse_pr._mask_non_authoritative_markdown so a closing-looking
-    string inside an HTML comment, code fence, indented code block,
-    blockquote, or inline code span cannot bind an issue here either.
-    """
-    masked = _HTML_COMMENT_RE.sub(lambda match: _mask_text(match.group(0)), text)
-    output: list[str] = []
-    fence_marker: str | None = None
-    for line in masked.splitlines(keepends=True):
-        if line.startswith(("    ", "\t")):
-            output.append(_mask_text(line))
-            continue
-        stripped = line.lstrip()
-        fence = re.match(r"(`{3,}|~{3,})(.*)$", stripped.rstrip("\r\n"))
-        if fence_marker is not None:
-            if (
-                fence is not None
-                and fence.group(1)[0] == fence_marker[0]
-                and len(fence.group(1)) >= len(fence_marker)
-                and not fence.group(2).strip(" \t")
-            ):
-                fence_marker = None
-            output.append(_mask_text(line))
-            continue
-        if fence is not None:
-            fence_marker = fence.group(1)
-            output.append(_mask_text(line))
-            continue
-        if stripped.startswith(">"):
-            output.append(_mask_text(line))
-            continue
-        output.append(_INLINE_CODE_RE.sub(lambda match: _mask_text(match.group(0)), line))
-    return "".join(output)
+# Reuse the canonical GitHub-effective Markdown masking implementation.
+from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
 
 
 def _parse_github_ts(value: str) -> datetime:
@@ -605,37 +560,14 @@ HttpGet = Callable[[str, dict[str, str]], "tuple[int, bytes]"]
 
 
 
-def read_bounded_comment_pages(fetch_page, *, require_unique_ids=False):
-    """Exhaust bounded comment pages, refusing incomplete or unstable reads."""
-    records, seen = [], set()
-    for page in range(1, _MAX_COMMENT_PAGES + 1):
-        batch = fetch_page(page)
-        if (type(batch) is not list or len(batch) > _COMMENT_PAGE_SIZE
-                or any(not isinstance(item, Mapping) for item in batch)):
-            raise ValueError("comment-population-incomplete")
-        if require_unique_ids:
-            ids = [item.get("id") for item in batch]
-            if (any(type(value) is not int or value <= 0 for value in ids)
-                    or len(set(ids)) != len(ids) or seen.intersection(ids)):
-                raise ValueError("comment-population-incomplete")
-            seen.update(ids)
-        records.extend(dict(item) for item in batch)
-        if len(batch) < _COMMENT_PAGE_SIZE:
-            return records
-    raise ValueError("comment-population-incomplete")
-
-
 class PaginatedIssueCommentReader:
     """Completeness-checked trusted reads for the gate's decision inputs.
 
-    The shared ``GitHubIssueCommentReader`` reads ONE oldest-first page of
-    comments with no completeness signal; on a thread deeper than 100
-    comments a newer owner request would be invisible and the gate would
-    decide on a stale subset. This reader paginates to exhaustion with a
-    bounded page count and fails closed when completeness cannot be
-    established. It also reads server-created Actions workflow runs for
-    the exact branch/head rather than lossy repository Events. Provider
-    reads remain GET-only, bounded, and the token is never logged.
+    Reuses the canonical GitHub reader's bounded, stable-pagination check
+    so both consumers reject incomplete or shifted comment populations.
+    This reader also verifies server-created Actions workflow runs for the
+    exact branch/head rather than lossy repository Events. Provider reads
+    remain GET-only, bounded, and the token is never logged.
     """
 
     def __init__(
@@ -657,29 +589,7 @@ class PaginatedIssueCommentReader:
         status, body = self._http_get(
             url, _READ_HEADERS | {"Authorization": "Bearer " + self._token()}
         )
-        if status != 200:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-failure", f"GitHub API returned HTTP {status}"
-            )
-        if len(body) > _MAX_RESPONSE_BYTES:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response exceeds the bounded size",
-            )
-        try:
-            records = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response", "GitHub API response is not valid JSON"
-            ) from exc
-        if type(records) is not list or any(
-            not isinstance(item, Mapping) for item in records
-        ):
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response is not a list of records",
-            )
-        return records
+        return _parse_comment_records(status, body, label="records")
 
     def read_issue_comments(
         self, repository: str, issue_number: int
@@ -703,7 +613,8 @@ class PaginatedIssueCommentReader:
                 lambda page: self._get_json_list(
                     f"{GITHUB_API_BASE_URL}/repos/{repository}/issues/{issue_number}"
                     f"/comments?per_page={_COMMENT_PAGE_SIZE}&page={page}"
-                )
+                ),
+                require_unique_ids=True,
             )
         except ValueError:
             raise GitHubIssueCommentReadUnavailable(

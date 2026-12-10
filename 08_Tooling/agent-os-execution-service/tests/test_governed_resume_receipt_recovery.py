@@ -63,6 +63,7 @@ def _bindings(handoff_id, dispatch, store):
         issue_numbers=(560,),
         invocation_id="invocation:1",
         source_head_sha="a" * 40,
+        execution_mode="validation-only",
     )
     return GovernedResumeBindings(
         lambda _: Result(Status.ADMITTED, ("admitted",), pilot),
@@ -187,6 +188,7 @@ def test_completed_but_unrecorded_result_requires_operator_reconciliation(
         issue_numbers=(560,),
         invocation_id="invocation:1",
         source_head_sha="a" * 40,
+        execution_mode="validation-only",
     )
     store.record_completed(
         build_completion_receipt(

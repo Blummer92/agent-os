@@ -76,12 +76,14 @@ from .production_governed_resume_factory import (
     _validation_expectations,
     _validation_plan,
 )
+from .models import parse_canonical_utc
 from .production_host_bootstrap import (
     PRODUCER_ADAPTER_VERSION,
     ProductionHostConfiguration,
     VerifierInvocation,
     build_subprocess_verifier_runner,
     canonical_evaluated_at,
+    assemble_host_repository_observation,
     load_production_host_configuration,
 )
 from .post_approval_dependency_identities import (
@@ -91,7 +93,6 @@ from scripts.agent_os_candidate_packet_live_input.repository_observation import 
     build_repository_observation_from_verifier_stdout,
 )
 from .route_decision_store import load_route_decision
-from .models import parse_canonical_utc
 
 PRE_PR_DEVELOPER_LOOP_OPERATION = "pre-pr-developer-loop"
 REQUIRED_RETURN_EVIDENCE = ("exact-head-sha", "test-results")
@@ -208,15 +209,10 @@ def publish_production_handoff(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = _prepare_current_candidate_packet(
-            packet=packet,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observation=observation,
-            now=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, capsule, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=capsule, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
 
         preauth_inputs = _runtime_inputs(
@@ -229,12 +225,7 @@ def publish_production_handoff(
             authorization_present=False,
         )
         preauth_stage = prepare_execution_packet(approval_stage, preauth_inputs)
-        if (
-            not preauth_stage.packet_complete
-            or preauth_stage.request_fingerprint is None
-            or preauth_stage.command_plan_id is None
-        ):
-            raise ProductionHandoffPublicationError("execution-packet-incomplete")
+        require_complete_preauthorization(preauth_stage, ProductionHandoffPublicationError)
 
         authorization = reacquire_execution_authorization(
             transport=github,
@@ -312,6 +303,16 @@ def publish_production_handoff(
         raise ProductionHandoffPublicationError("production-publication-failed-closed") from exc
 
 
+def require_complete_preauthorization(stage: object, error_type: type[RuntimeError]) -> None:
+    """Reject incomplete preauthorization without granting execution authority."""
+    if (
+        not stage.packet_complete
+        or stage.request_fingerprint is None
+        or stage.command_plan_id is None
+    ):
+        raise error_type("execution-packet-incomplete")
+
+
 def _bundle_payload(serialized: str) -> dict[str, object]:
     try:
         payload = json.loads(serialized)
@@ -361,29 +362,18 @@ def _repository_observation(*, config, packet, capsule, payload, evaluated_at, r
     identity = _repository_identity(payload.get("repository_identity"))
     if identity.host != config.repository_host:
         raise ProductionHandoffPublicationError("repository-host-mismatch")
-    from scripts.agent_os_execution_capabilities.models import RepositoryEvidenceType
-
-    return build_repository_observation_from_verifier_stdout(
-        stdout,
+    return assemble_host_repository_observation(
+        stdout=stdout,
         producer_adapter=PRODUCER_ADAPTER,
-        producer_adapter_version=PRODUCER_ADAPTER_VERSION,
         correlation_id=packet.invocation_id,
         repository_identity=identity,
-        contract_fingerprint=capsule.approval_record.binding.implementation_contract_fingerprint,
-        observed_at=evaluated_at,
-        freshness_boundary=packet.freshness_boundary,
-        evidence_type=RepositoryEvidenceType.BRANCH_HEAD,
-        requested_ref=packet.base_branch,
-        requested_sha=packet.base_sha,
-        tested_sha=None,
-        pushed_sha=None,
-        proposed_pr_sha=None,
-        synthetic_merge_sha=None,
-        external_build_sha=packet.external_build_sha,
+        packet=packet,
+        capsule=capsule,
+        evaluated_at=evaluated_at,
     )
 
 
-def _prepare_current_candidate_packet(*, packet, issue_reader, repository_reader, observation, now):
+def prepare_current_candidate_packet(*, packet, issue_reader, repository_reader, observation, now):
     """Reuse the exact current-issue candidate rebuild for each trusted host path.
 
     Issue/dependency reads and packet construction remain with their existing
@@ -413,6 +403,25 @@ def _prepare_current_candidate_packet(*, packet, issue_reader, repository_reader
         external_build_sha=packet.external_build_sha,
         compiler_evaluated_at=now,
     )
+
+
+def prepare_current_candidate_approval(
+    *, packet, capsule, issue_reader, repository_reader, observation, now,
+    approval_rebuilder,
+):
+    """Rebuild one current approval using the existing canonical owners.
+
+    The caller retains its own authorization and downstream execution boundary.
+    """
+    prepared = prepare_current_candidate_packet(
+        packet=packet, issue_reader=issue_reader,
+        repository_reader=repository_reader, observation=observation, now=now,
+    )
+    return approval_rebuilder(prepared, packet, capsule, now, observation)
+
+
+# Preserve the original callable identity for existing imports and test consumers.
+_prepare_current_candidate_packet = prepare_current_candidate_packet
 
 
 def _rebuild_approval(prepared, packet, capsule, evaluated_at, repository_observation):

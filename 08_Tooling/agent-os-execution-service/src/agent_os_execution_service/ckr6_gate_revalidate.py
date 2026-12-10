@@ -21,7 +21,10 @@ from .ckr6_github_bridge import (
     envelope_from_event,
     parse_ckr6_result_comment,
 )
-from .ckr6_github_reader import _MAX_RESPONSE_BYTES
+from .ckr6_github_reader import (
+    _MAX_RESPONSE_BYTES, _COMMENT_PAGE_SIZE as COMMENT_PAGE_SIZE,
+    _MAX_COMMENT_PAGES as MAX_COMMENT_PAGES, read_bounded_comment_pages,
+)
 
 # Target interpretation is owned by the gate this lane reruns; never keep a
 # second, divergent PR/head grammar here.
@@ -30,9 +33,6 @@ from .ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR_ID as OWNER_ID,
     _HEAD_REFERENCE_RE as SHA_REFERENCE,
     _PR_TARGET_RE as PR_REFERENCE,
-    _COMMENT_PAGE_SIZE as COMMENT_PAGE_SIZE,
-    _MAX_COMMENT_PAGES as MAX_COMMENT_PAGES,
-    read_bounded_comment_pages,
     _linked_issue_from_pr_body,
 )
 

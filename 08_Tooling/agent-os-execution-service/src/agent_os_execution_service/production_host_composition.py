@@ -66,6 +66,7 @@ from workflow_scheduler.execution.runtime_configuration import (
 from workflow_scheduler.execution.single_issue_pilot import (
     CancellationProbe,
     SingleIssuePilotInput,
+    VALIDATION_ONLY_EXECUTION_MODE,
     run_single_issue_pilot,
 )
 from workflow_scheduler.governance.dev_validation_codespaces import (
@@ -299,6 +300,12 @@ def build_production_governed_resume_bindings(
     def dispatch(pilot_input: object) -> object:
         if not isinstance(pilot_input, SingleIssuePilotInput):
             raise TypeError("pilot_input must be SingleIssuePilotInput")
+        # Defense in depth for direct callers bypassing run_governed_resume.
+        # Coding must use the protected, CKR6-checked Scheduler Executor.
+        if pilot_input.execution_mode != VALIDATION_ONLY_EXECUTION_MODE:
+            raise ProductionHostCompositionError(
+                "ckr6-protected-scheduler-required: governed resume is validation-only"
+            )
         configuration = runtime_configuration_provider(pilot_input)
         if type(configuration) is not ConcreteRuntimeConfiguration:
             raise ProductionHostCompositionError(

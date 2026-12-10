@@ -55,7 +55,7 @@ DOMAIN_RULES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
     ),
     (
         "current_state",
-        frozenset({"issueplan_current_state"}),
+        frozenset({"issueplan_current_state", "reason_code_dispositions"}),
         (),
     ),
     (
@@ -73,6 +73,7 @@ DOMAIN_RULES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "exact_file_draft_route",
                 "ready_for_review_compatibility",
                 "issue_operational_state",
+                "state_identity_validation",
                 "lane_post_pr_issue_reconciliation",
                 "lifecycle_mutation_authorization",
                 "lifecycle_mutation_guard",

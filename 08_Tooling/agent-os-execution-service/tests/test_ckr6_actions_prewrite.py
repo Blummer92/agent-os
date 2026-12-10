@@ -1,0 +1,409 @@
+"""Adversarial GitHub Actions CKR6 prewrite gate tests.
+
+No network, GitHub write, model invocation or worker execution.
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+from copy import deepcopy
+import hashlib
+from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
+
+import pytest
+
+from agent_os_execution_service import ckr6_actions_prewrite as gate
+
+REPO = "Blummer92/agent-os"
+PR = 4281
+ISSUE = 2425
+HEAD = "a" * 40
+OTHER = "b" * 40
+OWNER_ID = 32861845
+
+
+def event(*, head=HEAD, body=None):
+    request_body = COMMAND_PREFIX + '{"issue_number":4281,"operation":"issue-start","repository":"Blummer92/agent-os","task_reference":"PR #4281 ' + head + '"}'
+    digest = hashlib.sha256(request_body.encode("utf-8")).hexdigest()
+    body = body if body is not None else f"/agent-os begin-coding {head} issue={ISSUE} request=700 task={digest}"
+    return {
+        "action": "created",
+        "repository": {"full_name": REPO},
+        "sender": {"id": OWNER_ID},
+        "issue": {"number": PR, "pull_request": {"url": "https://api.github.com/pr"}},
+        "comment": {
+            "id": 701, "user": {"id": OWNER_ID, "login": "Blummer92"},
+            "body": body,
+            "created_at": "2026-12-09T16:00:00Z",
+            "updated_at": "2026-12-09T16:00:00Z",
+            "issue_url": f"https://api.github.com/repos/{REPO}/issues/{PR}",
+            "html_url": f"https://github.com/{REPO}/pull/{PR}#issuecomment-701",
+        },
+    }
+
+
+def pull(*, head=HEAD):
+    return {
+        "number": PR, "state": "open", "draft": True,
+        "body": f"Part of #{ISSUE}",
+        "head": {"sha": head, "ref": "agent/approved", "repo": {"full_name": REPO}},
+        "base": {"ref": "main", "repo": {"full_name": REPO}},
+    }
+
+
+class FakeTransport:
+    def __init__(self, records=None):
+        self.records = list(records or [pull()])
+        self.calls = 0
+
+    def read_comment(self, comment_id):
+        if comment_id == 701:
+            return deepcopy(event()["comment"])
+        if comment_id == 700:
+            original = deepcopy(event()["comment"])
+            original["id"] = 700
+            original["body"] = COMMAND_PREFIX + '{"issue_number":4281,"operation":"issue-start","repository":"Blummer92/agent-os","task_reference":"PR #4281 ' + HEAD + '"}'
+            original["html_url"] = f"https://github.com/{REPO}/pull/{PR}#issuecomment-700"
+            original["created_at"] = "2026-12-09T15:59:00Z"
+            original["updated_at"] = original["created_at"]
+            return original
+        raise AssertionError("unknown comment")
+
+    def read_pull(self, number):
+        assert number == PR
+        self.calls += 1
+        return self.records[min(self.calls - 1, len(self.records) - 1)]
+
+
+class FakeReader:
+    def __init__(self, decisions):
+        self.decisions = decisions
+        self.calls = 0
+
+
+def decision(*, admitted=True, status="sufficient", operation="issue-start", request=700):
+    return SimpleNamespace(admitted=admitted, status=status, operation=operation,
+                           request_comment_id=request, reason_code="admitted" if admitted else "blocked")
+
+
+@pytest.fixture(autouse=True)
+def _stub_producer_proof(monkeypatch):
+    monkeypatch.setattr(gate, "verify_producer", lambda *args, **kwargs: 900)
+
+
+@pytest.mark.parametrize("change", [
+    lambda x: x.update(action="edited"),
+    lambda x: x["repository"].update(full_name="other/repo"),
+    lambda x: x["sender"].update(id=7),
+    lambda x: x["comment"]["user"].update(id=7),
+    lambda x: x["comment"].update(updated_at="2026-12-09T16:00:01Z"),
+    lambda x: x["comment"].update(body="/agent-os begin-coding " + HEAD + " extra"),
+    lambda x: x["issue"].pop("pull_request"),
+    lambda x: x["comment"].update(html_url=f"https://github.com/{REPO}/issues/{PR}#issuecomment-701"),
+])
+def test_untrusted_event_never_reads_provider(change):
+    obj = event()
+    change(obj)
+    transport = FakeTransport()
+    reader = FakeReader([])
+    assert gate.prewrite_decision(obj, transport=transport, reader=reader)["admitted"] is False
+    assert transport.calls == 0
+
+
+@pytest.mark.parametrize("changed", [
+    {"head": OTHER}, {"draft": False}, {"body": "Part of #2425\nPart of #2426"},
+    {"body": "No governing issue"}, {"base": {"ref": "dev", "repo": {"full_name": REPO}}},
+])
+def test_stale_or_invalid_pr_cannot_reach_gate(monkeypatch, changed):
+    p = pull()
+    for key, value in changed.items():
+        if key == "head":
+            p["head"]["sha"] = value
+        else:
+            p[key] = value
+    transport = FakeTransport([p])
+    reader = FakeReader([])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: pytest.fail("CKR6 must not run"))
+    assert gate.prewrite_decision(event(), transport=transport, reader=reader)["admitted"] is False
+
+
+@pytest.mark.parametrize("value", [
+    decision(admitted=False), decision(status="insufficient"),
+    decision(status="manual-review"), decision(operation="failed-repair"),
+    decision(status="unavailable-safe-fallback"),
+])
+def test_blocked_ckr6_never_admits(monkeypatch, value):
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: value)
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is False and outcome["write_authorized"] is False
+
+
+def test_valid_ckr6_is_rechecked_before_next_stage(monkeypatch):
+    calls = []
+    def check(**kwargs):
+        calls.append(kwargs["head_sha"])
+        return decision()
+    monkeypatch.setattr(gate.gate, "run_gate", check)
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is True
+    assert outcome["write_authorized"] is False
+    assert outcome["worker_executed"] is False
+    assert calls == [HEAD, HEAD]
+
+
+def test_revocation_or_new_request_between_reads_blocks(monkeypatch):
+    decisions = iter([decision(), decision(request=702)])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(decisions))
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is False
+
+
+def test_head_changes_after_ckr6_blocks(monkeypatch):
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    outcome = gate.prewrite_decision(
+        event(), transport=FakeTransport([pull(), pull(head=OTHER)]), reader=FakeReader([]))
+    assert outcome["admitted"] is False
+
+
+def test_mismatched_request_identity_blocks_even_with_valid_status(monkeypatch):
+    answers = iter([decision(request=700), decision(request=999)])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(answers))
+    outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert outcome["admitted"] is False
+
+
+def test_unavailable_provider_blocks_and_returns_no_secret(monkeypatch):
+    transport = FakeTransport()
+    def unavailable(_):
+        raise RuntimeError("private-token-would-leak")
+    transport.read_comment = unavailable
+    outcome = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert outcome["reason"] == "prewrite-source-unavailable"
+    assert "private-token" not in str(outcome)
+
+
+def test_forged_github_comment_readback_cannot_admit(monkeypatch):
+    transport = FakeTransport()
+    def spoofed(_):
+        altered = deepcopy(event()["comment"])
+        altered["user"]["id"] = 9999
+        return altered
+    transport.read_comment = spoofed
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: pytest.fail("should not read gate"))
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert transport.calls == 0
+
+
+def test_event_changed_after_github_readback_blocks(monkeypatch):
+    transport = FakeTransport()
+    bad = event()
+    bad["comment"]["body"] = "/agent-os begin-coding " + OTHER
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: pytest.fail("should not run"))
+    outcome = gate.prewrite_decision(bad, transport=transport, reader=FakeReader([]))
+    assert outcome["admitted"] is False
+    assert transport.calls == 0
+
+
+def test_ordering_prewrite_before_guarded_coding_callback(monkeypatch):
+    events = []
+    def checked(**kwargs):
+        events.append("ckr6-verified")
+        return decision()
+    monkeypatch.setattr(gate.gate, "run_gate", checked)
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    if result["admitted"]:
+        events.append("coding-callback")
+    assert events == ["ckr6-verified", "ckr6-verified", "coding-callback"]
+
+
+@pytest.mark.parametrize("ckr_status", ["insufficient", "manual-review", "unavailable-safe-fallback"])
+def test_blocked_ckr6_prevents_guarded_coding_callback(monkeypatch, ckr_status):
+    events = []
+    def checked(**kwargs):
+        events.append("ckr6-refused")
+        return decision(admitted=False, status=ckr_status)
+    monkeypatch.setattr(gate.gate, "run_gate", checked)
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    if result["admitted"]:
+        events.append("coding-callback")
+    assert events == ["ckr6-refused"]
+
+
+def test_workflow_is_read_only_and_never_dispatches_worker():
+    from pathlib import Path
+    root = next(p for p in Path(__file__).resolve().parents if (p / ".github/workflows").is_dir())
+    workflow = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
+    assert "issue_comment:" in workflow
+    assert "persist-credentials: false" in workflow
+    assert "contents: read" in workflow
+    assert "issues: read" in workflow
+    assert "pull-requests: read" in workflow
+    assert "issues: write" not in workflow
+    assert "contents: write" not in workflow
+    assert "python -m agent_os_execution_service.ckr6_actions_prewrite" in workflow
+    assert "python -m agent_os_execution_service.ckr6_actions_receipt_guard" in workflow
+    assert "coding-worker" not in workflow
+
+
+def test_selector_revoked_during_final_ckr6_read_blocks(monkeypatch):
+    transport = FakeTransport()
+    reads = 0
+
+    def read_comment(_):
+        nonlocal reads
+        reads += 1
+        record = deepcopy(event()["comment"])
+        if reads == 2:
+            record["updated_at"] = "2026-12-09T16:01:00Z"
+        return record
+
+    transport.read_comment = lambda comment_id: (read_comment(comment_id) if comment_id == 701 else FakeTransport().read_comment(comment_id))
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert reads == 2
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-comment-changed"
+
+
+def test_head_moves_during_final_ckr6_read_blocks(monkeypatch):
+    transport = FakeTransport([pull(), pull(), pull(head=OTHER)])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert transport.calls == 3
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-head-not-current"
+
+
+def test_final_read_unavailable_fails_closed(monkeypatch):
+    transport = FakeTransport()
+    reads = 0
+
+    def read_comment(_):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            raise OSError("unavailable")
+        return deepcopy(event()["comment"])
+
+    transport.read_comment = lambda comment_id: (read_comment(comment_id) if comment_id == 701 else FakeTransport().read_comment(comment_id))
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["write_authorized"] is False
+    assert result["reason"] == "prewrite-source-unavailable"
+
+
+def test_final_read_owner_identity_change_blocks(monkeypatch):
+    transport = FakeTransport()
+    reads = 0
+    def read_comment(_):
+        nonlocal reads
+        reads += 1
+        record = deepcopy(event()["comment"])
+        if reads == 2:
+            record["user"]["login"] = "different-user"
+        return record
+    transport.read_comment = lambda comment_id: (read_comment(comment_id) if comment_id == 701 else FakeTransport().read_comment(comment_id))
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-comment-changed"
+
+
+def test_wrong_linked_issue_mutation_blocks_before_ckr6(monkeypatch):
+    altered = pull()
+    altered["body"] = "Part of #2426"
+    transport = FakeTransport([altered])
+    monkeypatch.setattr(
+        gate.gate, "run_gate",
+        lambda **_: pytest.fail("wrong linked issue must not reach CKR6"),
+    )
+    result = gate.prewrite_decision(
+        event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-linked-issue-mismatch"
+    assert result["write_authorized"] is False
+    assert transport.calls == 1
+
+
+def test_legacy_head_only_selector_cannot_admit():
+    old = event(body="/agent-os begin-coding " + HEAD)
+    result = gate.prewrite_decision(
+        old, transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-command-invalid"
+
+
+def test_main_refusal_exit_is_nonzero_even_when_runner_could_be_green(
+        monkeypatch, tmp_path, capsys):
+    import json
+
+    event_path = tmp_path / "event.json"
+    event_path.write_text(json.dumps(event()), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    monkeypatch.setattr(
+        gate, "prewrite_decision",
+        lambda *_args, **_kwargs: {
+            "admitted": False, "write_authorized": False,
+            "worker_executed": False, "merge_authorized": False,
+            "reason": "ckr6-boundary-blocked",
+        },
+    )
+    assert gate.main() == 1
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["admitted"] is False
+    assert receipt["write_authorized"] is False
+
+
+def test_exact_request_task_digest_mismatch_blocks(monkeypatch):
+    altered = event()
+    altered["comment"]["body"] = altered["comment"]["body"].replace(
+        "task=" + altered["comment"]["body"].split("task=")[1],
+        "task=" + "f" * 64,
+    )
+    transport = FakeTransport()
+    transport.read_comment = lambda comment_id: (
+        deepcopy(altered["comment"]) if comment_id == 701
+        else FakeTransport().read_comment(comment_id)
+    )
+    monkeypatch.setattr(
+        gate.gate, "run_gate", lambda **_: pytest.fail("CKR6 must not run"),
+    )
+    result = gate.prewrite_decision(
+        altered, transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-task-mismatch"
+
+
+def test_different_request_id_same_pr_head_blocks(monkeypatch):
+    altered = event()
+    altered["comment"]["body"] = altered["comment"]["body"].replace(
+        "request=700", "request=702")
+    transport = FakeTransport()
+    transport.read_comment = lambda comment_id: (
+        deepcopy(altered["comment"]) if comment_id == 701
+        else FakeTransport().read_comment(comment_id)
+    )
+    monkeypatch.setattr(
+        gate.gate, "run_gate", lambda **_: pytest.fail("CKR6 must not run"),
+    )
+    result = gate.prewrite_decision(
+        altered, transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is False
+
+
+def test_producer_proof_unavailable_blocks(monkeypatch):
+    monkeypatch.setattr(
+        gate, "verify_producer",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("producer unavailable")),
+    )
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["write_authorized"] is False
+    assert result["reason"] == "prewrite-source-unavailable"

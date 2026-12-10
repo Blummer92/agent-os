@@ -39,8 +39,10 @@ from workflow_scheduler.execution.single_issue_pilot import SingleIssuePilotInpu
 from .authorization import ExecutionAuthorizationEvidence
 from .executor_routing import (
     ExecutorCapability,
+    ExecutorRoute,
     ExecutorRouteDecision,
     select_executor_route,
+    _shared_route_selection_inputs,
 )
 from .models import parse_canonical_utc
 from .pre_publication_evidence_capsule import build_pre_publication_evidence
@@ -78,6 +80,7 @@ class RouteSelectionEvidence:
     environment_health_evidence_id: str | None = None
     workflow_runtime_identity: str | None = None
     external_fallback_capabilities: tuple[ExecutorCapability, ...] | None = None
+    prior_route_or_none: ExecutorRoute | None = None
     authority_ambiguous: bool = False
     ownership_ambiguous: bool = False
     source_of_truth_ambiguous: bool = False
@@ -176,27 +179,7 @@ def _select_route(
     if route.repository.casefold() != request.execution.repository.casefold():
         raise FirstPublicationProducerError("route-repository-mismatch")
     return select_executor_route(
-        repository=route.repository,
-        issue_or_handoff_identity=route.issue_or_handoff_identity,
-        requested_operation=route.requested_operation,
-        required_capabilities=route.required_capabilities,
-        governed_runner_capabilities=route.governed_runner_capabilities,
-        governed_runner_available=route.governed_runner_available,
-        external_fallback_available=route.external_fallback_available,
-        external_fallback_explicitly_permitted=route.external_fallback_explicitly_permitted,
-        external_fallback_capabilities=route.external_fallback_capabilities,
-        created_at=route.created_at,
-        expires_at=route.expires_at,
-        invalidation_conditions=route.invalidation_conditions,
-        authority_ambiguous=route.authority_ambiguous,
-        ownership_ambiguous=route.ownership_ambiguous,
-        source_of_truth_ambiguous=route.source_of_truth_ambiguous,
-        target_ambiguous=route.target_ambiguous,
-        scope_ambiguous=route.scope_ambiguous,
-        excluded_surface_involved=route.excluded_surface_involved,
-        evidence_stale=route.evidence_stale,
-        evidence_contradictory=route.evidence_contradictory,
-        irreversible_or_uncertain_mutation=route.irreversible_or_uncertain_mutation,
+        **_shared_route_selection_inputs(route),
         execution_service_request_fingerprint_or_none=route.execution_service_request_fingerprint,
         authorization_id_or_none=request.authorization.authorization_id,
         validation_command_plan_id_or_none=route.validation_command_plan_id,

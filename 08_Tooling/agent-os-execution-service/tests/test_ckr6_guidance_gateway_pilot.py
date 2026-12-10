@@ -296,7 +296,8 @@ def test_verified_failed_repair_requires_exact_guidance(monkeypatch, legacy_resu
 
 
 def test_configured_guidance_refuses_not_needed_without_provider_or_receipt():
-    rows = [lesson()]
+    # Empty complete canonical snapshot is the only valid nonmaterial fixture.
+    rows = []
     gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
     binding = issue_start(prompt="Fix a typo.").with_(
         task_reference="Fix a typo.", known_knowledge_refs=(), capability_keywords=(), ecosystem_hints=(),
