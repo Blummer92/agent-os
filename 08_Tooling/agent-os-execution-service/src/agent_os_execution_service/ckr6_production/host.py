@@ -542,7 +542,12 @@ class TrustedCoderHost:
             and session.observation.completed_no_match
             else None
         )
-        status = intake.after_task(metadata, trusted_no_match=no_match)
+        # OFF may change during the independently authenticated evidence read.
+        # Recheck before staging and before any protected publisher wake.
+        status = intake.after_task(
+            metadata, trusted_no_match=no_match,
+            learning_enabled=lambda: self._service.mode.current() is not Ckr6Mode.OFF,
+        )
         with self._lock:
             self.events.append((status, metadata.task_id))
         return status
