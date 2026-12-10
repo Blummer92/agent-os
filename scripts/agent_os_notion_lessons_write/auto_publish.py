@@ -279,6 +279,93 @@ def publish_staged_reviewed_create(
         return "learning-publication-unconfirmed" if dispatched else "learning-publication-blocked"
 
 
+def publish_staged_novel_create(
+    event_key, read_staged, *, request_id, expected_digest, verified_draft,
+    head, source_id, policy, client, current_main, main_is_protected,
+    grant_is_current, reader_factory, record_verified,
+) -> str:
+    """Optional standing-policy create; reuse the canonical guarded writer.
+
+    This is NOT the ordinary catalog writer's authority. A separately trusted
+    caller must have independently verified CKR5, CKR11/CKR2 scenarios, no
+    semantic match, exact-head QA and standing policy. No update/activation,
+    no retries and no creation without a permanent title reservation.
+    """
+    from .writer import _execute_entry
+    from .catalog import validate_entry
+    from .verify_live_write import verify_persisted_write
+
+    dispatched = False
+    try:
+        if (type(event_key) is not str
+                or re.fullmatch(r"ckr6-learning-v1:[a-f0-9]{64}", event_key) is None
+                or type(request_id) is not str
+                or re.fullmatch(r"verified-learning-[a-f0-9]{32}", request_id) is None
+                or type(expected_digest) is not str or _DIGEST.fullmatch(expected_digest) is None
+                or type(verified_draft) is not dict or type(head) is not str
+                or _SHA.fullmatch(head) is None or current_main() != head):
+            return "learning-publication-blocked"
+        canonical_source = notion_id(source_id)
+        if canonical_source != notion_id(client.source_id):
+            return "learning-publication-blocked"
+        validated = validate_entry({"target_lesson_id": None, "properties": verified_draft})
+        if reviewed_entry_digest(validated) != expected_digest:
+            return "learning-publication-blocked"
+        from .relevance_qualification import reviewed_reader_contract
+        if not reviewed_reader_contract(verified_draft):
+            return "learning-publication-blocked"
+        if policy != canonical_source + _POLICY_SUFFIX:
+            return "learning-publication-blocked"
+        staged = read_staged(event_key)
+        if (type(staged) is not dict or staged.get("repository") != REPOSITORY
+                or staged.get("publication_authorized") is not False
+                or staged.get("activation_authorized") is not False
+                or type(staged.get("assignment_id")) is not str
+                or type(staged.get("issue_number")) is not int
+                or type(staged.get("pr_number")) is not int
+                or type(staged.get("head_sha")) is not str
+                or staged.get("outcome", {}).get("status") != "reusable-new"):
+            return "learning-publication-blocked"
+
+        def recheck(source):
+            if (source != canonical_source or current_main() != head
+                    or main_is_protected() is not True
+                    or read_staged(event_key) != staged
+                    or grant_is_current(event_key, staged, head, canonical_source,
+                                        expected_digest) is not True):
+                raise WriteBlocked("auto-staged-create-not-admitted")
+
+        recheck(canonical_source)
+        dispatched = True
+        result = _execute_entry(
+            client, request_id=request_id, draft_lesson=verified_draft,
+            reserve_draft=lambda source: (recheck(source), client.reserve_create(request_id)),
+            require_reader_contract=True, before_draft_create=recheck,
+        )
+        if result.get("status") != "persisted":
+            return ("learning-publication-blocked"
+                    if result.get("status") in ("blocked", "conflict")
+                    else "learning-publication-unconfirmed")
+        check = verify_persisted_write(
+            result, reader_factory, expected_request_id=request_id,
+            expected_source_id=canonical_source, require_dormant=True,
+            require_reader_compatible=True, verified_novel_draft=verified_draft,
+        )
+        if check.get("independent_readback_verified") is not True:
+            return "learning-publication-unconfirmed"
+        receipt = {field: result[field] for field in ("page_id", "lesson_id", "revision")}
+        receipt.update(source_id=canonical_source, request_id=request_id,
+                       content_digest=expected_digest, runtime_head=head,
+                       existing=False, write_attempts=result["write_attempts"],
+                       recovered_identity=result.get("create_receipt_recovered") is True,
+                       write_causality_established=False)
+        if record_verified(event_key, receipt) is not True:
+            return "learning-publication-unconfirmed"
+        return "learning-publication-verified"
+    except Exception:
+        return "learning-publication-unconfirmed" if dispatched else "learning-publication-blocked"
+
+
 def _main_sha() -> str | None:
     try:
         return _get("/branches/main").get("commit", {}).get("sha")
