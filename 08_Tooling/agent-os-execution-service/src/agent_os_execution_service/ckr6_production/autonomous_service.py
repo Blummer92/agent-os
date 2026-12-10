@@ -185,7 +185,10 @@ class Ckr6AutonomyService:
         )
         if outcome.state == "queued":
             pr = _event_pr(body)
-            self.advance(pr, now=now)
+            advanced = self.advance(pr, now=now)
+            if advanced.state not in ("idle", "producer-dispatched"):
+                return CycleOutcome(advanced.state, advanced.head_sha or outcome.head_sha,
+                                    reason=advanced.reason)
         return outcome
 
     def reconcile(self) -> tuple[ReconcileOutcome, ...]:
@@ -278,11 +281,18 @@ class Ckr6AutonomyService:
                     return ReconcileOutcome(
                         pr_number, "coding-continuation-pending", outcome.head_sha,
                         "ckr6-autonomy-coding-continuation-unconfirmed")
-            return ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
+            result = ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
+            if outcome.state in ("blocked", "retry-pending"):
+                return self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number) or result
+            return result
+        except (ProtectedStateBlocked, TaskApprovalBlocked) as exc:
+            return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
+                    or ReconcileOutcome(pr_number, "blocked", None, _reason(exc)))
         except DispatchBlocked as exc:
             if str(exc) == "ckr6-dispatch-already-dispatched":
                 return ReconcileOutcome(pr_number, "idle")
-            return ReconcileOutcome(pr_number, "blocked", None, str(exc))
+            return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
+                    or ReconcileOutcome(pr_number, "blocked", None, str(exc)))
         except Exception:
             return ReconcileOutcome(pr_number, "retry-pending", None, "ckr6-autonomy-advance-unavailable")
 
