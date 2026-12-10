@@ -89,7 +89,11 @@ def test_successful_refresh_invalidates_old_head_evidence_validates_and_proves_c
     assert result.status == "converged"
     assert result.old_head_sha == OLD and result.new_head_sha == NEW
     assert provider.rebases == 1 and provider.validations == 1
-    assert "tested-sha" in result.invalidated_head_evidence
+    assert result.invalidated_head_evidence == (
+        "approval-applicability", "branch-freshness", "candidate-runtime",
+        "focused-validation", "merge-authorization", "ready-for-review",
+        "review-applicability", "tested-sha",
+    )
     assert "branch.current-proven" in result.reason_codes
 
 

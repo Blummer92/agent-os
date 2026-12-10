@@ -931,3 +931,11 @@ def test_canonical_pr_refresh_requires_title_context_but_keeps_unrelated_caution
     else:
         assert result.sufficiency_status is SufficiencyStatus.INSUFFICIENT
         assert result.selected == ()
+
+
+def test_pinned_upstream_order_survives_final_selection():
+    from agent_memory_context_manager.coding_knowledge_selection import _select_coding_knowledge
+
+    candidates = (candidate("a"), candidate("b"))
+    result = _select_coding_knowledge(request(), candidates, _ranked_order=("b", "a"))
+    assert result.knowledge_refs == ("b", "a")

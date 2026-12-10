@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -97,6 +98,7 @@ def test_trivial_error_is_non_reusable():
     result = evaluate_coding_failure(observation(failure_kind=FailureKind.TRIVIAL))
     assert result.disposition is LessonDisposition.NON_REUSABLE
     assert result.proposal is None
+    assert result.reason_codes == ("non-reusable-kind:trivial",)
 
 
 def test_transient_environment_failure_is_not_durable():
@@ -177,6 +179,7 @@ def test_multiple_related_variants_are_ambiguous():
 def test_missing_reusable_guidance_is_insufficient():
     result = evaluate_coding_failure(observation(guardrail=None))
     assert result.disposition is LessonDisposition.INSUFFICIENT_EVIDENCE
+    assert result.reason_codes == ("missing-reusable-guidance",)
 
 
 def test_stale_source_evidence_cannot_surface():
@@ -194,13 +197,14 @@ def test_github_authority_conflict_wins():
 
 
 def test_publication_proposal_preserves_refs():
-    result = evaluate_coding_failure(observation())
-    assert result.proposal.canonical_github_refs == (
-        "01_Shared_Standards/github/safe-implementation-lane.md",
+    obs = observation(
+        canonical_github_refs=("docs/current.md", "docs/verification.md"),
+        evidence_refs=("issue:#1352/test:authorization-currentness", "issue:#1352/run:2"),
     )
-    assert result.proposal.evidence_refs == (
-        "issue:#1352/test:authorization-currentness",
-    )
+    result = evaluate_coding_failure(obs)
+    assert result.proposal.canonical_github_refs == obs.canonical_github_refs
+    assert result.proposal.evidence_refs == tuple(sorted(obs.evidence_refs))
+    assert result.proposal.recurrence_evidence == tuple(sorted(obs.evidence_refs))
 
 
 def test_publication_proposal_is_authority_false_and_side_effect_free():
@@ -280,11 +284,13 @@ def test_existing_stale_recurrence_fails_closed():
 def test_missing_canonical_ref_is_insufficient():
     result = evaluate_coding_failure(observation(canonical_github_refs=()))
     assert result.disposition is LessonDisposition.INSUFFICIENT_EVIDENCE
+    assert result.reason_codes == ("canonical-reference-missing",)
 
 
 def test_missing_evidence_ref_is_insufficient():
     result = evaluate_coding_failure(observation(evidence_refs=()))
     assert result.disposition is LessonDisposition.INSUFFICIENT_EVIDENCE
+    assert result.reason_codes == ("evidence-reference-missing",)
 
 
 def test_reusable_flag_false_prevents_persistence():
@@ -315,3 +321,27 @@ def test_authority_flags_cannot_be_injected_into_result():
             proposal=result.proposal,
             authority_created=True,
         )
+
+
+def test_exact_existing_budget_does_not_block_unrelated_valid_catalog():
+    obs = observation()
+    entries = tuple(existing_from(observation(failure_signature=f"Other failure {i}"))
+                    for i in range(MAX_EXISTING_LESSONS))
+    assert evaluate_coding_failure(obs, entries).disposition is LessonDisposition.REUSABLE_NEW
+
+
+def test_recurrence_preserves_new_canonical_reference_and_reported_limits():
+    from agent_memory_context_manager.coding_failure_learning import MAX_RECURRENCE_COUNT
+
+    old_obs = observation(canonical_github_refs=("docs/old.md",))
+    obs = replace(old_obs, canonical_github_refs=("docs/verified.md",))
+    existing = existing_from(old_obs)
+    result = evaluate_coding_failure(obs, (existing,))
+    assert result.proposal.canonical_github_refs == ("docs/old.md", "docs/verified.md")
+    assert evaluate_coding_failure(obs, (existing, existing)).reason_codes == (
+        "duplicate-existing-identity",
+    )
+    exhausted = replace(existing, recurrence_count=MAX_RECURRENCE_COUNT)
+    assert evaluate_coding_failure(obs, (exhausted,)).reason_codes == (
+        "recurrence-count-exhausted",
+    )

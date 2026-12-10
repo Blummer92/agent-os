@@ -1377,6 +1377,10 @@ def test_ckr11_valid_opaque_cursor_is_forwarded_verbatim_and_page_two_selected(p
     assert provider.received_cursors == [None, cursor]
     assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     assert result.selected_lesson_ids == ("LL-42",)
+    assert result.retrieval_diagnostics["selection_basis"] == (
+        "identity-scoped" if path else "generic-unique"
+    )
+    assert result.retrieval_diagnostics["best_bucket_tied_identities"] == 1
     assert "lesson-read-incomplete" not in result.selection_reason_codes
 
 

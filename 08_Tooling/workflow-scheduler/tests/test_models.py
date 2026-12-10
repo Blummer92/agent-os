@@ -116,13 +116,14 @@ def test_task_failure_records_exact_error_and_clears_local_lease(is_transient, s
     assert task.retry_count == 1
 
 
-def test_task_schedule_retry_debits_attempt_and_preserves_error():
+def test_task_schedule_retry_debits_attempt_and_preserves_error(monkeypatch):
+    monkeypatch.setattr("workflow_scheduler.models.task.utc_now", lambda: TICK)
     task = task_model(retry_count=1)
     task.mark_failed("Test error", is_transient=True)
     task.schedule_retry(delay_seconds=30)
     assert task.status is TaskStatus.RETRY_SCHEDULED
     assert task.retry_count == 2
-    assert task.next_retry_at is not None
+    assert task.next_retry_at == TICK + timedelta(seconds=30)
     assert task.payload == {"error": "Test error"}
 
 
@@ -451,3 +452,13 @@ def test_task_terminal_call_is_not_repeated_from_a_public_transition(method, arg
         transition(*args)
     assert task.payload == expected
     assert task.updated_at == stamp
+
+
+def test_workflow_accepts_frozen_exact_completion_evidence():
+    plan = plan_model(tasks=["a", "b"], dependencies={"b": ["a"]})
+    plan.mark_running(at=TICK)
+    try:
+        plan.mark_completed(completed_task_ids=frozenset({"b", "a"}), at=TICK)
+    except ValueError as exc:
+        raise AssertionError("valid immutable completion evidence was refused") from exc
+    assert plan.status is WorkflowStatus.COMPLETED

@@ -224,3 +224,7 @@ def test_wrong_type_provider_status_cannot_certify_a_completed_stream():
     assert classify_stream(_obs(job_status=None)) == "REJECT_SCHEMA"
     assert classify_stream(_obs(step_outcome=[])) == "REJECT_SCHEMA"
     assert classify_stream(_obs(job_conclusion=None)) == "REJECT_JOB_NOT_SUCCESS"
+
+
+def test_reused_stream_requires_source_evidence():
+    assert classify_stream(_obs(obligation="reused")) == "REUSED_SOURCE_REQUIRED"

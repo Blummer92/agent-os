@@ -103,3 +103,14 @@ def test_pytest9_subtests_raise_tests_attribute_without_extra_elements(tmp_path)
     if int(suite.attrib["tests"]) == 1:
         pytest.skip("this pytest does not count subtests in the tests attribute")
     assert node_ids(report.read_bytes()) == {"test_sub.T::test_sub"}
+
+
+def test_junit_outcomes_preserve_failed_identity_and_observed_count():
+    from scripts.agent_os_ci_junit_diff import junit_outcomes
+
+    xml = b'<testsuite name="pytest" tests="2" failures="1" errors="0" skipped="0"><testcase classname="suite" name="failed"><failure/></testcase></testsuite>'
+    result = junit_outcomes(xml)
+    assert result == {
+        "tests": 1, "failures": 1, "errors": 0, "skipped": 0,
+        "failed_nodes": ["suite::failed"],
+    }
