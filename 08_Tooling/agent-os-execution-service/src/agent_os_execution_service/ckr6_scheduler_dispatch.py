@@ -90,6 +90,11 @@ def run_admitted_coding_stage(
         provider_invoke=guarded_invoke,
         verify_result=verify_result,
     )
+    # Preserve the old pre-claim currentness checks as well as the additional
+    # last-moment check inside guarded_invoke. A refusal must not reserve a
+    # previously unclaimed production task.
+    if prewrite_decision(event, transport=transport, reader=reader) != receipt:
+        raise CodingDispatchBlocked("ckr6-scheduler-admission-stale")
     return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
 
 
