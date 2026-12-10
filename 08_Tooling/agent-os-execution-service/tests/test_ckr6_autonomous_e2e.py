@@ -1136,3 +1136,26 @@ def test_trusted_completion_cannot_override_manual_denial():
         manual, env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
         repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A,
         protected_completion=unexpected) == manual
+
+
+def test_expired_uncertain_dispatch_reservation_cannot_relaunch(world):
+    registered(world)
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=int(world.now[0].timestamp()),
+    )
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.record_dispatch(
+        repository=REPO, pr_number=PR, head_sha=A,
+        now=now, until=now + 30, max_dispatches=10,
+    )
+    world.tick(120)
+    reopened = DurableHeadDispatcher(world.state / "heads.db")
+    later = int(world.now[0].timestamp())
+    assert reopened.due_stage(repository=REPO, pr_number=PR, now=later) is None
+    with pytest.raises(DispatchBlocked, match="already-dispatched"):
+        reopened.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=later, until=later + 30, max_dispatches=10,
+        )
+    assert world.gh.dispatches == []

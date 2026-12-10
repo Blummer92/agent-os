@@ -239,7 +239,7 @@ class DurableHeadDispatcher:
         head, status, lease, due, has_receipt, dispatched = row
         if due > now or (status in ("working", "publishing") and lease > now):
             return None
-        if not has_receipt and dispatched > now:
+        if not has_receipt and dispatched != 0:
             return None  # a producer run was already requested for this head
         return head, ("publish" if has_receipt else "produce")
 
@@ -268,7 +268,9 @@ class DurableHeadDispatcher:
             if row is None or row[1] != head_sha or row[2] not in ("pending", "working") or row[7] is not None:
                 raise DispatchBlocked("ckr6-dispatch-state-changed")
             seq, _, status, dispatches, reserved, retry, lease, _ = row
-            if reserved > now:
+            if reserved != 0:
+                # A timed-out GitHub workflow_dispatch can have been accepted.
+                # Expiry is not evidence of failure: reconcile before retry.
                 raise DispatchBlocked("ckr6-dispatch-already-dispatched")
             if retry > now or (status == "working" and lease > now):
                 raise DispatchBlocked("ckr6-dispatch-state-changed")
