@@ -230,6 +230,10 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_production_e2e.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_production_journal.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_launch_guidance.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_lifecycle.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_lifecycle_simulation.py \
             tests/test_agent_os_trusted_status_publisher.py \
             tests/test_agent_os_trusted_status_publisher_negative_controls.py
       - name: Run protected Notion publisher, novel create and receipt recovery regressions
