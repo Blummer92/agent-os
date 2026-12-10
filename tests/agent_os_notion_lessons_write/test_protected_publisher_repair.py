@@ -393,8 +393,10 @@ def test_malformed_record_does_not_starve_later_events(monkeypatch, protected):
     open(slot, "wb").write(b"{not json")
 
     assert publish() == "learning-publication-unconfirmed"
-    assert [k for k, _ in seen] == [key(1), key(2), key(3)]
-    assert dict(seen)[key(2)] == "learning-publication-unconfirmed"
+    # The routing precheck now rejects a malformed private record *before*
+    # invoking either writer; the original event remains unresolved.
+    assert [k for k, _ in seen] == [key(1), key(3)]
+    assert key(2) not in dict(seen)
     assert dict(seen)[key(3)] != "learning-publication-unconfirmed"
     assert transport.counts() == (1, 1)  # only the intact first event created
 
