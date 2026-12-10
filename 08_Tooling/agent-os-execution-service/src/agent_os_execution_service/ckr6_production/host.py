@@ -531,7 +531,18 @@ class TrustedCoderHost:
             return "learning-intake-unavailable"
         if self._service.mode.current() is Ckr6Mode.OFF:
             return "learning-host-disabled"
-        status = intake.after_task(metadata)
+        # Use only the host's own consumed task-start receipt to establish
+        # a completed knowledge gap. Worker output or a guessed absence cannot
+        # turn into evidence, and no-match never authorizes coding or Notion.
+        with self._lock:
+            session = self._sessions.get(metadata.task_id)
+        no_match = (
+            session.observation
+            if session is not None and session.metadata == metadata
+            and session.observation.completed_no_match
+            else None
+        )
+        status = intake.after_task(metadata, trusted_no_match=no_match)
         with self._lock:
             self.events.append((status, metadata.task_id))
         return status
