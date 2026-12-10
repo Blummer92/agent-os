@@ -132,6 +132,7 @@ def test_known_identity_becomes_recurrence_without_duplicate_create():
     assert result.disposition is LessonDisposition.REUSABLE_RECURRENCE
     assert result.proposal.operation == "increment-recurrence"
     assert result.proposal.proposed_recurrence_count == 4
+    assert result.proposal.recurrence_evidence == ("issue:#1200/pr:1201", *obs.evidence_refs)
 
 
 def test_materially_different_guardrail_stays_distinct():
@@ -279,6 +280,7 @@ def test_existing_stale_recurrence_fails_closed():
     )
     assert result.disposition is LessonDisposition.MANUAL_REVIEW
     assert result.to_coding_knowledge_candidate() is None
+    assert result.reason_codes == ("existing-lesson-not-current",)
 
 
 def test_missing_canonical_ref_is_insufficient():
