@@ -943,7 +943,7 @@ def test_no_match_with_nonreusable_qa_stages_no_lesson_proposal(tmp_path):
     candidate = {**outcome.candidate, "signal": "ordinary-pass"}
     finding = replace(outcome, candidate=candidate, issue_start_observation=_complete_no_match_observation())
     host = service.host(read_verified_learning_outcome=lambda _: finding)
-    assert host.after_verified_qa(meta()) == "learning-proposal-staged"
+    assert host.after_verified_qa(meta()) == "learning-outcome-recorded"
     files = list(Path(service.config.journal_dir).glob("learning-*.json"))
     assert len(files) == 1
     key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
