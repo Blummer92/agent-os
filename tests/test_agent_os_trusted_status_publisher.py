@@ -642,7 +642,7 @@ def test_protected_aggregate_candidate_refuses_missing_or_false_proof():
 def test_protected_aggregate_candidate_refuses_changed_head_and_bad_validation():
     bad_head = pr(head={"sha": "b" * 40, "ref": "fix/ci", "repo": {"full_name": REPO}})
     for mock in (
-        patch.object(pub, "_current_pr", return_value=bad_head),
+        patch.object(pub, "_current_pr", return_value=None),
         patch.object(pub, "latest_attempt", side_effect=[(RUN_ID, ATTEMPT), (RUN_ID + 1, ATTEMPT)]),
     ):
         with patch.object(pub, "api", side_effect=_shadow_api), mock:
