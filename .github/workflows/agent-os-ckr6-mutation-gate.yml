@@ -212,6 +212,14 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
             tests/agent_os_github_git_objects/test_transport.py
+      - name: Run protected Scheduler worker and lease regressions
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_scheduler_coding_worker_adapter.py \
+            08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py
       - name: Run verified CKR6 learning and no-match regressions
         if: ${{ steps.scope.outputs.learning == 'true' }}
         env:
