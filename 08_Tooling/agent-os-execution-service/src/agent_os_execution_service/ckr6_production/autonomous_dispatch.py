@@ -38,6 +38,17 @@ class HeadClaim:
     receipt: bytes | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class _DispatchReservation:
+    seq: int
+    repository: str
+    pr_number: int
+    head_sha: str
+    generation: int
+    count: int
+    deadline: int
+
+
 class DurableHeadDispatcher:
     """Single protected queue shared by all trusted workers, not runner-local."""
 
@@ -239,18 +250,18 @@ class DurableHeadDispatcher:
         head, status, lease, due, has_receipt, dispatched = row
         if due > now or (status in ("working", "publishing") and lease > now):
             return None
-        if not has_receipt and dispatched > now:
-            return None  # a producer run was already requested for this head
+        if not has_receipt and dispatched:
+            return None  # unresolved dispatch intent cannot automatically relaunch
         return head, ("publish" if has_receipt else "produce")
 
     def record_dispatch(self, *, repository: str, pr_number: int, head_sha: str,
-                        now: int, until: int, max_dispatches: int) -> None:
+                        now: int, until: int, max_dispatches: int) -> _DispatchReservation:
         """Atomically reserve ONE producer dispatch before provider I/O.
 
         due_stage is advisory. All admission checks must be repeated under
         BEGIN IMMEDIATE so concurrent webhooks/recovery workers cannot both
-        dispatch after observing the same pending head. An expired reservation
-        can be retried, but a stale head or an active producer lease cannot.
+        dispatch after observing the same pending head. A potentially accepted
+        provider dispatch cannot be retried solely on timer expiry.
         """
         self._target(repository, pr_number, head_sha)
         self._now(now)
@@ -261,15 +272,17 @@ class DurableHeadDispatcher:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute(
                 """SELECT seq,head_sha,status,dispatches,dispatched_until,
-                          next_retry,lease_until,receipt
+                          next_retry,lease_until,receipt,generation
                    FROM head_attempts WHERE repository=? AND pr_number=?
                    ORDER BY seq DESC LIMIT 1""",
                 (repository, pr_number)).fetchone()
             if row is None or row[1] != head_sha or row[2] not in ("pending", "working") or row[7] is not None:
                 raise DispatchBlocked("ckr6-dispatch-state-changed")
-            seq, _, status, dispatches, reserved, retry, lease, _ = row
+            seq, _, status, dispatches, reserved, retry, lease, _, generation = row
             if reserved > now:
                 raise DispatchBlocked("ckr6-dispatch-already-dispatched")
+            if reserved:
+                raise DispatchBlocked("ckr6-dispatch-prior-dispatch-unconfirmed")
             if retry > now or (status == "working" and lease > now):
                 raise DispatchBlocked("ckr6-dispatch-state-changed")
             if dispatches >= max_dispatches:
@@ -279,6 +292,28 @@ class DurableHeadDispatcher:
             con.execute(
                 "UPDATE head_attempts SET dispatched_until=?,dispatches=? WHERE seq=?",
                 (until, dispatches + 1, seq))
+            con.execute("COMMIT")
+        return _DispatchReservation(seq, repository, pr_number, head_sha,
+                                    generation, dispatches + 1, until)
+
+    def _release_undispatched(self, reservation: _DispatchReservation, *, now: int) -> None:
+        """Release only this exact still-current intent before dispatch API I/O."""
+        if type(reservation) is not _DispatchReservation:
+            raise DispatchBlocked("ckr6-dispatch-reservation-invalid")
+        self._now(now)
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(
+                """UPDATE head_attempts SET dispatched_until=0,dispatches=dispatches-1,
+                       next_retry=MAX(next_retry,?)
+                   WHERE seq=? AND repository=? AND pr_number=? AND head_sha=?
+                       AND generation=? AND dispatches=? AND dispatched_until=?
+                       AND status IN ('pending','working') AND receipt IS NULL
+                       AND seq=(SELECT MAX(seq) FROM head_attempts WHERE repository=? AND pr_number=?)""",
+                (now + 30, reservation.seq, reservation.repository, reservation.pr_number,
+                 reservation.head_sha, reservation.generation, reservation.count,
+                 reservation.deadline, reservation.repository, reservation.pr_number),
+            )
             con.execute("COMMIT")
 
     def claim(self, *, repository: str, pr_number: int, now: int,
