@@ -1309,3 +1309,46 @@ def test_protected_coding_rejects_unapproved_child_even_when_head_verified(world
         assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
     finally:
         repository.close()
+
+
+def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world):
+    registered(world)
+    received = []
+
+    def on_head(proof):
+        received.append((proof.pr_number, proof.head_sha))
+        if len(received) == 1:
+            raise RuntimeError("coding service temporarily unavailable")
+
+    world.host._on_verified_head = on_head
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert received == []
+    world.run_producer()
+    assert received == []
+    world.tick()
+    outcome = world.host.reconcile()[0]
+    assert outcome.state == "coding-continuation-pending"
+    assert received == [(PR, A)]
+    # Completion is still durably recorded and original worker claim has
+    # not been consumed by the event; a later host tick wakes it again.
+    resumed = world.host.reconcile()[0]
+    assert resumed.state == "coding-continuation-reconciled"
+    assert received == [(PR, A), (PR, A)]
+
+
+def test_host_never_wakes_coding_before_verified_ckr6_or_after_revocation(world):
+    approval = registered(world)
+    received = []
+    world.host._on_verified_head = received.append
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert received == []
+    world.run_producer()
+    assert received == []
+    world.tick()
+    outcome = world.host.reconcile()[0]
+    assert outcome.state == "verified-current-head"
+    assert len(received) == 1
+    world.authorize(approval, active=False)
+    world.tick()
+    world.host.reconcile()
+    assert len(received) == 1
