@@ -35,6 +35,7 @@ class EnrollmentPatch:
     catalog_source: str
     relevance_source: str
     manifest_bytes: bytes
+    reviewed_draft: dict
     publication_authorized: bool = False
     activation_authorized: bool = False
 
@@ -220,4 +221,5 @@ def prepare_reviewed_enrollment(
     # Verify the candidate is a one-entry extension, never a reassignment.
     if _manifest(raw) != snapshot["entry_sha256"]:
         raise EnrollmentBlocked("enrollment-generated-manifest-invalid")
-    return EnrollmentPatch(request_id, digest, new_catalog, new_relevance, raw)
+    return EnrollmentPatch(request_id, digest, new_catalog, new_relevance, raw,
+                           dict(validated["properties"]))
