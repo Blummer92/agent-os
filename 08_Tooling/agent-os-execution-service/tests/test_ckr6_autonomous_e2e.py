@@ -1451,3 +1451,117 @@ def test_coding_launch_rechecks_currentness_after_durable_claim(
         assert repository.get_task(request.task_id).status is not TaskStatus.COMPLETED
     finally:
         repository.close()
+
+
+
+def test_versioned_dispatch_store_migrates_existing_legacy_rows(tmp_path):
+    """Upgrade a real prior-schema store without re-authorizing old dispatches."""
+    import sqlite3
+
+    folder = tmp_path / "protected"
+    folder.mkdir(mode=0o700)
+    file = folder / "heads.db"
+    with sqlite3.connect(file) as con:
+        con.execute("""CREATE TABLE head_attempts(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
+            head_sha TEXT NOT NULL, status TEXT NOT NULL,
+            generation INTEGER NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            lease_until INTEGER NOT NULL DEFAULT 0,
+            next_retry INTEGER NOT NULL DEFAULT 0,
+            dispatched_until INTEGER NOT NULL DEFAULT 0,
+            dispatches INTEGER NOT NULL DEFAULT 0,
+            receipt BLOB,
+            UNIQUE(repository, pr_number, head_sha))""")
+        con.execute(
+            """INSERT INTO head_attempts
+               (repository, pr_number, head_sha, status, dispatched_until, dispatches)
+               VALUES (?, ?, ?, 'pending', 100, 1)""",
+            (REPO, PR, A),
+        )
+    file.chmod(0o600)
+    queue = DurableHeadDispatcher(file)
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-unclaimed-reconcile-required"):
+        queue.due_stage(repository=REPO, pr_number=PR, now=200)
+    with sqlite3.connect(file) as con:
+        cols = [row[1] for row in con.execute("PRAGMA table_info(head_attempts)")]
+        assert "producer_claim_dispatch" in cols
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert con.execute(
+            "SELECT producer_claim_dispatch, dispatches, dispatched_until FROM head_attempts"
+        ).fetchone() == (1, 1, 100)
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-prior-dispatch-unconfirmed"):
+        queue.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=200, until=300, max_dispatches=10,
+        )
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-already-exists"):
+        queue.bootstrap()
+
+
+def test_unsupported_dispatch_store_schema_fails_closed(tmp_path):
+    import sqlite3
+
+    folder = tmp_path / "protected"
+    folder.mkdir(mode=0o700)
+    file = folder / "heads.db"
+    with sqlite3.connect(file) as con:
+        con.execute("CREATE TABLE head_attempts(seq INTEGER PRIMARY KEY, unknown TEXT)")
+    file.chmod(0o600)
+    queue = DurableHeadDispatcher(file)
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-schema-unsupported"):
+        queue.due_stage(repository=REPO, pr_number=PR, now=10)
+    with sqlite3.connect(file) as con:
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert [v[1] for v in con.execute("PRAGMA table_info(head_attempts)")] == ["seq", "unknown"]
+
+
+def test_expired_unclaimed_dispatch_requires_operator_recovery_or_new_head(world):
+    """Never retry a provider call of unknown acceptance on lease expiry."""
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 1
+    world.tick(3600)
+    blocked = world.host.reconcile()[0]
+    assert (blocked.state, blocked.reason) == (
+        "blocked", "ckr6-dispatch-unclaimed-reconcile-required",
+    )
+    assert len(world.gh.dispatches) == 1
+    # The authorized forward head fences the old one. Never revive head A.
+    world.gh.head = B
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 2
+    with world.host._dispatcher._connect() as con:
+        rows = con.execute(
+            "SELECT head_sha, status, dispatches FROM head_attempts ORDER BY seq"
+        ).fetchall()
+    assert rows == [(A, "superseded", 1), (B, "pending", 1)]
+
+
+def test_coding_request_using_current_head_as_base_is_rejected(world, tmp_path):
+    from dataclasses import replace
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from workflow_scheduler.models import TaskStatus
+
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    called = []
+    try:
+        wrong_base = replace(request, base_sha=B)
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="worker-binding-mismatch"):
+            dispatch.run_verified_head_coding_stage(
+                service=world.host, pr_number=PR, head_sha=B,
+                scheduler_claim=claim, worker_request=wrong_base,
+                repository=repository,
+                provider_invoke=lambda bound: called.append(bound),
+                verify_result=lambda *_: True,
+            )
+        assert called == []
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+    finally:
+        repository.close()
