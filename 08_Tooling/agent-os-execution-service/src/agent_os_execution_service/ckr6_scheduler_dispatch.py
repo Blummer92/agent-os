@@ -108,11 +108,13 @@ def run_verified_head_coding_stage(
     Failed-repair operations retain their separate exact-attempt preflight.
     """
     from .ckr6_production.autonomous_aggregate import AggregateReceipt
-    from .ckr6_production.task_approval import ScopedTaskApproval
+    from .ckr6_production.autonomous_service import Ckr6AutonomyService
+    from .ckr6_production.task_approval import ScopedTaskApproval, task_approval_identity
     from .coding_worker_contract import CodingWorkerOperation
     from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
 
-    if (not callable(provider_invoke) or not callable(verify_result)
+    if (type(service) is not Ckr6AutonomyService
+            or not callable(provider_invoke) or not callable(verify_result)
             or type(worker_request) is not CodingWorkerRequest
             or worker_request.operation is CodingWorkerOperation.REPAIR
             or type(scheduler_claim) is not dict
@@ -133,7 +135,7 @@ def run_verified_head_coding_stage(
                 or proof.pr_number != approval.pr_number
                 or proof.head_sha != head_sha
                 or proof.issue_number != approval.issue_number
-                or proof.task_approval_id == ""
+                or proof.task_approval_id != task_approval_identity(approval)
                 or proof.status not in {"sufficient", "not-needed"}
                 or approval.task_id != worker_request.task_id
                 or scheduler_claim["repository"] != proof.repository
@@ -144,7 +146,9 @@ def run_verified_head_coding_stage(
                 or scheduler_claim["request_id"] != worker_request.request_id
                 or worker_request.repository != proof.repository
                 or worker_request.base_sha != head_sha
-                or worker_request.issue_or_handoff_identity != str(proof.issue_number)
+                or worker_request.issue_or_handoff_identity not in {
+                    str(proof.issue_number), f"issue:{proof.issue_number}",
+                }
                 or not set(worker_request.allowed_paths) <= set(approval.allowed_paths)):
             raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
 
