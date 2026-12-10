@@ -11,10 +11,13 @@ import json
 import re
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
-_SAFE_PATH = re.compile(r"[A-Za-z0-9._/@+-]+\Z")
 _PROTECTED = (
-    ".github/", "00_Governance/", "scripts/agent_os_execution_interface/",
+    ".github/", "00_Governance/", "01_Shared_Standards/",
+    "02_Agent_Overlays/", "04_Registry/",
+    "scripts/agent_os_execution_interface/",
     "scripts/agent_os_notion_lessons_write/",
+    "scripts/agent_os_remote_validation/",
+    "scripts/agent_os_issue_acceptance/",
     "08_Tooling/workflow-scheduler/src/workflow_scheduler/",
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/",
 )
@@ -24,6 +27,13 @@ _TESTS = (
 )
 _EXEC_SUFFIX = (".py", ".sh", ".js", ".ts", ".tsx", ".yml", ".yaml", ".toml", ".json")
 _DOC_SUFFIX = (".md", ".rst", ".txt")
+# Standalone fallback; the existing canonical rule map owns aggregate paths
+# when the validation projection composes the two selectors.
+_CONFIGURATION_PATHS = frozenset({
+    "AGENTS.md", "requirements-dev.txt",
+    "scripts/ci-python-quality-requirements.txt",
+    "pyproject.toml", "pytest.ini", "cloudbuild.yaml",
+})
 _HIGH = ("regression", "integration", "concurrency", "fault-injection", "mutation",
          "security", "independent-qa")
 _MEDIUM = ("regression", "integration", "independent-qa")
@@ -38,6 +48,9 @@ class QaRiskRequest:
     changed_paths: tuple[str, ...]
     prior_failure_ids: tuple[str, ...] = ()
     mutation_survivors: int = 0
+    # Authenticated Git diff rename records: (previous_filename, filename).
+    # The caller must retain both names; this pure selector cannot query Git.
+    renames: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +63,7 @@ class QaRiskPlan:
     capabilities: tuple[str, ...]
     reasons: tuple[str, ...]
     changed_paths: tuple[str, ...]
+    renames: tuple[tuple[str, str], ...] = ()
     execution_authorized: bool = field(default=False, init=False)
     independent_qa_passed: bool = field(default=False, init=False)
     acceptance_authorized: bool = field(default=False, init=False)
@@ -61,16 +75,70 @@ def _paths(values: object) -> tuple[str, ...]:
     seen: set[str] = set()
     for value in values:
         if (
-            type(value) is not str or len(value) > 240 or not value
+            type(value) is not str or not value
+            or not value.isprintable() or len(value.encode("utf-8")) > 4096
             or value.startswith(("/", "~", "./")) or "//" in value
-            or any(part in {"", ".", ".."} for part in value.split("/"))
-            or _SAFE_PATH.fullmatch(value) is None
+            or "\\" in value
+            or any(
+                part in {"", ".", "..", ".git"}
+                or len(part.encode("utf-8")) > 255
+                for part in value.split("/")
+            )
         ):
             raise ValueError("qa-path-invalid")
         if value in seen:
             raise ValueError("qa-path-duplicate")
         seen.add(value)
     return tuple(sorted(seen))
+
+
+def _renames(values: object, paths: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
+    """Require complete, bound Git rename evidence (previous, current)."""
+    if type(values) is not tuple or len(values) > _MAX_PATHS:
+        raise ValueError("qa-renames-invalid")
+    if any(
+        type(item) is not tuple or len(item) != 2
+        or any(type(v) is not str for v in item)
+        for item in values
+    ):
+        raise ValueError("qa-renames-invalid")
+    sources = _paths(tuple(item[0] for item in values)) if values else ()
+    targets = tuple(item[1] for item in values)
+    if (
+        len(set(targets)) != len(targets)
+        or any(dst not in paths or src == dst for src, dst in values)
+        or len(paths) + len(sources) > _MAX_PATHS
+    ):
+        raise ValueError("qa-renames-invalid")
+    return tuple(sorted(values))
+
+
+def _is_test_path(path: str) -> bool:
+    return (
+        path.startswith(_TESTS) or "/tests/" in path
+        or "/__tests__/" in path or path.startswith("__tests__/")
+    )
+
+
+def _is_configuration(path: str, rule_map: dict[str, object] | None) -> bool:
+    filename = path.rsplit("/", 1)[-1]
+    if (
+        path in _CONFIGURATION_PATHS or filename == "AGENTS.md"
+        or (filename.startswith("requirements") and filename.endswith(".txt"))
+        or filename.endswith(("-requirements.txt", "_requirements.txt"))
+    ):
+        return True
+    if rule_map is None:
+        return False
+    if type(rule_map) is not dict:
+        raise ValueError("qa-canonical-rule-map-invalid")
+    exact, prefixes = rule_map.get("aggregate_paths"), rule_map.get("aggregate_prefixes")
+    if (
+        type(exact) is not list or type(prefixes) is not list
+        or any(type(v) is not str for v in exact + prefixes)
+    ):
+        raise ValueError("qa-canonical-rule-map-invalid")
+    return path in exact or path.startswith(tuple(prefixes))
 
 
 def _failures(values: object) -> tuple[str, ...]:
@@ -85,7 +153,9 @@ def _failures(values: object) -> tuple[str, ...]:
     return tuple(sorted(set(values)))
 
 
-def select_qa_risk(request: QaRiskRequest) -> QaRiskPlan:
+def select_qa_risk(
+    request: QaRiskRequest, *, rule_map: dict[str, object] | None = None,
+) -> QaRiskPlan:
     """Require stricter QA for protected or previously failing changes.
 
     A trusted caller must authenticate the inputs; this pure function cannot
@@ -100,23 +170,26 @@ def select_qa_risk(request: QaRiskRequest) -> QaRiskPlan:
     ):
         raise ValueError("qa-head-unverified")
     paths = _paths(request.changed_paths)
+    renames = _renames(request.renames, paths)
+    risk_paths = tuple(sorted(set(paths + tuple(src for src, _ in renames))))
     failures = _failures(request.prior_failure_ids)
     if type(request.mutation_survivors) is not int or request.mutation_survivors < 0:
         raise ValueError("qa-mutation-evidence-invalid")
 
     reasons: set[str] = set()
-    if any(p.startswith(_PROTECTED) for p in paths):
+    if any(p.startswith(_PROTECTED) for p in risk_paths):
         reasons.add("protected-execution-or-governance-surface")
-    if any(p.startswith(_TESTS) for p in paths):
+    if any(_is_test_path(p) for p in risk_paths):
         reasons.add("test-contract-changed")
+    if any(_is_configuration(p, rule_map) for p in risk_paths):
+        reasons.add("configuration-or-agent-contract-changed")
     if failures:
         reasons.add("prior-failure-requires-reverification")
     if request.mutation_survivors:
         reasons.add("surviving-mutations-require-adversarial-qa")
-    docs_only = all(p.endswith(_DOC_SUFFIX) for p in paths)
-    executable = any(p.endswith(_EXEC_SUFFIX) for p in paths)
+    docs_only = all(p.endswith(_DOC_SUFFIX) for p in risk_paths)
     # Unknown files must not be masked by a recognized executable in the same change set.
-    if any(not p.endswith(_DOC_SUFFIX + _EXEC_SUFFIX) for p in paths):
+    if any(not p.endswith(_DOC_SUFFIX + _EXEC_SUFFIX) for p in risk_paths):
         reasons.add("unknown-file-surface")
 
     if reasons:
@@ -131,6 +204,7 @@ def select_qa_risk(request: QaRiskRequest) -> QaRiskPlan:
     payload = {
         "repository": request.repository, "base_sha": request.base_sha,
         "head_sha": request.head_sha, "changed_paths": paths,
+        "renames": renames,
         "prior_failure_ids": failures, "mutation_survivors": request.mutation_survivors,
         "risk": risk, "capabilities": capabilities,
         "reasons": tuple(sorted(reasons)),
@@ -141,6 +215,7 @@ def select_qa_risk(request: QaRiskRequest) -> QaRiskPlan:
         repository=request.repository, base_sha=request.base_sha,
         head_sha=request.head_sha, risk=risk, capabilities=capabilities,
         reasons=tuple(sorted(reasons)), changed_paths=paths,
+        renames=renames,
     )
 
 
@@ -185,7 +260,7 @@ def project_qa_validation(
 
     if type(pull_request) is not int or pull_request <= 0:
         raise ValueError("qa-pr-binding-invalid")
-    risk = select_qa_risk(request)
+    risk = select_qa_risk(request, rule_map=rule_map)
     canonical = select_validation_plan(
         SelectionInput(
             repository=request.repository,

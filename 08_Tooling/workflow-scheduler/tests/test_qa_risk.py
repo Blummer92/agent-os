@@ -83,7 +83,7 @@ def test_path_order_does_not_change_plan():
 @pytest.mark.parametrize("bad", [
     ("/etc/shadow",), ("../outside",), ("docs//readme.md",),
     ("./docs/a.md",), ("x/./y.py",), ("x/../y.py",),
-    ("some bad path",), ("x.py", "x.py"), (),
+    ("bad\ncontrol",), ("x.py", "x.py"), (),
 ])
 def test_bad_paths_fail_closed(bad):
     with pytest.raises(ValueError, match="qa-path"):
@@ -155,3 +155,125 @@ def test_projection_rejects_unbound_pr(pr):
     with pytest.raises(ValueError, match="qa-pr-binding-invalid"):
         project_qa_validation(request(("src/a.py",)), pull_request=pr,
                               rule_map=load_rule_map())
+
+# Adversarial coverage for the QA findings on PR #4273.
+@pytest.mark.parametrize("path", [
+    "requirements-dev.txt",
+    "scripts/ci-python-quality-requirements.txt",
+    "AGENTS.md",
+    "08_Tooling/workflow-scheduler/AGENTS.md",
+    "02_Agent_Overlays/qa-test-agent.md",
+    "04_Registry/agent-inheritance-registry.md",
+    "scripts/agent_os_remote_validation/selector.py",
+    "scripts/agent_os_issue_acceptance/exact_file_draft_route.py",
+    "08_Tooling/notion-navigation-client/tests/test_registry.py",
+    "08_Tooling/agent-memory-context-manager/tests/test_lesson_preflight.py",
+    "05_Examples/ui-cross-platform-reference/tests/app.test.js",
+])
+def test_repaired_sensitive_or_nested_test_paths_are_high(path):
+    result = select_qa_risk(request((path,)))
+    assert result.risk == "high" and "security" in result.capabilities
+
+
+@pytest.mark.parametrize("path", [
+    "docs/README.md", "docs/release notes.md", "docs/日本語 README.md",
+    "docs/" + "a" * 235 + ".md",
+])
+def test_repaired_valid_document_filenames_stay_low(path):
+    assert select_qa_risk(request((path,))).risk == "low"
+
+
+@pytest.mark.parametrize("path", [
+    "foo/../bar.py", "foo//bar.py", "/root/file.py",
+    "foo\\bar.py", "docs/.git/config", "foo/\nbar.md",
+    "foo/" + "a" * 260 + ".md", "foo/\ud800bad.md",
+])
+def test_repaired_unsafe_paths_fail_closed(path):
+    with pytest.raises(ValueError, match="qa-path-invalid"):
+        select_qa_risk(request((path,)))
+
+
+def test_repaired_rename_source_escalates_protected_path():
+    source = "08_Tooling/workflow-scheduler/src/workflow_scheduler/critical.py"
+    result = select_qa_risk(request(
+        ("docs/archived.md",), renames=((source, "docs/archived.md"),),
+    ))
+    assert result.risk == "high"
+    assert result.changed_paths == ("docs/archived.md",)
+    assert result.renames == ((source, "docs/archived.md"),)
+
+
+def test_repaired_rename_source_escalates_nested_tests():
+    result = select_qa_risk(request(
+        ("docs/archived.md",),
+        renames=(("08_Tooling/notion-navigation-client/tests/check.py", "docs/archived.md"),),
+    ))
+    assert result.risk == "high"
+
+
+def test_repaired_code_rename_cannot_become_static():
+    result = select_qa_risk(request(
+        ("docs/renamed.md",), renames=(("src/previous.py", "docs/renamed.md"),),
+    ))
+    assert result.risk == "medium"
+
+
+def test_repaired_docs_rename_remains_low():
+    result = select_qa_risk(request(
+        ("docs/new.md",), renames=(("docs/old.md", "docs/new.md"),),
+    ))
+    assert result.risk == "low"
+
+
+def test_repaired_rename_changes_plan_identity_and_order_is_stable():
+    first = request(("docs/new.md", "docs/other.md"), renames=(
+        ("docs/old.md", "docs/new.md"),
+        ("docs/older.md", "docs/other.md"),
+    ))
+    second = request(("docs/other.md", "docs/new.md"), renames=(
+        ("docs/older.md", "docs/other.md"),
+        ("docs/old.md", "docs/new.md"),
+    ))
+    assert select_qa_risk(first) == select_qa_risk(second)
+    assert select_qa_risk(first).plan_id != select_qa_risk(
+        request(("docs/new.md", "docs/other.md"))
+    ).plan_id
+
+
+@pytest.mark.parametrize("renames", [
+    (("src/a.py", "docs/wrong.md"),),
+    (("docs/new.md", "docs/new.md"),),
+    (("docs/a.md", "docs/new.md"), ("docs/b.md", "docs/new.md")),
+    (("docs/a.md",),),
+])
+def test_repaired_incomplete_or_ambiguous_rename_fails_closed(renames):
+    with pytest.raises(ValueError, match="qa-renames-invalid"):
+        select_qa_risk(request(("docs/new.md",), renames=renames))
+
+
+def test_repaired_canonical_aggregate_config_escalates_risk():
+    from scripts.agent_os_remote_validation import load_rule_map
+    rules = load_rule_map()
+    assert select_qa_risk(
+        request(("requirements-dev.txt",)), rule_map=rules
+    ).risk == "high"
+    assert select_qa_risk(
+        request(("docs/README.md",)), rule_map=rules
+    ).risk == "low"
+
+
+def test_repaired_projection_preserves_static_high_risk_blocker():
+    from scripts.agent_os_remote_validation import load_rule_map
+    from workflow_scheduler.governance.qa_risk import project_qa_validation
+
+    projection = project_qa_validation(
+        request(
+            ("docs/archived.md",),
+            renames=(("scripts/agent_os_remote_validation/selector.py", "docs/archived.md"),),
+        ),
+        pull_request=4273, rule_map=load_rule_map(),
+    )
+    assert projection.risk_plan.risk == "high"
+    assert "qa-risk-exceeds-static-validation" in projection.blockers
+    assert projection.qa_passed is False
+    assert projection.execution_authorized is False
