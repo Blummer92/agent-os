@@ -147,12 +147,11 @@ def test_valid_ckr6_is_rechecked_before_next_stage(monkeypatch):
     assert outcome["admitted"] is True
     assert outcome["write_authorized"] is False
     assert outcome["worker_executed"] is False
-    assert calls == [HEAD, HEAD]
+    assert calls == [HEAD]
 
 
 def test_revocation_or_new_request_between_reads_blocks(monkeypatch):
-    decisions = iter([decision(), decision(request=702)])
-    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(decisions))
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision(request=702))
     outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
     assert outcome["admitted"] is False
 
@@ -165,8 +164,7 @@ def test_head_changes_after_ckr6_blocks(monkeypatch):
 
 
 def test_mismatched_request_identity_blocks_even_with_valid_status(monkeypatch):
-    answers = iter([decision(request=700), decision(request=999)])
-    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(answers))
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision(request=999))
     outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
     assert outcome["admitted"] is False
 
@@ -213,7 +211,7 @@ def test_ordering_prewrite_before_guarded_coding_callback(monkeypatch):
     result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
     if result["admitted"]:
         events.append("coding-callback")
-    assert events == ["ckr6-verified", "ckr6-verified", "coding-callback"]
+    assert events == ["ckr6-verified", "coding-callback"]
 
 
 @pytest.mark.parametrize("ckr_status", ["insufficient", "manual-review", "unavailable-safe-fallback"])
@@ -407,3 +405,42 @@ def test_producer_proof_unavailable_blocks(monkeypatch):
     assert result["admitted"] is False
     assert result["write_authorized"] is False
     assert result["reason"] == "prewrite-source-unavailable"
+
+
+def test_single_gate_evaluation_happens_after_producer_and_final_readbacks(monkeypatch):
+    observed = []
+    transport = FakeTransport()
+    previous_read = transport.read_comment
+
+    def record_read(identifier):
+        observed.append("comment")
+        return previous_read(identifier)
+
+    def producer(*_args, **_kwargs):
+        observed.append("producer")
+        return 900
+
+    def current_gate(**_kwargs):
+        observed.append("gate")
+        return decision()
+
+    transport.read_comment = record_read
+    monkeypatch.setattr(gate, "verify_producer", producer)
+    monkeypatch.setattr(gate.gate, "run_gate", current_gate)
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is True
+    assert observed.count("gate") == 1
+    assert observed.index("producer") < observed.index("gate")
+    assert observed[-1] == "gate"
+
+
+def test_late_new_request_refused_after_authenticated_producer(monkeypatch):
+    observed = []
+    monkeypatch.setattr(gate, "verify_producer",
+                        lambda *_a, **_k: observed.append("producer") or 900)
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_kw: observed.append("gate") or decision(request=702))
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-ckr6-changed"
+    assert observed == ["producer", "gate"]
