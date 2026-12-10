@@ -753,6 +753,52 @@ class SQLiteRepository:
                 conn.rollback()
                 raise
 
+    def read_unconfirmed_coding_worker_claim(
+        self, task_id: str, request_id: str, *, workflow_id: str,
+        owner: str, operation: str,
+    ) -> str | None:
+        """Read the original durable claim for a trusted recovery controller.
+
+        Callers must have independently reverified the protected owner grant
+        and exact PR head before requesting this opaque token. This is only
+        for read-only reconciliation; it never reserves or launches work.
+        """
+        if any(type(v) is not str or not v for v in (
+            task_id, request_id, workflow_id, owner, operation,
+        )):
+            return None
+        with self._lock:
+            row = self._get_connection().execute(
+                "SELECT workflow_id, owner, action, mode, production_ready, "
+                "status, payload, lease_lock, execution_claim_token "
+                "FROM tasks WHERE id = ? AND idempotency_key = ?",
+                (task_id, request_id),
+            ).fetchone()
+            if (row is None or row["workflow_id"] != workflow_id
+                    or row["owner"] != owner
+                    or row["action"] != "coding-worker:" + operation
+                    or row["mode"] != TaskMode.PRODUCTION.value
+                    or row["production_ready"] != 1
+                    or row["status"] != TaskStatus.RUNNING.value
+                    or not row["lease_lock"]
+                    or type(row["execution_claim_token"]) is not str
+                    or not row["execution_claim_token"]):
+                return None
+            try:
+                payload = json.loads(row["payload"])
+            except (TypeError, ValueError):
+                return None
+            if (type(payload) is not dict
+                    or set(payload) != {
+                        "coding_worker_request_id", "external_execution_state",
+                    }
+                    or payload["coding_worker_request_id"] != request_id
+                    or payload["external_execution_state"] not in (
+                        "unconfirmed", "dispatch_reserved",
+                    )):
+                return None
+            return row["execution_claim_token"]
+
     def has_unconfirmed_execution_claim(
         self, task_id: str, request_id: str, claim_token: str,
     ) -> bool:
