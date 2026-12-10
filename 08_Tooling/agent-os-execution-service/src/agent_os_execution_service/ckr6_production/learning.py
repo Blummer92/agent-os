@@ -53,7 +53,8 @@ class EngineeringLearningIntake:
     stage_once: Callable[[str, dict], bool]
     dispatch_staged: Callable[[str], str] | None = None
 
-    def after_task(self, metadata: TrustedTaskMetadata) -> str:
+    def after_task(self, metadata: TrustedTaskMetadata, *,
+                   trusted_no_match: TaskStartObservation | None = None) -> str:
         if len(metadata.linked_issue_numbers) != 1:
             return "learning-issue-binding-unavailable"
         try:
@@ -74,6 +75,14 @@ class EngineeringLearningIntake:
                 return "learning-evidence-binding-invalid"
             knowledge_gap = None
             observation = outcome.issue_start_observation
+            if trusted_no_match is not None:
+                if (
+                    type(trusted_no_match) is not TaskStartObservation
+                    or not trusted_no_match.completed_no_match
+                    or (observation is not None and observation != trusted_no_match)
+                ):
+                    return "learning-preflight-binding-invalid"
+                observation = trusted_no_match
             if observation is not None:
                 if type(observation) is not TaskStartObservation:
                     return "learning-preflight-binding-invalid"
