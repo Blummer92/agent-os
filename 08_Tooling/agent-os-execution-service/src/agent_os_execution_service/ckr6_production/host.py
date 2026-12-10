@@ -524,7 +524,8 @@ class TrustedCoderHost:
         finally:
             self._queue_metrics()
 
-    def _record_learning(self, metadata: TrustedTaskMetadata) -> str:
+    def _record_learning(self, metadata: TrustedTaskMetadata, *,
+                         expected_outcome=None) -> str:
         """Record verified learning using the one intake installed on this host."""
         intake = self._learning_intake
         if intake is None:
@@ -547,12 +548,14 @@ class TrustedCoderHost:
         status = intake.after_task(
             metadata, trusted_no_match=no_match,
             learning_enabled=lambda: self._service.mode.current() is not Ckr6Mode.OFF,
+            expected_outcome=expected_outcome,
         )
         with self._lock:
             self.events.append((status, metadata.task_id))
         return status
 
-    def after_verified_qa(self, metadata: TrustedTaskMetadata) -> str:
+    def after_verified_qa(self, metadata: TrustedTaskMetadata, *,
+                          expected_outcome=None) -> str:
         """Trusted-launcher QA completion, never a coding or publication grant.
 
         The launcher supplies the authenticated QA reader when composing the
@@ -563,7 +566,7 @@ class TrustedCoderHost:
         if type(metadata) is not TrustedTaskMetadata:
             raise TypeError("learning-task-metadata-invalid")
         metadata.validate()
-        return self._record_learning(metadata)
+        return self._record_learning(metadata, expected_outcome=expected_outcome)
 
     def _queue_metrics(self) -> None:
         service = self._service
