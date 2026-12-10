@@ -1161,7 +1161,7 @@ def _protected_coding_fixture(world, tmp_path, *, approved=True):
     request = CodingWorkerRequest(
         schema_version=CODING_WORKER_SCHEMA_VERSION,
         task_id="stage-b-1", repository=REPO,
-        issue_or_handoff_identity=f"issue:{ISSUE}", base_sha=B,
+        issue_or_handoff_identity=f"issue:{ISSUE}", base_sha=BASE,
         workspace_identity="isolated-work-b",
         operation=CodingWorkerOperation.IMPLEMENT,
         implementation_packet_source_identity="packet-stage-b-1",
