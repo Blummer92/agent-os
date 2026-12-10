@@ -588,9 +588,23 @@ def _require_bound_task(repository: Any, scheduler_claim: dict,
             task is not None and task.status is TaskStatus.RUNNING
             and task.lease_lock is not None
             and type(task.payload) is dict
-            and set(task.payload) == {
-                "coding_worker_request_id", "external_execution_state",
-            }
+            and set(task.payload) in (
+                {"coding_worker_request_id", "external_execution_state"},
+                {"coding_worker_request_id", "external_execution_state", "guidance_delivery"},
+            )
+            and (
+                "guidance_delivery" not in task.payload
+                or (
+                    type(task.payload["guidance_delivery"]) is dict
+                    and set(task.payload["guidance_delivery"]) == {
+                        "classification", "guidance_identity_sha256", "launch_context_sha256",
+                    }
+                    and task.payload["guidance_delivery"].get("classification") == LAUNCH_BOUND
+                    and _valid_hash(task.payload["guidance_delivery"].get("guidance_identity_sha256"))
+                    and _valid_hash(task.payload["guidance_delivery"].get("launch_context_sha256"))
+                    and task.payload.get("external_execution_state") == "dispatch_reserved"
+                )
+            )
             and task.payload.get("coding_worker_request_id") == worker_request.request_id
             and task.payload.get("external_execution_state") in (
                 "unconfirmed", "dispatch_reserved",
