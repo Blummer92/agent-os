@@ -523,3 +523,44 @@ def test_reviewed_uncertainty_never_falls_back_to_novel_create(protected, monkey
         novel_grant_is_current=lambda *_: True,
     ) == "learning-publication-unconfirmed"
     assert calls == ["reviewed"] and transport.counts() == (0, 0)
+
+
+def test_novel_route_refuses_changed_selected_journal_record(protected, monkeypatch):
+    """Novel as well as reviewed consumers must recheck the routing snapshot."""
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
+    monkeypatch.setattr(runtime, "_manifest", lambda _: {})
+    original_read = log.read_staged_learning
+    calls = []
+
+    def changed_between_reads(event_key):
+        current = original_read(event_key)
+        calls.append(event_key)
+        if event_key == EVENT and len(calls) >= 2 and current is not None:
+            current = deepcopy(current)
+            current["pr_number"] += 1
+        return current
+
+    monkeypatch.setattr(log, "read_staged_learning", changed_between_reads)
+    seen = []
+
+    def novel_consumer(config, key, **ports):
+        # The consumer's first private re-read is already rejected. A real
+        # consumer refuses the event before constructing a privileged client.
+        seen.append(ports["read_staged"](key))
+        return "learning-publication-unconfirmed"
+
+    monkeypatch.setattr(runtime, "consume_protected_novel_event", novel_consumer)
+    monkeypatch.setattr(runtime, "consume_protected_event",
+                        lambda *_a, **_kw: pytest.fail("wrong publication route"))
+    result = runtime.run_protected_publisher(
+        policy_is_current=lambda *_: True,
+        grant_is_current=lambda *_: True,
+        read_novel_qualification=lambda *_: object(),
+        novel_policy_is_current=lambda *_: True,
+        novel_grant_is_current=lambda *_: True,
+    )
+    assert result == "learning-publication-unconfirmed"
+    assert seen == [None]
+    assert transport.counts() == (0, 0)
