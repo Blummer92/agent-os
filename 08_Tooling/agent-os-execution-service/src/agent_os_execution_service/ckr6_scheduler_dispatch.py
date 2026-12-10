@@ -109,6 +109,7 @@ def _guided_invoke(
     carriage_now: Callable[[], GuidanceCarriage],
     preclaim: GuidanceCarriage,
     guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any],
+    record_launch: Callable[[CodingWorkerRequest, GuidanceCarriage], bool],
 ) -> Callable[[CodingWorkerRequest], CodingWorkerResult]:
     """A provider invocation that cannot start unless the launch carries exactly the current guidance.
 
@@ -125,8 +126,72 @@ def _guided_invoke(
         problem = verify_launch_guidance(launch[0], current.guidance, current.context_sha256)
         if problem is not None:
             raise CodingDispatchBlocked("ckr6-guidance-launch-" + problem)
+        # Prompt verification alone is not durable evidence. Fence the
+        # original reserved claim with text-free evidence before invoking
+        # any external provider. An ambiguous acknowledgement blocks launch.
+        if record_launch(bound, current) is not True:
+            raise CodingDispatchBlocked("ckr6-guidance-launch-record-unconfirmed")
         return launch[1]()
     return invoke
+
+
+def _record_guided_launch(repository: Any, scheduler_claim: dict[str, Any],
+                          request: CodingWorkerRequest,
+                          carriage: GuidanceCarriage) -> bool:
+    """Record only the validated launch prompt under the original held claim."""
+    if not carriage.guidance or carriage.binding() is None:
+        return False
+    token = repository.read_unconfirmed_coding_worker_claim(
+        request.task_id, request.request_id,
+        workflow_id=scheduler_claim["workflow_id"],
+        owner=scheduler_claim["owner"],
+        operation=request.operation.value,
+    )
+    return (token is not None and repository.record_coding_worker_guidance_launch(
+        request.task_id, request.request_id, token, carriage.binding(),
+    ))
+
+
+def _verified_recovery_identity(result: Mapping[str, Any]) -> str | None:
+    """Selection identity from authenticated CKR6 evidence, without a Notion read."""
+    if result.get("status") == "not-needed":
+        if result.get("selected_lessons") not in (None, []) or result.get("selected_lesson_ids") not in (None, [], ()):
+            raise CodingDispatchBlocked("ckr6-guidance-recovery-selection-invalid")
+        return None
+    if result.get("status") != "sufficient":
+        raise CodingDispatchBlocked("ckr6-guidance-recovery-status-invalid")
+    try:
+        selection = selection_from_verified_result(result)
+    except DeliveryRefused:
+        raise CodingDispatchBlocked("ckr6-guidance-recovery-selection-invalid") from None
+    return guidance_identity_sha256([(s.lesson_id, s.source_revision, s.guidance_sha256)
+                                    for s in selection])
+
+
+def _check_recovery_delivery(repository: Any, request: CodingWorkerRequest,
+                             verified_result: Mapping[str, Any]) -> dict[str, str] | None:
+    """Compare trusted selection with original launch evidence, never re-resolve Notion."""
+    expected_identity = _verified_recovery_identity(verified_result)
+    task = repository.get_task(request.task_id)
+    payload = task.payload if task is not None and type(task.payload) is dict else {}
+    recorded = payload.get("guidance_delivery")
+    if expected_identity is None:
+        if recorded is not None:
+            raise CodingDispatchBlocked("ckr6-guidance-recovery-unexpected-binding")
+        return None
+    if (type(recorded) is not dict
+            or set(recorded) != {
+                "classification", "guidance_identity_sha256", "launch_context_sha256",
+            }
+            or recorded.get("classification") != LAUNCH_BOUND
+            or recorded.get("guidance_identity_sha256") != expected_identity
+            or not _valid_hash(recorded.get("launch_context_sha256"))):
+        raise CodingDispatchBlocked("ckr6-guidance-recovery-binding-unconfirmed")
+    return dict(recorded)
+
+
+def _valid_hash(value: Any) -> bool:
+    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
 
 
 def _result_of(proof: Any) -> dict[str, Any]:
@@ -213,8 +278,12 @@ def run_admitted_coding_stage(
         preclaim_carriage = carriage_now()
         if preclaim_carriage.guidance and not callable(guided_launcher):
             raise CodingDispatchBlocked("ckr6-guided-provider-required")
-        invoke = (_guided_invoke(carriage_now, preclaim_carriage, guided_launcher)
-                  if preclaim_carriage.guidance else provider_invoke)
+        invoke = (_guided_invoke(
+            carriage_now, preclaim_carriage, guided_launcher,
+            lambda bound, current: _record_guided_launch(
+                repository, scheduler_claim, bound, current,
+            ),
+        ) if preclaim_carriage.guidance else provider_invoke)
 
     def require_current() -> None:
         # Re-read the owner selector, exact PR head, scope and CKR6 proof.
@@ -266,6 +335,18 @@ def run_admitted_coding_stage(
         if read_result is None or not callable(read_result):
             raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
         require_current()
+        recovery_binding = _check_recovery_delivery(
+            repository, worker_request, _authenticated_result(
+                receipt, event, transport, reader,
+            ),
+        )
+        adapter = require_claim_bound_worker(
+            receipt, event, scheduler_claim=scheduler_claim,
+            worker_request=worker_request,
+            provider_invoke=guarded_invoke,
+            verify_result=guarded_verify,
+            delivery_binding=recovery_binding,
+        )
         return adapter.reconcile(
             repository, claim_token=token, read_result=read_result,
         )
@@ -356,11 +437,22 @@ def run_verified_head_coding_stage(
         proof = require_current()[0]
         return _carriage(proof.status, _result_of(proof), guidance_reader)
 
-    preclaim_carriage = _carriage(preclaim[0].status, _result_of(preclaim[0]), guidance_reader)
-    if preclaim_carriage.guidance and not callable(guided_launcher):
-        raise CodingDispatchBlocked("ckr6-guided-provider-required")
-    invoke = (_guided_invoke(carriage_now, preclaim_carriage, guided_launcher)
-              if preclaim_carriage.guidance else provider_invoke)
+    from workflow_scheduler.models import TaskStatus
+    persisted_before = repository.get_task(worker_request.task_id)
+    recovering = persisted_before is not None and persisted_before.status is TaskStatus.RUNNING
+    if recovering:
+        # Restart recovery does not resolve mutable lesson text or make a new launch.
+        preclaim_carriage, invoke = GuidanceCarriage("reconcile-only"), provider_invoke
+    else:
+        preclaim_carriage = _carriage(preclaim[0].status, _result_of(preclaim[0]), guidance_reader)
+        if preclaim_carriage.guidance and not callable(guided_launcher):
+            raise CodingDispatchBlocked("ckr6-guided-provider-required")
+        invoke = (_guided_invoke(
+            carriage_now, preclaim_carriage, guided_launcher,
+            lambda bound, current: _record_guided_launch(
+                repository, scheduler_claim, bound, current,
+            ),
+        ) if preclaim_carriage.guidance else provider_invoke)
 
     def require_same_binding() -> None:
         if require_current() != preclaim:
@@ -407,6 +499,17 @@ def run_verified_head_coding_stage(
         if read_result is None or not callable(read_result):
             raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
         require_same_binding()
+        recovery_binding = _check_recovery_delivery(
+            repository, worker_request, _result_of(require_current()[0]),
+        )
+        adapter = GovernedCodingWorkerTaskAdapter(
+            request=worker_request,
+            workflow_id=scheduler_claim["workflow_id"],
+            expected_owner=scheduler_claim["owner"],
+            invoke=guarded_invoke,
+            verify=guarded_verify,
+            delivery_binding=recovery_binding,
+        )
         # Read-only against the provider; adapter/repository enforce CAS on
         # the original held token before settling any independently proven result.
         return adapter.reconcile(
