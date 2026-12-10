@@ -299,16 +299,24 @@ class DurableHeadDispatcher:
         with self._connect() as con:
             row = con.execute(
                 """SELECT head_sha,status,lease_until,next_retry,receipt IS NOT NULL,
-                   dispatched_until FROM head_attempts WHERE repository=? AND pr_number=? AND status IN
+                   dispatched_until,producer_claim_dispatch
+                   FROM head_attempts WHERE repository=? AND pr_number=? AND status IN
                    ('pending','working','produced','publishing')
                    ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
         if row is None:
             return None
-        head, status, lease, due, has_receipt, dispatched = row
+        head, status, lease, due, has_receipt, dispatched, producer_claim = row
         if due > now or (status in ("working", "publishing") and lease > now):
             return None
         if not has_receipt and dispatched:
-            return None  # unresolved dispatch intent cannot automatically relaunch
+            # A dispatch may have been accepted even without a producer claim.
+            # Never infer that a GitHub job did not start merely from lease
+            # expiry. Surface an actionable recovery reason; the operator must
+            # reconcile the run or advance an authorized in-scope NEW head.
+            # Old-head producer workers are fenced on supersession.
+            if dispatched <= now and producer_claim == 0:
+                raise DispatchBlocked("ckr6-dispatch-unclaimed-reconcile-required")
+            return None
         return head, ("publish" if has_receipt else "produce")
 
     def record_dispatch(self, *, repository: str, pr_number: int, head_sha: str,
