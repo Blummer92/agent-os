@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
@@ -11,6 +11,7 @@ import re
 from typing import TYPE_CHECKING
 
 from ..lesson_learning_loop import capture_lesson_candidate
+from ..ckr6_task_start import TaskStartObservation
 
 if TYPE_CHECKING:
     from .host import TrustedTaskMetadata
@@ -34,6 +35,9 @@ class VerifiedEngineeringOutcome:
     head_sha: str
     event_id: str
     candidate: dict
+    # Optional authenticated CKR6 observation. A no-match is a knowledge gap,
+    # not proof of a reusable rule or a grant to publish a lesson.
+    issue_start_observation: TaskStartObservation | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +72,30 @@ class EngineeringLearningIntake:
                 or type(outcome.candidate) is not dict
             ):
                 return "learning-evidence-binding-invalid"
+            knowledge_gap = None
+            observation = outcome.issue_start_observation
+            if observation is not None:
+                result = observation.result
+                if (
+                    type(observation) is not TaskStartObservation
+                    or observation.reason != "result-consumed"
+                    or type(observation.request_comment_id) is not int
+                    or observation.request_comment_id < 1
+                    or not isinstance(result, Mapping)
+                    or result.get("operation") != "issue-start"
+                    or result.get("repository") != outcome.repository
+                    or result.get("issue_number") != outcome.issue_number
+                    or result.get("request_comment_id") != observation.request_comment_id
+                ):
+                    return "learning-preflight-binding-invalid"
+                if observation.completed_no_match:
+                    # Never use no-match as a coding/Notion authorization.
+                    if result.get("substantial_hypothesis_admissible") is True:
+                        return "learning-preflight-binding-invalid"
+                    knowledge_gap = {
+                        "selection_basis": "no-relevant-signal",
+                        "request_comment_id": observation.request_comment_id,
+                    }
             repo = f"https://github.com/{outcome.repository}"
             pr = f"{repo}/pull/{outcome.pr_number}"
             issue = f"{repo}/issues/{outcome.issue_number}"
@@ -85,7 +113,9 @@ class EngineeringLearningIntake:
                       "issue_number": outcome.issue_number, "pr_number": outcome.pr_number,
                       "head_sha": outcome.head_sha, "outcome": qualified,
                       "publication_authorized": False, "activation_authorized": False}
-            # The event identity can be replayed after restart; mutable payload,
+            if knowledge_gap is not None:
+                report["knowledge_gap"] = knowledge_gap
+            # The event identity can be replay after restart; mutable payload,
             # revision/currentness drift and uncertainty do not get a second key.
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
