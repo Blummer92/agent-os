@@ -1358,3 +1358,94 @@ def test_host_never_wakes_coding_before_verified_ckr6_or_after_revocation(world)
     world.tick()
     world.host.reconcile()
     assert len(received) == 1
+
+
+# Adversarial producer recovery: a lease timeout is not a failed workflow run.
+def test_unreserved_producer_refuses_queued_head(world):
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=now)
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-not-reserved"):
+        world.producer.produce(PR, run_id=world.gh.new_run(),
+                               write_artifact=lambda _: None)
+
+
+def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    def crashed(**kwargs):
+        raise SystemExit("simulated lost worker")
+    monkeypatch.setattr(runner, "produce_direct_head", crashed)
+    with pytest.raises(SystemExit, match="simulated lost worker"):
+        world.producer.produce(PR, run_id=world.gh.new_run(),
+                               write_artifact=lambda _: None)
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "idle"
+    assert len(world.gh.dispatches) == 1
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
+        world.producer.produce(PR, run_id=world.gh.new_run(),
+                               write_artifact=lambda _: None)
+
+
+def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    def failed(**kwargs):
+        raise runner.DirectCkr6Blocked("ckr6-direct-evaluation-unavailable")
+    monkeypatch.setattr(runner, "produce_direct_head", failed)
+    out = world.producer.produce(PR, run_id=world.gh.new_run(),
+                                 write_artifact=lambda _: None)
+    assert (out.state, out.reason) == ("blocked", "ckr6-direct-evaluation-unavailable")
+    with world.host._dispatcher._connect() as con:
+        status, intent, claims = con.execute(
+            "SELECT status,dispatched_until,producer_claim_dispatch FROM head_attempts"
+        ).fetchone()
+    assert status == "blocked" and intent > 0 and claims == 1
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "idle"
+    assert len(world.gh.dispatches) == 1
+
+
+@pytest.mark.parametrize("mutation", ["new-head", "revoked-grant", "changed-criteria"])
+def test_coding_launch_rechecks_currentness_after_durable_claim(
+    world, tmp_path, monkeypatch, mutation
+):
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.models import TaskStatus
+
+    approval = registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    launches = []
+    original = Executor._execute_claimed
+    def mutate_before_adapter(self, task, token):
+        if mutation == "new-head":
+            world.gh.head = C
+        elif mutation == "revoked-grant":
+            world.authorize(approval, active=False)
+        else:
+            world.gh.issue_body += "\n- [ ] Newly added criterion.\n"
+        return original(self, task, token)
+    monkeypatch.setattr(Executor, "_execute_claimed", mutate_before_adapter)
+    try:
+        result = dispatch.run_verified_head_coding_stage(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request, repository=repository,
+            provider_invoke=lambda bound: launches.append(bound) or None,
+            verify_result=lambda *_: True,
+        )
+        assert result.status != "pass"
+        assert launches == []
+        assert repository.get_task(request.task_id).status is not TaskStatus.COMPLETED
+    finally:
+        repository.close()

@@ -113,6 +113,7 @@ class DurableHeadDispatcher:
                     next_retry INTEGER NOT NULL DEFAULT 0,
                     dispatched_until INTEGER NOT NULL DEFAULT 0,
                     dispatches INTEGER NOT NULL DEFAULT 0,
+                    producer_claim_dispatch INTEGER NOT NULL DEFAULT 0,
                     receipt BLOB,
                     UNIQUE(repository, pr_number, head_sha))""")
         except DispatchBlocked:
@@ -334,6 +335,7 @@ class DurableHeadDispatcher:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute(
                 """SELECT seq,head_sha,status,generation,attempts,receipt,lease_until
+                   ,dispatched_until,dispatches,producer_claim_dispatch
                    FROM head_attempts
                    WHERE repository=? AND pr_number=? AND status IN
                    ('pending','working','produced','publishing')
@@ -341,7 +343,8 @@ class DurableHeadDispatcher:
             if row is None:
                 con.execute("COMMIT")
                 return None
-            seq, head, status, generation, attempts, receipt, lease = row
+            (seq, head, status, generation, attempts, receipt, lease,
+             dispatched, dispatches, last_producer_claim) = row
             due = con.execute("SELECT next_retry FROM head_attempts WHERE seq=?", (seq,)).fetchone()[0]
             if due > now or (status in ("working", "publishing") and lease > now):
                 con.execute("COMMIT")
@@ -355,12 +358,21 @@ class DurableHeadDispatcher:
                 con.execute("COMMIT")
                 return None
             stage = row_stage
+            if stage == "produce":
+                # A producer may run once per durable dispatch intent. Lease
+                # expiry cannot prove the previous worker stopped executing.
+                if dispatched == 0:
+                    raise DispatchBlocked("ckr6-dispatch-producer-not-reserved")
+                if last_producer_claim >= dispatches:
+                    raise DispatchBlocked("ckr6-dispatch-producer-attempt-unconfirmed")
             generation += 1
             con.execute(
                 """UPDATE head_attempts SET status=?,generation=?,attempts=?,
-                   lease_until=? WHERE seq=?""",
+                   lease_until=?,producer_claim_dispatch=CASE WHEN ? THEN dispatches
+                       ELSE producer_claim_dispatch END WHERE seq=?""",
                 ("publishing" if stage == "publish" else "working",
-                 generation, attempts + 1, now + lease_seconds, seq))
+                 generation, attempts + 1, now + lease_seconds,
+                 int(stage == "produce"), seq))
             con.execute("COMMIT")
         return HeadClaim(seq, repository, pr_number, head, generation,
                          attempts + 1, stage, receipt)
@@ -435,7 +447,8 @@ class DurableHeadDispatcher:
         if type(retryable) is not bool or type(discard_receipt) is not bool or (
                 discard_receipt and (not retryable or claim.stage != "publish")):
             raise DispatchBlocked("ckr6-dispatch-policy-invalid")
-        if not retryable:
+        if not retryable or claim.stage == "produce":
+            # A local producer error is not proof of a failed provider run.
             status = "blocked"
         elif claim.stage == "publish" and not discard_receipt:
             status = "produced"
@@ -446,8 +459,10 @@ class DurableHeadDispatcher:
             self._assert_claim(con, claim, "publishing" if claim.stage == "publish" else "working")
             con.execute(
                 """UPDATE head_attempts SET status=?,lease_until=0,next_retry=?,
-                   dispatched_until=0,receipt=CASE WHEN ? THEN NULL ELSE receipt END WHERE seq=?""",
+                   dispatched_until=CASE WHEN ? THEN dispatched_until ELSE 0 END,
+                   receipt=CASE WHEN ? THEN NULL ELSE receipt END WHERE seq=?""",
                 (status,
-                 now + min(3600, 30 * 2 ** min(claim.attempt, 7)) if retryable else now,
-                 int(discard_receipt), claim.seq))
+                 now + min(3600, 30 * 2 ** min(claim.attempt, 7))
+                     if retryable and claim.stage == "publish" else now,
+                 int(claim.stage == "produce"), int(discard_receipt), claim.seq))
             con.execute("COMMIT")
