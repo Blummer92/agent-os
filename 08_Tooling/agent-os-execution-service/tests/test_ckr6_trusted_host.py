@@ -1039,3 +1039,40 @@ def test_real_host_rejects_qa_claim_conflicting_with_no_match_receipt(tmp_path):
     assert host.events[-1] == ("learning-preflight-binding-invalid", "task-1")
     assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
     assert sim.posts == 1
+
+
+def test_no_match_automatically_wakes_existing_protected_writer_from_same_task(tmp_path):
+    """An automatic wake follows the original task; it cannot grant a Notion write."""
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+    from scripts.agent_os_notion_lessons_write.learning_connection import (
+        bind_private_journal_wake, connect_trusted_host,
+    )
+
+    service, sim, _ = build(tmp_path)
+    sim.notion.rows.clear()
+    finding = _learning_outcome()
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="reader")
+    emitted = []
+    private_wake = bind_private_journal_wake(journal)
+
+    def enqueue_durable(key):
+        staged = journal.read_staged_learning(key)
+        assert staged["knowledge_gap"]["selection_basis"] == "no-relevant-signal"
+        assert staged["outcome"]["status"] == "reusable-new"
+        assert staged["publication_authorized"] is False
+        assert staged["activation_authorized"] is False
+        emitted.append(key)
+        return private_wake(key)
+
+    host = connect_trusted_host(
+        service, read_verified_outcome=lambda _: finding,
+        enqueue_durable=enqueue_durable,
+    )
+    session = host.run(meta(), lambda _host, session: session)
+    assert session.observation.completed_no_match
+    assert host.events[-1] == ("learning-publication-queued", "task-1")
+    assert len(emitted) == 1
+    assert host.after_verified_qa(meta()) == "learning-publication-queued"
+    assert emitted == [emitted[0], emitted[0]]
+    assert sim.posts == 1  # original CKR6 task only; never a second workflow
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
