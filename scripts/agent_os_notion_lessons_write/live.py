@@ -100,8 +100,11 @@ class LiveLessonsClient(LessonsReadback):
                           filter={"property": "Lesson ID", "unique_id": {"equals": number}},
                           page_size=2, max_pages=1, max_results=2)
 
+    def _expected_properties(self) -> Mapping:
+        return properties(self.request_id)
+
     def _mutate(self, *, page_id: str | None, intended: Mapping) -> Mapping:
-        if intended != properties(self.request_id):
+        if intended != self._expected_properties():
             raise WriteBlocked("reviewed-narrative-fields-required")
         if page_id is None:
             path, method = "/pages", "POST"
@@ -153,3 +156,62 @@ class LiveLessonsClient(LessonsReadback):
 
     def update(self, page_id: str, properties: Mapping) -> Mapping:
         return self._mutate(page_id=page_id, intended=properties)
+
+
+class ProtectedNovelLessonsClient(LiveLessonsClient):
+    """Create-only adapter for one independently qualified protected event.
+
+    Reuses the existing LiveLessonsClient transport and create-once title
+    reservation. No mutable event can select an arbitrary URL, method, source,
+    update target, or activation property. Only the separately privileged
+    publisher constructs this adapter with its existing writer credentials.
+    """
+
+    def __init__(self, request_id: str, reviewed_draft: Mapping, *,
+                 reservation_token: str, reservation_sha: str) -> None:
+        from .catalog import validate_entry
+        from .admission import WriteBlocked
+        import re
+
+        if (type(request_id) is not str
+                or re.fullmatch(r"verified-learning-[a-f0-9]{32}", request_id) is None
+                or type(reviewed_draft) is not dict
+                or type(reservation_token) is not str or not reservation_token.strip()
+                or type(reservation_sha) is not str
+                or re.fullmatch(r"[a-f0-9]{40}", reservation_sha) is None):
+            raise WriteBlocked("novel-create-protected-context-required")
+        try:
+            entry = validate_entry({"target_lesson_id": None, "properties": reviewed_draft})
+        except (ValueError, TypeError, KeyError):
+            raise WriteBlocked("novel-create-content-invalid") from None
+        self._novel_draft = dict(entry["properties"])
+        super().__init__(request_id, reservation_token=reservation_token,
+                         reservation_sha=reservation_sha)
+
+    def _expected_properties(self) -> Mapping:
+        from .writer import _lesson_properties
+        return _lesson_properties(self._novel_draft)
+
+    def find_exact(self, title: str) -> Mapping:
+        if title != self._novel_draft["Lesson Learned"]:
+            raise WriteBlocked("finite-lesson-identity-required")
+        return self._read("query_data_source", data_source_id=self.source_id,
+                          filter={"property": "Lesson Learned", "title": {"equals": title}},
+                          page_size=2, max_pages=1, max_results=2)
+
+    def find_create_candidates(self) -> Mapping:
+        return self._read("query_data_source", data_source_id=self.source_id,
+                          page_size=100, max_pages=2, max_results=200)
+
+    def reserve_create(self, request_id: str) -> None:
+        if request_id != self.request_id:
+            raise WriteBlocked("create-reservation-request-mismatch")
+        if self._create_reserved:
+            raise WriteBlocked("create-reservation-already-consumed")
+        from .create_reservation import reserve_title_once
+        reserve_title_once(self._novel_draft["Lesson Learned"],
+                           token=self._reservation_token, commit_sha=self._reservation_sha)
+        self._create_reserved = True
+
+    def update(self, page_id: str, properties: Mapping) -> Mapping:
+        raise WriteBlocked("novel-create-only")

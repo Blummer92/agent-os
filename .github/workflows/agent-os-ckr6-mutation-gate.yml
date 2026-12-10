@@ -114,42 +114,120 @@ jobs:
             --repository "${{ github.repository }}" \
             "${issue_opt[@]}"
 
-  ckr6-regression-qa:
-    name: CKR6 4255 installed regression (Python 3.11)
-    if: ${{ github.event.pull_request.number == 4255 }}
+  ckr6-qa:
+    name: CKR6 focused independent QA (exact head)
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out candidate exact head (no persisted credentials)
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - name: Determine relevant existing CKR6 QA suites
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          prewrite=false
+          learning=false
+          notion=false
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              .github/workflows/agent-os-ckr6-prewrite.yml|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py|\
+              scripts/agent_os_github_git_objects/*|\
+              tests/agent_os_github_git_objects/*)
+                prewrite=true ;;
+            esac
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_production_*|\
+              docs/4269-protected-learning-notion-connection.md)
+                learning=true ;;
+            esac
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              scripts/agent_os_notion_lessons_write/*|\
+              tests/agent_os_notion_lessons_write/*)
+                notion=true ;;
+            esac
+          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "prewrite=$prewrite" >> "$GITHUB_OUTPUT"
+          echo "learning=$learning" >> "$GITHUB_OUTPUT"
+          echo "notion=$notion" >> "$GITHUB_OUTPUT"
+      - name: Set up Python
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
-      - name: Install production runtime and test dependencies
+      - name: Install existing runtime and test dependencies
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
         run: |
-          python -m pip install pytest packaging build
-          python -m pip install \
+          python -m pip install --disable-pip-version-check pytest packaging build
+          python -m pip install --disable-pip-version-check \
             -e 08_Tooling/reusable-capability-registry \
             -e 08_Tooling/agent-memory-context-manager \
             -e 08_Tooling/workflow-scheduler \
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
-      - name: Run CKR6 production security regressions
+      - name: Run existing CKR6 prewrite adversarial tests
+        if: ${{ steps.scope.outputs.prewrite == 'true' }}
         env:
-          PYTHONPATH: ${{ github.workspace }}
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
         run: |
           python -m pytest -q \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_wake.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_cycle.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_direct_gate.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_protected_state.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_run_evidence.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_cli.py \
-            08_Tooling/agent-os-execution-service/tests/test_ckr6_task_approval.py \
-            tests/test_agent_os_aggregate_gate.py
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_receipt_guard.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_mutation_replay.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_verification.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_mutation_gate.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
+            tests/agent_os_github_git_objects/test_transport.py
+      - name: Run verified CKR6 learning and no-match regressions
+        if: ${{ steps.scope.outputs.learning == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_production_e2e.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_production_journal.py
+      - name: Run protected Notion publisher, novel create and receipt recovery regressions
+        if: ${{ steps.scope.outputs.notion == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            tests/agent_os_notion_lessons_write/test_writer.py \
+            tests/agent_os_notion_lessons_write/test_learning_connection.py \
+            tests/agent_os_notion_lessons_write/test_protected_publisher_runtime.py \
+            tests/agent_os_notion_lessons_write/test_protected_publisher_repair.py \
+            tests/agent_os_notion_lessons_write/test_protected_guard_coverage.py \
+            tests/agent_os_notion_lessons_write/test_auto_publish_integrity.py \
+            tests/agent_os_notion_lessons_write/test_create_reservation.py

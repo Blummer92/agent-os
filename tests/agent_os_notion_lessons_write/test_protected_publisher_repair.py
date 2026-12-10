@@ -393,8 +393,10 @@ def test_malformed_record_does_not_starve_later_events(monkeypatch, protected):
     open(slot, "wb").write(b"{not json")
 
     assert publish() == "learning-publication-unconfirmed"
-    assert [k for k, _ in seen] == [key(1), key(2), key(3)]
-    assert dict(seen)[key(2)] == "learning-publication-unconfirmed"
+    # The routing precheck now rejects a malformed private record *before*
+    # invoking either writer; the original event remains unresolved.
+    assert [k for k, _ in seen] == [key(1), key(3)]
+    assert key(2) not in dict(seen)
     assert dict(seen)[key(3)] != "learning-publication-unconfirmed"
     assert transport.counts() == (1, 1)  # only the intact first event created
 
@@ -449,3 +451,133 @@ def test_simulated_hard_watchdog_kills_hung_call_without_post_replay(
                          else "learning-publication-unconfirmed")
     assert transport.counts() == (1, counts[1])
     assert (receipts.read_staged_learning(EVENT) is not None) is receipt_after
+
+
+def test_novel_event_uses_existing_protected_recovery_when_enabled(protected, monkeypatch):
+    """One original journal, one publisher, no second Notion writer or workflow."""
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
+    monkeypatch.setattr(runtime, "_manifest", lambda _: {})
+    calls = []
+    monkeypatch.setattr(
+        runtime, "consume_protected_novel_event",
+        lambda config, key, **ports: (
+            calls.append((key, ports)),
+            "learning-publication-verified",
+        )[1],
+    )
+    monkeypatch.setattr(
+        runtime, "consume_protected_event",
+        lambda *_a, **_kw: pytest.fail("novel event must not use reviewed writer"),
+    )
+    output = runtime.run_protected_publisher(
+        policy_is_current=lambda *_: True,
+        grant_is_current=lambda *_: True,
+        read_novel_qualification=lambda *_: object(),
+        novel_policy_is_current=lambda *_: True,
+        novel_grant_is_current=lambda *_: True,
+    )
+    assert output == "learning-recovery-scan-complete"
+    assert len(calls) == 1 and calls[0][0] == EVENT
+    assert callable(calls[0][1]["client_factory"])
+    assert callable(calls[0][1]["read_protected_sources"])
+    assert transport.counts() == (0, 0)
+
+
+def test_novel_path_disabled_or_missing_authenticated_provider_refuses(protected, monkeypatch):
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    monkeypatch.setattr(runtime, "_manifest", lambda _: {})
+    monkeypatch.setattr(
+        runtime, "consume_protected_novel_event",
+        lambda *_a, **_kw: pytest.fail("novel path must remain disabled"),
+    )
+    assert publish() == "learning-publication-unconfirmed"
+    monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
+    assert publish() == "learning-publication-blocked"
+    assert transport.counts() == (0, 0)
+
+
+def test_reviewed_uncertainty_never_falls_back_to_novel_create(protected, monkeypatch):
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
+    from scripts.agent_os_notion_lessons_write.auto_publish import reviewed_entry_digest
+    digest = reviewed_entry_digest(payload["outcome"]["lesson_proposal"]["catalog_entry_draft"])
+    monkeypatch.setattr(runtime, "_manifest", lambda _: {"reviewed-key": digest})
+    calls = []
+    monkeypatch.setattr(
+        runtime, "consume_protected_event",
+        lambda *_a, **_kw: calls.append("reviewed") or "learning-publication-unconfirmed",
+    )
+    monkeypatch.setattr(
+        runtime, "consume_protected_novel_event",
+        lambda *_a, **_kw: pytest.fail("reviewed uncertainty must never issue a new POST"),
+    )
+    assert runtime.run_protected_publisher(
+        policy_is_current=lambda *_: True,
+        grant_is_current=lambda *_: True,
+        read_novel_qualification=lambda *_: object(),
+        novel_policy_is_current=lambda *_: True,
+        novel_grant_is_current=lambda *_: True,
+    ) == "learning-publication-unconfirmed"
+    assert calls == ["reviewed"] and transport.counts() == (0, 0)
+
+
+def test_visible_page_after_lost_post_response_is_not_a_confirmed_publication(protected):
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    transport.fault = "notion-interrupted"
+    assert transport.visible
+    assert publish() == "learning-publication-unconfirmed"
+    assert receipts.read_staged_learning(EVENT) is None
+    assert transport.counts() == (1, 1)
+
+    transport.fault = None
+    assert publish() == "learning-recovery-scan-complete"
+    receipt = receipts.read_staged_learning(EVENT)
+    assert receipt["publication_disposition"] == "reconciled-existing"
+    assert receipt["write_attempts"] == 0 and not receipt["write_causality_established"]
+    assert transport.counts() == (1, 1)
+
+
+def test_novel_route_refuses_changed_selected_journal_record(protected, monkeypatch):
+    """Novel as well as reviewed consumers must recheck the routing snapshot."""
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
+    monkeypatch.setattr(runtime, "_manifest", lambda _: {})
+    original_read = log.read_staged_learning
+    calls = []
+
+    def changed_between_reads(event_key):
+        current = original_read(event_key)
+        calls.append(event_key)
+        if event_key == EVENT and len(calls) >= 2 and current is not None:
+            current = deepcopy(current)
+            current["pr_number"] += 1
+        return current
+
+    monkeypatch.setattr(log, "read_staged_learning", changed_between_reads)
+    seen = []
+
+    def novel_consumer(config, key, **ports):
+        # The consumer's first private re-read is already rejected. A real
+        # consumer refuses the event before constructing a privileged client.
+        seen.append(ports["read_staged"](key))
+        return "learning-publication-unconfirmed"
+
+    monkeypatch.setattr(runtime, "consume_protected_novel_event", novel_consumer)
+    monkeypatch.setattr(runtime, "consume_protected_event",
+                        lambda *_a, **_kw: pytest.fail("wrong publication route"))
+    result = runtime.run_protected_publisher(
+        policy_is_current=lambda *_: True,
+        grant_is_current=lambda *_: True,
+        read_novel_qualification=lambda *_: object(),
+        novel_policy_is_current=lambda *_: True,
+        novel_grant_is_current=lambda *_: True,
+    )
+    assert result == "learning-publication-unconfirmed"
+    assert seen == [None]
+    assert transport.counts() == (0, 0)

@@ -766,3 +766,404 @@ def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_pa
         assert host.events[-1] == (disposition, finding.assignment_id)
     assert len(events) == 2 and events[0] == events[1]
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+
+
+
+def test_protected_qa_reader_and_ckr5_reader_must_agree_on_exact_event(tmp_path):
+    """Same task and head with a different QA event cannot silently stage."""
+    service, sim, _ = build(tmp_path)
+    original = _learning_outcome()
+    different_event = replace(original, event_id="finding-2")
+    different_content = replace(original, candidate={
+        **original.candidate, "guardrail": "Different proposed safety invariant.",
+    })
+    for observed in (different_event, different_content):
+        host = service.host(read_verified_learning_outcome=lambda _, row=observed: row)
+        assert host.after_verified_qa(meta(), expected_outcome=original) == "learning-evidence-diverged"
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    stable = service.host(read_verified_learning_outcome=lambda _: original)
+    assert stable.after_verified_qa(meta(), expected_outcome=original) == "learning-proposal-staged"
+    assert stable.after_verified_qa(meta(), expected_outcome=original) == "learning-event-already-staged"
+
+
+def test_qa_completion_stages_once_without_starting_coding(tmp_path):
+    """QA completion is a journal-only wake: no task-start POST or worker."""
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    finding = _learning_outcome()
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+
+    assert host.after_verified_qa(meta()) == "learning-proposal-staged"
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert host.events == [
+        ("learning-proposal-staged", "task-1"),
+        ("learning-event-already-staged", "task-1"),
+    ]
+    assert sim.posts == 0
+    assert host._sessions == {}
+    files = list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="qa-reader")
+    staged = journal.read_staged_learning(key)
+    assert staged["head_sha"] == finding.head_sha
+    assert staged["publication_authorized"] is False
+    assert staged["activation_authorized"] is False
+
+
+def test_qa_completion_shares_host_journal_event_key(tmp_path):
+    """Existing run() and QA completion must not create parallel records."""
+    service, sim, _ = build(tmp_path)
+    finding = _learning_outcome()
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+
+    assert host.run(meta(), lambda *_: "coded") == "coded"
+    assert host.events[-1] == ("learning-proposal-staged", "task-1")
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert host.events[-1] == ("learning-event-already-staged", "task-1")
+    assert sim.posts == 1
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+
+
+@pytest.mark.parametrize("disabled_config", [False, True], ids=["runtime-off", "disabled"])
+def test_qa_completion_kill_switch_does_not_read_or_stage(tmp_path, disabled_config):
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, sim, _ = build(tmp_path, enabled=not disabled_config, mode="observe")
+    reader = lambda _: pytest.fail("disabled host must not read QA evidence")
+    if disabled_config:
+        # Disabled production composition refuses a learning reader, so use
+        # the existing test-only host injection to exercise the OFF branch.
+        intake = EngineeringLearningIntake(reader, lambda *_: pytest.fail("unexpected stage"))
+        host = TrustedCoderHost(service, learning_intake=intake)
+    else:
+        host = service.host(read_verified_learning_outcome=reader)
+        # Verify the operational kill switch is re-read after host creation,
+        # rather than only testing an initially OFF service.
+        Path(service.config.mode_file).write_text("off")
+
+    assert host.after_verified_qa(meta()) == "learning-host-disabled"
+    assert sim.posts == 0
+    assert host.events == []
+
+
+def test_qa_completion_does_not_accept_worker_output_as_verified_evidence(tmp_path):
+    service, sim, _ = build(tmp_path)
+    worker_output = {"status": "success", "independent_qa_verified": False}
+    host = service.host(read_verified_learning_outcome=lambda _: worker_output)
+
+    assert host.after_verified_qa(meta()) == "learning-evidence-binding-invalid"
+    assert host.events == [("learning-evidence-binding-invalid", "task-1")]
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_qa_completion_rejects_unbound_intake_and_bad_metadata(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host()
+
+    assert host.after_verified_qa(meta()) == "learning-intake-unavailable"
+    with pytest.raises(TypeError, match="learning-task-metadata-invalid"):
+        host.after_verified_qa({"task_id": "task-1"})
+    with pytest.raises(ValueError, match="task-id-invalid"):
+        host.after_verified_qa(meta(task_id="invalid task"))
+    assert sim.posts == 0
+    assert host.events == []
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_qa_completion_concurrent_replay_stages_one_journal_record(tmp_path):
+    """Concurrent verified QA callbacks share the journal's durable event key."""
+    service, sim, _ = build(tmp_path)
+    finding = _learning_outcome()
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    barrier = threading.Barrier(6)
+
+    def complete(_index):
+        barrier.wait(timeout=10)
+        return host.after_verified_qa(meta())
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(complete, range(6)))
+
+    assert results.count("learning-proposal-staged") == 1
+    assert results.count("learning-event-already-staged") == 5
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+    assert sim.posts == 0
+    assert host._sessions == {}
+
+
+# #4269: a completed CKR6 no-match is a learning *opportunity*, not a lesson.
+def _complete_no_match_observation():
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    request_id = 337
+    return TaskStartObservation("result-consumed", request_id, {
+        "operation": "issue-start",
+        "repository": "Blummer92/agent-os",
+        "issue_number": 4026,
+        "request_comment_id": request_id,
+        "status": "insufficient",
+        "reason_codes": ["no-relevant-candidate"],
+        "selected_lesson_ids": [],
+        "selected_lessons": [],
+        "substantial_hypothesis_admissible": False,
+        "handoff_projection": {
+            "known_facts": ["coding-knowledge-selection-basis:no-relevant-signal"],
+        },
+    })
+
+
+def test_no_match_qa_candidate_is_staged_for_existing_writer(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    finding = replace(_learning_outcome(), issue_start_observation=_complete_no_match_observation())
+    dispatched = []
+
+    def publish(event_key, read_staged):
+        record = read_staged(event_key)
+        assert record["knowledge_gap"] == {
+            "selection_basis": "no-relevant-signal", "request_comment_id": 337,
+        }
+        assert record["outcome"]["status"] == "reusable-new"
+        assert record["outcome"]["lesson_proposal"]["operation"] == "create"
+        assert record["publication_authorized"] is False
+        assert record["activation_authorized"] is False
+        dispatched.append(event_key)
+        return "learning-publication-queued"
+
+    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish)
+    assert host.after_verified_qa(meta()) == "learning-publication-queued"
+    assert host.after_verified_qa(meta()) == "learning-publication-queued"
+    assert len(dispatched) == 2 and dispatched[0] == dispatched[1]
+    assert sim.posts == 0  # QA callback must not mint a task-start request
+    assert host._sessions == {}
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="gap-inspector")
+    assert journal.read_staged_learning(dispatched[0])["knowledge_gap"]["request_comment_id"] == 337
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+
+
+def test_no_match_without_independent_qa_cannot_create_lesson(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host(read_verified_learning_outcome=lambda _: None)
+    assert host.after_verified_qa(meta()) == "learning-evidence-unavailable"
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_no_match_with_nonreusable_qa_stages_no_lesson_proposal(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    candidate = {**outcome.candidate, "signal": "ordinary-pass"}
+    finding = replace(outcome, candidate=candidate, issue_start_observation=_complete_no_match_observation())
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    assert host.after_verified_qa(meta()) == "learning-outcome-recorded"
+    files = list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    report = FileTaskRequestJournal(service.config.journal_dir, task_id="gap-reader").read_staged_learning(key)
+    assert report["knowledge_gap"]["selection_basis"] == "no-relevant-signal"
+    assert report["outcome"]["lesson_proposal"] is None
+    assert report["publication_authorized"] is False
+    assert sim.posts == 0
+
+
+@pytest.mark.parametrize("fault", [
+    "wrong-repository", "wrong-issue", "wrong-request", "unconsumed",
+    "no-comment-id", "contradictory-admission", "wrong-type",
+])
+def test_no_match_binding_refuses_untrusted_or_inconsistent_evidence(tmp_path, fault):
+    service, sim, _ = build(tmp_path)
+    observation = _complete_no_match_observation()
+    if fault == "wrong-type":
+        observation = {"reason": "result-consumed", "status": "insufficient"}
+    elif fault == "unconsumed":
+        observation = replace(observation, reason="result-pending")
+    elif fault == "no-comment-id":
+        observation = replace(observation, request_comment_id=None)
+    else:
+        result = dict(observation.result)
+        if fault == "wrong-repository":
+            result["repository"] = "another/repo"
+        elif fault == "wrong-issue":
+            result["issue_number"] = 1
+        elif fault == "wrong-request":
+            result["request_comment_id"] = 338
+        else:
+            result["substantial_hypothesis_admissible"] = True
+        observation = replace(observation, result=result)
+    finding = replace(_learning_outcome(), issue_start_observation=observation)
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    assert host.after_verified_qa(meta()) == "learning-preflight-binding-invalid"
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_knowledge_gap_replay_conflict_is_not_silently_overwritten(tmp_path):
+    service, sim, _ = build(tmp_path)
+    finding = replace(_learning_outcome(), issue_start_observation=_complete_no_match_observation())
+    current = [finding]
+    host = service.host(read_verified_learning_outcome=lambda _: current[0])
+
+    assert host.after_verified_qa(meta()) == "learning-proposal-staged"
+    current[0] = replace(finding, issue_start_observation=None)
+    assert host.after_verified_qa(meta()) == "learning-handoff-unavailable"
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+    assert sim.posts == 0
+
+
+def test_real_host_no_match_flows_into_verified_learning_record(tmp_path):
+    """A genuine completed CKR6 read, not QA prose, supplies the gap."""
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path)
+    sim.notion.rows.clear()
+    finding = _learning_outcome()  # Independent QA; no injected preflight text.
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    session = host.run(meta(), lambda _host, session: session)
+
+    assert session.observation.completed_no_match
+    assert host.events[-1] == ("learning-proposal-staged", "task-1")
+    assert sim.posts == 1
+    files = list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert len(files) == 1
+    key = "ckr6-learning-v1:" + files[0].stem.removeprefix("learning-")
+    record = FileTaskRequestJournal(service.config.journal_dir, task_id="read").read_staged_learning(key)
+    assert record["knowledge_gap"] == {
+        "selection_basis": "no-relevant-signal",
+        "request_comment_id": session.observation.request_comment_id,
+    }
+    assert record["outcome"]["status"] == "reusable-new"
+    assert record["publication_authorized"] is record["activation_authorized"] is False
+
+
+def test_real_host_rejects_qa_claim_conflicting_with_no_match_receipt(tmp_path):
+    """Even protected QA may not replace the host's observed CKR6 result."""
+    service, sim, _ = build(tmp_path)
+    sim.notion.rows.clear()
+    observed = _complete_no_match_observation()
+    other_id = observed.request_comment_id + 1
+    forged = replace(observed, request_comment_id=other_id,
+                     result={**observed.result, "request_comment_id": other_id})
+    finding = replace(_learning_outcome(), issue_start_observation=forged)
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+
+    session = host.run(meta(), lambda _host, session: session)
+    assert session.observation.completed_no_match
+    assert host.events[-1] == ("learning-preflight-binding-invalid", "task-1")
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert sim.posts == 1
+
+
+def test_no_match_automatically_wakes_existing_protected_writer_from_same_task(tmp_path):
+    """An automatic wake follows the original task; it cannot grant a Notion write."""
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+    from scripts.agent_os_notion_lessons_write.learning_connection import (
+        bind_private_journal_wake, connect_trusted_host,
+    )
+
+    service, sim, _ = build(tmp_path)
+    sim.notion.rows.clear()
+    finding = _learning_outcome()
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="reader")
+    emitted = []
+    private_wake = bind_private_journal_wake(journal)
+
+    def enqueue_durable(key):
+        staged = journal.read_staged_learning(key)
+        assert staged["knowledge_gap"]["selection_basis"] == "no-relevant-signal"
+        assert staged["outcome"]["status"] == "reusable-new"
+        assert staged["publication_authorized"] is False
+        assert staged["activation_authorized"] is False
+        emitted.append(key)
+        return private_wake(key)
+
+    host = connect_trusted_host(
+        service, read_verified_outcome=lambda _: finding,
+        enqueue_durable=enqueue_durable,
+    )
+    session = host.run(meta(), lambda _host, session: session)
+    assert session.observation.completed_no_match
+    assert host.events[-1] == ("learning-publication-queued", "task-1")
+    assert len(emitted) == 1
+    assert host.after_verified_qa(meta()) == "learning-publication-queued"
+    assert emitted == [emitted[0], emitted[0]]
+    assert sim.posts == 1  # original CKR6 task only; never a second workflow
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+
+
+def test_qa_completion_off_during_verified_read_does_not_stage(tmp_path):
+    """OFF during the authenticated QA read blocks journal staging."""
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    calls = []
+
+    def read_verified(task_id):
+        calls.append(task_id)
+        if len(calls) == 2:
+            Path(service.config.mode_file).write_text("off")
+        return outcome
+
+    host = service.host(read_verified_learning_outcome=read_verified)
+    assert host.after_verified_qa(meta()) == "learning-host-disabled"
+    assert len(calls) == 2
+    assert host.events == [("learning-host-disabled", "task-1")]
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_qa_completion_off_after_staging_prevents_publisher_wake(tmp_path, monkeypatch):
+    """OFF after durable stage prevents a new publication dispatch."""
+    from agent_os_execution_service.ckr6_production import learning
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    staged = []
+    monkeypatch.setattr(
+        learning, "capture_lesson_candidate",
+        lambda _: {"status": "reusable-new",
+                   "lesson_proposal": {"operation": "create", "catalog_ready": True}},
+    )
+
+    def stage(key, report):
+        staged.append((key, report))
+        Path(service.config.mode_file).write_text("off")
+        return True
+
+    def dispatch(_key):
+        pytest.fail("OFF host must not dispatch the publisher")
+
+    host = TrustedCoderHost(
+        service,
+        learning_intake=EngineeringLearningIntake(lambda _: outcome, stage, dispatch),
+    )
+    assert host.after_verified_qa(meta()) == "learning-host-disabled"
+    assert len(staged) == 1
+    assert staged[0][1]["publication_authorized"] is False
+    assert staged[0][1]["activation_authorized"] is False
+    assert sim.posts == 0
+
+
+def test_independent_qa_handoff_refuses_cross_reader_divergence(tmp_path):
+    """Two independent QA readers must agree on exact evidence before CKR5 stages."""
+    service, sim, _ = build(tmp_path)
+    from dataclasses import replace
+    admitted = _learning_outcome()
+    separately_read = replace(admitted, event_id="different-verified-event")
+    host = service.host(read_verified_learning_outcome=lambda _: separately_read)
+    result = host.after_verified_qa(meta(), expected_outcome=admitted)
+    assert result == "learning-evidence-diverged"
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert sim.posts == 0
+    # The independent intake accepts precisely the originally authenticated
+    # outcome and the same event stays idempotent across repeated completion.
+    assert host.after_verified_qa(meta(), expected_outcome=separately_read) == "learning-proposal-staged"
+    assert host.after_verified_qa(meta(), expected_outcome=separately_read) == "learning-event-already-staged"
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+    assert sim.posts == 0

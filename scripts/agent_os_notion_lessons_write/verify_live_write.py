@@ -39,6 +39,7 @@ def verify_persisted_write(
     active_source_id: str | None = None,
     expected_source_id: str | None = None,
     include_dormant_binding: bool = False,
+    verified_novel_draft: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
 
@@ -51,6 +52,9 @@ def verify_persisted_write(
     against the actual page. It never performs or proves a live selection query.
     A matching page does NOT prove this execution caused the data to change.
     """
+    if verified_novel_draft is not None and (expected_request_id is None
+            or not require_dormant or not require_reader_compatible):
+        return _outcome('unverified', 'novel-create-independent-context-invalid')
     if include_dormant_binding and not require_dormant:
         return _outcome("unverified", "dormant-readback-context-invalid")
     if active_source_id is not None:
@@ -97,10 +101,17 @@ def verify_persisted_write(
             or type(revision) is not str or not revision):
         return _outcome("unverified", "writer-receipt-identity-invalid")
     try:
-        expected = lesson_for(request_id)
+        if verified_novel_draft is None:
+            expected = lesson_for(request_id)
+        else:
+            from .catalog import validate_entry
+            if type(verified_novel_draft) is not dict or status not in ('persisted', 'unchanged'):
+                raise ValueError('novel-verification-invalid')
+            expected = validate_entry({'target_lesson_id': None,
+                                       'properties': verified_novel_draft})['properties']
         exact_page_id = notion_id(page_id)
     except Exception:
-        return _outcome("unverified", "writer-receipt-identity-invalid")
+        return _outcome('unverified', 'writer-receipt-identity-invalid')
 
     # Exactly one page GET after the source binding check. Neither verification
     # nor the factory ever calls create/update, and the live adapter is read-only
@@ -132,8 +143,13 @@ def verify_persisted_write(
     try:
         # Reuse may carry a paraphrased title, so it keeps the writer's own
         # direct-duplicate rule; a reported write must match exactly.
-        matches = (_direct_duplicate(current, expected) if reused
-                   else _values(current, expected) == expected)
+        # Novel recovery requires full exact independently verified content;
+        # an advisory duplicate-title heuristic cannot settle a lost receipt.
+        if verified_novel_draft is not None:
+            matches = _values(current, expected) == expected
+        else:
+            matches = (_direct_duplicate(current, expected) if reused
+                       else _values(current, expected) == expected)
         if not matches:
             return _outcome("unverified", "independent-content-mismatch", read_performed=True)
     except Exception:

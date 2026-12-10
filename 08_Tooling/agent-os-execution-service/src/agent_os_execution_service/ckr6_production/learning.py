@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
@@ -11,6 +11,7 @@ import re
 from typing import TYPE_CHECKING
 
 from ..lesson_learning_loop import capture_lesson_candidate
+from ..ckr6_task_start import TaskStartObservation
 
 if TYPE_CHECKING:
     from .host import TrustedTaskMetadata
@@ -34,6 +35,9 @@ class VerifiedEngineeringOutcome:
     head_sha: str
     event_id: str
     candidate: dict
+    # Optional authenticated CKR6 observation. A no-match is a knowledge gap,
+    # not proof of a reusable rule or a grant to publish a lesson.
+    issue_start_observation: TaskStartObservation | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,13 +53,25 @@ class EngineeringLearningIntake:
     stage_once: Callable[[str, dict], bool]
     dispatch_staged: Callable[[str], str] | None = None
 
-    def after_task(self, metadata: TrustedTaskMetadata) -> str:
+    def after_task(self, metadata: TrustedTaskMetadata, *,
+                   trusted_no_match: TaskStartObservation | None = None,
+                   learning_enabled: Callable[[], bool] | None = None,
+                   expected_outcome: VerifiedEngineeringOutcome | None = None) -> str:
         if len(metadata.linked_issue_numbers) != 1:
             return "learning-issue-binding-unavailable"
         try:
             outcome = deepcopy(self.read_verified(metadata.task_id))
             if outcome is None:
                 return "learning-evidence-unavailable"
+            # The protected QA completion reader and this separately composed
+            # CKR5 intake must agree on the *whole* authenticated outcome, not
+            # merely its task ID. A newer event at the same head may not be
+            # silently substituted for the outcome already admitted.
+            if expected_outcome is not None and (
+                type(expected_outcome) is not VerifiedEngineeringOutcome
+                or outcome != expected_outcome
+            ):
+                return "learning-evidence-diverged"
             if (
                 type(outcome) is not VerifiedEngineeringOutcome
                 or outcome.assignment_id != metadata.task_id
@@ -68,6 +84,39 @@ class EngineeringLearningIntake:
                 or type(outcome.candidate) is not dict
             ):
                 return "learning-evidence-binding-invalid"
+            knowledge_gap = None
+            observation = outcome.issue_start_observation
+            if trusted_no_match is not None:
+                if (
+                    type(trusted_no_match) is not TaskStartObservation
+                    or not trusted_no_match.completed_no_match
+                    or (observation is not None and observation != trusted_no_match)
+                ):
+                    return "learning-preflight-binding-invalid"
+                observation = trusted_no_match
+            if observation is not None:
+                if type(observation) is not TaskStartObservation:
+                    return "learning-preflight-binding-invalid"
+                result = observation.result
+                if (
+                    observation.reason != "result-consumed"
+                    or type(observation.request_comment_id) is not int
+                    or observation.request_comment_id < 1
+                    or not isinstance(result, Mapping)
+                    or result.get("operation") != "issue-start"
+                    or result.get("repository") != outcome.repository
+                    or result.get("issue_number") != outcome.issue_number
+                    or result.get("request_comment_id") != observation.request_comment_id
+                ):
+                    return "learning-preflight-binding-invalid"
+                if observation.completed_no_match:
+                    # Never use no-match as a coding/Notion authorization.
+                    if result.get("substantial_hypothesis_admissible") is True:
+                        return "learning-preflight-binding-invalid"
+                    knowledge_gap = {
+                        "selection_basis": "no-relevant-signal",
+                        "request_comment_id": observation.request_comment_id,
+                    }
             repo = f"https://github.com/{outcome.repository}"
             pr = f"{repo}/pull/{outcome.pr_number}"
             issue = f"{repo}/issues/{outcome.issue_number}"
@@ -85,11 +134,15 @@ class EngineeringLearningIntake:
                       "issue_number": outcome.issue_number, "pr_number": outcome.pr_number,
                       "head_sha": outcome.head_sha, "outcome": qualified,
                       "publication_authorized": False, "activation_authorized": False}
+            if knowledge_gap is not None:
+                report["knowledge_gap"] = knowledge_gap
             # The event identity can be replayed after restart; mutable payload,
             # revision/currentness drift and uncertainty do not get a second key.
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
             event_key = f"ckr6-learning-v1:{digest}"
+            if learning_enabled is not None and not learning_enabled():
+                return "learning-host-disabled"
             staged = self.stage_once(event_key, report)
             if staged is not True and staged is not False:
                 return "learning-stage-unconfirmed"
@@ -97,6 +150,8 @@ class EngineeringLearningIntake:
                     and type(proposal) is dict and proposal.get("operation") == "create"
                     and proposal.get("catalog_ready") is True):
                 # Replay is a wake for reconciliation, not permission to repeat a POST.
+                if learning_enabled is not None and not learning_enabled():
+                    return "learning-host-disabled"
                 dispatch = self.dispatch_staged(event_key)
                 if dispatch in ("learning-publication-verified", "learning-publication-blocked",
                                 "learning-existing-lesson-verified", "learning-publication-queued"):

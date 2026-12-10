@@ -87,6 +87,33 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(JournalUnavailable):
                 runtime._receipt_writer(reopened)(key(0), {**entry, "revision": "different"})
             self.assertEqual(reopened.read_staged_learning(key(0))["revision"], "rev")
+            saved = reopened.read_staged_learning(key(0))
+            self.assertEqual(saved["publication_disposition"], "unspecified")
+            self.assertIsNone(saved["write_attempts"])
+            self.assertIsNone(saved["recovered_identity"])
+            self.assertFalse(saved["write_causality_established"])
+            self.assertFalse(saved["publication_authorized"])
+            self.assertFalse(saved["activation_authorized"])
+            recovered_key = key(1)
+            self.assertTrue(runtime._receipt_writer(reopened)(
+                recovered_key, {**entry, "existing": True, "write_attempts": 0,
+                                "recovered_identity": True}))
+            recovered = reopened.read_staged_learning(recovered_key)
+            self.assertEqual(recovered["publication_disposition"], "reconciled-existing")
+            self.assertEqual(recovered["write_attempts"], 0)
+            self.assertTrue(recovered["recovered_identity"])
+            # A later re-observation must not overwrite the initial record.
+            self.assertTrue(runtime._receipt_writer(reopened)(
+                recovered_key, {**entry, "existing": False, "write_attempts": 1}))
+            self.assertEqual(reopened.read_staged_learning(recovered_key), recovered)
+            persisted_key = key(2)
+            self.assertTrue(runtime._receipt_writer(reopened)(
+                persisted_key, {**entry, "existing": False, "write_attempts": 1,
+                                "recovered_identity": False}))
+            persisted = reopened.read_staged_learning(persisted_key)
+            self.assertEqual(persisted["publication_disposition"], "observed-persisted")
+            self.assertEqual(persisted["write_attempts"], 1)
+            self.assertFalse(persisted["recovered_identity"])
 
 
 def test_peer_credential_check_accepts_exact_distinct_uid_and_rejects_mismatch(monkeypatch):

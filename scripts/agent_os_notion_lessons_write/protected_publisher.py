@@ -12,11 +12,15 @@ import os
 import stat
 import time
 from contextlib import contextmanager
+from copy import deepcopy
 from uuid import uuid4
 
 from .admission import _get
-from .auto_publish import _git, _main_sha, _read_manifest
-from .learning_connection import _EVENT, consume_protected_event, load_protected_publication_config
+from .auto_publish import _git, _main_sha, _read_manifest, _manifest, reviewed_entry_digest
+from .learning_connection import (
+    _EVENT, consume_protected_event, consume_protected_novel_event,
+    load_protected_publication_config,
+)
 from .learning_journal_ipc import JournalReader, MAX_JOURNAL_KEYS, MAX_KEYS
 from .live import LessonsReadback, LiveLessonsClient
 
@@ -34,16 +38,53 @@ def _main_protected():
 
 
 def _receipt_writer(journal):
-    # These identity fields are the same on re-verification of a recovered
-    # page. A different page/revision under the same event is a conflict.
+    """Persist first verified disposition; replay confirms immutable identity."""
+    from agent_os_execution_service.ckr6_production.journal import JournalUnavailable
+
     fields = ("page_id", "lesson_id", "revision", "source_id", "request_id",
               "content_digest", "runtime_head")
 
     def record(event_key, receipt):
-        identity = {field: receipt[field] for field in fields}
-        identity.update(write_causality_established=False, publication_authorized=False, activation_authorized=False)
-        journal.stage_learning_once(event_key, identity)
-        return journal.read_staged_learning(event_key) == identity
+        if type(receipt) is not dict:
+            raise JournalUnavailable("learning-receipt-invalid")
+        try:
+            identity = {name: receipt[name] for name in fields}
+        except KeyError:
+            raise JournalUnavailable("learning-receipt-invalid") from None
+        identity.update(write_causality_established=False,
+                        publication_authorized=False, activation_authorized=False)
+        existing = receipt.get("existing")
+        attempts = receipt.get("write_attempts")
+        recovered = receipt.get("recovered_identity")
+        if (existing is not None and type(existing) is not bool
+                or attempts is not None and (type(attempts) is not int or attempts not in (0, 1))
+                or recovered is not None and type(recovered) is not bool
+                or existing is True and attempts not in (None, 0)
+                or existing is False and attempts not in (None, 1)):
+            raise JournalUnavailable("learning-receipt-disposition-invalid")
+        first = {**identity,
+                 "publication_disposition": (
+                     "reconciled-existing" if existing is True else
+                     "observed-persisted" if existing is False else "unspecified"),
+                 "write_attempts": attempts, "recovered_identity": recovered}
+
+        def identical(saved):
+            return (type(saved) is dict
+                    and all(saved.get(name) == value for name, value in identity.items()))
+        prior = journal.read_staged_learning(event_key)
+        if prior is not None:
+            if not identical(prior):
+                raise JournalUnavailable("learning-receipt-identity-conflict")
+            return True
+        try:
+            journal.stage_learning_once(event_key, first)
+        except JournalUnavailable:
+            prior = journal.read_staged_learning(event_key)
+            if not identical(prior):
+                raise
+            return True
+        return journal.read_staged_learning(event_key) == first
+
     return record
 
 
@@ -122,7 +163,10 @@ def _save_cursor(directory, after, unresolved):
             pass
 
 
-def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
+def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
+                            read_novel_qualification=None,
+                            novel_policy_is_current=None,
+                            novel_grant_is_current=None):
     """Run a bounded page, advancing a durable cursor across retained history.
 
     This is a *cooperative* processing budget, not a hard in-flight timeout.
@@ -133,8 +177,15 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
     switch = os.environ.get("AGENT_OS_LEARNING_PUBLISH_ENABLED", "false")
     if switch == "false":
         return "learning-publication-disabled"
+    novel_switch = os.environ.get("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "false")
+    if novel_switch not in ("false", "true"):
+        return "learning-publication-blocked"
+    novel_enabled = novel_switch == "true"
     try:
         if (switch != "true" or not callable(policy_is_current) or not callable(grant_is_current)
+                or (novel_enabled and not all(callable(port) for port in (
+                    read_novel_qualification, novel_policy_is_current,
+                    novel_grant_is_current)))
                 or type(window) is not int or not 0 <= window < MAX_JOURNAL_KEYS // MAX_KEYS):
             return "learning-publication-blocked"
         config = load_protected_publication_config(os.environ)
@@ -168,29 +219,86 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0):
         def reader(_request_id):
             return LessonsReadback(config.source_id, adapter_factory=readback_factory)
 
-        def client_factory(request_id):
+        def client_factory(request_id, draft):
             from .admission import WriteBlocked
             from .catalog import lesson_for
+            from .live import ProtectedNovelLessonsClient
             from .writer import _check_schema
 
             independent = reader(request_id)
             if independent.verify_binding() != config.source_id:
                 raise WriteBlocked("canonical-lessons-destination-mismatch")
-            _check_schema(independent.schema(), config.source_id, lesson_for(request_id))
-            return LiveLessonsClient(request_id, reservation_token=reservation_token,
-                                     reservation_sha=config.main_sha)
+            _check_schema(independent.schema(), config.source_id,
+                          lesson_for(request_id) if draft is None else draft)
+            credentials = dict(reservation_token=reservation_token, reservation_sha=config.main_sha)
+            if draft is None:
+                return LiveLessonsClient(request_id, **credentials)
+            return ProtectedNovelLessonsClient(request_id, draft, **credentials)
+
+        def read_protected_sources(head):
+            paths = (
+                "scripts/agent_os_notion_lessons_write/catalog.py",
+                "scripts/agent_os_notion_lessons_write/relevance_qualification.py",
+            )
+            sources = []
+            for path in paths:
+                result = _git("show", head + ":" + path)
+                if result.returncode != 0:
+                    raise ValueError("novel-review-source-unavailable")
+                sources.append(result.stdout.decode("utf-8"))
+            return {"catalog_source": sources[0],
+                    "relevance_source": sources[1],
+                    "manifest_bytes": _read_manifest(head)}
 
         def recover(key):
             try:
                 if receipts.read_staged_learning(key) is not None:
                     return True
-            except JournalUnavailable:
+                stage = deepcopy(journal.read_staged_learning(key))
+                if type(stage) is not dict:
+                    return False
+                outcome = stage.get("outcome")
+                proposal = outcome.get("lesson_proposal") if type(outcome) is dict else None
+                if (type(proposal) is not dict
+                        or type(proposal.get("catalog_entry_draft")) is not dict):
+                    return False
+                digest = reviewed_entry_digest(proposal["catalog_entry_draft"])
+                reviewed = _manifest(_read_manifest(config.main_sha))
+                # Never fall back to a novel POST after a reviewed attempt,
+                # even when the reviewed receipt is lost or uncertain.
+                enrolled = digest in reviewed.values()
+            except Exception:
                 return False
-            return consume_protected_event(
-                config, key, read_staged=journal.read_staged_learning, current_main=_main_sha,
-                main_is_protected=_main_protected, policy_is_current=policy_is_current,
-                grant_is_current=grant_is_current, read_reviewed_manifest=_read_manifest,
-                client_factory=client_factory, reader_factory=reader, record_verified=record,
+            def read_selected(event_key):
+                # The route was selected from the first detached journal read.
+                # Refuse any changed record before either consumer creates a client.
+                if event_key != key:
+                    return None
+                selected = journal.read_staged_learning(key)
+                return selected if selected == stage else None
+
+            if enrolled:
+                return consume_protected_event(
+                    config, key, read_staged=read_selected,
+                    current_main=_main_sha, main_is_protected=_main_protected,
+                    policy_is_current=policy_is_current,
+                    grant_is_current=grant_is_current,
+                    read_reviewed_manifest=_read_manifest,
+                    client_factory=client_factory, reader_factory=reader,
+                    record_verified=record,
+                ) in ("learning-publication-verified", "learning-existing-lesson-verified")
+            if not novel_enabled:
+                return False
+            return consume_protected_novel_event(
+                config, key, read_staged=read_selected,
+                read_qualification=read_novel_qualification,
+                read_protected_sources=read_protected_sources,
+                current_main=_main_sha, main_is_protected=_main_protected,
+                policy_is_current=policy_is_current,
+                novel_policy_is_current=novel_policy_is_current,
+                novel_grant_is_current=novel_grant_is_current,
+                client_factory=client_factory, reader_factory=reader,
+                record_verified=record,
             ) in ("learning-publication-verified", "learning-existing-lesson-verified")
 
         # Serialize checkpoint updates in the private receipts directory.

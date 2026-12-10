@@ -520,12 +520,53 @@ class TrustedCoderHost:
             finally:
                 # Task failure is a wake, not evidence. Only the protected
                 # outcome reader can supply a finding; never pass work output.
-                if self._learning_intake is not None and self._service.mode.current() is not Ckr6Mode.OFF:
-                    learning_status = self._learning_intake.after_task(session.metadata)
-                    with self._lock:
-                        self.events.append((learning_status, session.metadata.task_id))
+                self._record_learning(session.metadata)
         finally:
             self._queue_metrics()
+
+    def _record_learning(self, metadata: TrustedTaskMetadata, *,
+                         expected_outcome=None) -> str:
+        """Record verified learning using the one intake installed on this host."""
+        intake = self._learning_intake
+        if intake is None:
+            return "learning-intake-unavailable"
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            return "learning-host-disabled"
+        # Use only the host's own consumed task-start receipt to establish
+        # a completed knowledge gap. Worker output or a guessed absence cannot
+        # turn into evidence, and no-match never authorizes coding or Notion.
+        with self._lock:
+            session = self._sessions.get(metadata.task_id)
+        no_match = (
+            session.observation
+            if session is not None and session.metadata == metadata
+            and session.observation.completed_no_match
+            else None
+        )
+        # OFF may change during the independently authenticated evidence read.
+        # Recheck before staging and before any protected publisher wake.
+        status = intake.after_task(
+            metadata, trusted_no_match=no_match,
+            learning_enabled=lambda: self._service.mode.current() is not Ckr6Mode.OFF,
+            expected_outcome=expected_outcome,
+        )
+        with self._lock:
+            self.events.append((status, metadata.task_id))
+        return status
+
+    def after_verified_qa(self, metadata: TrustedTaskMetadata, *,
+                          expected_outcome=None) -> str:
+        """Trusted-launcher QA completion, never a coding or publication grant.
+
+        The launcher supplies the authenticated QA reader when composing the
+        host. This does not run coding preflight or start a task. It stages
+        candidate evidence only; it cannot publish or activate lessons.
+        Workers have no model-gateway RPC method for this entry.
+        """
+        if type(metadata) is not TrustedTaskMetadata:
+            raise TypeError("learning-task-metadata-invalid")
+        metadata.validate()
+        return self._record_learning(metadata, expected_outcome=expected_outcome)
 
     def _queue_metrics(self) -> None:
         service = self._service
