@@ -162,8 +162,9 @@ def test_uncertain_launch_remains_claimed_after_restart(tmp_path, monkeypatch):
     reopened = SQLiteRepository(str(tmp_path / "worker.sqlite"))
     try:
         assert reopened.try_claim_execution(request.task_id) is None
-        with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="reconciliation-required"):
             run(reopened, request, claim, launches)
+        assert reopened.get_task(request.task_id).status is TaskStatus.RUNNING
         assert launches == [request.request_id]
     finally:
         reopened.close()
