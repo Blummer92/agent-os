@@ -320,7 +320,7 @@ def test_authenticated_qa_handoff_requires_current_head_and_qa_evidence():
     ports = host.VerifiedQAHandoffPorts(
         metadata=metadata,
         trusted_coder_host=SimpleNamespace(
-            after_verified_qa=lambda bound: staged.append(bound) or "learning-publication-queued",
+            after_verified_qa=lambda bound, *, expected_outcome=None: staged.append((bound, expected_outcome)) or "learning-publication-queued",
         ),
         read_verified_qa=lambda task: current["qa"] if task == "qa-task" else None,
         read_current_pr_head=lambda pr: current["head"] if pr == receipt["pr_number"] else None,
@@ -331,7 +331,7 @@ def test_authenticated_qa_handoff_requires_current_head_and_qa_evidence():
             ports=ports,
         )
     assert run() == "learning-publication-queued"
-    assert staged == [metadata]
+    assert staged == [(metadata, evidence)]
     staged.clear()
     current["head"] = "f" * 40
     assert run() == "learning-qa-head-stale"
