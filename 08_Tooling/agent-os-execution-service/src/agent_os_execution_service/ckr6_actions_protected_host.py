@@ -42,6 +42,72 @@ class ExecutionBindings:
     worker_request: Any
     provider_invoke: Callable[..., Any]
     verify_result: Callable[..., bool]
+    qa_handoff: VerifiedQAHandoffPorts | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedQAHandoffPorts:
+    """Owner-installed independent QA completion ports, never worker-derived."""
+
+    metadata: Any
+    trusted_coder_host: Any
+    read_verified_qa: Callable[[str], Any]
+    read_current_pr_head: Callable[[int], str]
+
+
+def run_verified_qa_handoff(event: object, receipt: object, *,
+                            task_id: str, stage_result: Any,
+                            ports: VerifiedQAHandoffPorts) -> str:
+    """Re-enter the original trusted learning intake after authenticated QA.
+
+    Worker PASS is not independent QA. The protected host's installed reader
+    must independently authenticate the final run, exact task and PR head.
+    The original host then re-reads that source before staging a lesson.
+    """
+    from .ckr6_production.host import TrustedTaskMetadata
+    from .ckr6_production.learning import VerifiedEngineeringOutcome
+
+    if (not receipt_is_admitted(receipt, event)
+            or getattr(stage_result, "status", None) != "pass"
+            or type(ports) is not VerifiedQAHandoffPorts
+            or type(ports.metadata) is not TrustedTaskMetadata
+            or not callable(ports.read_verified_qa)
+            or not callable(ports.read_current_pr_head)
+            or not callable(getattr(ports.trusted_coder_host, "after_verified_qa", None))
+            or type(task_id) is not str or not task_id):
+        return "learning-qa-handoff-blocked"
+    metadata = ports.metadata
+    metadata.validate()
+    if (metadata.task_id != task_id
+            or metadata.repository != GITHUB_REPOSITORY
+            or metadata.linked_issue_numbers != (receipt.get("linked_issue_number"),)):
+        return "learning-qa-handoff-blocked"
+    pr, head = receipt.get("pr_number"), receipt.get("head_sha")
+    if type(pr) is not int or pr < 1 or type(head) is not str:
+        return "learning-qa-handoff-blocked"
+    try:
+        if ports.read_current_pr_head(pr) != head:
+            return "learning-qa-head-stale"
+        outcome = ports.read_verified_qa(task_id)
+        if outcome is None:
+            return "learning-qa-evidence-unavailable"
+        if (type(outcome) is not VerifiedEngineeringOutcome
+                or outcome.assignment_id != task_id
+                or outcome.repository != metadata.repository
+                or outcome.issue_number != metadata.linked_issue_numbers[0]
+                or outcome.pr_number != pr or outcome.head_sha != head
+                or type(outcome.event_id) is not str or not outcome.event_id
+                or type(outcome.candidate) is not dict):
+            return "learning-qa-evidence-binding-invalid"
+        exact_ref = f"https://github.com/{GITHUB_REPOSITORY}/pull/{pr}/commits/{head}"
+        if exact_ref not in outcome.candidate.get("evidence_refs", ()):
+            return "learning-qa-head-evidence-missing"
+        if (ports.read_verified_qa(task_id) != outcome
+                or ports.read_current_pr_head(pr) != head):
+            return "learning-qa-evidence-changed"
+        return ports.trusted_coder_host.after_verified_qa(metadata)
+    except Exception:
+        return "learning-qa-handoff-unconfirmed"
 
 
 def run_guarded_host(
@@ -72,13 +138,22 @@ def run_guarded_host(
             or not callable(bindings.provider_invoke)
             or not callable(bindings.verify_result)):
         raise ProtectedHostBlocked("ckr6-host-bindings-invalid")
-    return run_admitted_coding_stage(
+    result = run_admitted_coding_stage(
         receipt, event, scheduler_claim=bindings.scheduler_claim,
         worker_request=bindings.worker_request, repository=bindings.repository,
         transport=transport, reader=reader,
         provider_invoke=bindings.provider_invoke,
         verify_result=bindings.verify_result,
     )
+    # This is only a wake after a completed coding stage: missing independent
+    # QA never creates a candidate. Later QA can invoke this same protected
+    # entrypoint with a current independently authenticated outcome.
+    if bindings.qa_handoff is not None and getattr(result, "status", None) == "pass":
+        run_verified_qa_handoff(
+            event, receipt, task_id=bindings.scheduler_claim.get("task_id"),
+            stage_result=result, ports=bindings.qa_handoff,
+        )
+    return result
 
 
 def _read_bounded_json(path: str) -> object:
