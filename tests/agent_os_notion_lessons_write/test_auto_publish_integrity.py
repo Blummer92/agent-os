@@ -451,3 +451,104 @@ def test_novel_create_qualification_is_digest_bound_and_non_authorizing(fault, r
     else:
         assert result.qualified is False
         assert reason in result.reason_codes
+
+
+def test_novel_lost_receipt_reconciles_existing_page_without_second_post(monkeypatch):
+    from scripts.agent_os_notion_lessons_write import auto_publish
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import reviewed_reader_contract
+
+    item = catalog.entry_for(KEY)
+    draft = dict(item["properties"])
+    assert reviewed_reader_contract(draft)
+    source = "00000000-0000-4000-8000-000000000001"
+    key = "ckr6-learning-v1:" + "c" * 64
+    request_id = "verified-learning-" + "d" * 32
+    head = "a" * 40
+    stage = {
+        "repository": "Blummer92/agent-os", "assignment_id": "task-1",
+        "issue_number": 4269, "pr_number": 4292, "head_sha": head,
+        "publication_authorized": False, "activation_authorized": False,
+        "outcome": {"status": "reusable-new"},
+    }
+    calls, verification, receipts = [], [], []
+
+    def execute(*_args, **_kwargs):
+        calls.append("read-only-existing")
+        return {
+            "status": "unchanged", "request_id": request_id,
+            "write_attempts": 0, "readback_verified": True,
+            "page_id": source, "lesson_id": "LL-142",
+            "revision": "2026-12-10T00:00:00.000Z",
+        }
+
+    def verify(*_args, **kwargs):
+        verification.append(kwargs)
+        return {"independent_existing_state_verified": True}
+
+    monkeypatch.setattr(
+        "scripts.agent_os_notion_lessons_write.writer._execute_entry", execute,
+    )
+    monkeypatch.setattr(
+        "scripts.agent_os_notion_lessons_write.verify_live_write.verify_persisted_write",
+        verify,
+    )
+    result = auto_publish.publish_staged_novel_create(
+        key, lambda _: stage, request_id=request_id,
+        expected_digest=auto_publish.reviewed_entry_digest(item),
+        verified_draft=draft, head=head, source_id=source,
+        policy=source + ":new-surface-off-v1",
+        client=type("NovelClient", (), {"source_id": source})(),
+        current_main=lambda: head, main_is_protected=lambda: True,
+        grant_is_current=lambda *_: True,
+        reader_factory=lambda *_: object(),
+        record_verified=lambda _key, payload: receipts.append(payload) or True,
+    )
+    assert result == "learning-existing-lesson-verified"
+    assert calls == ["read-only-existing"]
+    assert len(verification) == len(receipts) == 1
+    assert verification[0]["verified_novel_draft"] == draft
+    assert receipts[0]["existing"] is True
+    assert receipts[0]["write_attempts"] == 0
+    assert receipts[0]["write_causality_established"] is False
+
+
+def test_novel_replay_rejects_unverified_existing_content(monkeypatch):
+    from scripts.agent_os_notion_lessons_write import auto_publish
+    item = catalog.entry_for(KEY)
+    draft = dict(item["properties"])
+    source = "00000000-0000-4000-8000-000000000001"
+    head = "a" * 40
+    receipts = []
+    monkeypatch.setattr(
+        "scripts.agent_os_notion_lessons_write.writer._execute_entry",
+        lambda *_a, **_kw: {
+            "status": "unchanged", "request_id": "verified-learning-" + "d" * 32,
+            "write_attempts": 0, "readback_verified": True, "page_id": source,
+            "lesson_id": "LL-142", "revision": "2026-12-10T00:00:00.000Z",
+        },
+    )
+    monkeypatch.setattr(
+        "scripts.agent_os_notion_lessons_write.verify_live_write.verify_persisted_write",
+        lambda *_a, **_kw: {"independent_existing_state_verified": False},
+    )
+    status = auto_publish.publish_staged_novel_create(
+        "ckr6-learning-v1:" + "c" * 64,
+        lambda _: {
+            "repository": "Blummer92/agent-os",
+            "assignment_id": "task-1", "issue_number": 4269,
+            "pr_number": 4292, "head_sha": head,
+            "publication_authorized": False, "activation_authorized": False,
+            "outcome": {"status": "reusable-new"},
+        },
+        request_id="verified-learning-" + "d" * 32,
+        expected_digest=auto_publish.reviewed_entry_digest(item),
+        verified_draft=draft, head=head, source_id=source,
+        policy=source + ":new-surface-off-v1",
+        client=type("NovelClient", (), {"source_id": source})(),
+        current_main=lambda: head, main_is_protected=lambda: True,
+        grant_is_current=lambda *_: True,
+        reader_factory=lambda *_: object(),
+        record_verified=lambda _key, payload: receipts.append(payload) or True,
+    )
+    assert status == "learning-publication-unconfirmed"
+    assert receipts == []
