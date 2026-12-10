@@ -169,8 +169,9 @@ def test_uncertain_launch_remains_claimed_after_restart(tmp_path, monkeypatch):
     reopened = SQLiteRepository(str(tmp_path / "worker.sqlite"))
     try:
         assert reopened.try_claim_execution(request.task_id) is None
-        with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="reconciliation-required"):
             run(reopened, request, claim, launches)
+        assert reopened.get_task(request.task_id).status is TaskStatus.RUNNING
         assert launches == [request.request_id]
     finally:
         reopened.close()
@@ -207,5 +208,152 @@ def test_workflow_not_running_never_claims_or_launches(tmp_path, monkeypatch):
             run(repo, request, claim, calls)
         assert calls == []
         assert repo.get_task(request.task_id).status is TaskStatus.DRAFT
+    finally:
+        repo.close()
+
+
+@pytest.mark.parametrize("mutation", ["provider", "verifier"])
+def test_manual_stage_rejects_admission_revoked_after_external_work(
+    tmp_path, monkeypatch, mutation,
+):
+    """A late grant or head change cannot turn worker output into a PASS."""
+    from workflow_scheduler.models import TaskStatus
+
+    repo, request, claim = setup(tmp_path)
+    current = {"valid": True}
+    seen = []
+
+    def current_receipt(*_args, **_kwargs):
+        return admitting_receipt() if current["valid"] else {"admitted": False}
+
+    monkeypatch.setattr(dispatch, "prewrite_decision", current_receipt)
+
+    def provider(bound):
+        seen.append(bound.request_id)
+        if mutation == "provider":
+            current["valid"] = False
+        return verified_result(bound)
+
+    def verify(bound, result):
+        seen.append("verified")
+        if mutation == "verifier":
+            current["valid"] = False
+        return True
+
+    try:
+        outcome = dispatch.run_admitted_coding_stage(
+            admitting_receipt(), event(), scheduler_claim=claim,
+            worker_request=request, repository=repo,
+            transport=object(), reader=object(),
+            provider_invoke=provider, verify_result=verify,
+        )
+        assert outcome.status != "pass"
+        assert seen[0] == request.request_id
+        if mutation == "provider":
+            assert seen == [request.request_id]
+        assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
+        assert repo.get_task(request.task_id).payload["external_execution_state"] == "dispatch_reserved"
+        assert repo.try_claim_execution(request.task_id) is None
+    finally:
+        repo.close()
+
+
+def test_manual_stage_reconciles_original_claim_without_provider_relaunch(
+    tmp_path, monkeypatch,
+):
+    """Host restart retains a durable token and accepts only verified readback."""
+    from workflow_scheduler.models import TaskStatus
+
+    repo, request, claim = setup(tmp_path)
+    state = {"valid": True}
+    monkeypatch.setattr(
+        dispatch, "prewrite_decision",
+        lambda *_a, **_k: admitting_receipt() if state["valid"] else {"admitted": False},
+    )
+    launched = []
+    try:
+        blocked = dispatch.run_admitted_coding_stage(
+            admitting_receipt(), event(), scheduler_claim=claim,
+            worker_request=request, repository=repo,
+            transport=object(), reader=object(),
+            provider_invoke=lambda bound: launched.append(bound.request_id) or
+                (_ for _ in ()).throw(RuntimeError("worker returned after lost response")),
+            verify_result=lambda *_: True,
+        )
+        assert blocked.status == "blocked"
+        assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
+        assert launched == [request.request_id]
+    finally:
+        repo.close()
+
+    reopened = SQLiteRepository(str(tmp_path / "worker.sqlite"))
+    try:
+        def refuse_relaunch(_bound):
+            pytest.fail("reconciliation must not invoke the provider")
+
+        options = dict(
+            receipt=admitting_receipt(), event=event(), scheduler_claim=claim,
+            worker_request=request, repository=reopened,
+            transport=object(), reader=object(),
+            provider_invoke=refuse_relaunch, verify_result=lambda *_: True,
+        )
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="reconciliation-required"):
+            dispatch.run_admitted_coding_stage(**options)
+        assert reopened.get_task(request.task_id).status is TaskStatus.RUNNING
+
+        state["valid"] = False
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="admission-stale"):
+            dispatch.run_admitted_coding_stage(
+                **options, read_result=lambda bound: verified_result(bound),
+            )
+        assert reopened.get_task(request.task_id).status is TaskStatus.RUNNING
+
+        state["valid"] = True
+        observed = []
+        assert dispatch.run_admitted_coding_stage(
+            **options, read_result=lambda bound: observed.append(bound.request_id)
+            or verified_result(bound),
+        ) is True
+        assert observed == [request.request_id]
+        assert launched == [request.request_id]
+        assert reopened.get_task(request.task_id).status is TaskStatus.COMPLETED
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+            dispatch.run_admitted_coding_stage(
+                **options, read_result=lambda bound: verified_result(bound),
+            )
+    finally:
+        reopened.close()
+
+
+def test_manual_reconciliation_refuses_revocation_during_readback(tmp_path, monkeypatch):
+    from workflow_scheduler.models import TaskStatus
+
+    repo, request, claim = setup(tmp_path)
+    fresh = {"yes": True}
+    monkeypatch.setattr(
+        dispatch, "prewrite_decision",
+        lambda *_a, **_k: admitting_receipt() if fresh["yes"] else {"admitted": False},
+    )
+    try:
+        dispatch.run_admitted_coding_stage(
+            admitting_receipt(), event(), scheduler_claim=claim,
+            worker_request=request, repository=repo,
+            transport=object(), reader=object(),
+            provider_invoke=lambda *_: (_ for _ in ()).throw(RuntimeError("unknown")),
+            verify_result=lambda *_: True,
+        )
+        def read_and_revoke(bound):
+            fresh["yes"] = False
+            return verified_result(bound)
+        with pytest.raises(Exception):
+            dispatch.run_admitted_coding_stage(
+                admitting_receipt(), event(), scheduler_claim=claim,
+                worker_request=request, repository=repo,
+                transport=object(), reader=object(),
+                provider_invoke=lambda _: pytest.fail("unexpected relaunch"),
+                verify_result=lambda *_: True,
+                read_result=read_and_revoke,
+            )
+        assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
     finally:
         repo.close()
