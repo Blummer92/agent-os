@@ -375,19 +375,20 @@ def test_dispatch_intent_is_durable_before_the_provider_call(world, monkeypatch)
     monkeypatch.undo()
     world.tick()
     assert world.host.reconcile()[0].state == "idle" and world.gh.dispatches == []
-    world.tick(1800)  # the dispatch lease expired: ask once more
-    assert world.host.reconcile()[0].state == "producer-dispatched"
+    world.tick(1800)  # expiry cannot prove the original remote POST failed
+    assert world.host.reconcile()[0].state == "idle"
+    assert world.gh.dispatches == []
 
 
 def test_producer_runs_that_never_claim_do_not_redispatch_forever(world):
     registered(world)
-    for _ in range(world.host._max_attempts):
-        assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 1
+    for _ in range(world.host._max_attempts + 2):
         world.tick(1801)
-    out = world.host.reconcile()
-    assert (out[0].state, out[0].reason) == ("blocked", "ckr6-dispatch-attempt-limit")
-    assert len(world.gh.dispatches) == world.host._max_attempts
-    assert world.host.reconcile()[0].state == "idle"
+        assert world.host.reconcile()[0].state == "idle"
+    # An ambiguous dispatch requires readback rather than timeout-based replay.
+    assert len(world.gh.dispatches) == 1
 
 
 # ---------------------------------------------------------- workflow wiring
