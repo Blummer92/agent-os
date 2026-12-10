@@ -65,6 +65,7 @@ def run_admitted_coding_stage(
     reader: Any,
     provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
     verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None = None,
 ) -> Any:
     """Execute ONE pre-existing approved Scheduler task under its durable claim.
 
@@ -74,27 +75,59 @@ def run_admitted_coding_stage(
     if not receipt_is_admitted(receipt, event):
         raise CodingDispatchBlocked("ckr6-scheduler-prewrite-refused")
     require_protected_scheduler_store(repository)
-    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
-        # Executor has already reserved the durable launch when this runs.
-        # A revoked CKR6 result may strand that claim for reconciliation,
-        # but it can never start the provider or authorize a repository write.
-        latest = prewrite_decision(event, transport=transport, reader=reader)
-        if latest != receipt:
+
+    def require_current() -> None:
+        # Re-read the owner selector, exact PR head, scope and CKR6 proof.
+        # Equality is against the original admitted receipt, not a new grant.
+        if prewrite_decision(event, transport=transport, reader=reader) != receipt:
             raise CodingDispatchBlocked("ckr6-scheduler-admission-revoked")
-        return provider_invoke(bound)
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        # The Executor has already reserved the one-use launch. A refusal
+        # after a provider call leaves its durable claim for reconciliation.
+        require_current()
+        result = provider_invoke(bound)
+        require_current()
+        return result
+
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        # Verification may outlive the original head/grant. Never accept an
+        # independently read result without another currentness check.
+        require_current()
+        verified = verify_result(bound, result)
+        require_current()
+        return verified
 
     adapter = require_claim_bound_worker(
         receipt, event,
         scheduler_claim=scheduler_claim,
         worker_request=worker_request,
         provider_invoke=guarded_invoke,
-        verify_result=verify_result,
+        verify_result=guarded_verify,
     )
-    # Preserve the old pre-claim currentness checks as well as the additional
-    # last-moment check inside guarded_invoke. A refusal must not reserve a
-    # previously unclaimed production task.
+    # Refuse stale admission before a claim is taken. Recovery is intentionally
+    # read-only against the external provider and consumes the SAME held token.
     if prewrite_decision(event, transport=transport, reader=reader) != receipt:
         raise CodingDispatchBlocked("ckr6-scheduler-admission-stale")
+    from workflow_scheduler.models import TaskStatus
+
+    persisted = repository.get_task(worker_request.task_id)
+    if persisted is not None and persisted.status is TaskStatus.RUNNING:
+        _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
+        token = repository.read_unconfirmed_coding_worker_claim(
+            worker_request.task_id, worker_request.request_id,
+            workflow_id=scheduler_claim["workflow_id"],
+            owner=scheduler_claim["owner"],
+            operation=worker_request.operation.value,
+        )
+        if token is None:
+            raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
+        if read_result is None or not callable(read_result):
+            raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
+        require_current()
+        return adapter.reconcile(
+            repository, claim_token=token, read_result=read_result,
+        )
     return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
 
 
