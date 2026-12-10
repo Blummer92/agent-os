@@ -27,6 +27,7 @@ _LEGACY_COLUMNS = (
     "dispatches", "receipt",
 )
 _CURRENT_COLUMNS = _LEGACY_COLUMNS[:-1] + ("producer_claim_dispatch", "receipt")
+_MIGRATED_COLUMNS = _LEGACY_COLUMNS + ("producer_claim_dispatch",)
 
 
 class DispatchBlocked(ValueError):
@@ -92,19 +93,19 @@ class DurableHeadDispatcher:
 
         version = con.execute("PRAGMA user_version").fetchone()[0]
         found = columns()
-        if version == _SCHEMA_VERSION and found == _CURRENT_COLUMNS:
+        if version == _SCHEMA_VERSION and found in (_CURRENT_COLUMNS, _MIGRATED_COLUMNS):
             return
-        if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS):
+        if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS, _MIGRATED_COLUMNS):
             raise DispatchBlocked("ckr6-dispatch-schema-unsupported")
         con.execute("BEGIN IMMEDIATE")
         try:
             # A different host process may have completed the migration.
             version = con.execute("PRAGMA user_version").fetchone()[0]
             found = columns()
-            if version == _SCHEMA_VERSION and found == _CURRENT_COLUMNS:
+            if version == _SCHEMA_VERSION and found in (_CURRENT_COLUMNS, _MIGRATED_COLUMNS):
                 con.execute("COMMIT")
                 return
-            if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS):
+            if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS, _MIGRATED_COLUMNS):
                 raise DispatchBlocked("ckr6-dispatch-schema-unsupported")
             if found == _LEGACY_COLUMNS:
                 con.execute(
