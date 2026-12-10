@@ -1143,7 +1143,7 @@ def test_trusted_completion_cannot_override_manual_denial():
 # makes these source-level regressions, not an installed provider canary.
 # ---------------------------------------------------------------------------
 
-def _protected_coding_fixture(world, tmp_path):
+def _protected_coding_fixture(world, tmp_path, *, approved=True):
     from agent_os_execution_service.coding_worker_contract import (
         CODING_WORKER_SCHEMA_VERSION, CodingWorkerOperation, CodingWorkerRequest,
     )
@@ -1178,10 +1178,11 @@ def _protected_coding_fixture(world, tmp_path):
     plan.add_task(task.id)
     plan.mark_running()
     assert repository.create_workflow_with_tasks(plan, [task])
-    repository.create_approval_request(ApprovalRequest(
-        id="original-approval-for-child-stage", task_id=task.id,
-        requested_by="system", decision=ApprovalDecision.APPROVED,
-    ))
+    if approved:
+        repository.create_approval_request(ApprovalRequest(
+            id="original-approval-for-child-stage", task_id=task.id,
+            requested_by="system", decision=ApprovalDecision.APPROVED,
+        ))
     claim = {
         "workflow_id": task.workflow_id, "task_id": task.id,
         "owner": task.owner, "request_id": request.request_id,
@@ -1286,20 +1287,14 @@ def test_protected_coding_refuses_stale_and_revoked_heads_without_claim(world, t
 
 def test_protected_coding_rejects_unapproved_child_even_when_head_verified(world, tmp_path):
     from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
-    from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
+    from workflow_scheduler.models import TaskStatus
 
     registered(world)
     world.cycle()
     world.gh.head = B
     world.tick()
     world.cycle()
-    repository, request, claim = _protected_coding_fixture(world, tmp_path)
-    # Replace the pre-existing approval with an explicit denial, via the
-    # repository's own approval record rather than modifying the worker.
-    repository.create_approval_request(ApprovalRequest(
-        id="denied-stage", task_id=request.task_id,
-        requested_by="system", decision=ApprovalDecision.DENIED,
-    ))
+    repository, request, claim = _protected_coding_fixture(world, tmp_path, approved=False)
     called = []
     try:
         with pytest.raises(dispatch.CodingDispatchBlocked, match="owner-approval-missing"):
