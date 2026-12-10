@@ -1319,6 +1319,7 @@ def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world):
         received.append((proof.pr_number, proof.head_sha))
         if len(received) == 1:
             raise RuntimeError("coding service temporarily unavailable")
+        return True
 
     world.host._on_verified_head = on_head
     assert world.host.reconcile()[0].state == "producer-dispatched"
@@ -1339,7 +1340,11 @@ def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world):
 def test_host_never_wakes_coding_before_verified_ckr6_or_after_revocation(world):
     approval = registered(world)
     received = []
-    world.host._on_verified_head = received.append
+    def on_head(proof):
+        received.append(proof)
+        return True
+
+    world.host._on_verified_head = on_head
     assert world.host.reconcile()[0].state == "producer-dispatched"
     assert received == []
     world.run_producer()
