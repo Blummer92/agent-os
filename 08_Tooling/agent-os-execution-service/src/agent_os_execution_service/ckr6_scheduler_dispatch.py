@@ -149,8 +149,7 @@ def run_verified_head_coding_stage(
                 or worker_request.base_sha != head_sha
                 or worker_request.issue_or_handoff_identity not in {
                     str(proof.issue_number), f"issue:{proof.issue_number}",
-                }
-):
+                }):
             raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
 
     require_protected_scheduler_store(repository)
