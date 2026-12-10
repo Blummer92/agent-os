@@ -1028,7 +1028,9 @@ def test_real_host_rejects_qa_claim_conflicting_with_no_match_receipt(tmp_path):
     service, sim, _ = build(tmp_path)
     sim.notion.rows.clear()
     observed = _complete_no_match_observation()
-    forged = replace(observed, request_comment_id=observed.request_comment_id + 1)
+    other_id = observed.request_comment_id + 1
+    forged = replace(observed, request_comment_id=other_id,
+                     result={**observed.result, "request_comment_id": other_id})
     finding = replace(_learning_outcome(), issue_start_observation=forged)
     host = service.host(read_verified_learning_outcome=lambda _: finding)
 
