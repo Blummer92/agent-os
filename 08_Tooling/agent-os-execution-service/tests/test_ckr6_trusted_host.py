@@ -1148,3 +1148,22 @@ def test_qa_completion_off_after_staging_prevents_publisher_wake(tmp_path, monke
     assert staged[0][1]["publication_authorized"] is False
     assert staged[0][1]["activation_authorized"] is False
     assert sim.posts == 0
+
+
+def test_independent_qa_handoff_refuses_cross_reader_divergence(tmp_path):
+    """Two independent QA readers must agree on exact evidence before CKR5 stages."""
+    service, sim, _ = build(tmp_path)
+    from dataclasses import replace
+    admitted = _learning_outcome()
+    separately_read = replace(admitted, event_id="different-verified-event")
+    host = service.host(read_verified_learning_outcome=lambda _: separately_read)
+    result = host.after_verified_qa(meta(), expected_outcome=admitted)
+    assert result == "learning-evidence-diverged"
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert sim.posts == 0
+    # The independent intake accepts precisely the originally authenticated
+    # outcome and the same event stays idempotent across repeated completion.
+    assert host.after_verified_qa(meta(), expected_outcome=separately_read) == "learning-proposal-staged"
+    assert host.after_verified_qa(meta(), expected_outcome=separately_read) == "learning-event-already-staged"
+    assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
+    assert sim.posts == 0
