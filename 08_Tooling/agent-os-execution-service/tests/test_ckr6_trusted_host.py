@@ -874,3 +874,57 @@ def test_qa_completion_concurrent_replay_stages_one_journal_record(tmp_path):
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
     assert sim.posts == 0
     assert host._sessions == {}
+
+
+
+def test_qa_completion_off_during_verified_read_does_not_stage(tmp_path):
+    """OFF during the authenticated QA read blocks journal staging."""
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    calls = []
+
+    def read_verified(task_id):
+        calls.append(task_id)
+        if len(calls) == 2:
+            Path(service.config.mode_file).write_text("off")
+        return outcome
+
+    host = service.host(read_verified_learning_outcome=read_verified)
+    assert host.after_verified_qa(meta()) == "learning-host-disabled"
+    assert len(calls) == 2
+    assert host.events == [("learning-host-disabled", "task-1")]
+    assert sim.posts == 0
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+
+
+def test_qa_completion_off_after_staging_prevents_publisher_wake(tmp_path, monkeypatch):
+    """OFF after durable stage prevents a new publication dispatch."""
+    from agent_os_execution_service.ckr6_production import learning
+    from agent_os_execution_service.ckr6_production.learning import EngineeringLearningIntake
+
+    service, sim, _ = build(tmp_path)
+    outcome = _learning_outcome()
+    staged = []
+    monkeypatch.setattr(
+        learning, "capture_lesson_candidate",
+        lambda _: {"status": "reusable-new",
+                   "lesson_proposal": {"operation": "create", "catalog_ready": True}},
+    )
+
+    def stage(key, report):
+        staged.append((key, report))
+        Path(service.config.mode_file).write_text("off")
+        return True
+
+    def dispatch(_key):
+        pytest.fail("OFF host must not dispatch the publisher")
+
+    host = TrustedCoderHost(
+        service,
+        learning_intake=EngineeringLearningIntake(lambda _: outcome, stage, dispatch),
+    )
+    assert host.after_verified_qa(meta()) == "learning-host-disabled"
+    assert len(staged) == 1
+    assert staged[0][1]["publication_authorized"] is False
+    assert staged[0][1]["activation_authorized"] is False
+    assert sim.posts == 0

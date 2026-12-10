@@ -531,7 +531,12 @@ class TrustedCoderHost:
             return "learning-intake-unavailable"
         if self._service.mode.current() is Ckr6Mode.OFF:
             return "learning-host-disabled"
-        status = intake.after_task(metadata)
+        # OFF can change while authenticated QA evidence is being read.
+        # Check again before staging and before waking the publisher.
+        status = intake.after_task(
+            metadata,
+            learning_enabled=lambda: self._service.mode.current() is not Ckr6Mode.OFF,
+        )
         with self._lock:
             self.events.append((status, metadata.task_id))
         return status

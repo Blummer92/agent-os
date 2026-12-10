@@ -49,7 +49,8 @@ class EngineeringLearningIntake:
     stage_once: Callable[[str, dict], bool]
     dispatch_staged: Callable[[str], str] | None = None
 
-    def after_task(self, metadata: TrustedTaskMetadata) -> str:
+    def after_task(self, metadata: TrustedTaskMetadata, *,
+                   learning_enabled: Callable[[], bool] | None = None) -> str:
         if len(metadata.linked_issue_numbers) != 1:
             return "learning-issue-binding-unavailable"
         try:
@@ -90,6 +91,8 @@ class EngineeringLearningIntake:
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
             event_key = f"ckr6-learning-v1:{digest}"
+            if learning_enabled is not None and not learning_enabled():
+                return "learning-host-disabled"
             staged = self.stage_once(event_key, report)
             if staged is not True and staged is not False:
                 return "learning-stage-unconfirmed"
@@ -97,6 +100,8 @@ class EngineeringLearningIntake:
                     and type(proposal) is dict and proposal.get("operation") == "create"
                     and proposal.get("catalog_ready") is True):
                 # Replay is a wake for reconciliation, not permission to repeat a POST.
+                if learning_enabled is not None and not learning_enabled():
+                    return "learning-host-disabled"
                 dispatch = self.dispatch_staged(event_key)
                 if dispatch in ("learning-publication-verified", "learning-publication-blocked",
                                 "learning-existing-lesson-verified", "learning-publication-queued"):
