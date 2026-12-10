@@ -723,6 +723,487 @@ LESSONS = MappingProxyType({
             SUPPORTING_SOURCE_LINKS: ("https://github.com/Blummer92/agent-os/issues/4056",),
         }),
     }),
+    # V5.7 (#4026): reviewed applicability entries, 2026-12-09/10.
+    # Each entry names only fields verified against live Notion rows,
+    # canonical GitHub source evidence, and production
+    # evaluate_applicability probes. Catalog entries authorize content
+    # only; a Notion write still needs a separate owner
+    # `/agent-os notion-write` command binding the fresh revision.
+    # Excluded from this batch (see QA report): LL-39, LL-65
+    # (cannot select as worded), LL-70, LL-78, LL-85 (cross-draft
+    # false-positive family, owner adjudication required), LL-124
+    # (selection contradicted by unchanged What To Do), LL-111,
+    # LL-114 (writer-invalid over-limit fields).
+    "v57-ll-004-20261209": MappingProxyType({
+        "target_lesson_id": "LL-4",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a merge conclusion depends on validation evidence for an exact head; Do not apply to a green historical run, an earlier commit, or a partially accessible validation result",
+        }),
+    }),
+    "v57-ll-005-20261209": MappingProxyType({
+        "target_lesson_id": "LL-5",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when GitHub merge readiness is claimed from Cloud Build or other runtime validation success; Do not apply to Cloud Build success used only as supplemental validation",
+        }),
+    }),
+    "v57-ll-006-20261209": MappingProxyType({
+        "target_lesson_id": "LL-6",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when deterministic focused tests can be selected for changed paths before aggregate validation; Do not apply when focused selection is ambiguous and canonical policy requires aggregate fallback",
+        }),
+    }),
+    "v57-ll-015-20261209": MappingProxyType({
+        "target_lesson_id": "LL-15",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when new issue work could duplicate an existing parser, validator, adapter, retrieval path, or orchestration model; Do not apply when a genuinely independent capability is proven",
+        }),
+    }),
+    "v57-ll-024-20261209": MappingProxyType({
+        "target_lesson_id": "LL-24",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a historical blocker remains after its prerequisite has merged or closed; Do not apply when the prerequisite is still open and the blocker text remains current",
+        }),
+    }),
+    "v57-ll-025-20261209": MappingProxyType({
+        "target_lesson_id": "LL-25",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a package or module registry change requires a version bump under version policy; Do not apply to an additive change where the version deliberately stays unchanged",
+        }),
+    }),
+    "v57-ll-027-20261209": MappingProxyType({
+        "target_lesson_id": "LL-27",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when several issues are sequenced together for concurrent execution; Do not apply to a single active implementation package with no composed batch",
+        }),
+    }),
+    "v57-ll-031-20261209": MappingProxyType({
+        "target_lesson_id": "LL-31",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when an execution surface is selected before its checkout, local Git, authentication, network access, dependency installation, tests, and runtime inspection are verified; Do not apply to deciding whether the repository issue itself is defective",
+        }),
+    }),
+    "v57-ll-032-20261209": MappingProxyType({
+        "target_lesson_id": "LL-32",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when parsing an explicit owner/repository#number reference or a cross-repository URL target; Do not apply to a reference naming only the local repository with no cross-repository target",
+        }),
+    }),
+    "v57-ll-034-20261209": MappingProxyType({
+        "target_lesson_id": "LL-34",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when issue-shaped text appears in code blocks, quotations, copied checklists, release notes, or template examples; Do not apply to an actual supported closing instruction in the PR body",
+        }),
+    }),
+    "v57-ll-035-20261209": MappingProxyType({
+        "target_lesson_id": "LL-35",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when an authoritative-looking phrase uses vocabulary, a location, or a reference form outside the owning external contract; Do not apply to a linkage form GitHub really honors as authoritative",
+        }),
+    }),
+    "v57-ll-036-20261209": MappingProxyType({
+        "target_lesson_id": "LL-36",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when deciding whether secondary working knowledge or lesson prose may supply authority for coding behavior that GitHub contracts govern",
+        }),
+    }),
+    "v57-ll-037-20261209": MappingProxyType({
+        "target_lesson_id": "LL-37",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when retrieved or enriched coding knowledge must preserve source provenance, authority class, freshness, access constraints, and revision history",
+        }),
+    }),
+    "v57-ll-038-20261209": MappingProxyType({
+        "target_lesson_id": "LL-38",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when retrieved secondary guidance is stale or conflicts with another record during retrieval or lesson maintenance; Do not apply to consolidating guidance when bounded evidence proves compatibility",
+        }),
+    }),
+    "v57-ll-040-20261209": MappingProxyType({
+        "target_lesson_id": "LL-40",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when choosing how much secondary coding guidance to load into a task context packet or a lesson maintenance operation under fixed evidence budgets",
+        }),
+    }),
+    "v57-ll-041-20261209": MappingProxyType({
+        "target_lesson_id": "LL-41",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when deciding whether to remove or thin authoritative coding documentation from the default context in favour of retrieval; Do not apply after a measured no-regression retrieval-quality gate has passed",
+        }),
+    }),
+    "v57-ll-042-20261209": MappingProxyType({
+        "target_lesson_id": "LL-42",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when deciding whether an older in-flight validation build may be cancelled after a newer head became observable; Do not apply to cancelling a build only because it is old or a newer build exists",
+        }),
+    }),
+    "v57-ll-043-20261209": MappingProxyType({
+        "target_lesson_id": "LL-43",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a scheduler test refactor must pass a static value gate before implementation or CI work begins",
+        }),
+    }),
+    "v57-ll-044-20261209": MappingProxyType({
+        "target_lesson_id": "LL-44",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when an immutable baseline validation is red before a planned refactor branch or feature change; Do not apply to attributing a red pre-change baseline to the planned implementation",
+        }),
+    }),
+    "v57-ll-045-20261209": MappingProxyType({
+        "target_lesson_id": "LL-45",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a cancellation request has been made and execution authority or leases must be held until canonical termination evidence is observed",
+        }),
+    }),
+    "v57-ll-046-20261209": MappingProxyType({
+        "target_lesson_id": "LL-46",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a provider invocation returns too little evidence to prove whether an external side effect occurred",
+        }),
+    }),
+    "v57-ll-047-20261209": MappingProxyType({
+        "target_lesson_id": "LL-47",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a compatibility or migration layer handles governed fields, relationship types, or provenance it cannot interpret",
+        }),
+    }),
+    "v57-ll-048-20261209": MappingProxyType({
+        "target_lesson_id": "LL-48",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when versioned Agent OS contracts arrive with a missing, malformed, newer, or unsupported version; Do not apply to a contract version inside an explicitly supported compatibility range",
+        }),
+    }),
+    "v57-ll-049-20261209": MappingProxyType({
+        "target_lesson_id": "LL-49",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when an evidence-backed compatibility fix fails to resolve a live failure or exposes a new integration gap; Do not apply when the first evidence-backed fix resolves the live failure",
+        }),
+    }),
+    "v57-ll-050-20261209": MappingProxyType({
+        "target_lesson_id": "LL-50",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a Python task materially needs property-based invariant generation, strategy design, shrinking, or Hypothesis-specific debugging; Do not apply to exact deterministic regression checks, package or version assertions, or questions current code and tests already answer",
+        }),
+    }),
+    "v57-ll-052-20261209": MappingProxyType({
+        "target_lesson_id": "LL-52",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when one diagnostic surface returns insufficient output during red CI diagnosis and alternate canonical evidence routes remain; Do not apply after bounded authorized alternatives are exhausted and a blocker is proven",
+        }),
+    }),
+    "v57-ll-053-20261209": MappingProxyType({
+        "target_lesson_id": "LL-53",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when exact-head red CI status, run identity, and failed job identity are known but the first actionable failing assertion or error has not yet been extracted; Do not apply once the first actionable failing assertion or error has been obtained",
+        }),
+    }),
+    "v57-ll-054-20261209": MappingProxyType({
+        "target_lesson_id": "LL-54",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a diagnostic read is insufficient and the agent is considering asking the repository owner to supply evidence; Do not apply when the required evidence is not internally discoverable through any authorized route",
+        }),
+    }),
+    "v57-ll-055-20261209": MappingProxyType({
+        "target_lesson_id": "LL-55",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when aggregate validation is red and the provenance of the failure relative to the PR diff and current main has not yet been classified",
+        }),
+    }),
+    "v57-ll-056-20261209": MappingProxyType({
+        "target_lesson_id": "LL-56",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a newly observed side defect is recorded or hardened during an unfinished authorized mission; Do not apply when a genuine blocker stops the original mission",
+        }),
+    }),
+    "v57-ll-057-20261209": MappingProxyType({
+        "target_lesson_id": "LL-57",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a tool, schema, runner, or execution route is successfully discovered during an unfinished authorized mission; Do not apply when no capable authorized route exists and an explicit blocker is returned",
+        }),
+    }),
+    "v57-ll-058-20261209": MappingProxyType({
+        "target_lesson_id": "LL-58",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when an in-scope failure has been diagnosed and the authorized issue or PR work is still repairable in the same run; Do not apply to a failure outside the authorized issue or PR scope",
+        }),
+    }),
+    "v57-ll-059-20261209": MappingProxyType({
+        "target_lesson_id": "LL-59",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a numbered reference must be resolved before implementation, refresh, review, or merge work; Do not apply to resolving a number from cached summaries or prior chat wording",
+        }),
+    }),
+    "v57-ll-060-20261209": MappingProxyType({
+        "target_lesson_id": "LL-60",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when shortening long function or method names, decomposing long methods, or extracting a shared shorthand for repeated verbose call patterns",
+        }),
+    }),
+    "v57-ll-061-20261209": MappingProxyType({
+        "target_lesson_id": "LL-61",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a stale or diverged PR reports mergeable as false and refresh safety has not yet been proven; Do not apply when deterministic reconciliation proves a genuine git conflict",
+        }),
+    }),
+    "v57-ll-062-20261209": MappingProxyType({
+        "target_lesson_id": "LL-62",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a repair attempt fails or pauses and the existing issue or PR branch, head, and validation evidence remain; Do not apply when the existing lineage is proven unusable or a restart is explicitly requested",
+        }),
+    }),
+    "v57-ll-063-20261209": MappingProxyType({
+        "target_lesson_id": "LL-63",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply before forming an initial repair hypothesis or a materially new hypothesis after a failure, when relevant Lessons Learned have not yet been consulted",
+        }),
+    }),
+    "v57-ll-064-20261209": MappingProxyType({
+        "target_lesson_id": "LL-64",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when the user asks to complete a handoff or finish a task and the next authorized state transition has not yet been executed",
+        }),
+    }),
+    "v57-ll-066-20261209": MappingProxyType({
+        "target_lesson_id": "LL-66",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when resolving the linked issue for a PR from explicit GitHub closing keywords; Do not apply to bare issue references without an explicit closing keyword",
+        }),
+    }),
+    "v57-ll-067-20261209": MappingProxyType({
+        "target_lesson_id": "LL-67",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when the user says work on a ready issue and the run must proceed within the governed scope without redundant approval",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/issues/1872",),
+        }),
+    }),
+    "v57-ll-068-20261209": MappingProxyType({
+        "target_lesson_id": "LL-68",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when aggregate validation fails in a package outside a PR diff; Do not apply to a failing check inside the PR diff",
+        }),
+    }),
+    "v57-ll-069-20261209": MappingProxyType({
+        "target_lesson_id": "LL-69",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when finishing an implementation or review run, including a run that ends at a tooling failure or partial diagnosis",
+        }),
+    }),
+    "v57-ll-071-20261209": MappingProxyType({
+        "target_lesson_id": "LL-71",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when an unintended GitHub review or comment was posted and the platform offers no supported dismissal or reversal for that artifact; Do not apply to an accidental write that has a clearly supported and authorized reversal",
+        }),
+    }),
+    "v57-ll-073-20261209": MappingProxyType({
+        "target_lesson_id": "LL-73",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a bounded request asks for work on a fixed number of existing bugs and the live open bug backlog has not yet been reconciled; Do not apply when the user explicitly asks for new bug discovery or the reconciled eligible pool is insufficient",
+        }),
+    }),
+    "v57-ll-076-20261209": MappingProxyType({
+        "target_lesson_id": "LL-76",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when deciding whether to reuse validation evidence for the current PR head or rerun validation after the head changed; Do not apply to validation evidence from an older head or to a rerun with no reason when exact-head evidence is still valid",
+        }),
+    }),
+    "v57-ll-077-20261209": MappingProxyType({
+        "target_lesson_id": "LL-77",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when CI failures appear after migration and stale branch-protection check names or missing Cloud Build status reporting may explain them; Do not apply when evidence identifies a defect in the workflow code itself",
+        }),
+    }),
+    "v57-ll-079-20261209": MappingProxyType({
+        "target_lesson_id": "LL-79",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when automatically resolving a linked issue from PR prose that contains bare issue references alongside explicit closing keywords; Do not apply when exactly one unique target is introduced by a documented explicit closing keyword",
+        }),
+    }),
+    "v57-ll-080-20261209": MappingProxyType({
+        "target_lesson_id": "LL-80",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a stale or diverged PR reports mergeable=false during refresh or reconciliation before any genuine conflict is shown; Do not apply when deterministic reconciliation shows a genuine merge conflict",
+        }),
+    }),
+    "v57-ll-081-20261209": MappingProxyType({
+        "target_lesson_id": "LL-81",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply at the end of a mission when incrementing Usage Count for Lessons Learned records materially applied under verified deduplicated execution receipts; Do not apply to search-only candidates or repeated references to the same lesson within one mission",
+        }),
+    }),
+    "v57-ll-082-20261209": MappingProxyType({
+        "target_lesson_id": "LL-82",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when validating mission continuation across the native execution host boundary after a subordinate GitHub mutation; Do not apply when the only evidence is repository-side continuation metadata or a successful subordinate mutation",
+        }),
+    }),
+    "v57-ll-084-20261209": MappingProxyType({
+        "target_lesson_id": "LL-84",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a local environment cannot reach GitHub or run a required exact-head check and another governed reachable validation lane can run the same check; Do not apply to substituting stale evidence or Cloud Build evidence for fresh exact-final-head GitHub Actions aggregate validation",
+        }),
+    }),
+    "v57-ll-086-20261209": MappingProxyType({
+        "target_lesson_id": "LL-86",
+        "properties": MappingProxyType({
+            "Guardrail": "Do not delete legacy code on zero production consumers alone and do not retire code before each required behavior is mapped to a canonical live owner with regression evidence",
+            "Supporting Cases": "Apply when retiring redundant architecture after mapping each required behavior to a canonical live owner; Do not apply when a required behavior has no canonical live owner or regression evidence",
+        }),
+    }),
+    "v57-ll-087-20261209": MappingProxyType({
+        "target_lesson_id": "LL-87",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when drafting PR prose that mentions closing an issue, including prose that negates closure; Do not apply when closure is intended and authorized and the closing reference is deliberate",
+        }),
+    }),
+    "v57-ll-088-20261209": MappingProxyType({
+        "target_lesson_id": "LL-88",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when designing admission for a main-health recovery lane for a new main regression with a bounded repair PR; Do not apply to recovery admission that would itself authorize merge, revert, closure, or workflow mutation",
+        }),
+    }),
+    "v57-ll-089-20261209": MappingProxyType({
+        "target_lesson_id": "LL-89",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when posting a trigger-command comment to dispatch an Agent OS run; Apply when an expected dispatched run never appears and the trigger comment contained extra prose",
+        }),
+    }),
+    "v57-ll-090-20261209": MappingProxyType({
+        "target_lesson_id": "LL-90",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a check fails shortly after another PR merges to main and current main may have advanced since the branch refresh; Do not apply when reproduction on current main is also unhealthy",
+        }),
+    }),
+    "v57-ll-091-20261209": MappingProxyType({
+        "target_lesson_id": "LL-91",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when the repository owner opens the primary PR for a change and an equivalent agent branch or duplicate PR would compete with it",
+        }),
+    }),
+    "v57-ll-092-20261209": MappingProxyType({
+        "target_lesson_id": "LL-92",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when resolving multiple independent campaign questions through read-only investigations with no code changes; Do not apply to a multi-part decision that requires code changes before the decision is recorded",
+        }),
+    }),
+    "v57-ll-093-20261209": MappingProxyType({
+        "target_lesson_id": "LL-93",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply before substantial Agent OS work when the execution path must follow request, CKR6 materiality, relevant Lessons Learned, then execution decision; Do not apply to documenting CKR6 alone as proof that live execution consumed a lesson",
+        }),
+    }),
+    "v57-ll-094-20261209": MappingProxyType({
+        "target_lesson_id": "LL-94",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a CKR6 result is sufficient and the selected lesson identities must be compared against the task expectation before being relied on; Do not apply to inferring correct selection from a sufficient CKR6 status alone",
+        }),
+    }),
+    "v57-ll-095-20261209": MappingProxyType({
+        "target_lesson_id": "LL-95",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when tied lessons for one requested library would fill a bounded shortlist and displace the only equally relevant lesson for another requested library; Do not apply when reordering would promote a lower relevance bucket or bypass provenance to gain coverage",
+        }),
+    }),
+    "v57-ll-097-20261209": MappingProxyType({
+        "target_lesson_id": "LL-97",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when qualifying lexical lesson matches for guidance that marks dispatch complete despite an error or handles the error after completion; Do not apply when failure and completion keywords merely overlap in topic without establishing action direction or order",
+        }),
+    }),
+    "v57-ll-098-20261209": MappingProxyType({
+        "target_lesson_id": "LL-98",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a CKR6 issue-comment result for an unmerged CKR2 relevance fix was produced by main code rather than the exact PR head; Do not apply to a CKR6 result produced by the exact PR head under test",
+        }),
+    }),
+    "v57-ll-099-20261209": MappingProxyType({
+        "target_lesson_id": "LL-99",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a pytest JUnit report declares more tests than serialized testcase records because unittest subtest outcomes were counted without distinct testcase records; Apply when pytest exits zero but a hosted gate refuses the JUnit report over a count mismatch",
+        }),
+    }),
+    "v57-ll-100-20261209": MappingProxyType({
+        "target_lesson_id": "LL-100",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a deletion or retirement test passes green but the removal and import isolation have not been verified by readback; Do not apply when isolated imports without the original checkout on PYTHONPATH prove each removal fails",
+        }),
+    }),
+    "v57-ll-101-20261209": MappingProxyType({
+        "target_lesson_id": "LL-101",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when the same pytest cases pass in both processes but pytest IDs differ because automatic ID labels used randomized fixture values; Apply when comparing exact JUnit IDs and outcomes across two fresh processes for cases with process-generated inputs",
+        }),
+    }),
+    "v57-ll-103-20261209": MappingProxyType({
+        "target_lesson_id": "LL-103",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when comparing file paths for lesson applicability and either path may be malformed, absolute, or outside repository-relative scope; Do not apply when both paths are already validated as repository-relative",
+        }),
+    }),
+    "v57-ll-104-20261209": MappingProxyType({
+        "target_lesson_id": "LL-104",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when disabled lesson identities fill a bounded shortlist and hide the only eligible lesson in either provider order; Do not apply to rescoring the pool or expanding the shortlist cap to surface an eligible lesson",
+        }),
+    }),
+    "v57-ll-105-20261209": MappingProxyType({
+        "target_lesson_id": "LL-105",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a synthetic MCP page result must be kept separate from live admission and authorization decisions; Do not apply to treating a successful synthetic result as proof of a live read or an authorization decision",
+        }),
+    }),
+    "v57-ll-106-20261209": MappingProxyType({
+        "target_lesson_id": "LL-106",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when testing whether a scanner exit code alone changes the result for a valid diagnostic payload; Do not apply to checking diagnostic message wording when the scanner exit code is unchanged",
+        }),
+    }),
+    "v57-ll-107-20261209": MappingProxyType({
+        "target_lesson_id": "LL-107",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when code reads a version-specific Python AST field on the oldest and newest supported Python versions; Do not apply to AST fields present with the same meaning on every supported Python version",
+        }),
+    }),
+    "v57-ll-108-20261209": MappingProxyType({
+        "target_lesson_id": "LL-108",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when splitting CI lanes changes how pytest collects tests in the real package layout; Do not apply to a passing sibling suite offered as proof that moved tests collected and ran",
+        }),
+    }),
+    "v57-ll-109-20261209": MappingProxyType({
+        "target_lesson_id": "LL-109",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when testing that a reviewed catalog entry still exists with its intended target and source; Do not apply to a generic suite pass that only proves entries still present are well formed",
+        }),
+    }),
+    "v57-ll-118-20261209": MappingProxyType({
+        "target_lesson_id": "LL-118",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when qualifying an advisory scanner by requiring a known match across verified inputs with a near miss control; Do not apply to accepting a complete empty report as proof of detection",
+        }),
+    }),
+    "v57-ll-119-20261209": MappingProxyType({
+        "target_lesson_id": "LL-119",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when deciding whether to delete or consolidate a boundary fixture at an exact minimum input; Do not apply to deleting a boundary fixture when no mutant changes behavior only at that boundary",
+        }),
+    }),
+    "v57-ll-123-20261209": MappingProxyType({
+        "target_lesson_id": "LL-123",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when a validator changes a boundary for a specific outcome and distinguishes failure classifications; Don't apply to wording-only changes or checks that have no distinct structured failure outcomes.",
+        }),
+    }),
+    "v57-ll-135-20261209": MappingProxyType({
+        "target_lesson_id": "LL-135",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when deciding whether to skip work on the strength of a digest and a caller-supplied criterion verdict; Do not apply to treating a digest as proof of coverage or freshness when lineage and criterion evidence were not independently verified",
+        }),
+    }),
+    "v57-ll-137-20261209": MappingProxyType({
+        "target_lesson_id": "LL-137",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when verifying a CKR result read from the selected repository conversation for a request; Do not apply to satisfying a PR thread result with a result found only on the linked issue",
+        }),
+    }),
 })
 
 
