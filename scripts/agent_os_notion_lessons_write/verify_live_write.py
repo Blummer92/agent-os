@@ -105,7 +105,7 @@ def verify_persisted_write(
             expected = lesson_for(request_id)
         else:
             from .catalog import validate_entry
-            if type(verified_novel_draft) is not dict or status != 'persisted':
+            if type(verified_novel_draft) is not dict or status not in ('persisted', 'unchanged'):
                 raise ValueError('novel-verification-invalid')
             expected = validate_entry({'target_lesson_id': None,
                                        'properties': verified_novel_draft})['properties']
@@ -143,8 +143,13 @@ def verify_persisted_write(
     try:
         # Reuse may carry a paraphrased title, so it keeps the writer's own
         # direct-duplicate rule; a reported write must match exactly.
-        matches = (_direct_duplicate(current, expected) if reused
-                   else _values(current, expected) == expected)
+        # Novel recovery requires full exact independently verified content;
+        # an advisory duplicate-title heuristic cannot settle a lost receipt.
+        if verified_novel_draft is not None:
+            matches = _values(current, expected) == expected
+        else:
+            matches = (_direct_duplicate(current, expected) if reused
+                       else _values(current, expected) == expected)
         if not matches:
             return _outcome("unverified", "independent-content-mismatch", read_performed=True)
     except Exception:

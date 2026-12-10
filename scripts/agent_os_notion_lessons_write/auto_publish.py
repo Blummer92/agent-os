@@ -342,26 +342,34 @@ def publish_staged_novel_create(
             reserve_draft=lambda source: (recheck(source), client.reserve_create(request_id)),
             require_reader_contract=True, before_draft_create=recheck,
         )
-        if result.get("status") != "persisted":
+        status = result.get("status")
+        if status not in ("persisted", "unchanged"):
             return ("learning-publication-blocked"
-                    if result.get("status") in ("blocked", "conflict")
+                    if status in ("blocked", "conflict")
                     else "learning-publication-unconfirmed")
+        # An unchanged result can only settle a lost receipt after a separate
+        # exact-page read confirms the full original protected draft. It is not
+        # a claim that this invocation caused the original Notion write.
         check = verify_persisted_write(
             result, reader_factory, expected_request_id=request_id,
             expected_source_id=canonical_source, require_dormant=True,
             require_reader_compatible=True, verified_novel_draft=verified_draft,
         )
-        if check.get("independent_readback_verified") is not True:
+        reused = status == "unchanged"
+        if reused:
+            if check.get("independent_existing_state_verified") is not True:
+                return "learning-publication-unconfirmed"
+        elif check.get("independent_readback_verified") is not True:
             return "learning-publication-unconfirmed"
         receipt = {field: result[field] for field in ("page_id", "lesson_id", "revision")}
         receipt.update(source_id=canonical_source, request_id=request_id,
                        content_digest=expected_digest, runtime_head=head,
-                       existing=False, write_attempts=result["write_attempts"],
+                       existing=reused, write_attempts=result["write_attempts"],
                        recovered_identity=result.get("create_receipt_recovered") is True,
                        write_causality_established=False)
         if record_verified(event_key, receipt) is not True:
             return "learning-publication-unconfirmed"
-        return "learning-publication-verified"
+        return "learning-existing-lesson-verified" if reused else "learning-publication-verified"
     except Exception:
         return "learning-publication-unconfirmed" if dispatched else "learning-publication-blocked"
 
