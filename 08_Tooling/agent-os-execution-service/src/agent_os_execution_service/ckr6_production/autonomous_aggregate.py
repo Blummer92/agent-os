@@ -156,37 +156,38 @@ def reconcile_aggregate_status(
     STOP. The retry dispatcher must reconcile uncertain writes on restart.
     No merge/closure authority is created.
     """
-    fresh = verify_aggregate_receipt(
-        receipt=receipt, receipt_key=receipt_key,
-        approval_key=approval_key, store=store, transport=transport,
-        read_trusted_run=read_trusted_run, pr_number=verified.pr_number,
-        head_sha=verified.head_sha, clock=clock,
-    )
-    if fresh != verified:
-        raise AggregateBlocked("ckr6-aggregate-proof-changed")
+    def require_current() -> None:
+        fresh = verify_aggregate_receipt(
+            receipt=receipt, receipt_key=receipt_key,
+            approval_key=approval_key, store=store, transport=transport,
+            read_trusted_run=read_trusted_run, pr_number=verified.pr_number,
+            head_sha=verified.head_sha, clock=clock,
+        )
+        if fresh != verified:
+            raise AggregateBlocked("ckr6-aggregate-proof-changed")
 
     def verify_current() -> bool:
+        # Protected cursor accepts a boolean verifier. Preserve the
+        # specific finite block reason at direct call sites.
         try:
-            proof = verify_aggregate_receipt(
-                receipt=receipt, receipt_key=receipt_key,
-                approval_key=approval_key, store=store, transport=transport,
-                read_trusted_run=read_trusted_run, pr_number=verified.pr_number,
-                head_sha=verified.head_sha, clock=clock,
-            )
-            return proof == verified
+            require_current()
         except AggregateBlocked:
             return False
+        return True
+
+    require_current()
 
     try:
         # Status is advisory; consumers must not treat it as admission.
         # Resume only from the signed receipt that passed the independent
         # verification above, never from the status by itself.
         if read_status(verified.head_sha, _CONTEXT, "success", verified.receipt_digest) is not True:
-            publish_status(verified.head_sha, _CONTEXT, "pending", verified.receipt_digest)
             if read_status(verified.head_sha, _CONTEXT, "pending", verified.receipt_digest) is not True:
-                raise AggregateBlocked("ckr6-aggregate-pending-unconfirmed")
-            if not verify_current():
-                raise AggregateBlocked("ckr6-aggregate-stale-before-success")
+                require_current()
+                publish_status(verified.head_sha, _CONTEXT, "pending", verified.receipt_digest)
+                if read_status(verified.head_sha, _CONTEXT, "pending", verified.receipt_digest) is not True:
+                    raise AggregateBlocked("ckr6-aggregate-pending-unconfirmed")
+            require_current()
             publish_status(verified.head_sha, _CONTEXT, "success", verified.receipt_digest)
         if read_status(verified.head_sha, _CONTEXT, "success", verified.receipt_digest) is not True:
             raise AggregateBlocked("ckr6-aggregate-success-unconfirmed")
@@ -203,8 +204,7 @@ def reconcile_aggregate_status(
                 reverify_current=verify_current,
                 commit_fence=cursor_fence,
             )
-        if not verify_current():
-            raise AggregateBlocked("ckr6-aggregate-stale-after-success")
+        require_current()
     except AggregateBlocked:
         raise
     except Exception:
