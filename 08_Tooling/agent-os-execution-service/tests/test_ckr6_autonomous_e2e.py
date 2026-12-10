@@ -1482,8 +1482,9 @@ def test_versioned_dispatch_store_migrates_existing_legacy_rows(tmp_path):
         )
     file.chmod(0o600)
     queue = DurableHeadDispatcher(file)
-    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-unclaimed-reconcile-required"):
-        queue.due_stage(repository=REPO, pr_number=PR, now=200)
+    # A legacy dispatch might have been claimed before the upgrade, so it
+    # remains an uncertain fenced intent rather than an "unclaimed" retry.
+    assert queue.due_stage(repository=REPO, pr_number=PR, now=200) is None
     with sqlite3.connect(file) as con:
         cols = [row[1] for row in con.execute("PRAGMA table_info(head_attempts)")]
         assert "producer_claim_dispatch" in cols
@@ -1552,11 +1553,12 @@ def test_coding_request_using_current_head_as_base_is_rejected(world, tmp_path):
     repository, request, claim = _protected_coding_fixture(world, tmp_path)
     called = []
     try:
-        wrong_base = replace(request, base_sha=B)
+        wrong_base = replace(request, base_sha=B, request_id="")
+        matching_claim = {**claim, "request_id": wrong_base.request_id}
         with pytest.raises(dispatch.CodingDispatchBlocked, match="worker-binding-mismatch"):
             dispatch.run_verified_head_coding_stage(
                 service=world.host, pr_number=PR, head_sha=B,
-                scheduler_claim=claim, worker_request=wrong_base,
+                scheduler_claim=matching_claim, worker_request=wrong_base,
                 repository=repository,
                 provider_invoke=lambda bound: called.append(bound),
                 verify_result=lambda *_: True,
