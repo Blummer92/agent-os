@@ -120,7 +120,7 @@ def run_verified_head_coding_stage(
             or type(scheduler_claim) is not dict
             or set(scheduler_claim) != {
                 "workflow_id", "task_id", "owner", "request_id", "repository",
-                "pr_number", "head_sha", "issue_number",
+                "pr_number", "head_sha", "issue_number", "assignment_id",
             }):
         raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
 
@@ -137,19 +137,20 @@ def run_verified_head_coding_stage(
                 or proof.issue_number != approval.issue_number
                 or proof.task_approval_id != task_approval_identity(approval)
                 or proof.status not in {"sufficient", "not-needed"}
-                or approval.task_id != worker_request.task_id
+                or approval.task_id != scheduler_claim["assignment_id"]
                 or scheduler_claim["repository"] != proof.repository
                 or scheduler_claim["pr_number"] != pr_number
                 or scheduler_claim["head_sha"] != head_sha
                 or scheduler_claim["issue_number"] != proof.issue_number
                 or scheduler_claim["task_id"] != worker_request.task_id
                 or scheduler_claim["request_id"] != worker_request.request_id
+                or not set(worker_request.allowed_paths) <= set(approval.allowed_paths)
                 or worker_request.repository != proof.repository
                 or worker_request.base_sha != head_sha
                 or worker_request.issue_or_handoff_identity not in {
                     str(proof.issue_number), f"issue:{proof.issue_number}",
                 }
-                or not set(worker_request.allowed_paths) <= set(approval.allowed_paths)):
+):
             raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
 
     require_protected_scheduler_store(repository)
