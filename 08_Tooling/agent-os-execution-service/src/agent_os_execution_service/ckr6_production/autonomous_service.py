@@ -103,6 +103,7 @@ class Ckr6AutonomyService:
         clock: Callable[[], datetime], status_writer_login: str,
         status_writer_id: int | None = None, produce_lease_seconds: int = 1800, publish_lease_seconds: int = 300,
         max_attempts: int = 10,
+        on_verified_head: Callable[[AggregateReceipt], None] | None = None,
     ) -> None:
         if transport is status_transport:
             # The status writer credential must not be the read/verify path.
@@ -129,6 +130,12 @@ class Ckr6AutonomyService:
         self._produce_lease = produce_lease_seconds
         self._publish_lease = publish_lease_seconds
         self._max_attempts = max_attempts
+        # Host-installed, no PR/event-controlled callback. A recurring host
+        # reconcile retries it against the SAME already-completed head; the
+        # Scheduler's durable one-use claim prevents a second provider launch.
+        if on_verified_head is not None and not callable(on_verified_head):
+            raise TypeError("ckr6-autonomy-coding-continuation-invalid")
+        self._on_verified_head = on_verified_head
 
     # ------------------------------------------------------- original grant
     def register(self, proposal: ScopedTaskApproval) -> VerifiedTaskHead:
@@ -206,7 +213,24 @@ class Ckr6AutonomyService:
             due = self._dispatcher.due_stage(
                 repository=GITHUB_REPOSITORY, pr_number=pr_number, now=now)
             if due is None:
-                return ReconcileOutcome(pr_number, "idle")
+                # A host restart can occur after CKR6 completion but before
+                # downstream coding starts. Re-verify the live current head and
+                # wake the EXISTING owner-approved Scheduler claim. The
+                # callback must be idempotent and must not create approvals.
+                if self._on_verified_head is None:
+                    return ReconcileOutcome(pr_number, "idle")
+                try:
+                    current = self._transport.read_pull(pr_number)["head"]["sha"]
+                    proof = self.verify_coding_head(pr_number, current)[0]
+                except Exception:
+                    return ReconcileOutcome(pr_number, "idle")
+                try:
+                    self._on_verified_head(proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "coding-continuation-pending", current,
+                        "ckr6-autonomy-coding-continuation-unconfirmed")
+                return ReconcileOutcome(pr_number, "coding-continuation-reconciled", current)
             head, stage = due
             self._require_status_identity()
             if stage == "produce":
@@ -224,6 +248,15 @@ class Ckr6AutonomyService:
                 **self._cycle_args(pr_number, now), stage="publish",
                 trusted_run_id="0", lease_seconds=self._publish_lease,
                 after_publish=lambda accepted: self._refresh_checks(pr_number, accepted))
+            if (outcome.state == "verified-current-head"
+                    and self._on_verified_head is not None):
+                try:
+                    proof = self.verify_coding_head(pr_number, outcome.head_sha)[0]
+                    self._on_verified_head(proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "coding-continuation-pending", outcome.head_sha,
+                        "ckr6-autonomy-coding-continuation-unconfirmed")
             return ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
         except DispatchBlocked as exc:
             if str(exc) == "ckr6-dispatch-already-dispatched":
