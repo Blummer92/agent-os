@@ -107,6 +107,7 @@ class Ckr6AutonomyService:
         status_writer_id: int | None = None, produce_lease_seconds: int = 1800, publish_lease_seconds: int = 300,
         max_attempts: int = 10,
         on_verified_head: Callable[[AggregateReceipt], bool] | None = None,
+        scheduler_claim_ready: Callable[[AggregateReceipt], bool] | None = None,
     ) -> None:
         if transport is status_transport:
             # The status writer credential must not be the read/verify path.
@@ -138,6 +139,12 @@ class Ckr6AutonomyService:
         # Scheduler's durable one-use claim prevents a second provider launch.
         if on_verified_head is not None and not callable(on_verified_head):
             raise TypeError("ckr6-autonomy-coding-continuation-invalid")
+        if scheduler_claim_ready is not None and not callable(scheduler_claim_ready):
+            raise TypeError("ckr6-autonomy-scheduler-claim-guard-invalid")
+        # A verified CKR6 receipt is not itself a Scheduler child claim.
+        # Without a protected host-supplied exact claim guard, no callback
+        # may launch (or reconcile) coding on this head.
+        self._scheduler_claim_ready = scheduler_claim_ready
         self._on_verified_head = on_verified_head
 
     # ------------------------------------------------------- original grant
@@ -220,6 +227,14 @@ class Ckr6AutonomyService:
             event_head=head, key=self._approval_key, clock=self._clock,
         )
 
+    def _continue_coding(self, proof: AggregateReceipt) -> None:
+        """Require a current protected Scheduler claim before any host callback."""
+        if (self._scheduler_claim_ready is None
+                or self._scheduler_claim_ready(proof) is not True):
+            raise DispatchBlocked("ckr6-autonomy-scheduler-claim-unconfirmed")
+        if self._on_verified_head is None or self._on_verified_head(proof) is not True:
+            raise RuntimeError("coding-continuation-not-acknowledged")
+
     def advance(self, pr_number: int, *, now: int) -> ReconcileOutcome:
         """Route the due stage: produce -> producer workflow, publish -> here."""
         try:
@@ -239,8 +254,7 @@ class Ckr6AutonomyService:
                     return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
                             or ReconcileOutcome(pr_number, "idle"))
                 try:
-                    if self._on_verified_head(proof) is not True:
-                        raise RuntimeError('coding-continuation-not-acknowledged')
+                    self._continue_coding(proof)
                 except Exception:
                     return ReconcileOutcome(
                         pr_number, "coding-continuation-pending", current,
@@ -275,8 +289,7 @@ class Ckr6AutonomyService:
                     and self._on_verified_head is not None):
                 try:
                     proof = self.verify_coding_head(pr_number, outcome.head_sha)[0]
-                    if self._on_verified_head(proof) is not True:
-                        raise RuntimeError('coding-continuation-not-acknowledged')
+                    self._continue_coding(proof)
                 except Exception:
                     return ReconcileOutcome(
                         pr_number, "coding-continuation-pending", outcome.head_sha,
