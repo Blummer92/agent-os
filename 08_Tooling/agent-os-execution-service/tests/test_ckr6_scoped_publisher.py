@@ -32,6 +32,9 @@ def _verified_git_blob_sha(data):
 def prepared(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "prewrite_decision",
                         lambda *_a, **_k: admitting_receipt())
+    # Coding-stage mechanics under a ``not-needed`` result; material guidance delivery has its own suite.
+    monkeypatch.setattr(dispatch, "_authenticated_result", lambda *_a, **_k: {
+        "status": "not-needed", "selected_lessons": [], "selected_lesson_ids": []})
     repo, worker_request, claim = setup(tmp_path)
     assert run(repo, worker_request, claim, []).status == "pass"
     result = verified_result(worker_request)
