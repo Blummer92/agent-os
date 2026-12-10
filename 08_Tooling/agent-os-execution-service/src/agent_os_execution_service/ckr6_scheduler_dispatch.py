@@ -224,6 +224,61 @@ def run_verified_head_coding_stage(
     return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
 
 
+
+def scheduler_claim_guard(
+    *, repository: Any, scheduler_claim: dict,
+    worker_request: CodingWorkerRequest,
+) -> Callable[[Any], bool]:
+    """Build the protected callback guard for a pre-existing Scheduler child.
+
+    This factory captures host-owned claim metadata, never PR/event payload.
+    Missing, revoked, blocked or consumed Scheduler stages cannot wake coding.
+    It authorizes no dispatch: the execution seam repeats its own checks.
+    """
+    if (type(scheduler_claim) is not dict
+            or set(scheduler_claim) != {
+                "workflow_id", "task_id", "owner", "request_id", "repository",
+                "pr_number", "head_sha", "issue_number", "assignment_id",
+            }
+            or type(worker_request) is not CodingWorkerRequest):
+        raise CodingDispatchBlocked("ckr6-scheduler-claim-guard-invalid")
+    captured = dict(scheduler_claim)
+
+    def ready(proof: Any) -> bool:
+        from .ckr6_production.autonomous_aggregate import AggregateReceipt
+        from workflow_scheduler.models import TaskStatus
+
+        try:
+            if (type(proof) is not AggregateReceipt
+                    or proof.status not in {"sufficient", "not-needed"}
+                    or proof.repository != captured["repository"]
+                    or proof.pr_number != captured["pr_number"]
+                    or proof.head_sha != captured["head_sha"]
+                    or proof.issue_number != captured["issue_number"]
+                    or worker_request.repository != proof.repository
+                    or worker_request.task_id != captured["task_id"]
+                    or worker_request.request_id != captured["request_id"]):
+                return False
+            require_protected_scheduler_store(repository)
+            task = repository.get_task(worker_request.task_id)
+            recovery = task is not None and task.status is TaskStatus.RUNNING
+            _require_bound_task(
+                repository, captured, worker_request, recovery=recovery,
+            )
+            if recovery and repository.read_unconfirmed_coding_worker_claim(
+                worker_request.task_id, worker_request.request_id,
+                workflow_id=captured["workflow_id"],
+                owner=captured["owner"],
+                operation=worker_request.operation.value,
+            ) is None:
+                return False
+            return True
+        except Exception:
+            return False
+
+    return ready
+
+
 def _require_bound_task(repository: Any, scheduler_claim: dict,
                         worker_request: CodingWorkerRequest, *,
                         recovery: bool = False) -> Any:
