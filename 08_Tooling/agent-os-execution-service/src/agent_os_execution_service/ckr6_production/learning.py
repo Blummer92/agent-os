@@ -55,13 +55,23 @@ class EngineeringLearningIntake:
 
     def after_task(self, metadata: TrustedTaskMetadata, *,
                    trusted_no_match: TaskStartObservation | None = None,
-                   learning_enabled: Callable[[], bool] | None = None) -> str:
+                   learning_enabled: Callable[[], bool] | None = None,
+                   expected_outcome: VerifiedEngineeringOutcome | None = None) -> str:
         if len(metadata.linked_issue_numbers) != 1:
             return "learning-issue-binding-unavailable"
         try:
             outcome = deepcopy(self.read_verified(metadata.task_id))
             if outcome is None:
                 return "learning-evidence-unavailable"
+            # The protected QA completion reader and this separately composed
+            # CKR5 intake must agree on the *whole* authenticated outcome, not
+            # merely its task ID. A newer event at the same head may not be
+            # silently substituted for the outcome already admitted.
+            if expected_outcome is not None and (
+                type(expected_outcome) is not VerifiedEngineeringOutcome
+                or outcome != expected_outcome
+            ):
+                return "learning-evidence-diverged"
             if (
                 type(outcome) is not VerifiedEngineeringOutcome
                 or outcome.assignment_id != metadata.task_id
