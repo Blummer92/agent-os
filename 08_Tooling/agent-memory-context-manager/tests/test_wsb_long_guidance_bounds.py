@@ -50,6 +50,8 @@ from agent_memory_context_manager.lesson_preflight import (
     consume_lesson_preflight,
 )
 
+from test_lesson_activation_bridge import _rich_text, _title, live_row
+
 # A realistic-length guardrail: 4 clauses of operational instruction, ~600
 # chars. Synthetic; modeled on the repo's own catalog guardrail style.
 LONG_GUARDRAIL = (
@@ -95,57 +97,8 @@ def request(**overrides):
     return CodingKnowledgeRequest(**data)
 
 
-def _title(text):
-    return {"type": "title", "title": [{"plain_text": text}]}
-
-
-def _rich_text(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
 def _rich_text_items(*texts):
     return {"type": "rich_text", "rich_text": [{"plain_text": t} for t in texts]}
-
-
-def _select(name):
-    return {"type": "select", "select": {"name": name}}
-
-
-def _multi_select(*names):
-    return {"type": "multi_select", "multi_select": [{"name": name} for name in names]}
-
-
-def _checkbox(value):
-    return {"type": "checkbox", "checkbox": value}
-
-
-def _url(value):
-    return {"type": "url", "url": value}
-
-
-def live_row(**overrides):
-    properties = {
-        "Lesson ID": _rich_text("LL-42"),
-        "Lesson Learned": _title("Recheck currentness before routing"),
-        "Status": _select("Applied"),
-        "Surface Before Work?": _checkbox(True),
-        "Area": _select("Testing"),
-        "Applies To": _multi_select("Notion", "Curriculum"),
-        "Learning Type": _select("Testing lesson"),
-        "Source Link": _url("https://github.com/Blummer92/agent-os/blob/main/01_Shared_Standards/python/testing-standard.md"),
-        "Guardrail": _rich_text("Never reuse stale evidence."),
-        "What To Do Next Time": _rich_text("Reacquire evidence after head advances."),
-    }
-    properties.update(overrides.pop("properties", {}))
-    row = {
-        "object": "page",
-        "id": "11111111-1111-1111-1111-111111111111",
-        "url": "https://www.notion.so/lesson-page-abc123",
-        "last_edited_time": "2026-08-30T12:00:00.000Z",
-        "properties": properties,
-    }
-    row.update(overrides)
-    return row
 
 
 def evidence(**overrides):
