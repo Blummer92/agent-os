@@ -103,7 +103,7 @@ class Ckr6AutonomyService:
         clock: Callable[[], datetime], status_writer_login: str,
         status_writer_id: int | None = None, produce_lease_seconds: int = 1800, publish_lease_seconds: int = 300,
         max_attempts: int = 10,
-        on_verified_head: Callable[[AggregateReceipt], None] | None = None,
+        on_verified_head: Callable[[AggregateReceipt], bool] | None = None,
     ) -> None:
         if transport is status_transport:
             # The status writer credential must not be the read/verify path.
@@ -225,7 +225,8 @@ class Ckr6AutonomyService:
                 except Exception:
                     return ReconcileOutcome(pr_number, "idle")
                 try:
-                    self._on_verified_head(proof)
+                    if self._on_verified_head(proof) is not True:
+                        raise RuntimeError('coding-continuation-not-acknowledged')
                 except Exception:
                     return ReconcileOutcome(
                         pr_number, "coding-continuation-pending", current,
@@ -252,7 +253,8 @@ class Ckr6AutonomyService:
                     and self._on_verified_head is not None):
                 try:
                     proof = self.verify_coding_head(pr_number, outcome.head_sha)[0]
-                    self._on_verified_head(proof)
+                    if self._on_verified_head(proof) is not True:
+                        raise RuntimeError('coding-continuation-not-acknowledged')
                 except Exception:
                     return ReconcileOutcome(
                         pr_number, "coding-continuation-pending", outcome.head_sha,
