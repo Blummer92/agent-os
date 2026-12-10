@@ -64,6 +64,11 @@ def _manifest(raw: bytes) -> dict[str, str | None]:
     return digest_map
 
 
+def enrollment_request_id(event_key: str) -> str:
+    """Derive the one novel enrollment identity for a staged event."""
+    return "verified-learning-" + hashlib.sha256(event_key.encode("ascii")).hexdigest()[:32]
+
+
 def reviewed_entry_digest(entry) -> str:
     raw = json.dumps({"target_lesson_id": entry["target_lesson_id"],
                       "properties": dict(entry["properties"])}, ensure_ascii=True,
@@ -237,7 +242,8 @@ def publish_staged_reviewed_create(
                 or proposal.get("catalog_ready") is not True):
             return "learning-publication-blocked"
         digest = reviewed_entry_digest(proposal["catalog_entry_draft"])
-        reviewed = _manifest(read_reviewed_manifest(head))
+        manifest_raw = read_reviewed_manifest(head)
+        reviewed = _manifest(manifest_raw)
         matches = [key for key, reviewed_digest in reviewed.items() if reviewed_digest == digest]
         if len(matches) != 1:
             return "learning-publication-blocked"
@@ -245,9 +251,10 @@ def publish_staged_reviewed_create(
         _verify_create_entry(entry_for(request_id), digest)
 
         def recheck(actual_source):
-            if (actual_source != source_id or current_main() != head or main_is_protected() is not True
-                    or _manifest(read_reviewed_manifest(head)).get(request_id) != digest
-                    or read_staged(event_key) != stage
+            if actual_source != source_id or current_main() != head or main_is_protected() is not True:
+                raise WriteBlocked("auto-staged-create-not-admitted")
+            latest = read_reviewed_manifest(head)
+            if (type(latest) is not bytes or latest != manifest_raw or read_staged(event_key) != stage
                     or grant_is_current(event_key, stage, head, source_id, digest) is not True):
                 raise WriteBlocked("auto-staged-create-not-admitted")
 
@@ -258,6 +265,10 @@ def publish_staged_reviewed_create(
             current_main=current_main, _check_staged_admission=recheck,
         )
 
+        # A recovered identity is not a confirmed write response. Leave this
+        # attempt unconfirmed; a later read-only pass may settle existing state.
+        if result.get("create_receipt_recovered") is True:
+            return "learning-publication-unconfirmed"
         check = verify_persisted_write(
             result, reader_factory, expected_request_id=request_id, expected_source_id=source_id,
             require_dormant=True, require_reader_compatible=True,
@@ -300,7 +311,7 @@ def publish_staged_novel_create(
         if (type(event_key) is not str
                 or re.fullmatch(r"ckr6-learning-v1:[a-f0-9]{64}", event_key) is None
                 or type(request_id) is not str
-                or re.fullmatch(r"verified-learning-[a-f0-9]{32}", request_id) is None
+                or request_id != enrollment_request_id(event_key)
                 or type(expected_digest) is not str or _DIGEST.fullmatch(expected_digest) is None
                 or type(verified_draft) is not dict or type(head) is not str
                 or _SHA.fullmatch(head) is None or current_main() != head):
@@ -342,6 +353,8 @@ def publish_staged_novel_create(
             reserve_draft=lambda source: (recheck(source), client.reserve_create(request_id)),
             require_reader_contract=True, before_draft_create=recheck,
         )
+        if result.get("create_receipt_recovered") is True:
+            return "learning-publication-unconfirmed"
         status = result.get("status")
         if status not in ("persisted", "unchanged"):
             return ("learning-publication-blocked"

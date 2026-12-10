@@ -12,6 +12,7 @@ import os
 import stat
 import time
 from contextlib import contextmanager
+from copy import deepcopy
 from uuid import uuid4
 
 from .admission import _get
@@ -218,33 +219,21 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
         def reader(_request_id):
             return LessonsReadback(config.source_id, adapter_factory=readback_factory)
 
-        def client_factory(request_id):
+        def client_factory(request_id, draft):
             from .admission import WriteBlocked
             from .catalog import lesson_for
-            from .writer import _check_schema
-
-            independent = reader(request_id)
-            if independent.verify_binding() != config.source_id:
-                raise WriteBlocked("canonical-lessons-destination-mismatch")
-            _check_schema(independent.schema(), config.source_id, lesson_for(request_id))
-            return LiveLessonsClient(request_id, reservation_token=reservation_token,
-                                     reservation_sha=config.main_sha)
-
-        def novel_client_factory(request_id, reviewed_draft):
-            # The canonical independent reader validates source and current
-            # schema before the privileged client is instantiated.
-            from .admission import WriteBlocked
             from .live import ProtectedNovelLessonsClient
             from .writer import _check_schema
 
             independent = reader(request_id)
             if independent.verify_binding() != config.source_id:
                 raise WriteBlocked("canonical-lessons-destination-mismatch")
-            _check_schema(independent.schema(), config.source_id, reviewed_draft)
-            return ProtectedNovelLessonsClient(
-                request_id, reviewed_draft, reservation_token=reservation_token,
-                reservation_sha=config.main_sha,
-            )
+            _check_schema(independent.schema(), config.source_id,
+                          lesson_for(request_id) if draft is None else draft)
+            credentials = dict(reservation_token=reservation_token, reservation_sha=config.main_sha)
+            if draft is None:
+                return LiveLessonsClient(request_id, **credentials)
+            return ProtectedNovelLessonsClient(request_id, draft, **credentials)
 
         def read_protected_sources(head):
             paths = (
@@ -265,7 +254,7 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
             try:
                 if receipts.read_staged_learning(key) is not None:
                     return True
-                stage = journal.read_staged_learning(key)
+                stage = deepcopy(journal.read_staged_learning(key))
                 if type(stage) is not dict:
                     return False
                 outcome = stage.get("outcome")
@@ -281,8 +270,8 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
             except Exception:
                 return False
             def read_selected(event_key):
-                # The route was selected from the first immutable journal read.
-                # Refuse any changed record BEFORE either consumer creates a client.
+                # The route was selected from the first detached journal read.
+                # Refuse any changed record before either consumer creates a client.
                 if event_key != key:
                     return None
                 selected = journal.read_staged_learning(key)
@@ -308,7 +297,7 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
                 policy_is_current=policy_is_current,
                 novel_policy_is_current=novel_policy_is_current,
                 novel_grant_is_current=novel_grant_is_current,
-                client_factory=novel_client_factory, reader_factory=reader,
+                client_factory=client_factory, reader_factory=reader,
                 record_verified=record,
             ) in ("learning-publication-verified", "learning-existing-lesson-verified")
 

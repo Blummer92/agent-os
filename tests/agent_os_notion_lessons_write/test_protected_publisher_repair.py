@@ -525,6 +525,23 @@ def test_reviewed_uncertainty_never_falls_back_to_novel_create(protected, monkey
     assert calls == ["reviewed"] and transport.counts() == (0, 0)
 
 
+def test_visible_page_after_lost_post_response_is_not_a_confirmed_publication(protected):
+    log, receipts, payload, transport = protected
+    log.stage_learning_once(EVENT, payload)
+    transport.fault = "notion-interrupted"
+    assert transport.visible
+    assert publish() == "learning-publication-unconfirmed"
+    assert receipts.read_staged_learning(EVENT) is None
+    assert transport.counts() == (1, 1)
+
+    transport.fault = None
+    assert publish() == "learning-recovery-scan-complete"
+    receipt = receipts.read_staged_learning(EVENT)
+    assert receipt["publication_disposition"] == "reconciled-existing"
+    assert receipt["write_attempts"] == 0 and not receipt["write_causality_established"]
+    assert transport.counts() == (1, 1)
+
+
 def test_novel_route_refuses_changed_selected_journal_record(protected, monkeypatch):
     """Novel as well as reviewed consumers must recheck the routing snapshot."""
     log, receipts, payload, transport = protected

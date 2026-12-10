@@ -462,7 +462,7 @@ def test_novel_lost_receipt_reconciles_existing_page_without_second_post(monkeyp
     assert reviewed_reader_contract(draft)
     source = "00000000-0000-4000-8000-000000000001"
     key = "ckr6-learning-v1:" + "c" * 64
-    request_id = "verified-learning-" + "d" * 32
+    request_id = auto.enrollment_request_id(key)
     head = "a" * 40
     stage = {
         "repository": "Blummer92/agent-os", "assignment_id": "task-1",
@@ -512,24 +512,25 @@ def test_novel_lost_receipt_reconciles_existing_page_without_second_post(monkeyp
     assert receipts[0]["write_causality_established"] is False
 
 
-def test_novel_replay_rejects_unverified_existing_content(monkeypatch):
+@pytest.mark.parametrize("different_request", [False, True])
+def test_novel_replay_requires_event_bound_request_and_verified_content(monkeypatch, different_request):
     from scripts.agent_os_notion_lessons_write import auto_publish
     item = catalog.entry_for(KEY)
     draft = dict(item["properties"])
     source = "00000000-0000-4000-8000-000000000001"
     head = "a" * 40
-    receipts = []
+    receipts, reads = [], []
     monkeypatch.setattr(
         "scripts.agent_os_notion_lessons_write.writer._execute_entry",
         lambda *_a, **_kw: {
-            "status": "unchanged", "request_id": "verified-learning-" + "d" * 32,
+            "status": "unchanged", "request_id": auto.enrollment_request_id("ckr6-learning-v1:" + "c" * 64),
             "write_attempts": 0, "readback_verified": True, "page_id": source,
             "lesson_id": "LL-142", "revision": "2026-12-10T00:00:00.000Z",
         },
     )
     monkeypatch.setattr(
         "scripts.agent_os_notion_lessons_write.verify_live_write.verify_persisted_write",
-        lambda *_a, **_kw: {"independent_existing_state_verified": False},
+        lambda *_a, **_kw: reads.append("checked") or {"independent_existing_state_verified": False},
     )
     status = auto_publish.publish_staged_novel_create(
         "ckr6-learning-v1:" + "c" * 64,
@@ -540,7 +541,7 @@ def test_novel_replay_rejects_unverified_existing_content(monkeypatch):
             "publication_authorized": False, "activation_authorized": False,
             "outcome": {"status": "reusable-new"},
         },
-        request_id="verified-learning-" + "d" * 32,
+        request_id=auto.enrollment_request_id("ckr6-learning-v1:" + ("e" if different_request else "c") * 64),
         expected_digest=auto_publish.reviewed_entry_digest(item),
         verified_draft=draft, head=head, source_id=source,
         policy=source + ":new-surface-off-v1",
@@ -550,5 +551,25 @@ def test_novel_replay_rejects_unverified_existing_content(monkeypatch):
         reader_factory=lambda *_: object(),
         record_verified=lambda _key, payload: receipts.append(payload) or True,
     )
-    assert status == "learning-publication-unconfirmed"
+    assert status == ("learning-publication-blocked" if different_request
+                      else "learning-publication-unconfirmed")
+    assert reads == ([] if different_request else ["checked"])
     assert receipts == []
+
+def test_reviewed_manifest_bytes_are_rechecked_without_reparsing(monkeypatch):
+    client = DraftClient()
+    seen, parsed = [], []
+    parse = auto._manifest
+    original = manifest(KEY)
+    def watch(raw):
+        parsed.append(raw)
+        return parse(raw)
+    def read(head):
+        assert head == HEAD
+        seen.append(head)
+        return original
+    monkeypatch.setattr(auto, "_manifest", watch)
+    assert _staged_reviewed_create(client, reviewed_manifest=read) == "learning-publication-verified"
+    assert parsed == [original]
+    assert len(seen) == 4
+    assert client.calls.count("write") == 1

@@ -9,13 +9,12 @@ the returned patch requires existing scoped GitHub write admission and review.
 from __future__ import annotations
 
 import ast
-import hashlib
 import json
 import re
 from dataclasses import dataclass
 from typing import Mapping
 
-from .auto_publish import _manifest, reviewed_entry_digest, MAX_ENTRIES
+from .auto_publish import _manifest, enrollment_request_id, reviewed_entry_digest, MAX_ENTRIES
 from .catalog import LESSONS, SOURCE_LINK, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
 from .relevance_qualification import qualify_unenrolled_create
 
@@ -51,6 +50,9 @@ def _cases(requests, source_ref):
     packed = []
     for r in requests:
         if (r.specialized_knowledge_required is not True or r.known_knowledge_refs
+                # These signals are not representable in the catalog scenario format.
+                or r.language_hints or r.library_hints or r.target_path_hints
+                or r.attempted_retrieval or r.structural_findings
                 or type(r.task_reference) is not str or not r.task_reference.strip()
                 or len(r.task_reference) > 512
                 or type(r.ecosystem_hints) is not tuple or len(r.ecosystem_hints) != 1
@@ -179,7 +181,7 @@ def prepare_reviewed_enrollment(
         raise EnrollmentBlocked("enrollment-manifest-invalid") from exc
     if len(manifest) >= MAX_ENTRIES or any(v is None for v in manifest.values()):
         raise EnrollmentBlocked("enrollment-manifest-legacy-or-full")
-    request_id = "verified-learning-" + hashlib.sha256(event_key.encode("ascii")).hexdigest()[:32]
+    request_id = enrollment_request_id(event_key)
     if request_id in manifest or request_id in LESSONS or repr(request_id) in catalog_source or repr(request_id) in relevance_source:
         raise EnrollmentBlocked("enrollment-event-already-enrolled")
 

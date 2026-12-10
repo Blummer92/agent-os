@@ -228,5 +228,6 @@ jobs:
             tests/agent_os_notion_lessons_write/test_learning_connection.py \
             tests/agent_os_notion_lessons_write/test_protected_publisher_runtime.py \
             tests/agent_os_notion_lessons_write/test_protected_publisher_repair.py \
+            tests/agent_os_notion_lessons_write/test_protected_guard_coverage.py \
             tests/agent_os_notion_lessons_write/test_auto_publish_integrity.py \
             tests/agent_os_notion_lessons_write/test_create_reservation.py
