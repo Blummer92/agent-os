@@ -789,15 +789,81 @@ class SQLiteRepository:
             except (TypeError, ValueError):
                 return None
             if (type(payload) is not dict
-                    or set(payload) != {
-                        "coding_worker_request_id", "external_execution_state",
-                    }
+                    or set(payload) not in (
+                        {"coding_worker_request_id", "external_execution_state"},
+                        {"coding_worker_request_id", "external_execution_state", "guidance_delivery"},
+                    )
                     or payload["coding_worker_request_id"] != request_id
                     or payload["external_execution_state"] not in (
                         "unconfirmed", "dispatch_reserved",
                     )):
                 return None
             return row["execution_claim_token"]
+
+    def record_coding_worker_guidance_launch(
+        self, task_id: str, request_id: str, claim_token: str,
+        binding: dict[str, str],
+    ) -> bool:
+        """Durably mark a locally verified launch prompt before provider I/O.
+
+        This is NOT evidence of provider receipt or lesson application. The
+        existing one-use launch reservation must already be consumed. A lost
+        acknowledgement leaves the original held claim for read-only recovery.
+        """
+        if (any(type(v) is not str or not v for v in (
+            task_id, request_id, claim_token,
+        ))
+                or type(binding) is not dict
+                or set(binding) != {
+                    "classification", "guidance_identity_sha256", "launch_context_sha256",
+                }
+                or binding["classification"] != "launch-bound-provider-receipt-unverified"
+                or any(type(binding[k]) is not str
+                       or len(binding[k]) != 64
+                       or any(ch not in "0123456789abcdef" for ch in binding[k])
+                       for k in ("guidance_identity_sha256", "launch_context_sha256"))):
+            return False
+        with self._lock:
+            con = self._get_connection()
+            con.execute("BEGIN IMMEDIATE")
+            try:
+                row = con.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id=? AND idempotency_key=?",
+                    (task_id, request_id),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or row["execution_claim_token"] != claim_token
+                        or not row["lease_lock"]):
+                    con.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (type(payload) is not dict
+                        or set(payload) != {
+                            "coding_worker_request_id", "external_execution_state",
+                        }
+                        or payload["coding_worker_request_id"] != request_id
+                        or payload["external_execution_state"] != "dispatch_reserved"):
+                    con.rollback()
+                    return False
+                payload["guidance_delivery"] = dict(binding)
+                changed = con.execute(
+                    "UPDATE tasks SET payload=?, updated_at=? "
+                    "WHERE id=? AND idempotency_key=? AND status=? "
+                    "AND execution_claim_token=? AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state')='dispatch_reserved' "
+                    "AND json_type(payload, '$.guidance_delivery') IS NULL",
+                    (json.dumps(payload, sort_keys=True), utc_storage_string(utc_now()),
+                     task_id, request_id, TaskStatus.RUNNING.value, claim_token),
+                )
+                if changed.rowcount != 1:
+                    con.rollback()
+                    return False
+                con.commit()
+                return True
+            except BaseException:
+                con.rollback()
+                raise
 
     def has_unconfirmed_execution_claim(
         self, task_id: str, request_id: str, claim_token: str,
