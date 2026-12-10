@@ -295,3 +295,50 @@ def test_protected_scheduler_gateway_delivers_selected_lesson(monkeypatch, tmp_p
         assert len(model.prompts) == 1
     finally:
         repository.close()
+
+
+def test_authenticated_qa_handoff_requires_current_head_and_qa_evidence():
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+
+    receipt = admitting_receipt()
+    metadata = TrustedTaskMetadata(
+        task_id="qa-task", repository="Blummer92/agent-os",
+        linked_issue_numbers=(receipt["linked_issue_number"],), task_reference="Verify original task",
+    )
+    exact_ref = ("https://github.com/Blummer92/agent-os/pull/"
+                 + str(receipt["pr_number"]) + "/commits/" + receipt["head_sha"])
+    evidence = VerifiedEngineeringOutcome(
+        assignment_id="qa-task", repository="Blummer92/agent-os",
+        issue_number=receipt["linked_issue_number"],
+        pr_number=receipt["pr_number"], head_sha=receipt["head_sha"],
+        event_id="qa-completed-1", candidate={"evidence_refs": [exact_ref]},
+    )
+    current = {"head": receipt["head_sha"], "qa": evidence}
+    staged = []
+    ports = host.VerifiedQAHandoffPorts(
+        metadata=metadata,
+        trusted_coder_host=SimpleNamespace(
+            after_verified_qa=lambda bound: staged.append(bound) or "learning-publication-queued",
+        ),
+        read_verified_qa=lambda task: current["qa"] if task == "qa-task" else None,
+        read_current_pr_head=lambda pr: current["head"] if pr == receipt["pr_number"] else None,
+    )
+    def run(stage="pass"):
+        return host.run_verified_qa_handoff(
+            event(), receipt, task_id="qa-task", stage_result=SimpleNamespace(status=stage),
+            ports=ports,
+        )
+    assert run() == "learning-publication-queued"
+    assert staged == [metadata]
+    staged.clear()
+    current["head"] = "f" * 40
+    assert run() == "learning-qa-head-stale"
+    current["head"] = receipt["head_sha"]
+    current["qa"] = replace(evidence, issue_number=evidence.issue_number + 1)
+    assert run() == "learning-qa-evidence-binding-invalid"
+    current["qa"] = None
+    assert run() == "learning-qa-evidence-unavailable"
+    assert run("failed") == "learning-qa-handoff-blocked"
+    assert staged == []
