@@ -62,6 +62,13 @@ def verify_task_qa_outcome(
             or type(outcome.event_id) is not str or not outcome.event_id
             or type(outcome.candidate) is not dict):
         return "learning-qa-evidence-binding-invalid", None
+    # Both properties come from the authenticated v2 independent-QA record.
+    # The shared handoff must not allow a legacy verdict-less outcome through.
+    if type(outcome.qa_verdict) is not str or outcome.qa_verdict not in ("pass", "fail"):
+        return "qa-verdict-missing", None
+    if (type(outcome.qa_evidence_id) is not str
+            or not outcome.qa_evidence_id.strip() or len(outcome.qa_evidence_id) > 256):
+        return "learning-qa-evidence-binding-invalid", None
     exact_ref = f"https://github.com/{metadata.repository}/pull/{pr}/commits/{head}"
     if exact_ref not in outcome.candidate.get("evidence_refs", ()):
         return "learning-qa-head-evidence-missing", None
@@ -134,8 +141,6 @@ class AssignmentCompletion:
         status, outcome = verify_task_qa_outcome(
             self._metadata, task_id=self._claim["task_id"], pr=self._claim["pr_number"],
             head=head, read_verified_qa=self._read_qa, read_current_pr_head=self._head)
-        if outcome is not None and outcome.qa_verdict not in ("pass", "fail"):
-            return "qa-verdict-missing", None
         return status, outcome
 
     def _attributed(self, task: Any, published_head: str) -> bool:
@@ -145,8 +150,10 @@ class AssignmentCompletion:
         base = result.get("coding_worker_base_sha")
         result_sha = result.get("coding_worker_result_sha")
         start = self._claim["head_sha"]
+        # File-name equality does not prove that the worker produced the
+        # published commit. Optional result SHA means unattributed, not pass.
         if (type(files) is not list or not files or type(base) is not str
-                or (result_sha is not None and result_sha != published_head)
+                or type(result_sha) is not str or result_sha != published_head
                 or published_head == start):
             return False
         lineage = self._transport.read_base_comparison(base, start)
