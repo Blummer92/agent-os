@@ -414,3 +414,45 @@ def test_post_approval_evidence_owners_stay_mandatory() -> None:
     )
     assert rebuild.disposition in ("blocked", "needs-decision")
     assert rebuild.packet is None
+
+# --------------------------------------------------------------------------
+# #3690: record the timestamp-only cross-run identity failure without a
+# parallel RepositoryStateEvidence fixture or verifier wrapper.
+# --------------------------------------------------------------------------
+
+
+def test_timestamp_only_rebuild_changes_strict_repository_identity() -> None:
+    """A fresh observation changes strict post-approval evidence identity."""
+    from dataclasses import replace
+
+    first = _approval_ready()
+    unchanged = _post_approval_rebuild(first)
+    next_time = "2026-10-08T00:05:01Z"
+    next_observation = replace(
+        _observation(first.implementation_contract_fingerprint), observed_at=next_time
+    )
+    next_run = _post_approval_rebuild(
+        first, repository_observation=next_observation, observed_at=next_time
+    )
+    assert unchanged.disposition == "approval-ready"
+    assert next_run.disposition == "approval-ready", next_run.compilation_failure
+
+    expected = dict(first.packet.stage_identities)
+    identical = dict(unchanged.packet.stage_identities)
+    rebuilt = dict(next_run.packet.stage_identities)
+    assert identical["repository-evidence"] == expected["repository-evidence"]
+    assert rebuilt["repository-evidence"] != expected["repository-evidence"]
+    assert rebuilt["source"] == expected["source"]
+    assert rebuilt["issueplan"] == expected["issueplan"]
+
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=expected,
+        current_identities=rebuilt,
+        planning_stage_result=next_run.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=next_observation,
+        candidate_context=_candidate_context(),
+        observed_at=next_time,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+    assert verdict.reason_codes == ("candidate-provenance-drift",)
