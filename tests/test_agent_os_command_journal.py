@@ -88,3 +88,48 @@ def test_invalid_batch_fails_atomically_without_partial_write(tmp_path):
     with pytest.raises(ValueError):
         record_observations(db, [row(), {**row(comment=125), "retry_authorized": True}])
     assert not db.exists()
+
+
+def test_reconciler_into_journal_persists_unstarted_and_observed(tmp_path):
+    from scripts.agent_os_command_reconciliation import reconcile_into_journal
+    commands = [
+        {"repository": REPO, "issue_number": 42, "comment_id": 123,
+         "actor": "Blummer92", "operation": "resume"},
+        {"repository": REPO, "issue_number": 42, "comment_id": 124,
+         "actor": "Blummer92", "operation": "resume"},
+    ]
+    receipt = {
+        "schema_version": 1, "repository": REPO,
+        "issue_number": 42, "comment_id": 123, "operation": "resume",
+        "run_id": 987, "run_attempt": 1,
+        "logical_command_key": row()["command_identity"],
+        "transport_disposition": "transport-accepted",
+        "terminal_command_disposition": False,
+        "external_effect_disposition": "unverified",
+        "retry_authorized": False,
+    }
+    attempts = [{
+        "repository": REPO, "event": "issue_comment", "run_id": 987,
+        "run_attempt": 1, "operation": "resume", "receipt": receipt,
+    }]
+    db = tmp_path / "durable" / "commands.db"
+    first = reconcile_into_journal(db, commands, attempts)
+    assert len(first) == 2
+    by_comment = {r["comment_id"]: r for r in first}
+    assert by_comment[123]["latest_reason"] == "accepted-execution-unverified"
+    assert by_comment[124]["latest_reason"] == "no-started-run-receipt"
+    assert not any(r["retry_authorized"] for r in first)
+    second = reconcile_into_journal(db, commands, attempts)
+    assert second == first
+    # Later contradictory evidence never upgrades the missing event to a success.
+    receipt2 = {
+        **receipt, "comment_id": 124,
+        "logical_command_key": row(comment=124)["command_identity"],
+    }
+    attempts.append({**attempts[0], "run_id": 988,
+                     "receipt": {**receipt2, "run_id": 988}})
+    changed = reconcile_into_journal(db, commands, attempts)
+    updated = {r["comment_id"]: r for r in changed}
+    assert updated[124]["conflict"] == 1
+    assert updated[124]["terminal_command_disposition"] == 0
+    assert updated[124]["retry_authorized"] == 0
