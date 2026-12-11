@@ -228,14 +228,15 @@ def read_engineering_completion(reader, owners, repository, issue_number, body, 
     )
 
 
-def qa_record_from_engineering_readback(readback, owners, issue_number, body, *, pr_number=None):
-    """Project one independently observed QA pass into a session ``QaRecord``.
+def qa_record_from_engineering_readback(
+    readback, owners, issue_number, body, *, pr_number=None,
+    reader=None, claims=None,
+):
+    """Project QA only after a fresh authenticated provider observation.
 
-    Pure. The caller must have just obtained ``readback`` from
-    ``read_engineering_completion`` for this exact issue body; the session host
-    still registers the record (``HostRegistry.register_qa_delivery``) and the
-    unchanged closure gates still re-verify head, body, independence and
-    conflicts. Anything other than an exact observed pass yields None.
+    A caller-constructed EngineeringReadback is not an authority token.
+    The trusted reader must re-observe the exact PR, subject and pinned QA
+    App check run before the session host can register a QaRecord.
     """
     from scripts.agent_os_issue_acceptance.session_closure_adapter import QaRecord
 
@@ -256,6 +257,16 @@ def qa_record_from_engineering_readback(readback, owners, issue_number, body, *,
         or type(readback.pr_number) is not int
         or (pr_number is not None and readback.pr_number != pr_number)
     ):
+        return None
+    if reader is None or type(claims) is not dict:
+        return None
+    try:
+        observed = read_engineering_completion(
+            reader, owners, owners.repository, issue_number, body, claims,
+        )
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+    if observed != readback:
         return None
     locator = f"github-check-run:{readback.qa_check_id}"
     return QaRecord(
