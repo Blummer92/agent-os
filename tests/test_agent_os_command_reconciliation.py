@@ -62,7 +62,9 @@ def test_duplicate_or_replayed_delivery_is_not_accepted():
     ("terminal_command_disposition", True),
 ])
 def test_mismatched_or_authoritative_receipt_rejected(field, value):
-    rows = reconcile([comment()], [attempt(**{field: value})])
+    run = attempt()
+    run["receipt"][field] = value
+    rows = reconcile([comment()], [run])
     assert rows[0]["reconciliation_status"] == "receipt-invalid-or-incomplete"
 
 
