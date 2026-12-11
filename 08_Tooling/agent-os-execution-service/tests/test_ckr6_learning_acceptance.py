@@ -130,3 +130,16 @@ def test_unavailable_notion_reader_never_infers_publication():
     state=witness()
     state["rows"]=None
     assert verify(state).status == "blocked"
+
+
+def test_acceptance_source_subproofs_are_independently_valid():
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+    state = witness()
+    assert accept._publication_matches(EVENT, state["receipt"], state["observation"])
+    assert accept._publication_content_matches(
+        state["receipt"], state["rows"][0], state["draft"],
+    )
+    assert accept._future_execution_matches(
+        state["task"], state["selection"], state["output"],
+        accept._timestamp(PUBLISHED),
+    )
