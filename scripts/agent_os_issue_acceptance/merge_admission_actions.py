@@ -129,15 +129,12 @@ _HOST_DISPATCH_CONTRACT = {
         "the native merge call supplies exact commit_title and commit_message equal to "
         "receipt.human_origin_attestation.binding.merge_message; the executor calls "
         "require_bound_merge_message on the fresh receipt before mutation",
-        "the native merge call supplies both exact commit_title and commit_message "
-        "from receipt.human_origin_attestation.binding.merge_message; "
-        "the executor checks them immediately before mutation",
         "the native merge call supplies BOTH exact commit_title and commit_message "
         "equal to receipt.human_origin_attestation.binding.merge_message; "
         "the executor runs require_bound_merge_message immediately before mutation",
         "a fresh per-call runtime human approval card was tapped for exactly "
         "receipt.human_origin_attestation.binding (repository, PR number, head SHA, "
-        "base branch and SHA, merge method, authorization identity, scope fingerprint), "
+        "base branch and SHA, merge method, authorization identity, scope fingerprint, merge message), "
         "with no standing merge grant and a re-prompt on any parameter change",
     ],
     "forbidden": [
