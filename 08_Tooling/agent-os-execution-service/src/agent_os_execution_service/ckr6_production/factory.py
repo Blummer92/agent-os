@@ -30,7 +30,8 @@ from ..ckr6_model_gateway.contract import GatewayConfig
 from ..ckr6_model_gateway.gateway import ModelGateway
 from ..ckr6_model_gateway.provider import HttpProviderBackend
 from ..lesson_reader_composition import (
-    LessonReadRouteStatus, SelectedLessonRowReader, bind_selected_lesson_row_reader, resolve_lesson_read_route,
+    BoundedExistingLessonCatalogue, LessonReadRouteStatus, SelectedLessonRowReader,
+    bind_existing_lesson_catalogue, bind_selected_lesson_row_reader, resolve_lesson_read_route,
 )
 from .config import (
     PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, _is_private_directory,
@@ -56,6 +57,7 @@ class ProductionCkr6Service:
     monotonic: Callable[[], float]
     wait: Callable[[float], None]
     _flush_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    existing_lesson_catalogue: BoundedExistingLessonCatalogue | None = None
 
     def host(self, *, read_verified_learning_outcome=None, publish_learning_event=None,
              read_existing_lessons=None, **kwargs: Any):
@@ -75,6 +77,11 @@ class ProductionCkr6Service:
         ):
             raise ValueError("learning-catalogue-composition-invalid")
         if read_verified_learning_outcome is not None:
+            # Never let a QA producer supply its own existing-lesson set.
+            # Production may install the canonical, bounded Notion reader.
+            # Larger corpora truthfully report incomplete and hold for review.
+            if read_existing_lessons is None:
+                read_existing_lessons = self.existing_lesson_catalogue
             if not self.config.enabled:
                 raise ValueError("learning-host-composition-invalid")
             if not callable(read_verified_learning_outcome):
@@ -204,6 +211,7 @@ def build_production_ckr6_service(
     if route.status is not LessonReadRouteStatus.CONFIGURED_CANONICAL_READER or route.execute_read is None:
         raise ConfigError("lesson-reader-unconfigured")
     service.lesson_reader = bind_selected_lesson_row_reader(route.execute_read)
+    service.existing_lesson_catalogue = bind_existing_lesson_catalogue(route.execute_read)
     if config.ceiling is not Ckr6Mode.ENFORCE:
         return service  # observe ceiling: task start only; no provider credential is loaded
 
