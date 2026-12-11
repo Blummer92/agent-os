@@ -751,7 +751,7 @@ def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_pa
     qualified = {"status": "reusable-new", "lesson_proposal": {
         "operation": "create", "catalog_ready": True,
         "publication_review": {"verdict": "no-lexical-match", "reason_codes": []}}}
-    monkeypatch.setattr(learning, "capture_lesson_candidate", lambda _: qualified)
+    monkeypatch.setattr(learning, "capture_lesson_candidate", lambda _, **_ports: qualified)
 
     def publish(key, read_staged):
         record = read_staged(key)
@@ -1131,8 +1131,8 @@ def test_qa_completion_off_after_staging_prevents_publisher_wake(tmp_path, monke
     staged = []
     monkeypatch.setattr(
         learning, "capture_lesson_candidate",
-        lambda _: {"status": "reusable-new",
-                   "lesson_proposal": {"operation": "create", "catalog_ready": True}},
+        lambda _, **_ports: {"status": "reusable-new",
+                             "lesson_proposal": {"operation": "create", "catalog_ready": True}},
     )
 
     def stage(key, report):

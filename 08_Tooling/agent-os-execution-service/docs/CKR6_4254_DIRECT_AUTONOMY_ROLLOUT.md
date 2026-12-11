@@ -131,6 +131,22 @@ existing required check.
     targets no longer fail the whole reconcile, and one broken target never
     blocks another.
 
+## Related Lessons Learned capability retained in this source PR
+
+Independent QA found three execution-service tests asserting the old five-page snapshot
+ceiling. The canonical snapshot reader now has a strict 32-read / 3,200-row limit
+so a relevant lesson beyond row 500 can be considered without accepting a partial
+snapshot. The three consumer tests assert the new ceiling and retain fail-closed
+negative controls. Real Notion reads may have increased cost when the corpus is
+large or incomplete; the 32-call budget is a safety ceiling, not a target.
+
+The same source change preserves a host-only complete-catalogue duplicate review
+(up to 2,000 lessons, with incomplete reads held for human review), read-only
+Area-based lesson previews, repeated Notion cursor rejection, and their focused
+regression tests. Preview metadata cannot authorize coding or publication.
+No workflow definitions or permissions are changed by this PR. These features
+remain source-only and are not evidence of hosted Notion qualification.
+
 ## Remaining external blockers (hosted autonomy is NOT claimed)
 
 1. **Authorization** — items 1 and 2 above.
