@@ -20,6 +20,14 @@ from .github_transport import bind_live_pull_request
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _STAGES = ("produce", "publish")
+_SCHEMA_VERSION = 2
+_LEGACY_COLUMNS = (
+    "seq", "repository", "pr_number", "head_sha", "status", "generation",
+    "attempts", "lease_until", "next_retry", "dispatched_until",
+    "dispatches", "receipt",
+)
+_CURRENT_COLUMNS = _LEGACY_COLUMNS[:-1] + ("producer_claim_dispatch", "receipt")
+_MIGRATED_COLUMNS = _LEGACY_COLUMNS + ("producer_claim_dispatch",)
 
 
 class DispatchBlocked(ValueError):
@@ -36,6 +44,17 @@ class HeadClaim:
     attempt: int
     stage: str
     receipt: bytes | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _DispatchReservation:
+    seq: int
+    repository: str
+    pr_number: int
+    head_sha: str
+    generation: int
+    count: int
+    deadline: int
 
 
 class DurableHeadDispatcher:
@@ -61,8 +80,51 @@ class DurableHeadDispatcher:
         except (OSError, RuntimeError):
             raise DispatchBlocked("ckr6-dispatch-store-unavailable") from None
 
+    @staticmethod
+    def _ensure_schema(con):
+        """Upgrade only the known legacy table under SQLite's writer fence.
+
+        A legacy dispatch may already have reached GitHub. Treat every old
+        nonzero intent as claimed/uncertain; migration must never authorize
+        replay of a provider call whose outcome was not durably recorded.
+        """
+        def columns():
+            return tuple(row[1] for row in con.execute("PRAGMA table_info(head_attempts)"))
+
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        found = columns()
+        if version == _SCHEMA_VERSION and found in (_CURRENT_COLUMNS, _MIGRATED_COLUMNS):
+            return
+        if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS, _MIGRATED_COLUMNS):
+            raise DispatchBlocked("ckr6-dispatch-schema-unsupported")
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            # A different host process may have completed the migration.
+            version = con.execute("PRAGMA user_version").fetchone()[0]
+            found = columns()
+            if version == _SCHEMA_VERSION and found in (_CURRENT_COLUMNS, _MIGRATED_COLUMNS):
+                con.execute("COMMIT")
+                return
+            if version != 0 or found not in (_LEGACY_COLUMNS, _CURRENT_COLUMNS, _MIGRATED_COLUMNS):
+                raise DispatchBlocked("ckr6-dispatch-schema-unsupported")
+            if found == _LEGACY_COLUMNS:
+                con.execute(
+                    "ALTER TABLE head_attempts ADD COLUMN "
+                    "producer_claim_dispatch INTEGER NOT NULL DEFAULT 0"
+                )
+            con.execute(
+                "UPDATE head_attempts SET producer_claim_dispatch=dispatches "
+                "WHERE dispatches>0"
+            )
+            con.execute("PRAGMA user_version=2")
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+
     @contextmanager
-    def _connect(self, *, timeout: int = 5):
+    def _connect(self, *, timeout: int = 5, bootstrap: bool = False):
         self._verify_file()
         con = None
         try:
@@ -70,6 +132,8 @@ class DurableHeadDispatcher:
             if con.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                 raise DispatchBlocked("ckr6-dispatch-journal-unavailable")
             con.execute("PRAGMA synchronous=FULL")
+            if not bootstrap:
+                self._ensure_schema(con)
             yield con
         except DispatchBlocked:
             raise
@@ -91,7 +155,8 @@ class DurableHeadDispatcher:
                 raise DispatchBlocked("ckr6-dispatch-directory-untrusted")
             fd = os.open(self._file, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
             os.close(fd)
-            with self._connect() as con:
+            with self._connect(bootstrap=True) as con:
+                con.execute("BEGIN IMMEDIATE")
                 con.execute("""CREATE TABLE head_attempts(
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
                     repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
@@ -102,8 +167,11 @@ class DurableHeadDispatcher:
                     next_retry INTEGER NOT NULL DEFAULT 0,
                     dispatched_until INTEGER NOT NULL DEFAULT 0,
                     dispatches INTEGER NOT NULL DEFAULT 0,
+                    producer_claim_dispatch INTEGER NOT NULL DEFAULT 0,
                     receipt BLOB,
                     UNIQUE(repository, pr_number, head_sha))""")
+                con.execute("PRAGMA user_version=2")
+                con.execute("COMMIT")
         except DispatchBlocked:
             raise
         except (OSError, sqlite3.Error):
@@ -231,26 +299,34 @@ class DurableHeadDispatcher:
         with self._connect() as con:
             row = con.execute(
                 """SELECT head_sha,status,lease_until,next_retry,receipt IS NOT NULL,
-                   dispatched_until FROM head_attempts WHERE repository=? AND pr_number=? AND status IN
+                   dispatched_until,producer_claim_dispatch
+                   FROM head_attempts WHERE repository=? AND pr_number=? AND status IN
                    ('pending','working','produced','publishing')
                    ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
         if row is None:
             return None
-        head, status, lease, due, has_receipt, dispatched = row
+        head, status, lease, due, has_receipt, dispatched, producer_claim = row
         if due > now or (status in ("working", "publishing") and lease > now):
             return None
-        if not has_receipt and dispatched > now:
-            return None  # a producer run was already requested for this head
+        if not has_receipt and dispatched:
+            # A dispatch may have been accepted even without a producer claim.
+            # Never infer that a GitHub job did not start merely from lease
+            # expiry. Surface an actionable recovery reason; the operator must
+            # reconcile the run or advance an authorized in-scope NEW head.
+            # Old-head producer workers are fenced on supersession.
+            if dispatched <= now and producer_claim == 0:
+                raise DispatchBlocked("ckr6-dispatch-unclaimed-reconcile-required")
+            return None
         return head, ("publish" if has_receipt else "produce")
 
     def record_dispatch(self, *, repository: str, pr_number: int, head_sha: str,
-                        now: int, until: int, max_dispatches: int) -> None:
+                        now: int, until: int, max_dispatches: int) -> _DispatchReservation:
         """Atomically reserve ONE producer dispatch before provider I/O.
 
         due_stage is advisory. All admission checks must be repeated under
         BEGIN IMMEDIATE so concurrent webhooks/recovery workers cannot both
-        dispatch after observing the same pending head. An expired reservation
-        can be retried, but a stale head or an active producer lease cannot.
+        dispatch after observing the same pending head. A potentially accepted
+        provider dispatch cannot be retried solely on timer expiry.
         """
         self._target(repository, pr_number, head_sha)
         self._now(now)
@@ -261,15 +337,17 @@ class DurableHeadDispatcher:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute(
                 """SELECT seq,head_sha,status,dispatches,dispatched_until,
-                          next_retry,lease_until,receipt
+                          next_retry,lease_until,receipt,generation
                    FROM head_attempts WHERE repository=? AND pr_number=?
                    ORDER BY seq DESC LIMIT 1""",
                 (repository, pr_number)).fetchone()
             if row is None or row[1] != head_sha or row[2] not in ("pending", "working") or row[7] is not None:
                 raise DispatchBlocked("ckr6-dispatch-state-changed")
-            seq, _, status, dispatches, reserved, retry, lease, _ = row
+            seq, _, status, dispatches, reserved, retry, lease, _, generation = row
             if reserved > now:
                 raise DispatchBlocked("ckr6-dispatch-already-dispatched")
+            if reserved:
+                raise DispatchBlocked("ckr6-dispatch-prior-dispatch-unconfirmed")
             if retry > now or (status == "working" and lease > now):
                 raise DispatchBlocked("ckr6-dispatch-state-changed")
             if dispatches >= max_dispatches:
@@ -279,6 +357,28 @@ class DurableHeadDispatcher:
             con.execute(
                 "UPDATE head_attempts SET dispatched_until=?,dispatches=? WHERE seq=?",
                 (until, dispatches + 1, seq))
+            con.execute("COMMIT")
+        return _DispatchReservation(seq, repository, pr_number, head_sha,
+                                    generation, dispatches + 1, until)
+
+    def _release_undispatched(self, reservation: _DispatchReservation, *, now: int) -> None:
+        """Release only this exact still-current intent before dispatch API I/O."""
+        if type(reservation) is not _DispatchReservation:
+            raise DispatchBlocked("ckr6-dispatch-reservation-invalid")
+        self._now(now)
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(
+                """UPDATE head_attempts SET dispatched_until=0,dispatches=dispatches-1,
+                       next_retry=MAX(next_retry,?)
+                   WHERE seq=? AND repository=? AND pr_number=? AND head_sha=?
+                       AND generation=? AND dispatches=? AND dispatched_until=?
+                       AND status IN ('pending','working') AND receipt IS NULL
+                       AND seq=(SELECT MAX(seq) FROM head_attempts WHERE repository=? AND pr_number=?)""",
+                (now + 30, reservation.seq, reservation.repository, reservation.pr_number,
+                 reservation.head_sha, reservation.generation, reservation.count,
+                 reservation.deadline, reservation.repository, reservation.pr_number),
+            )
             con.execute("COMMIT")
 
     def claim(self, *, repository: str, pr_number: int, now: int,
@@ -299,6 +399,7 @@ class DurableHeadDispatcher:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute(
                 """SELECT seq,head_sha,status,generation,attempts,receipt,lease_until
+                   ,dispatched_until,dispatches,producer_claim_dispatch
                    FROM head_attempts
                    WHERE repository=? AND pr_number=? AND status IN
                    ('pending','working','produced','publishing')
@@ -306,7 +407,8 @@ class DurableHeadDispatcher:
             if row is None:
                 con.execute("COMMIT")
                 return None
-            seq, head, status, generation, attempts, receipt, lease = row
+            (seq, head, status, generation, attempts, receipt, lease,
+             dispatched, dispatches, last_producer_claim) = row
             due = con.execute("SELECT next_retry FROM head_attempts WHERE seq=?", (seq,)).fetchone()[0]
             if due > now or (status in ("working", "publishing") and lease > now):
                 con.execute("COMMIT")
@@ -320,12 +422,21 @@ class DurableHeadDispatcher:
                 con.execute("COMMIT")
                 return None
             stage = row_stage
+            if stage == "produce":
+                # A producer may run once per durable dispatch intent. Lease
+                # expiry cannot prove the previous worker stopped executing.
+                if dispatched == 0:
+                    raise DispatchBlocked("ckr6-dispatch-producer-not-reserved")
+                if last_producer_claim >= dispatches:
+                    raise DispatchBlocked("ckr6-dispatch-producer-attempt-unconfirmed")
             generation += 1
             con.execute(
                 """UPDATE head_attempts SET status=?,generation=?,attempts=?,
-                   lease_until=? WHERE seq=?""",
+                   lease_until=?,producer_claim_dispatch=CASE WHEN ? THEN dispatches
+                       ELSE producer_claim_dispatch END WHERE seq=?""",
                 ("publishing" if stage == "publish" else "working",
-                 generation, attempts + 1, now + lease_seconds, seq))
+                 generation, attempts + 1, now + lease_seconds,
+                 int(stage == "produce"), seq))
             con.execute("COMMIT")
         return HeadClaim(seq, repository, pr_number, head, generation,
                          attempts + 1, stage, receipt)
@@ -400,7 +511,8 @@ class DurableHeadDispatcher:
         if type(retryable) is not bool or type(discard_receipt) is not bool or (
                 discard_receipt and (not retryable or claim.stage != "publish")):
             raise DispatchBlocked("ckr6-dispatch-policy-invalid")
-        if not retryable:
+        if not retryable or claim.stage == "produce":
+            # A local producer error is not proof of a failed provider run.
             status = "blocked"
         elif claim.stage == "publish" and not discard_receipt:
             status = "produced"
@@ -411,8 +523,10 @@ class DurableHeadDispatcher:
             self._assert_claim(con, claim, "publishing" if claim.stage == "publish" else "working")
             con.execute(
                 """UPDATE head_attempts SET status=?,lease_until=0,next_retry=?,
-                   dispatched_until=0,receipt=CASE WHEN ? THEN NULL ELSE receipt END WHERE seq=?""",
+                   dispatched_until=CASE WHEN ? THEN dispatched_until ELSE 0 END,
+                   receipt=CASE WHEN ? THEN NULL ELSE receipt END WHERE seq=?""",
                 (status,
-                 now + min(3600, 30 * 2 ** min(claim.attempt, 7)) if retryable else now,
-                 int(discard_receipt), claim.seq))
+                 now + min(3600, 30 * 2 ** min(claim.attempt, 7))
+                     if retryable and claim.stage == "publish" else now,
+                 int(claim.stage == "produce"), int(discard_receipt), claim.seq))
             con.execute("COMMIT")

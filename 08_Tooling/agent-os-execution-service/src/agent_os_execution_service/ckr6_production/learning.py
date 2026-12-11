@@ -20,6 +20,51 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 _EVENT_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 
+NEW_LESSON_CANDIDATE = "new-lesson-candidate"
+REVISE_EXISTING_LESSON = "revise-existing-lesson"
+LINK_EXISTING_LESSON = "link-existing-lesson"
+NO_LESSON_WARRANTED = "no-lesson-warranted"
+HOLD = "hold"
+
+
+def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
+    """Finite label for a CKR5 outcome, derived only from fields CKR5 and the publication review already produced.
+
+    A candidate is never a published lesson, and a label never authorizes publication or activation. Only a complete,
+    trusted existing set that finds no lexical match yields ``new-lesson-candidate``.
+    """
+    status = qualified.get("status")
+    proposal = qualified.get("lesson_proposal")
+    label: str
+    matched = revision = None
+    reasons = [r for r in (qualified.get("reason_codes") or ()) if type(r) is str]
+    if status in ("non-reusable", "insufficient-evidence"):
+        label = NO_LESSON_WARRANTED
+    elif type(proposal) is not dict:
+        label = HOLD
+    else:
+        review = proposal.get("publication_review")
+        verdict = review.get("verdict") if isinstance(review, Mapping) else None
+        if isinstance(review, Mapping):
+            matched, revision = review.get("matched_lesson_id"), review.get("expected_revision")
+            reasons += [r for r in (review.get("reason_codes") or ()) if type(r) is str]
+        if verdict == "update-existing":
+            label = REVISE_EXISTING_LESSON
+        elif verdict == "duplicate":
+            label = LINK_EXISTING_LESSON
+        elif (verdict == "no-lexical-match" and status == "reusable-new"
+                and proposal.get("operation") == "create" and proposal.get("catalog_ready") is True):
+            label = NEW_LESSON_CANDIDATE
+        else:
+            label = HOLD
+    out: dict[str, object] = {"label": label, "reason_codes": reasons[:16]}
+    if label in (REVISE_EXISTING_LESSON, LINK_EXISTING_LESSON) and type(matched) is str:
+        out["matched_lesson_id"] = matched
+        if type(revision) is str:
+            out["expected_revision"] = revision
+    return out
+
+
 @dataclass(frozen=True, slots=True)
 class VerifiedEngineeringOutcome:
     """Returned only by a protected, independently authenticated QA source.
@@ -52,6 +97,17 @@ class EngineeringLearningIntake:
     read_verified: Callable[[str], VerifiedEngineeringOutcome | None]
     stage_once: Callable[[str, dict], bool]
     dispatch_staged: Callable[[str], str] | None = None
+    # Host-installed read of the *complete* existing-lesson catalogue as ``(summaries, complete)``. The producer's own
+    # candidate can never assert it: without this port every candidate holds at ``existing-set-incomplete``.
+    read_existing_lessons: Callable[[], tuple[list[dict], bool]] | None = None
+
+    def _trusted_existing(self) -> tuple[list[dict], bool]:
+        if self.read_existing_lessons is None:
+            return [], False
+        existing, complete = self.read_existing_lessons()
+        if type(existing) is not list or type(complete) is not bool:
+            return [], False
+        return deepcopy(existing), complete
 
     def after_task(self, metadata: TrustedTaskMetadata, *,
                    trusted_no_match: TaskStartObservation | None = None,
@@ -126,6 +182,14 @@ class EngineeringLearningIntake:
                          "canonical_github_refs": [issue, pr]}
             if exact_head not in candidate.get("evidence_refs", ()):
                 return "learning-head-evidence-missing"
+            # Duplicate/novelty review rests on a catalogue read the host trusts, never on what the QA producer
+            # asserts about the existing set.
+            candidate.pop("existing_lessons", None)
+            candidate.pop("existing_set_complete", None)
+            existing, complete = self._trusted_existing()
+            if complete:
+                candidate["existing_lessons"] = existing
+                candidate["existing_set_complete"] = True
             qualified = capture_lesson_candidate(candidate)
             if self.read_verified(metadata.task_id) != outcome:
                 return "learning-evidence-changed"
@@ -134,6 +198,8 @@ class EngineeringLearningIntake:
                       "issue_number": outcome.issue_number, "pr_number": outcome.pr_number,
                       "head_sha": outcome.head_sha, "outcome": qualified,
                       "publication_authorized": False, "activation_authorized": False}
+            decision = lesson_decision(qualified)
+            report["decision"] = decision
             if knowledge_gap is not None:
                 report["knowledge_gap"] = knowledge_gap
             # The event identity can be replayed after restart; mutable payload,
@@ -152,6 +218,9 @@ class EngineeringLearningIntake:
                 # Replay is a wake for reconciliation, not permission to repeat a POST.
                 if learning_enabled is not None and not learning_enabled():
                     return "learning-host-disabled"
+                if decision["label"] != NEW_LESSON_CANDIDATE:
+                    # Duplicate, update, held or unreviewed: staged for a human, never sent to the publisher.
+                    return "learning-event-already-staged" if staged is False else "learning-proposal-staged"
                 dispatch = self.dispatch_staged(event_key)
                 if dispatch in ("learning-publication-verified", "learning-publication-blocked",
                                 "learning-existing-lesson-verified", "learning-publication-queued"):

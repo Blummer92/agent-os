@@ -197,7 +197,8 @@ def run_once(
         return CycleOutcome("verified-current-head", claim.head_sha, claim.attempt)
     except (DirectCkr6Blocked, AggregateBlocked, DispatchBlocked) as exc:
         reason = str(exc)
-        retry = reason in _RETRYABLE
+        # Local producer errors do not independently prove termination.
+        retry = reason in _RETRYABLE and claim.stage == "publish"
         return _fail(dispatcher, claim, now, reason, retry,
                      discard=retry and claim.stage == "publish" and reason in _REPRODUCE)
     except Exception:
