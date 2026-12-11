@@ -244,10 +244,20 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                    "merge_authorized": False})
             return 0
         if args.command == "register":
-            binding = service.register(_proposal(args.proposal))
+            approval = _proposal(args.proposal)
+            binding = service.register(approval)
+            # No separate publish or authorization step is required for head A.
+            # Wake the EXISTING scoped durable queue immediately after the
+            # authenticated grant is recorded; failures remain reconciliable.
+            dispatch = service.reconcile_registered_pr(approval.pr_number)
             _emit({"state": "registered", "head_sha": binding.head_sha,
-                   "task_approval_id": binding.task_approval_id})
-            return 0
+                   "task_approval_id": binding.task_approval_id,
+                   "ckr6_head_state": dispatch.state,
+                   "ckr6_head_sha": dispatch.head_sha,
+                   "ckr6_head_reason": dispatch.reason})
+            return 0 if dispatch.state in (
+                "producer-dispatched", "verified-current-head", "idle",
+            ) else _EXIT_BLOCKED
         if args.command == "receive-webhook":
             # This is a trusted-host adapter to the existing HMAC-verifying
             # dispatcher, NOT a new GitHub Action or an owner grant.  Bounded
