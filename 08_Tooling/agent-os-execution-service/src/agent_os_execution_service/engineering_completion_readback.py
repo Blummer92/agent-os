@@ -229,14 +229,15 @@ def read_engineering_completion(reader, owners, repository, issue_number, body, 
 
 
 def qa_record_from_engineering_readback(
-    readback, owners, issue_number, body, *, pr_number=None,
-    reader=None, claims=None,
+    readback, owners, issue_number, body, *, pr_number=None, claims=None,
 ):
-    """Project QA only after a fresh authenticated provider observation.
+    """Project QA only from a fresh protected GitHub provider observation.
 
-    A caller-constructed EngineeringReadback is not an authority token.
-    The trusted reader must re-observe the exact PR, subject and pinned QA
-    App check run before the session host can register a QaRecord.
+    Caller-constructed readbacks and injected reader callbacks are never
+    authority. Reconstruct the GitHub read-only transport from protected host
+    configuration on every call, and compare its independently observed
+    pinned-App pass to the claimed readback before projecting session QA.
+    The host must keep its token/configuration outside the candidate runtime.
     """
     from scripts.agent_os_issue_acceptance.session_closure_adapter import QaRecord
 
@@ -258,13 +259,26 @@ def qa_record_from_engineering_readback(
         or (pr_number is not None and readback.pr_number != pr_number)
     ):
         return None
-    if reader is None or type(claims) is not dict:
+    if type(claims) is not dict or claims.get("pr_number") != readback.pr_number:
         return None
+    if pr_number is not None and claims["pr_number"] != pr_number:
+        return None
+    # Never accept a caller-provided fake read_json port; the protected
+    # environment owns both the GitHub credential and QA-App identity.
+    from .host_github_read_transport import (
+        HostGitHubTransportUnavailable,
+        build_host_github_read_transport_from_environment,
+    )
+
     try:
-        observed = read_engineering_completion(
-            reader, owners, owners.repository, issue_number, body, claims,
+        transport = build_host_github_read_transport_from_environment()
+        if transport.engineering_check_owners != owners:
+            return None
+        observed = transport.get_engineering_completion(
+            owners.repository, issue_number, body, claims,
         )
-    except (ValueError, TypeError, KeyError, AttributeError):
+    except (HostGitHubTransportUnavailable, OSError, RuntimeError,
+            ValueError, TypeError, KeyError, AttributeError):
         return None
     if observed != readback:
         return None
