@@ -268,10 +268,14 @@ to `None`, meaning not collected, which blocks with
 `pull-request.closing-channels-unverified`. An unadmitted target in any channel
 blocks with `pull-request.unauthorized-closing-reference` under every merge
 method. The live dispatch path collects both channels completely or refuses to
-merge. Admission assumes GitHub's default merge commit message. No merge
-executor in this repository supplies one, and any merge executor must not
-pass a custom `commit_message` or `commit_title`; the admission receipt does
-not yet bind that requirement.
+merge. The dispatch receipt binds exact non-closing `commit_title` and
+`commit_message` values in `human_origin_attestation.binding.merge_message`.
+The external native merge executor must pass both values explicitly, validate
+them against the fresh receipt with `require_bound_merge_message`, and include
+them in the one-time human approval binding. GitHub's default merge message
+is not proof of compliance. This repository only produces admission evidence:
+until the connected executor enforces the binding at the actual merge call,
+that external enforcement remains independently unverified.
 
 ## Issue-comment mutation readback
 
