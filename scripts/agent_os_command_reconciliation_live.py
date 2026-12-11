@@ -14,7 +14,7 @@ import os
 import re
 from pathlib import Path
 from typing import Callable
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 import zipfile
 
 from .agent_os_command_reconciliation import OPERATIONS, REPOSITORY, reconcile
@@ -165,15 +165,34 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
                 findings=findings, external_writes=0, auto_retries=0)
 
 
+class _NoCredentialRedirect(HTTPRedirectHandler):
+    """Artifact download URLs are external signed storage URLs, not GitHub API.
+
+    Never forward the GitHub bearer credential or API headers to any redirect
+    destination, even when it happens to be another GitHub-controlled host.
+    """
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        from urllib.parse import urlsplit
+        if urlsplit(newurl).scheme != "https":
+            raise ValueError("artifact-redirect-not-https")
+        target = super().redirect_request(request, fp, code, msg, headers, newurl)
+        if target is not None:
+            for name in ("Authorization", "X-GitHub-Api-Version"):
+                target.remove_header(name)
+                target.unredirected_hdrs.pop(name, None)
+        return target
+
+
 def _client(token: str):
     if type(token) is not str or not token:
         raise ValueError("read-only-github-token-required")
+    opener = build_opener(_NoCredentialRedirect())
     def read(url: str, *, binary: bool = False):
         req = Request("https://api.github.com/" + url,
                       headers={"Authorization": "Bearer " + token,
                                "Accept": "application/vnd.github+json",
                                "X-GitHub-Api-Version": "2022-11-28"})
-        with urlopen(req, timeout=20) as response:
+        with opener.open(req, timeout=20) as response:
             data = response.read(MAX_JSON + 1)
         if len(data) > MAX_JSON:
             raise ValueError("provider-response-oversized")
