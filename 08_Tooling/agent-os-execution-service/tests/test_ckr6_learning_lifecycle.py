@@ -132,8 +132,13 @@ def test_producer_asserted_complete_empty_catalogue_is_stripped_and_held(tmp_pat
     base = _learning_outcome()
     forged = replace(base, candidate={**base.candidate, "existing_lessons": [], "existing_set_complete": True})
     woken = []
-    service, _, _, _ = run_qa(tmp_path, outcome=forged,  # no trusted catalogue port installed
-                              dispatch=lambda key, read: woken.append(key) or "learning-publication-queued")
+    service, _, _, _ = run_qa(
+        tmp_path, outcome=forged,
+        # Production now installs its canonical reader by default. Simulate
+        # an independently incomplete trusted read, never a producer claim.
+        existing=lambda: ([], False),
+        dispatch=lambda key, read: woken.append(key) or "learning-publication-queued",
+    )
     (record,) = staged(service)
     review = record["outcome"]["lesson_proposal"]["publication_review"]
     assert review["verdict"] == "human-review" and "existing-set-incomplete" in review["reason_codes"]
