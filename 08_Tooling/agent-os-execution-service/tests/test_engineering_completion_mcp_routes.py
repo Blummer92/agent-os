@@ -815,3 +815,24 @@ def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind):
     else:
         assert qa_record_from_engineering_readback(
             replace(readback, repository="other/repo"), owners, ISSUE, ENGINEERING) is None
+
+
+def test_fabricated_qa_readback_cannot_mint_session_authority():
+    from agent_os_execution_service.engineering_completion_readback import (
+        EngineeringCheckOwners, EngineeringReadback,
+        qa_record_from_engineering_readback, read_engineering_completion,
+    )
+    owners = EngineeringCheckOwners(REPO, 4321, 4322)
+    reader, claims = _qa_bridge_reader()
+    observed = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
+    forged = EngineeringReadback(
+        head_sha=HEAD, qa_passed=True, qa_check_id=703,
+        repository=REPO, issue_number=ISSUE, pr_number=ISSUE + 50,
+        issue_body_digest=observed.issue_body_digest,
+    )
+    assert qa_record_from_engineering_readback(
+        forged, owners, ISSUE, ENGINEERING, reader=reader, claims=claims) is None
+    assert qa_record_from_engineering_readback(
+        observed, owners, ISSUE, ENGINEERING) is None
+    assert qa_record_from_engineering_readback(
+        observed, owners, ISSUE, ENGINEERING, reader=reader, claims=claims) is not None
