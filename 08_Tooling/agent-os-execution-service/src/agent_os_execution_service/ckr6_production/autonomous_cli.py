@@ -153,7 +153,10 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         raise
     except Exception:
         raise ConfigError("agent_os_ckr6_continuation-unavailable") from None
-    if service._on_verified_head is None or service._scheduler_claim_ready is None:
+    if (service._on_verified_head is None or service._scheduler_claim_ready is None
+            or service._completion is None
+            or not all(callable(getattr(service._completion, name, None))
+                       for name in ("after_coding", "terminal"))):
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
 
 
