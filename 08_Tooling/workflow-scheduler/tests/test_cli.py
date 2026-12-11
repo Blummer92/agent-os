@@ -586,3 +586,93 @@ def test_injected_noop_still_cannot_execute_production(tmp_path):
         assert cli.repository.get_task("work").status is TaskStatus.DRAFT
     finally:
         cli.repository.close()
+
+
+@pytest.mark.parametrize("workflow_mode", ["Draft", "Gate"])
+@pytest.mark.parametrize("production_field", ["mode", "production_ready"])
+def test_nonproduction_workflow_cannot_simulate_production_task(
+    cli, tmp_path, workflow_data, workflow_mode, production_field,
+):
+    """A Draft/Gate wrapper must not turn a production task into fake success."""
+    workflow_data["mode"] = workflow_mode
+    workflow_data["tasks"][0][production_field] = (
+        "Production" if production_field == "mode" else True
+    )
+    created = cli.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    workflow_id = created["workflow_id"]
+    noop = cli.executor.adapter
+
+    result = cli.run_workflow(workflow_id)
+
+    assert result["status"] == "blocked"
+    assert result["blockers"] == ["production_adapter_required"]
+    assert result["checks_failed"] == ["workflow_not_in_runnable_state"]
+    assert noop.get_execution_log() == []
+    assert cli.repository.get_workflow(workflow_id).status is WorkflowStatus.DRAFT
+    tasks = cli.repository.list_workflow_tasks(workflow_id)
+    assert len(tasks) == 2
+    assert all(task.status is TaskStatus.DRAFT and task.lease_lock is None for task in tasks)
+
+
+def test_nonproduction_workflow_with_production_task_can_use_real_adapter(
+    cli, tmp_path, workflow_data,
+):
+    """The guard applies to simulation only; real execution remains governed."""
+    workflow_data["tasks"][0]["production_ready"] = True
+    created = cli.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    recorder = RecordingAdapter()
+    cli.executor.adapter = recorder
+
+    result = cli.run_workflow(created["workflow_id"])
+
+    # Production tasks still require an independent approved record.
+    assert result["status"] != "pass"
+    assert recorder.task_ids == []
+    assert cli.repository.get_task("task-1").status is TaskStatus.APPROVAL_PENDING
+
+
+@pytest.mark.parametrize("workflow_mode,task_field", [
+    ("Production", None),
+    ("Draft", "mode"),
+    ("Gate", "production_ready"),
+])
+@pytest.mark.parametrize("reopen", [False, True], ids=["direct", "reopened"])
+def test_public_executor_refuses_simulated_production_before_claim(
+    cli_factory, tmp_path, workflow_data, workflow_mode, task_field, reopen,
+):
+    """Direct dispatch and restart cannot bypass the CLI simulation guard."""
+    workflow_data["mode"] = workflow_mode
+    if task_field is not None:
+        workflow_data["tasks"][0][task_field] = (
+            "Production" if task_field == "mode" else True
+        )
+    writer = cli_factory()
+    created = writer.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    worker = cli_factory() if reopen else writer
+    noop = worker.executor.adapter
+    original = worker.repository.get_task("task-1")
+    result = worker.executor.execute(original)
+    persisted = worker.repository.get_task("task-1")
+    assert result.status == "blocked"
+    assert "production_adapter_required" in result.blockers
+    assert noop.get_execution_log() == []
+    assert persisted.status is TaskStatus.DRAFT
+    assert persisted.lease_lock is None
+
+
+def test_public_executor_preserves_nonproduction_real_adapter_path(
+    cli, tmp_path, workflow_data,
+):
+    """A genuine adapter still executes ordinary Draft work."""
+    created = cli.create_workflow(write_plan(tmp_path, workflow_data))
+    assert created["status"] == "pass"
+    recorder = RecordingAdapter()
+    cli.executor.adapter = recorder
+    task = cli.repository.get_task("task-1")
+    result = cli.executor.execute(task)
+    assert result.success is True
+    assert recorder.task_ids == ["task-1"]
+    assert cli.repository.get_task("task-1").status is TaskStatus.COMPLETED

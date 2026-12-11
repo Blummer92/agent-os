@@ -448,16 +448,21 @@ class WorkflowSchedulerCLI:
                 error="Workflow is paused; resume it with resume-workflow before running.",
             )
 
-        if (
+        # A Draft/Gate parent may contain production-marked tasks.
+        # Check before marking running or admitting any claim.
+        if getattr(self.executor.adapter, "simulation_only", False) is True and (
             workflow.mode is WorkflowMode.PRODUCTION
-            and getattr(self.executor.adapter, "simulation_only", False) is True
+            or any(
+                task.mode is TaskMode.PRODUCTION or task.production_ready
+                for task in self.repository.list_workflow_tasks(workflow_id)
+            )
         ):
             return self._format_response(
                 status="blocked",
                 blockers=["production_adapter_required"],
                 checks_failed=["workflow_not_in_runnable_state"],
                 next_owner="user",
-                error="Production workflows require a real execution adapter.",
+                error="Production workflows or tasks require a real execution adapter.",
             )
 
         if workflow.status != WorkflowStatus.RUNNING:

@@ -48,7 +48,7 @@ class TestExecutor:
         assert result.status == "pass"
 
     def test_execute_blocked_production_task(self, executor_setup):
-        """Test that production tasks are blocked pending explicit approval."""
+        """Simulation cannot even enqueue approval for production-marked work."""
         executor, repository, _ = executor_setup
 
         task = Task(
@@ -66,10 +66,11 @@ class TestExecutor:
 
         assert result.success is False
         assert result.status == "blocked"
-        assert "approval_engine_deferred" in result.blockers
+        assert "production_adapter_required" in result.blockers
 
         updated_task = repository.get_task("task-1")
-        assert updated_task.status == TaskStatus.APPROVAL_PENDING
+        assert updated_task.status == TaskStatus.DRAFT
+        assert updated_task.lease_lock is None
 
     def test_execute_blocked_approval_required_task(self, executor_setup):
         """Test that approval_required tasks are blocked."""
@@ -232,7 +233,7 @@ class TestExecutor:
             owner="system",
             action="test",
             idempotency_key="key-1",
-            production_ready=True,
+            approval_required=True,
         )
         repository.create_task(task)
 
