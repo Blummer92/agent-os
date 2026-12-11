@@ -13,6 +13,7 @@ from typing import Any
 
 from .ckr_guidance_delivery import guidance_identity_sha256, selection_from_verified_result, DeliveryRefused
 from .lesson_reader_composition import validate_selected_lesson_rows, LessonReadUnavailableError
+from .issue_start_lesson_preflight import guidance_digest
 
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -58,7 +59,8 @@ def verify_published_lesson_reuse(
         rows = read_canonical_lesson(lesson_id)
         lesson = validate_selected_lesson_rows(lesson_id, rows)
         if (lesson is None or lesson.source_revision != receipt["revision"]
-                or not lesson.canonical_github_refs):
+                or not lesson.canonical_github_refs
+                or len(rows) != 1 or rows[0].get("id") != receipt["page_id"]):
             return blocked("notion-current-lesson-unverified")
         # The next task's result must have been authenticated by the separate
         # CKR6 reader before this boundary is called. Never accept candidate
@@ -70,7 +72,11 @@ def verify_published_lesson_reuse(
         selection = selection_from_verified_result(future)
         matches = [row for row in selection if row.lesson_id == lesson_id]
         if (len(matches) != 1
-                or matches[0].source_revision != receipt["revision"]):
+                or matches[0].source_revision != receipt["revision"]
+                or matches[0].guidance_sha256 != guidance_digest(
+                    lesson.lesson_id, lesson.source_revision,
+                    lesson.what_to_do_next_time, lesson.guardrail,
+                )):
             return blocked("future-lesson-not-selected")
         output = read_future_scheduler_output()
         if not isinstance(output, Mapping):
