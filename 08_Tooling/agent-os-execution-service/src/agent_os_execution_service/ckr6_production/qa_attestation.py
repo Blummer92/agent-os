@@ -149,8 +149,114 @@ class AuthenticatedQAOutcomeReader:
             return None
 
 
+
+def sign_independent_qa_result(
+    *,
+    task_id: str,
+    repository: str,
+    issue_number: int,
+    pr_number: int,
+    head_sha: str,
+    event_id: str,
+    candidate: dict,
+    qa_run_id: int,
+    qa_run_attempt: int,
+    qa_job_id: int,
+    trusted_workflow_id: int,
+    trusted_job_name: str,
+    read_run: Callable[[int], object],
+    read_job: Callable[[int], object],
+    read_current_head: Callable[[int], str],
+    read_independent_assessment: Callable[[str], object],
+    signing_key: bytes,
+) -> dict[str, object]:
+    """Issue a sealed record only after the separate QA producer independently
+    validates its own assessment and completed exact-head CI run.
+
+    The entire function must execute in the credential-isolated QA service,
+    never in a coding worker, candidate checkout or PR-triggered untrusted job.
+    The caller persists the signed record in the protected durable store.
+    """
+    if (not all(callable(x) for x in (read_run, read_job, read_current_head, read_independent_assessment))
+            or type(signing_key) is not bytes or len(signing_key) < 32
+            or not _text(task_id) or not _text(repository)
+            or not _positive(issue_number) or not _positive(pr_number)
+            or type(head_sha) is not str or _SHA.fullmatch(head_sha) is None
+            or type(event_id) is not str or _EVENT.fullmatch(event_id) is None
+            or type(candidate) is not dict
+            or not all(_positive(x) for x in (
+                qa_run_id, qa_run_attempt, qa_job_id, trusted_workflow_id))
+            or not _text(trusted_job_name)):
+        raise ValueError("independent-qa-producer-input-invalid")
+    ref = f"https://github.com/{repository}/pull/{pr_number}/commits/{head_sha}"
+    if type(candidate.get("evidence_refs")) is not list or ref not in candidate["evidence_refs"]:
+        raise ValueError("independent-qa-head-evidence-missing")
+    try:
+        run = read_run(qa_run_id)
+        job = read_job(qa_job_id)
+        assessment = read_independent_assessment(task_id)
+        if (type(assessment) is not dict
+                or set(assessment) != {
+                    "assignment_id", "repository", "pr_number", "head_sha",
+                    "qa_run_id", "qa_job_id", "finding_candidate", "qualified",
+                }
+                or assessment.get("assignment_id") != task_id
+                or assessment.get("repository") != repository
+                or assessment.get("pr_number") != pr_number
+                or assessment.get("head_sha") != head_sha
+                or assessment.get("qa_run_id") != qa_run_id
+                or assessment.get("qa_job_id") != qa_job_id
+                or assessment.get("qualified") is not True
+                or assessment.get("finding_candidate") != candidate
+                or not isinstance(run, Mapping) or not isinstance(job, Mapping)
+                or run.get("id") != qa_run_id
+                or run.get("workflow_id") != trusted_workflow_id
+                or run.get("run_attempt") != qa_run_attempt
+                or run.get("head_sha") != head_sha
+                or run.get("repository") != repository
+                or run.get("status") != "completed" or run.get("conclusion") != "success"
+                or job.get("id") != qa_job_id or job.get("run_id") != qa_run_id
+                or job.get("name") != trusted_job_name
+                or job.get("status") != "completed" or job.get("conclusion") != "success"
+                or read_current_head(pr_number) != head_sha):
+            raise ValueError("independent-qa-producer-evidence-unverified")
+        payload = {
+            "schema_version": _SCHEMA,
+            "assignment_id": task_id,
+            "repository": repository,
+            "issue_number": issue_number,
+            "pr_number": pr_number,
+            "head_sha": head_sha,
+            "event_id": event_id,
+            "qa_workflow_id": trusted_workflow_id,
+            "qa_run_id": qa_run_id,
+            "qa_run_attempt": qa_run_attempt,
+            "qa_job_id": qa_job_id,
+            "candidate": candidate,
+        }
+        encoded = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        if len(encoded) > _MAX_BYTES:
+            raise ValueError("independent-qa-producer-evidence-oversized")
+        # Reacquire original source before signing; don't seal a moving head
+        # or assessment substituted while the provider and CI were read.
+        if (read_current_head(pr_number) != head_sha
+                or read_independent_assessment(task_id) != assessment):
+            raise ValueError("independent-qa-producer-evidence-changed")
+        return {
+            "payload": payload,
+            "mac": hmac.new(signing_key, encoded, hashlib.sha256).hexdigest(),
+        }
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("independent-qa-producer-evidence-unavailable") from None
+
+
 def qa_outcome_schema_version() -> str:
     return _SCHEMA
 
 
-__all__ = ["AuthenticatedQAOutcomeReader", "qa_outcome_schema_version"]
+__all__ = ["AuthenticatedQAOutcomeReader", "qa_outcome_schema_version", "sign_independent_qa_result"]
