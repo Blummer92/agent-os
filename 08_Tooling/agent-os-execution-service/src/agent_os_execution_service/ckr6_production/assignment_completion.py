@@ -190,7 +190,15 @@ class AssignmentCompletion:
             return CompletionStep("qa-pending", head, status)
         learning = self._host.after_verified_qa(self._metadata, expected_outcome=outcome)
         if outcome.qa_verdict == "pass":
+            # CKR5's existing reviewed disposition (new, revise, link,
+            # no-lesson, or hold) must be durably staged before reporting
+            # merge handoff. A missing intake/QA binding is NOT "no lesson
+            # warranted"; reconcile against the same verified QA event.
+            if learning not in _STAGED_LEARNING:
+                return CompletionStep("learning-pending", head, learning)
             return CompletionStep("awaiting-governed-merge", head, learning)
+        # A failed independently authenticated QA verdict requires repair
+        # even if the separate learning disposition is still pending.
         return CompletionStep("repair-task-approval-required", head, learning)
 
     def terminal(self, assignment: Any, pull: Mapping[str, Any]) -> CompletionStep | None:
