@@ -15,9 +15,9 @@ from ..ckr_guidance_delivery import guidance_identity_sha256, selection_from_ver
 from ..lesson_reader_composition import validate_selected_lesson_rows
 from ..issue_start_lesson_preflight import guidance_digest
 
-_HEX = re.compile(r"[0-9a-f]{64}\\Z")
-_SHA = re.compile(r"[0-9a-f]{40}\\Z")
-_EVENT = re.compile(r"ckr6-learning-v1:[a-f0-9]{64}\\Z")
+_HEX = re.compile(r"[0-9a-f]{64}\Z")
+_SHA = re.compile(r"[0-9a-f]{40}\Z")
+_EVENT = re.compile(r"ckr6-learning-v1:[a-f0-9]{64}\Z")
 
 
 @dataclass(frozen=True, slots=True)
