@@ -83,6 +83,10 @@ class VerifiedEngineeringOutcome:
     # Optional authenticated CKR6 observation. A no-match is a knowledge gap,
     # not proof of a reusable rule or a grant to publish a lesson.
     issue_start_observation: TaskStartObservation | None = None
+    # Authenticated independent QA verdict ("pass"/"fail") and the run/job
+    # evidence locator. None only for sources predating QA attestation v2.
+    qa_verdict: str | None = None
+    qa_evidence_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,11 +190,7 @@ class EngineeringLearningIntake:
             # asserts about the existing set.
             candidate.pop("existing_lessons", None)
             candidate.pop("existing_set_complete", None)
-            existing, complete = self._trusted_existing()
-            if complete:
-                candidate["existing_lessons"] = existing
-                candidate["existing_set_complete"] = True
-            qualified = capture_lesson_candidate(candidate)
+            qualified = capture_lesson_candidate(candidate, read_trusted_existing=self._trusted_existing)
             if self.read_verified(metadata.task_id) != outcome:
                 return "learning-evidence-changed"
             proposal = qualified.get("lesson_proposal")

@@ -1,10 +1,11 @@
 # CKR6 issue #4254 — direct autonomy under one owner authorization
 
-**Status (2026-12-08): protected admission works in local simulation. The
-keyless mutation gate and authoritative Validation Gate are not connected to
-protected completion.** Not deployed or hosted-qualified. PR #4255 stays a
-Draft. No workflow permission, ruleset, credential or merge/closure authority
-changes.
+**Status (2026-12-11): Draft PR #4306 provides source-only completion and
+terminal reconciliation; protected hosted acceptance and deployment remain
+unverified.** The keyless mutation gate and authoritative Validation Gate are
+not yet connected to protected completion. This PR does not change workflow
+permissions, workflow definitions, rulesets, credentials, or merge/closure
+authority.
 
 ## Responsibility owners (one each)
 
@@ -92,12 +93,66 @@ existing required check.
 8. A new head repeats 3–6 with no owner action. Failed producer runs discard
    the receipt and request a new run; in-progress runs and provider errors
    retry with bounded backoff; expired leases are reclaimed after a crash.
+9. **Post-coding completion (source only; default off).** With
+   `AGENT_OS_CKR6_CONTINUATION=enabled`, `build_service` loads
+   `load_autonomous_continuation(service)` from the owner-installed
+   `/opt/agent-os/ckr6_host_bindings.py` and nothing else. A missing or invalid
+   installation is a configuration error. The bindings call
+   `Ckr6AutonomyService.install_continuation(...)` once with the existing
+   Scheduler claim guard, the coding callback and an `AssignmentCompletion`.
+   When the original Scheduler coding task is `COMPLETED`, `advance` routes to
+   completion, never back into coding:
+   - `coding-output-unpublished`: no new head yet.
+   - `coding-output-unattributed`: GitHub's compare from the claim head to the
+     published head is not exactly the worker's verified files or result SHA.
+   - `qa-pending`: no authenticated independent QA v2 record for that exact
+     head yet.
+   - The verdict is staged once through `after_verified_qa`. Then:
+     `awaiting-governed-merge` on `pass`; `repair-task-approval-required` on
+     `fail` (there is no repair loop).
+10. **Terminal reconciliation.** For a closed PR the sweep derives:
+    - `pr-closed-unmerged`;
+    - `merged-evidence-invalid` or `merged-coding-unsettled`;
+    - `merged-coding-unattributed` or `merged-qa-unverified`;
+    - `merged-qa-not-passed`;
+    - `learning-pending`;
+    - `merged-closure-pending`;
+    - `terminal-completed` or `terminal-closed-<reason>`.
+
+    The terminal state comes only from GitHub's merged PR and closed issue.
+    The host appends one `ckr6-assignment-terminal-v1` audit record (at least
+    once, with a stable `terminal_id`) and then calls
+    `ProtectedApprovalState.retire`. Retirement is exactly once and is not
+    revocation: the grant and witness are untouched, and the target leaves
+    the sweep. Merge and issue closure stay in the governed session with their
+    own authorization and taps; the host never merges, closes, comments or
+    writes a status here.
+11. The sweep reads keyset pages (`active_targets_page`). More than 100
+    targets no longer fail the whole reconcile, and one broken target never
+    blocks another.
+
+## Related Lessons Learned capability retained in this source PR
+
+Independent QA found three execution-service tests asserting the old five-page snapshot
+ceiling. The canonical snapshot reader now has a strict 32-read / 3,200-row limit
+so a relevant lesson beyond row 500 can be considered without accepting a partial
+snapshot. The three consumer tests assert the new ceiling and retain fail-closed
+negative controls. Real Notion reads may have increased cost when the corpus is
+large or incomplete; the 32-call budget is a safety ceiling, not a target.
+
+The same source change preserves a host-only complete-catalogue duplicate review
+(up to 2,000 lessons, with incomplete reads held for human review), read-only
+Area-based lesson previews, repeated Notion cursor rejection, and their focused
+regression tests. Preview metadata cannot authorize coding or publication.
+No workflow definitions or permissions are changed by this PR. These features
+remain source-only and are not evidence of hosted Notion qualification.
 
 ## Remaining external blockers (hosted autonomy is NOT claimed)
 
 1. **Authorization** — items 1 and 2 above.
-2. **Excluded-surface approval** — this change edits three workflows and the
-   Validation Gate script. The trusted status publisher will not self-certify it.
+2. **Excluded-surface approval** — any later changes to workflows,
+   Validation Gate or protected ruleset require separate owner authorization.
+   This source PR does not modify those excluded surfaces.
 3. **Trusted runner** — runner group restricted to the producer workflow at
    `refs/heads/main`, label `agent-os-ckr6-trusted`, with the protected state
    volume, 0600 key files and the installed runtime.
@@ -121,6 +176,18 @@ existing required check.
    dispatch guarantee and cannot detect restoring both storage domains together.
    Hosted custody and recovery are not verified.
 8. **Hosted A→B qualification** — not run (`CKR6_4254_QUALIFICATION.md`).
+9. **Completion deployment** (lifecycle items 9–11) — all of the following
+   are needed and none is part of this source change:
+   - owner acceptance of the `ckr6-pr-task-approval` operation;
+   - an independent QA producer that issues `agent-os-independent-qa-v2`
+     records with an explicit `verdict` and the
+     `agent-os/engineering-independent-qa-v1` check run from a dedicated QA
+     App (its own #4267 PR), plus QA key custody;
+   - `/opt` bindings exporting `load_autonomous_continuation`, with the
+     provider and Git publisher;
+   - a persistent Scheduler store and witness;
+   - the credential split;
+   - landing #4299.
 
 ## Known limits
 

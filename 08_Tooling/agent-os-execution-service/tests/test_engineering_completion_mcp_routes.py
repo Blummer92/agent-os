@@ -702,3 +702,164 @@ def test_facade_defaults_to_requiring_independent_qa():
     result = classify_agent_os_mission_completion(repository=REPO, canonical_issue_body=ENGINEERING, **values)
     assert result["agent_os_continuation"]["terminal"] is False
     assert result["reason_codes"] == ["independent-qa-not-passed", "independent-qa-head-not-current"]
+
+
+# ------------------------------------- QA check -> session QaRecord bridge (#4254)
+def _qa_bridge_reader(*, qa_conclusion="success", qa_app=4322):
+    from agent_os_execution_service.engineering_completion_readback import (
+        QA_CHECK, VALIDATION_CHECK, engineering_completion_subject,
+    )
+    from scripts.agent_os_candidate_packet_live_input import SingleIssueTransportOutcome
+    from types import SimpleNamespace
+
+    repo, base, pr = {"full_name": REPO}, "b" * 40, ISSUE + 50
+    claims = {**_engineering(), "pr_number": pr}
+    subject = engineering_completion_subject(REPO, ISSUE, pr, HEAD, base, ENGINEERING, claims)
+    raw = [
+        {"id": 700 + index, "app": {"id": app_id},
+         "url": f"https://api.github.com/repos/{REPO}/check-runs/{700 + index}",
+         "name": name, "check_suite": {"id": index + 100}, "external_id": subject,
+         "head_sha": HEAD, "status": "completed", "conclusion": conclusion}
+        for index, (app_id, name, conclusion) in enumerate(
+            ((4321, VALIDATION_CHECK, "success"), (qa_app, QA_CHECK, qa_conclusion)), 1)
+    ]
+
+    def read(path, _parameters):
+        if path.endswith(f"/pulls/{pr}"):
+            return {"number": pr, "state": "open", "head": {"sha": HEAD, "repo": repo},
+                    "base": {"sha": base, "repo": repo}}
+        return {"total_count": len(raw), "check_runs": raw}
+
+    issue = SimpleNamespace(outcome=SingleIssueTransportOutcome.OK,
+                            item={"number": ISSUE, "body": ENGINEERING})
+    return SimpleNamespace(read_json=read, get_issue=lambda *_: issue), claims
+
+
+@pytest.fixture
+def protected_qa_reader(monkeypatch):
+    """Trust boundary belongs to the host-created transport, not the caller."""
+    from types import SimpleNamespace
+    from agent_os_execution_service import host_github_read_transport as host_transport
+    from agent_os_execution_service.engineering_completion_readback import read_engineering_completion
+
+    def install(reader, owners):
+        def observe(repository, issue_number, body, claims):
+            return read_engineering_completion(
+                reader, owners, repository, issue_number, body, claims,
+            )
+
+        monkeypatch.setattr(
+            host_transport, "build_host_github_read_transport_from_environment",
+            lambda: SimpleNamespace(
+                engineering_check_owners=owners, get_engineering_completion=observe,
+            ),
+        )
+
+    return install
+
+
+def test_observed_independent_qa_check_projects_to_a_verifiable_session_record(protected_qa_reader):
+    from agent_os_execution_service.engineering_completion_readback import (
+        EngineeringCheckOwners, qa_record_from_engineering_readback, read_engineering_completion,
+    )
+    from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+    from scripts.agent_os_issue_acceptance.session_closure_adapter import HostRegistry, verify_qa_record
+
+    owners = EngineeringCheckOwners(REPO, 4321, 4322)
+    reader, claims = _qa_bridge_reader()
+    protected_qa_reader(reader, owners)
+    readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
+    assert readback.qa_passed and readback.qa_check_id == 702
+    record = qa_record_from_engineering_readback(
+        readback, owners, ISSUE, ENGINEERING, claims=claims)
+    assert record.verdict == "pass" and record.validated_head_sha == HEAD
+    assert record.evaluator_id == "github-app:4322"
+    assert record.evidence_id == record.delivery_ref == "github-check-run:702"
+    registry = HostRegistry()
+    token = registry.register_qa_delivery(record)
+    assert registry.resolve_qa_delivery(token) == record
+    ok, reasons = verify_qa_record(
+        record, authorizer_id="Blummer92", expected_issue_number=ISSUE,
+        expected_body_digest=issue_body_digest(ENGINEERING), expected_head_sha=HEAD)
+    assert ok and reasons == ()
+    # The unchanged closure gate still refuses a moved head or edited body.
+    assert not verify_qa_record(
+        record, authorizer_id="Blummer92", expected_issue_number=ISSUE,
+        expected_body_digest=issue_body_digest(ENGINEERING), expected_head_sha="c" * 40)[0]
+    assert not verify_qa_record(
+        record, authorizer_id="Blummer92", expected_issue_number=ISSUE,
+        expected_body_digest=issue_body_digest(ENGINEERING + "edit"), expected_head_sha=HEAD)[0]
+
+
+@pytest.mark.parametrize("change", ["qa-failed", "qa-foreign-app", "wrong-issue", "not-readback"])
+def test_no_session_record_without_an_exact_observed_qa_pass(change, protected_qa_reader):
+    from agent_os_execution_service.engineering_completion_readback import (
+        EngineeringCheckOwners, EngineeringReadback, qa_record_from_engineering_readback,
+        read_engineering_completion,
+    )
+
+    owners = EngineeringCheckOwners(REPO, 4321, 4322)
+    if change == "not-readback":
+        forged = {"head_sha": HEAD, "qa_passed": True, "qa_check_id": 702}
+        assert qa_record_from_engineering_readback(forged, owners, ISSUE, ENGINEERING) is None
+        assert qa_record_from_engineering_readback(
+            EngineeringReadback(HEAD, True), owners, ISSUE, ENGINEERING) is None
+        return
+    reader, claims = _qa_bridge_reader(
+        qa_conclusion="failure" if change == "qa-failed" else "success",
+        qa_app=9999 if change == "qa-foreign-app" else 4322)
+    protected_qa_reader(reader, owners)
+    readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
+    issue = 0 if change == "wrong-issue" else ISSUE
+    assert readback is None or qa_record_from_engineering_readback(
+        readback, owners, issue, ENGINEERING) is None
+
+
+@pytest.mark.parametrize("rebind", ["other-issue", "edited-body", "other-pr", "other-repo"])
+def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind, protected_qa_reader):
+    from dataclasses import replace
+
+    from agent_os_execution_service.engineering_completion_readback import (
+        EngineeringCheckOwners, qa_record_from_engineering_readback, read_engineering_completion,
+    )
+
+    owners = EngineeringCheckOwners(REPO, 4321, 4322)
+    reader, claims = _qa_bridge_reader()
+    protected_qa_reader(reader, owners)
+    readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
+    assert readback.issue_number == ISSUE and readback.pr_number == ISSUE + 50
+    assert qa_record_from_engineering_readback(
+        readback, owners, ISSUE, ENGINEERING, pr_number=ISSUE + 50,
+        claims=claims) is not None
+    if rebind == "other-issue":
+        assert qa_record_from_engineering_readback(readback, owners, ISSUE + 1, ENGINEERING) is None
+    elif rebind == "edited-body":
+        assert qa_record_from_engineering_readback(readback, owners, ISSUE, ENGINEERING + "x") is None
+    elif rebind == "other-pr":
+        assert qa_record_from_engineering_readback(
+            readback, owners, ISSUE, ENGINEERING, pr_number=ISSUE + 51) is None
+    else:
+        assert qa_record_from_engineering_readback(
+            replace(readback, repository="other/repo"), owners, ISSUE, ENGINEERING) is None
+
+
+def test_fabricated_qa_readback_cannot_mint_session_authority(protected_qa_reader):
+    from agent_os_execution_service.engineering_completion_readback import (
+        EngineeringCheckOwners, EngineeringReadback,
+        qa_record_from_engineering_readback, read_engineering_completion,
+    )
+    owners = EngineeringCheckOwners(REPO, 4321, 4322)
+    reader, claims = _qa_bridge_reader()
+    protected_qa_reader(reader, owners)
+    observed = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
+    forged = EngineeringReadback(
+        head_sha=HEAD, qa_passed=True, qa_check_id=703,
+        repository=REPO, issue_number=ISSUE, pr_number=ISSUE + 50,
+        issue_body_digest=observed.issue_body_digest,
+    )
+    assert qa_record_from_engineering_readback(
+        forged, owners, ISSUE, ENGINEERING, claims=claims) is None
+    assert qa_record_from_engineering_readback(
+        observed, owners, ISSUE, ENGINEERING) is None
+    assert qa_record_from_engineering_readback(
+        observed, owners, ISSUE, ENGINEERING, claims=claims) is not None

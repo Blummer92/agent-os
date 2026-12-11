@@ -146,6 +146,31 @@ class Ckr6AutonomyService:
         # may launch (or reconcile) coding on this head.
         self._scheduler_claim_ready = scheduler_claim_ready
         self._on_verified_head = on_verified_head
+        self._completion: Any | None = None
+
+    def install_continuation(self, *, on_verified_head: Callable[[AggregateReceipt], bool],
+                             scheduler_claim_ready: Callable[[AggregateReceipt], bool],
+                             completion: Any | None = None) -> None:
+        """Install the host's protected continuation ports exactly once.
+
+        The callbacks need this service instance (``verify_coding_head``), so
+        a trusted host binds them after construction. Installation confers no
+        authority: every callback re-verifies the owner grant, exact head and
+        the existing Scheduler claim before acting.
+        """
+        if (self._on_verified_head is not None or self._scheduler_claim_ready is not None
+                or self._completion is not None):
+            raise ValueError("ckr6-autonomy-continuation-already-installed")
+        if not callable(on_verified_head):
+            raise TypeError("ckr6-autonomy-coding-continuation-invalid")
+        if not callable(scheduler_claim_ready):
+            raise TypeError("ckr6-autonomy-scheduler-claim-guard-invalid")
+        if completion is None or not all(
+                callable(getattr(completion, name, None)) for name in ("after_coding", "terminal")):
+            raise TypeError("ckr6-autonomy-completion-invalid")
+        self._scheduler_claim_ready = scheduler_claim_ready
+        self._on_verified_head = on_verified_head
+        self._completion = completion
 
     # ------------------------------------------------------- original grant
     def register(self, proposal: ScopedTaskApproval) -> VerifiedTaskHead:
@@ -206,19 +231,58 @@ class Ckr6AutonomyService:
         """
         now = self._now()
         results = []
-        for repository, pr in self._store.active_targets():
-            try:
-                metadata = self.assignment(repository, pr)
-                reconcile_known_assignments(
-                    original_assignments=lambda m=metadata: [m],
-                    dispatcher=self._dispatcher, transport=self._transport, now=now)
-            except (WakeBlocked, ProtectedStateBlocked, TaskApprovalBlocked,
-                    DispatchBlocked, ValueError) as exc:
-                results.append(self._withdraw_if_revoked(repository, pr)
-                               or ReconcileOutcome(pr, "blocked", None, _reason(exc)))
-                continue
-            results.append(self.advance(pr, now=now))
-        return tuple(results)
+        cursor = None
+        while True:
+            # Keyset pages: no fixed target ceiling fails the whole sweep.
+            page, cursor = self._store.active_targets_page(after=cursor)
+            for repository, pr in page:
+                results.append(self._reconcile_target(repository, pr, now))
+            if cursor is None:
+                return tuple(results)
+
+    def _reconcile_target(self, repository: str, pr: int, now: int) -> ReconcileOutcome:
+        """Each PR is isolated: one broken assignment never blocks another."""
+        try:
+            metadata = self.assignment(repository, pr)
+            if self._completion is not None:
+                terminal = self._terminal_step(metadata, pr)
+                if terminal is not None:
+                    return terminal
+            reconcile_known_assignments(
+                original_assignments=lambda m=metadata: [m],
+                dispatcher=self._dispatcher, transport=self._transport, now=now)
+        except (WakeBlocked, ProtectedStateBlocked, TaskApprovalBlocked,
+                DispatchBlocked, ValueError) as exc:
+            return (self._withdraw_if_revoked(repository, pr)
+                    or ReconcileOutcome(pr, "blocked", None, _reason(exc)))
+        except Exception:
+            return ReconcileOutcome(pr, "retry-pending", None, "ckr6-autonomy-reconcile-unavailable")
+        return self.advance(pr, now=now)
+
+    def _terminal_step(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
+        """Closed PR: derive the terminal state; retire only a terminal record."""
+        pull = self._transport.read_pull(pr)
+        if pull.get("state") == "open":
+            return None
+        step = self._completion.terminal(metadata, pull)
+        if step is None:
+            return None
+        if step.terminal is not None:
+            # Audit first (at-least-once, same terminal_id), then exactly-once
+            # retirement. A crash between them is re-derived next tick.
+            self._store.retire(GITHUB_REPOSITORY, pr,
+                               merge_commit=step.terminal["merge_commit"],
+                               terminal_id=step.terminal["terminal_id"])
+        return ReconcileOutcome(pr, step.state, step.head_sha, step.reason)
+
+    def _completed_coding(self, pr_number: int, proof: AggregateReceipt) -> ReconcileOutcome | None:
+        """A settled coding stage continues to QA, never back into coding."""
+        if self._completion is None:
+            return None
+        step = self._completion.after_coding(self.assignment(GITHUB_REPOSITORY, pr_number), proof)
+        if step is None:
+            return None
+        return ReconcileOutcome(pr_number, step.state, step.head_sha, step.reason)
 
     def _current_binding(self, pr_number: int, head: str) -> VerifiedTaskHead:
         """Recheck the protected approval and exact-current issue, PR and scope."""
@@ -253,6 +317,14 @@ class Ckr6AutonomyService:
                 except Exception:
                     return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
                             or ReconcileOutcome(pr_number, "idle"))
+                try:
+                    completed = self._completed_coding(pr_number, proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "completion-pending", current,
+                        "ckr6-autonomy-completion-unconfirmed")
+                if completed is not None:
+                    return completed
                 try:
                     self._continue_coding(proof)
                 except Exception:
@@ -289,6 +361,19 @@ class Ckr6AutonomyService:
                     and self._on_verified_head is not None):
                 try:
                     proof = self.verify_coding_head(pr_number, outcome.head_sha)[0]
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "coding-continuation-pending", outcome.head_sha,
+                        "ckr6-autonomy-coding-continuation-unconfirmed")
+                try:
+                    completed = self._completed_coding(pr_number, proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "completion-pending", outcome.head_sha,
+                        "ckr6-autonomy-completion-unconfirmed")
+                if completed is not None:
+                    return completed
+                try:
                     self._continue_coding(proof)
                 except Exception:
                     return ReconcileOutcome(

@@ -23,6 +23,14 @@ from .owner_authorization import OwnerAuthorizationSourceBlocked
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _MAX_RECORD = 65536
+_TERMINAL_ID = re.compile(r"[0-9a-f]{64}\Z")
+# Terminal assignments leave the recovery sweep. Retirement is NOT revocation:
+# it grants and withdraws nothing, never touches the witness, and deleting a
+# row only re-adds a target whose terminal derivation is idempotent.
+_RETIREMENTS_SCHEMA = """CREATE TABLE IF NOT EXISTS retirements (
+    repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
+    merge_commit TEXT NOT NULL, terminal_id TEXT NOT NULL,
+    PRIMARY KEY (repository, pr_number))"""
 
 
 class ProtectedStateBlocked(ValueError):
@@ -145,6 +153,8 @@ class ProtectedApprovalState:
             for file, schema in schemas:
                 with self._private_connection(file) as con:
                     con.execute(schema)
+            with self._private_connection(self._file) as con:
+                con.execute(_RETIREMENTS_SCHEMA)
         except OSError:
             raise ProtectedStateBlocked("ckr6-protected-source-unavailable") from None
 
@@ -288,25 +298,97 @@ class ProtectedApprovalState:
         self._check_commitment(repository, pr_number, facts)
         return snapshot
 
-    def active_targets(self, *, limit: int = 100) -> tuple[tuple[str, int], ...]:
-        """Enumerate installed, non-revoked approvals for the recovery sweep.
+    @staticmethod
+    def _has_retirements(con: sqlite3.Connection) -> bool:
+        return con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='retirements'",
+        ).fetchone() is not None
 
-        Enumeration is not authorization: every consumer still goes through
-        ``snapshot``, which re-checks the original owner grant.
-        """
+    def _target_rows(self, *, after: tuple[str, int] | None, limit: int) -> list:
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ProtectedStateBlocked("ckr6-protected-limit-invalid")
+        if after is not None:
+            if type(after) is not tuple or len(after) != 2:
+                raise ProtectedStateBlocked("ckr6-protected-cursor-invalid")
+            _target(*after)
         if self._witness is not None:
             with self._open_witness():
                 pass
         with self._connect() as con:
-            rows = con.execute(
-                """SELECT repository, pr_number FROM approvals WHERE revoked=0
-                   AND record IS NOT NULL ORDER BY pr_number LIMIT ?""",
-                (limit + 1,)).fetchall()
+            retired = ("" if not self._has_retirements(con) else
+                       """ AND NOT EXISTS (SELECT 1 FROM retirements r
+                           WHERE r.repository=approvals.repository
+                           AND r.pr_number=approvals.pr_number)""")
+            cursor = "" if after is None else " AND (repository, pr_number) > (?, ?)"
+            return con.execute(
+                f"""SELECT repository, pr_number FROM approvals WHERE revoked=0
+                    AND record IS NOT NULL{retired}{cursor}
+                    ORDER BY repository, pr_number LIMIT ?""",
+                (*(after or ()), limit + 1)).fetchall()
+
+    def active_targets(self, *, limit: int = 100) -> tuple[tuple[str, int], ...]:
+        """Enumerate installed, non-revoked, non-retired approvals.
+
+        Enumeration is not authorization: every consumer still goes through
+        ``snapshot``, which re-checks the original owner grant.
+        """
+        rows = self._target_rows(after=None, limit=limit)
         if len(rows) > limit:
             raise ProtectedStateBlocked("ckr6-protected-targets-oversized")
         return tuple((r, n) for r, n in rows)
+
+    def active_targets_page(self, *, after: tuple[str, int] | None = None,
+                            limit: int = 100) -> tuple[tuple[tuple[str, int], ...], tuple[str, int] | None]:
+        """Keyset page of sweep targets and the cursor of the next page (or None)."""
+        rows = self._target_rows(after=after, limit=limit)
+        page = tuple((r, n) for r, n in rows[:limit])
+        return page, (page[-1] if len(rows) > limit else None)
+
+    def retire(self, repository: str, pr_number: int, *, merge_commit: str,
+               terminal_id: str) -> bool:
+        """Exactly-once retirement of a terminal, still-authorized assignment.
+
+        Idempotent for the same terminal identity; a different identity for
+        the same target is a conflict. Revoked targets stay revoked instead.
+        """
+        _target(repository, pr_number)
+        _head(merge_commit)
+        if type(terminal_id) is not str or _TERMINAL_ID.fullmatch(terminal_id) is None:
+            raise ProtectedStateBlocked("ckr6-protected-retirement-invalid")
+        with self._connect() as con:
+            con.execute(_RETIREMENTS_SCHEMA)
+            con.execute("BEGIN IMMEDIATE")
+            row = self._get(con, repository, pr_number)
+            facts = None if row is None else _validated_row(row)
+            if facts is None or facts[1] != 0 or row[0] is None:
+                raise ProtectedStateBlocked("ckr6-protected-retirement-not-active")
+            self._check_commitment(repository, pr_number, facts)
+            # The original grant can be withdrawn after assignment() and
+            # before the terminal audit. A retired row would evade recovery.
+            # Check the independent source again while the local write is held.
+            self._active(row[0])
+            con.execute(
+                """INSERT INTO retirements(repository,pr_number,merge_commit,terminal_id)
+                   VALUES (?,?,?,?) ON CONFLICT(repository,pr_number) DO NOTHING""",
+                (repository, pr_number, merge_commit, terminal_id))
+            stored = con.execute(
+                "SELECT merge_commit, terminal_id FROM retirements WHERE repository=? AND pr_number=?",
+                (repository, pr_number)).fetchone()
+            if stored != (merge_commit, terminal_id):
+                raise ProtectedStateBlocked("ckr6-protected-retirement-conflict")
+            con.execute("COMMIT")
+        return True
+
+    def retired(self, repository: str, pr_number: int) -> tuple[str, str] | None:
+        """Read-only (merge_commit, terminal_id) of a retired target."""
+        _target(repository, pr_number)
+        with self._connect() as con:
+            if not self._has_retirements(con):
+                return None
+            row = con.execute(
+                "SELECT merge_commit, terminal_id FROM retirements WHERE repository=? AND pr_number=?",
+                (repository, pr_number)).fetchone()
+        return None if row is None else (row[0], row[1])
 
     def read_active(self, repository: str, pr_number: int) -> bytes | None:
         snapshot = self.snapshot(repository, pr_number)

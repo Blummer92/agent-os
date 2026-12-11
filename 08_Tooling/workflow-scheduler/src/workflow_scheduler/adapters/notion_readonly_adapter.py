@@ -339,6 +339,7 @@ class NotionReadOnlyAdapter(TaskAdapter):
         # memory bound, never as a completeness claim.
         results: List[Dict[str, Any]] = []
         cursor: Optional[str] = None
+        seen_cursors = {body.get("start_cursor")}
         last: Dict[str, Any] = {}
         for _ in range(max_pages):
             request_body = dict(body)
@@ -374,6 +375,11 @@ class NotionReadOnlyAdapter(TaskAdapter):
                 raise NotionReadOnlyAdapterError(
                     "Notion API set has_more without a valid opaque next_cursor"
                 )
+            if next_cursor in seen_cursors:
+                raise NotionReadOnlyAdapterError(
+                    "Notion API pagination metadata is malformed: repeated cursor"
+                )
+            seen_cursors.add(next_cursor)
             cursor = next_cursor
         return {
             "results": results,
