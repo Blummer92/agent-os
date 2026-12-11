@@ -1,0 +1,103 @@
+"""Read-only GitHub API reconciliation: evidence, safety, and bounded scans."""
+import io
+import json
+from datetime import datetime, timezone
+import zipfile
+import pytest
+from scripts.agent_os_command_reconciliation_live import (
+    _artifact_receipt, _pages, observe, _NoCredentialRedirect,
+)
+from scripts.agent_os_command_reconciliation import _key
+
+REPO = "Blummer92/agent-os"
+NOW = datetime(2026, 12, 11, 18, 0, tzinfo=timezone.utc)
+def stamp(): return "2026-12-11T17:00:00Z"
+
+def sample():
+    comment = {"id": 321, "created_at": stamp(), "user": {"login": "Blummer92"},
+               "body": "/agent-os resume executor-handoff:" + "a"*64,
+               "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4254"}
+    issue = {"number": 4254}
+    run = {"id": 876, "run_attempt": 1, "event": "issue_comment",
+           "path": ".github/workflows/agent-os-governed-invocation.yml",
+           "repository": {"full_name": REPO}, "created_at": stamp()}
+    receipt = {"schema_version": 1, "repository": REPO, "issue_number": 4254,
+               "comment_id": 321, "operation": "resume", "run_id": 876,
+               "run_attempt": 1, "logical_command_key": _key(REPO,4254,321,"resume"),
+               "external_effect_disposition": "unverified",
+               "transport_disposition": "transport-accepted",
+               "terminal_command_disposition": False, "retry_authorized": False}
+    artifact = {"id": 599, "name": "agent-os-command-receipt-876-1", "expired": False}
+    def zipbytes(contents=receipt):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            z.writestr("command-reconciliation.json", json.dumps(contents))
+        return data.getvalue()
+    return comment, issue, run, artifact, zipbytes
+
+def calls(*, omit_artifact=False, change_issue=False):
+    comment, issue, run, artifact, zipped = sample()
+    if change_issue: issue["number"] = 999
+    def fetch(path):
+        if path.startswith("repos/Blummer92/agent-os/issues/comments?"):
+            return [comment]
+        if path == "repos/Blummer92/agent-os/issues/4254":
+            return issue
+        if path.startswith("repos/Blummer92/agent-os/actions/workflows/"):
+            return {"workflow_runs":[run]}
+        if path == "repos/Blummer92/agent-os/actions/runs/876/artifacts?per_page=100":
+            return {"total_count":0 if omit_artifact else 1,
+                    "artifacts":[] if omit_artifact else [artifact]}
+        raise AssertionError(path)
+    def download(path):
+        assert path == "repos/Blummer92/agent-os/actions/artifacts/599/zip"
+        return zipped()
+    return fetch, download
+
+def test_verified_provider_history_returns_non_authorizing_receipt():
+    fetch, download = calls()
+    out=observe(fetch,download,now=NOW)
+    assert out["source_commands"]==1 and out["source_runs"]==1
+    assert out["findings"][0]["reconciliation_status"]=="accepted-execution-unverified"
+    assert out["findings"][0]["retry_authorized"] is False
+    assert out["external_writes"]==0 and out["auto_retries"]==0
+
+def test_missing_archive_cannot_be_called_completed():
+    fetch, download = calls(omit_artifact=True)
+    out=observe(fetch,download,now=NOW)
+    assert out["missing_artifact_runs"]==1
+    assert out["findings"][0]["reconciliation_status"]=="no-started-run-receipt"
+
+def test_wrong_original_issue_identity_fails_closed():
+    fetch, download=calls(change_issue=True)
+    with pytest.raises(ValueError,match="source-issue-identity-invalid"):
+        observe(fetch,download,now=NOW)
+
+def test_duplicate_archive_member_fails_closed():
+    _,_,_,_,zipped=sample()
+    with pytest.raises(ValueError,match="receipt-archive-invalid"):
+        _artifact_receipt(lambda _: io.BytesIO(zipped()).getvalue(), 599) if False else _artifact_receipt(
+            lambda _: corrupt_zip(),599)
+
+def corrupt_zip():
+    data=io.BytesIO()
+    with zipfile.ZipFile(data,"w") as z:
+        z.writestr("command-reconciliation.json","{}")
+        z.writestr("extra.json","{}")
+    return data.getvalue()
+
+def test_provider_pagination_refuses_overflow():
+    def many(_): return [{"created_at":stamp()} for _ in range(100)]
+    with pytest.raises(ValueError,match="provider-audit-window-truncated"):
+        _pages(many,"repos/Blummer92/agent-os/issues/comments?sort=created&direction=desc",
+               datetime(2026,12,11,16,tzinfo=timezone.utc))
+
+def test_auth_redirect_strips_sensitive_authorization():
+    from urllib.request import Request
+    req=Request("https://api.github.com/repos/Blummer92/agent-os/actions/artifacts/3/zip",
+                headers={"Authorization":"Bearer protected","X-GitHub-Api-Version":"2022-11-28"})
+    next_req=_NoCredentialRedirect().redirect_request(
+        req,None,302,"Found",{},"https://objects.example.invalid/archive.zip")
+    assert next_req is not None
+    assert not next_req.has_header("Authorization")
+    assert not next_req.has_header("X-GitHub-Api-Version")
