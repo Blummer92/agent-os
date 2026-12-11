@@ -128,7 +128,8 @@ def execute_governed_merge(
         # Ambiguous write: do not try again; reconcile through GitHub readback.
         raise GovernedMergeUnconfirmed("merge-executor-native-unconfirmed") from None
     if (type(result) is not dict or result.get("merged") is not True
-            or type(result.get("sha")) is not str or len(result["sha"]) != 40):
+            or type(result.get("sha")) is not str or len(result["sha"]) != 40
+            or any(c not in "0123456789abcdef" for c in result["sha"])):
         raise GovernedMergeUnconfirmed("merge-executor-native-unconfirmed")
     # Does not close issues, stage learning or claim terminal acceptance.
     return {
