@@ -1,0 +1,51 @@
+name: Agent OS Command Reconciliation (read-only)
+
+# This is a diagnostic, not a command replay or authority source.
+# Missing/mismatched historical evidence must remain a human-actionable hold.
+on:
+  schedule:
+    - cron: "23 1,7,13,19 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  issues: read
+
+concurrency:
+  group: agent-os-command-reconciliation-${{ github.repository_id }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Audit bounded command delivery and receipts
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify trusted source
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git status --porcelain)" = ""
+      - name: Compare GitHub issue comments against bounded run receipts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python -m scripts.agent_os_command_reconciliation_live \
+            --output "$RUNNER_TEMP/agent-os-command-reconciliation.json"
+      - name: Upload read-only reconciliation evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: command-reconciliation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-command-reconciliation.json
+          if-no-files-found: warn
+          retention-days: 90
