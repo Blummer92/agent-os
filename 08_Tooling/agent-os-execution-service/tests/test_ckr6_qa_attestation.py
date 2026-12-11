@@ -169,7 +169,7 @@ def test_qa_producer_cannot_sign_changed_assessment_between_reads():
     from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
     reader, state = ports()
     assessment = {
-        "assignment_id": TASK, "repository": REPO, "pr_number": PR,
+        "assignment_id": TASK, "repository": REPO, "issue_number": 4267, "pr_number": PR,
         "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
         "finding_candidate": evidence()["candidate"], "qualified": True,
     }
