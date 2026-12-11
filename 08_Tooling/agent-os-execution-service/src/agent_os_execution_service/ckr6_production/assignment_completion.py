@@ -17,12 +17,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
+import re
 from typing import Any, Callable, Mapping
 
 from .learning import VerifiedEngineeringOutcome
 
 TERMINAL_SCHEMA = "ckr6-assignment-terminal-v1"
 _MAX_COMPARE_FILES = 300
+_SHA = re.compile(r"[0-9a-f]{40}")
 # Every status returned after the event is durably in the CKR5 journal. The
 # publisher dispatch outcome (verified, blocked, queued, unconfirmed) belongs to
 # the publication path and never gates closure or retirement.
@@ -152,9 +154,10 @@ class AssignmentCompletion:
         start = self._claim["head_sha"]
         # File-name equality does not prove that the worker produced the
         # published commit. Optional result SHA means unattributed, not pass.
-        if (type(files) is not list or not files or type(base) is not str
-                or type(result_sha) is not str or result_sha != published_head
-                or published_head == start):
+        if (type(files) is not list or not files
+                or any(type(value) is not str or _SHA.fullmatch(value) is None
+                       for value in (base, result_sha, published_head, start))
+                or result_sha != published_head or published_head == start):
             return False
         lineage = self._transport.read_base_comparison(base, start)
         if lineage.get("status") not in ("ahead", "identical"):
@@ -200,9 +203,12 @@ class AssignmentCompletion:
         if pull.get("merged") is not True:
             return CompletionStep("pr-closed-unmerged", head)
         merge_commit = pull.get("merge_commit_sha")
-        if ((pull.get("base") or {}).get("ref") != "main"
-                or type(merge_commit) is not str or len(merge_commit) != 40
-                or type(head) is not str):
+        if (pull.get("state") != "closed"
+                or (pull.get("base") or {}).get("ref") != "main"
+                or type(merge_commit) is not str
+                or _SHA.fullmatch(merge_commit) is None
+                or type(head) is not str
+                or _SHA.fullmatch(head) is None):
             return CompletionStep("merged-evidence-invalid", head)
         task = self._completed_task()
         if task is None:
