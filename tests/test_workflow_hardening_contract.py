@@ -70,6 +70,33 @@ def test_ingress_seals_transport_with_immutable_no_retry_record():
     assert "agent-os-ingress/*.json" in steps[upload]["with"]["path"]
 
 
+def test_reconciliation_is_scheduled_read_only_and_cannot_dispatch():
+    """Independent history inspection must not inherit command-writer authority."""
+    flow = _workflow("agent-os-command-reconciliation.yml")
+    assert flow["permissions"] == {
+        "actions": "read", "contents": "read", "issues": "read"
+    }
+    # PyYAML 1.1 maps an unquoted 'on' key to True.
+    triggers = flow.get("on", flow.get(True, {}))
+    assert "schedule" in triggers and "workflow_dispatch" in triggers
+    assert "issue_comment" not in triggers
+    assert set(flow["jobs"]) == {"audit"}
+    audit = flow["jobs"]["audit"]
+    assert "refs/heads/main" in audit["if"]
+    assert audit["permissions"] if "permissions" in audit else True
+    steps = audit["steps"]
+    assert steps[0]["with"]["ref"] == "${{ github.sha }}"
+    assert steps[0]["with"]["persist-credentials"] is False
+    combined = " ".join(step.get("run", "") for step in steps)
+    assert "scripts.agent_os_command_reconciliation_live" in combined
+    assert "gh api -X POST" not in combined
+    assert "create_dispatch" not in combined
+    assert "agent-os/authoritative-aggregate" not in combined
+    uploads = [step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert len(uploads) == 1
+    assert uploads[0]["with"]["if-no-files-found"] in ("error", "warn")
+
+
 def test_critical_actions_use_pinned_commits():
     assert not _unbounded_uses(), _unbounded_uses()
 
