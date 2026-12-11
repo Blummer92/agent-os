@@ -126,3 +126,51 @@ def reconcile(
             "retry_authorized": False,
         })
     return result
+
+def reconcile_into_journal(
+    journal_path, source_comments: object, observed_attempts: object,
+) -> list[dict[str, object]]:
+    """Compose independent provider reconciliation with durable local evidence.
+
+    This does not fetch untrusted input, execute a command or authorize retry.
+    The caller must supply independently authenticated provider records.
+    """
+    from pathlib import Path
+    from scripts.agent_os_command_journal import record_observations, read_journal
+    if type(journal_path) is not Path:
+        raise ValueError("command-journal-path-required")
+    result = reconcile(source_comments, observed_attempts)
+    record_observations(journal_path, result)
+    return read_journal(journal_path)
+
+
+def main() -> int:
+    """Protected-host CLI for independently acquired bounded JSON evidence."""
+    import argparse
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-comments", type=Path, required=True)
+    parser.add_argument("--observed-attempts", type=Path, required=True)
+    parser.add_argument("--journal", type=Path, required=True)
+    args = parser.parse_args()
+    def read_array(path: Path):
+        value = path.read_bytes()
+        if len(value) > 2_097_152:
+            raise ValueError("provider-evidence-unbounded")
+        payload = json.loads(value)
+        if type(payload) is not list:
+            raise ValueError("provider-evidence-invalid")
+        return payload
+    report = reconcile_into_journal(
+        args.journal, read_array(args.source_comments),
+        read_array(args.observed_attempts),
+    )
+    # Output only finite receipt states and non-sensitive immutable identities.
+    print(json.dumps(report, sort_keys=True, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
