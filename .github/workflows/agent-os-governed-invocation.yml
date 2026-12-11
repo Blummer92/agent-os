@@ -927,6 +927,18 @@ jobs:
               payload.get("run_attempt") == 1
           )
           status = payload.get("status")
+          # Operation is descriptive metadata only; the original Scheduler
+          # admission remains the sole authority for action execution.
+          try:
+              event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+              body = event["comment"]["body"]
+              words = body.split(maxsplit=2) if type(body) is str and len(body) <= 256 else []
+              operation = words[1] if len(words) >= 2 and words[0] == "/agent-os" else None
+          except (OSError, ValueError, KeyError, TypeError):
+              operation = None
+          if type(operation) is not str or re.fullmatch(r"[a-z][a-z0-9-]{0,63}", operation) is None:
+              operation = None
+          matched = matched and operation is not None
           decision = ("transport-accepted" if matched and status == "accepted" else
                       "transport-rejected" if matched and status in ("blocked", "ignored") else
                       "unverified")
@@ -934,14 +946,14 @@ jobs:
           # operation or handoff: two owner comments must not collapse.
           key = None
           if matched:
-              material = f"{repo}\\0{issue}\\0{comment}\\0{payload.get('reason', '')}".encode()
+              material = f"{repo}\\0{issue}\\0{comment}\\0{operation}".encode()
               key = hashlib.sha256(material).hexdigest()
           receipt = {
               "schema_version": 1, "repository": repo if matched else None,
               "issue_number": issue if matched else None,
               "comment_id": comment if matched else None,
               "run_id": run, "run_attempt": attempt,
-              "logical_command_key": key,
+              "logical_command_key": key, "operation": operation if matched else None,
               "transport_disposition": decision,
               "external_effect_disposition": "unverified",
               "terminal_command_disposition": False,
