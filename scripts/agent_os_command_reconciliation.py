@@ -80,9 +80,7 @@ def reconcile(
                 or receipt.get("logical_command_key") != key):
             raise ValueError("run-command-identity-mismatch")
         if (receipt.get("run_id") != run["run_id"]
-                or receipt.get("run_attempt") != run["run_attempt"]
-                or receipt.get("operation") != run["operation"]
-                or receipt.get("logical_command_key") != key):
+                or receipt.get("run_attempt") != run["run_attempt"]):
             raise ValueError("run-receipt-mismatch")
         attempts[key].append(run)
     result = []
