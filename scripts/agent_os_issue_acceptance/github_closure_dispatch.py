@@ -259,6 +259,10 @@ class GitHubClosureReader:
             )
             if status != 200:
                 raise RuntimeError(f"github-pull-read-failed:{status}")
+            if (type(pull) is not dict
+                    or type(pull.get("number")) is not int
+                    or pull["number"] != self._pull_request_number):
+                raise ValueError("merged-pr-snapshot.pr-identity-mismatch")
             snapshot = merged_pr_lifecycle_snapshot(snapshot, pull, repository=repository)
         return snapshot, body_digest, raw_reason
 
@@ -699,7 +703,8 @@ def run_post_merge_closure_dispatch(
     if type(requests) is not tuple:
         raise TypeError("closure requests must be an exact tuple")
     _verify_post_merge_observation(observation, requests, transport)
-    outcomes = run_closure_dispatch(requests, transport)
+    outcomes = run_closure_dispatch(
+        requests, transport, merged_pull_request_number=observation.pull_request_number)
     return [
         {
             **outcome,
