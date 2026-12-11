@@ -515,6 +515,27 @@ def test_governed_executor_rejects_unbound_custom_message_and_rebase():
         assert calls == []
 
 
+@pytest.mark.parametrize("reported_sha", [
+    "z" * 40, "A" * 40, "short", None, True, "d" * 39 + "g",
+])
+def test_governed_executor_rejects_malformed_native_merge_sha(reported_sha):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeUnconfirmed, execute_governed_merge,
+    )
+    invocations = []
+    def merge(**kwargs):
+        invocations.append(kwargs)
+        return {"merged": True, "sha": reported_sha}
+    with pytest.raises(GovernedMergeUnconfirmed, match="merge-executor-native-unconfirmed"):
+        execute_governed_merge(
+            _run(), evaluate_current=lambda: _run(),
+            request_human_approval=lambda _binding: True,
+            native_merge=merge,
+        )
+    assert len(invocations) == 1
+    assert invocations[0]["commit_message"] == f"Approved source head: {HEAD}"
+
+
 @pytest.mark.parametrize("outcome", ["timeout", "rejected"])
 def test_governed_executor_never_retries_ambiguous_merge(outcome):
     from scripts.agent_os_issue_acceptance.governed_merge_executor import (
