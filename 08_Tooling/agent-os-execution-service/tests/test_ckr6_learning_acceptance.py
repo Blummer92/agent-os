@@ -32,10 +32,14 @@ def witness():
         "Source Link": "https://github.com/Blummer92/agent-os/issues/4267",
     }
     draft = {"target_lesson_id": None, "properties": props}
-    # Use the writer's exact response-compatible shape, never a parallel digest.
+    # Model a Notion readback, not just the writer's outgoing request.
     generated = _lesson_properties(props)
     for name, value in generated.items():
-        value["type"] = next(iter(value))
+        kind = next(iter(value))
+        value["type"] = kind
+        if kind in ("title", "rich_text"):
+            for segment in value[kind]:
+                segment["plain_text"] = segment["text"]["content"]
         row["properties"][name] = value
     digest = guidance_digest(LESSON, REV, props["What To Do Next Time"], props["Guardrail"])
     selection = {"status": "sufficient", "selected_lesson_ids": [LESSON],
@@ -100,8 +104,9 @@ def test_independently_bound_publication_and_future_launch_are_only_launch_bound
      "notion-current-lesson-unverified"),
     (lambda s: s["draft"]["properties"].update({"What Happened": "A different failure"}),
      "publication-content-digest-unverified"),
-    (lambda s: s["rows"][0]["properties"]["What Happened"]["rich_text"][0]["text"].update(
-        content="A changed actual page"), "publication-content-digest-unverified"),
+    (lambda s: s["rows"][0]["properties"]["What Happened"]["rich_text"][0].update(
+        text={"content": "A changed actual page"}, plain_text="A changed actual page"),
+     "publication-content-digest-unverified"),
     (lambda s: s["selection"].update(status="not-needed"), "future-ckr6-unverified"),
     (lambda s: s["selection"].update(selected_lessons=[]), "acceptance-readback-unavailable"),
     (lambda s: s["output"].update(guidance_delivery={}), "future-launch-unverified"),
