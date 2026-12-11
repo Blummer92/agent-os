@@ -958,8 +958,8 @@ jobs:
         with:
           name: agent-os-ingress-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-ingress/*.json
-          if-no-files-found: warn
-          retention-days: 7
+          if-no-files-found: error
+          retention-days: 90
 
   refresh_pr:
     name: Run finite governed PR refresh
