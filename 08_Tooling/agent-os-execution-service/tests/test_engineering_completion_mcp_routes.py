@@ -746,7 +746,8 @@ def test_observed_independent_qa_check_projects_to_a_verifiable_session_record()
     reader, claims = _qa_bridge_reader()
     readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
     assert readback.qa_passed and readback.qa_check_id == 702
-    record = qa_record_from_engineering_readback(readback, owners, ISSUE, ENGINEERING)
+    record = qa_record_from_engineering_readback(
+        readback, owners, ISSUE, ENGINEERING, reader=reader, claims=claims)
     assert record.verdict == "pass" and record.validated_head_sha == HEAD
     assert record.evaluator_id == "github-app:4322"
     assert record.evidence_id == record.delivery_ref == "github-check-run:702"
@@ -802,7 +803,8 @@ def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind):
     readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
     assert readback.issue_number == ISSUE and readback.pr_number == ISSUE + 50
     assert qa_record_from_engineering_readback(
-        readback, owners, ISSUE, ENGINEERING, pr_number=ISSUE + 50) is not None
+        readback, owners, ISSUE, ENGINEERING, pr_number=ISSUE + 50,
+        reader=reader, claims=claims) is not None
     if rebind == "other-issue":
         assert qa_record_from_engineering_readback(readback, owners, ISSUE + 1, ENGINEERING) is None
     elif rebind == "edited-body":
