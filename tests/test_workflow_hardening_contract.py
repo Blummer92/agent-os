@@ -34,6 +34,24 @@ def test_command_workflows_have_extended_queues():
             assert scope["cancel-in-progress"] is False, name
 
 
+def test_governed_ingress_queue_is_after_eligibility():
+    document = _workflow("agent-os-governed-invocation.yml")
+    # Ineligible comments must not compete for the bounded command lane.
+    assert "concurrency" not in document
+    ingress = document["jobs"]["ingress"]
+    assert ingress["concurrency"]["queue"] == "max"
+    assert ingress["concurrency"]["cancel-in-progress"] is False
+    assert "startsWith(github.event.comment.body, '/agent-os ')" in ingress["if"]
+
+
+def test_historical_ckr6_full_suite_comparison_retired():
+    document = _workflow("agent-os-ckr6-mutation-gate.yml")
+    jobs = document["jobs"]
+    assert "execution-service-baseline-diff" not in jobs
+    assert "mutation-gate" in jobs
+    assert "ckr6-qa" in jobs
+
+
 def test_critical_actions_use_pinned_commits():
     assert not _unbounded_uses(), _unbounded_uses()
 
