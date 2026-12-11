@@ -13,7 +13,7 @@ from typing import Any
 
 from .ckr_guidance_delivery import guidance_identity_sha256, selection_from_verified_result, DeliveryRefused
 from .lesson_reader_composition import validate_selected_lesson_rows, LessonReadUnavailableError
-from .issue_start_lesson_preflight import guidance_digest
+from ..issue_start_lesson_preflight import guidance_digest
 
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 
