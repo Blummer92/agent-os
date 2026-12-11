@@ -118,3 +118,60 @@ def test_producer_secret_and_trusted_ports_are_required():
             qa_key=b"short", trusted_workflow_id=123,
             trusted_job_name="Independent QA", expected_repository=REPO,
         )
+
+
+def test_independent_qa_producer_signs_only_separately_verified_assessment():
+    from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
+    reader, state = ports()
+    payload = evidence()
+    assessment = {
+        "assignment_id": TASK, "repository": REPO, "pr_number": PR,
+        "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
+        "finding_candidate": deepcopy(payload["candidate"]), "qualified": True,
+    }
+    def issue(*, current=lambda _: SHA, qualified=assessment, run=None, job=None):
+        return sign_independent_qa_result(
+            task_id=TASK, repository=REPO, issue_number=4267, pr_number=PR,
+            head_sha=SHA, event_id="independent-qa-1",
+            candidate=deepcopy(payload["candidate"]),
+            qa_run_id=456, qa_run_attempt=1, qa_job_id=789,
+            trusted_workflow_id=123, trusted_job_name="Independent QA",
+            read_run=lambda _: deepcopy(state["run"] if run is None else run),
+            read_job=lambda _: deepcopy(state["job"] if job is None else job),
+            read_current_head=current, read_independent_assessment=lambda _: deepcopy(qualified),
+            signing_key=KEY,
+        )
+    state["store"]["signed"] = issue()
+    assert reader(TASK) is not None
+    with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
+        issue(current=lambda _: "b" * 40)
+    with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
+        issue(qualified={**assessment, "qualified": False})
+    with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
+        issue(run={**state["run"], "conclusion": "failure"})
+    with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
+        issue(job={**state["job"], "name": "Implementation Worker"})
+
+
+def test_qa_producer_cannot_sign_changed_assessment_between_reads():
+    from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
+    reader, state = ports()
+    assessment = {
+        "assignment_id": TASK, "repository": REPO, "pr_number": PR,
+        "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
+        "finding_candidate": evidence()["candidate"], "qualified": True,
+    }
+    count = []
+    def shifting(_):
+        count.append(True)
+        return deepcopy(assessment if len(count) == 1 else {**assessment, "qualified": False})
+    with pytest.raises(ValueError, match="independent-qa-producer-evidence-changed"):
+        sign_independent_qa_result(
+            task_id=TASK, repository=REPO, issue_number=4267, pr_number=PR,
+            head_sha=SHA, event_id="independent-qa-1", candidate=evidence()["candidate"],
+            qa_run_id=456, qa_run_attempt=1, qa_job_id=789,
+            trusted_workflow_id=123, trusted_job_name="Independent QA",
+            read_run=lambda _: state["run"], read_job=lambda _: state["job"],
+            read_current_head=lambda _: SHA, read_independent_assessment=shifting,
+            signing_key=KEY,
+        )
