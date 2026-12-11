@@ -906,6 +906,36 @@ def test_head_bound_qa_closes_only_against_githubs_merged_head():
     assert len(fake.patch_calls) == 1 and len(reads) >= 2  # plan read and fresh pre-write read
 
 
+def test_post_merge_dispatch_binds_qa_to_exact_observed_merged_head():
+    from scripts.agent_os_issue_acceptance.github_closure_dispatch import (
+        run_post_merge_closure_dispatch,
+    )
+
+    fake, observation, transport = post_merge_fake()
+    bound = post_merge_request_obj(
+        200, acceptance_issue_number=200, acceptance_validated_head_sha="c" * 40)
+    passed = run_post_merge_closure_dispatch(observation, (bound,), transport)
+    assert passed[0]["status"] == "closed-verified"
+    assert len(fake.patch_calls) == 1
+
+    other, observation, transport = post_merge_fake()
+    stale = post_merge_request_obj(
+        200, acceptance_issue_number=200, acceptance_validated_head_sha="f" * 40)
+    denied = run_post_merge_closure_dispatch(observation, (stale,), transport)
+    assert denied[0]["status"] == "blocked"
+    assert "closure.acceptance-head-mismatch" in denied[0]["reason_codes"]
+    assert other.patch_calls == []
+
+
+@pytest.mark.parametrize("bad_number", [501, True, "500", None])
+def test_requested_merged_pr_must_match_github_response_identity(bad_number):
+    fake, transport, _ = merged_pr_fake(number=bad_number)
+    with pytest.raises(ValueError, match="merged-pr-snapshot.pr-identity-mismatch"):
+        GitHubClosureReader(
+            transport, merged_pull_request_number=500).read_issue_snapshot(REPO, 200)
+    assert fake.patch_calls == []
+
+
 def test_merged_head_mismatch_still_blocks_head_bound_qa():
     fake, transport, _ = merged_pr_fake()
     from dataclasses import replace
