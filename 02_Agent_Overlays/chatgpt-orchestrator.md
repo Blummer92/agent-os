@@ -55,6 +55,57 @@ Before calling GitHub MCP to create the Draft, run the existing [Variant B repor
 
 Revalidate the approved head, base, primary issue, and exact title/body after the checks; if any changed, stop and recheck. Call the existing GitHub MCP create operation once with `draft: true`, and read back the new PR's Draft state, head, base, and body. If the write outcome is uncertain, reconcile by readback before considering another create. If the preflight is unavailable or fails, do not call create. This is an Orchestrator caller rule, not a native GitHub MCP hook. Existing Actions checks remain unchanged.
 
+
+### CKR6 exact-head handoff after GitHub MCP PR publication (#3722 / #4254)
+
+An issue-start CKR6 result obtained before coding is task-start guidance only; it
+cannot satisfy the later **PR-head** mutation gate. Creating a correctly linked
+Draft is therefore not a completed publication handoff until the caller has
+also attempted its exact-head CKR6 follow-through. The same obligation recurs
+when that caller publishes a different commit on an existing PR.
+
+1. After the successful native GitHub MCP PR create (or push), independently
+   read back the current open PR, its full 40-hex head SHA, base, and canonical
+   non-closing linked issue. Reuse the existing primary-PR linkage admission.
+   Refuse missing, ambiguous, wrong, or changed linkage; never turn PR prose
+   into a new owner authorization.
+2. The mutation gate requires a trusted GitHub Actions **first observation** of
+   that exact PR head before the owner request. If it has not been observed,
+   leave the handoff pending and perform a bounded readback; do not post a
+   prematurely dated request, guess an observation timestamp, or claim a pass.
+3. Independently check the existing issue and top-level PR Conversation request
+   records before writing. If the newest applicable, unedited, owner-authored
+   CKR6 request already names this PR and exact head, reconcile its pending
+   response rather than posting another request. A missing or uncertain write
+   must be reconciled by readback, never blindly retried.
+4. If no matching request exists and the connected GitHub MCP identity is the
+   approved owner, use the existing
+   `ckr6_request_composer.compose_request_comment` grammar to prepare one
+   `issue-start` request with `issue_number` equal to the PR Conversation
+   target, `task_reference` naming exactly the PR number and full current
+   head, and the verified linked issue and honest scoped hints. Post once
+   through `add_comment_to_issue`; a GitHub Actions bot comment is not a
+   substitute for the required owner-authored request.
+5. Independently reread the created request record and consume only its
+   authenticated, correlated bridge result through the existing R07 consumer.
+   Recheck the current head and existing CKR6 mutation gate. A blocked,
+   unanswered, ambiguous, stale, or unavailable result is a reported **CKR6
+   pending/blocked** handoff, not a successful publication, coding grant,
+   merge grant, or general code-quality failure. Check whether the existing
+   postback revalidation reran the gate; do not interpret an old red run as a
+   verdict on the new request.
+6. A subsequent PR head always requires a distinct exact-head request and
+   result. Keep the original task authorization and linked issue; do not copy a
+   prior SHA's receipt to a new commit. Do not ask the owner to manually repeat
+   a handoff this already authorized caller can carry out.
+
+This binds the **existing connected-GitHub-MCP Orchestrator caller procedure**
+only. It cannot intercept arbitrary native GitHub clients or install the
+separately protected trusted event dispatcher described in #4254. System-wide
+unattended producer deployment requires its original authenticated approval,
+owner-credential isolation, durable reconciliation and hosted two-head
+qualification; the read-only Actions observer must not gain a write token.
+
 ## Canonical Role
 ChatGPT-facing implementation router for Agent OS.
 
