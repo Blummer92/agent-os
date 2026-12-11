@@ -74,10 +74,8 @@ def test_wrong_original_issue_identity_fails_closed():
         observe(fetch,download,now=NOW)
 
 def test_duplicate_archive_member_fails_closed():
-    _,_,_,_,zipped=sample()
     with pytest.raises(ValueError,match="receipt-archive-invalid"):
-        _artifact_receipt(lambda _: io.BytesIO(zipped()).getvalue(), 599) if False else _artifact_receipt(
-            lambda _: corrupt_zip(),599)
+        _artifact_receipt(lambda _: corrupt_zip(), 599)
 
 def corrupt_zip():
     data=io.BytesIO()
