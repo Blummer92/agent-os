@@ -3,7 +3,7 @@ name: Agent OS CKR6 Hosted Refresh Observer
 # Isolated from the privileged issue-comment bridge. No event or job in
 # this workflow can submit a request, read Notion, or rerun a check.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 permissions: {}
@@ -16,7 +16,7 @@ jobs:
   plan-pr-refresh:
     name: Plan CKR6 refresh (read-only)
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       github.repository == 'Blummer92/agent-os' &&
       vars.AGENT_OS_CKR6_HOSTED_REFRESH_OBSERVE == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -29,12 +29,12 @@ jobs:
       issues: read
       pull-requests: read
     steps:
-      # pull_request_target's SHA is the trusted base, not the PR head.
-      # Never fetch or execute candidate code or artifacts in this lane.
+      # pull_request's SHA is an untrusted merge ref. Explicitly check out main.
+      # Never fetch or execute candidate PR code, artifacts, or dependencies.
       - name: Check out trusted base revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Install existing CKR6 runtime
         run: |

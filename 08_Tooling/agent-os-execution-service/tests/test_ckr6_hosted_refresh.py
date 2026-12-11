@@ -158,12 +158,12 @@ def test_workflow_pr_events_never_gain_bridge_write_permissions():
 
     root = next(p for p in Path(__file__).resolve().parents if (p / ".github" / "workflows").is_dir())
     wf = yaml.load((root / ".github/workflows/agent-os-ckr6-hosted-refresh.yml").read_text(), Loader=yaml.BaseLoader)
-    assert wf["on"]["pull_request_target"]["types"] == ["opened", "synchronize", "reopened", "edited"]
+    assert wf["on"]["pull_request"]["types"] == ["opened", "synchronize", "reopened", "edited"]
     jobs = wf["jobs"]
     assert wf["permissions"] == {}
     assert set(jobs) == {"plan-pr-refresh"}
     observer = jobs["plan-pr-refresh"]
     assert "AGENT_OS_CKR6_HOSTED_REFRESH_OBSERVE == 'true'" in observer["if"]
     assert set(observer["permissions"].values()) == {"read"}
-    assert observer["steps"][0]["with"] == {"ref": "${{ github.sha }}", "persist-credentials": "false"}
+    assert observer["steps"][0]["with"] == {"ref": "${{ github.event.repository.default_branch }}", "persist-credentials": "false"}
     assert all("secrets." not in str(step) for step in observer["steps"])
