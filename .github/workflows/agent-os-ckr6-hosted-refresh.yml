@@ -69,7 +69,30 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          python -m agent_os_execution_service.ckr6_hosted_refresh > "$RUNNER_TEMP/ckr6-refresh-observation.json"
+          # Trusted base already has plan_refresh(), but the old CLI ignores pull_request.
+          # Invoke the read-only planner directly instead of accepting a false no-op.
+          python - <<'PY' > "$RUNNER_TEMP/ckr6-refresh-observation.json"
+          import json
+          import os
+          import time
+          from agent_os_execution_service import ckr6_hosted_refresh as refresh
+          event = refresh.gate._load_event(os.environ["GITHUB_EVENT_PATH"])
+          transport = refresh.GitHubRestTransport(
+              refresh.UrllibHttpClient(
+                  timeout=5, max_response_bytes=refresh.MAX_RESPONSE_BYTES_CEILING
+              ),
+              repository=refresh.GITHUB_REPOSITORY, token_source=refresh.env_token_source(),
+          )
+          for attempt in range(3):
+              plan = refresh.plan_refresh(
+                  event, default_branch=os.environ["CKR6_DEFAULT_BRANCH"],
+                  transport=transport
+              )
+              if plan.reason != refresh.gate.HEAD_PROPOSAL_UNPROVEN or attempt == 2:
+                  break
+              time.sleep(5)
+          print(json.dumps(plan.summary(), sort_keys=True))
+          PY
           python - <<'PY'
           import json
           import os
