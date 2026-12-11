@@ -964,6 +964,15 @@ jobs:
           )
           PY
 
+      - name: Preserve durable command reconciliation receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: agent-os-command-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-ingress/command-reconciliation.json
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Publish bounded ingress evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
