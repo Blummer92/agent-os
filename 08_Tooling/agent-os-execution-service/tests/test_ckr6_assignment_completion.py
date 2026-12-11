@@ -263,3 +263,24 @@ def test_bindings_must_match_the_original_claim(change):
             trusted_coder_host=SimpleNamespace(after_verified_qa=lambda *_a, **_k: None),
             read_verified_qa=lambda _t: None, transport=Transport(),
             audit_log=SimpleNamespace(write=lambda _r: None))
+
+
+@pytest.mark.parametrize("change", [
+    "result-sha", "missing-result-sha", "files", "foreign-commit", "merge-base",
+])
+def test_terminal_rechecks_worker_attribution_before_audit(ctx, change):
+    result = ctx.task.payload["result"]
+    if change == "result-sha":
+        result["coding_worker_result_sha"] = "c" * 40
+    elif change == "missing-result-sha":
+        result["coding_worker_result_sha"] = None
+    elif change == "files":
+        result["coding_worker_files_changed"] = ["other.py"]
+    elif change == "foreign-commit":
+        ctx.transport.compare[(A, B)]["files"] = [
+            {"filename": "other.py", "status": "modified"}]
+    elif change == "merge-base":
+        ctx.transport.compare[(A, B)]["merge_base_commit"] = {"sha": BASE}
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == "merged-coding-unattributed"
+    assert step.terminal is None and ctx.audit == []
