@@ -1,0 +1,90 @@
+"""Offline crash/restart, duplicate, and contradictory ingress journal controls."""
+import hashlib
+import sqlite3
+
+import pytest
+
+from scripts.agent_os_command_journal import record_observations, read_journal
+
+REPO = "Blummer92/agent-os"
+
+
+def row(*, issue=42, comment=123, operation="resume",
+        reason="accepted-execution-unverified", terminal=False):
+    identity = hashlib.sha256(
+        f"{REPO}\0{issue}\0{comment}\0{operation}".encode()
+    ).hexdigest()
+    return {
+        "repository": REPO, "issue_number": issue, "comment_id": comment,
+        "operation": operation, "command_identity": identity,
+        "reconciliation_status": reason,
+        "terminal_command_disposition": terminal, "retry_authorized": False,
+    }
+
+
+def test_restart_is_durable_and_never_authorizes_retry(tmp_path):
+    db = tmp_path / "protected-journal.db"
+    assert record_observations(db, [row()]) == 1
+    assert db.exists()
+    # Fresh connection and object, modeling a process restart.
+    records = read_journal(db)
+    assert len(records) == 1
+    assert records[0]["latest_reason"] == "accepted-execution-unverified"
+    assert records[0]["retry_authorized"] == 0
+    assert records[0]["terminal_command_disposition"] == 0
+
+
+def test_duplicate_delivery_is_idempotent(tmp_path):
+    db = tmp_path / "journal.db"
+    assert record_observations(db, [row(), row()]) == 2
+    assert record_observations(db, [row()]) == 1
+    assert len(read_journal(db)) == 1
+    with sqlite3.connect(db) as cx:
+        assert cx.execute("SELECT count(*) FROM command_observations").fetchone()[0] == 1
+
+
+def test_contradictory_provider_observation_is_explicit(tmp_path):
+    db = tmp_path / "journal.db"
+    record_observations(db, [row()])
+    record_observations(db, [
+        row(reason="transport-rejected", terminal=True)
+    ])
+    current = read_journal(db)
+    assert len(current) == 1
+    assert current[0]["conflict"] == 1
+    assert current[0]["terminal_command_disposition"] == 0
+    assert current[0]["retry_authorized"] == 0
+    with sqlite3.connect(db) as cx:
+        assert cx.execute("SELECT count(*) FROM command_observations").fetchone()[0] == 2
+
+
+def test_different_comment_ids_remain_separate(tmp_path):
+    db = tmp_path / "journal.db"
+    record_observations(db, [
+        row(comment=123), row(comment=124), row(operation="notion-read"),
+    ])
+    assert len(read_journal(db)) == 3
+
+
+@pytest.mark.parametrize("mutation", [
+    {"repository": "other/agent-os"},
+    {"issue_number": 0},
+    {"comment_id": True},
+    {"operation": "../escape"},
+    {"command_identity": "0" * 64},
+    {"retry_authorized": True},
+    {"terminal_command_disposition": True},
+    {"reconciliation_status": "success"},
+])
+def test_invalid_or_privilege_escalating_observation_fails_closed(tmp_path, mutation):
+    candidate = row()
+    candidate.update(mutation)
+    with pytest.raises(ValueError):
+        record_observations(tmp_path / "journal.db", [candidate])
+
+
+def test_invalid_batch_fails_atomically_without_partial_write(tmp_path):
+    db = tmp_path / "journal.db"
+    with pytest.raises(ValueError):
+        record_observations(db, [row(), {**row(comment=125), "retry_authorized": True}])
+    assert not db.exists()
