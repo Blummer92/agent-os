@@ -240,6 +240,14 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_lesson_reader_composition.py \
             tests/test_agent_os_trusted_status_publisher.py \
             tests/test_agent_os_trusted_status_publisher_negative_controls.py
+      - name: Run governed merge-message executor and admission regressions
+        if: ${{ steps.scope.outputs.learning == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            tests/agent_os_issue_acceptance/test_merge_applicability.py \
+            tests/agent_os_issue_acceptance/test_merge_admission_actions.py
       - name: Run protected Notion publisher, novel create and receipt recovery regressions
         if: ${{ steps.scope.outputs.notion == 'true' }}
         env:
