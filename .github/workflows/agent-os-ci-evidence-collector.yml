@@ -29,9 +29,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out trusted collector code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.11"
       - name: Collect source-run evidence receipt
@@ -50,7 +50,7 @@ jobs:
           python -m json.tool tmp/collector-receipt.json > /dev/null
       - name: Upload evidence receipt
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: ci-evidence-receipt-${{ github.event.workflow_run.id }}
           path: tmp/collector-receipt.json
