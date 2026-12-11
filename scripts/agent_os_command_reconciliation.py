@@ -137,7 +137,7 @@ def reconcile_into_journal(
     """
     from pathlib import Path
     from scripts.agent_os_command_journal import record_observations, read_journal
-    if type(journal_path) is not Path:
+    if not isinstance(journal_path, Path):
         raise ValueError("command-journal-path-required")
     result = reconcile(source_comments, observed_attempts)
     record_observations(journal_path, result)
