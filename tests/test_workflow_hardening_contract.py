@@ -172,7 +172,7 @@ def test_refresh_observer_uses_read_only_pr_event_and_trusted_main_checkout():
     assert "ref: ${{ github.event.pull_request.base.sha }}" in content
     assert "event-not-applicable" in content
     assert "Verify protected base and exact current PR before execution" in content
-    assert "vars.AGENT_OS_CKR6_HOSTED_REFRESH_OBSERVE" in content
+    assert "vars.AGENT_OS_CKR6_HOSTED_REFRESH_OBSERVE" not in content
     assert "persist-credentials: false" in content
     assert "permissions: {}" in content
 
