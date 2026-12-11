@@ -735,7 +735,30 @@ def _qa_bridge_reader(*, qa_conclusion="success", qa_app=4322):
     return SimpleNamespace(read_json=read, get_issue=lambda *_: issue), claims
 
 
-def test_observed_independent_qa_check_projects_to_a_verifiable_session_record():
+@pytest.fixture
+def protected_qa_reader(monkeypatch):
+    """Trust boundary belongs to the host-created transport, not the caller."""
+    from types import SimpleNamespace
+    from agent_os_execution_service import host_github_read_transport as host_transport
+    from agent_os_execution_service.engineering_completion_readback import read_engineering_completion
+
+    def install(reader, owners):
+        def observe(repository, issue_number, body, claims):
+            return read_engineering_completion(
+                reader, owners, repository, issue_number, body, claims,
+            )
+
+        monkeypatch.setattr(
+            host_transport, "build_host_github_read_transport_from_environment",
+            lambda: SimpleNamespace(
+                engineering_check_owners=owners, get_engineering_completion=observe,
+            ),
+        )
+
+    return install
+
+
+def test_observed_independent_qa_check_projects_to_a_verifiable_session_record(protected_qa_reader):
     from agent_os_execution_service.engineering_completion_readback import (
         EngineeringCheckOwners, qa_record_from_engineering_readback, read_engineering_completion,
     )
@@ -744,10 +767,11 @@ def test_observed_independent_qa_check_projects_to_a_verifiable_session_record()
 
     owners = EngineeringCheckOwners(REPO, 4321, 4322)
     reader, claims = _qa_bridge_reader()
+    protected_qa_reader(reader, owners)
     readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
     assert readback.qa_passed and readback.qa_check_id == 702
     record = qa_record_from_engineering_readback(
-        readback, owners, ISSUE, ENGINEERING, reader=reader, claims=claims)
+        readback, owners, ISSUE, ENGINEERING, claims=claims)
     assert record.verdict == "pass" and record.validated_head_sha == HEAD
     assert record.evaluator_id == "github-app:4322"
     assert record.evidence_id == record.delivery_ref == "github-check-run:702"
@@ -768,7 +792,7 @@ def test_observed_independent_qa_check_projects_to_a_verifiable_session_record()
 
 
 @pytest.mark.parametrize("change", ["qa-failed", "qa-foreign-app", "wrong-issue", "not-readback"])
-def test_no_session_record_without_an_exact_observed_qa_pass(change):
+def test_no_session_record_without_an_exact_observed_qa_pass(change, protected_qa_reader):
     from agent_os_execution_service.engineering_completion_readback import (
         EngineeringCheckOwners, EngineeringReadback, qa_record_from_engineering_readback,
         read_engineering_completion,
@@ -784,6 +808,7 @@ def test_no_session_record_without_an_exact_observed_qa_pass(change):
     reader, claims = _qa_bridge_reader(
         qa_conclusion="failure" if change == "qa-failed" else "success",
         qa_app=9999 if change == "qa-foreign-app" else 4322)
+    protected_qa_reader(reader, owners)
     readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
     issue = 0 if change == "wrong-issue" else ISSUE
     assert readback is None or qa_record_from_engineering_readback(
@@ -791,7 +816,7 @@ def test_no_session_record_without_an_exact_observed_qa_pass(change):
 
 
 @pytest.mark.parametrize("rebind", ["other-issue", "edited-body", "other-pr", "other-repo"])
-def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind):
+def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind, protected_qa_reader):
     from dataclasses import replace
 
     from agent_os_execution_service.engineering_completion_readback import (
@@ -800,11 +825,12 @@ def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind):
 
     owners = EngineeringCheckOwners(REPO, 4321, 4322)
     reader, claims = _qa_bridge_reader()
+    protected_qa_reader(reader, owners)
     readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
     assert readback.issue_number == ISSUE and readback.pr_number == ISSUE + 50
     assert qa_record_from_engineering_readback(
         readback, owners, ISSUE, ENGINEERING, pr_number=ISSUE + 50,
-        reader=reader, claims=claims) is not None
+        claims=claims) is not None
     if rebind == "other-issue":
         assert qa_record_from_engineering_readback(readback, owners, ISSUE + 1, ENGINEERING) is None
     elif rebind == "edited-body":
@@ -817,13 +843,14 @@ def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind):
             replace(readback, repository="other/repo"), owners, ISSUE, ENGINEERING) is None
 
 
-def test_fabricated_qa_readback_cannot_mint_session_authority():
+def test_fabricated_qa_readback_cannot_mint_session_authority(protected_qa_reader):
     from agent_os_execution_service.engineering_completion_readback import (
         EngineeringCheckOwners, EngineeringReadback,
         qa_record_from_engineering_readback, read_engineering_completion,
     )
     owners = EngineeringCheckOwners(REPO, 4321, 4322)
     reader, claims = _qa_bridge_reader()
+    protected_qa_reader(reader, owners)
     observed = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
     forged = EngineeringReadback(
         head_sha=HEAD, qa_passed=True, qa_check_id=703,
@@ -831,8 +858,8 @@ def test_fabricated_qa_readback_cannot_mint_session_authority():
         issue_body_digest=observed.issue_body_digest,
     )
     assert qa_record_from_engineering_readback(
-        forged, owners, ISSUE, ENGINEERING, reader=reader, claims=claims) is None
+        forged, owners, ISSUE, ENGINEERING, claims=claims) is None
     assert qa_record_from_engineering_readback(
         observed, owners, ISSUE, ENGINEERING) is None
     assert qa_record_from_engineering_readback(
-        observed, owners, ISSUE, ENGINEERING, reader=reader, claims=claims) is not None
+        observed, owners, ISSUE, ENGINEERING, claims=claims) is not None
