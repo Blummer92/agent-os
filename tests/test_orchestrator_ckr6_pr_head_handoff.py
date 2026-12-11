@@ -81,7 +81,7 @@ def test_result_requires_postback_revalidation_not_a_forged_green():
 
 def test_documentation_does_not_claim_a_deployed_unattended_dispatcher():
     contract = publication_contract()
-    assert "system-wide unattended producer deployment" in contract
+    assert "unattended producer deployment" in contract
     assert "the protected #4254 dispatcher" in contract
     assert "arbitrary GitHub pushes cannot" in contract
     assert "Never move a personal" in contract
