@@ -479,6 +479,17 @@ def test_retirement_is_not_revocation_and_leaves_the_sweep(build):
     assert restarted.active_targets() == ()
 
 
+def test_retirement_rechecks_original_grant_and_does_not_hide_revoked_assignment(build):
+    state, _db, original, _current = build
+    state.publish_active(REPO, PR, RECORD)
+    # assignment() could have succeeded before the owner revokes this grant.
+    original["active"] = False
+    with pytest.raises(Blocked, match="ckr6-protected-intake-revoked"):
+        state.retire(REPO, PR, merge_commit=M, terminal_id=TID)
+    assert state.retired(REPO, PR) is None
+    assert state.active_targets() == ((REPO, PR),)
+
+
 def test_retirement_is_idempotent_and_conflicts_fail_closed(build):
     state, *_ = build
     state.publish_active(REPO, PR, RECORD)
