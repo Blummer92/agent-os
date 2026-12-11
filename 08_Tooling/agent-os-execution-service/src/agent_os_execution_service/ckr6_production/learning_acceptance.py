@@ -64,6 +64,7 @@ def _publication_content_matches(receipt: dict, row: Mapping, draft: object) -> 
     from scripts.agent_os_notion_lessons_write.catalog import validate_entry
     from scripts.agent_os_notion_lessons_write.auto_publish import reviewed_entry_digest
     from scripts.agent_os_notion_lessons_write.writer import _values, _page
+    from scripts.agent_os_notion_lessons_write.admission import notion_id
 
     if (type(draft) is not dict or set(draft) != {"target_lesson_id", "properties"}
             or draft["target_lesson_id"] is not None):
@@ -72,7 +73,7 @@ def _publication_content_matches(receipt: dict, row: Mapping, draft: object) -> 
     fields = dict(reviewed["properties"])
     if _values(row, tuple(fields)) != fields:
         return False
-    _page(row, receipt["source_id"], receipt["page_id"])
+    _page(row, notion_id(receipt["source_id"]), receipt["page_id"])
     return reviewed_entry_digest(reviewed) == receipt["content_digest"]
 
 
