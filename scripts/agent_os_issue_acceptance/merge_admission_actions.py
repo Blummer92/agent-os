@@ -130,7 +130,8 @@ _HOST_DISPATCH_CONTRACT = {
         "governed_merge_executor.execute_governed_merge, which reacquires "
         "dispatch applicability before and after the per-call human approval card",
         "the native merge call supplies exact commit_title and commit_message equal to "
-        "receipt.human_origin_attestation.binding.merge_message, with expected_head_sha",
+        "receipt.human_origin_attestation.binding.merge_message, with expected_head_sha; "
+        "require_bound_merge_message validates the exact pair immediately before mutation",
         "a fresh per-call runtime human approval card was tapped for exactly "
         "receipt.human_origin_attestation.binding (repository, PR number, head SHA, "
         "base branch and SHA, merge method, authorization identity, scope fingerprint, merge message), "
