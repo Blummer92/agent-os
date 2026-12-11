@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout exact event commit
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -72,7 +72,7 @@ jobs:
           python scripts/agent_os_actions_qa_evidence.py             --junit "$RUNNER_TEMP/scheduler-qa.xml"             --output "$RUNNER_TEMP/scheduler-qa-evidence.json"
       - name: Upload independent hosted artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-actions-qa-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
