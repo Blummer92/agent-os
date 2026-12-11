@@ -18,15 +18,19 @@ from typing import Any, Mapping, TypedDict, cast
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 from agent_memory_context_manager.lesson_preflight import RepairContext, plan_lesson_preflight
 from agent_memory_context_manager.lesson_activation_bridge import _AREA_ECOSYSTEM, _LEARNING_TYPE_CAPABILITY
+from agent_memory_context_manager.lesson_retrieval_orchestrator import is_complete_assessment_not_needed
 
 from .ckr6_github_reader import (
     ALLOWED_REPOSITORY as GITHUB_REPOSITORY,
     GitHubIssueCommentReader,
     _MAX_RESPONSE_BYTES,
 )
-from .issue_start_lesson_preflight import activate_issue_start_lesson_preflight
+from .issue_start_lesson_preflight import (
+    activate_issue_start_lesson_preflight,
+    resolve_issue_start_materiality,
+)
 from .lesson_learning_loop import capture_lesson_candidate, propose_lesson_refinement
-from .lesson_reader_composition import resolve_lesson_read_route
+from .lesson_reader_composition import LessonReadRouteResolution, resolve_lesson_read_route
 from .mcp_facade import activate_agent_os_failed_repair
 
 COMMAND_PREFIX = "/agent-os ckr6 "
@@ -164,18 +168,23 @@ def _repair_context(value: object) -> str:
     return parsed.value
 
 
-def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
-    key = LEARNING_OPERATIONS[operation]
-    allowed = {"operation", "repository", "issue_number", "task_reference", key}
-    unknown = set(payload) - allowed
-    if unknown:
-        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+def _envelope_target(payload: Mapping[str, object]) -> tuple[str, int]:
     repository = _text(payload.get("repository"), "repository")
     if repository.count("/") != 1:
         raise ValueError("repository must use owner/name syntax")
     issue_number = payload.get("issue_number")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive integer")
+    return repository, issue_number
+
+
+def _parse_learning_envelope(payload: Mapping[str, object], operation: str) -> Ckr6Envelope:
+    key = LEARNING_OPERATIONS[operation]
+    allowed = {"operation", "repository", "issue_number", "task_reference", key}
+    unknown = set(payload) - allowed
+    if unknown:
+        raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
+    repository, issue_number = _envelope_target(payload)
     detail = payload.get(key)
     if not isinstance(detail, Mapping):
         raise ValueError(f"{key} must be a mapping")
@@ -204,12 +213,7 @@ def parse_envelope(payload: Mapping[str, object]) -> Ckr6Envelope:
     unknown = set(payload) - allowed
     if unknown:
         raise ValueError(f"unsupported CKR6 envelope fields: {sorted(unknown)}")
-    repository = _text(payload.get("repository"), "repository")
-    if repository.count("/") != 1:
-        raise ValueError("repository must use owner/name syntax")
-    issue_number = payload.get("issue_number")
-    if type(issue_number) is not int or issue_number < 1:
-        raise ValueError("issue_number must be a positive integer")
+    repository, issue_number = _envelope_target(payload)
     # Hints are validated before the remaining fields, in this order, so a
     # multi-field rejection keeps reporting the same first error.
     ecosystem_hints = _hints(payload.get("ecosystem_hints", []), "ecosystem_hints")
@@ -412,7 +416,15 @@ def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
     )
     if envelope.operation == "failed-repair" and context is RepairContext.NONE:
         raise ValueError("failed-repair must use a repair or CI diagnosis context")
-    plan = plan_lesson_preflight(_request(envelope), repair_context=context)
+    request = _request(envelope)
+    if envelope.operation == "issue-start":
+        material, _ = resolve_issue_start_materiality(
+            envelope.specialized_knowledge_required,
+            known_knowledge_refs=envelope.known_knowledge_refs,
+            library_hints=envelope.library_hints,
+        )
+        request = replace(request, specialized_knowledge_required=material)
+    plan = plan_lesson_preflight(request, repair_context=context)
     return {
         "operation": envelope.operation,
         "repository": envelope.repository,
@@ -677,7 +689,45 @@ def execute_envelope(
     retrieval_required: bool,
     diagnostics_sink: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
-    route = resolve_lesson_read_route() if retrieval_required else None
+    # Reject malformed direct callers before any provider route is resolved.
+    # Previously the old zero-read route reached the downstream validator.
+    if envelope.operation == "failed-repair":
+        if envelope.attempt_id is None:
+            raise ValueError("attempt_id must be non-empty exact text")
+        if envelope.failed_hypothesis is None:
+            raise TypeError("failed_hypothesis must be a string")
+        if envelope.result_summary is None:
+            raise TypeError("result_summary must be a string")
+    # A caller cannot suppress a mandatory assessment with a stale False hint.
+    required = retrieval_required or bool(classify_envelope(envelope)["retrieval_required"])
+    route = resolve_lesson_read_route() if required else None
+    return _execute_with_read_route(
+        envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
+    )
+
+
+def _completed_lesson_read(raw: Mapping[str, object]) -> bool:
+    """Evidence of a completed bounded lesson-read operation."""
+    diagnostics = raw.get("retrieval_diagnostics")
+    if not isinstance(diagnostics, Mapping):
+        return False
+    count = diagnostics.get("read_count")
+    return (
+        type(count) is int
+        and count > 0
+        and raw.get("lesson_retrieval_status") in ("sufficient", "not-needed")
+        and diagnostics.get("incomplete_reason_code") is None
+    )
+
+
+def _execute_with_read_route(
+    envelope: Ckr6Envelope,
+    *,
+    retrieval_required: bool,
+    route: LessonReadRouteResolution | None,
+    diagnostics_sink: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
         route_reason = route.reason_code if route is not None else "lesson-read-route-unavailable"
         unbound = {
@@ -726,7 +776,9 @@ def execute_envelope(
         "specialized_knowledge_required": envelope.specialized_knowledge_required,
     }
     if envelope.operation == "issue-start":
-        raw = activate_issue_start_lesson_preflight(**common, execute_read=reader)
+        raw = activate_issue_start_lesson_preflight(
+            **common, execute_read=reader, include_guidance_digest=True,
+        )
         _record_diagnostics(diagnostics_sink, raw)
         # The handoff_projection is the host-consumable unit: the overlay
         # instructs the host to put exactly this projection into its governed
@@ -744,6 +796,8 @@ def execute_envelope(
             "selected_lesson_ids": raw["selected_lesson_ids"],
             "selected_lessons": raw["selected_lessons"],
             "materiality_source": raw["materiality_source"],
+            "retrieval_required": retrieval_required,
+            "notion_read_performed": _completed_lesson_read(raw),
             "canonical_github_refs": raw["canonical_github_refs"],
             "rejected_candidate_provenance": raw["rejected_candidate_provenance"],
             "handoff_projection": handoff,
@@ -770,7 +824,10 @@ def execute_envelope(
         result_summary=envelope.result_summary,
         repair_context=envelope.repair_context,
         execute_read=reader,
+        include_guidance_digest=True,
     )
+    if not isinstance(raw, Mapping) or raw.get("attempt_id") != envelope.attempt_id:
+        raise ValueError("failed-repair activation does not match the requested attempt")
     _record_diagnostics(diagnostics_sink, raw)
     return {
         "operation": envelope.operation,
@@ -780,6 +837,11 @@ def execute_envelope(
         "retry_reentry_outcome": raw["retry_reentry_outcome"],
         "lesson_disposition": raw["lesson_disposition"],
         "reason_codes": raw["reason_codes"],
+        # #4254: retry reason_codes are boundary codes, so carry one finite
+        # assessment-basis value instead of raw (possibly provider) codes.
+        "materiality_source": _failed_repair_assessment_source(envelope, raw),
+        "retrieval_required": retrieval_required,
+        "notion_read_performed": _completed_lesson_read(raw),
         "selected_lesson_ids": raw["selected_lesson_ids"],
         "selected_lessons": raw["selected_lessons"],
         "canonical_github_refs": raw["canonical_github_refs"],
@@ -788,13 +850,29 @@ def execute_envelope(
         # R07: carry the exact failed attempt through the bounded result
         # projection. Without it no consumer of the result comment could
         # prove the result was produced for the current attempt.
-        "attempt_id": envelope.attempt_id,
+        "attempt_id": raw["attempt_id"],
         "execution_authorized": False,
         "github_writes_authorized": False,
         "merge_authorized": False,
         "closure_authorized": False,
         "side_effects_performed": False,
     }
+
+
+# Finite failed-repair assessment-basis vocabulary (#4254). Only the canonical
+# complete-snapshot shape reports ``independent-assessment-complete``; trusted
+# consumers admit a not-material re-entry only with that value.
+FAILED_REPAIR_ASSESSMENT_COMPLETE = "independent-assessment-complete"
+
+
+def _failed_repair_assessment_source(envelope: Ckr6Envelope, raw: Mapping[str, object]) -> str:
+    if is_complete_assessment_not_needed(
+        raw.get("lesson_retrieval_status"), raw.get("selection_reason_codes"), raw.get("selected_lesson_ids"),
+    ):
+        return FAILED_REPAIR_ASSESSMENT_COMPLETE
+    if envelope.specialized_knowledge_required is True:
+        return "caller-asserted-material"
+    return "independent-assessment-required"
 
 
 class _GitHubActionsTokenProvider:
@@ -922,9 +1000,12 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if body.count("\n") != 1:
         raise ValueError("CKR6 result comment must contain exactly two lines")
     serialized = body[len(prefix):]
-    payload = json.loads(serialized)
-    if type(payload) is not dict or _canonical_result_json(payload) != serialized:
-        raise ValueError("CKR6 result payload must be canonical compact JSON")
+    try:
+        payload = json.loads(serialized)
+        if type(payload) is not dict or _canonical_result_json(payload) != serialized:
+            raise ValueError("CKR6 result payload must be canonical compact JSON")
+    except RecursionError:
+        raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
     return payload
 
 
@@ -961,7 +1042,7 @@ _AUTHORITY_FLAGS = (
     "side_effects_performed",
 )
 # Mirrors ISSUE_START_LESSON_PREFLIGHT.md "Admission signal".
-_ISSUE_START_ADMITTING = frozenset({"not-needed", "sufficient", "unavailable-safe-fallback"})
+_ISSUE_START_ADMITTING = frozenset({"not-needed", "sufficient"})
 # Mirrors RetryReentryOutcome admitting values (failed-repair-lesson-reentry.md).
 _RETRY_ADMITTING = frozenset({"consumed", "not-material"})
 # Canonical activate_repair_retry_lessons._retry_outcome mapping; preserve
@@ -1092,7 +1173,8 @@ def _check_admission_semantics(payload: Mapping[str, object], operation: str) ->
             raise ValueError("issue-start result must not claim mutation admission")
         if type(status) is not str:
             raise ValueError("CKR6 result status must be a string")
-        if admissible != (status in _ISSUE_START_ADMITTING):
+        # Older producers marked fallback admissible. Keep it as STOP evidence.
+        if status != "unavailable-safe-fallback" and admissible != (status in _ISSUE_START_ADMITTING):
             raise ValueError("CKR6 result status contradicts its admission flag")
     elif operation == "failed-repair":
         if admissible not in (None, False):
@@ -1289,6 +1371,38 @@ def select_ckr6_result_comment(
     )
 
 
+def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
+    """Whether a ``not-needed`` result carries completed-assessment evidence (#4254).
+
+    Issue start: the canonical complete-snapshot reason as the only reason
+    code. Failed repair (whose reason_codes are retry-boundary codes): the
+    finite ``independent-assessment-complete`` basis and a not-material
+    disposition. Both: an empty selection, no caller-asserted materiality,
+    and no claim that the required read did not happen.
+    """
+    operation = payload.get("operation")
+    selected = payload.get("selected_lesson_ids")
+    if (
+        payload.get("status") != "not-needed"
+        or type(selected) is not list or selected
+        or payload.get("selected_lessons") not in ([], None)
+        or payload.get("retrieval_required") is not True
+        or payload.get("notion_read_performed") is not True
+        or payload.get("materiality_source") == "caller-asserted-material"
+    ):
+        return False
+    if operation == "issue-start":
+        codes = payload.get("reason_codes")
+        return type(codes) is list and is_complete_assessment_not_needed("not-needed", codes, selected)
+    if operation == "failed-repair":
+        return (
+            payload.get("materiality_source") == FAILED_REPAIR_ASSESSMENT_COMPLETE
+            and payload.get("lesson_disposition") == "not-material"
+            and payload.get("retry_reentry_outcome") == "not-material"
+        )
+    return False
+
+
 def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     """Return True only if a CONSUMED result admits its own boundary.
 
@@ -1304,9 +1418,26 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     bucket (an empty ranked set is INSUFFICIENT) and deduplicates identities
     before selection -- so this changes no real-traffic behavior; it closes
     the consumer gap where a forged sufficient-with-empty record admitted.
-    ``not-needed`` and ``unavailable-safe-fallback`` legitimately carry empty
-    selections and are unchanged.
+    Provider unavailability blocks admission, including legacy fallback records.
+
+    #4254: issue start and failed-repair re-entry always require an
+    independent relevance assessment, so ``not-needed`` admits only with the
+    canonical completed-assessment evidence (:func:`result_proves_complete_assessment`).
+    A legacy zero-read or caller-opt-out ``not-needed`` record is stale
+    evidence and stays blocked.
     """
+    if payload.get("status") == "unavailable-safe-fallback":
+        return False
+    # A sufficient finding requires proof that the independent lesson read
+    # was actually required and performed. A bot comment containing only a
+    # status and selected IDs is not read-integrity evidence.
+    if payload.get("status") == "sufficient" and (
+        payload.get("retrieval_required") is not True
+        or payload.get("notion_read_performed") is not True
+    ):
+        return False
+    if payload.get("status") == "not-needed" and not result_proves_complete_assessment(payload):
+        return False
     if payload.get("operation") == "issue-start":
         if payload.get("status") == "sufficient":
             selected = payload.get("selected_lesson_ids")

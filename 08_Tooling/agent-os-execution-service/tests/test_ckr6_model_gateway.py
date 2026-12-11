@@ -23,6 +23,13 @@ from agent_os_execution_service.ckr6_model_gateway import (
     StopBoundary,
 )
 
+from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+
+from ckr_v2_fixtures import (
+    CFG, HOST, FakeClock, RecordingProvider, env, guidance_gateway, issue_start,
+    lesson, notion_row, selected_reader,
+)
+
 REPO = "Blummer92/agent-os"
 ISSUE = 4001
 T0 = datetime(2026, 11, 12, 12, 0, 0, tzinfo=timezone.utc)
@@ -31,17 +38,6 @@ HINTS = {
     "language_hints": ("python",),
     "capability_keywords": ("validators",),
 }
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.t = T0
-
-    def now(self) -> datetime:
-        return self.t
-
-    def sleep(self, seconds: float) -> None:
-        self.t += timedelta(seconds=seconds)
 
 
 def iso(dt: datetime) -> str:
@@ -136,7 +132,7 @@ class FakeGitHub:
     def add_result(self, body, *, at=None, login="github-actions[bot]", uid=41898282,
                    utype="Bot", repo=REPO, issue=ISSUE):
         return self._record(body, login=login, uid=uid, utype=utype,
-                            at=at or self.clock.now(), repo=repo, issue=issue)
+                            at=at or self.clock(), repo=repo, issue=issue)
 
     # -- transport protocol used by the gateway ---------------------------------
     def post_issue_comment(self, repository, issue_number, body):
@@ -146,7 +142,7 @@ class FakeGitHub:
         with self.lock:
             self.posts += 1
             rec = self._record(body, login=self.request_author, uid=1, utype="User",
-                               at=self.clock.now(), repo=repository, issue=issue_number)
+                               at=self.clock(), repo=repository, issue=issue_number)
         if self.tamper_after_post is not None:
             self.tamper_after_post(rec)
         if self.producer is not None and body.startswith(bridge.COMMAND_PREFIX):
@@ -155,7 +151,7 @@ class FakeGitHub:
             if result is not None:
                 self.add_result(
                     bridge.serialize_ckr6_result_comment(result, request_comment_id=rec["id"]),
-                    at=self.clock.now() + timedelta(seconds=self.result_delay),
+                    at=self.clock() + timedelta(seconds=self.result_delay),
                     repo=repository, issue=issue_number)
         return rec["id"]
 
@@ -172,34 +168,21 @@ class FakeGitHub:
             raise self.list_error
         if self.list_hook is not None:
             self.list_hook(self.lists)
-        now = self.clock.now()
+        now = self.clock()
         return [copy.deepcopy(r) for r in self.records
                 if self.no_time_filter or datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")) <= now]
 
 
-class CountingBackend:
-    """Fake provider reachable only through the gateway in the in-process tests."""
-
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    def complete(self, prompt: str) -> str:
-        self.calls.append(prompt)
-        return "model:" + prompt
-
-    def stream(self, prompt: str):
-        self.calls.append(prompt)
-        for token in ("a", "b", "c"):
-            yield token
+GATEWAY_PROVIDER_OUTPUT = {"reply": lambda prompt: "model:" + prompt, "chunks": ("a", "b", "c")}
 
 
 def build(producer=sufficient_result, *, backend=None, clock=None, **gateway_kwargs):
-    clock = clock or FakeClock()
+    clock = clock or FakeClock(T0)
     store = FakeGitHub(clock, producer=producer)
-    backend = backend or CountingBackend()
+    backend = backend or RecordingProvider(**GATEWAY_PROVIDER_OUTPUT)
     config = GatewayConfig(allowed_repositories=(REPO,), request_author_login="Blummer92")
     gateway_kwargs.setdefault("verify_failed_attempt", lambda request: True)
-    gateway = ModelGateway(store, backend, config=config, clock=clock.now,
+    gateway = ModelGateway(store, backend, config=config, clock=clock,
                            sleep=clock.sleep, **gateway_kwargs)
     return gateway, store, backend, clock
 
@@ -228,6 +211,47 @@ def test_no_admission_means_zero_backend_calls():
     assert "model-call-started" not in events(out)
 
 
+@pytest.mark.parametrize(
+    ("entry", "seam"),
+    [
+        ("invoke", "admit"),
+        ("invoke", "_consume"),
+        ("open_session", "admit"),
+        ("gate_launch", "_consume"),
+        ("invoke_stream", "_issue_receipt"),
+        ("invoke_stream", "_consume"),
+    ],
+)
+def test_unexpected_pre_dispatch_failure_is_terminal(monkeypatch, entry, seam):
+    gateway, store, backend, _ = build()
+    req = request()
+    fail_calls = []
+    launches = []
+
+    def fail(*args, **kwargs):
+        fail_calls.append(seam)
+        raise RuntimeError("internal diagnostic must not escape")
+
+    target = gateway._admitter if seam == "admit" else gateway
+    monkeypatch.setattr(target, seam, fail)
+    call = getattr(gateway, entry)
+    if entry == "invoke_stream":
+        with pytest.raises(StopBoundary, match="^admission-internal-error$"):
+            next(call(req))
+        replay = gateway.invoke(req)
+    else:
+        kwargs = {}
+        if entry == "gate_launch":
+            kwargs = dict(binding_sha256="a" * 64, launcher=lambda: launches.append(True))
+        outcome = call(req, **kwargs)
+        assert outcome.admitted is False and outcome.reason == "admission-internal-error"
+        replay = call(req, **kwargs)
+    assert replay.replayed and not replay.admitted and replay.reason == "admission-internal-error"
+    assert fail_calls == [seam]
+    assert backend.calls == launches == []
+    assert store.posts == (0 if seam == "admit" else 1)
+
+
 # --------------------------------------------------------------------------- P02
 def test_sufficient_result_admits_exactly_one_backend_call_in_trace_order():
     gateway, store, backend, _ = build()
@@ -246,7 +270,22 @@ def test_sufficient_result_admits_exactly_one_backend_call_in_trace_order():
 
 # --------------------------------------------------------------------------- P03
 def test_not_needed_requires_independent_nonmaterial_classification():
-    gateway, store, backend, _ = build(producer=not_needed_result)
+    # Legacy zero-read not-needed remains covered by the dedicated rejection test.
+    # This case verifies the complete canonical negative actually reaches the model.
+    from agent_memory_context_manager.lesson_retrieval_orchestrator import (
+        COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,
+    )
+
+    def complete_negative(envelope, request_id):
+        return not_needed_result(
+            envelope, request_id,
+            reason_codes=[COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+            materiality_source="independent-assessment-required",
+            selected_lessons=[], retrieval_required=True,
+            notion_read_performed=True,
+        )
+
+    gateway, store, backend, _ = build(producer=complete_negative)
     out = gateway.invoke(request(task_reference="fix a typo", library_hints=(),
                                  language_hints=(), capability_keywords=()))
     assert out.admitted is True
@@ -259,7 +298,7 @@ def test_not_needed_for_a_material_request_is_a_downgrade_and_denied():
     # Producer (or forger) claims not-needed although the canonical planner says material.
     gateway, store, backend, _ = build(producer=not_needed_result)
     out = gateway.invoke(request())  # pydantic/python/validators hints -> material
-    assert out.admitted is False and out.reason == "materiality-downgrade"
+    assert out.admitted is False and out.reason == "repository-r07-boundary-not-admitted"
     assert backend.calls == []
 
 
@@ -357,7 +396,7 @@ print(json.dumps(out))
 
 @pytest.fixture()
 def provider_process():
-    from agent_os_execution_service.ckr6_model_gateway.fake_provider import FakeProviderProcess
+    from ckr6_fake_provider_process import FakeProviderProcess
     provider = FakeProviderProcess.start()
     try:
         yield provider
@@ -365,7 +404,7 @@ def provider_process():
         provider.stop()
 
 
-def run_worker(gateway, binding, provider, *, source=None):
+def run_worker(gateway, binding, provider, *, source=None, one_shot_pilot=False):
     from agent_os_execution_service.ckr6_model_gateway import worker_client
     from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer
     from agent_os_execution_service.ckr6_model_gateway.supervisor import (
@@ -377,7 +416,7 @@ def run_worker(gateway, binding, provider, *, source=None):
     for p in workdir.iterdir():
         os.chmod(p, 0o644)
     parent_sock, child_sock = socket.socketpair()
-    server = GatewayRpcServer(gateway, binding)
+    server = GatewayRpcServer(gateway, binding, one_shot_pilot=one_shot_pilot)
     thread = threading.Thread(target=server.serve, args=(parent_sock,), daemon=True)
     thread.start()
     try:
@@ -399,7 +438,7 @@ def run_worker(gateway, binding, provider, *, source=None):
 
 def test_direct_provider_access_is_impossible_for_an_isolated_worker(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=lambda env, rid: None, backend=backend)
     binding = request(prompt="")
     seen = run_worker(gateway, binding, provider_process)
@@ -425,7 +464,7 @@ def test_direct_provider_access_is_impossible_for_an_isolated_worker(provider_pr
 
 def test_admitted_scenario_reaches_the_provider_only_through_the_gateway(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=sufficient_result, backend=backend)
     seen = run_worker(gateway, request(prompt=""), provider_process)
     stats = provider_process.stats()
@@ -486,7 +525,7 @@ print(json.dumps(out))
 
 def test_continuation_stream_and_subagent_reach_the_provider_only_through_receipted_gateway_calls(provider_process):
     from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
-    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential)
+    backend = HttpProviderBackend(provider_process.host, provider_process.port, provider_process.credential, scheme="http")
     gateway, store, _, _ = build(producer=sufficient_result, backend=backend)
     seen = run_worker(gateway, request(prompt=""), provider_process, source=FULL_WORKER_SOURCE)
     stats = provider_process.stats()
@@ -548,7 +587,7 @@ def test_result_after_the_absolute_deadline_never_admits():
 
 def test_cancellation_while_waiting_stops_before_any_backend_call():
     cancel = threading.Event()
-    clock = FakeClock()
+    clock = FakeClock(T0)
     orig = clock.sleep
     clock.sleep = lambda s: (cancel.set(), orig(s))[1]
     gateway, store, backend, _ = build(producer=lambda e, r: None, clock=clock)
@@ -583,9 +622,9 @@ def test_two_distinct_trusted_results_for_one_request_are_ambiguous():
         store.add_result(bridge.serialize_ckr6_result_comment(
             sufficient_result(env, rid, selected_lesson_ids=["LL-9"], selected_lessons=[
                 {"lesson_id": "LL-9", "source_revision": "r", "selection_reason_codes": []}]),
-            request_comment_id=rid), at=clock.now() + timedelta(seconds=10))
+            request_comment_id=rid), at=clock() + timedelta(seconds=10))
         return sufficient_result(env, rid)
-    clock = FakeClock()
+    clock = FakeClock(T0)
     gateway, store, backend, _ = build(producer=producer, clock=clock)
     out = gateway.invoke(request())
     assert (out.admitted, out.reason) == (False, "result-ambiguous") and backend.calls == []
@@ -594,9 +633,9 @@ def test_two_distinct_trusted_results_for_one_request_are_ambiguous():
 def test_result_for_another_issue_cannot_be_replayed_across_issues():
     def producer(env, rid):
         store.add_result(bridge.serialize_ckr6_result_comment(sufficient_result(env, rid), request_comment_id=rid),
-                         issue=ISSUE + 1, at=clock.now() + timedelta(seconds=5))
+                         issue=ISSUE + 1, at=clock() + timedelta(seconds=5))
         return None
-    clock = FakeClock()
+    clock = FakeClock(T0)
     gateway, store, backend, _ = build(producer=producer, clock=clock)
     out = gateway.invoke(request())
     assert (out.admitted, out.reason) == (False, "bounded-wait-expired") and backend.calls == []
@@ -656,11 +695,14 @@ def test_forged_or_blocked_results_never_admit(changes, reason):
     assert gateway.stats.receipts_issued == 0
 
 
-def test_sufficient_for_a_request_the_planner_calls_nonmaterial_is_refused():
-    gateway, store, backend, _ = build()  # producer says sufficient
+def test_sufficient_lesson_found_for_sparse_request_is_not_suppressed():
+    gateway, store, backend, _ = build()  # producer found relevant lesson
     out = gateway.invoke(request(task_reference="fix a typo", library_hints=(), language_hints=(),
                                  capability_keywords=()))
-    assert (out.admitted, out.reason) == (False, "sufficient-with-nonmaterial-request") and backend.calls == []
+    # Sparse hints cannot suppress an independently completed positive assessment.
+    assert (out.admitted, out.reason) == (True, "admitted")
+    assert backend.calls == ["do the work"]
+    assert out.admission.selected_lesson_ids == ("LL-87",)
 
 
 def test_caller_cannot_assert_materiality_or_admission():
@@ -674,17 +716,23 @@ def test_caller_cannot_assert_materiality_or_admission():
     assert "specialized_knowledge_required" not in request().envelope_payload()
 
 
-def test_unavailable_safe_fallback_is_not_admitted_without_independent_verification():
-    fallback = lambda e, r: sufficient_result(e, r, status="unavailable-safe-fallback", selected_lesson_ids=[],
-                                              selected_lessons=[], notion_read_performed=False)
-    gateway, store, backend, _ = build(producer=fallback)
+@pytest.mark.parametrize("verified", [False, True])
+@pytest.mark.parametrize("legacy_admission_flag", [False, True])
+def test_provider_unavailability_stops_before_backend(verified, legacy_admission_flag):
+    def fallback(envelope, request_id):
+        return sufficient_result(
+            envelope, request_id, status="unavailable-safe-fallback",
+            selected_lesson_ids=[], selected_lessons=[], notion_read_performed=False,
+            substantial_hypothesis_admissible=legacy_admission_flag,
+        )
+
+    gateway, _, backend, _ = build(
+        producer=fallback, verify_canonical_unavailability=lambda req, res: verified,
+    )
     out = gateway.invoke(request())
-    assert (out.admitted, out.reason) == (False, "canonical-unavailability-not-verified") and backend.calls == []
-    gateway, store, backend, _ = build(producer=fallback, verify_canonical_unavailability=lambda req, res: True)
-    assert gateway.invoke(request()).admitted is True and len(backend.calls) == 1
-    gateway, store, backend, _ = build(producer=fallback, verify_canonical_unavailability=lambda req, res: True)
-    out = gateway.invoke(request(task_reference="fix a typo", library_hints=(), language_hints=(), capability_keywords=()))
-    assert (out.admitted, out.reason) == (False, "nonmaterial-fallback") and backend.calls == []
+    assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted")
+    assert backend.calls == []
+    assert gateway.stats.receipts_issued == 0
 
 
 def test_repository_outside_the_allow_list_is_refused_before_any_ingress():
@@ -747,7 +795,7 @@ def test_failed_repair_is_always_material_so_not_material_results_are_downgrades
     for hints in (HINTS, {}):
         gateway, store, backend, _ = build(producer=not_needed_result)
         out = gateway.invoke(repair(task_reference="fix a typo", **({k: () for k in HINTS} if not hints else {})))
-        assert (out.admitted, out.reason) == (False, "materiality-downgrade") and backend.calls == []
+        assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted") and backend.calls == []
 
 
 # ---------------------------------------------------- idempotency / receipts / replay
@@ -818,11 +866,11 @@ def test_a_forged_receipt_id_is_refused():
 
 
 def test_backend_failure_after_admission_is_reported_and_never_retried():
-    class Boom(CountingBackend):
+    class Boom(RecordingProvider):
         def complete(self, prompt):
             self.calls.append(prompt)
             raise RuntimeError("provider down")
-    gateway, store, backend, _ = build(backend=Boom())
+    gateway, store, backend, _ = build(backend=Boom(**GATEWAY_PROVIDER_OUTPUT))
     out = gateway.invoke(request())
     assert out.admitted is True and out.reason == "admitted-model-failed:RuntimeError" and out.output is None
     assert len(backend.calls) == 1
@@ -930,12 +978,12 @@ def test_denied_stream_never_reaches_the_provider():
 
 
 def test_partial_stream_failure_is_not_retried_and_closes_the_session():
-    class Flaky(CountingBackend):
+    class Flaky(RecordingProvider):
         def stream(self, prompt):
             self.calls.append(prompt)
             yield "first"
             raise ConnectionError("dropped")
-    gateway, store, backend, _ = build(backend=Flaky())
+    gateway, store, backend, _ = build(backend=Flaky(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     got = []
     with pytest.raises(StopBoundary, match="stream-aborted-no-retry"):
@@ -944,6 +992,35 @@ def test_partial_stream_failure_is_not_retried_and_closes_the_session():
     assert got == ["first"] and len(backend.calls) == 1
     assert gateway.session_turn(s.session, "normal", "again", idempotency_key="s2").reason == "unknown-session"
     assert len(backend.calls) == 1
+
+
+@pytest.mark.parametrize("session_mode", [False, True], ids=["one-shot", "session"])
+def test_eager_provider_stream_failure_is_a_terminal_provider_stop(monkeypatch, session_mode):
+    gateway, store, backend, _ = build()
+    attempts = []
+
+    def fail_before_iterator(prompt):
+        attempts.append(prompt)
+        raise TimeoutError("synthetic provider startup failure")
+
+    monkeypatch.setattr(backend, "stream", fail_before_iterator)
+    req = request()
+    token = gateway.open_session(req).session if session_mode else None
+
+    def start():
+        if session_mode:
+            return gateway.session_stream(token, "prompt", idempotency_key="only")
+        return gateway.invoke_stream(req)
+
+    with pytest.raises(StopBoundary, match="^stream-aborted-no-retry$"):
+        next(start())
+    if session_mode:
+        assert gateway.session_turn(token, "normal", "next", idempotency_key="next").reason == "unknown-session"
+    else:
+        with pytest.raises(StopBoundary, match="^stream-invocation-id-already-used$"):
+            next(start())
+    assert len(attempts) == store.posts == gateway.stats.receipts_consumed == 1
+    assert backend.calls == []
 
 
 def test_stream_cancellation_stops_delivery():
@@ -964,13 +1041,15 @@ def rpc_pair(gateway, binding=None, **kw):
     a, b = socket.socketpair()
     server = GatewayRpcServer(gateway, binding or request(prompt=""), **kw)
     threading.Thread(target=server.serve, args=(a,), daemon=True).start()
-    return server, GatewayClient(os.dup(b.fileno()))
+    # Transfer the worker fd to the client rather than leaving a second handle.
+    return server, GatewayClient(b.detach())
 
 
 def test_rpc_rejects_malformed_oversized_extra_field_and_foreign_frames():
     gateway, store, backend, _ = build()
     server, client = rpc_pair(gateway)
     assert client.raw({"method": "nope"})["reason"] == "bad-frame"
+    assert client.invoke()["reason"] == "one-shot-pilot-not-enabled"
     assert client.raw({"method": "open", "session": "x"})["reason"] == "bad-frame"
     assert client.raw({"method": "open", "task_reference": "other task"})["reason"] == "bad-frame"  # no identity override
     assert client.raw({"method": "open", "repository": "Other/repo"})["reason"] == "bad-frame"
@@ -1001,7 +1080,7 @@ def test_rpc_open_is_rate_limited_so_a_worker_cannot_spam_github():
 
 
 def test_rpc_trusted_side_cancel_stops_a_waiting_worker():
-    clock = FakeClock()
+    clock = FakeClock(T0)
     holder = {}
     orig = clock.sleep
     clock.sleep = lambda s: (holder["server"].cancel.set(), orig(s))[1]
@@ -1479,7 +1558,7 @@ def test_B1_a_denied_stream_is_never_later_reported_as_admitted():
     assert after.admitted is False and backend.calls == []
 
 
-class SlowBackend(CountingBackend):
+class SlowBackend(RecordingProvider):
     def complete(self, prompt):
         import time
         time.sleep(0.05)
@@ -1493,7 +1572,7 @@ class SlowBackend(CountingBackend):
 
 
 def test_B2_concurrent_streams_cannot_overspend_the_session_budget():
-    gateway, store, backend, _ = build(backend=SlowBackend())
+    gateway, store, backend, _ = build(backend=SlowBackend(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     for i in range(7):
         assert gateway.session_turn(s.session, "normal", f"t{i}", idempotency_key=f"t{i}").admitted
@@ -1513,7 +1592,7 @@ def test_B2_concurrent_streams_cannot_overspend_the_session_budget():
 
 
 def test_B3_concurrent_turns_with_one_idempotency_key_make_exactly_one_provider_call():
-    gateway, store, backend, _ = build(backend=SlowBackend())
+    gateway, store, backend, _ = build(backend=SlowBackend(**GATEWAY_PROVIDER_OUTPUT))
     s = gateway.open_session(request())
     outs, barrier = [], threading.Barrier(6)
 
@@ -1553,7 +1632,9 @@ def test_B5_failed_repair_sufficient_needs_a_valid_selection_like_issue_start(id
 def test_B5b_a_sufficient_result_that_says_retrieval_was_not_required_is_refused():
     gateway, store, backend, _ = build(producer=lambda e, r: sufficient_result(e, r, retrieval_required=False))
     out = gateway.invoke(request())
-    assert (out.admitted, out.reason) == (False, "result-contradicts-materiality") and backend.calls == []
+    # The shared R07 consumer now refuses the false retrieval claim before
+    # the gateway reaches its narrower materiality diagnostic.
+    assert (out.admitted, out.reason) == (False, "repository-r07-boundary-not-admitted") and backend.calls == []
 
 
 def test_B7_a_request_subclass_cannot_swap_the_prompt_after_the_receipt_is_bound():
@@ -1779,3 +1860,316 @@ def test_supervisor_missing_readiness_kills_and_reaps_child(monkeypatch, tmp_pat
             if child.poll() is None:
                 os.killpg(child.pid, signal.SIGKILL)
                 child.wait()
+
+
+def _hosted_privileged_pythonpath(service: Path) -> str:
+    """Pin only checkout import roots; never inherit a caller's PYTHONPATH.
+
+    The repo root is needed for 'scripts.agent_os_candidate_packet', imported
+    transitively while collecting the one-shot isolation test.
+    """
+    repository = service.parents[1]
+    return os.pathsep.join((str(repository), str(service / "src"),
+                            str(repository / "src")))
+
+
+def test_hosted_privileged_pythonpath_includes_repo_without_inheriting_loader_hooks(monkeypatch):
+    service = Path(__file__).resolve().parents[1]
+    repository = service.parents[1]
+    monkeypatch.setenv("PYTHONPATH", "/tmp/unsafe-inherited-import-hook")
+    assert _hosted_privileged_pythonpath(service).split(os.pathsep) == [
+        str(repository), str(service / "src"), str(repository / "src"),
+    ]
+    assert "/tmp/unsafe-inherited-import-hook" not in _hosted_privileged_pythonpath(service)
+
+
+def _run_one_shot_on_hosted_privileged_runner() -> None:
+    """Run the REAL isolated worker test, never downgrade a hosted skip to a pass.
+
+    GitHub-hosted Linux has passwordless sudo, but the aggregate suite runs as
+    an ordinary user. Isolate the single root test in a sanitized subprocess
+    and validate its independent JUnit result. No GitHub/provider credentials
+    are inherited by that child. Other environments retain the fail-closed
+    skip; the CI completeness gate decides whether a skip is permitted.
+    """
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
+    if (os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"):
+        pytest.skip("one-shot worker witness requires a qualified isolation host")
+    if shutil.which("sudo") is None:
+        pytest.fail("github-hosted-privileged-witness-sudo-missing")
+
+    service = Path(__file__).resolve().parents[1]
+    repo = service.parents[1]
+    # Keep the virtualenv entrypoint so the sanitized child still imports
+    # the pinned pytest and dependencies. Only the shared library path is base Python.
+    python = Path(sys.executable).absolute()
+    libdir = Path(sys.base_prefix) / "lib"
+    with tempfile.TemporaryDirectory(prefix="ckr6-privileged-junit-") as tmp:
+        junit = Path(tmp) / "one-shot-privileged.xml"
+        env_args = [
+            "PATH=/usr/bin:/bin",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1",
+            f"PYTHONPATH={_hosted_privileged_pythonpath(service)}",
+            "AOS_CKR6_CI_PRIVILEGED_WITNESS=1",
+        ]
+        if libdir.is_dir():
+            env_args.append(f"LD_LIBRARY_PATH={libdir}")
+        command = [
+            "sudo", "-n", "-H", "/usr/bin/env", "-i", *env_args,
+            str(python), "-m", "pytest", "-q", "-rs",
+            "-p", "no:cacheprovider", "-o", "addopts=",
+            str(Path(__file__).resolve()) + "::test_isolated_worker_one_shot_guidance_pilot",
+            f"--junitxml={junit}",
+        ]
+        try:
+            result = subprocess.run(
+                command, cwd=service, text=True, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, timeout=120, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            pytest.fail(f"privileged-witness-not-executed:{type(exc).__name__}")
+        assert result.returncode == 0, result.stdout[-6000:]
+        assert junit.is_file(), "privileged witness did not produce JUnit"
+        root = ET.parse(junit).getroot()
+        suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+        assert len(suites) == 1, "privileged witness JUnit shape invalid"
+        counts = suites[0].attrib
+        assert (int(counts.get("tests", -1)) == 1
+                and int(counts.get("failures", -1)) == 0
+                and int(counts.get("errors", -1)) == 0
+                and int(counts.get("skipped", -1)) == 0), (
+                    "privileged witness must execute exactly one passing test: "
+                    + str(counts)
+        )
+
+
+def test_hosted_privileged_witness_keeps_virtualenv_entrypoint(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+    import sys
+
+    python = tmp_path / "venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    monkeypatch.setattr(sys, "executable", str(python))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "github-hosted")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/sudo" if name == "sudo" else None)
+
+    def capture(command, **_):
+        assert command[command.index("-m") - 1] == str(python)
+        raise OSError("synthetic subprocess refusal")
+
+    monkeypatch.setattr(subprocess, "run", capture)
+    with pytest.raises(pytest.fail.Exception, match="privileged-witness-not-executed:OSError"):
+        _run_one_shot_on_hosted_privileged_runner()
+
+
+def _assert_privileged_witness_isolation_available(*, available: bool) -> None:
+    """A sanitized privileged child must fail explicitly, never recurse into a skip."""
+    if not available and os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
+        from agent_os_execution_service.ckr6_model_gateway import supervisor
+        pytest.fail(
+            "privileged-witness-isolation-unavailable:"
+            f"root={os.geteuid() == 0};"
+            f"unshare={hasattr(os, 'unshare')};"
+            f"worker-uid-mapped={supervisor._uid_mapped(supervisor._DEFAULT_WORKER_UID_START)}"
+        )
+
+
+def test_privileged_witness_capability_failure_is_not_skipped(monkeypatch):
+    """Never count an unavailable privileged worker as a skipped witness."""
+    monkeypatch.setenv("AOS_CKR6_CI_PRIVILEGED_WITNESS", "1")
+    with pytest.raises(pytest.fail.Exception, match="privileged-witness-isolation-unavailable"):
+        _assert_privileged_witness_isolation_available(available=False)
+    _assert_privileged_witness_isolation_available(available=True)
+
+
+def test_isolated_worker_one_shot_guidance_pilot(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_model_gateway import supervisor
+    from test_ckr6_production_e2e import assert_observation_and_worker_requests, stage_worker_script
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import meta
+
+    if os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
+        assert os.geteuid() == 0, "privileged child marker without root"
+        # The dropped UID must be able to traverse the worker interpreter path.
+        assert os.path.isfile("/usr/bin/python3")
+        monkeypatch.setattr(sys, "executable", "/usr/bin/python3")
+    available = supervisor.isolation_available()
+    _assert_privileged_witness_isolation_available(available=available)
+    if not available:
+        return _run_one_shot_on_hosted_privileged_runner()
+    # Isolate test allocator state; the production host and spawner are unmodified.
+    monkeypatch.setattr(supervisor, "_DEFAULT_ALLOCATOR", make_allocator())
+    source = r"""
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from worker_client import GatewayClient
+client = GatewayClient(int(os.environ["AOS_GATEWAY_FD"]))
+first, repeat = client.invoke(), client.invoke()
+print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
+                  "admitted": first["admitted"], "repeat": repeat["reason"],
+                  "env_keys": sorted(os.environ)}))
+"""
+    worker_uids = set()
+    with tempfile.TemporaryDirectory(prefix="aos-host-witness-") as directory:
+        stage = Path(directory)
+        stage.chmod(0o755)  # synthetic worker files only; config stays in the private fixture
+        script = stage_worker_script(stage / "worker.py", source)
+        for file in stage.iterdir():
+            file.chmod(0o644)
+        for match in (True, False):
+            case = tmp_path / str(match)
+            case.mkdir()
+            rows = [lesson()] if match else []
+            with production(case, rows=rows) as (service, sim, provider, *_):
+                host = service.host()
+                task = meta(task_id=f"witness-{match}")
+                session = host.start_task(task)
+                assert session.observation.reason == "result-consumed"
+                assert session.observation.completed_no_match is not match
+                assert sim.posts == 1
+                proc, _ = host.spawn_worker(
+                    task.task_id, [sys.executable, "-I", str(script)], prompt_binding="Check the exact task.")
+                try:
+                    stdout, stderr = proc.communicate(timeout=60)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+                    pytest.fail("isolated host worker timed out")
+                assert proc.returncode == 0, stderr.decode()
+                seen = json.loads(stdout)
+                assert seen["uid"] == seen["euid"] == seen["gid"] == proc.aos_uid
+                assert seen["uid"] not in {0, os.geteuid(), *worker_uids}
+                worker_uids.add(seen["uid"])
+                assert {"PATH", "AOS_GATEWAY_FD"} <= set(seen["env_keys"]) <= {"PATH", "AOS_GATEWAY_FD", "LC_CTYPE"}
+                assert seen["admitted"] is match and seen["repeat"] == "one-shot-pilot-already-used"
+                assert_observation_and_worker_requests(sim, service, session.observation)
+                assert len(provider.prompts) == int(match)
+                composed = [event["context_sha256"] for event in service.gateway.trace_log
+                            if event["event"] == "advisory-guidance-composed"]
+                assert composed == [sha256_text(prompt) for prompt in provider.prompts]
+
+
+def test_rpc_one_shot_requires_configured_guidance_and_host_bound_prompt():
+    from agent_os_execution_service.ckr6_model_gateway.rpc import GatewayRpcServer
+
+    clock, github = env([lesson()])
+    provider = RecordingProvider()
+    unconfigured = ModelGateway(github, provider, config=CFG, clock=clock, sleep=clock.sleep)
+    with pytest.raises(ValueError, match="^one-shot-pilot-requires-guidance$"):
+        GatewayRpcServer(unconfigured, issue_start(), one_shot_pilot=True)
+    configured, _, _ = guidance_gateway([lesson()], fetch=selected_reader([lesson()]))
+    with pytest.raises(ValueError, match="^one-shot-pilot-requires-bound-issue-start$"):
+        GatewayRpcServer(configured, issue_start(prompt=""), one_shot_pilot=True)
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_rpc_one_shot_keeps_the_host_binding_and_is_single_use(matches):
+    rows = [lesson()] if matches else [
+        notion_row(9, title="Unrelated deployment lesson", area="Automation", learning_type="Deployment lesson")
+    ]
+    gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
+    task = issue_start(prompt="Verify the bound scheduler task.")
+    _, client = rpc_pair(gateway, task, one_shot_pilot=True)
+    try:
+        assert client.open()["reason"] == "one-shot-pilot-only"
+        assert client.raw({"method": "invoke", "prompt": "Unbound sample."})["reason"] == "bad-frame"
+        assert provider.prompts == [] and github.posts == 0
+        outcome = client.invoke()
+        assert outcome["admitted"] is matches
+        assert outcome["output"] == ("model-output-1" if matches else None)
+        assert client.invoke()["reason"] == "one-shot-pilot-already-used"
+    finally:
+        client._file.close()
+        client._sock.close()
+
+    assert github.posts == 1
+    if matches:
+        prompt, = provider.prompts
+        assert prompt.endswith("TASK:\n" + task.prompt)
+        event, = [event for event in gateway.trace_log if event["event"] == "advisory-guidance-composed"]
+        assert event["context_sha256"] == sha256_text(prompt)
+    else:
+        assert provider.prompts == []
+
+
+def test_rpc_one_shot_does_not_send_unadorned_prompt_when_guidance_not_needed():
+    rows = []  # completed empty snapshot, not an unverified nonmatch
+    gateway, provider, _ = guidance_gateway(rows, fetch=selected_reader(rows))
+    task = issue_start(prompt="Fix a typo.").with_(
+        task_reference="Fix a typo.", known_knowledge_refs=(), capability_keywords=(), ecosystem_hints=(),
+    )
+    _, client = rpc_pair(gateway, task, one_shot_pilot=True)
+    try:
+        assert client.invoke()["reason"] == "one-shot-pilot-guidance-required"
+    finally:
+        client._file.close()
+        client._sock.close()
+    assert provider.prompts == []
+    assert gateway.stats.receipts_issued == 0
+
+
+def test_stream_observer_reports_success_after_completion_event():
+    gateway, store, backend, _ = build()
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    assert list(gateway.invoke_stream(request())) == ["a", "b", "c"]
+    assert seen[-1]["reason"] == "stream-finished" and seen[-1]["admitted"] is True
+    assert seen[-1]["invocation_id"] == request().invocation_id
+    assert any(item["event"] == "model-stream-completed" for item in seen[-1]["events"])
+
+
+def test_stream_observer_reports_failure_after_partial_provider_exception():
+    class Flaky(RecordingProvider):
+        def stream(self, prompt):
+            self.calls.append(prompt)
+            yield "partial"
+            raise ConnectionError("failed")
+    gateway, store, backend, _ = build(backend=Flaky())
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    with pytest.raises(StopBoundary, match="stream-aborted-no-retry"):
+        list(gateway.invoke_stream(request()))
+    assert seen[-1]["reason"] == "stream-aborted-no-retry" and seen[-1]["admitted"] is False
+    assert not any(item["event"] == "model-stream-completed" for item in seen[-1]["events"])
+
+
+def test_stream_cleanup_failure_is_not_reported_as_completion():
+    class FailingCleanup:
+        def __iter__(self):
+            return iter(("last chunk",))
+
+        def close(self):
+            raise OSError("cannot close stream")
+
+    class CleanupBackend(RecordingProvider):
+        def stream(self, prompt):
+            self.calls.append(prompt)
+            return FailingCleanup()
+
+    gateway, _, backend, _ = build(backend=CleanupBackend())
+    seen = []
+    gateway._observer = lambda **kw: seen.append(kw)
+    stream = gateway.invoke_stream(request())
+    assert next(stream) == "last chunk"
+    with pytest.raises((StopBoundary, OSError)) as failure:
+        next(stream)
+    assert len(backend.calls) == 1
+    assert [(row["admitted"], row["reason"]) for row in seen] == [
+        (False, "stream-aborted-no-retry"),
+    ]
+    assert isinstance(failure.value, StopBoundary)
+    assert failure.value.reason == "stream-aborted-no-retry"
+    terminal = [e["event"] for e in seen[0]["events"] if e["event"].startswith("model-stream-")]
+    assert terminal == ["model-stream-started", "model-stream-failed-after-partial"]

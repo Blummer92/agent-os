@@ -376,3 +376,10 @@ def test_direct_construction_preserves_existing_outcome_consistency_rules() -> N
                 reason_codes=("state.merged", "candidate.none-eligible"),
             )
         )
+
+
+def test_post_pr_repository_malformed_error_text_is_stable():
+    from scripts.agent_os_issue_acceptance.post_pr_state_audit import _repository
+    with pytest.raises(ValueError) as error:
+        _repository("owner/repo/extra")
+    assert str(error.value) == "repository is malformed"

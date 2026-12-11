@@ -114,13 +114,13 @@ def test_omitted_materiality_is_reported_as_inferred_never_silent():
         capability_keywords=("ckr6",), execute_read=reader([]),
     )
     assert result["lesson_retrieval_status"] == "not-needed"
-    assert result["materiality_source"] == "inferred-not-material"
-    assert "coding-knowledge-materiality:inferred-not-material" in result["handoff_projection"]["known_facts"]
+    assert result["materiality_source"] == "independent-assessment-required"
+    assert "coding-knowledge-materiality:independent-assessment-required" in result["handoff_projection"]["known_facts"]
     asserted = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os", issue_number=3418, task_reference="issue:#3418",
         specialized_knowledge_required=False, execute_read=reader([]),
     )
-    assert asserted["materiality_source"] == "caller-asserted-not-material"
+    assert asserted["materiality_source"] == "independent-assessment-required"
 
 
 def test_bridge_result_carries_revision_provenance(monkeypatch):
@@ -383,7 +383,14 @@ def test_metrics_empty_input_reports_version_without_snapshot():
 
 
 def _comment(comment_id, body):
-    return {"id": comment_id, "body": body}
+    # Real GitHub records always carry server-assigned authorship and timestamps; CKR v2 metrics
+    # trust only the CKR6 producer for results and the owner for receipts.
+    if body.startswith("<!-- agent-os-ckr6-result:v1 -->"):
+        user = {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}
+    else:
+        user = {"login": "Blummer92", "id": 32861845, "type": "User"}
+    stamp = "2026-11-25T12:00:00Z"
+    return {"id": comment_id, "body": body, "user": user, "created_at": stamp, "updated_at": stamp}
 
 
 def test_metrics_count_only_valid_deduplicated_receipts_and_expose_signals():

@@ -19,20 +19,15 @@ Scheduler admission.
 
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from scripts.agent_os_execution_checkpoint import identity
 from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
 from scripts.agent_os_execution_checkpoint.store import (
-    CheckpointStoreCapacityExceeded,
     CheckpointStoreIntegrityConflict,
-    CheckpointStoreUnavailable,
-    _atomic_write,
-    _ensure_dir,
-    _existing_records_footprint,
-    _reject_symlink,
+    _append_bounded_record,
+    _load_bounded_json_record,
 )
 
 from .executor_routing import ExecutorHandoff
@@ -40,8 +35,6 @@ from .executor_routing import ExecutorHandoff
 MAX_EXECUTOR_HANDOFF_BYTES = 64 * 1024
 MAX_EXECUTOR_HANDOFFS = 4096
 MAX_EXECUTOR_HANDOFF_STORE_BYTES = 64 * 1024 * 1024
-
-_EXECUTOR_HANDOFF_ID_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 
 
 class ExecutorHandoffNotFound(LookupError):
@@ -56,20 +49,16 @@ class AppendExecutorHandoffOutcome:
 
 
 def _canonical_handoff_id(value: object) -> str:
-    if type(value) is not str or not _EXECUTOR_HANDOFF_ID_RE.fullmatch(value):
+    try:
+        return identity.canonical_handoff_id(value)
+    except (TypeError, ValueError):
         raise TypeError(
             "handoff_id must be the canonical executor-handoff:<64-lowercase-hex> identity"
-        )
-    return value
+        ) from None
 
 
 def _executor_handoff_directory(store_root: Path | str) -> Path:
     return Path(store_root) / "executor-handoffs"
-
-
-def _filename_for_handoff_id(handoff_id: str) -> str:
-    canonical = _canonical_handoff_id(handoff_id)
-    return f"{canonical.rsplit(':', 1)[-1]}.json"
 
 
 def append_executor_handoff(
@@ -80,23 +69,16 @@ def append_executor_handoff(
     if type(handoff) is not ExecutorHandoff:
         raise TypeError("handoff must be an exact ExecutorHandoff")
     directory = _executor_handoff_directory(store_root)
-    _reject_symlink(directory)
-    _ensure_dir(directory)
-    filename = _filename_for_handoff_id(handoff.handoff_id)
+    filename = identity.handoff_filename(_canonical_handoff_id(handoff.handoff_id))
     payload = canonical_json_bytes(handoff.to_dict())
-    if len(payload) > MAX_EXECUTOR_HANDOFF_BYTES:
-        raise CheckpointStoreCapacityExceeded(
-            "executor handoff exceeds the per-record size bound"
-        )
-    destination = directory / filename
-    if not destination.exists():
-        count, total_bytes = _existing_records_footprint(directory)
-        if (
-            count + 1 > MAX_EXECUTOR_HANDOFFS
-            or total_bytes + len(payload) > MAX_EXECUTOR_HANDOFF_STORE_BYTES
-        ):
-            raise CheckpointStoreCapacityExceeded("executor handoff store is at capacity")
-    path, already_present = _atomic_write(directory, filename, payload)
+    path, already_present = _append_bounded_record(
+        directory, filename, payload,
+        max_record_bytes=MAX_EXECUTOR_HANDOFF_BYTES,
+        max_records=MAX_EXECUTOR_HANDOFFS,
+        max_store_bytes=MAX_EXECUTOR_HANDOFF_STORE_BYTES,
+        oversized_message="executor handoff exceeds the per-record size bound",
+        capacity_message="executor handoff store is at capacity",
+    )
     return AppendExecutorHandoffOutcome(
         handoff_id=handoff.handoff_id, path=path, already_present=already_present
     )
@@ -107,23 +89,14 @@ def load_executor_handoff(store_root: Path | str, handoff_id: str) -> ExecutorHa
 
     canonical = _canonical_handoff_id(handoff_id)
     directory = _executor_handoff_directory(store_root)
-    _reject_symlink(directory)
-    path = directory / _filename_for_handoff_id(canonical)
-    _reject_symlink(path)
-    try:
-        payload = path.read_bytes()
-    except FileNotFoundError as exc:
-        raise ExecutorHandoffNotFound(canonical) from exc
-    except OSError as exc:
-        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
-    if len(payload) > MAX_EXECUTOR_HANDOFF_BYTES:
-        raise CheckpointStoreIntegrityConflict("executor handoff exceeds the bounded size")
-    try:
-        decoded = json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise CheckpointStoreIntegrityConflict(
-            "executor handoff is not valid UTF-8 JSON"
-        ) from exc
+    filename = identity.handoff_filename(canonical)
+    decoded = _load_bounded_json_record(
+        directory, filename, canonical,
+        not_found_type=ExecutorHandoffNotFound,
+        max_record_bytes=MAX_EXECUTOR_HANDOFF_BYTES,
+        oversized_message="executor handoff exceeds the bounded size",
+        malformed_message="executor handoff is not valid UTF-8 JSON",
+    )
     try:
         handoff = ExecutorHandoff.from_dict(decoded)
     except (TypeError, ValueError) as exc:
@@ -131,9 +104,5 @@ def load_executor_handoff(store_root: Path | str, handoff_id: str) -> ExecutorHa
     if handoff.handoff_id != canonical:
         raise CheckpointStoreIntegrityConflict(
             "persisted executor handoff does not match requested handoff identity"
-        )
-    if path.name != _filename_for_handoff_id(handoff.handoff_id):
-        raise CheckpointStoreIntegrityConflict(
-            "handoff-keyed filename does not match executor handoff identity"
         )
     return handoff

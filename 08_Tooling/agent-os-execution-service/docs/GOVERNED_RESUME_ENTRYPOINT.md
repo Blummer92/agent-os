@@ -42,16 +42,53 @@ executor/validator adapters, cancellation probe) is an existing canonical
 protocol implementation supplied by the caller; this function performs no
 reconstruction or dispatch logic of its own and invents no adapter.
 
+One handoff executes the Pilot at most once across sequential deliveries.
+`run_governed_resume` consults an optional completion store bound on
+`GovernedResumeBindings` (`completion_store`, default `None`): a completed
+receipt for the handoff returns blocked `invocation-already-completed`
+without dispatching, and a completed dispatch records its receipt
+afterwards. In production the Pilot runs validation-only
+(`ConcreteRuntimeConfiguration.bind_candidate` hardcodes
+`execution_mode="validation-only"`; the standard-mode executor is never
+bound on this path), so what the receipt dedups is duplicate validation-only
+execution — lease acquisition, git-worktree workspace creation, and the
+frozen test commands — not duplicate executor execution. The
+post-completion race is closed by a durable execution claim: a delivery
+publishes a claim under `invocations/claims/` before dispatching, and a
+second delivery that finds another delivery's claim waits up to
+`claim_wait_seconds` (default 5s) for the receipt instead of dispatching;
+a completed dispatch records its receipt while still holding the claim,
+then releases it. Failed, quarantined, or blocked runs release the claim
+and record nothing, so explicitly failed attempts stay retryable. If the
+receipt cannot be recorded after completed work, the claim remains and the
+completed result is reported with `completion-receipt-unrecorded`.
+A waiting delivery never replaces another delivery's claim just because
+`claim_wait_seconds` elapsed; an exception or crash can leave an
+orphaned claim needing evidence-backed operator recovery. This avoids
+automatic duplicate validation, but exactly-once is not claimed. The
+production bootstrap binds the store from the checkpoint store root
+(`$AGENT_OS_CHECKPOINT_STORE_ROOT/invocations/receipts/` plus the sibling
+`claims/`) and probe-verifies it writable at binding time — a permanently
+broken store fails binding before any execution instead of silently
+running without dedup (see `GOVERNED_RESUME_RECEIPT_RECOVERY.md` for the
+operator runbook); bindings without a store preserve the previous
+behavior. A record failure after a completed run never misreports the
+run: it is surfaced as `completion-receipt-unrecorded` in the evidence
+and on stderr with the store path, and its claim is retained to prevent
+automatic re-execution. A pilot input naming more than one issue cannot
+be receipted (a receipt requires exactly one issue), so such a
+completed run leaves no receipt, remains claimed pending reconciliation,
+and is marked `completion-receipt-unrecorded`.
+
 AOS-GCE1 (#1217) now gives normal installed execution its production default.
 When `bindings` is omitted, `main()` validates the immutable handoff ID and then
 calls `production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff(...)`.
 That factory reconstructs only the canonical evidence required to instantiate
 the existing #1319 `ProductionHostBootstrap`, then returns the existing #1287
 production bindings. Explicit injected bindings remain unchanged for tests and
-governed callers. `_no_host_composition_bindings` remains the explicit
-fail-closed no-host-composition path, and unavailable or invalid production host
-composition is surfaced through that same fail-closed contract with zero
-Scheduler dispatch. See `PRODUCTION_GOVERNED_RESUME_FACTORY.md` for the exact
+governed callers. Unavailable or invalid production host composition is
+surfaced through the established `host-supplied` fail-closed diagnostic with
+zero Scheduler dispatch. See `PRODUCTION_GOVERNED_RESUME_FACTORY.md` for the exact
 #1217 evidence binding and rollback.
 
 ## Installation contract
@@ -87,7 +124,9 @@ admits, which is not known until after admission. So this module builds
 (`HostCurrentInvocationSources`, `CanonicalCurrentInvocationResolver`,
 `load_invocation_descriptor`); `dispatch` builds the concrete adapters via
 `build_concrete_runtime_adapters` only once an admitted `pilot_input` exists,
-then calls `run_single_issue_pilot` exactly once.
+then calls `run_single_issue_pilot` once for that delivery (the at-most-once
+guarantee across deliveries is the completion receipt + execution claim,
+not this call shape).
 
 The checkpoint store root comes only from `AGENT_OS_CHECKPOINT_STORE_ROOT`
 (no default, no caller override), matching the existing hook-adapter
@@ -218,3 +257,33 @@ focused tests, this section, the `scripts.agent_os_candidate_packet_live_input`
 packaging entry, and the CHANGELOG record. Leave #1303, #1287, #1320, #1300,
 #1238, #1218/#1253, Scheduler leases, checkpoint evidence, and external
 resources unchanged.
+
+## CKR6-protected production coding boundary
+
+The fixed governed-resume entrypoint is **validation-only**. Standard-mode
+coding handoffs return `blocked` with reason
+`ckr6-protected-scheduler-required` before completion claims and before
+process-executor dispatch. Production composition independently refuses
+non-validation-only mode for direct callers. The legacy Pilot path is not an
+alternative coding authority.
+
+Coding instead goes through the existing `agent-os-ckr6-prewrite.yml`
+workflow and its protected Scheduler Executor, with exact-head CKR6 producer
+verification, a durable claim and an independent recheck before provider
+invocation. The existing `ckr6_model_gateway.ModelGateway` can compose
+verified selected lesson guidance into its provider prompt; a real protected
+provider and runner must still be provisioned and tested before claiming
+runtime delivery. Direct GitHub MCP write capability requires separate
+host-level restrictions; these Python checks do not control GitHub credentials.
+
+
+### Fail-closed legacy mode guard
+
+The public entrypoint and its direct-composition helper accept only an
+explicit `validation-only` pilot execution mode. Missing, unknown and `standard`
+modes are denied **before** any completion claim, worker launch or mutation;
+callers cannot bypass this by invoking the composed dispatch directly. The
+legacy validation/recovery fixtures remain intact and explicitly designate
+validation-only inputs. The protected `agent-os-ckr6-prewrite.yml` Scheduler
+path, not this legacy Pilot, owns coding; its runner, separate publisher and
+model provider still require independent qualification and installation.

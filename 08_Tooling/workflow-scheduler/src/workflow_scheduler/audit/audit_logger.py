@@ -1,10 +1,19 @@
 """Audit logger for task and workflow state transitions."""
 
+from copy import deepcopy
 from dataclasses import dataclass, asdict
+import json
 from typing import Any, Dict, List, Optional
 
 from workflow_scheduler.models import Task, TaskStatus, WorkflowPlan, WorkflowStatus
 from workflow_scheduler.time_utils import utc_now, utc_storage_string
+
+
+_AUDIT_ENVELOPE_VERSION_KEY = "__workflow_scheduler_audit_envelope_version__"
+
+
+class AuditHistoryError(ValueError):
+    """Persisted audit data cannot be decoded without losing evidence."""
 
 
 @dataclass
@@ -22,6 +31,71 @@ class AuditEvent:
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return asdict(self)
+
+    def to_record_details(self) -> Dict[str, Any]:
+        """Encode the versioned envelope for durable audit history."""
+        return {_AUDIT_ENVELOPE_VERSION_KEY: 1, **self.to_dict()}
+
+    @classmethod
+    def from_record(cls, record: Dict[str, Any]) -> "AuditEvent":
+        """Restore a logger envelope or legacy raw details without rewriting it."""
+        try:
+            payload = json.loads(record["details"])
+            timestamp = record["timestamp"]
+            identity = {key: record[key] for key in ("event_type", "task_id", "workflow_id")}
+        except (KeyError, TypeError, ValueError) as exc:
+            raise AuditHistoryError("Invalid persisted audit details") from exc
+        if not isinstance(payload, dict):
+            raise AuditHistoryError("Persisted audit details must be an object")
+
+        status_before = status_after = None
+        fields = cls.__dataclass_fields__.keys()
+        if _AUDIT_ENVELOPE_VERSION_KEY in payload:
+            # New records are explicitly marked, so missing fields cannot be
+            # reinterpreted as opaque legacy details.
+            if (type(payload[_AUDIT_ENVELOPE_VERSION_KEY]) is not int
+                    or payload[_AUDIT_ENVELOPE_VERSION_KEY] != 1):
+                raise AuditHistoryError("Unsupported persisted audit event envelope version")
+            decoded = {
+                key: value for key, value in payload.items()
+                if key != _AUDIT_ENVELOPE_VERSION_KEY
+            }
+            is_envelope = True
+        else:
+            decoded = payload
+            # Earlier versions wrote unmarked seven-field AuditEvent objects.
+            # A complete or nearly complete signature may be a damaged old
+            # envelope; a legacy details object with an unrelated event_type
+            # must remain opaque even when it contains six or seven names.
+            is_envelope = (
+                len(fields & payload.keys()) >= len(fields) - 1
+                and payload.get("event_type") == identity["event_type"]
+            )
+
+        if is_envelope:
+            if (
+                decoded.keys() != fields
+                or any(decoded[key] != value for key, value in identity.items())
+                or not isinstance(decoded["timestamp"], str)
+                or not isinstance(decoded["details"], dict)
+                or any(
+                    decoded[key] is not None and not isinstance(decoded[key], str)
+                    for key in ("status_before", "status_after")
+                )
+            ):
+                raise AuditHistoryError("Invalid persisted audit event envelope")
+            timestamp = decoded["timestamp"]
+            status_before = decoded["status_before"]
+            status_after = decoded["status_after"]
+            payload = decoded["details"]
+
+        return cls(
+            timestamp=timestamp,
+            status_before=status_before,
+            status_after=status_after,
+            details=payload,
+            **identity,
+        )
 
 
 class AuditLogger:
@@ -46,24 +120,31 @@ class AuditLogger:
         details: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Internal logging method."""
+        workflow_id = workflow.workflow_id if workflow is not None else None
+        if task is not None:
+            if not task.workflow_id:
+                raise ValueError("Task audit event requires a workflow ID")
+            if workflow is not None and workflow_id != task.workflow_id:
+                raise ValueError("Task and workflow audit identities disagree")
+            workflow_id = task.workflow_id
+
         event = AuditEvent(
             timestamp=utc_storage_string(utc_now()),
             event_type=event_type,
             task_id=task.id if task else None,
-            workflow_id=workflow.workflow_id if workflow else None,
+            workflow_id=workflow_id,
             status_before=status_before,
             status_after=status_after,
-            details=details or {},
+            details=deepcopy(details) if details is not None else {},
         )
-        self.events.append(event)
-
-        if self.repository:
+        if self.repository is not None:
             self.repository.log_event(
                 event_type=event_type,
                 task_id=event.task_id,
                 workflow_id=event.workflow_id,
-                details=event.to_dict(),
+                details=event.to_record_details(),
             )
+        self.events.append(event)
 
     def log_task_created(self, task: Task) -> None:
         """Log task creation."""
@@ -353,10 +434,13 @@ class AuditLogger:
         )
 
     def get_events(self, task_id: Optional[str] = None, workflow_id: Optional[str] = None) -> List[AuditEvent]:
-        """Retrieve audit events."""
+        """Read durable history in chronological order, or the memory-only log."""
+        if self.repository is not None:
+            records = self.repository.get_audit_log(workflow_id=workflow_id, task_id=task_id)
+            return [AuditEvent.from_record(record) for record in reversed(records)]
         events = self.events
         if task_id:
             events = [e for e in events if e.task_id == task_id]
         if workflow_id:
             events = [e for e in events if e.workflow_id == workflow_id]
-        return events
+        return deepcopy(events)

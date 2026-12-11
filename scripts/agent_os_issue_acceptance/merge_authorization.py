@@ -380,6 +380,42 @@ class PullRequestMergeEvidence:
         object.__setattr__(self, "evidence_id", expected)
 
 
+def _validate_merge_binding_identity(binding: Any) -> None:
+        _repository(binding.repository)
+        _positive_int(binding.pull_request_number, "pull_request_number")
+        _sha40(binding.exact_head_sha, "exact_head_sha")
+        _text(binding.target_base_branch, "target_base_branch")
+        _base_identity(binding.base_sha_or_evidence_id)
+        if binding.permitted_merge_method not in _MERGE_METHODS:
+            raise ValueError("unsupported permitted_merge_method")
+
+
+def _validate_merge_binding_common_fields(binding: Any) -> None:
+    """Validate and canonicalize the common tail without merging v1/v2 authority."""
+    _sha256(binding.changed_scope_fingerprint, "changed_scope_fingerprint")
+    object.__setattr__(
+        binding, "allowed_files", _strings(binding.allowed_files, "allowed_files")
+    )
+    object.__setattr__(
+        binding, "forbidden_paths", _strings(binding.forbidden_paths, "forbidden_paths")
+    )
+    object.__setattr__(
+        binding, "required_tests", _strings(binding.required_tests, "required_tests")
+    )
+    object.__setattr__(
+        binding, "required_check_evidence", _checks(binding.required_check_evidence)
+    )
+    if not isinstance(binding.review_evidence, MergeReviewEvidence):
+        raise TypeError("review_evidence must be MergeReviewEvidence")
+    _sha256(binding.pr_metadata_sha256, "pr_metadata_sha256")
+    object.__setattr__(
+        binding, "closure_admission_ids",
+        _closure_admission_ids(binding.closure_admission_ids),
+    )
+    if binding.draft_ready_state not in {"draft", "ready"}:
+        raise ValueError("draft_ready_state is unsupported")
+
+
 @dataclass(frozen=True, slots=True)
 class MergeAuthorizationBinding:
     repository: str
@@ -404,13 +440,7 @@ class MergeAuthorizationBinding:
     draft_ready_state: Literal["draft", "ready"]
 
     def __post_init__(self) -> None:
-        _repository(self.repository)
-        _positive_int(self.pull_request_number, "pull_request_number")
-        _sha40(self.exact_head_sha, "exact_head_sha")
-        _text(self.target_base_branch, "target_base_branch")
-        _base_identity(self.base_sha_or_evidence_id)
-        if self.permitted_merge_method not in _MERGE_METHODS:
-            raise ValueError("unsupported permitted_merge_method")
+        _validate_merge_binding_identity(self)
         _matches(self.approval_id, _APPROVAL_ID_RE, "approval_id")
         _matches(self.approval_revision, _APPROVAL_REVISION_RE, "approval_revision")
         _matches(
@@ -424,34 +454,7 @@ class MergeAuthorizationBinding:
             _PROJECTION_ID_RE,
             "approved_execution_projection_id",
         )
-        _sha256(self.changed_scope_fingerprint, "changed_scope_fingerprint")
-        object.__setattr__(
-            self, "allowed_files", _strings(self.allowed_files, "allowed_files")
-        )
-        object.__setattr__(
-            self,
-            "forbidden_paths",
-            _strings(self.forbidden_paths, "forbidden_paths"),
-        )
-        object.__setattr__(
-            self, "required_tests", _strings(self.required_tests, "required_tests")
-        )
-        object.__setattr__(
-            self,
-            "required_check_evidence",
-            _checks(self.required_check_evidence),
-        )
-        if not isinstance(self.review_evidence, MergeReviewEvidence):
-            raise TypeError("review_evidence must be MergeReviewEvidence")
-        _sha256(self.pr_metadata_sha256, "pr_metadata_sha256")
-        object.__setattr__(
-            self,
-            "closure_admission_ids",
-            _closure_admission_ids(self.closure_admission_ids),
-        )
-        if self.draft_ready_state not in {"draft", "ready"}:
-            raise ValueError("draft_ready_state is unsupported")
-
+        _validate_merge_binding_common_fields(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,35 +484,8 @@ class MergeAuthorizationBindingV2:
     draft_ready_state: Literal["draft", "ready"]
 
     def __post_init__(self) -> None:
-        _repository(self.repository)
-        _positive_int(self.pull_request_number, "pull_request_number")
-        _sha40(self.exact_head_sha, "exact_head_sha")
-        _text(self.target_base_branch, "target_base_branch")
-        _base_identity(self.base_sha_or_evidence_id)
-        if self.permitted_merge_method not in _MERGE_METHODS:
-            raise ValueError("unsupported permitted_merge_method")
-        _sha256(self.changed_scope_fingerprint, "changed_scope_fingerprint")
-        object.__setattr__(
-            self, "allowed_files", _strings(self.allowed_files, "allowed_files")
-        )
-        object.__setattr__(
-            self, "forbidden_paths", _strings(self.forbidden_paths, "forbidden_paths")
-        )
-        object.__setattr__(
-            self, "required_tests", _strings(self.required_tests, "required_tests")
-        )
-        object.__setattr__(
-            self, "required_check_evidence", _checks(self.required_check_evidence)
-        )
-        if not isinstance(self.review_evidence, MergeReviewEvidence):
-            raise TypeError("review_evidence must be MergeReviewEvidence")
-        _sha256(self.pr_metadata_sha256, "pr_metadata_sha256")
-        object.__setattr__(
-            self, "closure_admission_ids",
-            _closure_admission_ids(self.closure_admission_ids),
-        )
-        if self.draft_ready_state not in {"draft", "ready"}:
-            raise ValueError("draft_ready_state is unsupported")
+        _validate_merge_binding_identity(self)
+        _validate_merge_binding_common_fields(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -789,25 +765,7 @@ def build_merge_authorization_candidate_from_pr(
         if decision_time < _timestamp(prior.decision_at, "prior decision_at"):
             raise ValueError("replacement cannot predate prior authorization")
         prior_id = prior.authorization_id
-    binding = MergeAuthorizationBindingV2(
-        repository=pr.repository,
-        pull_request_number=pr.pull_request_number,
-        exact_head_sha=pr.head_sha,
-        target_base_branch=pr.base_branch,
-        base_sha_or_evidence_id=pr.base_sha_or_evidence_id,
-        permitted_merge_method=pr.proposed_merge_method,
-        changed_scope_fingerprint=pr.changed_scope_fingerprint,
-        allowed_files=pr.allowed_files,
-        forbidden_paths=pr.forbidden_paths,
-        required_tests=pr.required_tests,
-        required_check_evidence=pr.required_checks,
-        review_evidence=pr.review_evidence,
-        pr_metadata_sha256=pr.pr_metadata_sha256,
-        closure_admission_ids=tuple(
-            sorted(admission.admission.result_id for admission in pr.closure_admissions)
-        ),
-        draft_ready_state="draft" if pr.draft else "ready",
-    )
+    binding = _current_merge_binding(pr)
     return MergeAuthorizationRecord(
         schema_version=MERGE_AUTHORIZATION_CURRENT_SCHEMA_VERSION,
         authorization_id="",
@@ -972,7 +930,7 @@ def evaluate_merge_authorization_applicability(
         # identity can supply authority in the merge-specific v1.2 contract.
         # The caller must separately authenticate the record's source.
         try:
-            current_binding = _current_merge_binding(current_pr, authorization.binding)
+            current_binding = _current_merge_binding(current_pr)
             changed = _changed_bindings(authorization.binding, current_binding)
             reasons, details = _eligibility_reasons(current_pr)
             reasons.update(_reason_codes(invalidation_events))
@@ -1325,9 +1283,8 @@ def _native_aggregate_present(pr: PullRequestMergeEvidence) -> bool:
 
 def _current_merge_binding(
     pr: PullRequestMergeEvidence,
-    prior: MergeAuthorizationBindingV2,
 ) -> MergeAuthorizationBindingV2:
-    """Rebind current PR facts to the exact owner-authorized v1.2 scope."""
+    """Build the canonical v1.2 binding from exact current PR facts."""
     return MergeAuthorizationBindingV2(
         repository=pr.repository,
         pull_request_number=pr.pull_request_number,
@@ -1354,7 +1311,7 @@ def _binding_from_pr_and_record(
     prior: MergeAuthorizationBinding | MergeAuthorizationBindingV2,
 ) -> MergeAuthorizationBinding | MergeAuthorizationBindingV2:
     if type(prior) is MergeAuthorizationBindingV2:
-        return _current_merge_binding(pr, prior)
+        return _current_merge_binding(pr)
     return MergeAuthorizationBinding(
         repository=pr.repository,
         pull_request_number=pr.pull_request_number,

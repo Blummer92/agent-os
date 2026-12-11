@@ -16,14 +16,18 @@ insufficient result must block, not admit.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import COMPLETE_ASSESSMENT_NOT_NEEDED_REASON
+from agent_os_execution_service import ckr6_mutation_gate
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_github_reader import (GitHubIssueCommentReader, GitHubIssueCommentReadUnavailable)
 from agent_os_execution_service.ckr6_mutation_gate import (
     ADMITTED,
     BOUNDARY_BLOCKED,
+    EVENT_INVALID,
     HEAD_PROPOSAL_UNPROVEN,
     ISSUE_LINK_AMBIGUOUS,
     ISSUE_LINK_MISSING,
@@ -117,11 +121,20 @@ def _gate(issue_comments, pr_number=None, pr_comments=(), issue_number=ISSUE):
 def test_not_needed_result_admits():
     decision = _gate([_request_record(), _comment(_result(status="not-needed",
         substantial_hypothesis_admissible=True, selected_lesson_ids=[], selected_lessons=[],
-        reason_codes=["knowledge-not-needed"], notion_read_performed=False, retrieval_required=False))])
+        reason_codes=[COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+        materiality_source="independent-assessment-required"))])
     assert decision.admitted is True
     assert decision.reason_code == ADMITTED
     assert decision.operation == "issue-start"
     assert decision.request_comment_id == REQUEST_ID
+
+
+def test_legacy_zero_read_not_needed_result_does_not_admit():
+    # #4254: a caller-opt-out/zero-read not-needed is stale evidence.
+    decision = _gate([_request_record(), _comment(_result(status="not-needed",
+        substantial_hypothesis_admissible=True, selected_lesson_ids=[], selected_lessons=[],
+        reason_codes=["knowledge-not-needed"], notion_read_performed=False, retrieval_required=False))])
+    assert decision.admitted is False
 
 
 def test_sufficient_result_with_lessons_admits():
@@ -820,7 +833,8 @@ def test_paginated_read_finds_newest_request_beyond_first_page():
                           created_at="2026-11-11T08:01:00Z")
     page_one = [old_request, old_result] + [_noise_comment(i) for i in range(3, 101)]
     newer_request = _request_record(comment_id=101, created_at="2026-11-11T10:00:00Z")
-    http_get, calls = _fake_http([(200, page_one), (200, [newer_request])])
+    http_get, calls = _fake_http([(200, page_one), (200, [newer_request]),
+                                  (200, page_one), (200, [newer_request])])
     reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
     comments = reader.read_issue_comments(REPOSITORY, ISSUE)
     assert len(comments) == 101
@@ -838,7 +852,8 @@ def test_paginated_read_completes_on_full_page_plus_empty_page():
                 _comment(_result(), request_comment_id=1, comment_id=2,
                          created_at="2026-11-11T08:01:00Z")]
     page_one += [_noise_comment(i) for i in range(3, 101)]
-    http_get, _ = _fake_http([(200, page_one), (200, [])])
+    http_get, _ = _fake_http([(200, page_one), (200, []),
+                              (200, page_one), (200, [])])
     reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
     comments = reader.read_issue_comments(REPOSITORY, ISSUE)
     assert len(comments) == 100
@@ -847,6 +862,29 @@ def test_paginated_read_completes_on_full_page_plus_empty_page():
         allowed_actor=OWNER,
     )
     assert decision.admitted is True
+
+
+def test_gate_rejects_page_shift_that_would_hide_newest_owner_request():
+    # Page one contains an admitted owner request plus its result. If comment
+    # 1 is deleted after page one, offset page two is empty even though the
+    # latest (unanswered) owner request 101 still exists. Neither the stale
+    # admitted pair nor the incomplete first read may authorize the gate.
+    old_request = _request_record(comment_id=1, created_at="2026-11-11T08:00:00Z")
+    old_result = _comment(_result(), request_comment_id=1, comment_id=2,
+                          created_at="2026-11-11T08:01:00Z")
+    page_one = [old_request, old_result] + [_noise_comment(i) for i in range(3, 101)]
+    newest = _request_record(comment_id=101, created_at="2026-11-11T10:00:00Z")
+    shifted_page_one = page_one[1:] + [newest]
+    http_get, calls = _fake_http([
+        (200, page_one), (200, []),
+        (200, shifted_page_one), (200, []),
+    ])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+    decision = run_gate(reader=reader, repository=REPOSITORY, issue_number=ISSUE)
+    assert decision.admitted is False
+    assert decision.reason_code == READ_UNAVAILABLE
+    assert decision.detail == "github-api-unexpected-response"
+    assert len(calls) == 4
 
 
 def test_paginated_read_fails_closed_beyond_bounded_page_count():
@@ -908,6 +946,7 @@ def test_head_observation_uses_exact_provider_run_not_unrelated_runs():
         _run_record("2026-11-11T08:00:00Z", head="0" * 40),
         _run_record("2026-11-11T08:30:00Z", branch="other-branch"),
         _run_record("2026-11-11T08:45:00Z", number=999),
+        _run_record("2026-11-11T08:50:00Z") | {"path": ".github/workflows/unrelated.yml"},
         relevant,
     ]
     http_get, calls = _run_http([_run_listing(wrong)])
@@ -935,6 +974,19 @@ def test_head_observation_without_run_fails_closed():
     http_get, _ = _run_http([_run_listing([])])
     reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
     assert reader.read_head_observed_at(REPOSITORY, HEAD_BRANCH, HEAD_SHA, ISSUE + 10) is None
+
+
+def test_head_observation_refuses_workflow_decoder_depth_error(monkeypatch):
+    http_get, _ = _run_http([_run_listing([])])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+
+    def depth_error(_text):
+        raise RecursionError
+
+    monkeypatch.setattr(ckr6_mutation_gate, "json",
+                        SimpleNamespace(loads=depth_error, JSONDecodeError=json.JSONDecodeError))
+    with pytest.raises(GitHubIssueCommentReadUnavailable, match="invalid workflow run JSON"):
+        reader.read_head_observed_at(REPOSITORY, HEAD_BRANCH, HEAD_SHA, ISSUE + 10)
 
 
 @pytest.mark.parametrize("record", [
@@ -1050,3 +1102,263 @@ def test_standard_issue_primary_still_reads_two_threads(monkeypatch):
     assert reader.reads == [4054, 4092]
     assert captured[0]["issue_comments"] == [{"id": 4054}]
     assert captured[0]["pr_comments"] == [{"id": 4092}]
+
+
+@pytest.mark.parametrize("draft", [True, False])
+def test_cli_unlinked_pr_without_verified_override_is_blocked(monkeypatch, capsys, draft):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    event = {"pull_request": {
+        "number": 4250, "body": "No issue-primary claim.", "draft": draft,
+        "head": {"sha": "a" * 40, "ref": "unlinked", "repo": {"full_name": REPOSITORY}},
+    }}
+    monkeypatch.setattr(gate, "_load_event", lambda _path: event)
+    monkeypatch.setattr(
+        gate, "run_gate", lambda **_kwargs: pytest.fail("unverified PR reached CKR6 evaluation"),
+    )
+    args = ["--event", "unused.json", "--repository", REPOSITORY]
+    assert gate.main(args) == 1
+    assert json.loads(capsys.readouterr().out)["reason_code"] == gate.ISSUE_LINK_MISSING
+    if not draft:
+        assert gate.main([*args, "--issue-number", "4250"]) == 1
+        assert json.loads(capsys.readouterr().out)["reason_code"] == gate.EVENT_INVALID
+
+
+def test_cli_ambiguous_link_does_not_fallback_to_pr_thread(monkeypatch, capsys):
+    """Conflicting claims cannot be silently replaced by a PR-only request."""
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    event = {
+        "pull_request": {
+            "number": 4250,
+            "draft": True,
+            "body": "Part of #3690\nPart of #3691",
+            "head": {
+                "sha": "a" * 40,
+                "ref": "gov-simplify/ckr6-pr-thread-routing",
+                "repo": {"full_name": REPOSITORY},
+            },
+        },
+    }
+    monkeypatch.setattr(gate, "_load_event", lambda _path: event)
+    monkeypatch.setattr(
+        gate, "run_gate",
+        lambda **_kwargs: pytest.fail("ambiguous issue claims reached admission"),
+    )
+    assert gate.main(["--event", "unused.json", "--repository", REPOSITORY]) == 1
+    assert json.loads(capsys.readouterr().out)["reason_code"] == gate.ISSUE_LINK_AMBIGUOUS
+    assert gate.main(["--event", "unused.json", "--repository", REPOSITORY, "--issue-number", "4250"]) == 1
+    assert json.loads(capsys.readouterr().out)["reason_code"] == gate.ISSUE_LINK_AMBIGUOUS
+
+
+def test_cli_explicit_parent_link_preserves_parent_issue_routing(monkeypatch):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    event = {
+        "pull_request": {
+            "number": 4250,
+            "body": "Part of #3690",
+            "head": {
+                "sha": "a" * 40,
+                "ref": "gov-simplify/ckr6-pr-thread-routing",
+                "repo": {"full_name": REPOSITORY},
+            },
+        },
+    }
+    observed = {}
+
+    def run(**kwargs):
+        observed.update(kwargs)
+        return gate.GateDecision(False, gate.REQUEST_MISSING)
+
+    monkeypatch.setattr(gate, "_load_event", lambda _path: event)
+    monkeypatch.setattr(gate, "run_gate", run)
+    assert gate.main(["--event", "unused.json", "--repository", REPOSITORY]) == 1
+    assert observed["issue_number"] == 3690
+    assert observed["pr_number"] == 4250
+
+
+@pytest.mark.parametrize("case, reason", [
+    ("admitted", ADMITTED),
+    ("stale-head", REQUEST_HEAD_UNBOUND),
+    ("wrong-owner", REQUEST_MISSING),
+    ("missing-result", REQUEST_UNANSWERED),
+    ("invalid-body", EVENT_INVALID),
+])
+def test_cli_verified_draft_override_evaluates_trusted_evidence(tmp_path, monkeypatch, capsys, case, reason):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps({"pull_request": {
+        "number": ISSUE, "body": {} if case == "invalid-body" else None, "draft": True,
+        "head": {"sha": "a" * 40, "ref": "test-branch", "repo": {"full_name": REPOSITORY}},
+    }}))
+    request = _request_record(
+        _envelope(task_reference=f"Implement PR #{ISSUE} at head " + ("b" if case == "stale-head" else "a") * 40),
+        target="pr", account_id=OWNER_ID + 1 if case == "wrong-owner" else OWNER_ID,
+    )
+    records = [request]
+    if case != "missing-result":
+        records.append(_pr_comment(_result()))
+
+    reads = []
+
+    class Reader:
+        def read_head_observed_at(self, repo, branch, sha, pr):
+            assert (repo, branch, sha, pr) == (REPOSITORY, "test-branch", "a" * 40, ISSUE)
+            return "2026-11-11T09:00:00Z"
+
+        def read_issue_comments(self, repo, number):
+            reads.append((repo, number))
+            return records
+
+    monkeypatch.setattr(gate, "PaginatedIssueCommentReader", lambda **kwargs: Reader())
+    args = ["--event", str(path), "--repository", REPOSITORY]
+    if case != "invalid-body":
+        args += ["--issue-number", str(ISSUE)]
+    assert gate.main(args) == (0 if case == "admitted" else 1)
+    observed = json.loads(capsys.readouterr().out)
+    assert observed["reason_code"] == reason
+    assert observed["admitted"] is (case == "admitted")
+    assert reads == ([] if case == "invalid-body" else [(REPOSITORY, ISSUE)])
+
+
+def test_cli_help_describes_pr_only_routing(capsys):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    with pytest.raises(SystemExit) as error:
+        gate.main(["--help"])
+    assert error.value.code == 0
+    assert " ".join(capsys.readouterr().out.split()).count(
+        "only after verifying the exact-file Draft grant"
+    ) == 1
+
+
+@pytest.mark.parametrize("body", [
+    "Part of #3690",
+    "<!-- Part of #3690 -->\nPart of #4265",
+    "```markdown\nPart of #3690\n```\nPart of #4265",
+    "    Part of #3690\nPart of #4265",
+    "> Part of #3690\nPart of #4265",
+    "Example `Part of #3690`\nPart of #4265",
+    "~~ignored~~ Part of #4265",
+    "Part of #4265\r\n",
+])
+def test_ckr6_markdown_mask_uses_canonical_parser(body):
+    """Mutation guard: CKR6 linkage cannot drift from GitHub-effective masking."""
+    from scripts.agent_os_issue_acceptance.parse_pr import (
+        _mask_non_authoritative_markdown as canonical_mask,
+    )
+    assert ckr6_mutation_gate._mask_non_authoritative_markdown is canonical_mask
+    assert ckr6_mutation_gate._mask_non_authoritative_markdown(body) == canonical_mask(body)
+
+
+def test_ckr6_markdown_mask_does_not_promote_hidden_linkage():
+    from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
+    body = (
+        "<!-- Part of #3690 -->\n"
+        "```\nPart of #3690\n```\n"
+        "    Part of #3690\n"
+        "> Part of #3690\n"
+        "Example `Part of #3690`\n"
+        "Part of #4265\n"
+    )
+    masked = _mask_non_authoritative_markdown(body)
+    assert "Part of #3690" not in masked
+    assert "Part of #4265" in masked
+    assert ckr6_mutation_gate._linked_issue_from_pr_body(body) == 4265
+
+
+@pytest.mark.parametrize(("status", "payload", "reason"), [
+    (500, b"[]", "github-api-failure"),
+    (200, b"not-json", "github-api-unexpected-response"),
+    (200, b"{}", "github-api-unexpected-response"),
+    (200, b"[1]", "github-api-unexpected-response"),
+])
+def test_shared_github_comment_list_decoder_rejects_untrusted_responses(
+    status, payload, reason,
+):
+    from agent_os_execution_service.ckr6_github_reader import (
+        _parse_comment_records, GitHubIssueCommentReadUnavailable,
+    )
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as exc:
+        _parse_comment_records(status, payload)
+    assert exc.value.reason_code == reason
+
+
+def test_shared_github_comment_list_decoder_preserves_original_mapping_records():
+    from agent_os_execution_service.ckr6_github_reader import _parse_comment_records
+    original = [{"id": 1, "body": "one"}, {"id": 2, "body": "two"}]
+    assert _parse_comment_records(200, json.dumps(original).encode()) == original
+    assert _parse_comment_records(200, b"[]") == []
+
+
+def test_gate_and_trusted_reader_use_same_comment_decoder(monkeypatch):
+    from agent_os_execution_service import ckr6_github_reader as reader_module
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    records = [{"id": 1, "body": "test"}]
+    encoded = json.dumps(records).encode()
+    class Provider:
+        def get_installation_token(self):
+            return "fake-token"
+
+    calls = []
+    def fake_get(url, headers):
+        calls.append((url, headers))
+        return 200, encoded
+
+    reader = reader_module.GitHubIssueCommentReader(
+        token_provider=Provider(), http_get=fake_get,
+    )
+    assert reader.read_issue_comments(reader_module.ALLOWED_REPOSITORY, 1) == records
+    paginated = gate.PaginatedIssueCommentReader(
+        token_provider=Provider(), http_get=fake_get,
+    )
+    assert paginated._get_json_list("https://api.github.com/fake") == records
+    assert len(calls) == 2
+    assert all(call[1]["Authorization"] == "Bearer fake-token" for call in calls)
+
+
+def test_gate_rejects_cross_page_duplicate_comment_identity():
+    page_one = [_noise_comment(i) for i in range(1, 101)]
+    page_two = [_noise_comment(100)]
+    http_get, calls = _fake_http([(200, page_one), (200, page_two)])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+    decision = run_gate(reader=reader, repository=REPOSITORY, issue_number=ISSUE)
+    assert decision.admitted is False
+    assert decision.reason_code == READ_UNAVAILABLE
+    assert decision.detail == "github-api-unexpected-response"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("bad_id", [None, True, 0, "101"])
+def test_gate_rejects_noncanonical_comment_ids(bad_id):
+    page = [_noise_comment(1)]
+    page[0]["id"] = bad_id
+    http_get, _ = _fake_http([(200, page)])
+    reader = PaginatedIssueCommentReader(token_provider=_token_provider(), http_get=http_get)
+    decision = run_gate(reader=reader, repository=REPOSITORY, issue_number=ISSUE)
+    assert decision.admitted is False
+    assert decision.reason_code == READ_UNAVAILABLE
+    assert decision.detail == "github-api-unexpected-response"
+
+
+
+def test_paginated_read_rejects_cross_page_duplicate_comment_ids():
+    first = [_noise_comment(i) for i in range(1, 101)]
+    second = [_noise_comment(100)]
+    http_get, _ = _fake_http([(200, first), (200, second)])
+    reader = PaginatedIssueCommentReader(
+        token_provider=_token_provider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable):
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+
+
+def test_paginated_read_rejects_unordered_comment_population():
+    rows = [_noise_comment(9), _noise_comment(8)]
+    http_get, _ = _fake_http([(200, rows)])
+    reader = PaginatedIssueCommentReader(
+        token_provider=_token_provider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable):
+        reader.read_issue_comments(REPOSITORY, ISSUE)

@@ -9,37 +9,20 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from dataclasses import replace
+from functools import partial
 
 import pytest
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
-REVISION = "2026-10-08T12:00:00.000Z"
+from ckr_v2_fixtures import DIAGNOSTIC_REVISION as REVISION
+from ckr_v2_fixtures import diagnostic_lesson_row
+from ckr_v2_fixtures import rich_text_property as _rt
 SENSITIVE_SAMPLE = "synthetic sensitive-content sentinel; never a real credential"
 CURSOR = "SENSITIVE_SAMPLE-CURSOR-DO-NOT-LEAK"
 
 
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def _row(number):
-    return {
-        "object": "page", "last_edited_time": REVISION,
-        "url": f"https://www.notion.so/{number}",
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": "Verify labels"}]},
-            "Status": {"type": "select", "select": {"name": "New"}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": {"name": "Governance"}},
-            "Learning Type": {"type": "select", "select": {"name": "Mistake"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Notion"}]},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/3305"},
-            "Guardrail": _rt("Verify the exact result and do not bypass checks."),
-            "What To Do Next Time": _rt("Use canonical evidence before repair."),
-        },
-    }
+_row = partial(diagnostic_lesson_row, title="Verify labels")
 
 
 def _envelope():
@@ -54,14 +37,15 @@ def _envelope():
     })
 
 
-def _run(monkeypatch, reader):
+def _run(monkeypatch, reader, *, envelope=None):
     route = type("Route", (), {})()
     route.execute_read = reader
     monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
     sink: list = []
     result = bridge.execute_envelope(
-        _envelope(), retrieval_required=True, diagnostics_sink=sink
+        envelope or _envelope(), retrieval_required=True, diagnostics_sink=sink
     )
+    assert len(sink) == 1, "the bridge must record one diagnostic for this read"
     return result, sink
 
 
@@ -388,7 +372,9 @@ def test_main_cli_writes_sanitized_diagnostics_next_to_trusted_result(monkeypatc
     ])
     assert bridge.main() == 0
     trusted = json.loads(result_file.read_text(encoding="utf-8"))
-    diagnostic = json.loads((tmp_path / "retrieval-diagnostics.json").read_text(encoding="utf-8"))
+    diagnostics_file = tmp_path / "retrieval-diagnostics.json"
+    assert diagnostics_file.is_file(), "the CLI must write its separate diagnostics artifact"
+    diagnostic = json.loads(diagnostics_file.read_text(encoding="utf-8"))
     assert trusted["status"] == "insufficient"
     assert trusted["mutation_admissible"] is False
     assert set(trusted) <= bridge.RESULT_FIELDS
@@ -399,15 +385,41 @@ def test_main_cli_writes_sanitized_diagnostics_next_to_trusted_result(monkeypatc
 
 def test_workflow_artifact_manifest_preserves_trusted_result_and_diagnostics():
     from pathlib import Path
+    import yaml
+
     root = Path(__file__).resolve().parents[3]
-    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
-    upload = workflow.split("- name: Publish bounded CKR6 evidence", 1)[1].split(
-        "- name: Post bounded CKR6 result to issue", 1
-    )[0]
-    assert upload.count("uses: actions/upload-artifact@v7") == 1
-    assert "${{ runner.temp }}/agent-os-ckr6/result.json" in upload
-    assert "${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json" in upload
-    assert "if-no-files-found: warn" in upload
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    )
+    steps = workflow["jobs"]["execute"]["steps"]
+    by_name = {step["name"]: step for step in steps}
+    names = list(by_name)
+
+    # Exact producer proof cannot be published before the comment is posted
+    # and its server-created ID is bound to the canonical result bytes.
+    assert names.index("Post bounded CKR6 result to issue") < names.index(
+        "Bind CKR6 result to exact producer and posted comment"
+    ) < names.index("Publish exact producer attestation artifact")
+
+    result = by_name["Publish exact result artifact"]
+    proof = by_name["Publish exact producer attestation artifact"]
+    diagnostic = by_name["Publish sanitized retrieval diagnostics"]
+
+    for upload, expected_name, expected_path in (
+        (result, "agent-os-ckr6-result-", "${{ runner.temp }}/agent-os-ckr6/result.json"),
+        (proof, "agent-os-ckr6-proof-", "${{ runner.temp }}/agent-os-ckr6/producer-attestation.json"),
+        (diagnostic, "agent-os-ckr6-diagnostics-", "${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json"),
+    ):
+        assert upload["uses"] == "actions/upload-artifact@v7"
+        assert upload["with"]["name"].startswith(expected_name)
+        assert upload["with"]["path"] == expected_path
+        assert upload["with"]["retention-days"] == 3
+
+    assert result["with"]["if-no-files-found"] == "error"
+    assert proof["with"]["if-no-files-found"] == "error"
+    assert diagnostic["with"]["if-no-files-found"] == "ignore"
+    assert result["if"] == proof["if"] == "${{ success() }}"
+    assert diagnostic["if"] == "${{ always() }}"
 
 
 def _issue_start_envelope():
@@ -422,14 +434,7 @@ def _issue_start_envelope():
 
 
 def _run_issue_start(monkeypatch, reader, *, envelope=None):
-    route = type("Route", (), {})()
-    route.execute_read = reader
-    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
-    sink: list = []
-    result = bridge.execute_envelope(
-        envelope or _issue_start_envelope(), retrieval_required=True, diagnostics_sink=sink
-    )
-    return result, sink
+    return _run(monkeypatch, reader, envelope=envelope or _issue_start_envelope())
 
 
 def _assert_issue_start_governance(result):
@@ -481,6 +486,9 @@ def test_issue_start_library_tie_match_reaches_bounded_artifact(monkeypatch, tmp
     assert result["selected_lessons"] == [{
         "lesson_id": "LL-95", "source_revision": REVISION,
         "selection_reason_codes": ["library-tie-coverage-text-match"],
+        # Golden digest of this fixture's literal revision and both guidance
+        # fields, calculated independently of the production digest helper.
+        "guidance_sha256": "689c423e017c451cfd956e47443099a9a2dfedda59bce2e89d27c783a1889662",
     }]
     _assert_issue_start_governance(result)
 

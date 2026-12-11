@@ -96,6 +96,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
           ROUTE_PR: ${{ github.event.pull_request.number }}
+          # Second route (#4254): verified autonomous producer evidence under an
+          # owner authorization record. Unset repository variable = disabled,
+          # and the manual route behaves exactly as before.
+          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
         run: |
           # No issue-primary substitution. For an authenticated exact-file
           # Draft, the PR thread is the CKR6 request/result authority. The
@@ -109,3 +113,228 @@ jobs:
             --event "$GITHUB_EVENT_PATH" \
             --repository "${{ github.repository }}" \
             "${issue_opt[@]}"
+
+
+  execution-service-baseline-diff:
+    name: CKR6 exact-ID full-suite baseline comparison
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out historical baseline independently
+        uses: actions/checkout@v7
+        with:
+          ref: 7bbafda320ea715c23199b0fd7e7cac5082f39e6
+          path: baseline
+          persist-credentials: false
+      - name: Check out exact candidate head independently
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - name: Verify candidate checkout
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git -C baseline rev-parse HEAD)" = "7bbafda320ea715c23199b0fd7e7cac5082f39e6"
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install independent runtime environments
+        run: |
+          set -euo pipefail
+          for revision in baseline candidate; do
+            python -m venv "$revision/.ckr6-compare-venv"
+            "$revision/.ckr6-compare-venv/bin/python" -m pip install --disable-pip-version-check pytest packaging build
+            "$revision/.ckr6-compare-venv/bin/python" -m pip install --disable-pip-version-check \
+              -e "$revision/08_Tooling/reusable-capability-registry" \
+              -e "$revision/08_Tooling/agent-memory-context-manager" \
+              -e "$revision/08_Tooling/workflow-scheduler" \
+              -e "$revision/src" \
+              -e "$revision" \
+              -e "$revision/08_Tooling/agent-os-execution-service"
+          done
+      - name: Run both complete execution-service suites without hiding infrastructure errors
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ckr6-baseline-diff"
+          for revision in baseline candidate; do
+            set +e
+            (
+              cd "$revision"
+              export PYTHONPATH="$PWD/08_Tooling/agent-os-execution-service/tests:$PWD"
+              ./.ckr6-compare-venv/bin/python -m pytest -q \
+                08_Tooling/agent-os-execution-service/tests \
+                --junitxml="$RUNNER_TEMP/ckr6-baseline-diff/$revision.xml"
+            )
+            result=$?
+            set -e
+            # pytest exit 1 means ordinary failed cases, which the comparison
+            # classifies. Collection, missing tests and internal errors cannot pass.
+            if [ "$result" -ne 0 ] && [ "$result" -ne 1 ]; then
+              echo "$revision pytest could not produce trustworthy comparison (exit $result)" >&2
+              exit "$result"
+            fi
+            test -s "$RUNNER_TEMP/ckr6-baseline-diff/$revision.xml"
+          done
+      - name: Compare exact failed test IDs and missing coverage
+        run: |
+          python candidate/scripts/agent_os_ckr6_compare_junit.py \
+            "$RUNNER_TEMP/ckr6-baseline-diff/baseline.xml" \
+            "$RUNNER_TEMP/ckr6-baseline-diff/candidate.xml" \
+            "$RUNNER_TEMP/ckr6-baseline-diff/comparison.json"
+          cat "$RUNNER_TEMP/ckr6-baseline-diff/comparison.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve source reports for independent review
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ckr6-full-suite-baseline-diff-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-baseline-diff/
+          if-no-files-found: warn
+          retention-days: 7
+
+  ckr6-qa:
+    name: CKR6 focused independent QA (exact head)
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out candidate exact head (no persisted credentials)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine relevant existing CKR6 QA suites
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          prewrite=false
+          learning=false
+          notion=false
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              .github/workflows/agent-os-ckr6-prewrite.yml|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_*|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py|\
+              scripts/agent_os_github_git_objects/*|\
+              tests/agent_os_github_git_objects/*)
+                prewrite=true ;;
+            esac
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/*|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py|\
+              scripts/agent_os_trusted_status_publisher.py|\
+              tests/test_agent_os_trusted_status_publisher.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py|\
+              08_Tooling/agent-os-execution-service/tests/test_ckr6_production_*|\
+              docs/4269-protected-learning-notion-connection.md)
+                learning=true ;;
+            esac
+            case "$path" in
+              .github/workflows/agent-os-ckr6-mutation-gate.yml|\
+              scripts/agent_os_notion_lessons_write/*|\
+              tests/agent_os_notion_lessons_write/*)
+                notion=true ;;
+            esac
+          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "prewrite=$prewrite" >> "$GITHUB_OUTPUT"
+          echo "learning=$learning" >> "$GITHUB_OUTPUT"
+          echo "notion=$notion" >> "$GITHUB_OUTPUT"
+      - name: Set up Python
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install existing runtime and test dependencies
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
+        run: |
+          python -m pip install --disable-pip-version-check pytest packaging build
+          python -m pip install --disable-pip-version-check \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Run existing CKR6 prewrite adversarial tests
+        if: ${{ steps.scope.outputs.prewrite == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_prewrite.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_receipt_guard.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_prewrite_mutation_replay.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_verification.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_mutation_gate.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
+            tests/agent_os_github_git_objects/test_transport.py
+      - name: Run protected Scheduler worker and lease regressions
+        if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_scheduler_coding_worker_adapter.py \
+            08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py
+      - name: Run verified CKR6 learning and no-match regressions
+        if: ${{ steps.scope.outputs.learning == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_production_e2e.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_production_journal.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_launch_guidance.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_lifecycle.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_qa_attestation.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_acceptance.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_lifecycle_simulation.py \
+            08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py \
+            08_Tooling/agent-os-execution-service/tests/test_lesson_reader_composition.py \
+            tests/test_agent_os_trusted_status_publisher.py \
+            tests/test_agent_os_trusted_status_publisher_negative_controls.py
+      - name: Run protected Notion publisher, novel create and receipt recovery regressions
+        if: ${{ steps.scope.outputs.notion == 'true' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/08_Tooling/agent-os-execution-service/tests:${{ github.workspace }}
+        run: |
+          python -m pytest -q \
+            tests/agent_os_notion_lessons_write/test_writer.py \
+            tests/agent_os_notion_lessons_write/test_learning_connection.py \
+            tests/agent_os_notion_lessons_write/test_protected_publisher_runtime.py \
+            tests/agent_os_notion_lessons_write/test_protected_publisher_repair.py \
+            tests/agent_os_notion_lessons_write/test_protected_guard_coverage.py \
+            tests/agent_os_notion_lessons_write/test_auto_publish_integrity.py \
+            tests/agent_os_notion_lessons_write/test_create_reservation.py

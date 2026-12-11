@@ -12,10 +12,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from typing import Any
+from typing import Any, Callable
 
 CONTEXT = "agent-os/trusted-aggregate-pilot"
 SOURCE_PATH = ".github/workflows/agent-os-validation.yml"
+PAGE_SIZE = 100
 # Changes to CI authority need an independently governed change path before this
 # pilot status can be required. Conservatively reject source-trust modifications.
 AUTHORITY_PATHS = frozenset({
@@ -23,6 +24,9 @@ AUTHORITY_PATHS = frozenset({
     ".github/workflows/agent-os-trusted-status-pilot.yml",
     "scripts/agent_os_trusted_status_publisher.py",
     "scripts/validate-all.sh",
+    "scripts/ci-local.sh",
+    "scripts/ci-coverage-suites.tsv",
+    "scripts/ci-branch-coverage.ini",
     "scripts/agent_os_aggregate_gate.py",
     "scripts/agent_os_ci_test_completeness.py",
     "scripts/agent_os_ci_junit_diff.py",
@@ -69,6 +73,7 @@ AUTHORITY_SUFFIXES = ("/conftest.py",)
 # *any* package/test runner configuration change rather than assuming the four
 # direct pip inputs above are the exhaustive future authority surface.
 AUTHORITY_FILENAMES = frozenset({
+    "ruff.toml", ".ruff.toml",
     "pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "pytest.ini",
     "package.json", "package-lock.json", "npm-shrinkwrap.json",
     "pnpm-lock.yaml", "yarn.lock", "uv.lock", "Pipfile", "Pipfile.lock",
@@ -97,6 +102,14 @@ JOBS = (
     "Run frontend checks",
     "Agent OS aggregate gate",
 )
+# Reviewed non-authorizing reporting and recovery jobs cannot satisfy required jobs.
+OPTIONAL_JOBS = frozenset({
+    "Check whether exact main needs validation",
+    "jscpd duplicate-code advisory",
+    "pyan3 call-graph advisory",
+    "Python quality pilot (advisory)",
+})
+KNOWN_JOBS = frozenset(JOBS) | OPTIONAL_JOBS
 REQUIRED_STEPS = {
     "Run aggregate validation": (
         "Verify aggregate checkout identity",
@@ -133,6 +146,24 @@ REUSE_STEP_CONCLUSIONS = {
 }
 
 
+REUSE_MARKER = "Reuse valid exact-head aggregate evidence"
+RETIRED_RECOVERY_STEPS = frozenset({
+    "Recover missing exact-current main aggregate evidence",
+    "Stop candidate while exact-current main recovery runs",
+})
+REVIEWED_DIRECT_STEPS = frozenset({"Upload branch coverage evidence"})
+REVIEWED_AGGREGATE_POST_STEPS = frozenset({
+    "Post Check out workflow source for ingress verification",
+    "Post Check out repository",
+    "Post Check out admitted candidate commit",
+    "Post Set up Python",
+})
+DIRECT_AGGREGATE_STEPS = (
+    REUSE_STEP_CONCLUSIONS.keys() - {REUSE_MARKER} - RETIRED_RECOVERY_STEPS
+    | REVIEWED_DIRECT_STEPS | REVIEWED_AGGREGATE_POST_STEPS
+)
+
+
 def _provider_observed_reuse(steps: list[dict[str, Any]]) -> bool:
     # Match the entire provider-observed job (including GitHub's setup and
     # completion steps). Any extra, omitted, duplicated, or mixed step rejects
@@ -146,7 +177,7 @@ def _provider_observed_reuse(steps: list[dict[str, Any]]) -> bool:
             return False
         if step["conclusion"] != REUSE_STEP_CONCLUSIONS[name]:
             return False
-        if step.get("status", "completed") != "completed":
+        if step.get("status") != "completed":
             return False
         seen.add(name)
     return len(seen) == len(REUSE_STEP_CONCLUSIONS)
@@ -173,12 +204,12 @@ def api(endpoint: str) -> Any:
 def jobs_for_attempt(repository: str, run_id: int, attempt: int) -> list[dict[str, Any]]:
     jobs: list[dict[str, Any]] = []
     for page in range(1, 21):
-        data = api(f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}")
+        data = api(f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page={PAGE_SIZE}&page={page}")
         if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
             raise ValueError("provider jobs payload is malformed")
         batch = data["jobs"]
         jobs.extend(batch)
-        if len(batch) < 100:
+        if len(batch) < PAGE_SIZE:
             return jobs
     raise ValueError("provider jobs pagination incomplete")
 
@@ -186,7 +217,7 @@ def jobs_for_attempt(repository: str, run_id: int, attempt: int) -> list[dict[st
 def changed_paths(repository: str, pr_number: int) -> set[str]:
     paths: set[str] = set()
     for page in range(1, 21):
-        data = api(f"repos/{repository}/pulls/{pr_number}/files?per_page=100&page={page}")
+        data = api(f"repos/{repository}/pulls/{pr_number}/files?per_page={PAGE_SIZE}&page={page}")
         if not isinstance(data, list):
             raise ValueError("provider files payload is malformed")
         for f in data:
@@ -195,7 +226,7 @@ def changed_paths(repository: str, pr_number: int) -> set[str]:
             paths.add(f["filename"])
             if isinstance(f.get("previous_filename"), str):
                 paths.add(f["previous_filename"])
-        if len(data) < 100:
+        if len(data) < PAGE_SIZE:
             if not paths:
                 raise ValueError("PR changed-file set is empty")
             return paths
@@ -205,7 +236,7 @@ def changed_paths(repository: str, pr_number: int) -> set[str]:
 def lookup_pr(repository: str, head_sha: str, branch: str) -> dict[str, Any] | None:
     matches: list[dict[str, Any]] = []
     for page in range(1, 21):
-        data = api(f"repos/{repository}/commits/{head_sha}/pulls?per_page=100&page={page}")
+        data = api(f"repos/{repository}/commits/{head_sha}/pulls?per_page={PAGE_SIZE}&page={page}")
         if not isinstance(data, list):
             raise ValueError("provider associated PRs payload is malformed")
         # Reject malformed provider entries even when another PR matches.
@@ -218,7 +249,7 @@ def lookup_pr(repository: str, head_sha: str, branch: str) -> dict[str, Any] | N
                         and p.get("head", {}).get("sha") == head_sha
                         and p.get("head", {}).get("ref") == branch
                         and p.get("head", {}).get("repo", {}).get("full_name") == repository])
-        if len(data) < 100:
+        if len(data) < PAGE_SIZE:
             break
     else:
         raise ValueError("provider associated PR pagination incomplete")
@@ -230,10 +261,14 @@ def lookup_pr(repository: str, head_sha: str, branch: str) -> dict[str, Any] | N
     number = candidate.get("number")
     if type(number) is not int or number <= 0:
         raise ValueError("source PR number is malformed")
-    # Check the *current* PR after reading associated commits: a stale head
-    # cannot receive fresh trusted success even if the source run once passed.
+    # The association identifies a candidate; the current numbered PR proves it.
+    return _current_pr(repository, number, head_sha, branch)
+
+
+def _current_pr(repository: str, number: int, head_sha: str, branch: str) -> dict[str, Any] | None:
     current = api(f"repos/{repository}/pulls/{number}")
-    if not isinstance(current, dict) or current.get("head", {}).get("sha") != head_sha:
+    if (not isinstance(current, dict) or type(current.get("number")) is not int
+            or current["number"] != number or current.get("head", {}).get("sha") != head_sha):
         return None
     if current.get("state") != "open" or current.get("draft") is not False:
         return None
@@ -250,15 +285,16 @@ def lookup_pr(repository: str, head_sha: str, branch: str) -> dict[str, Any] | N
 
 def latest_attempt(repository: str, workflow_id: int, sha: str) -> tuple[int, int] | None:
     all_runs: list[dict[str, Any]] = []
+    workflow = SOURCE_PATH.rsplit("/", 1)[1]
     for page in range(1, 21):
-        data = api(f"repos/{repository}/actions/workflows/{workflow_id}/runs?head_sha={sha}&event=pull_request&per_page=100&page={page}")
+        data = api(f"repos/{repository}/actions/workflows/{workflow}/runs?head_sha={sha}&event=pull_request&per_page={PAGE_SIZE}&page={page}")
         if not isinstance(data, dict) or not isinstance(data.get("workflow_runs"), list):
             raise ValueError("source run list is malformed")
         batch = data["workflow_runs"]
         if any(not isinstance(r, dict) for r in batch):
             raise ValueError("source run entry is malformed")
         all_runs.extend(batch)
-        if len(batch) < 100:
+        if len(batch) < PAGE_SIZE:
             break
     else:
         raise ValueError("provider source run pagination incomplete")
@@ -266,6 +302,9 @@ def latest_attempt(repository: str, workflow_id: int, sha: str) -> tuple[int, in
             and r.get("event") == "pull_request" and r.get("path") == SOURCE_PATH]
     if not runs:
         return None
+    if any(type(run.get("workflow_id")) is not int or run["workflow_id"] != workflow_id
+           for run in runs):
+        raise ValueError("source run workflow identity differs")
     # Validate every matching run before choosing one. With a single row,
     # max() never compares keys, so a malformed created_at could previously
     # authorize publication from unverified provider metadata.
@@ -289,76 +328,113 @@ def latest_attempt(repository: str, workflow_id: int, sha: str) -> tuple[int, in
     return newest[1], newest[2]
 
 
-def evaluate(source: dict[str, Any], jobs: list[dict[str, Any]], paths: set[str]) -> dict[str, Any]:
-    if source.get("conclusion") != "success":
+def evaluate(
+    source: dict[str, Any], jobs: list[dict[str, Any]], paths: set[str],
+    *, protected_shadow: bool = False,
+) -> dict[str, Any]:
+    if not isinstance(source, dict):
+        return result("error", "Malformed source evidence")
+    repo = source.get("repository")
+    repo = repo.get("full_name") if isinstance(repo, dict) else None
+    if not isinstance(repo, str) or not _eligible_source(source, repo):
+        return result("error", "Malformed source evidence")
+    if not isinstance(paths, set) or not paths or any(
+        not isinstance(path, str) or not path for path in paths
+    ):
+        return result("error", "Malformed changed-file evidence")
+    # A protected reader may observe the intentionally failing legacy final gate,
+    # but every underlying independently verified producer must have succeeded.
+    allowed = ("success", "failure") if protected_shadow else ("success",)
+    if source.get("conclusion") not in allowed:
         return result("failure", "Source validation run did not finish successfully")
-    selected = {}
-    # Malformed job entries must yield a fail-closed result, never an
-    # AttributeError: a provider record is untrusted until proven otherwise.
-    if any(not isinstance(job, dict) for job in jobs):
+    if not isinstance(jobs, list):
         return result("error", "Malformed job evidence")
-    for name in JOBS:
-        matches = [j for j in jobs if j.get("name") == name]
-        if len(matches) != 1:
-            return result("error", f"Required job missing or ambiguous: {name}")
-        selected[name] = matches[0]
-        if matches[0].get("conclusion") != "success":
-            return result("failure", f"Required job did not succeed: {name}")
-        # Omission is accepted for legacy provider records; an explicitly
-        # present null (or any other non-completed value) is malformed.
-        if "status" in matches[0] and matches[0]["status"] != "completed":
-            return result("error", f"Required job not completed: {name}")
+    selected = {}
+    for job in jobs:
+        name = job.get("name") if isinstance(job, dict) else None
+        if not isinstance(name, str) or name not in KNOWN_JOBS or name in selected:
+            return result("error", "Unexpected, malformed, or duplicate job evidence")
+        selected[name] = job
+    required_jobs = JOBS[:-1] if protected_shadow else JOBS
     reuse_observed = False
-    for job_name, step_names in REQUIRED_STEPS.items():
-        steps = selected[job_name].get("steps")
+    for name in required_jobs:
+        job = selected.get(name)
+        if job is None:
+            return result("error", f"Required job missing or ambiguous: {name}")
+        if job.get("conclusion") != "success":
+            return result("failure", f"Required job did not succeed: {name}")
+        if job.get("status", "completed") != "completed":
+            return result("error", f"Required job not completed: {name}")
+        steps = job.get("steps")
         if not isinstance(steps, list):
-            return result("error", f"Step evidence unavailable: {job_name}")
-        # Check every provider step before reuse or ordinary matching; malformed
-        # elements must yield a fail-closed result, never an AttributeError.
-        if any(
-            not isinstance(step, dict)
-            or not isinstance(step.get("name"), str)
-            or not step["name"]
-            or not isinstance(step.get("conclusion"), str)
-            or not step["conclusion"]
-            or ("status" in step and step["status"] != "completed")
-            for step in steps
-        ):
-            return result("error", f"Malformed step evidence: {job_name}")
-        if job_name == "Run aggregate validation" and _provider_observed_reuse(steps):
-            reuse_observed = True
-            continue
-        for step_name in step_names:
-            matches = [s for s in steps if s.get("name") == step_name]
-            if len(matches) != 1 or matches[0].get("conclusion") != "success":
-                return result("error", f"Required step not proven: {step_name}")
-            # Preserve omission compatibility, but reject explicit null.
-            if "status" in matches[0] and matches[0]["status"] != "completed":
-                return result("error", f"Required step not completed: {step_name}")
+            return result("error", f"Step evidence unavailable: {name}")
+        seen = {}
+        for step in steps:
+            step_name = step.get("name") if isinstance(step, dict) else None
+            conclusion = step.get("conclusion") if isinstance(step, dict) else None
+            if (not isinstance(step_name, str) or not step_name or step_name in seen
+                    or not isinstance(conclusion, str) or not conclusion
+                    or step.get("status", "completed") != "completed"):
+                return result("error", f"Malformed step evidence: {name}")
+            seen[step_name] = conclusion
+        if name == "Run aggregate validation":
+            if REUSE_MARKER in seen:
+                if not _provider_observed_reuse(steps):
+                    return result("error", "Malformed or mixed aggregate reuse evidence")
+                reuse_observed = True
+                continue
+            if seen.keys() - DIRECT_AGGREGATE_STEPS:
+                return result("error", "Unreviewed aggregate step evidence")
+        for required in REQUIRED_STEPS.get(name, ()):
+            if seen.get(required) != "success":
+                return result("error", f"Required step not proven: {required}")
     if touches_authority(paths):
-        # An authority-changing PR cannot be independently certified by this
-        # pilot, even when every source job and step has provider evidence.
-        # Pending is non-certifying (never success); the pilot is not required.
         return result("pending", "Trust review pending: CI authority files changed; not certified")
     if reuse_observed:
         return result("pending", "Aggregate reuse observed; source producer not independently certified")
+    if protected_shadow:
+        return result("validation-observed", "Source jobs and steps passed; protected proof not checked")
     return result("success", "Trusted pilot: source jobs and steps passed on exact PR head")
 
 
-def decide(event: dict[str, Any], repository: str) -> dict[str, Any]:
-    source = event.get("workflow_run")
-    if not isinstance(source, dict) or source.get("event") != "pull_request":
-        return result(None, "Non-PR source: no trusted pilot status published")
-    if source.get("path") != SOURCE_PATH or source.get("repository", {}).get("full_name") != repository:
-        return result(None, "Wrong source workflow or repository")
-    run_id, attempt, workflow_id = source.get("id"), source.get("run_attempt"), source.get("workflow_id")
+def _eligible_source(source: dict[str, Any], repository: str) -> bool:
+    repo = source.get("repository")
     sha, branch = source.get("head_sha"), source.get("head_branch")
-    if any(type(v) is not int or v <= 0 for v in (run_id, attempt, workflow_id)):
-        return result(None, "Invalid run identity")
-    if not isinstance(sha, str) or not SHA.fullmatch(sha) or not isinstance(branch, str) or not branch:
-        return result(None, "Invalid head identity")
-    if source.get("status") != "completed":
-        return result(None, "Source run is not completed")
+    return (
+        isinstance(repository, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) is not None
+        and isinstance(repo, dict) and repo.get("full_name") == repository
+        and source.get("event") == "pull_request" and source.get("path") == SOURCE_PATH
+        and source.get("status") == "completed"
+        and isinstance(sha, str) and SHA.fullmatch(sha) is not None and sha != "0" * 40
+        and isinstance(branch, str) and bool(branch)
+        and all(type(source.get(key)) is int and source[key] > 0
+                for key in ("id", "run_attempt", "workflow_id"))
+    )
+
+
+def decide(
+    event: dict[str, Any], repository: str,
+    *, protected_completion: Callable[[str, int, str], bool] | None = None,
+) -> dict[str, Any]:
+    source = event.get("workflow_run") if isinstance(event, dict) else None
+    if not isinstance(source, dict) or not _eligible_source(source, repository):
+        description = ("Non-PR source: no trusted pilot status published"
+                       if not isinstance(source, dict) or source.get("event") != "pull_request"
+                       else "Invalid source workflow or run identity: no status published")
+        return result(None, description)
+    try:
+        return _decide(source, repository, protected_completion)
+    except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError,
+            TypeError, KeyError, OSError, ImportError):
+        return result(None, "Provider evidence unavailable: no status published")
+
+
+def _decide(
+    source: dict[str, Any], repository: str,
+    protected_completion: Callable[[str, int, str], bool] | None,
+) -> dict[str, Any]:
+    run_id, attempt, workflow_id = source["id"], source["run_attempt"], source["workflow_id"]
+    sha, branch = source["head_sha"], source["head_branch"]
     pr = lookup_pr(repository, sha, branch)
     if pr is None:
         return result(None, "No exact-current Ready PR associated with source run")
@@ -369,31 +445,73 @@ def decide(event: dict[str, Any], repository: str) -> dict[str, Any]:
     jobs = jobs_for_attempt(repository, run_id, attempt)
     if any(j.get("run_id") != run_id or j.get("run_attempt") != attempt for j in jobs):
         return result("error", "Job identity differs from source run attempt")
-    return evaluate(source, jobs, paths)
+    outcome = evaluate(source, jobs, paths, protected_shadow=protected_completion is not None)
+    if protected_completion is None or outcome["state"] != "validation-observed":
+        return outcome
+    if protected_completion(repository, pr["number"], sha) is not True:
+        return result("pending", "Protected CKR6 completion not independently verified")
+    # The protected read can take time; rebind both provider inputs.
+    if (latest_attempt(repository, workflow_id, sha) != (run_id, attempt)
+            or _current_pr(repository, pr["number"], sha, branch) is None):
+        return result(None, "Head or source attempt changed during protected verification")
+    return result("shadow-verified", "Observed current validation and protected CKR6; no status published")
+
+
+def decide_protected_aggregate(
+    event: dict[str, Any], repository: str, *,
+    protected_completion: Callable[[str, int, str], bool] | None,
+) -> dict[str, Any]:
+    """Trusted-host aggregate candidate, not a GitHub status or write grant.
+
+    Reuse the existing provider-observed validation producer and independently
+    authenticated CKR6 completion. The ordinary GitHub-hosted gate is blocked
+    in autonomous mode; ONLY a separately privileged, approved publisher may
+    use this data-only verdict. An ordinary status or worker assertion cannot
+    stand in for protected_completion.
+    """
+    if not callable(protected_completion):
+        return result("pending", "Protected CKR6 reader is not installed")
+    observed = decide(event, repository, protected_completion=protected_completion)
+    if observed["state"] in ("failure", "error"):
+        return observed
+    if observed["state"] != "shadow-verified":
+        return result("pending", "Protected aggregate not independently verified")
+    return result("protected-verified", "Validation and protected CKR6 verified; no status published")
+
+
+def read_protected_completion(repository: str, pr_number: int, sha: str) -> bool:
+    """Trusted-host-only reader; never load a status-writer credential."""
+    if os.environ.get("AGENT_OS_CKR6_AUTONOMY") != "enabled":
+        return False
+    from agent_os_execution_service.ckr6_production.autonomous_cli import build_service
+
+    service = build_service(os.environ, with_status_writer=False, verify_status_writer=True)
+    proof = service.verify_completed(pr_number, sha)
+    return (type(proof.pr_number) is int and proof.pr_number == pr_number
+            and proof.repository == repository and proof.head_sha == sha)
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--event", type=Path, default=Path(os.getenv("GITHUB_EVENT_PATH", "")))
     p.add_argument("--repository", default=os.getenv("GITHUB_REPOSITORY", ""))
-    p.add_argument("--publish", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--protected-ckr6-shadow", action="store_true",
+                      help="verify on a protected host without publishing a status")
     args = p.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository):
         raise SystemExit("Invalid repository identity")
     event = json.loads(args.event.read_text(encoding="utf-8"))
     if not isinstance(event, dict):
         raise SystemExit("Invalid workflow event")
-    try:
-        outcome = decide(event, args.repository)
-    except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError, TypeError, KeyError, OSError):
-        # No state should be minted from incomplete/ambiguous provider data.
-        # Wrong-typed provider objects (AttributeError/TypeError/KeyError)
-        # and missing transport (OSError, e.g. no `gh`) belong to the same
-        # no-publication class as malformed payloads and provider failures.
-        outcome = result(None, "Provider evidence unavailable: no status published")
+    outcome = decide(
+        event, args.repository,
+        protected_completion=read_protected_completion if args.protected_ckr6_shadow else None,
+    )
     safe = {"state": outcome["state"], "context": outcome["context"], "description": outcome["description"]}
     print(json.dumps(safe, sort_keys=True))
-    if args.publish and outcome["state"] is not None:
+    if args.publish and outcome["state"] in ("success", "pending", "failure", "error"):
         sha = event["workflow_run"]["head_sha"]
         run_id = event["workflow_run"]["id"]
         cmd = ["gh", "api", "-X", "POST", f"repos/{args.repository}/statuses/{sha}",
@@ -405,6 +523,8 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("Provider rejected trusted status publication")
     # A published non-certifying pending disposition is a successful reporting
     # operation, NOT a successful trusted attestation. Failures remain red.
+    if args.protected_ckr6_shadow:
+        return 0 if outcome["state"] == "shadow-verified" else 1
     return 0 if outcome["state"] in (None, "success", "pending") else 1
 
 

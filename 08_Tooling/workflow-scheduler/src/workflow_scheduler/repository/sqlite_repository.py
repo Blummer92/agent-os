@@ -39,6 +39,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from workflow_scheduler.audit.audit_logger import AuditEvent
 from workflow_scheduler.models import (
     ApprovalDecision,
     ApprovalRequest,
@@ -231,27 +232,75 @@ class SQLiteRepository:
             conn = self._get_connection()
             cursor = conn.cursor()
 
-            cursor.execute(
-                """
-                INSERT INTO workflows
-                (workflow_id, title, created_by, mode, status, tasks, dependencies, metadata, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    workflow.workflow_id,
-                    workflow.title,
-                    workflow.created_by,
-                    workflow.mode.value,
-                    workflow.status.value,
-                    json.dumps(workflow.tasks),
-                    json.dumps(workflow.dependencies),
-                    json.dumps(workflow.metadata),
-                    utc_storage_string(workflow.created_at),
-                    utc_storage_string(workflow.updated_at),
-                ),
-            )
+            self._insert_workflow(cursor, workflow)
             conn.commit()
             _remember(workflow, workflow.status.value, utc_storage_string(workflow.updated_at))
+
+    def create_workflow_with_tasks(self, workflow: WorkflowPlan, tasks: List[Task]) -> bool:
+        """Commit a complete validated workflow and its creation audit, or none."""
+        ids = [task.id for task in tasks]
+        if not ids or ids != workflow.tasks or len(ids) != len(set(ids)) or any(
+            task.workflow_id != workflow.workflow_id or task.depends_on != workflow.dependencies.get(task.id, [])
+            for task in tasks
+        ):
+            raise ValueError("Workflow task set does not match the plan")
+        with self._lock:
+            conn = self._get_connection()
+            try:
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    cursor = conn.cursor()
+                    self._insert_workflow(cursor, workflow)
+                    for task in tasks:
+                        self._insert_task(cursor, task)
+                    event = AuditEvent(
+                        timestamp=utc_storage_string(utc_now()),
+                        event_type="workflow_created",
+                        task_id=None,
+                        workflow_id=workflow.workflow_id,
+                        status_before=None,
+                        status_after=workflow.status.value,
+                        details={"title": workflow.title, "created_by": workflow.created_by},
+                    )
+                    self._insert_event(
+                        cursor, event.event_type, event.task_id, event.workflow_id,
+                        event.to_record_details(),
+                    )
+            except (sqlite3.IntegrityError, sqlite3.OperationalError):
+                return False
+            _remember(workflow, workflow.status.value, utc_storage_string(workflow.updated_at))
+            for task in tasks:
+                _remember(task, task.status.value, utc_storage_string(task.updated_at))
+            return True
+
+    def list_workflows(self) -> List[Dict[str, Any]]:
+        """Read only the workflow summary fields, in stable ID order."""
+        with self._lock:
+            conn = self._get_connection()
+            rows = conn.execute("SELECT workflow_id, title, status, mode FROM workflows ORDER BY workflow_id")
+            return [dict(row) for row in rows]
+
+    @staticmethod
+    def _insert_workflow(cursor, workflow: WorkflowPlan) -> None:
+        cursor.execute(
+            """
+            INSERT INTO workflows
+            (workflow_id, title, created_by, mode, status, tasks, dependencies, metadata, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                workflow.workflow_id,
+                workflow.title,
+                workflow.created_by,
+                workflow.mode.value,
+                workflow.status.value,
+                json.dumps(workflow.tasks),
+                json.dumps(workflow.dependencies),
+                json.dumps(workflow.metadata),
+                utc_storage_string(workflow.created_at),
+                utc_storage_string(workflow.updated_at),
+            ),
+        )
 
     def get_workflow(self, workflow_id: str) -> Optional[WorkflowPlan]:
         """Retrieve workflow from database."""
@@ -286,7 +335,7 @@ class SQLiteRepository:
         Conditional transition guard (Repair B): a terminal workflow is
         never overwritten, and a non-terminal workflow may only stay in
         place (metadata-only write) or move forward along a legitimate
-        transition (draft/pending -> running/paused/cancelled,
+        transition (draft -> pending, draft/pending -> running/paused/cancelled,
         running -> paused/completed/failed/cancelled/governance_blocked,
         paused -> running/cancelled). A stale snapshot that would reverse
         a workflow (e.g. completed -> running, paused -> draft) is
@@ -294,6 +343,8 @@ class SQLiteRepository:
         landed. Existing callers that ignore the return value keep
         working, with the DB row unchanged on refusal. A repository-loaded
         snapshot must still match both the status and timestamp it read.
+        Completion compares actual settled task identities under a SQLite
+        write transaction; the number of completed tasks alone is not proof.
         """
         with self._lock:
             old_status, old_stamp = getattr(workflow, "_repository_snapshot", (None, None))
@@ -301,47 +352,66 @@ class SQLiteRepository:
             conn = self._get_connection()
             cursor = conn.cursor()
 
-            cursor.execute(
-                """
-                UPDATE workflows
-                SET status = ?, tasks = ?, dependencies = ?, metadata = ?, updated_at = ?
-                WHERE workflow_id = ?
-                  AND (? IS NULL OR (status = ? AND updated_at = ?))
-                  AND status NOT IN ('completed','failed','cancelled','governance_blocked')
-                  AND (NOT ? OR NOT EXISTS (
-                    SELECT 1 FROM tasks
-                    WHERE workflow_id = workflows.workflow_id
-                      AND (status != 'completed' OR execution_claim_token IS NOT NULL
-                           OR lease_lock IS NOT NULL)
-                  ))
-                  AND (
-                    status = ?
-                    OR (status IN ('draft','pending') AND ? IN ('running','paused','cancelled'))
-                    OR (status = 'running' AND ? IN ('paused','completed','failed','cancelled','governance_blocked'))
-                    OR (status = 'paused' AND ? IN ('running','cancelled'))
-                  )
-                """,
-                (
-                    workflow.status.value,
-                    json.dumps(workflow.tasks),
-                    json.dumps(workflow.dependencies),
-                    json.dumps(workflow.metadata),
-                    new_stamp,
-                    workflow.workflow_id,
-                    old_status, old_status, old_stamp,
-                    getattr(workflow, "_require_completed_workflow_tasks", False),
-                    workflow.status.value,
-                    workflow.status.value,
-                    workflow.status.value,
-                    workflow.status.value,
-                ),
-            )
-            conn.commit()
+            task_ids = workflow.tasks
+            with conn:
+                if workflow.status is WorkflowStatus.COMPLETED:
+                    conn.execute("BEGIN IMMEDIATE")
+                    if not self._completion_matches_persisted_tasks(cursor, workflow.workflow_id, task_ids):
+                        return False
+                cursor.execute(
+                    """
+                    UPDATE workflows
+                    SET status = ?, tasks = ?, dependencies = ?, metadata = ?, updated_at = ?
+                    WHERE workflow_id = ?
+                      AND (? IS NULL OR (status = ? AND updated_at = ?))
+                      AND status NOT IN ('completed','failed','cancelled','governance_blocked')
+                      AND (
+                        status = ?
+                        OR (status = 'draft' AND ? = 'pending')
+                        OR (status IN ('draft','pending') AND ? IN ('running','paused','cancelled'))
+                        OR (status = 'running' AND ? IN ('paused','completed','failed','cancelled','governance_blocked'))
+                        OR (status = 'paused' AND ? IN ('running','cancelled'))
+                      )
+                    """,
+                    (
+                        workflow.status.value,
+                        json.dumps(task_ids),
+                        json.dumps(workflow.dependencies),
+                        json.dumps(workflow.metadata),
+                        new_stamp,
+                        workflow.workflow_id,
+                        old_status, old_status, old_stamp,
+                        workflow.status.value,
+                        workflow.status.value,
+                        workflow.status.value,
+                        workflow.status.value,
+                        workflow.status.value,
+                    ),
+                )
             if cursor.rowcount != 1:
                 return False
             _remember(workflow, workflow.status.value, new_stamp)
             workflow.updated_at = parse_utc_storage(new_stamp)
             return True
+
+    @staticmethod
+    def _completion_matches_persisted_tasks(cursor, workflow_id: str, task_ids: list[str]) -> bool:
+        if not task_ids:
+            return False
+        plan = cursor.execute(
+            "SELECT tasks FROM workflows WHERE workflow_id = ?", (workflow_id,),
+        ).fetchone()
+        if plan is None or json.loads(plan["tasks"]) != task_ids:
+            return False
+        rows = cursor.execute(
+            "SELECT id, status, execution_claim_token, lease_lock FROM tasks WHERE workflow_id = ?",
+            (workflow_id,),
+        ).fetchall()
+        return {row["id"] for row in rows} == set(task_ids) and all(
+            row["status"] == TaskStatus.COMPLETED.value
+            and row["execution_claim_token"] is None and row["lease_lock"] is None
+            for row in rows
+        )
 
     def create_task(self, task: Task) -> None:
         """Store task in database."""
@@ -349,40 +419,44 @@ class SQLiteRepository:
             conn = self._get_connection()
             cursor = conn.cursor()
 
-            cursor.execute(
-                """
-                INSERT INTO tasks
-                (id, workflow_id, type, owner, action, idempotency_key, status, mode, priority,
-                 approval_required, depends_on, payload, lease_lock, production_ready, created_at, updated_at,
-                 retry_count, next_retry_at, max_retries, paused_from_status, batch_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    task.id,
-                    task.workflow_id,
-                    task.type,
-                    task.owner,
-                    task.action,
-                    task.idempotency_key,
-                    task.status.value,
-                    task.mode.value,
-                    task.priority,
-                    task.approval_required,
-                    json.dumps(task.depends_on),
-                    json.dumps(task.payload),
-                    utc_storage_string(task.lease_lock) if task.lease_lock else None,
-                    task.production_ready,
-                    utc_storage_string(task.created_at),
-                    utc_storage_string(task.updated_at),
-                    task.retry_count,
-                    utc_storage_string(task.next_retry_at) if task.next_retry_at else None,
-                    task.max_retries,
-                    task.paused_from_status,
-                    task.batch_id,
-                ),
-            )
+            self._insert_task(cursor, task)
             conn.commit()
             _remember(task, task.status.value, utc_storage_string(task.updated_at))
+
+    @staticmethod
+    def _insert_task(cursor, task: Task) -> None:
+        cursor.execute(
+            """
+            INSERT INTO tasks
+            (id, workflow_id, type, owner, action, idempotency_key, status, mode, priority,
+             approval_required, depends_on, payload, lease_lock, production_ready, created_at, updated_at,
+             retry_count, next_retry_at, max_retries, paused_from_status, batch_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                task.id,
+                task.workflow_id,
+                task.type,
+                task.owner,
+                task.action,
+                task.idempotency_key,
+                task.status.value,
+                task.mode.value,
+                task.priority,
+                task.approval_required,
+                json.dumps(task.depends_on),
+                json.dumps(task.payload),
+                utc_storage_string(task.lease_lock) if task.lease_lock else None,
+                task.production_ready,
+                utc_storage_string(task.created_at),
+                utc_storage_string(task.updated_at),
+                task.retry_count,
+                utc_storage_string(task.next_retry_at) if task.next_retry_at else None,
+                task.max_retries,
+                task.paused_from_status,
+                task.batch_id,
+            ),
+        )
 
     def get_task(self, task_id: str) -> Optional[Task]:
         """Retrieve task from database."""
@@ -520,12 +594,17 @@ class SQLiteRepository:
     def try_claim_execution(
         self, task_id: str, *, require_running_workflow: bool = False,
         snapshot: tuple[str, str] | None = None,
+        prearm_external_reconciliation: bool = False,
     ) -> str | None:
         """Single-winner claim across connections and processes.
 
-        Running tasks are not automatically stolen after a timeout.
-        Recovery requires a separately proven, fenced procedure.
+        Direct/legacy callers can still claim standalone tasks and tasks in
+        draft or pending plans. A registered stopped parent always fences new
+        dispatch. CLI dispatch additionally requires RUNNING. Running tasks
+        are not automatically stolen after a timeout.
         """
+        if type(prearm_external_reconciliation) is not bool:
+            raise ValueError("external recovery prearm must be a bool")
         token = uuid.uuid4().hex
         now = utc_storage_string(utc_now())
         old_status, old_stamp = snapshot or (None, None)
@@ -533,15 +612,21 @@ class SQLiteRepository:
             conn = self._get_connection()
             result = conn.execute(
                 "UPDATE tasks SET status = ?, lease_lock = ?, "
-                "execution_claim_token = ?, updated_at = ? "
+                "execution_claim_token = ?, updated_at = ?, "
+                "payload = CASE WHEN ? THEN json_set(payload, '$.external_execution_state', 'unconfirmed') "
+                "ELSE payload END "
                 "WHERE id = ? AND execution_claim_token IS NULL "
                 "AND lease_lock IS NULL "
                 "AND (? IS NULL OR (status = ? AND updated_at = ?)) "
                 "AND (NOT ? OR EXISTS (SELECT 1 FROM workflows "
                 "WHERE workflow_id = tasks.workflow_id AND status = 'running')) "
+                "AND NOT EXISTS (SELECT 1 FROM workflows "
+                "WHERE workflow_id = tasks.workflow_id "
+                "AND status NOT IN ('draft','pending','running')) "
                 "AND status IN (?, ?, ?, ?, ?)",
                 (
-                    TaskStatus.RUNNING.value, now, token, now, task_id,
+                    TaskStatus.RUNNING.value, now, token, now,
+                    prearm_external_reconciliation, task_id,
                     old_status, old_status, old_stamp, require_running_workflow,
                     TaskStatus.DRAFT.value, TaskStatus.PENDING.value,
                     TaskStatus.APPROVED.value, TaskStatus.QUEUED.value,
@@ -621,6 +706,287 @@ class SQLiteRepository:
                 raise
             _remember(task, task.status.value, new_stamp)
             return True
+
+    def reserve_coding_worker_launch(self, task_id: str, request_id: str, claim_token: str) -> bool:
+        """Atomically consume one launch permit on the original held claim.
+
+        A crash after this transaction cannot rearm or redispatch the worker.
+        Even the original claim token can only reserve once. Unknown outcomes
+        require independent read-only reconciliation.
+        """
+        if any(type(v) is not str or not v for v in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or row["execution_claim_token"] != claim_token or not row["lease_lock"]):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (type(payload) is not dict
+                        or set(payload) != {"coding_worker_request_id", "external_execution_state"}
+                        or payload.get("coding_worker_request_id") != request_id
+                        or payload.get("external_execution_state") != "unconfirmed"):
+                    conn.rollback()
+                    return False
+                payload["external_execution_state"] = "dispatch_reserved"
+                changed = conn.execute(
+                    "UPDATE tasks SET payload = ?, updated_at = ? "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed'",
+                    (json.dumps(payload), utc_storage_string(utc_now()), task_id,
+                     TaskStatus.RUNNING.value, claim_token),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def read_unconfirmed_coding_worker_claim(
+        self, task_id: str, request_id: str, *, workflow_id: str,
+        owner: str, operation: str,
+    ) -> str | None:
+        """Read the original durable claim for a trusted recovery controller.
+
+        Callers must have independently reverified the protected owner grant
+        and exact PR head before requesting this opaque token. This is only
+        for read-only reconciliation; it never reserves or launches work.
+        """
+        if any(type(v) is not str or not v for v in (
+            task_id, request_id, workflow_id, owner, operation,
+        )):
+            return None
+        with self._lock:
+            row = self._get_connection().execute(
+                "SELECT workflow_id, owner, action, mode, production_ready, "
+                "status, payload, lease_lock, execution_claim_token "
+                "FROM tasks WHERE id = ? AND idempotency_key = ?",
+                (task_id, request_id),
+            ).fetchone()
+            if (row is None or row["workflow_id"] != workflow_id
+                    or row["owner"] != owner
+                    or row["action"] != "coding-worker:" + operation
+                    or row["mode"] != TaskMode.PRODUCTION.value
+                    or row["production_ready"] != 1
+                    or row["status"] != TaskStatus.RUNNING.value
+                    or not row["lease_lock"]
+                    or type(row["execution_claim_token"]) is not str
+                    or not row["execution_claim_token"]):
+                return None
+            try:
+                payload = json.loads(row["payload"])
+            except (TypeError, ValueError):
+                return None
+            if (type(payload) is not dict
+                    or set(payload) not in (
+                        {"coding_worker_request_id", "external_execution_state"},
+                        {"coding_worker_request_id", "external_execution_state", "guidance_delivery"},
+                    )
+                    or payload["coding_worker_request_id"] != request_id
+                    or payload["external_execution_state"] not in (
+                        "unconfirmed", "dispatch_reserved",
+                    )):
+                return None
+            return row["execution_claim_token"]
+
+    def record_coding_worker_guidance_launch(
+        self, task_id: str, request_id: str, claim_token: str,
+        binding: dict[str, str],
+    ) -> bool:
+        """Durably mark a locally verified launch prompt before provider I/O.
+
+        This is NOT evidence of provider receipt or lesson application. The
+        existing one-use launch reservation must already be consumed. A lost
+        acknowledgement leaves the original held claim for read-only recovery.
+        """
+        if (any(type(v) is not str or not v for v in (
+            task_id, request_id, claim_token,
+        ))
+                or type(binding) is not dict
+                or set(binding) != {
+                    "classification", "guidance_identity_sha256", "launch_context_sha256",
+                }
+                or binding["classification"] != "launch-bound-provider-receipt-unverified"
+                or any(type(binding[k]) is not str
+                       or len(binding[k]) != 64
+                       or any(ch not in "0123456789abcdef" for ch in binding[k])
+                       for k in ("guidance_identity_sha256", "launch_context_sha256"))):
+            return False
+        with self._lock:
+            con = self._get_connection()
+            con.execute("BEGIN IMMEDIATE")
+            try:
+                row = con.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id=? AND idempotency_key=?",
+                    (task_id, request_id),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or row["execution_claim_token"] != claim_token
+                        or not row["lease_lock"]):
+                    con.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (type(payload) is not dict
+                        or set(payload) != {
+                            "coding_worker_request_id", "external_execution_state",
+                        }
+                        or payload["coding_worker_request_id"] != request_id
+                        or payload["external_execution_state"] != "dispatch_reserved"):
+                    con.rollback()
+                    return False
+                payload["guidance_delivery"] = dict(binding)
+                changed = con.execute(
+                    "UPDATE tasks SET payload=?, updated_at=? "
+                    "WHERE id=? AND idempotency_key=? AND status=? "
+                    "AND execution_claim_token=? AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state')='dispatch_reserved' "
+                    "AND json_type(payload, '$.guidance_delivery') IS NULL",
+                    (json.dumps(payload, sort_keys=True), utc_storage_string(utc_now()),
+                     task_id, request_id, TaskStatus.RUNNING.value, claim_token),
+                )
+                if changed.rowcount != 1:
+                    con.rollback()
+                    return False
+                con.commit()
+                return True
+            except BaseException:
+                con.rollback()
+                raise
+
+    def has_unconfirmed_execution_claim(
+        self, task_id: str, request_id: str, claim_token: str,
+    ) -> bool:
+        """Read-only exact claim check before external receipt inspection.
+
+        The protected recovery host must already possess the original opaque
+        token. Neither a task ID nor a request ID can replace that authority.
+        This check does not permit settlement; settlement rechecks atomically.
+        """
+        if any(type(v) is not str or not v for v in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            row = self._get_connection().execute(
+                "SELECT status, payload, lease_lock FROM tasks "
+                "WHERE id = ? AND execution_claim_token = ?",
+                (task_id, claim_token),
+            ).fetchone()
+            if row is None or row["status"] != TaskStatus.RUNNING.value or not row["lease_lock"]:
+                return False
+            try:
+                payload = json.loads(row["payload"])
+            except (ValueError, TypeError):
+                return False
+            return (
+                type(payload) is dict
+                and payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
+                and payload.get("coding_worker_request_id") == request_id
+            )
+
+    def settle_unconfirmed_execution(
+        self, task_id: str, request_id: str, *, claim_token: str,
+        success: bool, output: dict[str, object] | None = None,
+    ) -> bool:
+        """CAS one independently verified external result without re-dispatch.
+
+        This writer is for a protected host after a separate independent
+        verification step. Task input, worker reports and this method do not
+        confer authorization. Only the exact persisted unconfirmed request
+        may be settled, once, while its original claim remains held.
+        """
+        if (
+            type(task_id) is not str or not task_id
+            or type(request_id) is not str or not request_id
+            or type(claim_token) is not str or not claim_token
+            or type(success) is not bool
+            or (success and type(output) is not dict)
+            or (not success and output is not None)
+        ):
+            raise ValueError("unconfirmed settlement input invalid")
+        payload_output = None
+        if output is not None:
+            try:
+                payload_output = json.loads(json.dumps(output, allow_nan=False))
+            except (TypeError, ValueError, OverflowError, RecursionError):
+                raise ValueError("unconfirmed settlement output invalid") from None
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, workflow_id, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (
+                    row is None or row["status"] != TaskStatus.RUNNING.value
+                    or row["execution_claim_token"] != claim_token
+                    or not row["lease_lock"]
+                ):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (
+                    type(payload) is not dict
+                    or payload.get("external_execution_state") not in ("unconfirmed", "dispatch_reserved")
+                    or payload.get("coding_worker_request_id") != request_id
+                ):
+                    conn.rollback()
+                    return False
+                payload.pop("external_execution_state", None)
+                if success:
+                    payload["result"] = payload_output
+                else:
+                    payload["error"] = "coding-worker-independently-verified-failure"
+                status = TaskStatus.COMPLETED if success else TaskStatus.FAILED
+                updated = utc_storage_string(utc_now())
+                changed = conn.execute(
+                    "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
+                    "lease_lock = NULL, execution_claim_token = NULL "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL",
+                    (status.value, json.dumps(payload), updated, task_id,
+                     TaskStatus.RUNNING.value, row["execution_claim_token"]),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                # Persist terminal evidence in the SAME transaction as claim
+                # release. A crash cannot produce an unaudited settlement.
+                event = "task_completed" if success else "task_failed"
+                detail = (
+                    {"result": payload_output}
+                    if success else
+                    {"error": "coding-worker-independently-verified-failure",
+                     "is_transient": False}
+                )
+                self._insert_event(
+                    conn.cursor(), event, task_id, row["workflow_id"], {
+                        "__workflow_scheduler_audit_envelope_version__": 1,
+                        "timestamp": updated,
+                        "event_type": event,
+                        "task_id": task_id,
+                        "workflow_id": row["workflow_id"],
+                        "status_before": TaskStatus.RUNNING.value,
+                        "status_after": status.value,
+                        "details": detail,
+                    },
+                )
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
 
     def release_execution_claim(self, task_id: str, token: str) -> bool:
         """A different or superseded worker cannot release this claim."""
@@ -732,7 +1098,12 @@ class SQLiteRepository:
             )
 
     def workflow_approval_waits(self, workflow_id: str) -> tuple[set[str], set[str]]:
-        """Return (current wait IDs, all IDs with request-bound wait history)."""
+        """Return (current wait IDs, all IDs with request-bound wait history).
+
+        A standalone competing request is visible via get_approval_request
+        but cannot authorize continuation. Only a guarded transition that
+        persisted workflow_wait alongside the task can bind a workflow wait.
+        """
         with self._lock:
             rows = self._get_connection().execute(
                 """SELECT tasks.id, approval.workflow_wait AND (
@@ -885,17 +1256,43 @@ class SQLiteRepository:
             conn = self._get_connection()
             cursor = conn.cursor()
 
-            details_json = json.dumps(details or {})
-            now = utc_storage_string(utc_now())
+            with conn:
+                self._insert_event(cursor, event_type, task_id, workflow_id, details)
 
-            cursor.execute(
-                """
-                INSERT INTO audit_log (timestamp, event_type, task_id, workflow_id, details, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (now, event_type, task_id, workflow_id, details_json, now),
+    @staticmethod
+    def _insert_event(cursor, event_type, task_id, workflow_id, details):
+        details_json = json.dumps(details or {})
+        now = utc_storage_string(utc_now())
+
+        # Keep the ownership check at the write boundary. Legacy callers
+        # may omit a workflow ID: infer it atomically for known tasks,
+        # leave unknown historical tasks unattributed, and reject any
+        # explicit ownership contradiction.
+        cursor.execute(
+            """
+            INSERT INTO audit_log (timestamp, event_type, task_id, workflow_id, details, created_at)
+            SELECT :now, :event_type, :task_id,
+                   COALESCE(
+                       :workflow_id,
+                       (SELECT workflow_id FROM tasks WHERE id = :task_id)
+                   ), :details, :now
+            WHERE NOT EXISTS (
+                SELECT 1 FROM tasks
+                WHERE id = :task_id
+                  AND :workflow_id IS NOT NULL
+                  AND workflow_id IS NOT :workflow_id
             )
-            conn.commit()
+            """,
+            {
+                "now": now,
+                "event_type": event_type,
+                "task_id": task_id,
+                "workflow_id": workflow_id,
+                "details": details_json,
+            },
+        )
+        if cursor.rowcount != 1:
+            raise ValueError("Task and persisted workflow audit identities disagree")
 
     def get_audit_log(
         self,
@@ -907,12 +1304,19 @@ class SQLiteRepository:
             conn = self._get_connection()
             cursor = conn.cursor()
 
+            filters = []
+            values = []
             if workflow_id:
-                cursor.execute("SELECT * FROM audit_log WHERE workflow_id = ? ORDER BY created_at DESC", (workflow_id,))
-            elif task_id:
-                cursor.execute("SELECT * FROM audit_log WHERE task_id = ? ORDER BY created_at DESC", (task_id,))
-            else:
-                cursor.execute("SELECT * FROM audit_log ORDER BY created_at DESC")
+                filters.append("workflow_id = ?")
+                values.append(workflow_id)
+            if task_id:
+                filters.append("task_id = ?")
+                values.append(task_id)
+            where = " WHERE " + " AND ".join(filters) if filters else ""
+            cursor.execute(
+                f"SELECT * FROM audit_log{where} ORDER BY created_at DESC, id DESC",
+                values,
+            )
 
             rows = cursor.fetchall()
             return [dict(row) for row in rows]

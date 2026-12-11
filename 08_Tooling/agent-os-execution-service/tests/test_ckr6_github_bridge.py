@@ -143,20 +143,26 @@ def test_event_parser_fails_closed_on_unknown_or_mismatched_input(bad):
         )
 
 
-def test_issue_start_not_needed_classification_performs_zero_provider_reads(monkeypatch):
+def test_issue_start_opt_out_still_reads_complete_canonical_snapshot(monkeypatch):
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=False))
-    result = bridge.classify_envelope(envelope)
-    assert result["retrieval_required"] is False
-    assert result["notion_read_performed"] is False
+    classification = bridge.classify_envelope(envelope)
+    assert classification["retrieval_required"] is True
+    assert classification["notion_read_performed"] is False
 
+    reads = []
     monkeypatch.setattr(
         bridge,
         "resolve_lesson_read_route",
-        lambda: (_ for _ in ()).throw(AssertionError("reader route must not resolve")),
+        lambda: type("Route", (), {"execute_read": staticmethod(
+            lambda query: reads.append(query) or {"results": [], "has_more": False}
+        )})(),
     )
     executed = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert reads
     assert executed["status"] == "not-needed"
     assert executed["selected_lesson_ids"] == []
+    assert executed["retrieval_required"] is True
+    assert executed["notion_read_performed"] is True
     assert executed["side_effects_performed"] is False
 
 
@@ -208,20 +214,18 @@ def test_3032_issue_start_carries_provider_failure_detail_in_ckr6_reason_codes(m
     # preflight -> orchestration) must project the actual provider cause in the
     # bounded result instead of only the generic unavailable reason.
     from agent_os_execution_service.lesson_reader_composition import (
-        build_lesson_read_executor,
+        resolve_lesson_read_route,
     )
 
     class RaisingAdapter:
         def execute(self, task):
             raise RuntimeError("Notion API returned HTTP 403: Forbidden")
 
-    reader = build_lesson_read_executor(
+    route = resolve_lesson_read_route(
         data_source_id="2dfd0def-fa42-4c61-992e-c977a1fcaaf4",
         adapter=RaisingAdapter(),
     )
-    assert reader is not None
-    route = type("Route", (), {})()
-    route.execute_read = reader
+    assert route.execute_read is not None
     monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=True))
     result = bridge.execute_envelope(envelope, retrieval_required=True)
@@ -293,7 +297,7 @@ def test_explicit_failed_repair_opt_out_is_transported_not_reclassified():
             repair_context="failed-pr-repair",
         )
     )
-    assert bridge.classify_envelope(envelope)["retrieval_required"] is False
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
 
 
 @pytest.mark.parametrize(
@@ -302,7 +306,7 @@ def test_explicit_failed_repair_opt_out_is_transported_not_reclassified():
         ("sufficient", "consumed", "sufficient", True, True),
         ("insufficient", "unavailable-or-failed", "insufficient", False, True),
         ("manual-review", "unavailable-or-failed", "manual-review", False, True),
-        ("not-needed", "not-material", "not-needed", False, False),
+        ("not-needed", "not-material", "not-needed", False, True),
     ],
 )
 def test_2851_failed_repair_diagnostics_survive_bounded_result_postback(
@@ -320,6 +324,7 @@ def test_2851_failed_repair_diagnostics_survive_bounded_result_postback(
         )
     )
     canonical = {
+        "attempt_id": "attempt-2851",
         "lesson_retrieval_status": status,
         "retry_reentry_outcome": retry_outcome,
         "lesson_disposition": lesson_disposition,
@@ -522,23 +527,25 @@ def test_2851_result_comment_parse_rejects_non_canonical(bad):
 
 
 def test_2851_execute_envelope_carries_handoff_projection(monkeypatch):
-    # The host-consumable unit must survive the bridge projection.
+    # The host-consumable projection must reflect a completed actual read.
+    reads = []
     monkeypatch.setattr(
         bridge,
         "resolve_lesson_read_route",
-        lambda: (_ for _ in ()).throw(AssertionError("zero-read path must not resolve")),
+        lambda: type("Route", (), {"execute_read": staticmethod(
+            lambda query: reads.append(query) or {"results": [], "has_more": False}
+        )})(),
     )
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=False))
     result = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert reads
     assert result["status"] == "not-needed"
-    assert result["handoff_projection"]["known_facts"] == [
-        "coding-knowledge-sufficiency:not-needed",
-        # #3418: materiality provenance travels with the host-consumable unit.
-        "coding-knowledge-materiality:caller-asserted-not-material",
-        # PR-1: observational selection basis; no retrieval occurred, so
-        # selection was not evaluated (not "evaluated and found nothing").
-        "coding-knowledge-selection-basis:not-evaluated",
-    ]
+    assert result["notion_read_performed"] is True
+    facts = result["handoff_projection"]["known_facts"]
+    assert "coding-knowledge-sufficiency:not-needed" in facts
+    assert "coding-knowledge-materiality:independent-assessment-required" in facts
+    assert "coding-knowledge-selection-basis:no-relevant-signal" in facts
+    assert result["side_effects_performed"] is False
 
 
 def _postback_event():
@@ -1123,3 +1130,18 @@ def test_3598_learning_envelope_without_detail_is_a_bounded_rejection(operation,
     assert not any(result[key] for key in (
         "execution_authorized", "github_writes_authorized", "merge_authorized",
         "closure_authorized", "side_effects_performed", "mutation_admissible"))
+
+
+@pytest.mark.parametrize("returned_attempt", [None, "attempt-from-another-repair"])
+def test_failed_repair_activation_rejects_missing_or_cross_attempt_identity(monkeypatch, returned_attempt):
+    envelope = bridge.parse_envelope(payload(
+        operation="failed-repair", attempt_id="current-attempt",
+        failed_hypothesis="prior repair failed", result_summary="CI red",
+        repair_context="failed-pr-repair",
+    ))
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route",
+                        lambda: type("Route", (), {"execute_read": staticmethod(lambda query: {"results": []})})())
+    raw = {} if returned_attempt is None else {"attempt_id": returned_attempt}
+    monkeypatch.setattr(bridge, "activate_agent_os_failed_repair", lambda **kwargs: raw)
+    with pytest.raises(ValueError, match="does not match the requested attempt"):
+        bridge.execute_envelope(envelope, retrieval_required=True)

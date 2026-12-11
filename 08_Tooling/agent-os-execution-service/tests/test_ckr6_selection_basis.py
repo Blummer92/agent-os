@@ -6,12 +6,16 @@ provisional lessons as selected or issuing an admission.
 """
 from __future__ import annotations
 
+from functools import partial
+
 import dataclasses
 import json
 
 import pytest
 
 from agent_memory_context_manager import lesson_activation_bridge as amcm_bridge
+from ckr_v2_fixtures import currentness_lesson_row
+
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
 from agent_os_execution_service.issue_start_lesson_preflight import (
@@ -23,28 +27,7 @@ MATERIALITY = "coding-knowledge-materiality:"
 REVISION = "2026-11-15T00:46:00.000Z"
 
 
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def _row(number, *, title="Recheck currentness before routing"):
-    return {
-        "object": "page",
-        "url": f"https://www.notion.so/lesson-{number}",
-        "last_edited_time": REVISION,
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": title}]},
-            "Status": {"type": "select", "select": {"name": "Applied"}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": {"name": "Testing"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Notion"}]},
-            "Learning Type": {"type": "select", "select": {"name": "Testing lesson"}},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/520"},
-            "Guardrail": _rt("Never reuse stale evidence."),
-            "What To Do Next Time": _rt("Reacquire evidence after head advances."),
-        },
-    }
+_row = partial(currentness_lesson_row, revision=REVISION, applies_to=("Notion",))
 
 
 def _reader(rows, calls=None):
@@ -194,19 +177,20 @@ def _sufficiency(result):
     return [f for f in _facts(result) if f.startswith("coding-knowledge-sufficiency:")]
 
 
-def test_not_needed_is_not_evaluated_with_no_reads_and_unchanged_admission():
+def test_caller_false_still_retrieves_applicable_lesson():
     calls = []
     result = _run(
-        [_row(10)], specialized_knowledge_required=False, execute_read=_reader([_row(10)], calls)
+        [_row(10)],
+        specialized_knowledge_required=False,
+        execute_read=_reader([_row(10)], calls),
     )
-    assert calls == []
-    assert result["lesson_retrieval_status"] == "not-needed"
+    assert len(calls) == 1
+    assert result["lesson_retrieval_status"] == "sufficient"
+    assert result["selected_lesson_ids"] == ["LL-10"]
     assert result["substantial_hypothesis_admissible"] is True
-    assert result["selected_lesson_ids"] == []
-    assert result["selection_reason_codes"] == ["knowledge-not-needed"]
-    assert _sufficiency(result) == ["coding-knowledge-sufficiency:not-needed"]
-    assert _basis_facts(result) == [FACT + "not-evaluated"]
-    assert result["retrieval_diagnostics"] == {}
+    assert result["materiality_source"] == "independent-assessment-required"
+    assert result["retrieval_diagnostics"]["read_count"] == 1
+    assert _basis_facts(result) == [FACT + "generic-unique"]
 
 
 def test_no_read_executor_is_not_evaluated_and_stays_fail_closed():
@@ -297,8 +281,12 @@ def test_completed_evaluations_with_matches_are_never_not_evaluated():
 def test_hostile_or_unknown_diagnostic_value_falls_back_to_not_evaluated(monkeypatch, hostile):
     real = preflight.orchestrate_lesson_retrieval
 
-    def tampered(request, *, execute_read):
-        value = real(request, execute_read=execute_read)
+    def tampered(request, *, execute_read, independent_assessment=False):
+        value = real(
+            request,
+            execute_read=execute_read,
+            independent_assessment=independent_assessment,
+        )
         return dataclasses.replace(
             value, retrieval_diagnostics={**value.retrieval_diagnostics, "selection_basis": hostile}
         )

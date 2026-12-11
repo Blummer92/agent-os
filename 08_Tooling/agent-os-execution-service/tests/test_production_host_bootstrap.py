@@ -207,6 +207,9 @@ def host_environment(tmp_path, monkeypatch) -> dict[str, str]:
     for name, value in values.items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv(DELEGATED_PARENT_CGROUP_ENV_VAR, raising=False)
+    # A bound checkpoint store root carries invocations/ (the descriptor
+    # lives there); governed_resume_bindings() probe-verifies the store.
+    (tmp_path / "checkpoints" / "invocations").mkdir(parents=True)
     return values
 
 
@@ -319,6 +322,64 @@ def test_seven_source_methods_are_passed_to_1287_composition(
     assert captured["authorization_transport"] is bootstrap.authorization_transport
 
 
+def test_production_bindings_carry_a_completion_store_for_the_bound_root(
+    monkeypatch, host_environment, tmp_path
+):
+    bootstrap, _ = _build(monkeypatch, host_environment)
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(
+        bootstrap_module,
+        "build_production_governed_resume_bindings",
+        lambda **kwargs: captured.update(kwargs) or "bindings",
+    )
+
+    assert bootstrap.governed_resume_bindings(cancelled=lambda: False) == "bindings"
+
+    from agent_os_execution_service.invocation_completion_receipt import (
+        InvocationCompletionStore,
+    )
+
+    store = captured["completion_store"]
+    assert isinstance(store, InvocationCompletionStore)
+    assert store._receipts_dir == (
+        bootstrap.configuration.checkpoint_store_root
+        / "invocations"
+        / "receipts"
+    )
+
+
+def test_governed_resume_bindings_probe_verifies_the_store_is_writable(
+    monkeypatch, host_environment, tmp_path
+):
+    bootstrap, _ = _build(monkeypatch, host_environment)
+    monkeypatch.setattr(
+        bootstrap_module,
+        "build_production_governed_resume_bindings",
+        lambda **kwargs: "bindings",
+    )
+    assert bootstrap.governed_resume_bindings(cancelled=lambda: False) == "bindings"
+    invocations = tmp_path / "checkpoints" / "invocations"
+    assert (invocations / "receipts").is_dir()
+    assert (invocations / "claims").is_dir()
+
+
+def test_governed_resume_bindings_fails_closed_when_the_store_is_broken(
+    monkeypatch, host_environment, tmp_path
+):
+    bootstrap, _ = _build(monkeypatch, host_environment)
+    monkeypatch.setattr(
+        bootstrap_module,
+        "build_production_governed_resume_bindings",
+        lambda **kwargs: "bindings",
+    )
+    invocations = tmp_path / "checkpoints" / "invocations"
+    (invocations / "receipts").write_text("not a directory")
+    with pytest.raises(
+        ProductionHostBootstrapError, match="completion store is not writable"
+    ):
+        bootstrap.governed_resume_bindings(cancelled=lambda: False)
+
+
 def test_dispatch_without_a_reacquired_configuration_fails_closed():
     binding = bootstrap_module._InvocationRuntimeConfigurationBinding(lambda *_: None)
 
@@ -405,14 +466,15 @@ def test_host_github_transport_reports_an_incomplete_comment_source_truthfully()
     """A bounded read that could not see every comment is never called complete."""
     comment = {
         "id": 1,
-        "user": {"login": "Blummer92"},
+        "user": {"login": "Blummer92", "id": 32861845},
         "created_at": "2026-08-21T12:00:00Z",
+        "updated_at": "2026-08-21T12:00:00Z",
         "body": "not an authorization record",
     }
 
     def read_json(path, parameters):
         if path == "/repos/Blummer92/agent-os":
-            return {"owner": {"login": "Blummer92", "type": "User"}}
+            return {"owner": {"login": "Blummer92", "id": 32861845, "type": "User"}}
         return [dict(comment, id=index + 1) for index in range(ghread.COMMENTS_PAGE_SIZE)]
 
     transport = ghread.HostGitHubReadTransport(read_json=read_json, max_comment_pages=1)
@@ -695,6 +757,47 @@ def test_admission_providers_bind_the_same_sources_without_dispatch(
     assert captured["authorization_transport"] is bootstrap.authorization_transport
     assert "cancelled" not in captured
     assert "runtime_configuration_provider" not in captured
+
+
+def test_resume_and_read_only_admission_share_exact_host_sources(
+    monkeypatch, host_environment,
+):
+    """P2: source mapping is canonical while dispatch is a separate capability."""
+    bootstrap, _ = _build(monkeypatch, host_environment)
+    resume = {}
+    admission = {}
+    monkeypatch.setattr(
+        bootstrap_module, "build_production_governed_resume_bindings",
+        lambda **kw: resume.update(kw) or "resuming",
+    )
+    monkeypatch.setattr(
+        bootstrap_module, "build_production_admission_providers",
+        lambda **kw: admission.update(kw) or "admitting",
+    )
+
+    assert bootstrap.governed_resume_bindings(cancelled=lambda: False) == "resuming"
+    assert bootstrap.admission_providers() == "admitting"
+    shared = (
+        "lease_directory", "route_decision_reader", "handoff_reader",
+        "checkpoint_reader", "resume_plan_reader", "candidate_packet_rebuilder",
+        "runtime_configuration_builder", "pilot_input_builder",
+        "authorization_transport", "evaluated_at", "runtime_request",
+    )
+    for name in shared:
+        left, right = resume[name], admission[name]
+        if name == "runtime_configuration_builder":
+            assert left.__func__ is right.__func__
+            assert left.__self__ is not right.__self__  # one invocation per path
+        elif callable(left) and hasattr(left, "__self__"):
+            assert left.__self__ is right.__self__
+            assert left.__func__ is right.__func__
+        else:
+            assert left is right or left == right
+    assert set(admission) == set(shared)
+    assert "runtime_configuration_provider" in resume
+    assert "runtime_configuration_provider" not in admission
+    assert "cancelled" in resume and "cancelled" not in admission
+    assert "completion_store" in resume and "completion_store" not in admission
 
 
 def test_admission_providers_forward_the_runtime_request(monkeypatch, host_environment):

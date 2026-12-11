@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import inspect
 import json
 import socket
 import subprocess
 import sys
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, fields, make_dataclass, replace
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -31,13 +33,10 @@ from scripts.agent_os_issue_acceptance import (  # noqa: E402
     APPROVED_EXECUTION_PROJECTION_SCHEMA_VERSION,
     ApprovalKind,
     ApprovalState,
-    HandoffCohort,
-    SchedulerPlanningHandoff,
     build_approval_candidate,
     build_approved_execution_projection,
     build_issueplan_current_state_evidence,
     build_planning_binding_evidence,
-    compute_handoff_digest,
     evaluate_approval_applicability,
     record_approval_decision,
     serialize_approved_execution_projection,
@@ -54,246 +53,25 @@ from scripts.agent_os_issue_acceptance.issueplan_scanner import (  # noqa: E402
 )
 from workflow_scheduler.planning import build_draft_task_proposals  # noqa: E402
 
+from approval_projection_fixtures import (  # noqa: E402
+    _approved,
+    _build,
+    _handoff,
+    _issueplan,
+    _proposal_inputs,
+    _repository_state,
+    _repository_state_with,
+    _semantic_two_phase_approved,
+)
+
 HEAD_SHA = "a" * 40
 BASE_SHA = "b" * 40
 EVALUATOR_SHA = "d" * 40
-GRAPH_DIGEST = "1" * 64
-PLANNING_DIGEST = "2" * 64
 CONTRACT_DIGEST = "3" * 64
 CREATED_AT = "2026-07-20T12:00:00Z"
 APPROVED_AT = "2026-07-20T12:10:00Z"
 PROJECTED_AT = "2026-07-20T12:20:00Z"
 EXPIRES_AT = "2026-07-20T13:00:00Z"
-
-
-def _handoff(**changes):
-    payload = {
-        "contract_version": "0.2.0",
-        "planning_result_version": "0.1.0",
-        "evaluator_commit_sha": EVALUATOR_SHA,
-        "repository": "blummer92/agent-os",
-        "base_branch": "main",
-        "evaluated_repository_sha": HEAD_SHA,
-        "supplied_node_ids": ["issue-407"],
-        "graph_digest": GRAPH_DIGEST,
-        "planning_result_digest": PLANNING_DIGEST,
-        "cohort_summaries": [
-            {
-                "node_ids": ["issue-407"],
-                "classification": "parallel-candidate",
-                "reason_codes": ["covered-no-deterministic-conflict"],
-            }
-        ],
-        "planning_scope": "supplied-graph-only",
-        "execution_authorized": False,
-        "created_at": "2026-07-20T11:00:00Z",
-        "handoff_digest": "0" * 64,
-    }
-    payload.update(changes)
-    payload["handoff_digest"] = compute_handoff_digest(payload)
-    return SchedulerPlanningHandoff(
-        contract_version=payload["contract_version"],
-        planning_result_version=payload["planning_result_version"],
-        evaluator_commit_sha=payload["evaluator_commit_sha"],
-        repository=payload["repository"],
-        base_branch=payload["base_branch"],
-        evaluated_repository_sha=payload["evaluated_repository_sha"],
-        supplied_node_ids=tuple(payload["supplied_node_ids"]),
-        graph_digest=payload["graph_digest"],
-        planning_result_digest=payload["planning_result_digest"],
-        cohort_summaries=tuple(
-            HandoffCohort(**item) for item in payload["cohort_summaries"]
-        ),
-        created_at=payload["created_at"],
-        handoff_digest=payload["handoff_digest"],
-    )
-
-
-def _issueplan(
-    handoff,
-    *,
-    revision="rev-1",
-    findings=(),
-    adoption=AdoptionClass.STRICT_NATIVE,
-    retrieval_complete=True,
-    pagination_complete=True,
-    accessible=True,
-    source_family="github-issue",
-    **changes,
-):
-    candidate = MetadataCandidate(
-        1,
-        "raw",
-        {
-            "profile_version": "issueplan-core/v1",
-            "entity_id": "issue-407",
-            "revision": revision,
-            "owner_agent": "Integration Manager",
-            "required_files": [
-                "scripts/agent_os_issue_acceptance/approved_execution_projection.py"
-            ],
-        },
-    )
-    scan = ScanResult(
-        source_locator="github:Blummer92/agent-os#407",
-        source_revision=revision,
-        findings=findings,
-        adoption_class=adoption,
-        candidates=(candidate,),
-        strict_valid=True,
-        execution_authorized=False,
-        evidence=("bounded=true",),
-    )
-    envelope = SourceEnvelope(
-        source_locator="github:Blummer92/agent-os#407",
-        source_revision=revision,
-        content="issue body",
-        retrieval_complete=retrieval_complete,
-        pagination_complete=pagination_complete,
-        accessible=accessible,
-        source_family=source_family,
-    )
-    values = {
-        "repository": handoff.repository,
-        "base_branch": handoff.base_branch,
-        "evaluated_repository_sha": handoff.evaluated_repository_sha,
-        "implementation_contract_fingerprint": CONTRACT_DIGEST,
-        "allowed_files": (
-            "scripts/agent_os_issue_acceptance/approved_execution_projection.py",
-        ),
-        "forbidden_paths": (".github/workflows/**",),
-        "required_tests": (
-            "python -m pytest tests/agent_os_issue_acceptance/"
-            "test_approved_execution_projection.py -q",
-        ),
-        "graph_reference": handoff.graph_digest,
-        "planning_result_reference": handoff.planning_result_digest,
-        "handoff_reference": handoff.handoff_digest,
-        "supplied_node_ids": handoff.supplied_node_ids,
-    }
-    values.update(changes)
-    return build_issueplan_current_state_evidence(
-        envelope,
-        scan,
-        observed_at="2026-07-20T11:30:00Z",
-        freshness_boundary="main@ab85a143",
-        **values,
-    )
-
-
-def _repository_state(
-    *,
-    head_sha=HEAD_SHA,
-    requested_sha=HEAD_SHA,
-    tested_sha=HEAD_SHA,
-    contract_fingerprint=CONTRACT_DIGEST,
-    synthetic=False,
-    worktree=WorktreeState.CLEAN,
-):
-    return RepositoryStateEvidence(
-        schema_name=CAPABILITY_EVIDENCE_SCHEMA_NAME,
-        evidence_schema_version=CAPABILITY_EVIDENCE_SCHEMA_VERSION,
-        producer_adapter="fixture-adapter",
-        producer_adapter_version="1.0",
-        correlation_id="issue-407",
-        repository_identity=RepositoryIdentity(
-            host="github.com",
-            owner="blummer92",
-            repository="agent-os",
-            repository_id=123,
-            default_branch="main",
-        ),
-        base_ref="main",
-        base_sha=BASE_SHA,
-        head_ref="agent/idb2d-approved-execution-projection",
-        head_sha=head_sha,
-        requested_ref="agent/idb2d-approved-execution-projection",
-        requested_sha=requested_sha,
-        observed_sha=tested_sha,
-        tested_sha=tested_sha,
-        pushed_sha=head_sha,
-        proposed_pr_sha=head_sha,
-        synthetic_merge_sha=tested_sha if synthetic else None,
-        external_build_sha=tested_sha,
-        evidence_type=(
-            RepositoryEvidenceType.SYNTHETIC_PR_MERGE
-            if synthetic
-            else RepositoryEvidenceType.BRANCH_HEAD
-        ),
-        contract_fingerprint=contract_fingerprint,
-        worktree_state=worktree,
-        worktree_reason_codes=(
-            ("worktree.dirty",) if worktree is WorktreeState.DIRTY else ()
-        ),
-        observed_at="2026-07-20T11:45:00Z",
-        freshness_boundary="workflow-run-407",
-    )
-
-
-def _repository_state_with(base, **changes):
-    changes.setdefault("evidence_id", "")
-    return replace(base, **changes)
-
-
-def _proposal_inputs(*, handoff=None, issueplan=None, repository=None):
-    handoff = handoff or _handoff()
-    issueplan = issueplan or _issueplan(handoff)
-    repository = repository or _repository_state(
-        head_sha=handoff.evaluated_repository_sha,
-        requested_sha=handoff.evaluated_repository_sha,
-    )
-    result = build_draft_task_proposals(
-        handoff,
-        issueplan,
-        repository,
-        created_at=CREATED_AT,
-    )
-    assert result.status == "eligible"
-    return result.proposals[0], issueplan, repository
-
-
-def _approved(*, expires_at=EXPIRES_AT, **inputs):
-    proposal, issueplan, repository = _proposal_inputs(**inputs)
-    candidate = build_approval_candidate(
-        proposal,
-        issueplan,
-        repository,
-        approval_kind=ApprovalKind.IMPLEMENTATION,
-        authorizer_id="operator-1",
-        decision_id="request-407",
-        decision_at=CREATED_AT,
-        expires_at=expires_at,
-    )
-    approved = record_approval_decision(
-        candidate,
-        state=ApprovalState.APPROVED,
-        decision_id="decision-approve-407",
-        authorizer_id="operator-2",
-        decision_at=APPROVED_AT,
-    )
-    applicability = evaluate_approval_applicability(
-        approved,
-        proposal,
-        issueplan,
-        repository,
-        evaluated_at=PROJECTED_AT,
-    )
-    assert applicability.status == "applicable"
-    return approved, applicability, proposal, issueplan, repository
-
-
-def _build(**changes):
-    approved, applicability, proposal, issueplan, repository = _approved()
-    values = {
-        "proposal": proposal,
-        "approval_record": approved,
-        "approval_applicability": applicability,
-        "issueplan_current_state_evidence": issueplan,
-        "repository_state_evidence": repository,
-        "projected_at": PROJECTED_AT,
-    }
-    values.update(changes)
-    return build_approved_execution_projection(**values)
 
 
 def test_public_schema_and_success_flags_are_exact():
@@ -330,18 +108,42 @@ def test_identity_is_deterministic_and_excludes_projection_timestamp():
 
 
 def test_serialization_is_canonical_utf8_with_one_trailing_newline():
-    projection = _build().projection
-    assert projection is not None
-
+    original = _build().projection
+    assert original is not None
+    nodes = ("issue-407", "issue-408")
+    sequences = {
+        "supplied_node_ids": nodes,
+        "allowed_files": ("alpha.py", "beta.py"),
+        "forbidden_paths": ("archive/**", "private/**"),
+        "required_tests": ("echo alpha", "echo café"),
+    }
+    projection = replace(
+        original,
+        **sequences,
+        cohort_summaries=(replace(original.cohort_summaries[0], node_ids=nodes),),
+        projection_id="",
+    )
     encoded = serialize_approved_execution_projection(projection)
     payload = json.loads(encoded)
-    assert encoded.endswith(b"\n")
-    assert not encoded.endswith(b"\n\n")
-    assert b"\n" not in encoded[:-1]
-    assert payload["projection_id"] == projection.projection_id
+    assert {key: payload[key] for key in sequences} == {
+        key: list(values) for key, values in sequences.items()
+    }
+    assert encoded == _expected_projection_json(payload) + b"\n"
     assert payload["complete"] is True
     assert payload["authoritative"] is False
-    assert list(payload) == sorted(payload)
+    excluded = {
+        "projection_id", "projected_at", "complete", "authoritative",
+        "execution_authorized", "side_effects_performed",
+    }
+    semantic = {key: value for key, value in payload.items() if key not in excluded}
+    digest = hashlib.sha256(_expected_projection_json(semantic)).hexdigest()
+    assert payload["projection_id"] == f"approved-execution-projection:{digest}"
+
+
+def _expected_projection_json(value: object) -> bytes:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
 
 
 @pytest.mark.parametrize(
@@ -693,16 +495,6 @@ def test_projection_transport_rejects_schema_identity_type_and_fixed_flag_drift(
     assert projection is not None
     original = json.loads(serialize_approved_execution_projection(projection))
 
-    missing = dict(original)
-    missing.pop("proposal_id")
-    with pytest.raises(ValueError, match="missing fields"):
-        approved_execution_projection.reconstruct_approved_execution_projection(missing)
-
-    unknown = dict(original)
-    unknown["unexpected"] = True
-    with pytest.raises(ValueError, match="unknown fields"):
-        approved_execution_projection.reconstruct_approved_execution_projection(unknown)
-
     unsupported = dict(original)
     unsupported["schema_version"] = "2.0"
     with pytest.raises(ValueError, match="unsupported projection schema version"):
@@ -861,53 +653,6 @@ def test_projection_result_transport_rejects_invalid_envelopes():
 # --------------------------------------------------------------------------
 
 
-def _semantic_two_phase_approved():
-    handoff = _handoff()
-    issueplan = _issueplan(
-        handoff,
-        graph_reference=None,
-        planning_result_reference=None,
-        handoff_reference=None,
-        supplied_node_ids=(),
-    )
-    repository = _repository_state(
-        head_sha=handoff.evaluated_repository_sha,
-        requested_sha=handoff.evaluated_repository_sha,
-    )
-    binding = build_planning_binding_evidence(
-        issueplan, handoff, created_at=CREATED_AT
-    )
-    result = build_draft_task_proposals(
-        handoff,
-        issueplan,
-        repository,
-        created_at=CREATED_AT,
-        planning_binding=binding,
-    )
-    assert result.status == "eligible"
-    proposal = result.proposals[0]
-    candidate = build_approval_candidate(
-        proposal,
-        issueplan,
-        repository,
-        approval_kind=ApprovalKind.IMPLEMENTATION,
-        authorizer_id="operator-1",
-        decision_id="request-1115-projection",
-        decision_at=CREATED_AT,
-        expires_at=EXPIRES_AT,
-        planning_binding=binding,
-        schema_version=APPROVAL_RECORD_SEMANTIC_SCHEMA_VERSION,
-    )
-    approved = record_approval_decision(
-        candidate,
-        state=ApprovalState.APPROVED,
-        decision_id="decision-1115-projection",
-        authorizer_id="operator-2",
-        decision_at=APPROVED_AT,
-    )
-    return approved, proposal, issueplan, repository, binding
-
-
 def test_projection_binds_current_exact_identities_after_semantic_carry_forward():
     approved, original_proposal, issueplan, repository, _binding = (
         _semantic_two_phase_approved()
@@ -1013,3 +758,265 @@ def test_projection_still_fails_closed_for_semantic_schema_on_authority_change()
     )
     assert result.status != "complete"
     assert result.projection is None
+
+
+# #3690 DESLOP-safe deduplication: verify the one shared field inventory cannot
+# make a new dataclass field or a transport field silently authorizing.
+def test_projection_field_inventory_is_explicitly_closed() -> None:
+    projection = _build().projection
+    assert projection is not None
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    constructor_names = {
+        item.name for item in fields(type(projection)) if item.init
+    }
+    policy_names = {
+        "complete",
+        "authoritative",
+        "execution_authorized",
+        "side_effects_performed",
+    }
+    assert set(wire) == constructor_names | policy_names
+    assert set(wire) == approved_execution_projection._PROJECTION_TRANSPORT_KEYS
+    assert wire["complete"] is True
+    assert all(wire[key] is False for key in policy_names - {"complete"})
+    assert type(wire["supplied_node_ids"]) is list
+    assert type(wire["cohort_summaries"]) is list
+    for key in ("allowed_files", "forbidden_paths", "required_tests"):
+        assert type(wire[key]) is list
+
+
+def test_every_projection_transport_field_is_required_after_refactoring() -> None:
+    projection = _build().projection
+    assert projection is not None
+    original = json.loads(serialize_approved_execution_projection(projection))
+    for missing_field in original:
+        stripped = dict(original)
+        del stripped[missing_field]
+        with pytest.raises(ValueError, match="missing fields"):
+            approved_execution_projection.reconstruct_approved_execution_projection(
+                stripped
+            )
+    altered = dict(original)
+    altered["unrecognized_authority"] = True
+    with pytest.raises(ValueError, match="unknown fields"):
+        approved_execution_projection.reconstruct_approved_execution_projection(
+            altered
+        )
+
+
+@pytest.mark.parametrize(
+    ("field_name", "bad_value"),
+    (
+        ("supplied_node_ids", "issue-407"),
+        ("supplied_node_ids", [123]),
+        ("allowed_files", {"scripts/" : True}),
+        ("forbidden_paths", None),
+        ("required_tests", [False]),
+        ("cohort_summaries", {}),
+        ("cohort_summaries", [None]),
+    ),
+)
+def test_refactored_projection_constructor_rejects_noncanonical_nested_fields(
+    field_name: str, bad_value: object
+) -> None:
+    projection = _build().projection
+    assert projection is not None
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    wire[field_name] = bad_value
+    with pytest.raises((TypeError, ValueError)):
+        approved_execution_projection.reconstruct_approved_execution_projection(
+            wire
+        )
+
+
+def test_reverified_projection_rejects_forged_in_memory_binding() -> None:
+    projection = _build().projection
+    assert projection is not None
+    object.__setattr__(
+        projection, "repository_state_evidence_id", "f" * 64
+    )
+    with pytest.raises(ValueError, match="projection_id"):
+        serialize_approved_execution_projection(projection)
+
+
+def test_projection_reader_fails_cleanly_when_constructor_inventory_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    projection = _build().projection
+    assert projection is not None
+    wire = serialize_approved_execution_projection(projection)
+    extended = make_dataclass("FutureProjectionFields", [("future_metadata", str)])
+    monkeypatch.setattr(
+        approved_execution_projection,
+        "fields",
+        lambda projection_type: (*fields(projection_type), *fields(extended)),
+    )
+
+    with pytest.raises(ValueError, match="projection constructor fields do not match"):
+        approved_execution_projection.reconstruct_approved_execution_projection(wire)
+
+
+def test_projection_wire_allowed_files_keeps_exact_array() -> None:
+    original = _build().projection
+    assert original is not None
+    projection = replace(
+        original,
+        projection_id="",
+        allowed_files=("tests/sample-a.py", "tests/sample-b.py"),
+    )
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    assert wire["allowed_files"] == list(projection.allowed_files)
+
+
+def test_projection_wire_supplied_node_ids_keeps_exact_array() -> None:
+    projection = _build().projection
+    assert projection is not None
+    assert projection.supplied_node_ids
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    assert wire["supplied_node_ids"] == list(projection.supplied_node_ids)
+
+
+def test_projection_wire_required_tests_preserves_multiple_command_order() -> None:
+    original = _build().projection
+    assert original is not None
+    projection = replace(
+        original,
+        projection_id="",
+        required_tests=("python -m pytest tests/first.py", "python -m pytest tests/second.py"),
+    )
+    assert len(projection.required_tests) == 2
+    wire = json.loads(serialize_approved_execution_projection(projection))
+    assert wire["required_tests"] == list(projection.required_tests)
+
+
+def test_projection_wire_has_independent_canonical_bytes_and_content_id() -> None:
+    projection = _build().projection
+    assert projection is not None
+    encoded = serialize_approved_execution_projection(projection)
+    wire = json.loads(encoded)
+    independent_canonical = json.dumps(
+        wire, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8") + b"\n"
+    assert encoded == independent_canonical
+
+    semantic = dict(wire)
+    for key in (
+        "projection_id", "projected_at", "complete", "authoritative",
+        "execution_authorized", "side_effects_performed",
+    ):
+        del semantic[key]
+    expected_id = "approved-execution-projection:" + hashlib.sha256(
+        json.dumps(
+            semantic, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+    ).hexdigest()
+    assert projection.projection_id == expected_id
+
+
+@pytest.mark.parametrize("entrypoint", ("projection", "result"))
+def test_reconstruct_preserves_supported_top_level_payload_types(entrypoint: str) -> None:
+    result = _build()
+    if entrypoint == "projection":
+        assert result.projection is not None
+        value = result.projection
+        serialize = serialize_approved_execution_projection
+        reconstruct = approved_execution_projection.reconstruct_approved_execution_projection
+    else:
+        value = result
+        serialize = approved_execution_projection.serialize_approved_execution_projection_result
+        reconstruct = approved_execution_projection.reconstruct_approved_execution_projection_result
+
+    encoded = serialize(value)
+    payload = json.loads(encoded)
+    for supported in (payload, encoded, encoded.decode("utf-8")):
+        assert serialize(reconstruct(supported)) == encoded
+    with pytest.raises(TypeError, match="must be bytes, string, or mapping"):
+        reconstruct(MappingProxyType(payload))
+
+
+@pytest.mark.parametrize(
+    "reconstruct",
+    (
+        approved_execution_projection.reconstruct_approved_execution_projection,
+        approved_execution_projection.reconstruct_approved_execution_projection_result,
+    ),
+    ids=("projection", "result"),
+)
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    (
+        (b"\xff", "must be UTF-8 JSON"),
+        ("{", "must contain valid JSON"),
+        ("[]", "must contain a JSON object"),
+    ),
+)
+def test_projection_reconstructors_reject_invalid_transport(reconstruct, payload, message):
+    with pytest.raises(ValueError, match=message):
+        reconstruct(payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    (
+        ("proposal_id", "invalid", "proposal_id is malformed"),
+        ("approval_id", "invalid", "approval_id is malformed"),
+        ("approval_revision", "invalid", "approval_revision is malformed"),
+        ("issueplan_current_state_evidence_id", "invalid", "issueplan_current_state_evidence_id"),
+        ("repository", "single-component", "repository must use owner/name form"),
+        ("proposal_version", "", "proposal_version"),
+        ("base_branch", "", "base_branch"),
+        ("approval_authorizer_id", "", "approval_authorizer_id"),
+        ("approval_decision_id", "", "approval_decision_id"),
+        ("approval_kind", "unknown", "approval_kind is unsupported"),
+        ("approval_state", "pending", "projection requires approved approval state"),
+        ("approval_revision_number", 1, "requires a decision revision"),
+        ("approval_decision_at", "invalid", "approval_decision_at"),
+        ("approval_expires_at", "invalid", "approval_expires_at"),
+        ("approval_supersedes_id", "invalid", "approval_supersedes_id is malformed"),
+        ("repository_evidence_type", "unknown", "repository_evidence_type is unsupported"),
+        ("projected_at", "invalid", "projected_at"),
+    ),
+)
+def test_projection_constructor_checks_each_field(field, value, message):
+    projection = _build().projection
+    assert projection is not None
+
+    with pytest.raises(ValueError, match=message):
+        replace(projection, **{field: value})
+
+
+@pytest.mark.parametrize(
+    ("status", "has_projection", "reason_codes", "message"),
+    (
+        ("unexpected", False, (), "unsupported projection result status"),
+        ("complete", False, (), "complete result requires one projection"),
+        ("complete", True, ("candidate.changed",), "complete result cannot carry reason codes"),
+        ("stale", True, ("candidate.changed",), "non-complete result cannot carry a projection"),
+        ("stale", False, (), "non-complete result requires reason codes"),
+    ),
+)
+def test_projection_result_constructor_checks_status_shape(
+    status, has_projection, reason_codes, message
+):
+    projection = _build().projection if has_projection else None
+
+    with pytest.raises(ValueError, match=message):
+        approved_execution_projection.ApprovedExecutionProjectionResult(
+            status, projection, reason_codes
+        )
+
+
+def test_projection_result_serialization_preserves_utf8_and_framing() -> None:
+    result = approved_execution_projection.ApprovedExecutionProjectionResult(
+        "stale", None, ("candidate.changed",), ("révision",)
+    )
+    encoded = approved_execution_projection.serialize_approved_execution_projection_result(
+        result
+    )
+
+    assert "révision".encode("utf-8") in encoded
+    assert encoded.endswith(b"}\n")
+    assert approved_execution_projection.reconstruct_approved_execution_projection_result(
+        encoded
+    ) == result
+

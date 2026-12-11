@@ -25,11 +25,17 @@ from .evidence_bundle import (
     ValidationEvidenceBundle,
     _bundle_payload,
     _canonical_bytes,
-    _semantic_digest,
+    _bundle_authority,
+    _bundle_id,
     _status_for,
+    _validate_expectations,
+    _validate_expected_projection,
     _timestamp,
     _validate_projection,
     _validate_results,
+    _validate_wire_bundle,
+    _reconstruct_repository_identity,
+    _require_non_authorizing_bundle,
 )
 from .models import PrePrValidationPlan
 from .selector import (
@@ -111,19 +117,16 @@ def build_pre_pr_validation_evidence_bundle(
     incomplete: set[str] = set()
     details: set[str] = set()
     needs_decision: set[str] = set()
+    _validate_expectations(expected, VALIDATION_EVIDENCE_BUNDLE_SCHEMA_VERSION, invalid)
+    if governed_projection.status != "accepted":
+        invalid.add("projection.not-accepted")
     _validate_projection(governed_projection, expected, invalid)
     bundle_start = _timestamp(started_at)
     bundle_end = _timestamp(completed_at)
-    if bundle_start is None or bundle_end is None or bundle_end < bundle_start:
-        invalid.add("bundle.timestamp")
-
-    class _ResultPlan:
-        profile = validation_plan.profile
-        commands = validation_plan.commands
 
     normalized = _validate_results(
         command_results,
-        plan=_ResultPlan(),  # type: ignore[arg-type]
+        plan=validation_plan,
         expected=expected,
         bundle_start=bundle_start,
         bundle_end=bundle_end,
@@ -159,15 +162,12 @@ def build_pre_pr_validation_evidence_bundle(
         invocation_id=subject.invocation_id,
         started_at=started_at,
         completed_at=completed_at,
-        validation_plan=validation_plan,  # type: ignore[arg-type]
+        validation_plan=validation_plan,
         command_results=normalized,
         reason_codes=tuple(sorted(reasons)),
         details=tuple(sorted(details)),
     )
-    digest = _semantic_digest(
-        "agent-os-validation-evidence-bundle:v1", _pre_pr_payload(preliminary, validation_plan)
-    )
-    return replace(preliminary, bundle_id=f"validation-evidence-bundle:{digest}")
+    return replace(preliminary, bundle_id=_bundle_id(_pre_pr_payload(preliminary, validation_plan)))
 
 
 def serialize_pre_pr_validation_evidence_bundle(
@@ -177,6 +177,7 @@ def serialize_pre_pr_validation_evidence_bundle(
     """Serialize a PR-less bundle while verifying plan and content identity."""
     if type(bundle) is not ValidationEvidenceBundle:
         raise TypeError("bundle must be exact ValidationEvidenceBundle")
+    _require_non_authorizing_bundle(_bundle_authority(bundle))
     if bundle.pull_request is not None:
         raise ValueError("pre-PR validation evidence must not carry a pull request")
     plan = validation_plan if validation_plan is not None else bundle.validation_plan
@@ -185,9 +186,7 @@ def serialize_pre_pr_validation_evidence_bundle(
     if bundle.plan_id != pre_pr_validation_plan_id(plan):
         raise ValueError("pre-PR validation plan identity does not match bundle")
     payload = _pre_pr_payload(bundle, plan)
-    expected = "validation-evidence-bundle:" + _semantic_digest(
-        "agent-os-validation-evidence-bundle:v1", payload
-    )
+    expected = _bundle_id(payload)
     if bundle.bundle_id != expected:
         raise ValueError("validation evidence bundle ID mismatch")
     result = dict(payload)
@@ -207,36 +206,24 @@ def pre_pr_validation_evidence_bundle_id(
 
 
 def reconstruct_pre_pr_validation_evidence_bundle(
-    payload: object,
+    payload: object, *, expected_projection: GovernedProjectionEvidenceResult | None = None
 ) -> ValidationEvidenceBundle:
     """Reconstruct one canonical PR-less bundle without inventing PR identity."""
-    if type(payload) is not dict:
-        raise TypeError("payload must be an exact dictionary")
-    if payload.get("pull_request", object()) is not None:
+    payload = _validate_wire_bundle(payload)
+    if payload["pull_request"] is not None:
         raise ValueError("pre-PR bundle pull_request must be null")
-    plan = deserialize_pre_pr_validation_plan(payload.get("validation_plan"))
-    if payload.get("plan_id") != pre_pr_validation_plan_id(plan):
-        raise ValueError("pre-PR validation plan identity does not match bundle")
-
-    repository_payload = payload.get("repository_identity")
-    if type(repository_payload) is not dict:
-        raise ValueError("repository_identity must be an exact object")
-    repository = RepositoryIdentity(
-        host=repository_payload.get("host"),
-        owner=repository_payload.get("owner"),
-        repository=repository_payload.get("repository"),
-        repository_id=repository_payload.get("repository_id"),
-        is_fork=repository_payload.get("is_fork"),
-        upstream_owner=repository_payload.get("upstream_owner"),
-        upstream_repository=repository_payload.get("upstream_repository"),
-        upstream_repository_id=repository_payload.get("upstream_repository_id"),
-        default_branch=repository_payload.get("default_branch"),
-    )
+    plan = deserialize_pre_pr_validation_plan(payload["validation_plan"])
+    if payload["plan_id"] != pre_pr_validation_plan_id(plan):
+        raise ValueError("plan.plan-id-mismatch: pre-PR validation plan identity does not match bundle")
+    repository = _reconstruct_repository_identity(payload["repository_identity"])
+    if repository is None:
+        raise ValueError("bundle.repository")
     try:
         evidence_type = RepositoryEvidenceType(payload.get("repository_evidence_type"))
     except (TypeError, ValueError) as exc:
         raise ValueError("repository_evidence_type is invalid") from exc
 
+    _validate_expected_projection(payload, repository, evidence_type, expected_projection)
     raw_results = payload.get("command_results")
     if type(raw_results) is not list:
         raise ValueError("command_results must be a list")
@@ -263,7 +250,7 @@ def reconstruct_pre_pr_validation_evidence_bundle(
         )
 
     rebuilt = build_pre_pr_validation_evidence_bundle(
-        _projection_from_plan_payload(payload, repository, evidence_type),
+        _projection_from_plan_payload(payload, plan, repository, evidence_type),
         plan,
         tuple(supplied),
         expected_repository=repository,
@@ -274,6 +261,11 @@ def reconstruct_pre_pr_validation_evidence_bundle(
         started_at=str(payload.get("started_at")),
         completed_at=str(payload.get("completed_at")),
     )
+    if (rebuilt.status != payload["status"]
+        or list(rebuilt.reason_codes) != payload["reason_codes"]
+        or list(rebuilt.details) != payload["details"]):
+        reasons = (*rebuilt.reason_codes, *rebuilt.details)
+        raise ValueError("bundle.verdict-mismatch:" + ",".join(reasons))
     serialized = serialize_pre_pr_validation_evidence_bundle(rebuilt)
     if serialized != payload:
         raise ValueError("pre-PR validation evidence bundle is noncanonical")
@@ -282,10 +274,10 @@ def reconstruct_pre_pr_validation_evidence_bundle(
 
 def _projection_from_plan_payload(
     payload: dict[str, object],
+    plan: PrePrValidationPlan,
     repository: RepositoryIdentity,
     evidence_type: RepositoryEvidenceType,
 ) -> GovernedProjectionEvidenceResult:
-    plan = deserialize_pre_pr_validation_plan(payload["validation_plan"])
     subject = plan.subject
     return GovernedProjectionEvidenceResult(
         status="accepted",

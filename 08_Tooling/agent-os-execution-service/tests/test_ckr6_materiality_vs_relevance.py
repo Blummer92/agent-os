@@ -9,9 +9,13 @@ becomes "not material", and the gate consumes exactly the producer decision.
 """
 from __future__ import annotations
 
+from functools import partial
+
 import json
 
 import pytest
+
+from ckr_v2_fixtures import currentness_lesson_row
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_mutation_gate import evaluate_mutation_boundary
@@ -44,29 +48,7 @@ LIVE_4105_REQUEST = {
 }
 
 
-def _rt(text):
-    return {"type": "rich_text", "rich_text": [{"plain_text": text}]}
-
-
-def _unrelated_row(number):
-    # Eligible, current, canonically sourced, and unrelated to the writer task.
-    return {
-        "object": "page",
-        "url": f"https://www.notion.so/lesson-{number}",
-        "last_edited_time": REVISION,
-        "properties": {
-            "Lesson ID": {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}},
-            "Lesson Learned": {"type": "title", "title": [{"plain_text": "Recheck currentness before routing"}]},
-            "Status": {"type": "select", "select": {"name": "Applied"}},
-            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
-            "Area": {"type": "select", "select": {"name": "Testing"}},
-            "Applies To": {"type": "multi_select", "multi_select": [{"name": "Python"}]},
-            "Learning Type": {"type": "select", "select": {"name": "Testing lesson"}},
-            "Source Link": {"type": "url", "url": "https://github.com/Blummer92/agent-os/issues/520"},
-            "Guardrail": _rt("Never reuse stale evidence."),
-            "What To Do Next Time": _rt("Reacquire evidence after head advances."),
-        },
-    }
+_unrelated_row = partial(currentness_lesson_row, revision=REVISION, applies_to=("Python",))
 
 
 def _reader(rows):
@@ -105,7 +87,7 @@ def test_generic_shared_keywords_do_not_make_an_unrelated_lesson_relevant():
 
 def test_omitted_materiality_uses_existing_issue_start_inference():
     result = _produce(None, tuple(_unrelated_row(n) for n in range(10, 15)))
-    assert result["materiality_source"] == "inferred-not-material"
+    assert result["materiality_source"] == "independent-assessment-required"
     assert result["lesson_retrieval_status"] == "not-needed"
     assert result["substantial_hypothesis_admissible"] is True
 
@@ -114,7 +96,7 @@ def test_library_hint_makes_inferred_materiality_material_again():
     result = activate_issue_start_lesson_preflight(
         **LIVE_4105_REQUEST, library_hints=("Notion API",), execute_read=_reader(()),
     )
-    assert result["materiality_source"] == "inferred-material"
+    assert result["materiality_source"] == "independent-assessment-required"
     assert result["substantial_hypothesis_admissible"] is False
 
 
@@ -131,6 +113,13 @@ def _bridge_result(materiality):
         "selected_lesson_ids": raw["selected_lesson_ids"],
         "selected_lessons": raw["selected_lessons"],
         "materiality_source": raw["materiality_source"],
+        "retrieval_required": True,
+        "notion_read_performed": (
+            raw["lesson_retrieval_status"] == "not-needed"
+            and type(raw["retrieval_diagnostics"].get("read_count")) is int
+            and raw["retrieval_diagnostics"]["read_count"] > 0
+            and raw["retrieval_diagnostics"].get("incomplete_reason_code") is None
+        ),
         "canonical_github_refs": raw["canonical_github_refs"],
         "rejected_candidate_provenance": raw["rejected_candidate_provenance"],
         "handoff_projection": raw["handoff_projection"],

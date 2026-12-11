@@ -32,7 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Literal, Protocol, runtime_checkable
+from typing import Callable, Literal, Protocol, TypeVar, runtime_checkable
 
 from scripts.agent_os_issue_acceptance import (
     ApprovalApplicabilityResult,
@@ -206,6 +206,7 @@ PILOT_REASON_CODES: frozenset[str] = frozenset(
         "workspace.filesystem-cleanup-failed",
         "workspace.metadata-cleanup-failed",
         "workspace.force-cleanup-forbidden",
+        "workspace.reconciliation-pending",
         "executor.duplicate-dispatch",
         "executor.failed",
         "executor.exception",
@@ -878,8 +879,12 @@ def _completed_invariants_hold(result: SingleIssuePilotResult) -> bool:
         and not result.cancellation_requested
         and not result.possible_partial_effects
         and result.lease_acquired
+        and result.lease_acquire_attempts == 1
         and result.lease_released
+        and result.lease_release_attempts == 1
         and result.workspace_created
+        and result.workspace_create_attempts == 1
+        and result.workspace_cleanup_attempts == 1
         and result.workspace_inspected
         and result.workspace_safe
         and result.workspace_filesystem_cleaned
@@ -960,6 +965,8 @@ class _PilotState:
     cancellation_requested: bool = False
     termination_confirmed: bool = False
     possible_partial_effects: bool = False
+    # Opt-in durable worker reconciliation must outlive Pilot teardown.
+    external_reconciliation_pending: bool = False
 
     validation_attempts: int = 0
     validation_started: bool | None = None
@@ -982,9 +989,9 @@ class _PilotState:
         self.primary_status = status
         self.reason_codes.update(reasons)
         if detail is not None:
-            self.details.append(detail)
+            self.details.append(_bounded_adapter_note(detail))
         if error is not None and self.primary_error is None:
-            self.primary_error = error
+            self.primary_error = _bounded_adapter_note(error)
         if quarantine:
             self.quarantined = True
         return _PilotStop()
@@ -1060,6 +1067,21 @@ def run_single_issue_pilot(
     return _build_result(state)
 
 
+def _bounded_adapter_note(note: object) -> str:
+    return note[:MAX_PILOT_STRING_LENGTH // 2] if type(note) is str else "invalid adapter detail"
+
+
+def _exact_flags(*flags: object) -> bool:
+    return all(type(flag) is bool for flag in flags)
+
+
+def _adapter_error_detail(exc: BaseException) -> str:
+    try:
+        return _bounded_adapter_note(str(exc))
+    except Exception:
+        return type(exc).__name__[:MAX_PILOT_STRING_LENGTH // 2]
+
+
 def _record_unexpected_failure(state: _PilotState, exc: BaseException) -> None:
     """Convert an unexpected lifecycle error into fail-closed evidence."""
     state.primary_status = "quarantined"
@@ -1067,7 +1089,7 @@ def _record_unexpected_failure(state: _PilotState, exc: BaseException) -> None:
     state.reason_codes.add("pilot.unexpected-error")
     state.details.append(f"{state.phase}:unexpected-error")
     if state.primary_error is None:
-        state.primary_error = f"{type(exc).__name__}: {exc}"
+        state.primary_error = f"{type(exc).__name__}: {_adapter_error_detail(exc)}"
 
 
 def _record_hard_stop(state: _PilotState, exc: BaseException) -> None:
@@ -1076,7 +1098,7 @@ def _record_hard_stop(state: _PilotState, exc: BaseException) -> None:
     state.reason_codes.add("pilot.unexpected-error")
     state.details.append(f"{state.phase}:process-terminated")
     if state.primary_error is None:
-        state.primary_error = f"{type(exc).__name__}: {exc}"
+        state.primary_error = f"{type(exc).__name__}: {_adapter_error_detail(exc)}"
 
 
 def _drive_lifecycle(
@@ -1264,7 +1286,7 @@ def _revalidate_issueplan(state: _PilotState) -> None:
             "needs-decision",
             reasons=("issueplan.needs-decision",),
             detail="issueplan-comparison:unsupported",
-            error=str(exc),
+            error=_adapter_error_detail(exc),
         ) from exc
 
     state.issueplan_evidence_id = comparison.current_evidence_id
@@ -1312,7 +1334,7 @@ def _revalidate_approval(state: _PilotState) -> None:
             "needs-decision",
             reasons=("approval.needs-decision",),
             detail="approval-applicability:unsupported",
-            error=str(exc),
+            error=_adapter_error_detail(exc),
         ) from exc
 
     if not isinstance(applicability, ApprovalApplicabilityResult):
@@ -1425,7 +1447,7 @@ def _verify_evidence_identity(state: _PilotState) -> None:
                 "needs-decision",
                 reasons=("evidence.unsupported",),
                 detail=f"{name}-evidence:serialization-failed",
-                error=str(exc),
+                error=_adapter_error_detail(exc),
             ) from exc
         embedded_mismatch = key is not None and serialized.get(key) != computed
         if embedded_mismatch or computed != expected_ids[name]:
@@ -1567,7 +1589,7 @@ def _check_cancellation(
             "needs-decision",
             reasons=("cancellation.requested",),
             detail=f"cancellation-probe:{checkpoint}:error",
-            error=str(exc),
+            error=_adapter_error_detail(exc),
         ) from exc
     if not requested:
         return
@@ -1584,6 +1606,47 @@ def _check_cancellation(
 # --------------------------------------------------------------------------
 # Lifecycle steps 10-12: lease acquisition and identity verification
 # --------------------------------------------------------------------------
+
+
+_CreatedResource = TypeVar("_CreatedResource")
+
+
+def _attempt_resource_creation(
+    state: _PilotState,
+    action: Callable[[], object],
+    expected_type: type[_CreatedResource],
+    success_attribute: str,
+    reason: str,
+    prefix: str,
+    unproven: str,
+    missing_message: str,
+) -> _CreatedResource:
+    """Share one-shot adapter observation checks, not lease/workspace authority."""
+    try:
+        observation = action()
+    except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
+        raise state.stop(
+            "blocked", reasons=(reason,), detail=f"{prefix}:error",
+            error=_adapter_error_detail(exc),
+        ) from exc
+    if not isinstance(observation, expected_type):
+        raise state.stop(
+            "needs-decision", reasons=(reason,),
+            detail=f"{prefix}:unsupported-observation",
+        )
+    flag = getattr(observation, success_attribute)
+    if not _exact_flags(flag):
+        state.possible_partial_effects = True
+        raise state.stop(
+            "quarantined", reasons=(reason,),
+            detail=f"{prefix}:{unproven}", quarantine=True,
+        )
+    if not flag:
+        raise state.stop(
+            "blocked", reasons=(reason,), detail=f"{prefix}:not-{success_attribute}",
+            error=getattr(observation, "reason") or missing_message,
+        )
+    return observation
 
 
 def _acquire_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
@@ -1614,28 +1677,36 @@ def _acquire_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
     expected_holder = pilot_holder_identity(request)
 
     state.lease_acquire_attempts = 1
-    try:
-        grant = lease_adapter.acquire(request)
-    except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
-        raise state.stop(
-            "blocked",
-            reasons=("lease.acquisition-failed",),
-            detail="lease-acquire:error",
-            error=str(exc),
-        ) from exc
+    grant = _attempt_resource_creation(
+        state, lambda: lease_adapter.acquire(request), PilotLeaseGrant,
+        "acquired", "lease.acquisition-failed", "lease-acquire",
+        "unproven-acquisition", "lease not acquired",
+    )
 
-    if not isinstance(grant, PilotLeaseGrant):
+    # The finalizer may only receive a lease bound to this request.
+    if type(grant.lease_identity) is not str or grant.lease_identity != expected_identity:
+        state.possible_partial_effects = True
         raise state.stop(
-            "needs-decision",
-            reasons=("lease.acquisition-failed",),
-            detail="lease-acquire:unsupported-observation",
+            "quarantined",
+            reasons=("lease.identity-mismatch",),
+            detail="lease-acquire:identity-mismatch",
+            quarantine=True,
         )
-    if not grant.acquired:
+    if type(grant.holder_identity) is not str or grant.holder_identity != expected_holder:
+        state.possible_partial_effects = True
         raise state.stop(
-            "blocked",
-            reasons=("lease.acquisition-failed",),
-            detail="lease-acquire:not-acquired",
-            error=grant.reason or "lease not acquired",
+            "quarantined",
+            reasons=("lease.holder-drift",),
+            detail="lease-acquire:holder-drift",
+            quarantine=True,
+        )
+    if type(grant.generation) is not int or grant.generation < 1:
+        state.possible_partial_effects = True
+        raise state.stop(
+            "quarantined",
+            reasons=("lease.generation-drift",),
+            detail="lease-acquire:generation-not-observable",
+            quarantine=True,
         )
 
     state.lease_acquired = True
@@ -1643,32 +1714,6 @@ def _acquire_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
     state.lease_identity = grant.lease_identity
     state.lease_holder_identity = grant.holder_identity
     state.lease_generation = grant.generation
-
-    if grant.lease_identity != expected_identity:
-        raise state.stop(
-            "quarantined",
-            reasons=("lease.identity-mismatch",),
-            detail="lease-acquire:identity-mismatch",
-            quarantine=True,
-        )
-    if grant.holder_identity != expected_holder:
-        raise state.stop(
-            "quarantined",
-            reasons=("lease.holder-drift",),
-            detail="lease-acquire:holder-drift",
-            quarantine=True,
-        )
-    if (
-        not isinstance(grant.generation, int)
-        or isinstance(grant.generation, bool)
-        or grant.generation < 1
-    ):
-        raise state.stop(
-            "quarantined",
-            reasons=("lease.generation-drift",),
-            detail="lease-acquire:generation-not-observable",
-            quarantine=True,
-        )
 
 
 # --------------------------------------------------------------------------
@@ -1697,40 +1742,23 @@ def _create_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) -
     expected_identity = pilot_workspace_identity(request)
 
     state.workspace_create_attempts = 1
-    try:
-        handle = workspace_adapter.create(request)
-    except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
-        raise state.stop(
-            "blocked",
-            reasons=("workspace.creation-failed",),
-            detail="workspace-create:error",
-            error=str(exc),
-        ) from exc
+    handle = _attempt_resource_creation(
+        state, lambda: workspace_adapter.create(request), WorkspaceHandle,
+        "created", "workspace.creation-failed", "workspace-create",
+        "unproven-creation", "workspace not created",
+    )
 
-    if not isinstance(handle, WorkspaceHandle):
+    if type(handle.workspace_identity) is not str or handle.workspace_identity != expected_identity:
+        state.possible_partial_effects = True
         raise state.stop(
-            "needs-decision",
-            reasons=("workspace.creation-failed",),
-            detail="workspace-create:unsupported-observation",
+            "quarantined",
+            reasons=("workspace.unresolved",),
+            detail="workspace-create:identity-mismatch",
+            quarantine=True,
         )
-    if not handle.created:
-        raise state.stop(
-            "blocked",
-            reasons=("workspace.creation-failed",),
-            detail="workspace-create:not-created",
-            error=handle.reason or "workspace not created",
-        )
-
     state.workspace_created = True
     state.workspace_handle = handle
     state.workspace_identity = handle.workspace_identity
-
-    if handle.workspace_identity != expected_identity:
-        raise state.stop(
-            "blocked",
-            reasons=("workspace.unresolved",),
-            detail="workspace-create:identity-mismatch",
-        )
 
 
 def _inspect_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) -> None:
@@ -1746,7 +1774,7 @@ def _inspect_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) 
             "blocked",
             reasons=("workspace.unresolved",),
             detail="workspace-inspect:error",
-            error=str(exc),
+            error=_adapter_error_detail(exc),
         ) from exc
 
     if not isinstance(inspection, WorkspaceInspection):
@@ -1754,6 +1782,17 @@ def _inspect_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) 
             "needs-decision",
             reasons=("workspace.unresolved",),
             detail="workspace-inspect:unsupported-observation",
+        )
+    if not _exact_flags(
+        inspection.resolved, inspection.clean, inspection.detached,
+        inspection.reused, inspection.locked, inspection.locked_expected,
+        inspection.missing, inspection.prunable,
+    ):
+        raise state.stop(
+            "quarantined",
+            reasons=("workspace.unresolved",),
+            detail="workspace-inspect:invalid-observation-flags",
+            quarantine=True,
         )
     state.workspace_inspected = True
 
@@ -1832,9 +1871,16 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
 
     state.executor_dispatch_attempts = 1
     state.executor_called = True
+    # Only explicitly bound persistent executors request this stronger hold.
+    # Generic Pilot executors retain their existing teardown contract.
+    retains_external_claim = (
+        getattr(executor, "requires_durable_external_reconciliation", False) is True
+    )
     try:
         observation = executor.run(request)
     except Exception as exc:  # noqa: BLE001 - unknown termination is unsafe
+        if retains_external_claim:
+            state.external_reconciliation_pending = True
         # An ordinary executor exception proves nothing about termination or
         # effects, so it becomes fail-closed evidence.
         state.executor_started = True
@@ -1847,10 +1893,12 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
                 "executor.possible-partial-effects",
             ),
             detail="executor-run:exception",
-            error=f"{type(exc).__name__}: {exc}",
+            error=f"{type(exc).__name__}: {_adapter_error_detail(exc)}",
             quarantine=True,
         ) from exc
     except BaseException:
+        if retains_external_claim:
+            state.external_reconciliation_pending = True
         # Process-level termination is not an outcome this orchestrator may
         # report. It is recorded as unsafe and then propagates to the outer
         # teardown boundary, which releases the lease and cleans the workspace
@@ -1859,7 +1907,12 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
         state.possible_partial_effects = True
         raise
 
-    if not isinstance(observation, PilotExecutionObservation):
+    if not isinstance(observation, PilotExecutionObservation) or not _exact_flags(
+        observation.started, observation.cancellation_requested,
+        observation.termination_confirmed, observation.possible_partial_effects,
+    ):
+        if retains_external_claim:
+            state.external_reconciliation_pending = True
         state.possible_partial_effects = True
         raise state.stop(
             "quarantined",
@@ -1874,6 +1927,10 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
     )
     state.termination_confirmed = bool(observation.termination_confirmed)
     state.possible_partial_effects = bool(observation.possible_partial_effects)
+    if retains_external_claim and (
+        not observation.termination_confirmed or observation.possible_partial_effects
+    ):
+        state.external_reconciliation_pending = True
     state.changed_paths = tuple(observation.changed_paths)
 
     if state.possible_partial_effects:
@@ -1885,54 +1942,42 @@ def _dispatch_executor(state: _PilotState, executor: PilotExecutor) -> None:
             quarantine=True,
         )
 
-    if observation.outcome == "timed-out":
-        # A timeout is not proof that execution stopped.
+    # All negative outcomes require terminal evidence; preserve each outcome's
+    # separate reason, error wording, and completion/lease-release semantics.
+    for outcome, uncertain_reason, status, confirmed_reason, no_stop, stopped in (
+        (
+            "timed-out", "executor.timeout", "timed-out", "executor.timeout",
+            "timeout without confirmed termination", "timeout with confirmed termination",
+        ),
+        (
+            "cancelled", "cancellation.unconfirmed", "cancelled", "cancellation.requested",
+            "cancellation without confirmed termination", None,
+        ),
+        (
+            "failed", "executor.failed", "failed", "executor.failed",
+            "failure without confirmed termination", "executor reported failure",
+        ),
+    ):
+        if not observation.outcome == outcome:
+            continue
+        if outcome == "cancelled":
+            state.cancellation_requested = True
         if not state.termination_confirmed:
             raise state.stop(
                 "quarantined",
-                reasons=("executor.timeout", "executor.termination-unconfirmed"),
-                detail="executor-run:timed-out:termination-unconfirmed",
-                error=observation.reason or "timeout without confirmed termination",
+                reasons=(uncertain_reason, "executor.termination-unconfirmed"),
+                detail=f"executor-run:{outcome}:termination-unconfirmed",
+                error=observation.reason or no_stop,
                 quarantine=True,
             )
         raise state.stop(
-            "timed-out",
-            reasons=("executor.timeout",),
-            detail="executor-run:timed-out:termination-confirmed",
-            error=observation.reason or "timeout with confirmed termination",
-        )
-
-    if observation.outcome == "cancelled":
-        # A cancellation request is not proof of termination.
-        state.cancellation_requested = True
-        if not state.termination_confirmed:
-            raise state.stop(
-                "quarantined",
-                reasons=("cancellation.unconfirmed", "executor.termination-unconfirmed"),
-                detail="executor-run:cancelled:termination-unconfirmed",
-                error=observation.reason or "cancellation without confirmed termination",
-                quarantine=True,
-            )
-        raise state.stop(
-            "cancelled",
-            reasons=("cancellation.requested",),
-            detail="executor-run:cancelled:termination-confirmed",
-        )
-
-    if observation.outcome == "failed":
-        if not state.termination_confirmed:
-            raise state.stop(
-                "quarantined",
-                reasons=("executor.failed", "executor.termination-unconfirmed"),
-                detail="executor-run:failed:termination-unconfirmed",
-                error=observation.reason or "failure without confirmed termination",
-                quarantine=True,
-            )
-        raise state.stop(
-            "failed",
-            reasons=("executor.failed",),
-            detail="executor-run:failed",
-            error=observation.reason or "executor reported failure",
+            status,
+            reasons=(confirmed_reason,),
+            detail=(
+                f"executor-run:{outcome}" if outcome == "failed"
+                else f"executor-run:{outcome}:termination-confirmed"
+            ),
+            error=(observation.reason or stopped) if stopped is not None else None,
         )
 
     if observation.outcome != "succeeded":
@@ -2044,10 +2089,14 @@ def _run_validation(state: _PilotState, validator: ValidationAdapter) -> None:
             "failed",
             reasons=("validation.error",),
             detail="validation:error",
-            error=str(exc),
+            error=_adapter_error_detail(exc),
         ) from exc
 
-    if not isinstance(observation, PilotValidationObservation):
+    if not isinstance(observation, PilotValidationObservation) or not _exact_flags(
+        observation.started, observation.termination_confirmed, observation.possible_partial_effects,
+        observation.attempted, observation.passed,
+    ):
+        state.validation_possible_partial_effects = True
         raise state.stop(
             "needs-decision",
             reasons=("validation.error",),
@@ -2072,7 +2121,7 @@ def _run_validation(state: _PilotState, validator: ValidationAdapter) -> None:
             "needs-decision",
             reasons=("validation.error",),
             detail="validation:unbounded-completed-tests",
-            error=str(exc),
+            error=_adapter_error_detail(exc),
         ) from exc
     if len(set(completed)) != len(completed):
         raise state.stop(
@@ -2096,7 +2145,7 @@ def _run_validation(state: _PilotState, validator: ValidationAdapter) -> None:
                 "needs-decision",
                 reasons=("validation.error",),
                 detail="validation:unbounded-changed-paths",
-                error=str(exc),
+                error=_adapter_error_detail(exc),
             ) from exc
 
     if not state.validation_attempted:
@@ -2155,13 +2204,13 @@ def _finalize(
         _cleanup_workspace(state, workspace_adapter)
     except Exception as exc:  # noqa: BLE001 - teardown must not mask the outcome
         state.cleanup_errors.append(
-            f"workspace-cleanup:unexpected-error:{type(exc).__name__}: {exc}"
+            f"workspace-cleanup:unexpected-error:{type(exc).__name__}: {_adapter_error_detail(exc)}"
         )
         state.reason_codes.add("workspace.filesystem-cleanup-failed")
         state.quarantined = True
     except BaseException as exc:
         state.cleanup_errors.append(
-            f"workspace-cleanup:process-terminated:{type(exc).__name__}: {exc}"
+            f"workspace-cleanup:process-terminated:{type(exc).__name__}: {_adapter_error_detail(exc)}"
         )
         state.reason_codes.add("workspace.filesystem-cleanup-failed")
         state.quarantined = True
@@ -2170,13 +2219,13 @@ def _finalize(
         _release_lease(state, lease_adapter)
     except Exception as exc:  # noqa: BLE001 - teardown must not mask the outcome
         state.release_errors.append(
-            f"lease-release:unexpected-error:{type(exc).__name__}: {exc}"
+            f"lease-release:unexpected-error:{type(exc).__name__}: {_adapter_error_detail(exc)}"
         )
         state.reason_codes.add("lease.release-ambiguous")
         state.quarantined = True
     except BaseException as exc:
         state.release_errors.append(
-            f"lease-release:process-terminated:{type(exc).__name__}: {exc}"
+            f"lease-release:process-terminated:{type(exc).__name__}: {_adapter_error_detail(exc)}"
         )
         state.reason_codes.add("lease.release-ambiguous")
         state.quarantined = True
@@ -2193,17 +2242,26 @@ def _cleanup_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) 
     handle = state.workspace_handle
     if handle is None or not state.workspace_created or state.workspace_cleanup_attempts:
         return
+    if state.external_reconciliation_pending:
+        # A protected worker may have committed side effects without returning
+        # its receipt. The original workspace is readback evidence; ordinary
+        # teardown must not destroy it or release the owning lease.
+        state.reason_codes.add("workspace.reconciliation-pending")
+        state.quarantined = True
+        return
 
     state.workspace_cleanup_attempts = 1
     try:
         cleanup = workspace_adapter.cleanup(handle)
     except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
-        state.cleanup_errors.append(f"workspace-cleanup:error:{exc}")
+        state.cleanup_errors.append(f"workspace-cleanup:error:{_adapter_error_detail(exc)}")
         state.reason_codes.add("workspace.filesystem-cleanup-failed")
         state.quarantined = True
         return
 
-    if not isinstance(cleanup, WorkspaceCleanup):
+    if not isinstance(cleanup, WorkspaceCleanup) or not _exact_flags(
+        cleanup.filesystem_removed, cleanup.metadata_removed, cleanup.path_absent, cleanup.force_required,
+    ):
         state.cleanup_errors.append("workspace-cleanup:unsupported-observation")
         state.reason_codes.add("workspace.filesystem-cleanup-failed")
         state.quarantined = True
@@ -2224,14 +2282,14 @@ def _cleanup_workspace(state: _PilotState, workspace_adapter: WorkspaceAdapter) 
         state.cleanup_errors.append(
             "workspace-cleanup:filesystem-not-removed"
             + (":path-absent" if cleanup.path_absent else "")
-            + (f":{cleanup.reason}" if cleanup.reason else "")
+            + (f":{_bounded_adapter_note(cleanup.reason)}" if cleanup.reason else "")
         )
         state.reason_codes.add("workspace.filesystem-cleanup-failed")
         state.quarantined = True
     if not state.workspace_metadata_cleaned:
         state.cleanup_errors.append(
             "workspace-cleanup:metadata-not-removed"
-            + (f":{cleanup.reason}" if cleanup.reason else "")
+            + (f":{_bounded_adapter_note(cleanup.reason)}" if cleanup.reason else "")
         )
         state.reason_codes.add("workspace.metadata-cleanup-failed")
         state.quarantined = True
@@ -2268,12 +2326,9 @@ def _termination_proven(state: _PilotState) -> bool:
     if state.executor_dispatch_attempts and not state.termination_confirmed:
         return False
     if state.validation_attempts:
-        if state.validation_started is None:
+        if state.validation_started is None or state.validation_possible_partial_effects:
             return False
-        if state.validation_started and (
-            not state.validation_termination_confirmed
-            or state.validation_possible_partial_effects
-        ):
+        if state.validation_started and not state.validation_termination_confirmed:
             return False
     return True
 
@@ -2287,7 +2342,10 @@ def _release_permitted(state: _PilotState) -> bool:
     that becomes available while its process tree survives is the two-active-
     owners failure this fence exists to prevent.
     """
-    return not _execution_started(state) or _termination_proven(state)
+    return (
+        not state.external_reconciliation_pending
+        and (not _execution_started(state) or _termination_proven(state))
+    )
 
 
 def _release_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
@@ -2308,12 +2366,14 @@ def _release_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
     try:
         release = lease_adapter.release(grant)
     except _EXPECTED_ADAPTER_EXCEPTIONS as exc:
-        state.release_errors.append(f"lease-release:error:{exc}")
+        state.release_errors.append(f"lease-release:error:{_adapter_error_detail(exc)}")
         state.reason_codes.add("lease.release-failed")
         state.quarantined = True
         return
 
-    if not isinstance(release, PilotLeaseReleaseObservation):
+    if not isinstance(release, PilotLeaseReleaseObservation) or not _exact_flags(
+        release.released, release.ambiguous, release.forced,
+    ):
         state.release_errors.append("lease-release:unsupported-observation")
         state.reason_codes.add("lease.release-ambiguous")
         state.quarantined = True
@@ -2327,29 +2387,29 @@ def _release_lease(state: _PilotState, lease_adapter: LeaseAdapter) -> None:
         return
     if release.ambiguous:
         state.release_errors.append(
-            "lease-release:ambiguous" + (f":{release.reason}" if release.reason else "")
+            "lease-release:ambiguous" + (f":{_bounded_adapter_note(release.reason)}" if release.reason else "")
         )
         state.reason_codes.add("lease.release-ambiguous")
         state.quarantined = True
         return
-    if release.lease_identity != grant.lease_identity:
+    if type(release.lease_identity) is not str or release.lease_identity != grant.lease_identity:
         state.release_errors.append("lease-release:identity-mismatch")
         state.reason_codes.add("lease.release-ambiguous")
         state.quarantined = True
         return
-    if release.holder_identity != grant.holder_identity:
+    if type(release.holder_identity) is not str or release.holder_identity != grant.holder_identity:
         state.release_errors.append("lease-release:holder-drift")
         state.reason_codes.add("lease.holder-drift")
         state.quarantined = True
         return
-    if release.generation != grant.generation:
+    if type(release.generation) is not int or release.generation != grant.generation:
         state.release_errors.append("lease-release:generation-drift")
         state.reason_codes.add("lease.generation-drift")
         state.quarantined = True
         return
     if not release.released:
         state.release_errors.append(
-            "lease-release:not-released" + (f":{release.reason}" if release.reason else "")
+            "lease-release:not-released" + (f":{_bounded_adapter_note(release.reason)}" if release.reason else "")
         )
         state.reason_codes.add("lease.release-failed")
         state.quarantined = True
@@ -2452,7 +2512,7 @@ def _build_result(state: _PilotState) -> SingleIssuePilotResult:
         "executor_started": state.executor_started,
         "cancellation_requested": state.cancellation_requested,
         "termination_confirmed": state.termination_confirmed,
-        "possible_partial_effects": state.possible_partial_effects,
+        "possible_partial_effects": state.possible_partial_effects or state.validation_possible_partial_effects,
         "validation_attempts": state.validation_attempts,
         "validation_attempted": state.validation_attempted,
         "validation_passed": state.validation_passed,
@@ -2465,6 +2525,12 @@ def _build_result(state: _PilotState) -> SingleIssuePilotResult:
         "cleanup_errors": tuple(state.cleanup_errors),
         "release_errors": tuple(state.release_errors),
     }
+    if status == "completed":
+        # Check the same invariants as the public result constructor without
+        # first claiming success. Missing evidence is a quarantine disposition.
+        fields["status"] = "quarantined"
+        if _completed_invariants_hold(SingleIssuePilotResult(**fields)):  # type: ignore[arg-type]
+            fields["status"] = "completed"
     preliminary = SingleIssuePilotResult(**fields)  # type: ignore[arg-type]
     result_id = "single-issue-pilot:" + _semantic_digest(
         SINGLE_ISSUE_PILOT_SCHEMA_NAME, _result_payload(preliminary)

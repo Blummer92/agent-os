@@ -1,7 +1,6 @@
 """No-network adversarial controls for the isolated trusted status decision."""
 import importlib.util
 import json
-import re
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -17,6 +16,7 @@ SHA = 'a' * 40
 RUN_ID = 123
 ATTEMPT = 2
 WORKFLOW_ID = 445
+SAFE_PATHS = {'src/safe.py'}
 
 
 def source(**fields):
@@ -45,7 +45,7 @@ def jobs():
 
 
 def test_positive_result_requires_successful_jobs_and_steps():
-    assert pub.evaluate(source(), jobs(), set())['state']=='success'
+    assert pub.evaluate(source(), jobs(), SAFE_PATHS)['state']=='success'
 
 
 def _reuse_jobs():
@@ -59,7 +59,7 @@ def _reuse_jobs():
 
 
 def test_ready_reuse_is_pending_not_trusted_success():
-    assert pub.evaluate(source(), _reuse_jobs(), set())["state"] == "pending"
+    assert pub.evaluate(source(), _reuse_jobs(), SAFE_PATHS)["state"] == "pending"
     assert pub.evaluate(source(), _reuse_jobs(), {pub.SOURCE_PATH})["state"] == "pending"
 
 
@@ -78,7 +78,7 @@ def test_ready_reuse_requires_complete_unambiguous_provider_step_shape():
                 target["conclusion"] = "failure" if target["conclusion"] == "success" else "success"
             else:
                 target["status"] = "in_progress"
-            assert pub.evaluate(source(), copy, set())["state"] == "error", (name, mode)
+            assert pub.evaluate(source(), copy, SAFE_PATHS)["state"] == "error", (name, mode)
 
 
 def test_ready_reuse_rejects_extra_and_malformed_provider_entries():
@@ -99,7 +99,7 @@ def test_ready_reuse_rejects_extra_and_malformed_provider_entries():
         copy = _reuse_jobs()
         aggregate = next(j for j in copy if j["name"] == "Run aggregate validation")
         aggregate["steps"].append(step)
-        assert pub.evaluate(source(), copy, set())["state"] == "error", step
+        assert pub.evaluate(source(), copy, SAFE_PATHS)["state"] == "error", step
 
 
 def test_ready_reuse_rejects_corrupted_required_step_fields():
@@ -107,7 +107,7 @@ def test_ready_reuse_rejects_corrupted_required_step_fields():
         copy = _reuse_jobs()
         aggregate = next(j for j in copy if j["name"] == "Run aggregate validation")
         aggregate["steps"][0][field] = value
-        assert pub.evaluate(source(), copy, set())["state"] == "error", (field, value)
+        assert pub.evaluate(source(), copy, SAFE_PATHS)["state"] == "error", (field, value)
 
 
 def test_direct_execution_rejects_malformed_provider_step_instead_of_raising():
@@ -116,67 +116,93 @@ def test_direct_execution_rejects_malformed_provider_step_instead_of_raising():
             copy = jobs()
             job = next(j for j in copy if j["name"] == job_name)
             job["steps"].append(bad_step)
-            assert pub.evaluate(source(), copy, set())["state"] == "error", (job_name, bad_step)
+            assert pub.evaluate(source(), copy, SAFE_PATHS)["state"] == "error", (job_name, bad_step)
 
 
 def test_malformed_job_entries_fail_closed_instead_of_raising():
     for bad_job in (None, "not a job", 42, ["Run validation plan"]):
         appended = jobs()
         appended.append(bad_job)
-        assert pub.evaluate(source(), appended, set())["state"] == "error", bad_job
+        assert pub.evaluate(source(), appended, SAFE_PATHS)["state"] == "error", bad_job
         replaced = jobs()
         replaced[0] = bad_job
-        assert pub.evaluate(source(), replaced, set())["state"] == "error", bad_job
+        assert pub.evaluate(source(), replaced, SAFE_PATHS)["state"] == "error", bad_job
 
 
-def test_reuse_steps_cover_every_named_aggregate_workflow_step():
+def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse():
+    import yaml
+
     workflow = (ROOT / ".github/workflows/agent-os-validation.yml").read_text()
-    aggregate = workflow.split("\n  validate:\n", 1)[1]
-    aggregate = re.split(r"(?m)^  [A-Za-z0-9_-]+:\s*$", aggregate, maxsplit=1)[0]
-    named_steps = {
-        line.removeprefix("      - name: ").strip()
-        for line in aggregate.splitlines()
-        if line.startswith("      - name: ")
-    }
+    steps = yaml.safe_load(workflow)["jobs"]["validate"]["steps"]
+    names = [step["name"] for step in steps if "name" in step]
+    assert len(names) == len(set(names))
     synthetic_steps = {"Set up job", "Complete job"}
-    # The previous Ready-reuse step was deliberately removed by #4047.
-    # Its exact historical signature remains fail-closed (pending, never green)
-    # for older provider evidence, but it must not reappear in the live workflow.
     legacy_reuse = "Reuse valid exact-head aggregate evidence"
-    assert legacy_reuse not in named_steps
+    coverage_upload = "Upload branch coverage evidence"
+    # Exact historical reuse remains pending only; don't teach it a modern step.
+    assert legacy_reuse not in names
     assert pub.REUSE_STEP_CONCLUSIONS[legacy_reuse] == "success"
-    assert set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse} == named_steps | synthetic_steps
+    # Post-#4213 main recovery moved to reconcile-main; historical reuse
+    # shapes remain non-certifying in the publisher, but no longer define
+    # the active validate job's step inventory.
+    obsolete_recovery = {
+        "Recover missing exact-current main aggregate evidence",
+        "Stop candidate while exact-current main recovery runs",
+    }
+    assert obsolete_recovery <= set(pub.REUSE_STEP_CONCLUSIONS)
+    # Historical reused-job shape remains exact and non-certifying; the
+    # retired steps must never reappear in today's live validation job.
+    assert all(pub.REUSE_STEP_CONCLUSIONS[name] == "skipped" for name in obsolete_recovery)
+    assert obsolete_recovery.isdisjoint(names)
+    assert set(names) | synthetic_steps == (
+        (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse} - obsolete_recovery)
+        | {coverage_upload}
+    )
+    reconcile = yaml.safe_load(workflow)["jobs"]["reconcile-main"]
+    assert "github.event_name == 'schedule'" in reconcile["if"]
+    assert "refs/heads/main" in reconcile["if"]
+    assert reconcile["permissions"] == {"actions": "read", "contents": "read"}
+    assert "Check exact-main recovery eligibility" in [
+        step.get("name") for step in reconcile["steps"]
+    ]
+    upload = next(step for step in steps if step.get("name") == coverage_upload)
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert upload.get("continue-on-error", False) is False
+    copy = _reuse_jobs()
+    aggregate = next(job for job in copy if job["name"] == "Run aggregate validation")
+    aggregate["steps"].append({"name": coverage_upload, "conclusion": "skipped"})
+    assert pub.evaluate(source(), copy, SAFE_PATHS)["state"] == "error"
 
 
 def test_ready_reuse_cannot_hide_failed_source_or_required_jobs():
-    assert pub.evaluate(source(conclusion="failure"), _reuse_jobs(), set())["state"] == "failure"
+    assert pub.evaluate(source(conclusion="failure"), _reuse_jobs(), SAFE_PATHS)["state"] == "failure"
     for name in pub.JOBS:
         copy = _reuse_jobs()
         next(j for j in copy if j["name"] == name)["conclusion"] = "failure"
-        assert pub.evaluate(source(), copy, set())["state"] == "failure", name
+        assert pub.evaluate(source(), copy, SAFE_PATHS)["state"] == "failure", name
 
 
 def test_ready_reuse_does_not_accept_unproven_mixed_execution():
     copy = _reuse_jobs()
     aggregate = next(j for j in copy if j["name"] == "Run aggregate validation")
     next(s for s in aggregate["steps"] if s["name"] == "Run aggregate validation")["conclusion"] = "success"
-    assert pub.evaluate(source(), copy, set())["state"] == "error"
+    assert pub.evaluate(source(), copy, SAFE_PATHS)["state"] == "error"
 
 
 def test_non_success_source():
-    assert pub.evaluate(source(conclusion='failure'), jobs(), set())['state']=='failure'
+    assert pub.evaluate(source(conclusion='failure'), jobs(), SAFE_PATHS)['state']=='failure'
 
 
 def test_missing_or_skipped_job():
     for name in pub.JOBS:
-        assert pub.evaluate(source(), [j for j in jobs() if j['name']!=name], set())['state']=='error'
+        assert pub.evaluate(source(), [j for j in jobs() if j['name']!=name], SAFE_PATHS)['state']=='error'
         copy=jobs(); next(j for j in copy if j['name']==name)['conclusion']='skipped'
-        assert pub.evaluate(source(),copy,set())['state']=='failure'
+        assert pub.evaluate(source(),copy,SAFE_PATHS)['state']=='failure'
 
 
 def test_duplicate_jobs_are_rejected():
     copy=jobs();copy.append(copy[0].copy())
-    assert pub.evaluate(source(),copy,set())['state']=='error'
+    assert pub.evaluate(source(),copy,SAFE_PATHS)['state']=='error'
 
 
 def test_missing_skipped_or_duplicate_required_step():
@@ -187,7 +213,7 @@ def test_missing_skipped_or_duplicate_required_step():
                 if mode=='missing': part['steps']=[s for s in part['steps'] if s['name']!=step]
                 if mode=='skipped': next(s for s in part['steps'] if s['name']==step)['conclusion']='skipped'
                 if mode=='duplicate': part['steps'].append(next(s for s in part['steps'] if s['name']==step).copy())
-                assert pub.evaluate(source(),copy,set())['state']=='error', (name, step, mode)
+                assert pub.evaluate(source(),copy,SAFE_PATHS)['state']=='error', (name, step, mode)
 
 
 def test_ckr6_gate_module_is_not_self_certifying():
@@ -208,10 +234,17 @@ def test_critical_validation_source_edit_never_passes():
         assert pub.evaluate(source(),jobs(),{path})['state']=='pending'
 
 
+
+def test_hierarchical_ruff_configs_require_authority_review():
+    for path in ("src/navigation_registry/ruff.toml", "src/example/.ruff.toml"):
+        assert pub.touches_authority({path})
+        assert pub.evaluate(source(), jobs(), {path})["state"] == "pending"
+
+
 def fake_api(endpoint):
     if f'/commits/{SHA}/pulls?' in endpoint: return [pr()]
     if endpoint.endswith('/pulls/42'): return pr()
-    if '/actions/workflows/' in endpoint: return {'workflow_runs':[dict(id=RUN_ID,run_attempt=ATTEMPT,created_at='2026-11-08T20:00:00Z',head_sha=SHA,event='pull_request',path=pub.SOURCE_PATH)]}
+    if '/actions/workflows/' in endpoint: return {'workflow_runs':[dict(id=RUN_ID,run_attempt=ATTEMPT,workflow_id=WORKFLOW_ID,created_at='2026-11-08T20:00:00Z',head_sha=SHA,event='pull_request',path=pub.SOURCE_PATH)]}
     if '/pulls/42/files?' in endpoint: return [{'filename':'src/safe.py'}]
     if '/jobs?' in endpoint: return {'jobs':jobs()}
     raise AssertionError('unexpected API '+endpoint)
@@ -305,15 +338,13 @@ def test_empty_changed_file_set_cannot_establish_authority():
     def fake(endpoint):
         if '/pulls/42/files?' in endpoint: return []
         return fake_api(endpoint)
-    try: decide(api_fn=fake)
-    except ValueError: pass
-    else: raise AssertionError('empty changed-file set accepted')
+    assert decide(api_fn=fake)['state'] is None
 
 
 def test_stale_attempt_is_not_written():
     def fake(endpoint):
         if '/actions/workflows/' in endpoint:
-            return {'workflow_runs':[dict(id=RUN_ID+1,run_attempt=1,created_at='2026-11-08T20:10:00Z',head_sha=SHA,event='pull_request',path=pub.SOURCE_PATH)]}
+            return {'workflow_runs':[dict(id=RUN_ID+1,run_attempt=1,workflow_id=WORKFLOW_ID,created_at='2026-11-08T20:10:00Z',head_sha=SHA,event='pull_request',path=pub.SOURCE_PATH)]}
         return fake_api(endpoint)
     assert decide(api_fn=fake)['state'] is None
 
@@ -326,9 +357,7 @@ def test_missing_or_unverifiable_provider_records():
     def malformed(endpoint):
         if '/jobs?' in endpoint:return {'jobs':{'forged':True}}
         return fake_api(endpoint)
-    try: decide(api_fn=malformed)
-    except ValueError: pass
-    else: raise AssertionError('malformed jobs accepted')
+    assert decide(api_fn=malformed)['state'] is None
 
 
 def test_wrong_attempt_rejected_even_if_all_jobs_green():
@@ -492,3 +521,189 @@ def test_ckr6_gate_import_closure_is_authority_covered(tmp_path):
     assert len(closure) >= 100, len(closure)
     uncovered = [p for p in closure if not pub.touches_authority({p})]
     assert uncovered == [], uncovered
+
+
+def test_each_coverage_authority_input_independently_prevents_certification():
+    for path in (
+        "scripts/ci-local.sh",
+        "scripts/ci-coverage-suites.tsv",
+        "scripts/ci-branch-coverage.ini",
+        "scripts/agent_os_ci_branch_coverage.py",
+    ):
+        changed = {path}
+        result = pub.evaluate(source(), jobs(), changed)
+        assert result["state"] == "pending", path
+        assert "not certified" in result["description"], path
+        assert pub.evaluate(source(conclusion="failure"), jobs(), changed)["state"] == "failure", path
+        assert pub.evaluate(source(), jobs()[1:], changed)["state"] == "error", path
+
+
+def _shadow_api(endpoint):
+    if "/jobs?" in endpoint:
+        j = jobs()
+        next(r for r in j if r["name"] == "Agent OS aggregate gate").update(conclusion="failure")
+        return {"jobs": j}
+    return fake_api(endpoint)
+
+
+def test_shadow_joins_protected_completion_without_returning_status_success():
+    seen = []
+
+    def proof(repo, number, sha):
+        seen.append((repo, number, sha))
+        return True
+
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        result = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                            protected_completion=proof)
+    assert seen == [(REPO, 42, SHA)]
+    assert result["state"] == "shadow-verified"
+    assert "no status published" in result["description"]
+
+
+def test_shadow_refuses_wrong_or_missing_completion():
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        outcome = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                             protected_completion=lambda *_: False)
+    assert outcome["state"] == "pending"
+
+
+def test_shadow_preserves_trust_path_exclusions_before_reading_private_proof():
+    def api(endpoint):
+        if "/files?" in endpoint:
+            return [{"filename": pub.SOURCE_PATH}]
+        return _shadow_api(endpoint)
+
+    with patch.object(pub, "api", side_effect=api),          patch.object(pub, "read_protected_completion") as proof:
+        result = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                            protected_completion=proof)
+    assert result["state"] == "pending"
+    proof.assert_not_called()
+
+
+def test_shadow_requires_actual_aggregate_execution():
+    def api(endpoint):
+        if "/jobs?" in endpoint:
+            return {"jobs": _reuse_jobs()}
+        return _shadow_api(endpoint)
+
+    with patch.object(pub, "api", side_effect=api),          patch.object(pub, "read_protected_completion") as proof:
+        result = pub.decide({"workflow_run": source()}, REPO, protected_completion=proof)
+    assert result["state"] == "pending"
+    proof.assert_not_called()
+
+
+def test_shadow_refuses_source_head_or_attempt_changed_during_proof():
+    for changed_head, changed_attempt in [(True, False), (False, True)]:
+        pr_after = None if changed_head else pr()
+        attempt_after = (RUN_ID, ATTEMPT + 1) if changed_attempt else (RUN_ID, ATTEMPT)
+        with patch.object(pub, "api", side_effect=_shadow_api),              patch.object(pub, "lookup_pr", return_value=pr()),              patch.object(pub, "_current_pr", return_value=pr_after),              patch.object(pub, "latest_attempt", side_effect=[(RUN_ID, ATTEMPT), attempt_after]):
+            result = pub.decide({"workflow_run": source(conclusion="failure")}, REPO,
+                                protected_completion=lambda *_: True)
+        assert result["state"] is None
+
+
+def test_shadow_cli_cannot_publish(tmp_path, capsys):
+    import pytest
+
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps({"workflow_run": source(conclusion="failure")}))
+    opts = ["--event", str(path), "--repository", REPO, "--protected-ckr6-shadow"]
+    with patch.object(pub, "api", side_effect=_shadow_api),          patch.object(pub, "read_protected_completion", return_value=True),          patch.object(pub.subprocess, "run", side_effect=AssertionError("shadow must never publish")):
+        assert pub.main(opts) == 0
+        assert json.loads(capsys.readouterr().out)["state"] == "shadow-verified"
+        with pytest.raises(SystemExit) as conflict:
+            pub.main(opts + ["--publish"])
+        assert conflict.value.code == 2
+
+
+def test_protected_aggregate_candidate_is_data_only():
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        outcome = pub.decide_protected_aggregate(
+            {"workflow_run": source()}, REPO,
+            protected_completion=lambda repository, number, sha: (
+                repository == REPO and number == 42 and sha == SHA
+            ),
+        )
+    assert outcome["state"] == "protected-verified"
+    assert outcome["context"] == pub.CONTEXT
+
+
+def test_protected_aggregate_candidate_refuses_missing_or_false_proof():
+    for completion in (None, lambda *_: False):
+        with patch.object(pub, "api", side_effect=_shadow_api):
+            outcome = pub.decide_protected_aggregate(
+                {"workflow_run": source()}, REPO,
+                protected_completion=completion,
+            )
+        assert outcome["state"] == "pending"
+
+
+def test_protected_aggregate_candidate_refuses_changed_head_and_bad_validation():
+    bad_head = pr(head={"sha": "b" * 40, "ref": "fix/ci", "repo": {"full_name": REPO}})
+    for mock in (
+        patch.object(pub, "_current_pr", return_value=None),
+        patch.object(pub, "latest_attempt", side_effect=[(RUN_ID, ATTEMPT), (RUN_ID + 1, ATTEMPT)]),
+    ):
+        with patch.object(pub, "api", side_effect=_shadow_api), mock:
+            outcome = pub.decide_protected_aggregate(
+                {"workflow_run": source()}, REPO,
+                protected_completion=lambda *_: True,
+            )
+        assert outcome["state"] != "protected-verified"
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        outcome = pub.decide_protected_aggregate(
+            {"workflow_run": source(conclusion="cancelled")}, REPO,
+            protected_completion=lambda *_: True,
+        )
+    assert outcome["state"] != "protected-verified"
+
+
+def test_protected_aggregate_candidate_never_calls_status_publisher():
+    with patch.object(pub, "api", side_effect=_shadow_api), patch.object(
+        pub.subprocess, "run", side_effect=AssertionError("No publisher may be called")
+    ):
+        outcome = pub.decide_protected_aggregate(
+            {"workflow_run": source()}, REPO,
+            protected_completion=lambda *_: True,
+        )
+    assert outcome["state"] == "protected-verified"
+
+def test_strict_publisher_rejects_unreviewed_jobs_and_missing_provider_data():
+    direct = jobs()
+    direct.append({"name": "Unreviewed green job", "conclusion": "success", "steps": []})
+    assert pub.evaluate(source(), direct, SAFE_PATHS)["state"] == "error"
+    assert pub.evaluate(source(), jobs(), set())["state"] == "error"
+    assert pub.evaluate(source(workflow_id=0), jobs(), SAFE_PATHS)["state"] == "error"
+
+
+def test_strict_publisher_rejects_reuse_with_missing_status_or_mixed_direct_steps():
+    historical = _reuse_jobs()
+    historical[1]["steps"][1].pop("status")
+    assert pub.evaluate(source(), historical, SAFE_PATHS)["state"] == "error"
+    mixed = _reuse_jobs()
+    aggregate = next(j for j in mixed if j["name"] == "Run aggregate validation")
+    aggregate["steps"].append({"name": "Upload branch coverage evidence", "conclusion": "success", "status": "completed"})
+    assert pub.evaluate(source(), mixed, SAFE_PATHS)["state"] == "error"
+
+
+def test_protected_candidate_keeps_validation_failure_and_error_distinct():
+    with patch.object(pub, "api", side_effect=_shadow_api):
+        failure = pub.decide_protected_aggregate(
+            {"workflow_run": source(conclusion="cancelled")}, REPO,
+            protected_completion=lambda *_: True,
+        )
+    assert failure["state"] == "failure"
+    broken = jobs()
+    next(j for j in broken if j["name"] == "Run aggregate validation")["steps"] = []
+    def invalid_jobs(endpoint):
+        if "/jobs?" in endpoint:
+            return {"jobs": broken}
+        return _shadow_api(endpoint)
+    with patch.object(pub, "api", side_effect=invalid_jobs):
+        outcome = pub.decide_protected_aggregate(
+            {"workflow_run": source(conclusion="failure")}, REPO,
+            protected_completion=lambda *_: True,
+        )
+    assert outcome["state"] == "error"
+

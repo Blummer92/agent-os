@@ -85,7 +85,7 @@ import json
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Callable, Mapping, Sequence
 
@@ -106,6 +106,9 @@ from .ckr6_github_reader import (
     GitHubIssueCommentReadUnavailable,
     _urllib_http_get,
     _MAX_RESPONSE_BYTES,
+    _COMMENT_PAGE_SIZE,
+    _parse_comment_records,
+    read_bounded_comment_pages,
     _READ_HEADERS as _SHARED_READ_HEADERS,
     GitHubIssueCommentReader,
 )
@@ -138,10 +141,6 @@ EVENT_INVALID = "ckr6-event-invalid"
 
 _MAX_EVENT_BYTES = 1024 * 1024
 
-# Read bounds mirroring the shared reader's: one bounded page per request,
-# a bounded number of pages, a bounded response size.
-_COMMENT_PAGE_SIZE = 100
-_MAX_COMMENT_PAGES = 50  # 5000 comments; deeper threads fail closed.
 _WORKFLOW_RUN_PAGE_SIZE = 100
 _MAX_WORKFLOW_RUN_PAGES = 10
 _CKR6_GATE_WORKFLOW_PATH = ".github/workflows/agent-os-ckr6-mutation-gate.yml"
@@ -192,52 +191,8 @@ _AUTHORITATIVE_PREFIX_RE = re.compile(
     rf"\b(?:{_EXPLICIT_KEYWORDS}|address(?:es|ed)?)\b[^#\n]{{0,80}}$",
     re.IGNORECASE,
 )
-_INLINE_CODE_RE = re.compile(r"`+[^`\n]*?`+")
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-
-
-def _mask_text(text: str) -> str:
-    return "".join(
-        "\n" if character == "\n" else "\r" if character == "\r" else " "
-        for character in text
-    )
-
-
-def _mask_non_authoritative_markdown(text: str) -> str:
-    """Blank markdown regions GitHub does not treat as prose content.
-
-    Mirrors parse_pr._mask_non_authoritative_markdown so a closing-looking
-    string inside an HTML comment, code fence, indented code block,
-    blockquote, or inline code span cannot bind an issue here either.
-    """
-    masked = _HTML_COMMENT_RE.sub(lambda match: _mask_text(match.group(0)), text)
-    output: list[str] = []
-    fence_marker: str | None = None
-    for line in masked.splitlines(keepends=True):
-        if line.startswith(("    ", "\t")):
-            output.append(_mask_text(line))
-            continue
-        stripped = line.lstrip()
-        fence = re.match(r"(`{3,}|~{3,})(.*)$", stripped.rstrip("\r\n"))
-        if fence_marker is not None:
-            if (
-                fence is not None
-                and fence.group(1)[0] == fence_marker[0]
-                and len(fence.group(1)) >= len(fence_marker)
-                and not fence.group(2).strip(" \t")
-            ):
-                fence_marker = None
-            output.append(_mask_text(line))
-            continue
-        if fence is not None:
-            fence_marker = fence.group(1)
-            output.append(_mask_text(line))
-            continue
-        if stripped.startswith(">"):
-            output.append(_mask_text(line))
-            continue
-        output.append(_INLINE_CODE_RE.sub(lambda match: _mask_text(match.group(0)), line))
-    return "".join(output)
+# Reuse the canonical GitHub-effective Markdown masking implementation.
+from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
 
 
 def _parse_github_ts(value: str) -> datetime:
@@ -546,6 +501,58 @@ def evaluate_mutation_boundary(
     )
 
 
+DIRECT_PROGRESSION_UNVERIFIED = "ckr6-direct-protected-progression-unverified"
+# Manual verdicts that mean "no owner request speaks about this head". Every
+# other verdict, including any blocked or unanswered request for this head,
+# stands: producer evidence never overrides it.
+_DIRECT_ELIGIBLE = frozenset({REQUEST_MISSING, REQUEST_HEAD_UNBOUND})
+
+
+def apply_direct_evidence(
+    manual: GateDecision, *, env: Mapping[str, str], repository: str, pr_number: int,
+    issue_number: int, head_sha: str,
+    protected_completion: Callable[[str, int, int, str], str] | None = None,
+) -> GateDecision:
+    """Use protected completion only when composed by the trusted host.
+
+    The keyless PR job supplies no protected reader and stays diagnostic.
+
+    Inert unless ``AGENT_OS_CKR6_AUTONOMY=enabled``. An outstanding
+    ``failed-repair`` request keeps its own retry re-entry, and a PR-thread
+    (exact-file) request has no linked issue to hold an owner grant.
+    """
+    if (manual.admitted or manual.reason_code not in _DIRECT_ELIGIBLE
+            or manual.operation == "failed-repair"
+            or env.get("AGENT_OS_CKR6_AUTONOMY") != "enabled"
+            or repository != ALLOWED_REPOSITORY or issue_number == pr_number):
+        return manual
+    if protected_completion is not None:
+        try:
+            status = protected_completion(repository, pr_number, issue_number, head_sha)
+        except (ValueError, RuntimeError, OSError):
+            status = None
+        if type(status) is str and status in {"not-needed", "sufficient"}:
+            return GateDecision(True, ADMITTED, operation="issue-start", status=status)
+        return replace(manual, detail="protected CKR6 completion not verified")
+
+    # Imported here: these modules import this one.
+    from .ckr6_production import gate_evidence
+
+    try:
+        gate_evidence.verify_direct_admission(
+            gate_evidence.build_gate_transport(lambda: env["GITHUB_TOKEN"]),
+            pr_number=pr_number, issue_number=issue_number, head_sha=head_sha)
+    except gate_evidence.DirectEvidenceBlocked as exc:
+        # Keep the manual verdict's own remediation text; only append ours.
+        note = f"direct evidence: {exc}"
+        return replace(manual, detail=f"{manual.detail}; {note}" if manual.detail else note)
+    # The artifact reader is keyless and does not read the protected cursor.
+    # A historical receipt can pass its read-only checks without establishing
+    # fresh progression. Only the existing manual decision carries admission.
+    note = f"direct evidence: {DIRECT_PROGRESSION_UNVERIFIED}"
+    return replace(manual, detail=f"{manual.detail}; {note}" if manual.detail else note)
+
+
 # ``http_get(url, headers) -> (status_code, body_bytes)``, the same
 # injectable transport contract as the shared reader, so tests never touch
 # the network.
@@ -553,37 +560,14 @@ HttpGet = Callable[[str, dict[str, str]], "tuple[int, bytes]"]
 
 
 
-def read_bounded_comment_pages(fetch_page, *, require_unique_ids=False):
-    """Exhaust bounded comment pages, refusing incomplete or unstable reads."""
-    records, seen = [], set()
-    for page in range(1, _MAX_COMMENT_PAGES + 1):
-        batch = fetch_page(page)
-        if (type(batch) is not list or len(batch) > _COMMENT_PAGE_SIZE
-                or any(not isinstance(item, Mapping) for item in batch)):
-            raise ValueError("comment-population-incomplete")
-        if require_unique_ids:
-            ids = [item.get("id") for item in batch]
-            if (any(type(value) is not int or value <= 0 for value in ids)
-                    or len(set(ids)) != len(ids) or seen.intersection(ids)):
-                raise ValueError("comment-population-incomplete")
-            seen.update(ids)
-        records.extend(dict(item) for item in batch)
-        if len(batch) < _COMMENT_PAGE_SIZE:
-            return records
-    raise ValueError("comment-population-incomplete")
-
-
 class PaginatedIssueCommentReader:
     """Completeness-checked trusted reads for the gate's decision inputs.
 
-    The shared ``GitHubIssueCommentReader`` reads ONE oldest-first page of
-    comments with no completeness signal; on a thread deeper than 100
-    comments a newer owner request would be invisible and the gate would
-    decide on a stale subset. This reader paginates to exhaustion with a
-    bounded page count and fails closed when completeness cannot be
-    established. It also reads server-created Actions workflow runs for
-    the exact branch/head rather than lossy repository Events. Provider
-    reads remain GET-only, bounded, and the token is never logged.
+    Reuses the canonical GitHub reader's bounded, stable-pagination check
+    so both consumers reject incomplete or shifted comment populations.
+    This reader also verifies server-created Actions workflow runs for the
+    exact branch/head rather than lossy repository Events. Provider reads
+    remain GET-only, bounded, and the token is never logged.
     """
 
     def __init__(
@@ -605,29 +589,7 @@ class PaginatedIssueCommentReader:
         status, body = self._http_get(
             url, _READ_HEADERS | {"Authorization": "Bearer " + self._token()}
         )
-        if status != 200:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-failure", f"GitHub API returned HTTP {status}"
-            )
-        if len(body) > _MAX_RESPONSE_BYTES:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response exceeds the bounded size",
-            )
-        try:
-            records = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response", "GitHub API response is not valid JSON"
-            ) from exc
-        if type(records) is not list or any(
-            not isinstance(item, Mapping) for item in records
-        ):
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response is not a list of records",
-            )
-        return records
+        return _parse_comment_records(status, body, label="records")
 
     def read_issue_comments(
         self, repository: str, issue_number: int
@@ -651,7 +613,8 @@ class PaginatedIssueCommentReader:
                 lambda page: self._get_json_list(
                     f"{GITHUB_API_BASE_URL}/repos/{repository}/issues/{issue_number}"
                     f"/comments?per_page={_COMMENT_PAGE_SIZE}&page={page}"
-                )
+                ),
+                require_unique_ids=True,
             )
         except ValueError:
             raise GitHubIssueCommentReadUnavailable(
@@ -694,7 +657,7 @@ class PaginatedIssueCommentReader:
                 )
             try:
                 data = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
                 raise GitHubIssueCommentReadUnavailable(
                     "github-api-unexpected-response", "invalid workflow run JSON"
                 ) from exc
@@ -890,9 +853,28 @@ class _EnvTokenProvider:
     returned.
     """
 
+    def __init__(self, env: Mapping[str, str] | None = None) -> None:
+        self._env = os.environ if env is None else env
+
     def get_installation_token(self) -> str | None:
-        token = os.environ.get("GITHUB_TOKEN", "")
+        token = self._env.get("GITHUB_TOKEN", "")
         return token if token.strip() else None
+
+
+def _pr_parent_issue(pull: Mapping[str, object], pr_number: int) -> int | None:
+    """Resolve a parent from a trusted PR record; None denotes the PR thread."""
+    body = pull.get("body")
+    if "body" not in pull or (body is not None and type(body) is not str):
+        raise ValueError("pull_request body must be text or null")
+    try:
+        parent = _linked_issue_from_pr_body(body)
+    except ValueError as exc:
+        if str(exc) != ISSUE_LINK_MISSING:
+            raise
+        return None
+    if parent == pr_number:
+        raise ValueError(ISSUE_LINK_AMBIGUOUS)
+    return parent
 
 
 def _load_event(path: str) -> Mapping[str, object]:
@@ -905,7 +887,11 @@ def _load_event(path: str) -> Mapping[str, object]:
     return event
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None,
+    protected_completion: Callable[[str, int, int, str], str] | None = None,
+) -> int:
+    env = os.environ if env is None else env
     parser = argparse.ArgumentParser(
         description="Fail-closed CKR6 mutation-boundary gate (landing only)."
     )
@@ -915,8 +901,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--issue-number",
         type=int,
         default=None,
-        help="Linked issue number; when omitted, the single closing-keyword "
-        "target of the PR body is used",
+        help="Explicit request thread. The trusted workflow may use the PR "
+        "thread only after verifying the exact-file Draft grant. Without an "
+        "override, one authoritative linked issue is required.",
     )
     parser.add_argument("--allowed-actor", required=False, default=DEFAULT_ALLOWED_ACTOR)
     args = parser.parse_args(argv)
@@ -944,14 +931,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError("event pull_request head repo must be exact owner/name text")
         issue_number = args.issue_number
         if issue_number is None:
-            issue_number = _linked_issue_from_pr_body(pull_request.get("body"))
+            parent = _pr_parent_issue(pull_request, pr_number)
+            if parent is None:
+                raise ValueError(ISSUE_LINK_MISSING)
+            issue_number = parent
+        elif issue_number == pr_number:
+            if pull_request.get("draft") is not True:
+                raise ValueError("PR-thread override requires a Draft")
+            if _pr_parent_issue(pull_request, pr_number) is not None:
+                raise ValueError(ISSUE_LINK_AMBIGUOUS)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         code = str(exc) if str(exc) in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
         decision = GateDecision(False, code, detail=str(exc) if code == EVENT_INVALID else "")
         print(json.dumps(decision.as_dict(), sort_keys=True))
         return 1
 
-    reader = PaginatedIssueCommentReader(token_provider=_EnvTokenProvider())
+    reader = PaginatedIssueCommentReader(token_provider=_EnvTokenProvider(env))
     decision = run_gate(
         reader=reader,
         repository=args.repository,
@@ -962,6 +957,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         head_branch=head_branch,
         head_sha=head_sha,
     )
+    if head_repository == args.repository:
+        decision = apply_direct_evidence(
+            decision, env=env, repository=args.repository, pr_number=pr_number,
+            issue_number=issue_number, head_sha=head_sha,
+            protected_completion=protected_completion)
     print(json.dumps(decision.as_dict(), sort_keys=True))
     return 0 if decision.admitted else 1
 

@@ -467,6 +467,7 @@ class _ReferenceFacts:
 
     def _imports_and_refs(self, tree: ast.Module) -> None:
         typing_names: set[str] = set()
+        contexts = _import_contexts(tree)
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if _has_skip_decorator(node):
@@ -477,7 +478,7 @@ class _ReferenceFacts:
                 # within the capability's own package.
                 module_match = node.module is not None and _module_matches(node.module, self.modules)
                 relative = bool(node.level)
-                context = _import_context(tree, node)
+                context = contexts[id(node)]
                 for alias in node.names:
                     if alias.name == "*":
                         continue
@@ -536,17 +537,25 @@ def _has_skip_decorator(node: ast.AST) -> bool:
     return False
 
 
-def _import_context(tree: ast.Module, target: ast.ImportFrom) -> str:
-    """Classify an import as 'typing', 'conditional', or 'module' by its enclosing block."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.If):
-            if target in ast.walk(node):
-                if _is_type_checking_test(node.test):
-                    return "typing"
-                return "conditional"
-        if isinstance(node, ast.Try) and target in ast.walk(node):
-            return "conditional"
-    return "module"
+def _import_contexts(tree: ast.Module) -> dict[int, str]:
+    """Classify every ``ImportFrom`` as 'typing', 'conditional', or 'module' in one pass.
+
+    The classification comes from the outermost enclosing ``If`` (``typing`` when its
+    test is ``TYPE_CHECKING``, else ``conditional``) or ``Try`` (``conditional``);
+    an import with neither is ``module``. Keys are ``id()`` of nodes in ``tree``.
+    """
+    contexts: dict[int, str] = {}
+    stack: list[tuple[ast.AST, str | None]] = [(tree, None)]
+    while stack:
+        node, outer = stack.pop()
+        if outer is None and isinstance(node, ast.If):
+            outer = "typing" if _is_type_checking_test(node.test) else "conditional"
+        elif outer is None and isinstance(node, ast.Try):
+            outer = "conditional"
+        if isinstance(node, ast.ImportFrom):
+            contexts[id(node)] = outer or "module"
+        stack.extend((child, outer) for child in ast.iter_child_nodes(node))
+    return contexts
 
 
 def _is_type_checking_test(test: ast.AST) -> bool:
