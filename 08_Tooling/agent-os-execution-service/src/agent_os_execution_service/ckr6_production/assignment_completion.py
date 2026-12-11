@@ -207,6 +207,11 @@ class AssignmentCompletion:
         task = self._completed_task()
         if task is None:
             return CompletionStep("merged-coding-unsettled", head)
+        # The terminal route runs before after_coding for already-closed PRs.
+        # It must independently prove that this exact merged head is the
+        # settled worker's output, not merely a head with passing QA.
+        if not self._attributed(task, head):
+            return CompletionStep("merged-coding-unattributed", head)
         status, outcome = self._verified_qa(head)
         if outcome is None:
             return CompletionStep("merged-qa-unverified", head, status)
