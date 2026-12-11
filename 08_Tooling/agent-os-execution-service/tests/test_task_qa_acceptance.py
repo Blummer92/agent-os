@@ -29,7 +29,7 @@ def fixture(verdict="pass"):
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"),
                              ensure_ascii=False, allow_nan=False).encode()
         return dict(payload=deepcopy(payload), mac=hmac.new(
-            KEY, b"agent-os-task-qa-acceptance-v1\\x00" + encoded, hashlib.sha256
+            KEY, b"agent-os-task-qa-acceptance-v1\x00" + encoded, hashlib.sha256
         ).hexdigest())
     state = dict(
         record=seal(),
