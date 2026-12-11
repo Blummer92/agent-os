@@ -8,11 +8,6 @@ permissions:
   contents: read
   id-token: write
 
-concurrency:
-  group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
-  cancel-in-progress: false
-  queue: max
-
 # Wave 1 (GCE retirement): the host-install activation step that consumed
 # this value was retired. The literal remains exactly once, solely as the
 # expected-source-SHA anchor for the surviving read-only sudo-admission
@@ -27,6 +22,12 @@ jobs:
     name: Validate and transport bounded Agent OS invocation
     if: ${{ github.event.issue.pull_request == null && startsWith(github.event.comment.body, '/agent-os ') && !startsWith(github.event.comment.body, '/agent-os ready-admit') && !startsWith(github.event.comment.body, '/agent-os merge-admit') && !startsWith(github.event.comment.body, '/agent-os validate-draft') && !startsWith(github.event.comment.body, '/agent-os recover-ready') && github.event.comment.body != '/agent-os codespace-start' }}
     runs-on: ubuntu-latest
+    # Eligibility is evaluated before the command occupies a pending job slot.
+    # This remains a bounded queue, NOT a durable event receipt or recovery.
+    concurrency:
+      group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      queue: max
     steps:
       - name: Check out canonical workflow source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
