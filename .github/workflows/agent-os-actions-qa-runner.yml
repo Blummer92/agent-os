@@ -8,6 +8,9 @@ on:
       - ".github/workflows/**"
       - ".github/actions/**"
       - "tests/agent_os_notion_lessons_write/test_summary_step.py"
+      - "scripts/agent_os_command_journal.py"
+      - "scripts/agent_os_command_reconciliation.py"
+      - "tests/test_agent_os_command_journal.py"
       - "scripts/agent_os_command_reconciliation.py"
       - "tests/test_agent_os_command_reconciliation.py"
       - "scripts/agent_os_notion_lessons_write/sanitize_receipt.py"
@@ -54,7 +57,7 @@ jobs:
           python -m pip install --disable-pip-version-check -e 08_Tooling/workflow-scheduler
       - name: Independent workflow hardening regression checks
         run: |
-          python -m pytest -q tests/test_workflow_hardening_contract.py tests/agent_os_notion_lessons_write/test_summary_step.py tests/test_agent_os_command_reconciliation.py
+          python -m pytest -q tests/test_workflow_hardening_contract.py tests/agent_os_notion_lessons_write/test_summary_step.py tests/test_agent_os_command_journal.py tests/test_agent_os_command_reconciliation.py
       - name: Adversarial evidence-parser regression tests
         run: |
           python -m pytest -q tests/test_agent_os_actions_qa_evidence.py
