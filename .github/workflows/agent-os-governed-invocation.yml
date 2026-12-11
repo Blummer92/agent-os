@@ -948,7 +948,7 @@ jobs:
               "retry_authorized": False,
           }
           (root / "command-reconciliation.json").write_text(
-              json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\\n"
+              json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n"
           )
           PY
 
