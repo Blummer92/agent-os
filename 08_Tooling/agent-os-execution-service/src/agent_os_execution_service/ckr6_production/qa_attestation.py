@@ -37,6 +37,61 @@ def _text(value: object, maximum: int = 256) -> bool:
     return type(value) is str and 0 < len(value) <= maximum and bool(value.strip())
 
 
+def _raw_github_run_matches(
+    run: object, *, run_id: int, workflow_id: int, attempt: int,
+    head_sha: str, repository: str,
+) -> bool:
+    """Validate GitHub Actions REST objects, not simplified test-only strings."""
+    if not isinstance(run, Mapping):
+        return False
+    origin = run.get("repository")
+    source = run.get("head_repository")
+    return (
+        isinstance(origin, Mapping) and origin.get("full_name") == repository
+        and isinstance(source, Mapping) and source.get("full_name") == repository
+        and type(run.get("id")) is int and run["id"] == run_id
+        and type(run.get("workflow_id")) is int and run["workflow_id"] == workflow_id
+        and type(run.get("run_attempt")) is int and run["run_attempt"] == attempt
+        and run.get("head_sha") == head_sha
+        and run.get("status") == "completed" and run.get("conclusion") == "success"
+    )
+
+
+def _raw_github_job_matches(
+    job: object, *, job_id: int, run_id: int, head_sha: str, job_name: str,
+) -> bool:
+    """A success at another job/run/head is not independent QA evidence."""
+    return (
+        isinstance(job, Mapping)
+        and type(job.get("id")) is int and job["id"] == job_id
+        and type(job.get("run_id")) is int and job["run_id"] == run_id
+        and job.get("head_sha") == head_sha
+        and job.get("name") == job_name
+        and job.get("status") == "completed" and job.get("conclusion") == "success"
+    )
+
+
+def _original_issue_binding(
+    task_id: str, repository: str, issue: int, pr: int, head: str,
+    read_authorized_task: Callable[[str], object],
+    read_live_linked_issue: Callable[[int], object],
+) -> bool:
+    """Two separate trusted ports must corroborate the independent QA issue."""
+    authorized = read_authorized_task(task_id)
+    return (
+        type(authorized) is dict
+        and set(authorized) == {
+            "assignment_id", "repository", "issue_number", "pr_number", "head_sha",
+        }
+        and authorized == {
+            "assignment_id": task_id, "repository": repository,
+            "issue_number": issue, "pr_number": pr, "head_sha": head,
+        }
+        and type(read_live_linked_issue(pr)) is int
+        and read_live_linked_issue(pr) == issue
+    )
+
+
 class AuthenticatedQAOutcomeReader:
     """A trusted-host read port verifying independent QA evidence at the live PR head.
 
@@ -52,13 +107,16 @@ class AuthenticatedQAOutcomeReader:
         read_run: Callable[[int], object],
         read_job: Callable[[int], object],
         read_current_head: Callable[[int], str],
+        read_authorized_task: Callable[[str], object],
+        read_live_linked_issue: Callable[[int], object],
         qa_key: bytes,
         trusted_workflow_id: int,
         trusted_job_name: str,
         expected_repository: str,
     ) -> None:
         if (not all(callable(x) for x in
-                    (read_signed_record, read_run, read_job, read_current_head))
+                    (read_signed_record, read_run, read_job, read_current_head,
+                     read_authorized_task, read_live_linked_issue))
                 or type(qa_key) is not bytes or len(qa_key) < 32
                 or not _positive(trusted_workflow_id)
                 or not _text(trusted_job_name)
@@ -68,6 +126,8 @@ class AuthenticatedQAOutcomeReader:
         self._run = read_run
         self._job = read_job
         self._head = read_current_head
+        self._authorized = read_authorized_task
+        self._linked_issue = read_live_linked_issue
         self._key = qa_key
         self._workflow_id = trusted_workflow_id
         self._job_name = trusted_job_name
@@ -116,25 +176,32 @@ class AuthenticatedQAOutcomeReader:
                 return None
             if self._head(payload["pr_number"]) != payload["head_sha"]:
                 return None
+            if not _original_issue_binding(
+                task_id, self._repository, payload["issue_number"],
+                payload["pr_number"], payload["head_sha"],
+                self._authorized, self._linked_issue,
+            ):
+                return None
             run = self._run(payload["qa_run_id"])
             job = self._job(payload["qa_job_id"])
-            if (not isinstance(run, Mapping) or not isinstance(job, Mapping)
-                    or run.get("id") != payload["qa_run_id"]
-                    or run.get("workflow_id") != self._workflow_id
-                    or run.get("run_attempt") != payload["qa_run_attempt"]
-                    or run.get("head_sha") != payload["head_sha"]
-                    or run.get("repository") != self._repository
-                    or run.get("status") != "completed"
-                    or run.get("conclusion") != "success"
-                    or job.get("id") != payload["qa_job_id"]
-                    or job.get("run_id") != payload["qa_run_id"]
-                    or job.get("name") != self._job_name
-                    or job.get("status") != "completed"
-                    or job.get("conclusion") != "success"):
+            if not _raw_github_run_matches(
+                    run, run_id=payload["qa_run_id"],
+                    workflow_id=self._workflow_id, attempt=payload["qa_run_attempt"],
+                    head_sha=payload["head_sha"], repository=self._repository,
+            ) or not _raw_github_job_matches(
+                    job, job_id=payload["qa_job_id"],
+                    run_id=payload["qa_run_id"], head_sha=payload["head_sha"],
+                    job_name=self._job_name,
+            ):
                 return None
             # Recheck currentness and immutable record before returning evidence
             # to the intake, which re-reads it again before durable staging.
             if (self._head(payload["pr_number"]) != payload["head_sha"]
+                    or not _original_issue_binding(
+                        task_id, self._repository, payload["issue_number"],
+                        payload["pr_number"], payload["head_sha"],
+                        self._authorized, self._linked_issue,
+                    )
                     or self._record(task_id) != signed):
                 return None
             return VerifiedEngineeringOutcome(
@@ -168,6 +235,8 @@ def sign_independent_qa_result(
     read_job: Callable[[int], object],
     read_current_head: Callable[[int], str],
     read_independent_assessment: Callable[[str], object],
+    read_authorized_task: Callable[[str], object],
+    read_live_linked_issue: Callable[[int], object],
     signing_key: bytes,
 ) -> dict[str, object]:
     """Issue a sealed record only after the separate QA producer independently
@@ -177,7 +246,10 @@ def sign_independent_qa_result(
     never in a coding worker, candidate checkout or PR-triggered untrusted job.
     The caller persists the signed record in the protected durable store.
     """
-    if (not all(callable(x) for x in (read_run, read_job, read_current_head, read_independent_assessment))
+    if (not all(callable(x) for x in (
+            read_run, read_job, read_current_head, read_independent_assessment,
+            read_authorized_task, read_live_linked_issue,
+    ))
             or type(signing_key) is not bytes or len(signing_key) < 32
             or not _text(task_id) or not _text(repository)
             or not _positive(issue_number) or not _positive(pr_number)
@@ -197,28 +269,32 @@ def sign_independent_qa_result(
         assessment = read_independent_assessment(task_id)
         if (type(assessment) is not dict
                 or set(assessment) != {
-                    "assignment_id", "repository", "pr_number", "head_sha",
+                    "assignment_id", "repository", "issue_number", "pr_number", "head_sha",
                     "qa_run_id", "qa_job_id", "finding_candidate", "qualified",
                 }
                 or assessment.get("assignment_id") != task_id
                 or assessment.get("repository") != repository
+                or type(assessment.get("issue_number")) is not int
+                or assessment.get("issue_number") != issue_number
                 or assessment.get("pr_number") != pr_number
                 or assessment.get("head_sha") != head_sha
                 or assessment.get("qa_run_id") != qa_run_id
                 or assessment.get("qa_job_id") != qa_job_id
                 or assessment.get("qualified") is not True
                 or assessment.get("finding_candidate") != candidate
-                or not isinstance(run, Mapping) or not isinstance(job, Mapping)
-                or run.get("id") != qa_run_id
-                or run.get("workflow_id") != trusted_workflow_id
-                or run.get("run_attempt") != qa_run_attempt
-                or run.get("head_sha") != head_sha
-                or run.get("repository") != repository
-                or run.get("status") != "completed" or run.get("conclusion") != "success"
-                or job.get("id") != qa_job_id or job.get("run_id") != qa_run_id
-                or job.get("name") != trusted_job_name
-                or job.get("status") != "completed" or job.get("conclusion") != "success"
-                or read_current_head(pr_number) != head_sha):
+                or not _raw_github_run_matches(
+                    run, run_id=qa_run_id, workflow_id=trusted_workflow_id,
+                    attempt=qa_run_attempt, head_sha=head_sha, repository=repository,
+                )
+                or not _raw_github_job_matches(
+                    job, job_id=qa_job_id, run_id=qa_run_id,
+                    head_sha=head_sha, job_name=trusted_job_name,
+                )
+                or read_current_head(pr_number) != head_sha
+                or not _original_issue_binding(
+                    task_id, repository, issue_number, pr_number, head_sha,
+                    read_authorized_task, read_live_linked_issue,
+                )):
             raise ValueError("independent-qa-producer-evidence-unverified")
         payload = {
             "schema_version": _SCHEMA,
@@ -243,6 +319,10 @@ def sign_independent_qa_result(
         # Reacquire original source before signing; don't seal a moving head
         # or assessment substituted while the provider and CI were read.
         if (read_current_head(pr_number) != head_sha
+                or not _original_issue_binding(
+                    task_id, repository, issue_number, pr_number, head_sha,
+                    read_authorized_task, read_live_linked_issue,
+                )
                 or read_independent_assessment(task_id) != assessment):
             raise ValueError("independent-qa-producer-evidence-changed")
         return {
