@@ -165,7 +165,7 @@ class Ckr6AutonomyService:
             raise TypeError("ckr6-autonomy-coding-continuation-invalid")
         if not callable(scheduler_claim_ready):
             raise TypeError("ckr6-autonomy-scheduler-claim-guard-invalid")
-        if completion is not None and not all(
+        if completion is None or not all(
                 callable(getattr(completion, name, None)) for name in ("after_coding", "terminal")):
             raise TypeError("ckr6-autonomy-completion-invalid")
         self._scheduler_claim_ready = scheduler_claim_ready
