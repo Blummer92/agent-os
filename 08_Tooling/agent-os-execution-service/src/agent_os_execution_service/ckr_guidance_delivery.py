@@ -5,6 +5,7 @@ text is untrusted data and cannot change the host's authorization.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
@@ -41,12 +42,7 @@ class ResolvedGuidance:
     digest: str
 
 
-def selection_from_admitted_result(result: Mapping[str, Any], proof: AdmissionProof) -> tuple[SelectedLesson, ...]:
-    """Selection evidence only from the exact result the admission rests on."""
-    if sha256_text(canonical_json(dict(result))) != proof.result_sha256:
-        raise DeliveryRefused("result-not-bound-to-admission")
-    if result.get("status") != "sufficient" or proof.result_status != "sufficient":
-        raise DeliveryRefused("no-sufficient-selection")
+def _parse_selected(result: Mapping[str, Any]) -> tuple[SelectedLesson, ...]:
     selected = result.get("selected_lessons")
     if not isinstance(selected, list) or not selected:
         raise DeliveryRefused("selection-lacks-revision-provenance")
@@ -59,11 +55,38 @@ def selection_from_admitted_result(result: Mapping[str, Any], proof: AdmissionPr
         if not _is_digest(digest):
             raise DeliveryRefused("selection-lacks-guidance-digest")
         out.append(SelectedLesson(item["lesson_id"], item["source_revision"], digest))
+    return tuple(out)
+
+
+def selection_from_admitted_result(result: Mapping[str, Any], proof: AdmissionProof) -> tuple[SelectedLesson, ...]:
+    """Selection evidence only from the exact result the admission rests on."""
+    if sha256_text(canonical_json(dict(result))) != proof.result_sha256:
+        raise DeliveryRefused("result-not-bound-to-admission")
+    if result.get("status") != "sufficient" or proof.result_status != "sufficient":
+        raise DeliveryRefused("no-sufficient-selection")
+    out = _parse_selected(result)
     if tuple(s.lesson_id for s in out) != proof.selected_lesson_ids:
         raise DeliveryRefused("selection-incoherent-with-admission")
     if len({s.lesson_id for s in out}) != len(out):
         raise DeliveryRefused("conflicting-selection")
-    return tuple(out)
+    return out
+
+
+def selection_from_verified_result(result: Mapping[str, Any]) -> tuple[SelectedLesson, ...]:
+    """Selection from a result whose authenticity the caller already proved (signed receipt or re-read comment).
+
+    There is no gateway admission proof on the Scheduler route, so the result must be internally coherent: its own
+    ``selected_lesson_ids`` must equal the ordered ``selected_lessons`` identities, with no duplicate lesson.
+    """
+    if not isinstance(result, Mapping) or result.get("status") != "sufficient":
+        raise DeliveryRefused("no-sufficient-selection")
+    out = _parse_selected(result)
+    ids = result.get("selected_lesson_ids")
+    if not isinstance(ids, (list, tuple)) or tuple(ids) != tuple(s.lesson_id for s in out):
+        raise DeliveryRefused("selection-incoherent-with-result")
+    if len({s.lesson_id for s in out}) != len(out):
+        raise DeliveryRefused("conflicting-selection")
+    return out
 
 
 def resolve_guidance(
@@ -203,16 +226,8 @@ def verify_guidance_delivery(claim: Mapping[str, Any], provider_received: Sequen
         return "evidence-malformed"
 
 
-def _verify_delivery(claim: Any, provider_received: Any, guidance: Any) -> str | None:
-    if not isinstance(claim, Mapping):
-        return "claim-malformed"
-    if _OVERCLAIM_KEYS & set(claim):
-        return "claim-overclaims-application"
-    if (set(claim) - _CLAIM_KEYS or not _CLAIM_REQUIRED <= set(claim) or claim["event"] != _CLAIM_EVENT
-            or claim["selection_provenance"] != "verified" or not _is_digest(claim["context_sha256"])
-            or not _is_digest(claim["guidance_identity_sha256"]) or type(claim["lesson_count"]) is not int
-            or ("seq" in claim and type(claim["seq"]) is not int)):
-        return "claim-malformed"
+def _guidance_problem(guidance: Any) -> str | None:
+    """Finite reason when the resolved guidance is malformed, duplicated or self-inconsistent."""
     if not isinstance(guidance, (list, tuple)) or not guidance:
         return "guidance-missing" if isinstance(guidance, (list, tuple)) else "guidance-malformed"
     for g in guidance:
@@ -225,6 +240,22 @@ def _verify_delivery(claim: Any, provider_received: Any, guidance: Any) -> str |
     for g in guidance:
         if guidance_digest(g.lesson_id, g.source_revision, g.what_to_do_next_time, g.guardrail) != g.digest:
             return "guidance-digest-mismatch"
+    return None
+
+
+def _verify_delivery(claim: Any, provider_received: Any, guidance: Any) -> str | None:
+    if not isinstance(claim, Mapping):
+        return "claim-malformed"
+    if _OVERCLAIM_KEYS & set(claim):
+        return "claim-overclaims-application"
+    if (set(claim) - _CLAIM_KEYS or not _CLAIM_REQUIRED <= set(claim) or claim["event"] != _CLAIM_EVENT
+            or claim["selection_provenance"] != "verified" or not _is_digest(claim["context_sha256"])
+            or not _is_digest(claim["guidance_identity_sha256"]) or type(claim["lesson_count"]) is not int
+            or ("seq" in claim and type(claim["seq"]) is not int)):
+        return "claim-malformed"
+    problem = _guidance_problem(guidance)
+    if problem:
+        return problem
     identity = guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest) for g in guidance])
     if claim["lesson_count"] != len(guidance) or claim["guidance_identity_sha256"] != identity:
         return "claim-lessons-mismatch"
@@ -239,4 +270,62 @@ def _verify_delivery(claim: Any, provider_received: Any, guidance: Any) -> str |
         return "context-structure-invalid"
     if advisory != _render_advisory(guidance):
         return "guidance-not-in-delivered-context"
+    return None
+
+
+# --------------------------------------------------------------------------- Scheduler / Claude CLI launch
+# Delivery classifications. The gateway path can reach PROVIDER_RECEIVED only with an independent receiving-boundary
+# log (``verify_guidance_delivery``). The Claude CLI makes its own provider requests, which the host cannot observe,
+# so the strongest claim available on that route is LAUNCH_BOUND.
+PROVIDER_RECEIVED = "provider-received-verified"
+LAUNCH_BOUND = "launch-bound-provider-receipt-unverified"
+_PACKET_MARKER = "\nimplementation_packet="
+
+
+def advisory_context(guidance: Sequence[ResolvedGuidance]) -> str:
+    """The exact advisory text a launch must carry: authorization statement, header, then the selected blocks."""
+    if not guidance:
+        raise DeliveryRefused("guidance-missing")
+    advisory = _render_advisory(guidance)
+    if len(advisory.encode("utf-8")) > MAX_GUIDANCE_BLOCK_BYTES:
+        raise DeliveryRefused("guidance-too-large")
+    return _ADVISORY_LEAD[1:] + advisory
+
+
+def verify_launch_guidance(launch_prompt: Any, guidance: Any, expected_context_sha256: Any) -> str | None:
+    """Check that the launch prompt the host actually built carries exactly the independently resolved guidance.
+
+    Returns None only when ``launch_prompt``'s packet carries ``advisory_context`` equal to the context recomputed
+    from ``guidance``, that context hashes to ``expected_context_sha256``, and no further advisory block appears
+    anywhere in the prompt. Otherwise one finite reason; never raises on malformed evidence. A pass establishes
+    ``LAUNCH_BOUND`` only: it says nothing about what a provider received, and nothing about application.
+    """
+    try:
+        return _verify_launch(launch_prompt, guidance, expected_context_sha256)
+    except (TypeError, ValueError, AttributeError, KeyError, RecursionError, DeliveryRefused):
+        return "evidence-malformed"
+
+
+def _verify_launch(launch_prompt: Any, guidance: Any, expected_sha: Any) -> str | None:
+    problem = _guidance_problem(guidance)
+    if problem:
+        return problem
+    if not _is_digest(expected_sha):
+        return "evidence-malformed"
+    expected = advisory_context(guidance)
+    if sha256_text(expected) != expected_sha:
+        return "context-digest-mismatch"
+    if type(launch_prompt) is not str:
+        return "launch-prompt-malformed"
+    _head, marker, packet_json = launch_prompt.rpartition(_PACKET_MARKER)
+    if not marker:
+        return "launch-prompt-malformed"
+    try:
+        payload = json.loads(packet_json)
+    except ValueError:
+        return "launch-prompt-malformed"
+    if not isinstance(payload, dict):
+        return "launch-prompt-malformed"
+    if payload.get("advisory_context") != expected or launch_prompt.count(_OPEN) != len(guidance):
+        return "guidance-not-in-launch-context"
     return None

@@ -112,7 +112,8 @@ def bind_private_journal_wake(journal):
     return acknowledge
 
 
-def connect_trusted_host(service, *, read_verified_outcome: Callable, enqueue_durable: Callable):
+def connect_trusted_host(service, *, read_verified_outcome: Callable, enqueue_durable: Callable,
+                         read_existing_lessons: Callable | None = None):
     """Bind the host's existing private staged reader and opaque-key wake ports."""
     host = getattr(service, "host", None)
     if not all(callable(port) for port in (host, read_verified_outcome, enqueue_durable)):
@@ -133,7 +134,8 @@ def connect_trusted_host(service, *, read_verified_outcome: Callable, enqueue_du
         return _UNCONFIRMED
 
     try:
-        return host(read_verified_learning_outcome=read_verified_outcome, publish_learning_event=wake)
+        return host(read_verified_learning_outcome=read_verified_outcome, publish_learning_event=wake,
+                    **({} if read_existing_lessons is None else {"read_existing_lessons": read_existing_lessons}))
     except Exception:
         raise ValueError("learning-host-bind-unavailable") from None
 

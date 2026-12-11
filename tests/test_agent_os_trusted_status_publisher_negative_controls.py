@@ -52,6 +52,7 @@ SHA2 = "b" * 40
 RUN_ID = 123
 ATTEMPT = 2
 WORKFLOW_ID = 445
+SAFE = {"src/safe.py"}
 
 
 def source(**fields):
@@ -79,6 +80,7 @@ def run_record(run_id=RUN_ID, attempt=ATTEMPT, created_at="2026-11-08T20:00:00Z"
     r = dict(
         id=run_id, run_attempt=attempt, created_at=created_at,
         head_sha=SHA, event="pull_request", path=pub.SOURCE_PATH,
+        workflow_id=WORKFLOW_ID,
     )
     r.update(fields)
     return r
@@ -198,7 +200,7 @@ def test_A01_junit_failures_with_green_jobs_are_invisible_to_publisher():
     and takes no JUnit input at all. Green jobs -> success even though a
     JUnit report full of failures would contradict them. The defect lives
     in the upstream completeness/gate producer, not in this publisher."""
-    assert pub.evaluate(source(), jobs(), set())["state"] == "success"
+    assert pub.evaluate(source(), jobs(), SAFE)["state"] == "success"
     params = inspect.signature(pub.evaluate).parameters
     assert "junit" not in params and "artifact" not in params
     params = inspect.signature(pub.decide).parameters
@@ -339,8 +341,9 @@ def test_C04_jobs_pagination_incomplete_raises_and_publishes_nothing(tmp_path):
     filler = [dict(id=1000 + i, run_id=RUN_ID, run_attempt=ATTEMPT, name=f"Filler-{i}",
                    conclusion="success", status="completed", steps=[]) for i in range(100)]
     fake = FakeApi(jobs_pages=[filler] * 20)
-    with pytest.raises(ValueError, match="pagination incomplete"):
-        decide_with(fake)
+    with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="pagination incomplete"):
+        pub.jobs_for_attempt(REPO, RUN_ID, ATTEMPT)
+    assert decide_with(fake)["state"] is None
     code, out, posts, _ = run_main(tmp_path, FakeApi(jobs_pages=[filler] * 20))
     assert code == 0 and out["state"] is None and posts == []
 
@@ -348,8 +351,9 @@ def test_C04_jobs_pagination_incomplete_raises_and_publishes_nothing(tmp_path):
 def test_C05_files_pagination_incomplete_raises(tmp_path):
     filler = [[{"filename": f"src/f{i}.py"} for i in range(100)]] * 20
     fake = FakeApi(files_pages=filler)
-    with pytest.raises(ValueError, match="pagination incomplete"):
-        decide_with(fake)
+    with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="pagination incomplete"):
+        pub.changed_paths(REPO, 42)
+    assert decide_with(fake)["state"] is None
     code, out, posts, _ = run_main(tmp_path, FakeApi(files_pages=filler))
     assert code == 0 and out["state"] is None and posts == []
 
@@ -382,25 +386,29 @@ def test_C08_missing_fields_are_rejected():
     # Job without a name matches no required job.
     copy = jobs()
     del copy[0]["name"]
-    assert pub.evaluate(source(), copy, set())["state"] == "error"
+    assert pub.evaluate(source(), copy, SAFE)["state"] == "error"
     # Job without a conclusion is not success.
     copy = jobs()
     del copy[0]["conclusion"]
-    assert pub.evaluate(source(), copy, set())["state"] == "failure"
+    assert pub.evaluate(source(), copy, SAFE)["state"] == "failure"
     # Step without a conclusion is not proven.
     copy = jobs()
     del copy[1]["steps"][0]["conclusion"]
-    assert pub.evaluate(source(), copy, set())["state"] == "error"
+    assert pub.evaluate(source(), copy, SAFE)["state"] == "error"
     # Newest run without an id is malformed.
     bad_run = run_record()
     del bad_run["id"]
-    with pytest.raises(ValueError, match="malformed"):
-        decide_with(FakeApi(runs_pages=[[bad_run]]))
+    fake = FakeApi(runs_pages=[[bad_run]])
+    with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="malformed"):
+        pub.latest_attempt(REPO, WORKFLOW_ID, SHA)
+    assert decide_with(fake)["state"] is None
     # Associated PR without a number is malformed.
     bad_pr = pr()
     del bad_pr["number"]
-    with pytest.raises(ValueError, match="malformed"):
-        decide_with(FakeApi(assoc_pages=[[bad_pr]]))
+    fake = FakeApi(assoc_pages=[[bad_pr]])
+    with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="malformed"):
+        pub.lookup_pr(REPO, SHA, "fix/ci")
+    assert decide_with(fake)["state"] is None
 
 
 def test_C09_wrong_typed_provider_objects_do_not_publish(tmp_path):
@@ -441,14 +449,14 @@ def test_C11_incomplete_job_status_with_success_conclusion_is_error():
     conclusion alone. Incomplete evidence must not mint success."""
     copy = jobs()
     next(j for j in copy if j["name"] == "Run aggregate validation")["status"] = "in_progress"
-    assert pub.evaluate(source(), copy, set())["state"] == "error"
+    assert pub.evaluate(source(), copy, SAFE)["state"] == "error"
 
 
 def test_C12_incomplete_step_status_with_success_conclusion_is_error():
     copy = jobs()
     job = next(j for j in copy if j["name"] == "Run aggregate validation")
     job["steps"][0]["status"] = "queued"
-    assert pub.evaluate(source(), copy, set())["state"] == "error"
+    assert pub.evaluate(source(), copy, SAFE)["state"] == "error"
 
 
 @pytest.mark.parametrize("bad_status", [None, "", False, "queued"], ids=["null", "empty", "false", "queued"])
@@ -457,7 +465,7 @@ def test_C21_present_invalid_job_status_fails_closed(tmp_path, bad_status):
     for job_name in pub.JOBS:
         copy = jobs()
         next(j for j in copy if j["name"] == job_name)["status"] = bad_status
-        assert pub.evaluate(source(), copy, set())["state"] == "error", (job_name, bad_status)
+        assert pub.evaluate(source(), copy, SAFE)["state"] == "error", (job_name, bad_status)
         assert decide_with(FakeApi(jobs_pages=[copy]))["state"] == "error"
         code, out, posts, _ = run_main(tmp_path, FakeApi(jobs_pages=[copy]))
         assert code == 1 and out["state"] == "error", (job_name, bad_status)
@@ -472,7 +480,7 @@ def test_C22_present_invalid_step_status_fails_closed(tmp_path, bad_status):
             copy = jobs()
             job = next(j for j in copy if j["name"] == job_name)
             next(s for s in job["steps"] if s["name"] == step_name)["status"] = bad_status
-            assert pub.evaluate(source(), copy, set())["state"] == "error", (job_name, step_name, bad_status)
+            assert pub.evaluate(source(), copy, SAFE)["state"] == "error", (job_name, step_name, bad_status)
             assert decide_with(FakeApi(jobs_pages=[copy]))["state"] == "error"
             code, out, posts, _ = run_main(tmp_path, FakeApi(jobs_pages=[copy]))
             assert code == 1 and out["state"] == "error", (job_name, step_name, bad_status)
@@ -486,7 +494,7 @@ def test_C23_omitted_job_and_step_status_remains_compatible():
         job.pop("status")
         for step in job["steps"]:
             step.pop("status")
-    assert pub.evaluate(source(), copy, set())["state"] == "success"
+    assert pub.evaluate(source(), copy, SAFE)["state"] == "success"
     assert decide_with(FakeApi(jobs_pages=[copy]))["state"] == "success"
 
 
@@ -509,11 +517,15 @@ def test_C14_authority_file_on_second_changed_files_page_is_noncertifying():
 
 
 def test_C15_files_payload_malformed_is_rejected():
-    with pytest.raises(ValueError, match="malformed"):
-        decide_with(FakeApi(files_pages=[[{"filename": 42}]]))
-    with pytest.raises(ValueError, match="malformed"):
-        with patch.object(pub, "api", side_effect=lambda e: {"files": []} if "/files" in e else FakeApi()(e)):
-            pub.decide({"workflow_run": source()}, REPO)
+    fake = FakeApi(files_pages=[[{"filename": 42}]])
+    with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="malformed"):
+        pub.changed_paths(REPO, 42)
+    assert decide_with(fake)["state"] is None
+    def malformed(endpoint):
+        return {"files": []} if "/files?" in endpoint else FakeApi()(endpoint)
+    with patch.object(pub, "api", side_effect=malformed), pytest.raises(ValueError, match="malformed"):
+        pub.changed_paths(REPO, 42)
+    assert decide_with(malformed)["state"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -649,7 +661,7 @@ def test_E09_pending_is_published_only_for_verified_authority_changes(tmp_path):
     """
     authority = "scripts/agent_os_trusted_status_publisher.py"
     verified = FakeApi(files_pages=[[{"filename": authority}]])
-    assert pub.evaluate(source(), jobs(), set())["state"] == "success"
+    assert pub.evaluate(source(), jobs(), SAFE)["state"] == "success"
     assert pub.evaluate(source(), jobs(), {authority})["state"] == "pending"
     assert pub.evaluate(source(conclusion="failure"), jobs(), {authority})["state"] == "failure"
     assert pub.evaluate(source(), jobs()[:-1], {authority})["state"] == "error"
@@ -689,8 +701,9 @@ def test_C16_single_run_malformed_timestamp_fails_closed(tmp_path):
     for bad in (None, 12345, "", "not-a-date", "2026-99-08T20:00:00Z",
                 "2026-11-08T20:00:00", "2026-11-08T20:00:00+00:00"):
         fake = FakeApi(runs_pages=[[run_record(created_at=bad)]])
-        with pytest.raises(ValueError, match="created_at is malformed"):
-            decide_with(fake)
+        with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="created_at is malformed"):
+            pub.latest_attempt(REPO, WORKFLOW_ID, SHA)
+        assert decide_with(fake)["state"] is None
         code, out, posts, _ = run_main(
             tmp_path, FakeApi(runs_pages=[[run_record(created_at=bad)]]))
         assert code == 0 and out["state"] is None and posts == [], repr(bad)
@@ -701,8 +714,9 @@ def test_C17_malformed_older_run_cannot_be_ignored(tmp_path):
     valid = run_record(created_at="2026-11-08T20:00:00Z")
     bad = run_record(run_id=RUN_ID + 1, attempt=1, created_at="invalid")
     fake = FakeApi(runs_pages=[[valid, bad]])
-    with pytest.raises(ValueError, match="created_at is malformed"):
-        decide_with(fake)
+    with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="created_at is malformed"):
+        pub.latest_attempt(REPO, WORKFLOW_ID, SHA)
+    assert decide_with(fake)["state"] is None
     code, out, posts, _ = run_main(tmp_path, FakeApi(runs_pages=[[valid, bad]]))
     assert code == 0 and out["state"] is None and posts == []
 
@@ -730,8 +744,9 @@ def test_C19_malformed_associated_pr_entry_blocks_publication(tmp_path):
     """A valid PR must not hide a malformed entry on the same provider page."""
     for entries in (["malformed", pr()], [pr(), None], [pr(), 42]):
         fake = FakeApi(assoc_pages=[entries])
-        with pytest.raises(ValueError, match="associated PR entry is malformed"):
-            decide_with(fake)
+        with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="associated PR entry is malformed"):
+            pub.lookup_pr(REPO, SHA, "fix/ci")
+        assert decide_with(fake)["state"] is None
         code, out, posts, _ = run_main(tmp_path, FakeApi(assoc_pages=[entries]))
         assert code == 0 and out["state"] is None and posts == []
 
@@ -741,7 +756,8 @@ def test_C20_malformed_source_run_entry_blocks_publication(tmp_path):
     for entries in (["malformed", run_record()], [run_record(), None],
                     [run_record(), 42]):
         fake = FakeApi(runs_pages=[entries])
-        with pytest.raises(ValueError, match="source run entry is malformed"):
-            decide_with(fake)
+        with patch.object(pub, "api", side_effect=fake), pytest.raises(ValueError, match="source run entry is malformed"):
+            pub.latest_attempt(REPO, WORKFLOW_ID, SHA)
+        assert decide_with(fake)["state"] is None
         code, out, posts, _ = run_main(tmp_path, FakeApi(runs_pages=[entries]))
         assert code == 0 and out["state"] is None and posts == []

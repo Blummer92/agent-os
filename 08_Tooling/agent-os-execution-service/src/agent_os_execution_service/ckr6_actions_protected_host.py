@@ -43,6 +43,11 @@ class ExecutionBindings:
     provider_invoke: Callable[..., Any]
     verify_result: Callable[..., bool]
     qa_handoff: VerifiedQAHandoffPorts | None = None
+    # Required for a ``sufficient`` CKR6 result; absent ports fail closed there and are unused for ``not-needed``.
+    guidance_reader: Callable[[str], Any] | None = None
+    guided_launcher: Callable[..., Any] | None = None
+    # Host-owned read-only provider receipt used for original-claim recovery.
+    read_result: Callable[..., Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,6 +223,9 @@ def run_guarded_host(
         transport=transport, reader=reader,
         provider_invoke=bindings.provider_invoke,
         verify_result=bindings.verify_result,
+        guidance_reader=bindings.guidance_reader,
+        guided_launcher=bindings.guided_launcher,
+        read_result=bindings.read_result,
     )
     # This is only a wake after a completed coding stage: missing independent
     # QA never creates a candidate. Later QA can invoke this same protected

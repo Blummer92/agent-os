@@ -80,6 +80,7 @@ def require_claim_bound_worker(
     worker_request: object,
     provider_invoke: object,
     verify_result: object,
+    delivery_binding: object = None,
 ) -> object:
     """Construct the existing durable-claim adapter only with trusted inputs.
 
@@ -131,4 +132,5 @@ def require_claim_bound_worker(
         expected_owner=scheduler_claim["owner"],
         invoke=provider_invoke,
         verify=verify_result,
+        delivery_binding=delivery_binding,
     )

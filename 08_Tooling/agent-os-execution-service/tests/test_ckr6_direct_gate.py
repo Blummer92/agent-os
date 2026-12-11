@@ -367,27 +367,31 @@ def test_gate_run_still_in_progress_is_retried_until_it_can_be_rerun(world):
 def test_dispatch_intent_is_durable_before_the_provider_call(world, monkeypatch):
     registered(world)
 
-    def lost_acknowledgement(*_args, **_kwargs):
+    calls = []
+
+    def lost_acknowledgement(*args, **kwargs):
+        calls.append((args, kwargs))
         raise SystemExit("killed after the provider accepted the dispatch")
-    monkeypatch.setattr(world.host._transport, "dispatch_workflow", lost_acknowledgement)
-    with pytest.raises(SystemExit):
-        world.host.reconcile()
-    monkeypatch.undo()
-    world.tick()
-    assert world.host.reconcile()[0].state == "idle" and world.gh.dispatches == []
-    world.tick(1800)  # expiry cannot prove the original remote POST failed
-    assert world.host.reconcile()[0].state == "idle"
-    assert world.gh.dispatches == []
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.host._transport, "dispatch_workflow", lost_acknowledgement)
+        with pytest.raises(SystemExit):
+            world.host.reconcile()
+        world.tick()
+        assert world.host.reconcile()[0].state == "idle"
+        world.tick(1800)
+        out = world.host.reconcile()[0]
+        assert (out.state, out.reason) == ("blocked", "ckr6-dispatch-unclaimed-reconcile-required")
+    assert len(calls) == 1
 
 
 def test_producer_runs_that_never_claim_do_not_redispatch_forever(world):
     registered(world)
     assert world.host.reconcile()[0].state == "producer-dispatched"
-    assert len(world.gh.dispatches) == 1
-    for _ in range(world.host._max_attempts + 2):
+    for _ in range(2):
         world.tick(1801)
-        assert world.host.reconcile()[0].state == "idle"
-    # An ambiguous dispatch requires readback rather than timeout-based replay.
+        out = world.host.reconcile()[0]
+        assert (out.state, out.reason) == ("blocked", "ckr6-dispatch-unclaimed-reconcile-required")
     assert len(world.gh.dispatches) == 1
 
 

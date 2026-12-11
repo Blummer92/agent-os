@@ -281,3 +281,63 @@ def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
         assert launches == [request.request_id]
     finally:
         second.close()
+
+
+def test_guided_claude_launcher_composes_exact_prompt_without_running_provider(monkeypatch):
+    """A host launcher is an inert builder until the Scheduler validates it."""
+    from agent_os_execution_service.ckr6_scheduler_dispatch import GuidanceCarriage
+    from agent_os_execution_service.ckr_guidance_delivery import (
+        ResolvedGuidance, advisory_context, guidance_identity_sha256,
+        verify_launch_guidance,
+    )
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    import hashlib
+
+    host, _, _ = _host()
+    g = ResolvedGuidance(
+        "LL-1", "2026-12-01T00:00:00.000Z",
+        "Always inspect the durable claim before launch.",
+        "Never retry an uncertain provider dispatch.",
+        guidance_digest("LL-1", "2026-12-01T00:00:00.000Z",
+                        "Always inspect the durable claim before launch.",
+                        "Never retry an uncertain provider dispatch."),
+    )
+    advisory = advisory_context((g,))
+    carriage = GuidanceCarriage(
+        "sufficient", (g,),
+        guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest)]),
+        hashlib.sha256(advisory.encode()).hexdigest(), advisory,
+    )
+    invocations = []
+    monkeypatch.setattr(host, "_invoke_native", lambda request, native:
+                        invocations.append(native) or verified_result(request, files_changed=()))
+    prompt, run = host.guided_launcher(host.request, carriage)
+    assert verify_launch_guidance(prompt, (g,), carriage.context_sha256) is None
+    assert "LL-1" in prompt
+    assert invocations == []
+    assert run() == verified_result(host.request, files_changed=())
+    assert len(invocations) == 1
+    assert invocations[0].argv[2] == prompt
+
+
+def test_guided_claude_launcher_rejects_unbound_request_or_guidance():
+    from agent_os_execution_service.ckr6_scheduler_dispatch import GuidanceCarriage
+    host, _, _ = _host()
+    with pytest.raises(ValueError, match="guided-Claude-launch-unbound"):
+        host.guided_launcher(host.request, GuidanceCarriage("not-needed"))
+    with pytest.raises(ValueError, match="guided-Claude-launch-unbound"):
+        host.guided_launcher(worker_request(), GuidanceCarriage("sufficient"))
+
+
+def test_host_exposes_only_existing_verified_scheduler_ports():
+    from agent_os_execution_service.lesson_reader_composition import SelectedLessonRowReader
+    host, _, _ = _host()
+    with pytest.raises(TypeError, match="canonical-selected-lesson-reader-required"):
+        host.trusted_scheduler_ports(lambda _: [])
+    reader = SelectedLessonRowReader(lambda query: {"results": [], "has_more": False, "next_cursor": None})
+    ports = host.trusted_scheduler_ports(reader)
+    assert set(ports) == {
+        "provider_invoke", "verify_result", "read_result", "guidance_reader", "guided_launcher",
+    }
+    assert ports["guidance_reader"] is reader
+    assert ports["guided_launcher"] == host.guided_launcher

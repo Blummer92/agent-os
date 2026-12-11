@@ -9,13 +9,19 @@ from __future__ import annotations
 
 import os
 import stat
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from .ckr6_actions_prewrite import prewrite_decision
 from .ckr6_actions_receipt_guard import (
     receipt_is_admitted, require_claim_bound_worker,
 )
+from .ckr_guidance_delivery import (
+    LAUNCH_BOUND, DeliveryRefused, ResolvedGuidance, advisory_context, guidance_identity_sha256,
+    resolve_guidance, selection_from_verified_result, verify_launch_guidance,
+)
+from .ckr6_model_gateway.contract import sha256_text
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult
 
 
@@ -54,6 +60,182 @@ def require_protected_scheduler_store(repository: object) -> None:
         raise CodingDispatchBlocked("ckr6-scheduler-store-unavailable") from None
 
 
+@dataclass(frozen=True, slots=True)
+class GuidanceCarriage:
+    """The guidance a material coding launch must carry, resolved from the current authenticated CKR6 result.
+
+    ``sufficient`` carries independently resolved guidance; ``not-needed`` carries none. The text lives only in
+    memory (``context``); everything persisted is the text-free identity and digests.
+    """
+
+    status: str
+    guidance: tuple[ResolvedGuidance, ...] = ()
+    identity_sha256: str = ""
+    context_sha256: str = ""
+    context: str = ""
+
+    def binding(self) -> dict[str, str] | None:
+        if not self.guidance:
+            return None
+        return {"classification": LAUNCH_BOUND, "guidance_identity_sha256": self.identity_sha256,
+                "launch_context_sha256": self.context_sha256}
+
+
+def _carriage(status: object, result: Mapping[str, Any] | None,
+              guidance_reader: Callable[[str], Any] | None) -> GuidanceCarriage:
+    """Resolve current guidance for a result, or refuse. There is no plain-prompt fallback for ``sufficient``."""
+    if status == "not-needed":
+        if result is None or result.get("selected_lessons") not in ([], None) \
+                or result.get("selected_lesson_ids") not in ([], None, ()):
+            raise CodingDispatchBlocked("ckr6-guidance-nonmaterial-selection")
+        return GuidanceCarriage("not-needed")
+    if status != "sufficient" or result is None:
+        raise CodingDispatchBlocked("ckr6-guidance-status-invalid")
+    if not callable(guidance_reader):
+        raise CodingDispatchBlocked("ckr6-guidance-required")
+    try:
+        selection = selection_from_verified_result(result)
+        guidance = resolve_guidance(selection, guidance_reader)
+        context = advisory_context(guidance)
+    except DeliveryRefused as exc:
+        raise CodingDispatchBlocked("ckr6-guidance-" + exc.reason) from None
+    except Exception:
+        raise CodingDispatchBlocked("ckr6-guidance-unavailable") from None
+    identity = guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest) for g in guidance])
+    return GuidanceCarriage("sufficient", guidance, identity, sha256_text(context), context)
+
+
+def _guided_invoke(
+    carriage_now: Callable[[], GuidanceCarriage],
+    preclaim: GuidanceCarriage,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any],
+    record_launch: Callable[[CodingWorkerRequest, GuidanceCarriage], bool],
+) -> Callable[[CodingWorkerRequest], CodingWorkerResult]:
+    """A provider invocation that cannot start unless the launch carries exactly the current guidance.
+
+    ``guided_launcher(bound, carriage)`` builds the launch but does not start it, returning ``(prompt, run)``. The
+    prompt is checked against independently resolved guidance before ``run`` is called.
+    """
+    def invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        current = carriage_now()
+        if current != preclaim:
+            raise CodingDispatchBlocked("ckr6-guidance-changed")
+        launch = guided_launcher(bound, current)
+        if type(launch) is not tuple or len(launch) != 2 or not callable(launch[1]):
+            raise CodingDispatchBlocked("ckr6-guidance-launch-invalid")
+        problem = verify_launch_guidance(launch[0], current.guidance, current.context_sha256)
+        if problem is not None:
+            raise CodingDispatchBlocked("ckr6-guidance-launch-" + problem)
+        # Prompt verification alone is not durable evidence. Fence the
+        # original reserved claim with text-free evidence before invoking
+        # any external provider. An ambiguous acknowledgement blocks launch.
+        if record_launch(bound, current) is not True:
+            raise CodingDispatchBlocked("ckr6-guidance-launch-record-unconfirmed")
+        return launch[1]()
+    return invoke
+
+
+def _record_guided_launch(repository: Any, scheduler_claim: dict[str, Any],
+                          request: CodingWorkerRequest,
+                          carriage: GuidanceCarriage) -> bool:
+    """Record only the validated launch prompt under the original held claim."""
+    if not carriage.guidance or carriage.binding() is None:
+        return False
+    token = repository.read_unconfirmed_coding_worker_claim(
+        request.task_id, request.request_id,
+        workflow_id=scheduler_claim["workflow_id"],
+        owner=scheduler_claim["owner"],
+        operation=request.operation.value,
+    )
+    return (token is not None and repository.record_coding_worker_guidance_launch(
+        request.task_id, request.request_id, token, carriage.binding(),
+    ))
+
+
+def _verified_recovery_identity(result: Mapping[str, Any]) -> str | None:
+    """Selection identity from authenticated CKR6 evidence, without a Notion read."""
+    if result.get("status") == "not-needed":
+        if result.get("selected_lessons") not in (None, []) or result.get("selected_lesson_ids") not in (None, [], ()):
+            raise CodingDispatchBlocked("ckr6-guidance-recovery-selection-invalid")
+        return None
+    if result.get("status") != "sufficient":
+        raise CodingDispatchBlocked("ckr6-guidance-recovery-status-invalid")
+    try:
+        selection = selection_from_verified_result(result)
+    except DeliveryRefused:
+        raise CodingDispatchBlocked("ckr6-guidance-recovery-selection-invalid") from None
+    return guidance_identity_sha256([(s.lesson_id, s.source_revision, s.guidance_sha256)
+                                    for s in selection])
+
+
+def _check_recovery_delivery(repository: Any, request: CodingWorkerRequest,
+                             verified_result: Mapping[str, Any]) -> dict[str, str] | None:
+    """Compare trusted selection with original launch evidence, never re-resolve Notion."""
+    expected_identity = _verified_recovery_identity(verified_result)
+    task = repository.get_task(request.task_id)
+    payload = task.payload if task is not None and type(task.payload) is dict else {}
+    recorded = payload.get("guidance_delivery")
+    if expected_identity is None:
+        if recorded is not None:
+            raise CodingDispatchBlocked("ckr6-guidance-recovery-unexpected-binding")
+        return None
+    if (type(recorded) is not dict
+            or set(recorded) != {
+                "classification", "guidance_identity_sha256", "launch_context_sha256",
+            }
+            or recorded.get("classification") != LAUNCH_BOUND
+            or recorded.get("guidance_identity_sha256") != expected_identity
+            or not _valid_hash(recorded.get("launch_context_sha256"))):
+        raise CodingDispatchBlocked("ckr6-guidance-recovery-binding-unconfirmed")
+    return dict(recorded)
+
+
+def _valid_hash(value: Any) -> bool:
+    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def _result_of(proof: Any) -> dict[str, Any]:
+    """The result shape ``selection_from_verified_result`` parses, rebuilt only from the verified aggregate."""
+    return {
+        "status": proof.status,
+        "selected_lessons": [{"lesson_id": a, "source_revision": b, "guidance_sha256": c}
+                             for a, b, c in proof.selection],
+        "selected_lesson_ids": list(proof.selected_lesson_ids),
+    }
+
+
+def _authenticated_result(receipt: Mapping[str, Any], event: object, transport: Any, reader: Any) -> dict:
+    """Re-read the CKR6 result comment the admitted receipt names; never trust a caller-supplied result."""
+    from .ckr6_actions_prewrite import GITHUB_REPOSITORY, _event_identity, _request_scope
+    from .ckr6_github_bridge import CKR6_RESULT_MARKER, parse_ckr6_result_comment, select_ckr6_result_comment
+
+    try:
+        pr, head, issue, request_id, task_hash = _event_identity(event)
+        thread, kind, request_at, _body = _request_scope(
+            transport, pr=pr, head=head, issue=issue, request_id=request_id,
+            task_hash=task_hash, selector_at=event["comment"]["created_at"])  # type: ignore[index]
+        comments = reader.read_issue_comments(GITHUB_REPOSITORY, thread)
+        payload = select_ckr6_result_comment(
+            comments, expected_request_comment_id=request_id, expected_request_created_at=request_at,
+            expected_issue_number=thread, expected_repository=GITHUB_REPOSITORY,
+            expected_operation="issue-start", expected_target_kind=kind)
+        records = [c for c in comments if isinstance(c, Mapping) and type(c.get("body")) is str
+                   and c["body"].startswith(CKR6_RESULT_MARKER + "\n") and _parses_to(c["body"], payload,
+                                                                                      parse_ckr6_result_comment)]
+        if len(records) != 1 or records[0].get("id") != receipt["producer_result_comment_id"]:
+            raise ValueError
+        return dict(payload)
+    except Exception:
+        raise CodingDispatchBlocked("ckr6-guidance-result-unavailable") from None
+
+
+def _parses_to(body: str, payload: Mapping[str, Any], parse: Callable[[str], Any]) -> bool:
+    try:
+        return parse(body) == payload
+    except (ValueError, TypeError):
+        return False
+
+
 def run_admitted_coding_stage(
     receipt: object,
     event: object,
@@ -65,8 +247,14 @@ def run_admitted_coding_stage(
     reader: Any,
     provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
     verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None = None,
+    guidance_reader: Callable[[str], Any] | None = None,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None = None,
 ) -> Any:
     """Execute ONE pre-existing approved Scheduler task under its durable claim.
+
+    A ``sufficient`` CKR6 result is material: it launches only through ``guided_launcher`` with guidance freshly
+    resolved by ``guidance_reader`` and verified into the launch; ``provider_invoke`` serves ``not-needed`` only.
 
     The provider has no GitHub write credentials. Remote publication requires
     a separate independently authorized publisher and is not performed here.
@@ -74,39 +262,367 @@ def run_admitted_coding_stage(
     if not receipt_is_admitted(receipt, event):
         raise CodingDispatchBlocked("ckr6-scheduler-prewrite-refused")
     require_protected_scheduler_store(repository)
-    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
-        # Executor has already reserved the durable launch when this runs.
-        # A revoked CKR6 result may strand that claim for reconciliation,
-        # but it can never start the provider or authorize a repository write.
-        latest = prewrite_decision(event, transport=transport, reader=reader)
-        if latest != receipt:
+
+    def carriage_now() -> GuidanceCarriage:
+        result = _authenticated_result(receipt, event, transport, reader)
+        return _carriage(result.get("status"), result, guidance_reader)
+
+    from workflow_scheduler.models import TaskStatus as _TaskStatus
+
+    existing = repository.get_task(worker_request.task_id)
+    if existing is not None and existing.status is _TaskStatus.RUNNING:
+        # Reconciling an already-launched claim never starts a provider, so it neither needs a launcher nor depends
+        # on the lesson still resolving; currentness is still enforced by ``require_current`` below.
+        preclaim_carriage, invoke = GuidanceCarriage("reconcile-only"), provider_invoke
+    else:
+        preclaim_carriage = carriage_now()
+        if preclaim_carriage.guidance and not callable(guided_launcher):
+            raise CodingDispatchBlocked("ckr6-guided-provider-required")
+        invoke = (_guided_invoke(
+            carriage_now, preclaim_carriage, guided_launcher,
+            lambda bound, current: _record_guided_launch(
+                repository, scheduler_claim, bound, current,
+            ),
+        ) if preclaim_carriage.guidance else provider_invoke)
+
+    def require_current() -> None:
+        # Re-read the owner selector, exact PR head, scope and CKR6 proof.
+        # Equality is against the original admitted receipt, not a new grant.
+        if prewrite_decision(event, transport=transport, reader=reader) != receipt:
             raise CodingDispatchBlocked("ckr6-scheduler-admission-revoked")
-        return provider_invoke(bound)
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        # The Executor has already reserved the one-use launch. A refusal
+        # after a provider call leaves its durable claim for reconciliation.
+        require_current()
+        result = invoke(bound)
+        require_current()
+        return result
+
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        # Verification may outlive the original head/grant. Never accept an
+        # independently read result without another currentness check.
+        require_current()
+        verified = verify_result(bound, result)
+        require_current()
+        return verified
 
     adapter = require_claim_bound_worker(
         receipt, event,
         scheduler_claim=scheduler_claim,
         worker_request=worker_request,
         provider_invoke=guarded_invoke,
-        verify_result=verify_result,
+        verify_result=guarded_verify,
+        delivery_binding=preclaim_carriage.binding(),
     )
-    from workflow_scheduler.audit import AuditLogger
-    from workflow_scheduler.execution import Executor
+    # Refuse stale admission before a claim is taken. Recovery is intentionally
+    # read-only against the external provider and consumes the SAME held token.
+    if prewrite_decision(event, transport=transport, reader=reader) != receipt:
+        raise CodingDispatchBlocked("ckr6-scheduler-admission-stale")
+    from workflow_scheduler.models import TaskStatus
+
+    persisted = repository.get_task(worker_request.task_id)
+    if persisted is not None and persisted.status is TaskStatus.RUNNING:
+        _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
+        token = repository.read_unconfirmed_coding_worker_claim(
+            worker_request.task_id, worker_request.request_id,
+            workflow_id=scheduler_claim["workflow_id"],
+            owner=scheduler_claim["owner"],
+            operation=worker_request.operation.value,
+        )
+        if token is None:
+            raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
+        if read_result is None or not callable(read_result):
+            raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
+        require_current()
+        recovery_binding = _check_recovery_delivery(
+            repository, worker_request, _authenticated_result(
+                receipt, event, transport, reader,
+            ),
+        )
+        adapter = require_claim_bound_worker(
+            receipt, event, scheduler_claim=scheduler_claim,
+            worker_request=worker_request,
+            provider_invoke=guarded_invoke,
+            verify_result=guarded_verify,
+            delivery_binding=recovery_binding,
+        )
+        return adapter.reconcile(
+            repository, claim_token=token, read_result=read_result,
+        )
+    return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+
+
+def run_verified_head_coding_stage(
+    *, service: Any, pr_number: int, head_sha: str,
+    scheduler_claim: object, worker_request: object, repository: Any,
+    provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
+    verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None = None,
+    guidance_reader: Callable[[str], Any] | None = None,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None = None,
+) -> Any:
+    """Use the original approved Scheduler claim after protected direct CKR6.
+
+    A ``sufficient`` verified result launches only through ``guided_launcher``, with the signed selection
+    re-resolved by ``guidance_reader`` before the claim and again before provider I/O. ``provider_invoke`` serves
+    ``not-needed`` only; there is no plain-prompt fallback for a material task.
+
+    This host-only route consumes no GitHub comment or user-authored receipt.
+    The existing Ckr6AutonomyService independently verifies signed producer
+    evidence, trusted-run origin, the current head, and the live owner grant.
+    It cannot create a Scheduler task or approve an unapproved one.
+    Failed-repair operations retain their separate exact-attempt preflight.
+    """
+    from .ckr6_production.autonomous_aggregate import AggregateReceipt
+    from .ckr6_production.autonomous_service import Ckr6AutonomyService
+    from .ckr6_production.task_approval import ScopedTaskApproval, task_approval_identity
+    from .coding_worker_contract import CodingWorkerOperation
+    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+
+    if (type(service) is not Ckr6AutonomyService
+            or not callable(provider_invoke) or not callable(verify_result)
+            or type(worker_request) is not CodingWorkerRequest
+            or worker_request.operation is CodingWorkerOperation.REPAIR
+            or type(scheduler_claim) is not dict
+            or set(scheduler_claim) != {
+                "workflow_id", "task_id", "owner", "request_id", "repository",
+                "pr_number", "head_sha", "issue_number", "assignment_id",
+            }):
+        raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
+
+    # Snapshot the exact claim before any protected read. Scheduler and the
+    # Executor still own every durable approval and single-use reservation.
+    scheduler_claim = dict(scheduler_claim)
+    if (any(type(scheduler_claim[k]) is not str or not scheduler_claim[k].strip()
+            for k in ("workflow_id", "task_id", "owner", "request_id", "repository",
+                      "head_sha", "assignment_id"))
+            or any(type(scheduler_claim[k]) is not int or scheduler_claim[k] < 1
+                   for k in ("pr_number", "issue_number"))):
+        raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
+
+    def require_current() -> tuple[object, object]:
+        try:
+            proof, approval = service.verify_coding_head(pr_number, head_sha)
+        except Exception:
+            raise CodingDispatchBlocked("ckr6-autonomous-head-unverified") from None
+        if (type(proof) is not AggregateReceipt
+                or type(approval) is not ScopedTaskApproval
+                or proof.repository != approval.repository
+                or proof.pr_number != approval.pr_number
+                or proof.head_sha != head_sha
+                or proof.issue_number != approval.issue_number
+                or proof.task_approval_id != task_approval_identity(approval)
+                or proof.status not in {"sufficient", "not-needed"}
+                or approval.task_id != scheduler_claim["assignment_id"]
+                or scheduler_claim["repository"] != proof.repository
+                or scheduler_claim["pr_number"] != pr_number
+                or scheduler_claim["head_sha"] != head_sha
+                or scheduler_claim["issue_number"] != proof.issue_number
+                or scheduler_claim["task_id"] != worker_request.task_id
+                or scheduler_claim["request_id"] != worker_request.request_id
+                or not set(worker_request.allowed_paths) <= set(approval.allowed_paths)
+                or worker_request.repository != proof.repository
+                or worker_request.base_sha != approval.base_sha
+                or worker_request.issue_or_handoff_identity not in {
+                    str(proof.issue_number), f"issue:{proof.issue_number}",
+                }):
+            raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
+        return proof, approval
+
+    require_protected_scheduler_store(repository)
+    preclaim = require_current()
+
+    def carriage_now() -> GuidanceCarriage:
+        proof = require_current()[0]
+        return _carriage(proof.status, _result_of(proof), guidance_reader)
+
+    from workflow_scheduler.models import TaskStatus
+    persisted_before = repository.get_task(worker_request.task_id)
+    recovering = persisted_before is not None and persisted_before.status is TaskStatus.RUNNING
+    if recovering:
+        # Restart recovery does not resolve mutable lesson text or make a new launch.
+        preclaim_carriage, invoke = GuidanceCarriage("reconcile-only"), provider_invoke
+    else:
+        preclaim_carriage = _carriage(preclaim[0].status, _result_of(preclaim[0]), guidance_reader)
+        if preclaim_carriage.guidance and not callable(guided_launcher):
+            raise CodingDispatchBlocked("ckr6-guided-provider-required")
+        invoke = (_guided_invoke(
+            carriage_now, preclaim_carriage, guided_launcher,
+            lambda bound, current: _record_guided_launch(
+                repository, scheduler_claim, bound, current,
+            ),
+        ) if preclaim_carriage.guidance else provider_invoke)
+
+    def require_same_binding() -> None:
+        if require_current() != preclaim:
+            raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        # Both sides of the potentially long provider call must remain bound.
+        # A post-call refusal leaves the original durable claim unconfirmed.
+        require_same_binding()
+        result = invoke(bound)
+        require_same_binding()
+        return result
+
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        # This also protects the period spent independently reading evidence.
+        require_same_binding()
+        independently_verified = verify_result(bound, result)
+        require_same_binding()
+        return independently_verified
+
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=worker_request,
+        workflow_id=scheduler_claim["workflow_id"],
+        expected_owner=scheduler_claim["owner"],
+        invoke=guarded_invoke,
+        verify=guarded_verify,
+        delivery_binding=preclaim_carriage.binding(),
+    )
+    from workflow_scheduler.models import TaskStatus
+
+    persisted = repository.get_task(worker_request.task_id)
+    if persisted is not None and persisted.status is TaskStatus.RUNNING:
+        # Never call Executor.execute on an already claimed stage: it would
+        # reject RUNNING and strand the one-use claim after a host restart.
+        _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
+        token = repository.read_unconfirmed_coding_worker_claim(
+            worker_request.task_id, worker_request.request_id,
+            workflow_id=scheduler_claim["workflow_id"],
+            owner=scheduler_claim["owner"],
+            operation=worker_request.operation.value,
+        )
+        if token is None:
+            raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
+        if read_result is None or not callable(read_result):
+            raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
+        require_same_binding()
+        recovery_binding = _check_recovery_delivery(
+            repository, worker_request, _result_of(require_current()[0]),
+        )
+        adapter = GovernedCodingWorkerTaskAdapter(
+            request=worker_request,
+            workflow_id=scheduler_claim["workflow_id"],
+            expected_owner=scheduler_claim["owner"],
+            invoke=guarded_invoke,
+            verify=guarded_verify,
+            delivery_binding=recovery_binding,
+        )
+        # Read-only against the provider; adapter/repository enforce CAS on
+        # the original held token before settling any independently proven result.
+        return adapter.reconcile(
+            repository, claim_token=token, read_result=read_result,
+        )
+    return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+
+
+
+def scheduler_claim_guard(
+    *, repository: Any, scheduler_claim: dict,
+    worker_request: CodingWorkerRequest,
+) -> Callable[[Any], bool]:
+    """Build the protected callback guard for a pre-existing Scheduler child.
+
+    This factory captures host-owned claim metadata, never PR/event payload.
+    Missing, revoked, blocked or consumed Scheduler stages cannot wake coding.
+    It authorizes no dispatch: the execution seam repeats its own checks.
+    """
+    if (type(scheduler_claim) is not dict
+            or set(scheduler_claim) != {
+                "workflow_id", "task_id", "owner", "request_id", "repository",
+                "pr_number", "head_sha", "issue_number", "assignment_id",
+            }
+            or type(worker_request) is not CodingWorkerRequest):
+        raise CodingDispatchBlocked("ckr6-scheduler-claim-guard-invalid")
+    captured = dict(scheduler_claim)
+
+    def ready(proof: Any) -> bool:
+        from .ckr6_production.autonomous_aggregate import AggregateReceipt
+        from workflow_scheduler.models import TaskStatus
+
+        try:
+            if (type(proof) is not AggregateReceipt
+                    or proof.status not in {"sufficient", "not-needed"}
+                    or proof.repository != captured["repository"]
+                    or proof.pr_number != captured["pr_number"]
+                    or proof.head_sha != captured["head_sha"]
+                    or proof.issue_number != captured["issue_number"]
+                    or worker_request.repository != proof.repository
+                    or worker_request.task_id != captured["task_id"]
+                    or worker_request.request_id != captured["request_id"]):
+                return False
+            require_protected_scheduler_store(repository)
+            task = repository.get_task(worker_request.task_id)
+            recovery = task is not None and task.status is TaskStatus.RUNNING
+            _require_bound_task(
+                repository, captured, worker_request, recovery=recovery,
+            )
+            if recovery and repository.read_unconfirmed_coding_worker_claim(
+                worker_request.task_id, worker_request.request_id,
+                workflow_id=captured["workflow_id"],
+                owner=captured["owner"],
+                operation=worker_request.operation.value,
+            ) is None:
+                return False
+            return True
+        except Exception:
+            return False
+
+    return ready
+
+
+def _require_bound_task(repository: Any, scheduler_claim: dict,
+                        worker_request: CodingWorkerRequest, *,
+                        recovery: bool = False) -> Any:
+    """Recheck one existing Scheduler child, workflow and original approval."""
     from workflow_scheduler.models import (
         ApprovalDecision, TaskMode, TaskStatus, WorkflowMode, WorkflowStatus,
     )
 
     task = repository.get_task(worker_request.task_id)
-    if (task is None or task.id != worker_request.task_id
+    expected_payload = {"coding_worker_request_id": worker_request.request_id}
+    if recovery:
+        valid_status = (
+            task is not None and task.status is TaskStatus.RUNNING
+            and task.lease_lock is not None
+            and type(task.payload) is dict
+            and set(task.payload) in (
+                {"coding_worker_request_id", "external_execution_state"},
+                {"coding_worker_request_id", "external_execution_state", "guidance_delivery"},
+            )
+            and (
+                "guidance_delivery" not in task.payload
+                or (
+                    type(task.payload["guidance_delivery"]) is dict
+                    and set(task.payload["guidance_delivery"]) == {
+                        "classification", "guidance_identity_sha256", "launch_context_sha256",
+                    }
+                    and task.payload["guidance_delivery"].get("classification") == LAUNCH_BOUND
+                    and _valid_hash(task.payload["guidance_delivery"].get("guidance_identity_sha256"))
+                    and _valid_hash(task.payload["guidance_delivery"].get("launch_context_sha256"))
+                    and task.payload.get("external_execution_state") == "dispatch_reserved"
+                )
+            )
+            and task.payload.get("coding_worker_request_id") == worker_request.request_id
+            and task.payload.get("external_execution_state") in (
+                "unconfirmed", "dispatch_reserved",
+            )
+        )
+    else:
+        valid_status = (
+            task is not None and task.status is TaskStatus.DRAFT
+            and task.lease_lock is None and task.payload == expected_payload
+        )
+    if (not valid_status
+            or task.id != worker_request.task_id
             or task.workflow_id != scheduler_claim["workflow_id"]
             or task.owner != scheduler_claim["owner"]
             or task.idempotency_key != worker_request.request_id
             or task.action != "coding-worker:" + worker_request.operation.value
             or task.mode is not TaskMode.PRODUCTION
-            or task.production_ready is not True
-            or task.status is not TaskStatus.DRAFT
-            or task.lease_lock is not None
-            or task.payload != {"coding_worker_request_id": worker_request.request_id}):
+            or task.production_ready is not True):
         raise CodingDispatchBlocked("ckr6-scheduler-task-unbound")
     workflow = repository.get_workflow(task.workflow_id)
     if (workflow is None
@@ -118,14 +634,18 @@ def run_admitted_coding_stage(
     approval = repository.get_approval_request(task.id)
     if approval is None or approval.decision is not ApprovalDecision.APPROVED:
         raise CodingDispatchBlocked("ckr6-scheduler-owner-approval-missing")
+    return task
+
+
+def _execute_bound_task(repository: Any, scheduler_claim: dict,
+                        worker_request: CodingWorkerRequest, adapter: Any) -> Any:
+    """The one canonical production task/claim/approval/Executor check."""
+    from workflow_scheduler.audit import AuditLogger
+    from workflow_scheduler.execution import Executor
+
+    task = _require_bound_task(repository, scheduler_claim, worker_request)
     # Enforce the Executor's original workflow-currentness check at claim time.
     task._require_running_workflow = True
-
-    # The receipt is an earlier observation, not a reusable capability.
-    fresh = prewrite_decision(event, transport=transport, reader=reader)
-    if fresh != receipt:
-        raise CodingDispatchBlocked("ckr6-scheduler-admission-stale")
-
     # Preserve the original Executor -> SQLite claim, atomic launch
     # reservation, crash reconciliation and independent result verification.
     # Do not call execute_claimed(), execute(), or the worker directly.

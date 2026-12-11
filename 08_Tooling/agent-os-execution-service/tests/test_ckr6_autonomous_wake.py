@@ -10,7 +10,7 @@ from agent_os_execution_service.ckr6_production.autonomous_wake import (
     receive_pr_webhook, reconcile_known_assignments,
 )
 from test_ckr6_autonomous_cycle import (
-    env, A, B, C, PR, ISSUE, REPO, Meta,
+    env, A, B, C, PR, ISSUE, REPO, Meta, reserve_producer,
 )
 
 SECRET = b"w" * 32
@@ -41,6 +41,7 @@ def deliver(env, blob=None, secret=SECRET, signature=None, assignment=None):
 def test_authentic_webhook_uses_live_sha_not_event_claim(env):
     queue, _, _ = env
     assert deliver(env, webhook(sha=C)).head_sha == A
+    reserve_producer(queue, A)
     assert queue.claim(repository=REPO, pr_number=PR, now=100).head_sha == A
 
 
@@ -55,6 +56,7 @@ def test_duplicate_webhook_cannot_duplicate_attempt(env):
     queue, _, _ = env
     deliver(env)
     deliver(env)
+    reserve_producer(queue, A)
     assert queue.claim(repository=REPO, pr_number=PR, now=100) is not None
     assert queue.claim(repository=REPO, pr_number=PR, now=100) is None
 
@@ -91,6 +93,7 @@ def test_reconcile_recovers_missed_b_head_event(env):
         original_assignments=assignments, dispatcher=queue,
         transport=transport, now=101)
     assert len(found) == 1 and found[0].head_sha == B
+    reserve_producer(queue, B, now=101)
     assert queue.claim(repository=REPO, pr_number=PR, now=101).head_sha == B
 
 

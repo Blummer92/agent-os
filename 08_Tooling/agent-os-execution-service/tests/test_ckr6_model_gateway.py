@@ -1908,8 +1908,10 @@ def _run_one_shot_on_hosted_privileged_runner() -> None:
 
     service = Path(__file__).resolve().parents[1]
     repo = service.parents[1]
-    python = Path(sys.executable).resolve()
-    libdir = python.parents[1] / "lib"
+    # Keep the virtualenv entrypoint so the sanitized child still imports
+    # the pinned pytest and dependencies. Only the shared library path is base Python.
+    python = Path(sys.executable).absolute()
+    libdir = Path(sys.base_prefix) / "lib"
     with tempfile.TemporaryDirectory(prefix="ckr6-privileged-junit-") as tmp:
         junit = Path(tmp) / "one-shot-privileged.xml"
         env_args = [
@@ -1948,6 +1950,28 @@ def _run_one_shot_on_hosted_privileged_runner() -> None:
                     "privileged witness must execute exactly one passing test: "
                     + str(counts)
         )
+
+
+def test_hosted_privileged_witness_keeps_virtualenv_entrypoint(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+    import sys
+
+    python = tmp_path / "venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    monkeypatch.setattr(sys, "executable", str(python))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "github-hosted")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/sudo" if name == "sudo" else None)
+
+    def capture(command, **_):
+        assert command[command.index("-m") - 1] == str(python)
+        raise OSError("synthetic subprocess refusal")
+
+    monkeypatch.setattr(subprocess, "run", capture)
+    with pytest.raises(pytest.fail.Exception, match="privileged-witness-not-executed:OSError"):
+        _run_one_shot_on_hosted_privileged_runner()
 
 
 def _assert_privileged_witness_isolation_available(*, available: bool) -> None:
