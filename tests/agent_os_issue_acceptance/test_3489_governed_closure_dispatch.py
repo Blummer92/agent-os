@@ -991,3 +991,29 @@ def test_merged_snapshot_refuses_unverified_merge_or_lineage(change):
 def test_merged_binding_requires_positive_pr_number(number):
     with pytest.raises(ValueError):
         GitHubClosureReader(lambda *_: (200, {}), merged_pull_request_number=number)
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("head", None), ("head", "z" * 40), ("head", "A" * 40),
+    ("base", None), ("base", "z" * 40), ("base", "short"),
+    ("merge_commit_sha", "z" * 40),
+])
+def test_merged_snapshot_refuses_missing_or_invalid_sha_fields(field, bad):
+    from scripts.agent_os_issue_acceptance.github_closure_dispatch import (
+        merged_pr_lifecycle_snapshot,
+    )
+    fake, transport, _ = merged_pr_fake()
+    issue_only = GitHubClosureReader(transport).read_issue_snapshot(REPO, 200)
+    pull = {
+        "number": 500, "state": "closed", "merged": True,
+        "merge_commit_sha": "e" * 40,
+        "title": "Related #200", "body": "Related #200",
+        "head": {"sha": "c" * 40, "repo": {"full_name": REPO}},
+        "base": {"sha": "b" * 40, "ref": "main", "repo": {"full_name": REPO}},
+    }
+    if field in ("head", "base"):
+        pull[field]["sha"] = bad
+    else:
+        pull[field] = bad
+    with pytest.raises(ValueError, match="merged-pr-snapshot.pr-not-verified-merged"):
+        merged_pr_lifecycle_snapshot(issue_only, pull, repository=REPO)
