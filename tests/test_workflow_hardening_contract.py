@@ -58,7 +58,7 @@ def _unbounded_uses():
             if not isinstance(ref, str) or ref.startswith("./") or ref.startswith("docker://"):
                 continue
             # Remote actions and reusable workflows must resolve to immutable SHA.
-            match = re.fullmatch(r"[^@\\s]+@([0-9a-f]{40})", ref)
+            match = re.fullmatch(r"[^@\s]+@([0-9a-f]{40})", ref)
             if match is None:
                 results.append((str(candidate.relative_to(ROOT)), ref))
     return results
