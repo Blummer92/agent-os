@@ -305,10 +305,8 @@ def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLesso
 class BoundedExistingLessonCatalogue:
     """Host-only, read-only catalogue evidence for CKR5 duplicate review.
 
-    A whole-data-source snapshot is marked complete ONLY when it fits the
-    existing 25-record review budget. Larger, malformed, paginated, or
-    inaccessible corpora hold their candidates for human review. This
-    intentionally never mistakes a truncated query for a complete set.
+    The canonical adapter follows provider cursors, stopping at the terminal
+    page or its safety budget. A partial or malformed scan cannot prove novelty.
     """
 
     _execute_read: ReadExecutor
@@ -320,20 +318,18 @@ class BoundedExistingLessonCatalogue:
     def __call__(self) -> tuple[list[dict[str, Any]], bool]:
         from agent_memory_context_manager.lesson_activation_bridge import normalize_lesson_row
         from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
-        from .lesson_publication_review import MAX_EXISTING_LESSONS
+        from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS
 
         try:
-            # Read one additional row so the review bound cannot silently
-            # discard a duplicate. Never use offset-based pagination guesses.
-            limit = MAX_EXISTING_LESSONS + 1
+            # Use the canonical pagination loop; short pages can still carry a cursor.
             raw = self._execute_read({
-                "page_size": limit, "max_pages": 1, "max_results": limit,
+                "page_size": 100, "max_pages": 20, "max_results": MAX_TRUSTED_EXISTING_LESSONS,
             })
             if (not isinstance(raw, Mapping)
                     or raw.get("has_more") is not False
                     or raw.get("next_cursor") is not None
                     or type(raw.get("results")) is not list
-                    or len(raw["results"]) > MAX_EXISTING_LESSONS):
+                    or len(raw["results"]) > MAX_TRUSTED_EXISTING_LESSONS):
                 return [], False
             output = []
             seen = set()

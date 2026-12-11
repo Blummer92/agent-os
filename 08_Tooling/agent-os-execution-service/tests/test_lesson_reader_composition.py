@@ -313,7 +313,7 @@ def test_canonical_duplicate_catalogue_is_complete_only_when_whole_set_is_bounde
     summaries, complete = bind_existing_lesson_catalogue(full_read)()
     assert complete is True and len(summaries) == 1
     assert summaries[0]["lesson_id"] == "LL-1"
-    assert calls == [{"page_size": 26, "max_pages": 1, "max_results": 26}]
+    assert calls == [{"page_size": 100, "max_pages": 20, "max_results": 2000}]
 
 
 @pytest.mark.parametrize("case", ["paginated", "overflow", "duplicate", "bad-row", "unavailable"])
@@ -327,8 +327,22 @@ def test_duplicate_catalogue_refuses_false_completeness(case):
         if case == "paginated":
             return {"results": [one], "has_more": True, "next_cursor": "page2"}
         if case == "overflow":
-            return {"results": [lesson(i) for i in range(1, 27)], "has_more": False, "next_cursor": None}
+            return {"results": [one] * 2001, "has_more": False, "next_cursor": None}
         if case == "duplicate":
             return {"results": [one, one], "has_more": False, "next_cursor": None}
         return {"results": [{"object": "page"}], "has_more": False, "next_cursor": None}
     assert bind_existing_lesson_catalogue(read)() == ([], False)
+
+
+def test_canonical_duplicate_catalogue_follows_the_final_cursor_at_137_rows():
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    pages = PagedNotion([lesson(n) for n in range(1, 138)])
+    adapter = NotionReadOnlyAdapter(
+        token="offline", http_post_query_data_source=lambda _u, _h, body, _t: pages(body))
+    executor = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    rows, complete = lesson_reader_composition.bind_existing_lesson_catalogue(executor)()
+    assert complete is True
+    assert [row["lesson_id"] for row in rows] == [f"LL-{n}" for n in range(1, 138)]
+    assert [query.get("start_cursor") for query in pages.queries] == [None, "100"]
