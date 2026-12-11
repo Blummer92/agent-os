@@ -126,6 +126,9 @@ _HOST_DISPATCH_CONTRACT = {
         "receipt.expected_head_sha equals the live PR head SHA reacquired at dispatch time",
         "receipt.authorization_expires_at is in the future at dispatch time",
         "the native merge call carries expected_head_sha == receipt.expected_head_sha",
+        "the native merge call supplies both exact commit_title and commit_message "
+        "from receipt.human_origin_attestation.binding.merge_message; "
+        "the executor checks them immediately before mutation",
         "the native merge call supplies BOTH exact commit_title and commit_message "
         "equal to receipt.human_origin_attestation.binding.merge_message; "
         "the executor runs require_bound_merge_message immediately before mutation",
@@ -143,6 +146,7 @@ _HOST_DISPATCH_CONTRACT = {
         "reusing a receipt whose authorization record was consumed, superseded, "
         "revoked, or invalidated after the receipt was produced",
         "reusing one approval-card tap for a different parameter set or a second merge",
+        "omitting the bound commit_title or commit_message or changing either field",
         "omitting commit_title or commit_message or supplying unbound custom merge text",
     ],
     "note": "This consumer never emits merge_authorized=true, and neither does "
