@@ -230,6 +230,8 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_production_e2e.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_production_journal.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_assignment_completion.py \
+            08_Tooling/agent-os-execution-service/tests/test_engineering_completion_mcp_routes.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_launch_guidance.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_lifecycle.py \
@@ -247,7 +249,8 @@ jobs:
         run: |
           python -m pytest -q \
             tests/agent_os_issue_acceptance/test_merge_applicability.py \
-            tests/agent_os_issue_acceptance/test_merge_admission_actions.py
+            tests/agent_os_issue_acceptance/test_merge_admission_actions.py \
+            tests/agent_os_issue_acceptance/test_3489_governed_closure_dispatch.py
       - name: Run protected Notion publisher, novel create and receipt recovery regressions
         if: ${{ steps.scope.outputs.notion == 'true' }}
         env:
