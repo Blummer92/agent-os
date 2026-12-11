@@ -946,7 +946,7 @@ jobs:
           # operation or handoff: two owner comments must not collapse.
           key = None
           if matched:
-              material = f"{repo}\\0{issue}\\0{comment}\\0{operation}".encode()
+              material = f"{repo}\0{issue}\0{comment}\0{operation}".encode()
               key = hashlib.sha256(material).hexdigest()
           receipt = {
               "schema_version": 1, "repository": repo if matched else None,
