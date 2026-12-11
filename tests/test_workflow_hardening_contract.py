@@ -1,5 +1,7 @@
 """Workflow regression tests for ingress, queues, and sanitized Notion receipts."""
 import json
+import re
+import yaml
 from pathlib import Path
 from scripts.agent_os_notion_lessons_write.sanitize_receipt import sanitize
 
@@ -11,20 +13,87 @@ COMMANDS = (
     "agent-os-ckr6-prewrite.yml", "agent-os-ckr6-autonomous-producer.yml",
 )
 
+def _workflow(name):
+    return yaml.safe_load((FLOW / name).read_text(encoding="utf-8"))
+
+
 def test_command_workflows_have_extended_queues():
+    """All operational queue declarations must survive YAML parsing."""
     for name in COMMANDS:
-        text = (FLOW / name).read_text(encoding="utf-8")
-        assert text.count("queue: max") == text.count("cancel-in-progress: false"), name
-        assert "queue: max" in text
+        document = _workflow(name)
+        queue_scopes = []
+        if "concurrency" in document:
+            queue_scopes.append(document["concurrency"])
+        queue_scopes.extend(
+            job["concurrency"] for job in document["jobs"].values()
+            if "concurrency" in job
+        )
+        assert queue_scopes, name
+        for scope in queue_scopes:
+            assert scope["queue"] == "max", name
+            assert scope["cancel-in-progress"] is False, name
+
 
 def test_critical_actions_use_pinned_commits():
-    for name in COMMANDS:
-        text = (FLOW / name).read_text(encoding="utf-8")
-        for moving_tag in ("actions/checkout@v7", "actions/setup-python@v7",
-                           "actions/upload-artifact@v7", "actions/download-artifact@v7",
-                           "google-github-actions/auth@v3",
-                           "google-github-actions/setup-gcloud@v3"):
-            assert "uses: " + moving_tag not in text, (name, moving_tag)
+    assert not _unbounded_uses(), _unbounded_uses()
+
+
+def _unbounded_uses():
+    """Parse executable action references, including local composites and reusable jobs."""
+    results = []
+    candidates = sorted(FLOW.glob("*.yml"))
+    candidates.extend(sorted((ROOT / ".github" / "actions").rglob("action.yml")))
+    for candidate in candidates:
+        document = yaml.safe_load(candidate.read_text(encoding="utf-8"))
+        if candidate.name == "action.yml":
+            steps = document.get("runs", {}).get("steps", [])
+        else:
+            steps = []
+            for job in document.get("jobs", {}).values():
+                steps.extend(job.get("steps", []))
+                if "uses" in job:
+                    steps.append(job)
+        for step in steps:
+            ref = step.get("uses")
+            if not isinstance(ref, str) or ref.startswith("./") or ref.startswith("docker://"):
+                continue
+            # Remote actions and reusable workflows must resolve to immutable SHA.
+            match = re.fullmatch(r"[^@\\s]+@([0-9a-f]{40})", ref)
+            if match is None:
+                results.append((str(candidate.relative_to(ROOT)), ref))
+    return results
+
+
+def test_all_remote_actions_pinned_to_full_commit_sha():
+    assert not _unbounded_uses(), _unbounded_uses()
+
+
+def test_no_checkout_persists_credentials_in_validation():
+    document = _workflow("agent-os-validation.yml")
+    for job_name, job in document["jobs"].items():
+        for step in job.get("steps", []):
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step.get("with", {}).get("persist-credentials") is False, (
+                    job_name, step.get("name"),
+                )
+
+
+def test_notion_upload_and_summary_are_mandatory():
+    document = _workflow("agent-os-notion-lessons-write.yml")
+    steps = document["jobs"]["lessons_write"]["steps"]
+    uploads = [step for step in steps
+               if step.get("name") == "Upload sanitized lesson-write diagnostic"]
+    summaries = [step for step in steps
+                 if step.get("name") == "Publish sanitized result summary"]
+    assert len(uploads) == len(summaries) == 1
+    upload = uploads[0]
+    assert upload["if"] == "${{ always() }}"
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert "public-diagnostic.json" in upload["with"]["path"]
+    assert summaries[0]["if"] == "${{ always() }}"
+    assert "public-diagnostic.json" in summaries[0]["run"]
+
 
 def test_ingress_rejects_unrelated_comments_up_front():
     text = (FLOW / COMMANDS[0]).read_text(encoding="utf-8")
@@ -37,7 +106,7 @@ def test_missing_execution_receipt_is_uncertain(tmp_path):
     output = sanitize(tmp_path)
     assert output["status"] == "uncertain"
     assert output["reason_code"] == "execution-incomplete"
-    assert output["write_attempts"] == 1
+    assert output["write_attempts"] is None
     assert output["safe_to_retry"] is False
     assert "PRIVATE" not in str(output)
 
@@ -45,7 +114,8 @@ def test_reason_fields_cannot_exfiltrate_user_supplied_values(tmp_path):
     (tmp_path / "result.json").write_text(json.dumps(
         {"status": "persisted", "reason_code": "secret-token", "write_attempts": 4}))
     output = sanitize(tmp_path)
-    assert output["reason_code"] == "other"
+    assert output["writer_reason_code"] == "other"
+    assert output["reason_code"] == "write-or-readback-unconfirmed"
     assert output["write_attempts"] is None
 
 def test_all_remote_actions_pinned_to_full_commit_sha():
@@ -79,3 +149,48 @@ def test_notion_diagnostic_classifies_conflict_without_echoing_private_identifie
     assert output["reason_code"] == "stale-revision-refused"
     assert output["safe_to_retry"] is False
     assert "secret" not in str(output)
+
+
+def test_paired_receipts_fail_closed(tmp_path):
+    root = tmp_path
+    (root / "execution-started").touch()
+    (root / "result.json").write_text(json.dumps({
+        "status": "persisted", "reason_code": "exact-canonical-readback-confirmed",
+        "write_attempts": 1, "readback_verified": True, "page_id": "PRIVATE-ID",
+    }))
+    for verification in (
+        None,
+        {"status": "unverified", "reason_code": "independent-read-unavailable"},
+        {"status": "verified-current-state", "persisted_state_verified": False},
+    ):
+        target = root / "verification.json"
+        if verification is None:
+            target.unlink(missing_ok=True)
+        else:
+            target.write_text(json.dumps(verification))
+        report = sanitize(root)
+        assert report["status"] == "uncertain"
+        assert report["persisted_state_verified"] is False
+        assert report["readback_verified"] is False
+        assert report["safe_to_retry"] is False
+        assert "PRIVATE" not in str(report)
+
+    (root / "verification.json").write_text(json.dumps({
+        "status": "verified-current-state", "persisted_state_verified": True,
+        "reason_code": "independent-exact-canonical-state-confirmed",
+    }))
+    report = sanitize(root)
+    assert report["status"] == "persisted"
+    assert report["readback_verified"] is True
+    assert report["persisted_state_verified"] is True
+    assert report["write_causality_established"] is False
+
+
+def test_malformed_final_receipt_is_uncertain(tmp_path):
+    (tmp_path / "execution-started").touch()
+    (tmp_path / "result.json").write_text('{"unexpected":"private"}')
+    report = sanitize(tmp_path)
+    assert report["status"] == "uncertain"
+    assert report["write_attempts"] is None
+    assert report["execution_receipt_present"] is True
+    assert report["safe_to_retry"] is False
