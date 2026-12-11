@@ -1768,3 +1768,27 @@ def test_recovery_inventory_is_bounded_and_does_not_grant_approval(world):
     with pytest.raises(DispatchBlocked, match="limit-invalid"):
         queue.active_targets(limit=0)
 
+def test_expired_uncertain_dispatch_reservation_is_durable_after_restart(world):
+    """Restart/lease expiry cannot authorize another producer dispatch."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    world.host._dispatcher.record_dispatch(
+        repository=REPO, pr_number=PR, head_sha=A,
+        now=now, until=now + 30, max_dispatches=10,
+    )
+    world.tick(120)
+    recovered = DurableHeadDispatcher(world.state / "heads.db")
+    later = int(world.now[0].timestamp())
+    with pytest.raises(DispatchBlocked, match="unclaimed-reconcile-required"):
+        recovered.due_stage(repository=REPO, pr_number=PR, now=later)
+    with pytest.raises(DispatchBlocked, match="prior-dispatch-unconfirmed"):
+        recovered.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=later, until=later + 30, max_dispatches=10,
+        )
+    assert world.gh.dispatches == []
+
