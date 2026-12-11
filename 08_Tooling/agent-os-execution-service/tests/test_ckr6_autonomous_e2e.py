@@ -1339,6 +1339,8 @@ def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world, 
         scheduler_claim_ready=scheduler_claim_guard(
             repository=repository, scheduler_claim=claim, worker_request=request,
         ),
+        # Legacy coding-wake fixture; no task has completed here.
+        completion=SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None),
     )
     assert world.host.reconcile()[0].state == "producer-dispatched"
     assert received == []
@@ -1373,6 +1375,8 @@ def test_host_never_wakes_coding_before_verified_ckr6_or_after_revocation(world,
         scheduler_claim_ready=scheduler_claim_guard(
             repository=repository, scheduler_claim=claim, worker_request=request,
         ),
+        # Legacy coding-wake fixture; no task has completed here.
+        completion=SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None),
     )
     assert world.host.reconcile()[0].state == "producer-dispatched"
     assert received == []
