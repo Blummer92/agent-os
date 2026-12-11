@@ -748,7 +748,9 @@ def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_pa
     service, _, _ = build(tmp_path)
     finding = _learning_outcome()
     events = []
-    qualified = {"status": "reusable-new", "lesson_proposal": {"operation": "create", "catalog_ready": True}}
+    qualified = {"status": "reusable-new", "lesson_proposal": {
+        "operation": "create", "catalog_ready": True,
+        "publication_review": {"verdict": "no-lexical-match", "reason_codes": []}}}
     monkeypatch.setattr(learning, "capture_lesson_candidate", lambda _: qualified)
 
     def publish(key, read_staged):
@@ -760,7 +762,8 @@ def test_host_dispatches_after_durable_create_stage_and_reconciles_replay(tmp_pa
         events.append(key)
         return disposition
 
-    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish)
+    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish,
+                        read_existing_lessons=lambda: ([], True))
     for _ in range(2):
         assert host.run(meta(), lambda *_: "work-result") == "work-result"
         assert host.events[-1] == (disposition, finding.assignment_id)
@@ -935,7 +938,8 @@ def test_no_match_qa_candidate_is_staged_for_existing_writer(tmp_path):
         dispatched.append(event_key)
         return "learning-publication-queued"
 
-    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish)
+    host = service.host(read_verified_learning_outcome=lambda _: finding, publish_learning_event=publish,
+                        read_existing_lessons=lambda: ([], True))
     assert host.after_verified_qa(meta()) == "learning-publication-queued"
     assert host.after_verified_qa(meta()) == "learning-publication-queued"
     assert len(dispatched) == 2 and dispatched[0] == dispatched[1]
@@ -1085,7 +1089,7 @@ def test_no_match_automatically_wakes_existing_protected_writer_from_same_task(t
 
     host = connect_trusted_host(
         service, read_verified_outcome=lambda _: finding,
-        enqueue_durable=enqueue_durable,
+        enqueue_durable=enqueue_durable, read_existing_lessons=lambda: ([], True),
     )
     session = host.run(meta(), lambda _host, session: session)
     assert session.observation.completed_no_match

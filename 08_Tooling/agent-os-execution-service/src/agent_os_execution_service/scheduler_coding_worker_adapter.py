@@ -8,7 +8,7 @@ establish execution, validation or parent acceptance.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
@@ -43,6 +43,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         expected_owner: str,
         invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
         verify: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+        delivery_binding: Mapping[str, str] | None = None,
     ) -> None:
         if type(request) is not CodingWorkerRequest:
             raise TypeError("request must be exact CodingWorkerRequest")
@@ -64,6 +65,13 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         self._expected_owner = expected_owner
         self._invoke = invoke
         self._verify = verify
+        # Text-free identity of guidance verified into the launch; recorded in the existing task output only.
+        if delivery_binding is not None and (
+                not isinstance(delivery_binding, Mapping)
+                or set(delivery_binding) != {"classification", "guidance_identity_sha256", "launch_context_sha256"}
+                or not all(type(v) is str and v for v in delivery_binding.values())):
+            raise ValueError("delivery binding is invalid")
+        self._delivery_binding = dict(delivery_binding) if delivery_binding is not None else None
 
     @staticmethod
     def _within(path: str, root: str) -> bool:
@@ -84,9 +92,11 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             and task.action == "coding-worker:" + request.operation.value
             and type(task.payload) is dict
             and task.payload.get("coding_worker_request_id") == request.request_id
-            and set(task.payload) == (
-                {"coding_worker_request_id", "external_execution_state"}
-                if uncertain else {"coding_worker_request_id"}
+            and set(task.payload) in (
+                (
+                    {"coding_worker_request_id", "external_execution_state"},
+                    {"coding_worker_request_id", "external_execution_state", "guidance_delivery"},
+                ) if uncertain else ({"coding_worker_request_id"},)
             )
             and (
                 not uncertain
@@ -129,6 +139,12 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             "parent_acceptance_verified": False,
             "external_write_authorized": False,
         }
+
+    def _staged(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> dict:
+        output = self._stage_output(request, result)
+        if self._delivery_binding is not None:
+            output["guidance_delivery"] = dict(self._delivery_binding)
+        return output
 
     def execute(self, task: Task) -> dict:
         """Direct/replayed TaskAdapter invocation is not dispatch authority."""
@@ -193,7 +209,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         if result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
             return {
                 "status": "success", "message": "Coding worker stage independently verified",
-                "output": self._stage_output(request, result),
+                "output": self._staged(request, result),
             }
         if result.status in (CodingWorkerStatus.BLOCKED, CodingWorkerStatus.NEEDS_DECISION):
             return {
@@ -244,6 +260,20 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-verification-unavailable") from None
         if verified is not True:
             raise ExternalExecutionOutcomeUncertain("coding-worker-reconciliation-unverified")
+        # Recover the ORIGINAL persisted, text-free launch identity; never
+        # invent it from a newly constructed adapter after a host restart.
+        persisted_delivery = task.payload.get("guidance_delivery")
+        if persisted_delivery is not None:
+            if (self._delivery_binding is not None
+                    and self._delivery_binding != persisted_delivery):
+                raise ExternalExecutionOutcomeUncertain("coding-worker-guidance-binding-changed")
+            if (type(persisted_delivery) is not dict
+                    or set(persisted_delivery) != {
+                        "classification", "guidance_identity_sha256", "launch_context_sha256",
+                    }):
+                raise ExternalExecutionOutcomeUncertain("coding-worker-guidance-binding-unconfirmed")
+        elif self._delivery_binding is not None:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-guidance-binding-missing")
         if not self._scope_matches(request, result):
             # A verified scope violation is a failed stage, not a pass.
             success = False
@@ -256,7 +286,9 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             # An independently verified "blocked"/"needs decision" result
             # is not automatic permission to release or retry the claim.
             return False
-        output = self._stage_output(request, result) if success else None
+        output = self._staged(request, result) if success else None
+        if success and persisted_delivery is not None:
+            output["guidance_delivery"] = dict(persisted_delivery)
         return repository.settle_unconfirmed_execution(
             request.task_id, request.request_id, claim_token=claim_token,
             success=success, output=output,

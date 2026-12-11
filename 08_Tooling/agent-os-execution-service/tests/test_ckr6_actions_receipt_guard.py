@@ -135,7 +135,6 @@ def test_repair_worker_refuses_issue_start_only_receipt_even_if_all_other_bindin
         )
     assert invoked == []
 
-
 def test_worker_checkout_head_is_not_pr_base_branch_commit():
     from agent_os_execution_service.ckr6_actions_receipt_guard import require_claim_bound_worker
     from _scheduler_coding_worker_fixtures import worker_request
@@ -165,3 +164,4 @@ def test_worker_checkout_head_is_not_pr_base_branch_commit():
             worker_request=bad_checkout, provider_invoke=lambda *_: None,
             verify_result=lambda *_: True,
         )
+

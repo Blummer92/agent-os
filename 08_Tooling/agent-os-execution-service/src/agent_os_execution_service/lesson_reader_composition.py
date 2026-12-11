@@ -300,12 +300,81 @@ def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLesso
     return SelectedLessonRowReader(execute_read)
 
 
+
+@dataclass(frozen=True, slots=True)
+class BoundedExistingLessonCatalogue:
+    """Host-only, read-only catalogue evidence for CKR5 duplicate review.
+
+    A whole-data-source snapshot is marked complete ONLY when it fits the
+    existing 25-record review budget. Larger, malformed, paginated, or
+    inaccessible corpora hold their candidates for human review. This
+    intentionally never mistakes a truncated query for a complete set.
+    """
+
+    _execute_read: ReadExecutor
+
+    def __post_init__(self) -> None:
+        if not callable(self._execute_read):
+            raise TypeError("canonical catalogue requires bound read executor")
+
+    def __call__(self) -> tuple[list[dict[str, Any]], bool]:
+        from agent_memory_context_manager.lesson_activation_bridge import normalize_lesson_row
+        from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
+        from .lesson_publication_review import MAX_EXISTING_LESSONS
+
+        try:
+            # Read one additional row so the review bound cannot silently
+            # discard a duplicate. Never use offset-based pagination guesses.
+            limit = MAX_EXISTING_LESSONS + 1
+            raw = self._execute_read({
+                "page_size": limit, "max_pages": 1, "max_results": limit,
+            })
+            if (not isinstance(raw, Mapping)
+                    or raw.get("has_more") is not False
+                    or raw.get("next_cursor") is not None
+                    or type(raw.get("results")) is not list
+                    or len(raw["results"]) > MAX_EXISTING_LESSONS):
+                return [], False
+            output = []
+            seen = set()
+            for row in raw["results"]:
+                if (not isinstance(row, Mapping)
+                        or row.get("object") != "page"
+                        or row.get("archived", False) is not False
+                        or row.get("in_trash", False) is not False):
+                    return [], False
+                lesson = normalize_lesson_row(row)
+                if (type(lesson) is not LessonRecordEvidence
+                        or lesson.lesson_id in seen):
+                    return [], False
+                seen.add(lesson.lesson_id)
+                output.append({
+                    "lesson_id": lesson.lesson_id,
+                    "source_revision": lesson.source_revision,
+                    "title": lesson.title,
+                    "what_to_do_next_time": lesson.what_to_do_next_time,
+                    "guardrail": lesson.guardrail,
+                    "canonical_github_refs": list(lesson.canonical_github_refs),
+                })
+            return output, True
+        except Exception:
+            # Catalogue failure is NEVER evidence of an empty catalogue.
+            return [], False
+
+
+def bind_existing_lesson_catalogue(execute_read: ReadExecutor) -> BoundedExistingLessonCatalogue:
+    """Reuse exactly the same canonical read executor as CKR6 selection."""
+    return BoundedExistingLessonCatalogue(execute_read)
+
+
 __all__ = [
     "LESSONS_LEARNED_DATA_SOURCE_ENV",
     "LessonReadRouteResolution",
     "LessonReadRouteStatus",
     "LessonReadUnavailableError",
     "SelectedLessonRowReader",
+    "BoundedExistingLessonCatalogue",
+    "bind_existing_lesson_catalogue",
     "bind_selected_lesson_row_reader",
     "build_lesson_read_executor",
     "resolve_lesson_read_route",

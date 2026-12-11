@@ -108,7 +108,7 @@ def test_protected_verifier_config_requires_writer_identity_but_not_write_creden
     service = cli.build_service(env, with_status_writer=False, verify_status_writer=True)
     assert service._writer_id == 87000
     with pytest.raises(cli.GitHubTransportError, match="github-status-credential-not-provided"):
-        service.publish_status(A, "ctx", "success", "0" * 64)
+        service.publish_status(A, "agent-os/ckr6-direct-aggregate", "success", "0" * 64)
     env.pop("AGENT_OS_CKR6_STATUS_WRITER_ID")
     with pytest.raises(cli.ConfigError, match="status_writer_id-invalid"):
         cli.build_service(env, with_status_writer=False, verify_status_writer=True)

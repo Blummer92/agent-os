@@ -81,9 +81,11 @@ class ProtectedClaudeCodingWorkerHost:
         self._workspace_reader = workspace_reader
         self._timeout_seconds = timeout_seconds
         self._environment = dict(environment) if environment is not None else None
-        self.invocation = build_claude_coding_worker_invocation(
+        # Freeze original host-owned launch parameters, never accept replacements
+        # from worker output, GitHub comments or task payloads.
+        self._launch_settings = dict(
             request=request,
-            implementation_packet=implementation_packet,
+            implementation_packet=dict(implementation_packet),
             packet_source_fingerprint=packet_source_fingerprint,
             source_identity_fingerprint=source_identity_fingerprint,
             executable_path=executable_path,
@@ -92,16 +94,8 @@ class ProtectedClaudeCodingWorkerHost:
             working_directory=working_directory,
             max_turns=max_turns,
         )
-        # The canonical Claude prompt can be 32 KiB, while the existing
-        # bounded POSIX executor permits at most 4 KiB per argv item.
-        # Reject the mismatch BEFORE a Scheduler claim or provider launch;
-        # do not broaden global process limits or strand a reserved claim.
-        arguments = self.invocation.native_invocation.argv
-        if (
-            any(len(arg.encode("utf-8")) > MAX_ARGUMENT_BYTES for arg in arguments)
-            or sum(len(arg.encode("utf-8")) for arg in arguments) > MAX_COMMAND_BYTES
-        ):
-            raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
+        self.invocation = self._build_invocation()
+
         self.adapter = GovernedCodingWorkerTaskAdapter(
             request=request,
             workflow_id=workflow_id,
@@ -109,6 +103,56 @@ class ProtectedClaudeCodingWorkerHost:
             invoke=self._invoke,
             verify=self._verify,
         )
+
+    @staticmethod
+    def _check_native_limits(native: object) -> None:
+        # The provider adapter permits a larger context than the bounded
+        # POSIX runner. Refuse oversized argv before any native process I/O.
+        arguments = native.argv
+        if (any(len(arg.encode("utf-8")) > MAX_ARGUMENT_BYTES for arg in arguments)
+                or sum(len(arg.encode("utf-8")) for arg in arguments) > MAX_COMMAND_BYTES):
+            raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
+
+    def _build_invocation(self, *, advisory_context: str | None = None):
+        settings = dict(self._launch_settings)
+        if advisory_context is not None:
+            settings["advisory_context"] = advisory_context
+        invocation = build_claude_coding_worker_invocation(**settings)
+        self._check_native_limits(invocation.native_invocation)
+        return invocation
+
+    def guided_launcher(self, request: CodingWorkerRequest, carriage: object):
+        """Construct a real Claude launch but do NOT execute it.
+
+        The CKR6 Scheduler dispatcher independently checks the exact prompt,
+        commits text-free guidance identity under the held claim, and only
+        then invokes the returned runner. This method never grants a claim.
+        """
+        from .ckr6_scheduler_dispatch import GuidanceCarriage
+        if (request is not self.request or type(carriage) is not GuidanceCarriage
+                or carriage.status != "sufficient" or not carriage.guidance
+                or not carriage.context):
+            raise ValueError("guided-Claude-launch-unbound")
+        native = self._build_invocation(advisory_context=carriage.context).native_invocation
+        return native.argv[2], lambda: self._invoke_native(request, native)
+
+    def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:
+        """Install already-canonical host reads into either existing Scheduler route.
+
+        This returns callbacks, not a worker dispatch or any new authority.
+        No provider execution occurs until the Scheduler reserves a single-use
+        claim and independently verifies the generated prompt.
+        """
+        from .lesson_reader_composition import SelectedLessonRowReader
+        if type(lesson_reader) is not SelectedLessonRowReader:
+            raise TypeError("canonical-selected-lesson-reader-required")
+        return {
+            "provider_invoke": self._invoke,
+            "verify_result": self._verify,
+            "read_result": self._receipt_reader,
+            "guidance_reader": lesson_reader,
+            "guided_launcher": self.guided_launcher,
+        }
 
     def _readback_identity(self, observation: object) -> bool:
         request = self.request
@@ -125,6 +169,9 @@ class ProtectedClaudeCodingWorkerHost:
         )
 
     def _invoke(self, request: CodingWorkerRequest) -> CodingWorkerResult:
+        return self._invoke_native(request, self.invocation.native_invocation)
+
+    def _invoke_native(self, request: CodingWorkerRequest, native) -> CodingWorkerResult:
         if request is not self.request:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-request-mismatch")
         # This read is after the Scheduler's durable dispatch reservation.
@@ -132,7 +179,6 @@ class ProtectedClaudeCodingWorkerHost:
         baseline = self._workspace_reader(request)
         if not self._readback_identity(baseline) or baseline.changed_paths:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-preflight-unconfirmed")
-        native = self.invocation.native_invocation
         try:
             outcome = run_bounded_posix_process(
                 native.argv,
