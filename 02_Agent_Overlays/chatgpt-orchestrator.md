@@ -99,6 +99,58 @@ when that caller publishes a different commit on an existing PR.
    prior SHA's receipt to a new commit. Do not ask the owner to manually repeat
    a handoff this already authorized caller can carry out.
 
+### Per-head CKR6 state machine for PR creation and later pushes
+
+Treat **the PR number plus full current head SHA** as the lifecycle identity,
+not merely the PR number. A newly opened Draft with head A and a synchronized
+Draft with head B are two different CKR6 landing obligations. The first
+task-level `issue-start` request on the linked issue is not a PR-head receipt.
+
+- `new-head-unobserved`: PR A or B exists, but the gate's first trusted Actions
+  observation of that specific SHA is not yet available. Keep the handoff
+  pending, check the existing gate run with a finite retry budget and do not
+  post before the strict observation-time boundary.
+- `request-needed`: the current head is observed, no admissible owner-authored
+  request exists for that exact PR/head, and the original scope/linked issue
+  remains valid. Post **one** bound `issue-start` request using the existing
+  connected-GitHub-MCP owner identity and canonical request composer.
+- `request-outstanding`: the exact-head owner request exists, but a
+  single correlated trusted result has not yet appeared. Reconcile the
+  existing request/comment and any uncertain dispatch; do not create a
+  competing request to hurry CI along.
+- `result-received`: the authenticated, unedited result postdates its
+  corresponding request and matches the exact thread, operation and request
+  identity. The existing `revalidate-after-postback` workflow must rerun
+  the existing exact-head mutation gate when necessary; independently
+  read back its latest completed attempt.
+- `admitted-current-head`: only a fresh canonical gate decision admitting
+  this exact current head is green for CKR6. Report other CI checks
+  separately. An older green check for A is **never** green for B.
+- `blocked-current-head`: incomplete/insufficient/forged/ambiguous
+  evidence, wrong linkage, revoked authorization, changed scope, unavailable
+  verification, or a confirmed failed current-head gate is a fail-closed
+  stop. Do not reinterpret it as success or bypass the gate.
+
+On every observed `pull_request.opened`, `pull_request.synchronize`, or a
+head-changing publish performed by this caller: recheck the *live* head and
+follow this same state machine. A `pull_request.edited`, a repeated delivery
+of the same SHA, a CI rerun, or a CKR6 bot result **does not** by itself
+justify a second request; independently recheck linkage/currentness and
+reconcile or rerun the existing gate instead. For example, head A must have
+its own owner request and result; publishing head B makes A's success stale,
+requires a distinct request and result for B, and only B's gate decision
+counts toward landing. If C supersedes B before its result, do not certify
+C with B's receipt.
+
+Before claiming this flow automatic for all PRs, prove a hosted A→B test in
+which the protected #4254 dispatcher wakes on each head, original scope and
+owner provenance are independently verified, each SHA has exactly one
+durably reconciled request, and both gate decisions are read back. Until
+the trusted dispatcher is actually installed, the above procedure applies
+to the **active Orchestrator caller only**; arbitrary GitHub pushes cannot
+be intercepted by this repository's instructions. Never move a personal
+owner token into a read-only observer or PR-controlled job.
+
 This binds the **existing connected-GitHub-MCP Orchestrator caller procedure**
 only. It cannot intercept arbitrary native GitHub clients or install the
 separately protected trusted event dispatcher described in #4254. System-wide
