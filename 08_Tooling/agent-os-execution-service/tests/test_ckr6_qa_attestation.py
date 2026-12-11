@@ -41,16 +41,25 @@ def ports():
     value = signed(evidence())
     store = {"signed": value, "head": SHA}
     run = {"id": 456, "workflow_id": 123, "run_attempt": 1,
-           "head_sha": SHA, "repository": REPO, "status": "completed",
-           "conclusion": "success"}
-    job = {"id": 789, "run_id": 456, "name": "Independent QA",
+           "head_sha": SHA, "repository": {"full_name": REPO},
+           "head_repository": {"full_name": REPO},
            "status": "completed", "conclusion": "success"}
-    state = {"run": run, "job": job, "store": store}
+    job = {"id": 789, "run_id": 456, "head_sha": SHA, "name": "Independent QA",
+           "status": "completed", "conclusion": "success"}
+    authorized = {
+        "assignment_id": TASK, "repository": REPO, "issue_number": 4267,
+        "pr_number": PR, "head_sha": SHA,
+    }
+    state = {"run": run, "job": job, "store": store,
+             "authorized": authorized, "linked_issue": 4267}
     reader = AuthenticatedQAOutcomeReader(
         read_signed_record=lambda _: deepcopy(store["signed"]),
         read_run=lambda _: deepcopy(state["run"]),
         read_job=lambda _: deepcopy(state["job"]),
-        read_current_head=lambda _: store["head"], qa_key=KEY,
+        read_current_head=lambda _: store["head"],
+        read_authorized_task=lambda _: deepcopy(state["authorized"]),
+        read_live_linked_issue=lambda _: state["linked_issue"],
+        qa_key=KEY,
         trusted_workflow_id=123, trusted_job_name="Independent QA",
         expected_repository=REPO,
     )
@@ -115,6 +124,7 @@ def test_producer_secret_and_trusted_ports_are_required():
         AuthenticatedQAOutcomeReader(
             read_signed_record=lambda _: {}, read_run=lambda _: {},
             read_job=lambda _: {}, read_current_head=lambda _: SHA,
+            read_authorized_task=lambda _: {}, read_live_linked_issue=lambda _: 4267,
             qa_key=b"short", trusted_workflow_id=123,
             trusted_job_name="Independent QA", expected_repository=REPO,
         )
@@ -125,7 +135,7 @@ def test_independent_qa_producer_signs_only_separately_verified_assessment():
     reader, state = ports()
     payload = evidence()
     assessment = {
-        "assignment_id": TASK, "repository": REPO, "pr_number": PR,
+        "assignment_id": TASK, "repository": REPO, "issue_number": 4267, "pr_number": PR,
         "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
         "finding_candidate": deepcopy(payload["candidate"]), "qualified": True,
     }
@@ -139,6 +149,8 @@ def test_independent_qa_producer_signs_only_separately_verified_assessment():
             read_run=lambda _: deepcopy(state["run"] if run is None else run),
             read_job=lambda _: deepcopy(state["job"] if job is None else job),
             read_current_head=current, read_independent_assessment=lambda _: deepcopy(qualified),
+            read_authorized_task=lambda _: deepcopy(state["authorized"]),
+            read_live_linked_issue=lambda _: state["linked_issue"],
             signing_key=KEY,
         )
     state["store"]["signed"] = issue()
@@ -173,5 +185,54 @@ def test_qa_producer_cannot_sign_changed_assessment_between_reads():
             trusted_workflow_id=123, trusted_job_name="Independent QA",
             read_run=lambda _: state["run"], read_job=lambda _: state["job"],
             read_current_head=lambda _: SHA, read_independent_assessment=shifting,
+            read_authorized_task=lambda _: deepcopy(state["authorized"]),
+            read_live_linked_issue=lambda _: state["linked_issue"],
+            signing_key=KEY,
+        )
+
+
+@pytest.mark.parametrize("kind", ["string-repository", "wrong-origin", "wrong-head-repository",
+                                  "missing-head-repository", "missing-job-head", "wrong-job-head",
+                                  "cross-linked-issue", "wrong-original-issue"])
+def test_raw_github_provenance_and_issue_binding_refuse_ambiguous_records(kind):
+    reader, state = ports()
+    if kind == "string-repository":
+        state["run"]["repository"] = REPO
+    elif kind == "wrong-origin":
+        state["run"]["repository"] = {"full_name": "attacker/repo"}
+    elif kind == "wrong-head-repository":
+        state["run"]["head_repository"] = {"full_name": "attacker/repo"}
+    elif kind == "missing-head-repository":
+        state["run"].pop("head_repository")
+    elif kind == "missing-job-head":
+        state["job"].pop("head_sha")
+    elif kind == "wrong-job-head":
+        state["job"]["head_sha"] = "b" * 40
+    elif kind == "cross-linked-issue":
+        state["linked_issue"] = 999
+    elif kind == "wrong-original-issue":
+        state["authorized"]["issue_number"] = 999
+    assert reader(TASK) is None
+
+
+def test_independent_assessment_issue_must_match_original_issue():
+    from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
+    _, state = ports()
+    assessment = {
+        "assignment_id": TASK, "repository": REPO, "issue_number": 999,
+        "pr_number": PR, "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
+        "finding_candidate": evidence()["candidate"], "qualified": True,
+    }
+    with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
+        sign_independent_qa_result(
+            task_id=TASK, repository=REPO, issue_number=4267, pr_number=PR,
+            head_sha=SHA, event_id="independent-qa-1", candidate=evidence()["candidate"],
+            qa_run_id=456, qa_run_attempt=1, qa_job_id=789,
+            trusted_workflow_id=123, trusted_job_name="Independent QA",
+            read_run=lambda _: state["run"], read_job=lambda _: state["job"],
+            read_current_head=lambda _: SHA,
+            read_independent_assessment=lambda _: assessment,
+            read_authorized_task=lambda _: state["authorized"],
+            read_live_linked_issue=lambda _: state["linked_issue"],
             signing_key=KEY,
         )
