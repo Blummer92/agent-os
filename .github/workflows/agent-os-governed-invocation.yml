@@ -890,6 +890,68 @@ jobs:
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --result "$RUNNER_TEMP/agent-os-ingress/result.json"
 
+      - name: Seal bounded transport disposition for reconciliation
+        if: ${{ always() }}
+        env:
+          INGRESS_RUN_ID: ${{ github.run_id }}
+          INGRESS_ATTEMPT: ${{ github.run_attempt }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "agent-os-ingress"
+          root.mkdir(parents=True, exist_ok=True)
+          try:
+              payload = json.loads((root / "transport.json").read_text())
+          except (OSError, ValueError):
+              payload = {}
+          if type(payload) is not dict:
+              payload = {}
+          def positive(raw):
+              return int(raw) if re.fullmatch(r"[1-9][0-9]{0,18}", raw) else None
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          issue = positive(os.environ.get("ISSUE_NUMBER", ""))
+          comment = positive(os.environ.get("COMMENT_ID", ""))
+          run = positive(os.environ.get("INGRESS_RUN_ID", ""))
+          attempt = positive(os.environ.get("INGRESS_ATTEMPT", ""))
+          matched = (
+              repo == "Blummer92/agent-os" and issue is not None and
+              comment is not None and run is not None and attempt == 1 and
+              payload.get("repository") == repo and payload.get("issue_number") == issue and
+              payload.get("comment_id") == comment and
+              payload.get("run_attempt") == 1
+          )
+          status = payload.get("status")
+          decision = ("transport-accepted" if matched and status == "accepted" else
+                      "transport-rejected" if matched and status in ("blocked", "ignored") else
+                      "unverified")
+          # Key includes unique immutable comment ID. Do not key only on
+          # operation or handoff: two owner comments must not collapse.
+          key = None
+          if matched:
+              material = f"{repo}\\0{issue}\\0{comment}\\0{payload.get('reason', '')}".encode()
+              key = hashlib.sha256(material).hexdigest()
+          receipt = {
+              "schema_version": 1, "repository": repo if matched else None,
+              "issue_number": issue if matched else None,
+              "comment_id": comment if matched else None,
+              "run_id": run, "run_attempt": attempt,
+              "logical_command_key": key,
+              "transport_disposition": decision,
+              "external_effect_disposition": "unverified",
+              "terminal_command_disposition": False,
+              "retry_authorized": False,
+          }
+          (root / "command-reconciliation.json").write_text(
+              json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\\n"
+          )
+          PY
+
       - name: Publish bounded ingress evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
