@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
 
 REPOSITORY = "Blummer92/agent-os"
 OPERATIONS = frozenset((
@@ -105,7 +104,8 @@ def reconcile(
                     or receipt.get("terminal_command_disposition") is not False
                     or receipt.get("retry_authorized") is not False
                     or receipt.get("external_effect_disposition") != "unverified"
-                    or receipt.get("logical_command_key") is None):
+                    or receipt.get("logical_command_key") != key
+                    or receipt.get("operation") != command["operation"]):
                 status = "receipt-invalid-or-incomplete"
             elif receipt.get("transport_disposition") == "transport-rejected":
                 status = "transport-rejected"
