@@ -300,3 +300,35 @@ def test_distinct_reads_keep_query_data_and_do_not_share_task_identity():
     assert first.idempotency_key != second.idempotency_key
     assert first.payload == second.payload
     assert query == {"page_size": 9, "max_pages": 2, "max_results": 12}
+
+
+def test_canonical_duplicate_catalogue_is_complete_only_when_whole_set_is_bounded():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from ckr_v2_fixtures import lesson
+    calls = []
+    one = lesson(1)
+    def full_read(query):
+        calls.append(dict(query))
+        return {"results": [one], "has_more": False, "next_cursor": None}
+    summaries, complete = bind_existing_lesson_catalogue(full_read)()
+    assert complete is True and len(summaries) == 1
+    assert summaries[0]["lesson_id"] == "LL-1"
+    assert calls == [{"page_size": 26, "max_pages": 1, "max_results": 26}]
+
+
+@pytest.mark.parametrize("case", ["paginated", "overflow", "duplicate", "bad-row", "unavailable"])
+def test_duplicate_catalogue_refuses_false_completeness(case):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from ckr_v2_fixtures import lesson
+    one = lesson(1)
+    def read(_query):
+        if case == "unavailable":
+            raise RuntimeError("notion unavailable")
+        if case == "paginated":
+            return {"results": [one], "has_more": True, "next_cursor": "page2"}
+        if case == "overflow":
+            return {"results": [lesson(i) for i in range(1, 27)], "has_more": False, "next_cursor": None}
+        if case == "duplicate":
+            return {"results": [one, one], "has_more": False, "next_cursor": None}
+        return {"results": [{"object": "page"}], "has_more": False, "next_cursor": None}
+    assert bind_existing_lesson_catalogue(read)() == ([], False)
