@@ -47,3 +47,35 @@ def test_reason_fields_cannot_exfiltrate_user_supplied_values(tmp_path):
     output = sanitize(tmp_path)
     assert output["reason_code"] == "other"
     assert output["write_attempts"] is None
+
+def test_all_remote_actions_pinned_to_full_commit_sha():
+    """New workflows must not restore movable action tags."""
+    import re
+    matcher = re.compile(r"^\\s*(?:-\\s*)?uses:\\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([^\\s#]+)", re.MULTILINE)
+    for workflow in sorted(FLOW.glob("*.yml")):
+        text = workflow.read_text(encoding="utf-8")
+        for match in matcher.finditer(text):
+            reference = match.group(2)
+            assert re.fullmatch(r"[0-9a-f]{40}", reference), (workflow.name, match.group(0))
+
+
+def test_refresh_observer_uses_read_only_pr_event_and_trusted_main_checkout():
+    content = (FLOW / "agent-os-ckr6-hosted-refresh.yml").read_text(encoding="utf-8")
+    assert "  pull_request:\\n" in content
+    assert "  pull_request_target:\\n" not in content
+    assert "ref: ${{ github.event.repository.default_branch }}" in content
+    assert "persist-credentials: false" in content
+    assert "permissions: {}" in content
+
+
+def test_notion_diagnostic_classifies_conflict_without_echoing_private_identifiers(tmp_path):
+    (tmp_path / "execution-started").touch()
+    (tmp_path / "result.json").write_text(json.dumps({
+        "status": "conflict", "reason_code": "stale-revision-refused",
+        "page_id": "secret-page-id", "revision": "secret-revision", "write_attempts": 0
+    }))
+    output = sanitize(tmp_path)
+    assert output["status"] == "conflict"
+    assert output["reason_code"] == "stale-revision-refused"
+    assert output["safe_to_retry"] is False
+    assert "secret" not in str(output)
