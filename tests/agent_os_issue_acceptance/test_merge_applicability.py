@@ -373,6 +373,33 @@ def test_all_verifiable_checks_pass_authorizes_via_canonical_applicability():
     assert lifecycle["state"] == "authorized"
 
 
+def test_merge_receipt_binds_exact_nonclosing_message_and_rejects_custom_text():
+    from scripts.agent_os_issue_acceptance.merge_applicability import (
+        require_bound_merge_message,
+    )
+
+    receipt = _run()
+    bound = receipt["human_origin_attestation"]["binding"]
+    expected = bound["merge_message"]
+    assert expected == {
+        "commit_title": f"Agent OS governed merge PR {PR_NUMBER}",
+        "commit_message": f"Approved source head: {HEAD}",
+    }
+    require_bound_merge_message(receipt, **expected)
+    for title, message in (
+        (None, None),
+        ("Fixes #999", expected["commit_message"]),
+        (expected["commit_title"], "Closes #999"),
+        (expected["commit_title"], None),
+    ):
+        with pytest.raises(ValueError, match="merge-message-not-admitted"):
+            require_bound_merge_message(
+                receipt, commit_title=title, commit_message=message,
+            )
+    with pytest.raises(ValueError, match="merge-message-admission-unverified"):
+        require_bound_merge_message({**receipt, "status": "blocked"}, **expected)
+
+
 def test_wrong_merge_method_blocked():
     receipt = _run(transport=_transport(merge_admission_method_or_none="merge"))
     assert receipt["dispatch_checks_passed"] is False
