@@ -77,33 +77,71 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Publish allowlisted result summary
+      - name: Publish sanitized result summary
         if: ${{ always() }}
         run: |
           python - <<'PY'
           import json
           import os
           from pathlib import Path
-          diagnostic = Path(os.environ['RUNNER_TEMP']) / 'agent-os-lessons-write' / 'public-diagnostic.json'
-          try:
-              report = json.loads(diagnostic.read_text(encoding='utf-8'))
-          except (OSError, ValueError):
-              report = {}
-          if not isinstance(report, dict) or report.get('schema_version') != 1:
-              report = {'status': 'unavailable', 'reason_code': 'unavailable', 'safe_to_retry': False}
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
-              summary.write('## Agent OS Lessons Learned — bounded diagnostic\n\n')
-              # The diagnostic module validates this fixed schema before creating the file.
-              # Never echo the raw result, an event body, a Notion page ID, or a revision.
-              for key in ('status', 'reason_code', 'write_attempts', 'readback_verified',
-                          'independent_state', 'persisted_state_verified',
-                          'write_causality_established', 'execution_receipt_present'):
-                  value = report.get(key)
-                  if type(value) in (bool, int) or (type(value) is str and
-                      len(value) <= 80 and all(ch.islower() or ch.isdigit() or ch == '-' for ch in value)):
-                      summary.write(f'{key}: `{value}`\n\n')
-              summary.write('safe_to_retry: `False`\n\n')
-              summary.write('An uncertain result requires independent canonical readback; never auto-retry a write.\n')
+
+          root = Path(os.environ['RUNNER_TEMP']) / 'agent-os-lessons-write'
+          def read(path):
+              try:
+                  data = json.loads(path.read_text(encoding='utf-8'))
+              except (OSError, ValueError):
+                  return {}
+              return data if type(data) is dict else {}
+
+          diagnostic = read(root / 'public-diagnostic.json')
+          # Never use an unverified raw writer receipt to report persistence.
+          if diagnostic.get('schema_version') != 1 or diagnostic.get('safe_to_retry') is not False:
+              diagnostic = {
+                  'status': 'unavailable', 'reason_code': 'unavailable',
+                  'write_attempts': None, 'readback_verified': False,
+                  'independent_state': 'not-run', 'persisted_state_verified': False,
+                  'execution_receipt_present': False,
+              }
+          status = diagnostic.get('status')
+          if status not in ('blocked', 'admitted', 'persisted', 'unchanged',
+                            'uncertain', 'conflict', 'unverified', 'unavailable'):
+              status = 'unavailable'
+
+          def bounded(value):
+              return type(value) in (bool, int) or (
+                  type(value) is str and len(value) <= 80 and all(
+                      c.islower() or c.isdigit() or c == '-' for c in value
+                  )
+              )
+
+          result = read(root / 'result.json')
+          known = ('Area', 'Learning Type', 'Source Link', 'Status', 'Surface Before Work?')
+          prerequisites = result.get('activation_prerequisites')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+              out.write('Agent OS Lessons Learned: ' + status + '\\n\\n')
+              for key in ('reason_code', 'write_attempts', 'readback_verified',
+                          'independent_state', 'independent_reason_code',
+                          'persisted_state_verified', 'write_causality_established',
+                          'execution_receipt_present'):
+                  value = diagnostic.get(key)
+                  if bounded(value):
+                      out.write(f'{key}: `{value}`\\n\\n')
+              if type(prerequisites) is dict:
+                  out.write(f"required_fields_present: `{prerequisites.get('required_fields_present') is True}`\\n\\n")
+                  for key in ('missing_owner_activation', 'missing_reviewed_metadata'):
+                      value = prerequisites.get(key)
+                      if type(value) is list:
+                          found = []
+                          for name in value:
+                              if type(name) is str and name in known and name not in found:
+                                  found.append(name)
+                              if len(found) >= 5:
+                                  break
+                      else:
+                          found = []
+                      out.write(f'{key}: `{found}`\\n\\n')
+              out.write('safe_to_retry: `False`\\n\\n')
+              out.write('Uncertain or missing evidence requires canonical readback. Never auto-retry a write.\\n')
           PY
 
   qa_draft_readiness:
