@@ -22,7 +22,8 @@ HEAD = "c" * 40
 
 def witness():
     row = lesson(5, revision=REV)
-    row["parent"] = {"type": "data_source_id", "data_source_id": SOURCE}
+    from scripts.agent_os_notion_lessons_write.admission import notion_id
+    row["parent"] = {"type": "data_source_id", "data_source_id": notion_id(SOURCE)}
     props = {
         "Lesson Learned": "Restore patched clocks in scheduler fixture teardown",
         "What Happened": "A test leaked a patched clock.",
