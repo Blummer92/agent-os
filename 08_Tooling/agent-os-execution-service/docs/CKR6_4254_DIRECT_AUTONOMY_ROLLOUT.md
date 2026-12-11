@@ -92,6 +92,41 @@ existing required check.
 8. A new head repeats 3–6 with no owner action. Failed producer runs discard
    the receipt and request a new run; in-progress runs and provider errors
    retry with bounded backoff; expired leases are reclaimed after a crash.
+9. **Post-coding completion (source only; default off).** With
+   `AGENT_OS_CKR6_CONTINUATION=enabled`, `build_service` loads
+   `load_autonomous_continuation(service)` from the owner-installed
+   `/opt/agent-os/ckr6_host_bindings.py` and nothing else. A missing or invalid
+   installation is a configuration error. The bindings call
+   `Ckr6AutonomyService.install_continuation(...)` once with the existing
+   Scheduler claim guard, the coding callback and an `AssignmentCompletion`.
+   When the original Scheduler coding task is `COMPLETED`, `advance` routes to
+   completion, never back into coding:
+   - `coding-output-unpublished`: no new head yet.
+   - `coding-output-unattributed`: GitHub's compare from the claim head to the
+     published head is not exactly the worker's verified files or result SHA.
+   - `qa-pending`: no authenticated independent QA v2 record for that exact
+     head yet.
+   - The verdict is staged once through `after_verified_qa`. Then:
+     `awaiting-governed-merge` on `pass`; `repair-task-approval-required` on
+     `fail` (there is no repair loop).
+10. **Terminal reconciliation.** For a closed PR the sweep derives:
+    - `pr-closed-unmerged`;
+    - `merged-qa-not-passed`;
+    - `learning-pending`;
+    - `merged-closure-pending`;
+    - `terminal-completed` or `terminal-closed-<reason>`.
+
+    The terminal state comes only from GitHub's merged PR and closed issue.
+    The host appends one `ckr6-assignment-terminal-v1` audit record (at least
+    once, with a stable `terminal_id`) and then calls
+    `ProtectedApprovalState.retire`. Retirement is exactly once and is not
+    revocation: the grant and witness are untouched, and the target leaves
+    the sweep. Merge and issue closure stay in the governed session with their
+    own authorization and taps; the host never merges, closes, comments or
+    writes a status here.
+11. The sweep reads keyset pages (`active_targets_page`). More than 100
+    targets no longer fail the whole reconcile, and one broken target never
+    blocks another.
 
 ## Remaining external blockers (hosted autonomy is NOT claimed)
 
@@ -121,6 +156,18 @@ existing required check.
    dispatch guarantee and cannot detect restoring both storage domains together.
    Hosted custody and recovery are not verified.
 8. **Hosted A→B qualification** — not run (`CKR6_4254_QUALIFICATION.md`).
+9. **Completion deployment** (lifecycle items 9–11) — all of the following
+   are needed and none is part of this source change:
+   - owner acceptance of the `ckr6-pr-task-approval` operation;
+   - an independent QA producer that issues `agent-os-independent-qa-v2`
+     records with an explicit `verdict` and the
+     `agent-os/engineering-independent-qa-v1` check run from a dedicated QA
+     App (its own #4267 PR), plus QA key custody;
+   - `/opt` bindings exporting `load_autonomous_continuation`, with the
+     provider and Git publisher;
+   - a persistent Scheduler store and witness;
+   - the credential split;
+   - landing #4299.
 
 ## Known limits
 

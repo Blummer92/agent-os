@@ -34,6 +34,7 @@ def evidence():
         "qa_workflow_id": 123, "qa_run_id": 456, "qa_run_attempt": 1,
         "qa_job_id": 789,
         "candidate": {"evidence_refs": [REF], "reusable_rule_proven": False},
+        "verdict": "pass",
     }
 
 
@@ -86,6 +87,8 @@ def test_authenticated_independent_qa_result_requires_exact_run_and_job():
     ("event_id", ""),
     ("assignment_id", "other"),
     ("candidate", {"evidence_refs": []}),
+    ("verdict", "qualified"),
+    ("verdict", True),
 ])
 def test_forged_or_rebound_qa_evidence_is_refused(field, replacement):
     reader, state = ports()
@@ -138,6 +141,7 @@ def test_independent_qa_producer_signs_only_separately_verified_assessment():
         "assignment_id": TASK, "repository": REPO, "issue_number": 4267, "pr_number": PR,
         "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
         "finding_candidate": deepcopy(payload["candidate"]), "qualified": True,
+        "verdict": "pass",
     }
     def issue(*, current=lambda _: SHA, qualified=assessment, run=None, job=None):
         return sign_independent_qa_result(
@@ -172,6 +176,7 @@ def test_qa_producer_cannot_sign_changed_assessment_between_reads():
         "assignment_id": TASK, "repository": REPO, "issue_number": 4267, "pr_number": PR,
         "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
         "finding_candidate": evidence()["candidate"], "qualified": True,
+        "verdict": "pass",
     }
     count = []
     def shifting(_):
@@ -222,6 +227,7 @@ def test_independent_assessment_issue_must_match_original_issue():
         "assignment_id": TASK, "repository": REPO, "issue_number": 999,
         "pr_number": PR, "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
         "finding_candidate": evidence()["candidate"], "qualified": True,
+        "verdict": "pass",
     }
     with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
         sign_independent_qa_result(
@@ -232,6 +238,83 @@ def test_independent_assessment_issue_must_match_original_issue():
             read_run=lambda _: state["run"], read_job=lambda _: state["job"],
             read_current_head=lambda _: SHA,
             read_independent_assessment=lambda _: assessment,
+            read_authorized_task=lambda _: state["authorized"],
+            read_live_linked_issue=lambda _: state["linked_issue"],
+            signing_key=KEY,
+        )
+
+
+def test_reader_returns_explicit_verdict_and_run_job_evidence_id():
+    reader, state = ports()
+    outcome = reader(TASK)
+    assert outcome.qa_verdict == "pass"
+    assert outcome.qa_evidence_id == "qa-run:456.1:789"
+    payload = deepcopy(state["store"]["signed"]["payload"])
+    payload["verdict"] = "fail"
+    state["store"]["signed"] = signed(payload)
+    failed = reader(TASK)
+    assert failed is not None and failed.qa_verdict == "fail"
+
+
+def test_v1_record_without_verdict_is_refused_even_with_valid_mac():
+    reader, state = ports()
+    payload = deepcopy(state["store"]["signed"]["payload"])
+    payload.pop("verdict")
+    payload["schema_version"] = "agent-os-independent-qa-v1"
+    state["store"]["signed"] = signed(payload)
+    assert reader(TASK) is None
+
+
+@pytest.mark.parametrize("verdict", ["pass", "fail"])
+def test_producer_signs_explicit_pass_and_fail_verdicts(verdict):
+    from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
+    reader, state = ports()
+    assessment = {
+        "assignment_id": TASK, "repository": REPO, "issue_number": 4267, "pr_number": PR,
+        "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
+        "finding_candidate": evidence()["candidate"], "qualified": True, "verdict": verdict,
+    }
+    record = sign_independent_qa_result(
+        task_id=TASK, repository=REPO, issue_number=4267, pr_number=PR,
+        head_sha=SHA, event_id="independent-qa-1", candidate=evidence()["candidate"],
+        qa_run_id=456, qa_run_attempt=1, qa_job_id=789,
+        trusted_workflow_id=123, trusted_job_name="Independent QA",
+        read_run=lambda _: state["run"], read_job=lambda _: state["job"],
+        read_current_head=lambda _: SHA,
+        read_independent_assessment=lambda _: deepcopy(assessment),
+        read_authorized_task=lambda _: state["authorized"],
+        read_live_linked_issue=lambda _: state["linked_issue"],
+        signing_key=KEY,
+    )
+    assert record["payload"]["verdict"] == verdict
+    state["store"]["signed"] = record
+    assert reader(TASK).qa_verdict == verdict
+
+
+@pytest.mark.parametrize("assessment_change", [
+    {"verdict": "qualified"}, {"verdict": None}, {"verdict": "PASS"}, "drop",
+])
+def test_producer_refuses_missing_or_ambiguous_verdict(assessment_change):
+    from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
+    _, state = ports()
+    assessment = {
+        "assignment_id": TASK, "repository": REPO, "issue_number": 4267, "pr_number": PR,
+        "head_sha": SHA, "qa_run_id": 456, "qa_job_id": 789,
+        "finding_candidate": evidence()["candidate"], "qualified": True, "verdict": "pass",
+    }
+    if assessment_change == "drop":
+        assessment.pop("verdict")
+    else:
+        assessment.update(assessment_change)
+    with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
+        sign_independent_qa_result(
+            task_id=TASK, repository=REPO, issue_number=4267, pr_number=PR,
+            head_sha=SHA, event_id="independent-qa-1", candidate=evidence()["candidate"],
+            qa_run_id=456, qa_run_attempt=1, qa_job_id=789,
+            trusted_workflow_id=123, trusted_job_name="Independent QA",
+            read_run=lambda _: state["run"], read_job=lambda _: state["job"],
+            read_current_head=lambda _: SHA,
+            read_independent_assessment=lambda _: deepcopy(assessment),
             read_authorized_task=lambda _: state["authorized"],
             read_live_linked_issue=lambda _: state["linked_issue"],
             signing_key=KEY,

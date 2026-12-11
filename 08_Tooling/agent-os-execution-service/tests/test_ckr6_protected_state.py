@@ -458,3 +458,140 @@ def test_same_filesystem_witness_is_refused(tmp_path):
     with pytest.raises(Blocked, match="witness-not-independent"):
         ProtectedApprovalState(tmp_path / "approvals.db", original_is_active=lambda _: False,
                                witness_file=tmp_path / "commitments.db")
+
+
+# ------------------------------------------------ retirement and paged sweep
+M = "e" * 40
+TID = "1" * 64
+
+
+def test_retirement_is_not_revocation_and_leaves_the_sweep(build):
+    state, db, original, current = build
+    state.publish_active(REPO, PR, RECORD)
+    assert state.active_targets() == ((REPO, PR),)
+    assert state.retire(REPO, PR, merge_commit=M, terminal_id=TID) is True
+    assert state.active_targets() == ()
+    assert state.active_targets_page() == ((), None)
+    # The original grant is untouched: retirement grants and withdraws nothing.
+    assert state.read_active(REPO, PR) == RECORD
+    restarted = ProtectedApprovalState(db, original_is_active=current)
+    assert restarted.retired(REPO, PR) == (M, TID)
+    assert restarted.active_targets() == ()
+
+
+def test_retirement_is_idempotent_and_conflicts_fail_closed(build):
+    state, *_ = build
+    state.publish_active(REPO, PR, RECORD)
+    state.retire(REPO, PR, merge_commit=M, terminal_id=TID)
+    assert state.retire(REPO, PR, merge_commit=M, terminal_id=TID) is True
+    with pytest.raises(Blocked, match="ckr6-protected-retirement-conflict"):
+        state.retire(REPO, PR, merge_commit=M, terminal_id="2" * 64)
+    with pytest.raises(Blocked, match="ckr6-protected-retirement-conflict"):
+        state.retire(REPO, PR, merge_commit=F, terminal_id=TID)
+    assert state.retired(REPO, PR) == (M, TID)
+
+
+@pytest.mark.parametrize("setup", ["revoked", "never-installed", "revoked-before-install"])
+def test_revoked_or_missing_target_cannot_be_retired(build, setup):
+    state, *_ = build
+    if setup != "never-installed":
+        if setup == "revoked":
+            state.publish_active(REPO, PR, RECORD)
+        state.revoke(REPO, PR)
+    with pytest.raises(Blocked, match="ckr6-protected-retirement-not-active"):
+        state.retire(REPO, PR, merge_commit=M, terminal_id=TID)
+    assert state.retired(REPO, PR) is None
+
+
+@pytest.mark.parametrize("merge_commit, terminal_id", [
+    ("E" * 40, TID), ("e" * 39, TID), (M, "x" * 64), (M, None), (None, TID),
+])
+def test_retirement_identity_is_validated(build, merge_commit, terminal_id):
+    state, *_ = build
+    state.publish_active(REPO, PR, RECORD)
+    with pytest.raises(Blocked):
+        state.retire(REPO, PR, merge_commit=merge_commit, terminal_id=terminal_id)
+
+
+def test_deleting_a_retirement_row_only_readds_the_target(build):
+    state, db, *_ = build
+    state.publish_active(REPO, PR, RECORD)
+    state.retire(REPO, PR, merge_commit=M, terminal_id=TID)
+    with sqlite3.connect(db) as con:
+        con.execute("DELETE FROM retirements")
+    assert state.active_targets() == ((REPO, PR),)
+    assert state.read_active(REPO, PR) == RECORD
+
+
+def test_legacy_store_without_retirements_table_still_enumerates(build):
+    state, db, *_ = build
+    state.publish_active(REPO, PR, RECORD)
+    with sqlite3.connect(db) as con:
+        con.execute("DROP TABLE retirements")
+    assert state.active_targets() == ((REPO, PR),)
+    assert state.retired(REPO, PR) is None
+    state.retire(REPO, PR, merge_commit=M, terminal_id=TID)  # created on demand
+    assert state.active_targets() == ()
+
+
+def test_sweep_pages_beyond_one_hundred_targets_without_global_failure(build):
+    state, *_ = build
+    numbers = list(range(1, 251))
+    for number in numbers:
+        state.publish_active(REPO, number, RECORD)
+    with pytest.raises(Blocked, match="ckr6-protected-targets-oversized"):
+        state.active_targets()  # the existing bounded contract is unchanged
+    seen, cursor, pages = [], None, 0
+    while True:
+        page, cursor = state.active_targets_page(after=cursor, limit=100)
+        seen.extend(number for _, number in page)
+        pages += 1
+        if cursor is None:
+            break
+    assert seen == numbers and pages == 3
+    for number in numbers[:200]:
+        state.retire(REPO, number, merge_commit=M, terminal_id=TID)
+    state.revoke(REPO, 250)
+    assert [n for _, n in state.active_targets()] == list(range(201, 250))
+
+
+@pytest.mark.parametrize("after", [("other/repo", 1), (REPO, 0), [REPO, 1], (REPO,)])
+def test_page_cursor_is_validated(build, after):
+    state, *_ = build
+    with pytest.raises(Blocked):
+        state.active_targets_page(after=after)
+
+
+def test_witnessed_retirement_requires_consistent_authority(witnessed, tmp_path):
+    store, authority, witness, reopen = witnessed
+    store.publish_active(REPO, PR, RECORD)
+    snapshot = tmp_path / "primary-before-revoke.db"
+    _backup_db(authority, snapshot)
+    store.revoke(REPO, PR)
+    # A rolled-back primary cannot turn a revoked target into a retirement.
+    _backup_db(snapshot, authority)
+    with pytest.raises(Blocked):
+        reopen().retire(REPO, PR, merge_commit=M, terminal_id=TID)
+
+
+def test_concurrent_retirements_settle_exactly_once(build):
+    import threading
+    state, db, original, current = build
+    state.publish_active(REPO, PR, RECORD)
+    results, barrier = [], threading.Barrier(4)
+
+    def worker(identity):
+        store = ProtectedApprovalState(db, original_is_active=current)
+        barrier.wait()
+        try:
+            results.append(store.retire(REPO, PR, merge_commit=M, terminal_id=identity))
+        except Blocked as exc:
+            results.append(str(exc))
+
+    threads = [threading.Thread(target=worker, args=(TID,)) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [True] * 4
+    assert state.retired(REPO, PR) == (M, TID)

@@ -35,6 +35,10 @@ inside ``run_closure_batch``. A head-bound QA record cannot be honoured by
 the issue-only reader below (its snapshot carries no PR head), and fails
 closed by the canonical ADV-2 rule — that is the intended behaviour, not a
 gap to paper over with a caller-supplied head.
+For post-merge closure of a head-bound QA record, construct the reader with
+``merged_pull_request_number``: every snapshot (plan and fresh pre-write read)
+then re-reads that PR from GitHub and binds its merged head through
+``merged_pr_lifecycle_snapshot``. The head is GitHub's, never the caller's.
 
 Reader honesty. The reader performs one fresh GET of a single issue and
 builds an ISSUE-ONLY snapshot: ``pull_request_number`` / ``source_head`` /
@@ -106,6 +110,7 @@ __all__ = [
     "GitHubClosureWriter",
     "Transport",
     "github_api_transport",
+    "merged_pr_lifecycle_snapshot",
     "run_closure_dispatch",
     "run_post_merge_closure_dispatch",
 ]
@@ -185,8 +190,16 @@ class GitHubClosureReader:
     carries no PR state and ``review_state="unknown"``.
     """
 
-    def __init__(self, request: Transport) -> None:
+    def __init__(self, request: Transport, *, merged_pull_request_number: int | None = None) -> None:
+        # Optional: bind every snapshot to ONE freshly re-read merged PR so a
+        # head-bound QA record is compared against GitHub's merged head,
+        # never against a caller-supplied head (#3690 ADV-2 stays in force).
+        if merged_pull_request_number is not None and (
+            type(merged_pull_request_number) is not int or merged_pull_request_number < 1
+        ):
+            raise ValueError("merged pull request number must be a positive int")
         self._request = request
+        self._pull_request_number = merged_pull_request_number
 
     def _fetch(
         self, repository: str, issue_number: int
@@ -240,6 +253,13 @@ class GitHubClosureReader:
             lifecycle_labels=labels,
             observed_revision=observed_revision,
         )
+        if self._pull_request_number is not None:
+            status, pull = self._request(
+                "GET", f"/repos/{repository}/pulls/{self._pull_request_number}", None
+            )
+            if status != 200:
+                raise RuntimeError(f"github-pull-read-failed:{status}")
+            snapshot = merged_pr_lifecycle_snapshot(snapshot, pull, repository=repository)
         return snapshot, body_digest, raw_reason
 
     def read_issue_snapshot(
@@ -493,6 +513,8 @@ def _outcome_dict(outcome: object) -> dict[str, object]:
 def run_closure_dispatch(
     requests: tuple[IssueClosureRequest, ...],
     transport: Transport,
+    *,
+    merged_pull_request_number: int | None = None,
 ) -> list[dict[str, object]]:
     """Run the live governed closure batch for trusted caller requests.
 
@@ -509,7 +531,9 @@ def run_closure_dispatch(
     """
     if type(requests) is not tuple:
         raise TypeError("closure requests must be an exact tuple")
-    reader = GitHubClosureReader(transport)
+    reader = GitHubClosureReader(
+        transport, merged_pull_request_number=merged_pull_request_number
+    )
     writer = GitHubClosureWriter(transport)
     outcomes = run_closure_batch(
         requests,
@@ -518,6 +542,85 @@ def run_closure_dispatch(
     )
     return _reconcile_closed_items(
         requests=requests, outcomes=outcomes, reader=reader, writer=writer
+    )
+
+
+def _require_pr_issue_linkage(raw: dict, target: int) -> None:
+    """The merged PR must name exactly one unambiguous linked issue: ``target``."""
+    title, body = raw.get("title"), raw.get("body")
+    if type(title) is not str or type(body) is not str:
+        raise ValueError("merge-observation.pr-linkage-unavailable")
+    linkage = parse_linked_issue_result(body, title)
+    if linkage.status is LinkedIssueParseStatus.RESOLVED:
+        if (
+            linkage.issue_number != target
+            or any(ref.issue_number != target for ref in linkage.bare_references)
+        ):
+            # A closing directive for one issue cannot silently absorb other
+            # issue references. Investigate ambiguous lineage first.
+            raise ValueError("merge-observation.pr-linkage-ambiguous")
+    elif linkage.status is LinkedIssueParseStatus.INFORMATIONAL:
+        if {ref.issue_number for ref in linkage.bare_references} != {target}:
+            raise ValueError("merge-observation.pr-linkage-ambiguous")
+    else:
+        raise ValueError("merge-observation.pr-linkage-not-admitted")
+
+
+def merged_pr_lifecycle_snapshot(
+    issue_snapshot: LifecycleStateSnapshot, pull: object, *, repository: str
+) -> LifecycleStateSnapshot:
+    """Bind a fresh issue-only snapshot to a freshly read, merged same-repo PR.
+
+    Pure. ``pull`` must be GitHub's own PR payload read in the same fresh
+    observation; nothing here accepts a caller-supplied head. The merged PR
+    must target ``main`` and link exactly this issue. Review state stays
+    ``"unknown"``: a PR read does not observe review threads.
+    """
+    if (
+        type(issue_snapshot) is not LifecycleStateSnapshot
+        or issue_snapshot.repository != repository
+        or issue_snapshot.issue_number is None
+        or issue_snapshot.pull_request_number is not None
+    ):
+        raise ValueError("merged-pr-snapshot.issue-snapshot-invalid")
+    if type(pull) is not dict:
+        raise ValueError("merged-pr-snapshot.pr-not-verified-merged")
+    head, base = pull.get("head"), pull.get("base")
+    number = pull.get("number")
+    merge_commit = pull.get("merge_commit_sha")
+    if (
+        type(number) is not int
+        or number < 1
+        or pull.get("state") != "closed"
+        or pull.get("merged") is not True
+        or type(merge_commit) is not str
+        or len(merge_commit) != 40
+        or type(head) is not dict
+        or type(base) is not dict
+        or base.get("ref") != "main"
+        or type(base.get("repo")) is not dict
+        or base["repo"].get("full_name") != repository
+        or type(head.get("repo")) is not dict
+        or head["repo"].get("full_name") != repository
+    ):
+        raise ValueError("merged-pr-snapshot.pr-not-verified-merged")
+    try:
+        _require_pr_issue_linkage(pull, issue_snapshot.issue_number)
+    except ValueError as exc:
+        raise ValueError(str(exc).replace("merge-observation.", "merged-pr-snapshot.")) from None
+    return LifecycleStateSnapshot(
+        repository=repository,
+        issue_number=issue_snapshot.issue_number,
+        pull_request_number=number,
+        source_head=head.get("sha"),
+        base_head=base.get("sha"),
+        pr_state="ready",
+        merged=True,
+        issue_state=issue_snapshot.issue_state,
+        review_state="unknown",
+        unresolved_threads=0,
+        lifecycle_labels=issue_snapshot.lifecycle_labels,
+        observed_revision=issue_snapshot.observed_revision,
     )
 
 
@@ -578,24 +681,7 @@ def _verify_post_merge_observation(
         or base["repo"].get("full_name") != observation.repository
     ):
         raise ValueError("merge-observation.pr-identity-mismatch")
-    title, body = raw.get("title"), raw.get("body")
-    if type(title) is not str or type(body) is not str:
-        raise ValueError("merge-observation.pr-linkage-unavailable")
-    linkage = parse_linked_issue_result(body, title)
-    target = decision.issue_number
-    if linkage.status is LinkedIssueParseStatus.RESOLVED:
-        if (
-            linkage.issue_number != target
-            or any(ref.issue_number != target for ref in linkage.bare_references)
-        ):
-            # A closing directive for one issue cannot silently absorb other
-            # issue references. Investigate ambiguous lineage first.
-            raise ValueError("merge-observation.pr-linkage-ambiguous")
-    elif linkage.status is LinkedIssueParseStatus.INFORMATIONAL:
-        if {ref.issue_number for ref in linkage.bare_references} != {target}:
-            raise ValueError("merge-observation.pr-linkage-ambiguous")
-    else:
-        raise ValueError("merge-observation.pr-linkage-not-admitted")
+    _require_pr_issue_linkage(raw, decision.issue_number)
 
 
 def run_post_merge_closure_dispatch(

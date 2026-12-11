@@ -64,6 +64,9 @@ class EngineeringCheckOwners:
 class EngineeringReadback:
     head_sha: str
     qa_passed: bool
+    # The one pinned-owner QA check run observed for the exact subject; set
+    # only when ``qa_passed``. A locator for session registration, not authority.
+    qa_check_id: int | None = None
 
 
 def engineering_completion_subject(repository, issue_number, pr_number, head, base_sha, body, claims):
@@ -207,4 +210,45 @@ def read_engineering_completion(reader, owners, repository, issue_number, body, 
         return None
     if observed_issue_body(reader.get_issue(repository, issue_number), issue_number) != body:
         return None
-    return EngineeringReadback(head_sha=claimed_head, qa_passed=qa == "passed")
+    qa_check_id = None
+    if qa == "passed":
+        qa_check_id = next(
+            item["id"] for item in checks
+            if item.get("name") == QA_CHECK and item["app"]["id"] == owners.qa_app_id
+        )
+    return EngineeringReadback(
+        head_sha=claimed_head, qa_passed=qa == "passed", qa_check_id=qa_check_id,
+    )
+
+
+def qa_record_from_engineering_readback(readback, owners, issue_number, body):
+    """Project one independently observed QA pass into a session ``QaRecord``.
+
+    Pure. The caller must have just obtained ``readback`` from
+    ``read_engineering_completion`` for this exact issue body; the session host
+    still registers the record (``HostRegistry.register_qa_delivery``) and the
+    unchanged closure gates still re-verify head, body, independence and
+    conflicts. Anything other than an exact observed pass yields None.
+    """
+    from scripts.agent_os_issue_acceptance.session_closure_adapter import QaRecord
+
+    if (
+        type(readback) is not EngineeringReadback
+        or type(owners) is not EngineeringCheckOwners
+        or readback.qa_passed is not True
+        or type(readback.qa_check_id) is not int or readback.qa_check_id < 1
+        or type(readback.head_sha) is not str or not _SHA.fullmatch(readback.head_sha)
+        or type(issue_number) is not int or issue_number < 1
+        or type(body) is not str
+    ):
+        return None
+    locator = f"github-check-run:{readback.qa_check_id}"
+    return QaRecord(
+        verdict="pass",
+        evidence_id=locator,
+        evaluator_id=f"github-app:{owners.qa_app_id}",
+        issue_number=issue_number,
+        validated_head_sha=readback.head_sha,
+        issue_body_digest=issue_body_digest(body),
+        delivery_ref=locator,
+    )

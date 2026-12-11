@@ -858,3 +858,102 @@ def test_post_merge_failed_qa_blocks_without_write():
     assert outcomes[0]["status"] == "blocked"
     assert "closure.acceptance-not-passed" in outcomes[0]["reason_codes"]
     assert fake.patch_calls == []
+
+
+# ------------------------------- merged-PR bound snapshot (#4254, ADV-2 kept)
+def merged_pr_fake(issue=200, **pull_changes):
+    fake = FakeGitHub()
+    fake.add(issue)
+    original = fake.__call__
+    pull = {
+        "number": 500, "state": "closed", "merged": True,
+        "merge_commit_sha": "e" * 40,
+        "head": {"sha": "c" * 40, "repo": {"full_name": REPO}},
+        "base": {"ref": "main", "sha": "d" * 40, "repo": {"full_name": REPO}},
+        "title": "Closure integration",
+        "body": f"Part of #{issue}\n\nNon-closing: #{issue}",
+    }
+    pull.update(pull_changes)
+    reads = []
+
+    def transport(method, path, payload):
+        if method == "GET" and path == f"/repos/{REPO}/pulls/500":
+            reads.append(path)
+            return 200, pull
+        return original(method, path, payload)
+
+    return fake, transport, reads
+
+
+def test_head_bound_qa_closes_only_against_githubs_merged_head():
+    fake, transport, reads = merged_pr_fake()
+    bound = request_obj(200, acceptance_issue_number=200,
+                        acceptance_validated_head_sha="c" * 40)
+    # Issue-only reader: ADV-2 still refuses a head-bound record.
+    refused = run_closure_dispatch((bound,), transport)
+    assert refused[0]["status"] == "blocked" and fake.patch_calls == []
+    # A decision that does not name the merged PR is a different target.
+    unbound = run_closure_dispatch((bound,), transport, merged_pull_request_number=500)
+    assert unbound[0]["status"] == "blocked" and fake.patch_calls == []
+    from dataclasses import replace
+    pr_bound = replace(bound, decision=replace(bound.decision, pull_request_number=500))
+    closed = run_closure_dispatch((pr_bound,), transport, merged_pull_request_number=500)
+    assert closed[0]["status"] == "closed-verified"
+    assert len(fake.patch_calls) == 1 and len(reads) >= 2  # plan read and fresh pre-write read
+
+
+def test_merged_head_mismatch_still_blocks_head_bound_qa():
+    fake, transport, _ = merged_pr_fake()
+    from dataclasses import replace
+    stale = request_obj(200, acceptance_issue_number=200,
+                        acceptance_validated_head_sha="f" * 40)
+    stale = replace(stale, decision=replace(stale.decision, pull_request_number=500))
+    outcome = run_closure_dispatch((stale,), transport, merged_pull_request_number=500)
+    assert outcome[0]["status"] == "blocked" and fake.patch_calls == []
+    assert "closure.acceptance-head-mismatch" in outcome[0]["reason_codes"]
+
+
+def test_merged_snapshot_carries_github_facts_not_caller_facts():
+    from scripts.agent_os_issue_acceptance.github_closure_dispatch import (
+        merged_pr_lifecycle_snapshot,
+    )
+    _, transport, _ = merged_pr_fake()
+    issue_only = GitHubClosureReader(transport).read_issue_snapshot(REPO, 200)
+    snapshot = GitHubClosureReader(
+        transport, merged_pull_request_number=500).read_issue_snapshot(REPO, 200)
+    assert (snapshot.pull_request_number, snapshot.source_head, snapshot.base_head) == (
+        500, "c" * 40, "d" * 40)
+    assert snapshot.merged is True and snapshot.review_state == "unknown"
+    assert snapshot.observed_revision == issue_only.observed_revision
+    assert merged_pr_lifecycle_snapshot(
+        issue_only, transport("GET", f"/repos/{REPO}/pulls/500", None)[1],
+        repository=REPO) == snapshot
+
+
+@pytest.mark.parametrize("change", [
+    {"state": "open", "merged": False},
+    {"merged": False},
+    {"merge_commit_sha": None},
+    {"base": {"ref": "release", "sha": "d" * 40, "repo": {"full_name": REPO}}},
+    {"base": {"ref": "main", "sha": "d" * 40, "repo": {"full_name": "fork/agent-os"}}},
+    {"head": {"sha": "c" * 40, "repo": {"full_name": "fork/agent-os"}}},
+    {"head": {"sha": "c" * 40, "repo": None}},
+    {"body": "Part of #201\n\nNon-closing: #201"},
+    {"body": "Part of #200"},
+    {"body": "Fixes #200 and #201"},
+    {"body": None},
+])
+def test_merged_snapshot_refuses_unverified_merge_or_lineage(change):
+    fake, transport, _ = merged_pr_fake(**change)
+    with pytest.raises(ValueError):
+        GitHubClosureReader(transport, merged_pull_request_number=500).read_issue_snapshot(REPO, 200)
+    bound = request_obj(200, acceptance_issue_number=200,
+                        acceptance_validated_head_sha="c" * 40)
+    outcome = run_closure_dispatch((bound,), transport, merged_pull_request_number=500)
+    assert outcome[0]["status"] != "closed-verified" and fake.patch_calls == []
+
+
+@pytest.mark.parametrize("number", [0, -1, "500", True])
+def test_merged_binding_requires_positive_pr_number(number):
+    with pytest.raises(ValueError):
+        GitHubClosureReader(lambda *_: (200, {}), merged_pull_request_number=number)

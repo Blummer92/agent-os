@@ -254,6 +254,20 @@ PR/head/base/scope/check/review evidence immediately before merge. Persistence
 does not create authority, and the release runner remains an ordering-only
 consumer.
 
+Native closing channels (#4254). Merge admission also covers the closing
+channels GitHub applies on merge to the default branch:
+
+- every PR commit message (scanned with
+  `detect_github_effective_closing_references`; at most 250 commits);
+- manually linked `closingIssuesReferences` (at most 50).
+
+`PullRequestMergeEvidence.commit_messages` and `linked_closing_issues` default
+to `None`, meaning not collected, which blocks with
+`pull-request.closing-channels-unverified`. An unadmitted target in any channel
+blocks with `pull-request.unauthorized-closing-reference` under every merge
+method. The live dispatch path collects both channels completely or refuses to
+merge. The merge executor never supplies a custom commit message.
+
 ## Issue-comment mutation readback
 
 `comment_mutation_readback.py` (#2785) classifies a connected issue-comment mutation only after caller-supplied canonical readback. Exact target/body identity yields `persisted`; a complete readback with no matching comment yields `not-persisted`; incomplete, duplicate, target-mismatched, or unknown-provider evidence remains `uncertain`. Retry eligibility is evidence only and never performs or authorizes a GitHub write.
@@ -346,6 +360,20 @@ Trust-boundary repairs (#3690):
 - QA evidence bound to a validated head fails closed
   (`closure.acceptance-head-unverifiable`) against a snapshot with no
   comparable head; unbound QA evidence for issue-only closure is unchanged.
+  For post-merge closure of head-bound QA, the host constructs
+  `GitHubClosureReader(transport, merged_pull_request_number=N)` (or passes
+  the same argument to `run_closure_dispatch`). Every plan and pre-write
+  snapshot then re-reads that PR from GitHub. `merged_pr_lifecycle_snapshot`
+  binds the merged head only for a merged, same-repository PR into `main`
+  that links exactly this issue. The owner decision must name the same PR.
+  The head is never caller-supplied.
+- Session QA delivery (#4254): `qa_record_from_engineering_readback` projects
+  one observed pass of the pinned-QA-App check
+  `agent-os/engineering-independent-qa-v1` (exact completion subject) into a
+  `QaRecord` (`evaluator_id=github-app:<id>`,
+  `evidence_id=github-check-run:<id>`). The host still registers it through
+  `HostRegistry.register_qa_delivery`, and `verify_qa_record` plus the closure
+  gates are unchanged.
 - `ClosureIssueReadback.issue_body_digest` lets the canonical reader report
   the current body digest; `run_closure_batch` refuses a satisfaction record
   bound to any other body (`closure.satisfaction-stale`). Without reader body

@@ -120,11 +120,41 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool,
                 or not raw_id.isdecimal() or raw_id[0] == "0"):
             raise ConfigError("agent_os_ckr6_status_writer_id-invalid")
         writer_id = int(raw_id)
-    return Ckr6AutonomyService(
+    service = Ckr6AutonomyService(
         transport=read, status_transport=status, store=store,
         dispatcher=DurableHeadDispatcher(state / "heads.db"), intake=intake,
         approval_key=approval_key, receipt_key=receipt_key, clock=clock,
         status_writer_login=writer, status_writer_id=writer_id)
+    _install_continuation(env, service)
+    return service
+
+
+def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) -> None:
+    """Default off. Only the fixed owner-installed host bindings may continue.
+
+    The bindings module (never a checkout or PR payload) supplies the existing
+    Scheduler claim guard, coding callback and completion ports. A configured
+    but missing or invalid installation is a configuration error, never a
+    silent fallback to the non-continuing service.
+    """
+    flag = env.get("AGENT_OS_CKR6_CONTINUATION", "")
+    if flag in ("", "disabled"):
+        return
+    if flag != "enabled":
+        raise ConfigError("agent_os_ckr6_continuation-invalid")
+    from ..ckr6_actions_protected_host import _load_protected_host
+
+    try:
+        load = getattr(_load_protected_host(), "load_autonomous_continuation", None)
+        if not callable(load):
+            raise ConfigError("agent_os_ckr6_continuation-bindings-missing")
+        load(service)
+    except ConfigError:
+        raise
+    except Exception:
+        raise ConfigError("agent_os_ckr6_continuation-unavailable") from None
+    if service._on_verified_head is None or service._scheduler_claim_ready is None:
+        raise ConfigError("agent_os_ckr6_continuation-not-installed")
 
 
 def _proposal(path: str) -> ScopedTaskApproval:

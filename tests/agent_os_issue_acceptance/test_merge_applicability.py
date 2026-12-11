@@ -16,6 +16,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
@@ -191,6 +192,17 @@ class _PR:
     def get_labels(self):
         return list(self._labels)
 
+    def get_commits(self):
+        return _Commits(getattr(self, "_commit_messages", ("Implement the change",)))
+
+
+class _Commits(list):
+    """PyGithub PaginatedList shape: iterable plus ``totalCount``."""
+
+    def __init__(self, messages, total=None):
+        super().__init__(SimpleNamespace(commit=SimpleNamespace(message=m)) for m in messages)
+        self.totalCount = len(messages) if total is None else total
+
 
 class _Issue:
     def __init__(self, comments):
@@ -236,7 +248,14 @@ class _Requester:
         self.pages = pages if pages is not None else [[{"isResolved": True}]]
         self.calls = []
 
+    linked = ()
+
     def graphql_query(self, query, variables):
+        if "closingIssuesReferences" in query:
+            nodes = [{"number": n, "repository": {"nameWithOwner": r}} for r, n in self.linked]
+            return {}, {"data": {"repository": {"pullRequest": {
+                "closingIssuesReferences": {"totalCount": len(nodes), "nodes": nodes},
+            }}}}
         self.calls.append(variables)
         index = 0 if variables["cursor"] is None else int(variables["cursor"])
         if index >= len(self.pages):
@@ -322,7 +341,7 @@ def test_all_verifiable_checks_pass_authorizes_via_canonical_applicability():
     assert receipt["reason_codes"] == ["human-origin-attestation-required"]
     assert receipt["verified"] == [
         "transport-and-record", "native-merge-record", "file-scope",
-        "checks", "reviews", "review-threads", "lifecycle-admission",
+        "checks", "reviews", "review-threads", "closing-channels", "lifecycle-admission",
         "canonical-applicability",
     ]
     assert receipt["missing_interfaces"] == []
@@ -917,3 +936,43 @@ def test_duplicate_check_runs_downstream_dispatch_blocks_latest_failure():
     assert receipt["dispatch_checks_passed"] is False
     assert receipt["merge_authorized"] is False
     assert "checks.changed" in receipt["reason_codes"]
+
+
+# ------------------------------------------- commit / linked closing channels
+@pytest.mark.parametrize("message", [
+    "Fix parser\n\nCloses #2772",
+    "fixes Blummer92/agent-os#2772",
+    "Resolve https://github.com/Blummer92/agent-os/issues/2772 here",
+])
+def test_commit_message_closing_keyword_blocks_dispatch(message):
+    """Squash/merge/rebase all land commit text on main; GitHub closes from it."""
+    receipt = _run(pr=_PR(_commit_messages=("Prepare", message)))
+    assert receipt["merge_authorized"] is False
+    assert "pull-request.unauthorized-closing-reference" in receipt["reason_codes"]
+
+
+def test_manually_linked_issue_blocks_dispatch():
+    record = _authorized_record(None)
+    requester = _Requester()
+    requester.linked = (("Blummer92/agent-os", 2772),)
+    client = _Client(_Repo(_PR(), _comments_for(None, record)), requester=requester)
+    receipt = evaluate_merge_dispatch_applicability(
+        _transport(), repository=REPO, github_client=client, evaluated_at=NOW,
+    )
+    assert receipt["merge_authorized"] is False
+    assert "pull-request.unauthorized-closing-reference" in receipt["reason_codes"]
+
+
+@pytest.mark.parametrize("total", [251, 3])
+def test_unbounded_or_partial_commit_listing_never_proves_no_closing_keyword(total):
+    class _Partial(_PR):
+        def get_commits(self):
+            return _Commits(("one", "two"), total=total)
+    receipt = _run(pr=_Partial())
+    assert receipt["merge_authorized"] is False
+    assert receipt["reason_codes"] == ["pull-request.closing-channels-unverified"]
+
+
+def test_non_closing_commit_messages_keep_dispatch_admissible():
+    receipt = _run(pr=_PR(_commit_messages=("Part of #2772", "Refs #2772")))
+    assert receipt["status"] == "awaiting-human-attestation"

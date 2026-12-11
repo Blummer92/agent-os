@@ -26,6 +26,8 @@ from .lifecycle_mutation_authorization import (
 )
 from .lifecycle_mutation_guard import LifecycleStateSnapshot
 from .merge_authorization import (
+    MAX_CLOSING_CHANNEL_COMMITS,
+    MAX_LINKED_CLOSING_ISSUES,
     MergeAuthorizationRecord,
     MERGE_AUTHORIZATION_CURRENT_SCHEMA_VERSION,
     MergeCheckEvidence,
@@ -294,6 +296,65 @@ query ($owner: String!, $name: String!, $number: Int!, $cursor: String) {
 """
 
 
+_CLOSING_ISSUES_QUERY = """
+query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 50) {
+        totalCount
+        nodes { number repository { nameWithOwner } }
+      }
+    }
+  }
+}
+"""
+
+
+def _closing_channels(
+    github_client: Any, repository: str, pr: Any,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Collect GitHub's non-title/body issue-closing channels for one PR.
+
+    Closing keywords in commit messages close issues once the commits reach
+    the default branch, and manually linked issues close at merge. A partial
+    or unbounded read is never evidence that a channel is empty.
+    """
+    commits = pr.get_commits()
+    total = getattr(commits, "totalCount", None)
+    if type(total) is not int or total < 0 or total > MAX_CLOSING_CHANNEL_COMMITS:
+        raise ValueError("commit closing channel unbounded")
+    messages = []
+    for item in commits:
+        message = getattr(getattr(item, "commit", None), "message", None)
+        if type(message) is not str:
+            raise ValueError("commit message unavailable")
+        messages.append(message)
+    if len(messages) != total:
+        raise ValueError("commit closing channel incomplete")
+    owner, name = repository.split("/", 1)
+    _, response = github_client.requester.graphql_query(
+        _CLOSING_ISSUES_QUERY, {"owner": owner, "name": name, "number": pr.number},
+    )
+    if not isinstance(response, dict) or response.get("errors"):
+        raise ValueError("linked closing issues unavailable")
+    item = response.get("data", {}).get("repository", {}).get("pullRequest", {})
+    page = item.get("closingIssuesReferences") if isinstance(item, dict) else None
+    if (not isinstance(page, dict) or not isinstance(page.get("nodes"), list)
+            or type(page.get("totalCount")) is not int
+            or page["totalCount"] != len(page["nodes"])
+            or page["totalCount"] > MAX_LINKED_CLOSING_ISSUES):
+        raise ValueError("linked closing issues incomplete")
+    linked = []
+    for node in page["nodes"]:
+        repo = node.get("repository") if isinstance(node, dict) else None
+        number = node.get("number") if isinstance(node, dict) else None
+        owner_repo = repo.get("nameWithOwner") if isinstance(repo, dict) else None
+        if type(number) is not int or number < 1 or type(owner_repo) is not str:
+            raise ValueError("linked closing issue malformed")
+        linked.append(f"{owner_repo}#{number}")
+    return tuple(messages), tuple(linked)
+
+
 def _unresolved_review_threads(github_client: Any, repository: str, number: int) -> int:
     """Count every unresolved PR review thread from authenticated GraphQL pages.
 
@@ -523,6 +584,18 @@ def evaluate_merge_dispatch_applicability(
         verified.append("reviews")
         verified.append("review-threads")
 
+        # Commit-message and manually linked closing channels (all merge methods).
+        try:
+            commit_messages, linked_closing_issues = _closing_channels(
+                github_client, repository, pr,
+            )
+        except Exception:
+            return _receipt(**{
+                **base_kwargs,
+                "reason_codes": ["pull-request.closing-channels-unverified"],
+            })
+        verified.append("closing-channels")
+
         # Lifecycle-mutation admission binding the owner's instruction to the head.
         actor = transport.get("actor") if isinstance(transport, dict) else None
         if not isinstance(actor, str) or not actor:
@@ -600,6 +673,8 @@ def evaluate_merge_dispatch_applicability(
             pr_body=pr.body or "",
             pr_metadata_sha256=pr_metadata_fingerprint(pr.title or "", pr.body or ""),
             closure_admissions=(),
+            commit_messages=commit_messages,
+            linked_closing_issues=linked_closing_issues,
         )
         canonical = evaluate_merge_authorization_applicability(
             record, pr_evidence, evaluated_at=now_text,

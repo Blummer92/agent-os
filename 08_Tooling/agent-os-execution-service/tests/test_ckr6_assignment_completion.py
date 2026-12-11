@@ -1,0 +1,212 @@
+"""Focused fail-closed tests for the route-neutral CKR6 assignment completion."""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service.ckr6_production import assignment_completion as mod
+from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+
+REPO, ISSUE, PR = "Blummer92/agent-os", 4254, 4255
+BASE, A, B, M = "0" * 40, "a" * 40, "b" * 40, "e" * 40
+CLAIM = {
+    "workflow_id": "workflow-4267", "task_id": "stage-b-1", "owner": "system",
+    "request_id": "req-1", "repository": REPO, "pr_number": PR, "head_sha": A,
+    "issue_number": ISSUE, "assignment_id": "task-4254-direct",
+}
+ASSIGNMENT = SimpleNamespace(repository=REPO, pr_number=PR, linked_issue_numbers=(ISSUE,))
+
+
+class Transport:
+    def __init__(self):
+        self.head = B
+        self.compare = {
+            (BASE, A): {"status": "ahead", "merge_base_commit": {"sha": BASE}, "files": []},
+            (A, B): {"status": "ahead", "merge_base_commit": {"sha": A},
+                     "files": [{"filename": "src/b.py", "status": "modified"}]},
+        }
+        self.issue = {"number": ISSUE, "state": "closed", "state_reason": "completed"}
+
+    def read_pull(self, pr):
+        assert pr == PR
+        return {"head": {"sha": self.head}}
+
+    def read_base_comparison(self, base, head):
+        return self.compare.get((base, head), {"status": "diverged"})
+
+    def read_issue(self, number):
+        assert number == ISSUE
+        return dict(self.issue)
+
+
+def _outcome(**changes):
+    values = dict(
+        assignment_id="stage-b-1", repository=REPO, issue_number=ISSUE, pr_number=PR,
+        head_sha=B, event_id="qa-1",
+        candidate={"evidence_refs": [f"https://github.com/{REPO}/pull/{PR}/commits/{B}"]},
+        qa_verdict="pass", qa_evidence_id="qa-run:1.1:2")
+    values.update(changes)
+    return VerifiedEngineeringOutcome(**values)
+
+
+@pytest.fixture
+def ctx(monkeypatch):
+    task = SimpleNamespace(payload={"result": {
+        "coding_worker_base_sha": BASE, "coding_worker_files_changed": ["src/b.py"],
+        "coding_worker_result_sha": B,
+    }})
+    state = SimpleNamespace(task=task, qa=_outcome(), learning="learning-proposal-staged",
+                            audit=[], transport=Transport())
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    monkeypatch.setattr(dispatch, "require_completed_coding_task", lambda _r, _c: state.task)
+    host = SimpleNamespace(after_verified_qa=lambda _m, *, expected_outcome: state.learning)
+    state.completion = mod.AssignmentCompletion(
+        scheduler_repository=object(), scheduler_claim=dict(CLAIM),
+        task_metadata=TrustedTaskMetadata(task_id="stage-b-1", repository=REPO,
+                                          linked_issue_numbers=(ISSUE,), task_reference="stage"),
+        trusted_coder_host=host, read_verified_qa=lambda _t: state.qa,
+        transport=state.transport, audit_log=SimpleNamespace(write=state.audit.append))
+    return state
+
+
+def _proof(head=B, pr=PR):
+    return SimpleNamespace(pr_number=pr, head_sha=head)
+
+
+def _merged(**changes):
+    pull = {"number": PR, "state": "closed", "merged": True, "merge_commit_sha": M,
+            "head": {"sha": B}, "base": {"ref": "main"}}
+    pull.update(changes)
+    return pull
+
+
+def test_after_coding_happy_path_and_verdicts(ctx):
+    assert ctx.completion.after_coding(ASSIGNMENT, _proof()).state == "awaiting-governed-merge"
+    ctx.qa = _outcome(qa_verdict="fail")
+    assert ctx.completion.after_coding(ASSIGNMENT, _proof()).state == "repair-task-approval-required"
+    ctx.qa = None
+    step = ctx.completion.after_coding(ASSIGNMENT, _proof())
+    assert (step.state, step.reason) == ("qa-pending", "learning-qa-evidence-unavailable")
+
+
+@pytest.mark.parametrize("verdict", [None, "qualified", True])
+def test_missing_or_ambiguous_verdict_is_pending_never_pass(ctx, verdict):
+    ctx.qa = _outcome(qa_verdict=verdict)
+    step = ctx.completion.after_coding(ASSIGNMENT, _proof())
+    assert (step.state, step.reason) == ("qa-pending", "qa-verdict-missing")
+
+
+@pytest.mark.parametrize("change", [
+    "files", "result-sha", "renamed", "extra-file", "merge-base", "behind", "oversized",
+    "base-not-ancestor", "no-result-files",
+])
+def test_published_commit_must_be_exactly_the_verified_worker_output(ctx, change):
+    delta = ctx.transport.compare[(A, B)]
+    result = ctx.task.payload["result"]
+    if change == "files":
+        result["coding_worker_files_changed"] = ["src/a.py"]
+    elif change == "result-sha":
+        result["coding_worker_result_sha"] = "c" * 40
+    elif change == "renamed":
+        delta["files"][0]["status"] = "renamed"
+    elif change == "extra-file":
+        delta["files"].append({"filename": "src/other.py", "status": "added"})
+    elif change == "merge-base":
+        delta["merge_base_commit"] = {"sha": BASE}
+    elif change == "behind":
+        delta["status"] = "diverged"
+    elif change == "oversized":
+        delta["files"] = [{"filename": f"f{i}", "status": "modified"} for i in range(300)]
+        result["coding_worker_files_changed"] = [f"f{i}" for i in range(300)]
+    elif change == "base-not-ancestor":
+        ctx.transport.compare[(BASE, A)] = {"status": "diverged"}
+    elif change == "no-result-files":
+        result["coding_worker_files_changed"] = []
+    assert ctx.completion.after_coding(ASSIGNMENT, _proof()).state == "coding-output-unattributed"
+
+
+def test_unsettled_foreign_or_unpublished_coding_is_not_continued(ctx):
+    assert ctx.completion.after_coding(ASSIGNMENT, _proof(head=A)).state == "coding-output-unpublished"
+    assert ctx.completion.after_coding(ASSIGNMENT, _proof(pr=PR + 1)) is None
+    other = SimpleNamespace(repository=REPO, pr_number=PR, linked_issue_numbers=(ISSUE + 1,))
+    assert ctx.completion.after_coding(other, _proof()) is None
+    ctx.task = None
+    assert ctx.completion.after_coding(ASSIGNMENT, _proof()) is None
+
+
+def test_terminal_requires_merged_qa_pass_staged_learning_and_closed_issue(ctx):
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == "terminal-completed" and ctx.audit == [step.terminal]
+    record = step.terminal
+    assert record["terminal_id"] == mod.terminal_id(REPO, PR, M)
+    assert record["qa_evidence_id"] == "qa-run:1.1:2"
+    assert ctx.completion.terminal(ASSIGNMENT, _merged()).terminal == record  # stable identity
+
+
+@pytest.mark.parametrize("pull, state", [
+    ({"merged": False, "merge_commit_sha": None}, "pr-closed-unmerged"),
+    ({"base": {"ref": "release"}}, "merged-evidence-invalid"),
+    ({"merge_commit_sha": "short"}, "merged-evidence-invalid"),
+])
+def test_terminal_refuses_unmerged_or_malformed_merges(ctx, pull, state):
+    assert ctx.completion.terminal(ASSIGNMENT, _merged(**pull)).state == state
+    assert ctx.audit == []
+
+
+def test_open_or_foreign_pull_is_not_terminal(ctx):
+    assert ctx.completion.terminal(ASSIGNMENT, _merged(state="open")) is None
+    assert ctx.completion.terminal(ASSIGNMENT, _merged(number=PR + 1)) is None
+
+
+@pytest.mark.parametrize("setup, state", [
+    ("qa-fail", "merged-qa-not-passed"),
+    ("qa-missing", "merged-qa-unverified"),
+    ("qa-other-head", "merged-qa-unverified"),
+    ("task-unsettled", "merged-coding-unsettled"),
+    ("learning", "learning-pending"),
+    ("issue-open", "merged-closure-pending"),
+    ("issue-is-pr", "merged-evidence-invalid"),
+])
+def test_terminal_never_retires_before_every_obligation(ctx, setup, state):
+    if setup == "qa-fail":
+        ctx.qa = _outcome(qa_verdict="fail")
+    elif setup == "qa-missing":
+        ctx.qa = None
+    elif setup == "qa-other-head":
+        ctx.qa = _outcome(head_sha=A)
+    elif setup == "task-unsettled":
+        ctx.task = None
+    elif setup == "learning":
+        ctx.learning = "learning-stage-unconfirmed"
+    elif setup == "issue-open":
+        ctx.transport.issue["state"] = "open"
+    elif setup == "issue-is-pr":
+        ctx.transport.issue["pull_request"] = {}
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == state and step.terminal is None and ctx.audit == []
+
+
+@pytest.mark.parametrize("reason, state", [
+    ("not_planned", "terminal-closed-not_planned"), (None, "terminal-closed-unspecified"),
+])
+def test_non_completed_closure_is_a_distinct_terminal(ctx, reason, state):
+    ctx.transport.issue["state_reason"] = reason
+    assert ctx.completion.terminal(ASSIGNMENT, _merged()).state == state
+
+
+@pytest.mark.parametrize("change", [
+    {"task_id": "other"}, {"linked_issue_numbers": (ISSUE + 1,)},
+])
+def test_bindings_must_match_the_original_claim(change):
+    values = dict(task_id="stage-b-1", repository=REPO, linked_issue_numbers=(ISSUE,),
+                  task_reference="stage")
+    values.update(change)
+    with pytest.raises(ValueError, match="completion-bindings-invalid"):
+        mod.AssignmentCompletion(
+            scheduler_repository=object(), scheduler_claim=dict(CLAIM),
+            task_metadata=TrustedTaskMetadata(**values),
+            trusted_coder_host=SimpleNamespace(after_verified_qa=lambda *_a, **_k: None),
+            read_verified_qa=lambda _t: None, transport=Transport(),
+            audit_log=SimpleNamespace(write=lambda _r: None))
