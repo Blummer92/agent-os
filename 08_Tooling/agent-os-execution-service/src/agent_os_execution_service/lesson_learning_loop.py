@@ -50,7 +50,6 @@ from .ckr6_github_reader import (
 )
 from .lesson_publication_review import (
     MAX_EXISTING_LESSONS,
-    MAX_TRUSTED_EXISTING_LESSONS,
     CandidateLesson,
     ExistingLessonSummary,
     review_lesson_candidate,
@@ -185,11 +184,7 @@ def parse_existing_lessons(payload: Mapping[str, Any]) -> tuple[tuple[ExistingLe
     raw = payload.get("existing_lessons")
     if raw is None:
         return (), False
-    return _parse_existing_rows(raw, MAX_EXISTING_LESSONS), complete
-
-
-def _parse_existing_rows(raw: object, limit: int) -> tuple[ExistingLessonSummary, ...]:
-    if type(raw) is not list or len(raw) > limit:
+    if type(raw) is not list or len(raw) > MAX_EXISTING_LESSONS:
         raise ValueError("candidate existing_lessons must be a bounded list")
     parsed = []
     for item in raw:
@@ -208,18 +203,13 @@ def _parse_existing_rows(raw: object, limit: int) -> tuple[ExistingLessonSummary
             canonical_github_refs=_refs(item.get("canonical_github_refs"), "existing canonical_github_refs"),
             archived=archived,
         ))
-    return tuple(parsed)
+    return tuple(parsed), complete
 
 
-def capture_lesson_candidate(
-    payload: Mapping[str, Any],
-    *,
-    read_trusted_existing: Callable[[], tuple[list[dict], bool]] | None = None,
-) -> dict[str, object]:
-    """CKR5 projection and review. Only the protected host supplies a catalogue reader."""
+def capture_lesson_candidate(payload: Mapping[str, Any]) -> dict[str, object]:
+    """Producer -> CKR5 -> projection -> reviewable catalog draft. Writes nothing."""
     outcome = parse_candidate(payload)
-    existing, existing_complete = (parse_existing_lessons(payload)
-                                   if read_trusted_existing is None else ((), False))
+    existing, existing_complete = parse_existing_lessons(payload)
     diagnosis = _optional_text(payload.get("root_cause_or_diagnosis"), "root_cause_or_diagnosis")
     produced = normalize_learning_outcome(outcome)
     if produced.disposition is not ProducerDisposition.CKR5_CANDIDATE or produced.observation is None:
@@ -255,13 +245,8 @@ def capture_lesson_candidate(
         name for name in ("Area", "Learning Type", "Source Link")
         if name not in descriptive
     ]
-    # Don't read Notion for non-reusable findings, or for drafts too large to publish.
-    # This host-only callback is not accepted in the public candidate envelope.
-    if read_trusted_existing is not None and not over:
-        rows, complete = read_trusted_existing()
-        if complete is True:
-            existing = _parse_existing_rows(rows, MAX_TRUSTED_EXISTING_LESSONS)
-            existing_complete = True
+    # Pre-catalog quality/duplicate review against caller-supplied verified existing
+    # lessons. Advisory and authority-false; without a complete verified set it holds.
     review = review_lesson_candidate(
         CandidateLesson(
             title=record.title,
@@ -272,7 +257,6 @@ def capture_lesson_candidate(
         ),
         existing,
         existing_set_complete=existing_complete,
-        trusted_catalogue=read_trusted_existing is not None,
     )
     return {
         "status": learned.disposition.value,

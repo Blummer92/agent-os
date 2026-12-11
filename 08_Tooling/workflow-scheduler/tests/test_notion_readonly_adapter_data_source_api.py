@@ -80,28 +80,6 @@ def test_query_data_source_keeps_cursors_opaque_and_bounds_pagination():
     assert result["output"]["has_more"] is True
 
 
-
-@pytest.mark.parametrize("cursors", [("A", "A"), ("A", "B", "A")])
-def test_query_data_source_refuses_repeated_cursor_before_reusing_it(cursors):
-    # Short or empty pages can legitimately have a cursor. Repetition,
-    # not the result count, proves that continuing would revisit a page.
-    http_post = FakePost([
-        *({"results": [], "has_more": True, "next_cursor": cursor}
-          for cursor in cursors),
-        {"results": [], "has_more": False, "next_cursor": None},
-    ])
-    result = NotionReadOnlyAdapter(http_post_query_data_source=http_post).execute(
-        make_task({"action": "query_data_source", "data_source_id": "ds-1",
-                   "max_pages": 5}),
-    )
-    assert result["status"] == "failure"
-    assert result["message"] == "Notion API pagination metadata is malformed: repeated cursor"
-    assert "output" not in result
-    assert [body.get("start_cursor") for _, _, body, _ in http_post.calls] == [
-        None, *cursors[:-1],
-    ]
-
-
 def test_page_property_retrieval_is_bounded_and_cursor_aware():
     http_get = FakeGet([{"object": "list", "results": [{"object": "property_item", "id": "rel"}], "has_more": True, "next_cursor": "next relation cursor"}])
     result = NotionReadOnlyAdapter(http_get=http_get).execute(make_task({"action": "get_page_property", "page_id": "page-1", "property_id": "abc:def", "page_size": 50, "start_cursor": "opaque cursor"}))

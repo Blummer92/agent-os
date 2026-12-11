@@ -139,7 +139,7 @@ MAX_PREFLIGHT_READS = 32
 # incomplete, or malformed fails closed with the existing reason codes and
 # admits nothing.
 SNAPSHOT_PAGE_SIZE = 100
-SNAPSHOT_MAX_PAGES = MAX_PREFLIGHT_READS  # One budget; no separate five-page ceiling.
+SNAPSHOT_MAX_PAGES = 5
 SNAPSHOT_MAX_ROWS = SNAPSHOT_PAGE_SIZE * SNAPSHOT_MAX_PAGES
 _READ_BUDGET_MESSAGE = "preflight read budget exceeded"
 _SANITIZED_PROVIDER_REASON_RE = re.compile(r"^notion-[a-z0-9-]{1,72}$")
@@ -438,7 +438,7 @@ def orchestrate_lesson_retrieval(
         return consume_lesson_preflight(request, (), retrieval_available=False)
 
     current_request = request
-    accumulated: dict[LessonRecordEvidence, None] = {}
+    accumulated: list[LessonRecordEvidence] = []
     refused_applicability: set[str] = set()
     observed_rows = 0
     normalized_rows = 0
@@ -472,7 +472,7 @@ def orchestrate_lesson_retrieval(
         diagnostics["selection_basis"] = basis.basis
         diagnostics["best_bucket_tied_identities"] = basis.tied_identities
         if basis.basis == "no-relevant-signal":
-            diagnostics.update(_relevance_miss_counters(current_request, tuple(accumulated)))
+            diagnostics.update(_relevance_miss_counters(current_request, accumulated))
         if incomplete_reason_code is not None:
             diagnostics["incomplete_reason_code"] = incomplete_reason_code
             diagnostics["terminal_query_bucket"] = terminal_query_bucket
@@ -566,8 +566,8 @@ def orchestrate_lesson_retrieval(
             if isinstance(normalized, LessonRecordEvidence):
                 _require_known_identity(normalized.lesson_id, expected_numbers)
                 normalized_rows += 1
-                # Preserve first-observed order and distinct conflicting records.
-                accumulated.setdefault(normalized, None)
+                if normalized not in accumulated:
+                    accumulated.append(normalized)
             else:
                 skipped[normalized.reason] += 1
                 if (identity := _applicability_refused_identity(normalized)) is not None:
@@ -584,7 +584,7 @@ def orchestrate_lesson_retrieval(
             current_request = record_retrieval_attempt(
                 current_request, RetrievalEscalation.KNOWN_REFERENCE
             )
-            usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
+            usable = _without_refused_applicability(accumulated, refused_applicability)
             bounded, rank_order = _bound_relevant_lessons_with_order(
                 current_request, usable
             )
@@ -629,7 +629,7 @@ def orchestrate_lesson_retrieval(
         return with_diagnostics(_unavailable_result(current_request, exc), NOT_EVALUATED)
 
     accumulate(snapshot_rows)
-    usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
+    usable = _without_refused_applicability(accumulated, refused_applicability)
     bounded, rank_order = _bound_relevant_lessons_with_order(
         current_request, usable
     )

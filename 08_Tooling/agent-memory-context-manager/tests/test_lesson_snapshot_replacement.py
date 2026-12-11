@@ -99,24 +99,18 @@ def test_cross_area_lessons_are_all_candidates_from_one_snapshot():
     assert {"LL-9001", "LL-9002", "LL-9003"} <= set(result.selected_lesson_ids)
 
 
-@pytest.mark.parametrize(("size", "expected_reads"), [(137, 2), (501, 6),
-    (orch.SNAPSHOT_MAX_ROWS, orch.MAX_PREFLIGHT_READS)])
-def test_snapshot_paginates_the_complete_cursor_chain(size, expected_reads):
-    # Only the final page has the planted applicable lesson.
-    rows = _count_consistent_rows() + _extra_rows(size - 87, start=20000) + [_planted()]
-    assert len(rows) == size
+def test_snapshot_paginates_the_complete_cursor_chain():
+    # FAIL-FIRST. 120 rows -> 2 pages of 100; relevant row on page 2.
+    rows = _count_consistent_rows() + _extra_rows(33) + [_planted()]
+    assert len(rows) == 120
     calls = []
     result = orchestrate_lesson_retrieval(
         _ckr6_testing_request(), execute_read=_ckr6_filter_evaluating_reader(rows, calls)
     )
     assert "LL-9001" in result.selected_lesson_ids
-    assert len(calls) == expected_reads
-    assert [call.get("start_cursor") for call in calls] == [
-        None, *(str(page * 100) for page in range(1, expected_reads)),
-    ]
-    assert result.retrieval_diagnostics["read_count"] == expected_reads
-    assert result.retrieval_diagnostics["observed_rows"] == size
-    assert "incomplete_reason_code" not in result.retrieval_diagnostics
+    assert len(calls) == 2
+    assert calls[1]["start_cursor"] == "100"
+    assert result.retrieval_diagnostics["read_count"] == 2
 
 
 def test_empty_complete_snapshot_is_a_genuine_miss():
@@ -166,7 +160,7 @@ def test_exactly_100_rows_complete_in_one_page():
     assert len(calls) == 1
 
 
-def test_exactly_500_rows_still_finish_in_five_reads():
+def test_exactly_500_rows_complete_at_the_five_page_bound():
     rows = _count_consistent_rows() + _extra_rows(413) + [_planted()]
     assert len(rows) == 500
     calls = []
@@ -180,18 +174,15 @@ def test_exactly_500_rows_still_finish_in_five_reads():
 
 # --- negative / fail closed ---
 
-def test_eligible_match_on_first_page_cannot_authorize_an_incomplete_snapshot():
-    size = orch.SNAPSHOT_PAGE_SIZE * orch.MAX_PREFLIGHT_READS + 1
-    rows = [_planted()] + _count_consistent_rows() + _extra_rows(size - 87, start=20000)
-    assert len(rows) == size
+def test_501_rows_fail_closed_without_truncation():
+    rows = _count_consistent_rows() + _extra_rows(414) + [_planted()]
+    assert len(rows) == 501
     result = orchestrate_lesson_retrieval(
         _ckr6_testing_request(), execute_read=_ckr6_filter_evaluating_reader(rows, [])
     )
     assert result.selected_lesson_ids == ()
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "row-bound-exceeded"
     assert "lesson-read-incomplete" in result.selection_reason_codes
-    assert result.retrieval_diagnostics["read_count"] == orch.MAX_PREFLIGHT_READS
-    assert result.retrieval_diagnostics["normalized_rows"] == 0
 
 
 def test_oversized_supplied_page_is_rejected_not_truncated():

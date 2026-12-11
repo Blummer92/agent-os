@@ -1,10 +1,11 @@
 # CKR6 issue #4254 — direct autonomy under one owner authorization
 
-**Status (2026-12-08): protected admission works in local simulation. The
-keyless mutation gate and authoritative Validation Gate are not connected to
-protected completion.** Not deployed or hosted-qualified. PR #4255 stays a
-Draft. No workflow permission, ruleset, credential or merge/closure authority
-changes.
+**Status (2026-12-11): Draft PR #4306 provides source-only completion and
+terminal reconciliation; protected hosted acceptance and deployment remain
+unverified.** The keyless mutation gate and authoritative Validation Gate are
+not yet connected to protected completion. This PR does not change workflow
+permissions, workflow definitions, rulesets, credentials, or merge/closure
+authority.
 
 ## Responsibility owners (one each)
 
@@ -111,6 +112,8 @@ existing required check.
      `fail` (there is no repair loop).
 10. **Terminal reconciliation.** For a closed PR the sweep derives:
     - `pr-closed-unmerged`;
+    - `merged-evidence-invalid` or `merged-coding-unsettled`;
+    - `merged-coding-unattributed` or `merged-qa-unverified`;
     - `merged-qa-not-passed`;
     - `learning-pending`;
     - `merged-closure-pending`;
@@ -131,8 +134,9 @@ existing required check.
 ## Remaining external blockers (hosted autonomy is NOT claimed)
 
 1. **Authorization** — items 1 and 2 above.
-2. **Excluded-surface approval** — this change edits three workflows and the
-   Validation Gate script. The trusted status publisher will not self-certify it.
+2. **Excluded-surface approval** — any later changes to workflows,
+   Validation Gate or protected ruleset require separate owner authorization.
+   This source PR does not modify those excluded surfaces.
 3. **Trusted runner** — runner group restricted to the producer workflow at
    `refs/heads/main`, label `agent-os-ckr6-trusted`, with the protected state
    volume, 0600 key files and the installed runtime.

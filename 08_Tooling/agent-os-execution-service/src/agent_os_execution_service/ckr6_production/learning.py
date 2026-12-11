@@ -190,7 +190,11 @@ class EngineeringLearningIntake:
             # asserts about the existing set.
             candidate.pop("existing_lessons", None)
             candidate.pop("existing_set_complete", None)
-            qualified = capture_lesson_candidate(candidate, read_trusted_existing=self._trusted_existing)
+            existing, complete = self._trusted_existing()
+            if complete:
+                candidate["existing_lessons"] = existing
+                candidate["existing_set_complete"] = True
+            qualified = capture_lesson_candidate(candidate)
             if self.read_verified(metadata.task_id) != outcome:
                 return "learning-evidence-changed"
             proposal = qualified.get("lesson_proposal")

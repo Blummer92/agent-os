@@ -32,10 +32,11 @@ with guidance and guardrail swapped, an identical title or root cause with diffe
 guidance, and a candidate that is only a fragment of a long existing guidance. The
 writer's exact-title and Lesson-ID checks still apply at write time.
 
-Scope of ``existing_set_complete``: public candidate envelopes still carry
-at most 25 caller-supplied summaries. A protected host can supply a separate
-whole-source snapshot through the canonical paginated reader. Any incomplete
-scan holds the candidate, and lexical comparison never authorizes publication.
+Scope of ``existing_set_complete``: the caller's bounded, candidate-relevant read was
+not truncated. It does not mean "all of Notion": the database holds far more lessons
+than the 25-lesson bound, and one ingress request (16 KB) carries roughly 6 (maximum-size
+entries) to 25 (short entries) lessons, about 15 at ~1 KB each. Lessons outside the
+supplied set are not compared.
 """
 
 from __future__ import annotations
@@ -45,8 +46,7 @@ import unicodedata
 from dataclasses import dataclass
 from enum import Enum
 
-MAX_EXISTING_LESSONS = 25  # Caller-supplied request budget.
-MAX_TRUSTED_EXISTING_LESSONS = 2000  # Canonical adapter maximum, not a retrieval target.
+MAX_EXISTING_LESSONS = 25
 MAX_REFS = 20
 MAX_FIELD_CHARS = 1024
 MIN_GUIDANCE_TOKENS = 4
@@ -177,7 +177,6 @@ def review_lesson_candidate(
     existing_lessons: tuple[ExistingLessonSummary, ...],
     *,
     existing_set_complete: bool,
-    trusted_catalogue: bool = False,
 ) -> PublicationReview:
     """Classify a candidate against verified existing lessons; never authorizes anything."""
     if type(candidate) is not CandidateLesson:
@@ -208,8 +207,7 @@ def review_lesson_candidate(
     # 2. Bounds: never truncate to fit, never authorize on truncated text.
     if any(len(value) > MAX_FIELD_CHARS for value in fields) or len(candidate.canonical_github_refs) > MAX_REFS:
         return _review(PublicationVerdict.HUMAN_REVIEW, ["candidate-text-over-bound"])
-    limit = MAX_TRUSTED_EXISTING_LESSONS if trusted_catalogue is True else MAX_EXISTING_LESSONS
-    if len(existing_lessons) > limit:
+    if len(existing_lessons) > MAX_EXISTING_LESSONS:
         return _review(PublicationVerdict.HUMAN_REVIEW, ["existing-lesson-budget-exceeded"])
     if not existing_set_complete:
         return _review(PublicationVerdict.HUMAN_REVIEW, ["existing-set-incomplete"])

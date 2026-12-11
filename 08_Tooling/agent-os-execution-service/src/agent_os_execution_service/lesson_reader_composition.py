@@ -21,16 +21,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Mapping
-from unicodedata import category
 from uuid import uuid4
 
 from agent_memory_context_manager.lesson_activation_bridge import (
-    _AREA_PROPERTY,
-    _LESSON_ID_PROPERTY,
-    _TITLE_PROPERTY,
-    _rich_text_or_unique_id,
-    _select_name,
-    _title_text,
     build_known_reference_query,
     normalize_lesson_row,
 )
@@ -248,92 +241,6 @@ def build_lesson_read_executor(
     ).execute_read
 
 
-@dataclass(frozen=True)
-class LessonCategoryHit:
-    """Display metadata only; never CKR6 selection or CKR5 catalogue evidence."""
-
-    lesson_id: str
-    title: str
-    area: str
-
-
-def _complete_lesson_rows(raw: object, *, max_results: int) -> list[Any] | None:
-    if (
-        not isinstance(raw, Mapping)
-        or raw.get("has_more") is not False
-        or raw.get("next_cursor") is not None
-        or type(rows := raw.get("results")) is not list
-        or len(rows) > max_results
-    ):
-        return None
-    return rows
-
-
-def _lesson_page(row: object) -> bool:
-    return (
-        isinstance(row, Mapping)
-        and row.get("object") == "page"
-        and row.get("archived", False) is False
-        and row.get("in_trash", False) is False
-    )
-
-
-def preview_lessons_by_area(
-    *areas: str, execute_read: ReadExecutor | None = None,
-) -> tuple[LessonCategoryHit, ...]:
-    """Browse exact Notion Area labels, e.g. Testing OR Governance.
-
-    Use an explicit area selection, not task prose. New labels need no code
-    changes for browsing. No preview result is an applicability decision,
-    complete-catalogue result, or grant. A partial preview raises rather than
-    masquerading as an empty search. The canonical reader owns pagination.
-    """
-    if not 1 <= len(areas) <= 16 or any(
-        type(area) is not str
-        or not 1 <= len(area) <= 100
-        or area != area.strip()
-        or any(category(char).startswith("C") for char in area)
-        for area in areas
-    ):
-        raise ValueError("choose 1 to 16 exact Notion Area labels")
-    selected = tuple(dict.fromkeys(areas))
-    filters = [
-        {"property": _AREA_PROPERTY, "select": {"equals": area}} for area in selected
-    ]
-    page_size, max_pages = 100, 20
-    max_results = page_size * max_pages
-    read = execute_read if execute_read is not None else build_lesson_read_executor()
-    if read is None:
-        raise LessonReadUnavailableError("category-preview-reader-unavailable")
-    # Do not pass task details, source overrides, or arbitrary query objects.
-    raw = read({
-        "filter": filters[0] if len(filters) == 1 else {"or": filters},
-        "page_size": page_size,
-        "max_pages": max_pages,
-        "max_results": max_results,
-    })
-    rows = _complete_lesson_rows(raw, max_results=max_results)
-    if rows is None:
-        raise LessonReadUnavailableError("category-preview-incomplete")
-    hits: dict[str, LessonCategoryHit] = {}
-    for row in rows:
-        if not _lesson_page(row) or not isinstance(props := row.get("properties"), Mapping):
-            raise LessonReadUnavailableError("category-preview-invalid-row")
-        lesson_id = _rich_text_or_unique_id(props.get(_LESSON_ID_PROPERTY))
-        title = _title_text(props.get(_TITLE_PROPERTY))
-        area_property = props.get(_AREA_PROPERTY)
-        area = _select_name(area_property)
-        if (
-            lesson_id is None or not _SELECTED_LESSON_ID.fullmatch(lesson_id)
-            or title is None or area is None or area not in selected
-            or area_property.get("type") != "select"
-            or lesson_id in hits
-        ):
-            raise LessonReadUnavailableError("category-preview-invalid-row")
-        hits[lesson_id] = LessonCategoryHit(lesson_id, title, area)
-    return tuple(hits.values())
-
-
 def validate_selected_lesson_rows(lesson_id: str, rows: object) -> LessonRecordEvidence | None:
     """Accept an empty result or exactly one active page for this selected ID."""
     if type(rows) not in (list, tuple):
@@ -398,8 +305,10 @@ def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLesso
 class BoundedExistingLessonCatalogue:
     """Host-only, read-only catalogue evidence for CKR5 duplicate review.
 
-    The canonical adapter follows provider cursors, stopping at the terminal
-    page or its safety budget. A partial or malformed scan cannot prove novelty.
+    A whole-data-source snapshot is marked complete ONLY when it fits the
+    existing 25-record review budget. Larger, malformed, paginated, or
+    inaccessible corpora hold their candidates for human review. This
+    intentionally never mistakes a truncated query for a complete set.
     """
 
     _execute_read: ReadExecutor
@@ -411,20 +320,28 @@ class BoundedExistingLessonCatalogue:
     def __call__(self) -> tuple[list[dict[str, Any]], bool]:
         from agent_memory_context_manager.lesson_activation_bridge import normalize_lesson_row
         from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
-        from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS
+        from .lesson_publication_review import MAX_EXISTING_LESSONS
 
         try:
-            # Use the canonical pagination loop; short pages can still carry a cursor.
+            # Read one additional row so the review bound cannot silently
+            # discard a duplicate. Never use offset-based pagination guesses.
+            limit = MAX_EXISTING_LESSONS + 1
             raw = self._execute_read({
-                "page_size": 100, "max_pages": 20, "max_results": MAX_TRUSTED_EXISTING_LESSONS,
+                "page_size": limit, "max_pages": 1, "max_results": limit,
             })
-            rows = _complete_lesson_rows(raw, max_results=MAX_TRUSTED_EXISTING_LESSONS)
-            if rows is None:
+            if (not isinstance(raw, Mapping)
+                    or raw.get("has_more") is not False
+                    or raw.get("next_cursor") is not None
+                    or type(raw.get("results")) is not list
+                    or len(raw["results"]) > MAX_EXISTING_LESSONS):
                 return [], False
             output = []
             seen = set()
-            for row in rows:
-                if not _lesson_page(row):
+            for row in raw["results"]:
+                if (not isinstance(row, Mapping)
+                        or row.get("object") != "page"
+                        or row.get("archived", False) is not False
+                        or row.get("in_trash", False) is not False):
                     return [], False
                 lesson = normalize_lesson_row(row)
                 if (type(lesson) is not LessonRecordEvidence
@@ -455,8 +372,6 @@ __all__ = [
     "LessonReadRouteResolution",
     "LessonReadRouteStatus",
     "LessonReadUnavailableError",
-    "LessonCategoryHit",
-    "preview_lessons_by_area",
     "SelectedLessonRowReader",
     "BoundedExistingLessonCatalogue",
     "bind_existing_lesson_catalogue",
