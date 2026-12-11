@@ -1,0 +1,120 @@
+"""Adversarial tests for independently authenticated QA evidence (offline)."""
+from __future__ import annotations
+
+from copy import deepcopy
+import hashlib
+import hmac
+import json
+
+import pytest
+
+from agent_os_execution_service.ckr6_production.qa_attestation import (
+    AuthenticatedQAOutcomeReader, qa_outcome_schema_version,
+)
+
+REPO = "Blummer92/agent-os"
+SHA = "a" * 40
+KEY = b"protected-independent-qa-secret-only" * 2
+TASK = "task-4294"
+PR = 4294
+REF = f"https://github.com/{REPO}/pull/{PR}/commits/{SHA}"
+
+
+def signed(payload):
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                      allow_nan=False).encode()
+    return {"payload": deepcopy(payload), "mac": hmac.new(KEY, body, hashlib.sha256).hexdigest()}
+
+
+def evidence():
+    return {
+        "schema_version": qa_outcome_schema_version(),
+        "assignment_id": TASK, "repository": REPO, "issue_number": 4267,
+        "pr_number": PR, "head_sha": SHA, "event_id": "independent-qa-1",
+        "qa_workflow_id": 123, "qa_run_id": 456, "qa_run_attempt": 1,
+        "qa_job_id": 789,
+        "candidate": {"evidence_refs": [REF], "reusable_rule_proven": False},
+    }
+
+
+def ports():
+    value = signed(evidence())
+    store = {"signed": value, "head": SHA}
+    run = {"id": 456, "workflow_id": 123, "run_attempt": 1,
+           "head_sha": SHA, "repository": REPO, "status": "completed",
+           "conclusion": "success"}
+    job = {"id": 789, "run_id": 456, "name": "Independent QA",
+           "status": "completed", "conclusion": "success"}
+    state = {"run": run, "job": job, "store": store}
+    reader = AuthenticatedQAOutcomeReader(
+        read_signed_record=lambda _: deepcopy(store["signed"]),
+        read_run=lambda _: deepcopy(state["run"]),
+        read_job=lambda _: deepcopy(state["job"]),
+        read_current_head=lambda _: store["head"], qa_key=KEY,
+        trusted_workflow_id=123, trusted_job_name="Independent QA",
+        expected_repository=REPO,
+    )
+    return reader, state
+
+
+def test_authenticated_independent_qa_result_requires_exact_run_and_job():
+    reader, state = ports()
+    outcome = reader(TASK)
+    assert outcome is not None
+    assert outcome.assignment_id == TASK
+    assert outcome.head_sha == SHA
+    assert outcome.candidate["evidence_refs"] == [REF]
+
+
+@pytest.mark.parametrize("field, replacement", [
+    ("head_sha", "b" * 40),
+    ("qa_workflow_id", 555),
+    ("qa_run_id", 444),
+    ("qa_run_attempt", 2),
+    ("qa_job_id", 999),
+    ("schema_version", "untrusted"),
+    ("repository", "attacker/repo"),
+    ("event_id", ""),
+    ("assignment_id", "other"),
+    ("candidate", {"evidence_refs": []}),
+])
+def test_forged_or_rebound_qa_evidence_is_refused(field, replacement):
+    reader, state = ports()
+    modified = deepcopy(state["store"]["signed"]["payload"])
+    modified[field] = replacement
+    state["store"]["signed"] = signed(modified)
+    assert reader(TASK) is None
+
+
+def test_modified_worker_payload_without_valid_producer_mac_is_refused():
+    reader, state = ports()
+    state["store"]["signed"]["payload"]["candidate"]["reusable_rule_proven"] = True
+    assert reader(TASK) is None
+
+
+@pytest.mark.parametrize("kind,key,value", [
+    ("run", "conclusion", "failure"), ("run", "head_sha", "b" * 40),
+    ("run", "run_attempt", 2), ("run", "workflow_id", 999),
+    ("job", "conclusion", "failure"), ("job", "name", "Implementer"),
+    ("job", "run_id", 999), ("job", "status", "in_progress"),
+])
+def test_independent_run_or_job_readback_refusal(kind, key, value):
+    reader, state = ports()
+    state[kind][key] = value
+    assert reader(TASK) is None
+
+
+def test_pr_head_change_refuses_even_intact_qa_attestation():
+    reader, state = ports()
+    state["store"]["head"] = "b" * 40
+    assert reader(TASK) is None
+
+
+def test_producer_secret_and_trusted_ports_are_required():
+    with pytest.raises(ValueError, match="independent-qa-source-unconfigured"):
+        AuthenticatedQAOutcomeReader(
+            read_signed_record=lambda _: {}, read_run=lambda _: {},
+            read_job=lambda _: {}, read_current_head=lambda _: SHA,
+            qa_key=b"short", trusted_workflow_id=123,
+            trusted_job_name="Independent QA", expected_repository=REPO,
+        )
