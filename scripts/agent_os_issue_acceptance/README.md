@@ -270,12 +270,20 @@ blocks with `pull-request.unauthorized-closing-reference` under every merge
 method. The live dispatch path collects both channels completely or refuses to
 merge. The dispatch receipt binds exact non-closing `commit_title` and
 `commit_message` values in `human_origin_attestation.binding.merge_message`.
-The external native merge executor must pass both values explicitly, validate
-them against the fresh receipt with `require_bound_merge_message`, and include
-them in the one-time human approval binding. GitHub's default merge message
-is not proof of compliance. This repository only produces admission evidence:
-until the connected executor enforces the binding at the actual merge call,
-that external enforcement remains independently unverified.
+The repository now provides `governed_merge_executor.execute_governed_merge`
+as the only repository-owned native merge call boundary. It takes **trusted,
+host-installed** fresh evaluator, per-invocation human approval-card and
+GitHub merge adapters. It re-evaluates after the card, always sends the
+exact non-closing title/body and `expected_head_sha` together, and never
+retries an ambiguous write. The caller cannot supply different merge text.
+Rebase is refused by this boundary because GitHub does not guarantee its
+custom merge-commit text. The GitHub default message is never trusted.
+
+**Deployment requirement:** the external ChatGPT GitHub connector is not
+rewired by adding repository source. The protected host must route every
+governed native merge through this function and exclude any bypass path
+before this boundary can be independently declared enforced in production.
+The read-only merge-admission workflow still never performs a merge.
 
 ## Issue-comment mutation readback
 
