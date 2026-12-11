@@ -598,9 +598,13 @@ def merged_pr_lifecycle_snapshot(
         or pull.get("state") != "closed"
         or pull.get("merged") is not True
         or type(merge_commit) is not str
-        or len(merge_commit) != 40
+        or re.fullmatch(r"[0-9a-f]{40}", merge_commit) is None
         or type(head) is not dict
+        or type(head.get("sha")) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", head["sha"]) is None
         or type(base) is not dict
+        or type(base.get("sha")) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", base["sha"]) is None
         or base.get("ref") != "main"
         or type(base.get("repo")) is not dict
         or base["repo"].get("full_name") != repository
