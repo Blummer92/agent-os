@@ -47,6 +47,14 @@ native ChatGPT tool hook. Do not claim the GitHub MCP tool is exclusive or
 that the landing-only mutation gate prevents earlier writes. Do not
 introduce a ChatGPT host, custom MCP server, Claude, or Pilot.
 
+### Before opening a Draft through GitHub MCP (#3722)
+
+For an issue-backed Draft, use the current [PR template](../.github/PULL_REQUEST_TEMPLATE.md) and existing primary-PR creation admission. Resolve one current primary issue and refuse a missing or ambiguous primary claim. Put the verified issue on its own `Part of #N` line; keep historical references informational. Reuse the single active primary PR when admission says to reuse it. The separately authorized exact-file Draft route is unchanged; do not invent an issue link for it.
+
+Before calling GitHub MCP to create the Draft, run the existing [Variant B report-only preflight](https://github.com/Blummer92/agent-os/issues/3722#issuecomment-6389474268) on the exact proposed title, body and changed-file evidence. Do not rely on the CLI exit code alone: explicitly refuse unresolved primary linkage, any GitHub-effective closing reference in a non-closing Draft's title or body, missing required report fields, or a failed policy check. Reuse the canonical closing detector and report checks. Do not rewrite genuine policy failures into a pass or claim tests or QA that did not run.
+
+Revalidate the approved head, base, primary issue, and exact title/body after the checks; if any changed, stop and recheck. Call the existing GitHub MCP create operation once with `draft: true`, and read back the new PR's Draft state, head, base, and body. If the write outcome is uncertain, reconcile by readback before considering another create. If the preflight is unavailable or fails, do not call create. This is an Orchestrator caller rule, not a native GitHub MCP hook. Existing Actions checks remain unchanged.
+
 ## Canonical Role
 ChatGPT-facing implementation router for Agent OS.
 
