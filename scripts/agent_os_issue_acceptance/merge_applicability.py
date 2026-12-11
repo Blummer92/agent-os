@@ -45,6 +45,36 @@ from .merge_authorization_source import (
     reacquire_merge_authorization_source,
 )
 
+def _bound_merge_message(pr_number: int, head_sha: str) -> dict[str, str]:
+    """Non-closing text bound to the reviewed merge invocation."""
+    return {
+        "commit_title": f"Agent OS governed merge PR {pr_number}",
+        "commit_message": f"Approved source head: {head_sha}",
+    }
+
+
+def require_bound_merge_message(
+    receipt: object, *, commit_title: object, commit_message: object,
+) -> None:
+    """Enforce the admitted text at the native merge executor's call boundary.
+
+    The caller still needs separate, fresh human approval for the full binding.
+    A passing content receipt alone never authorizes a merge.
+    """
+    if (type(receipt) is not dict
+            or receipt.get("status") != "awaiting-human-attestation"
+            or receipt.get("dispatch_checks_passed") is not True):
+        raise ValueError("merge-message-admission-unverified")
+    auth = receipt.get("human_origin_attestation")
+    bound = auth.get("binding") if type(auth) is dict else None
+    expected = bound.get("merge_message") if type(bound) is dict else None
+    if (type(expected) is not dict
+            or type(commit_title) is not str or type(commit_message) is not str
+            or commit_title != expected.get("commit_title")
+            or commit_message != expected.get("commit_message")):
+        raise ValueError("merge-message-not-admitted")
+
+
 _BASE_SUCCESS_REASON = "approval-and-applicability-evidence-not-wired"
 _MAX_FILES = 5000
 
@@ -492,6 +522,8 @@ def evaluate_merge_dispatch_applicability(
                                "authorization_id": record.authorization_id,
                                "authorization_revision": record.authorization_revision,
                                "changed_scope_fingerprint": record.binding.changed_scope_fingerprint,
+                               "merge_message": _bound_merge_message(
+                                   pr.number, base_kwargs["expected_head_sha"]),
                            })
 
         # Only native v1.2 merge records may authorize new dispatches.
