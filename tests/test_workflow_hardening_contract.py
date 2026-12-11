@@ -52,6 +52,24 @@ def test_historical_ckr6_full_suite_comparison_retired():
     assert "ckr6-qa" in jobs
 
 
+def test_ingress_seals_transport_with_immutable_no_retry_record():
+    steps = _workflow("agent-os-governed-invocation.yml")["jobs"]["ingress"]["steps"]
+    names = [step.get("name") for step in steps]
+    seal = names.index("Seal bounded transport disposition for reconciliation")
+    upload = names.index("Publish bounded ingress evidence")
+    assert seal < upload
+    assert steps[seal]["if"] == "${{ always() }}"
+    script = steps[seal]["run"]
+    for field in ("comment_id", "issue_number", "logical_command_key", "run_id",
+                  "run_attempt", "transport_disposition", "external_effect_disposition"):
+        assert field in script
+    assert '"terminal_command_disposition": False' in script
+    assert '"retry_authorized": False' in script
+    assert "command-reconciliation.json" in script
+    assert steps[upload]["with"]["if-no-files-found"] == "warn"
+    assert "agent-os-ingress/*.json" in steps[upload]["with"]["path"]
+
+
 def test_critical_actions_use_pinned_commits():
     assert not _unbounded_uses(), _unbounded_uses()
 
