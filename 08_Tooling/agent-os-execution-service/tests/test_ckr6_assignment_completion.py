@@ -100,7 +100,7 @@ def test_missing_or_ambiguous_verdict_is_pending_never_pass(ctx, verdict):
 
 @pytest.mark.parametrize("change", [
     "files", "result-sha", "renamed", "extra-file", "merge-base", "behind", "oversized",
-    "base-not-ancestor", "no-result-files",
+    "base-not-ancestor", "no-result-files", "missing-result-sha", "boolean-result-sha",
 ])
 def test_published_commit_must_be_exactly_the_verified_worker_output(ctx, change):
     delta = ctx.transport.compare[(A, B)]
@@ -109,6 +109,10 @@ def test_published_commit_must_be_exactly_the_verified_worker_output(ctx, change
         result["coding_worker_files_changed"] = ["src/a.py"]
     elif change == "result-sha":
         result["coding_worker_result_sha"] = "c" * 40
+    elif change == "missing-result-sha":
+        result["coding_worker_result_sha"] = None
+    elif change == "boolean-result-sha":
+        result["coding_worker_result_sha"] = True
     elif change == "renamed":
         delta["files"][0]["status"] = "renamed"
     elif change == "extra-file":
@@ -125,6 +129,29 @@ def test_published_commit_must_be_exactly_the_verified_worker_output(ctx, change
     elif change == "no-result-files":
         result["coding_worker_files_changed"] = []
     assert ctx.completion.after_coding(ASSIGNMENT, _proof()).state == "coding-output-unattributed"
+
+
+@pytest.mark.parametrize("evidence_id", [None, "", " ", False, 1])
+def test_qa_without_v2_evidence_identity_never_enters_learning(ctx, evidence_id):
+    ctx.qa = _outcome(qa_evidence_id=evidence_id)
+    step = ctx.completion.after_coding(ASSIGNMENT, _proof())
+    assert (step.state, step.reason) == ("qa-pending", "learning-qa-evidence-binding-invalid")
+    assert ctx.audit == []
+
+
+def test_shared_qa_validator_requires_v2_verdict_and_evidence(ctx):
+    metadata = ctx.completion._metadata
+    for broken, expected in (
+        (_outcome(qa_verdict=None), "qa-verdict-missing"),
+        (_outcome(qa_verdict="skip"), "qa-verdict-missing"),
+        (_outcome(qa_evidence_id=None), "learning-qa-evidence-binding-invalid"),
+    ):
+        ctx.qa = broken
+        status, verified = mod.verify_task_qa_outcome(
+            metadata, task_id=CLAIM["task_id"], pr=PR, head=B,
+            read_verified_qa=lambda _task: ctx.qa,
+            read_current_pr_head=lambda _pr: B)
+        assert (status, verified) == (expected, None)
 
 
 def test_unsettled_foreign_or_unpublished_coding_is_not_continued(ctx):
