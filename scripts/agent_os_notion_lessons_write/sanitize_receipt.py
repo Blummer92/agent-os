@@ -84,7 +84,7 @@ def sanitize(root: Path) -> dict:
         not present or not result or writer_status in ("admitted", "unavailable")
     )
     uncertain = incomplete or contradictory or (
-        started and writer_status in ("persisted", "unchanged") and not success_pair
+        writer_status in ("persisted", "unchanged") and not success_pair
     )
     attempts = result.get("write_attempts")
     if type(attempts) is not int or attempts not in (0, 1):
