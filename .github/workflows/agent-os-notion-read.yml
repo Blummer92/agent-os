@@ -10,6 +10,7 @@ permissions:
 concurrency:
   group: agent-os-notion-read-${{ github.repository_id }}-${{ github.event.issue.number }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   notion_read:
@@ -18,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Admit bounded Notion read without credentials
         id: admission
@@ -155,7 +156,7 @@ jobs:
 
       - name: Publish bounded Notion read evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-notion-read-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-notion-read/*.json

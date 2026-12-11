@@ -11,6 +11,7 @@ permissions:
 concurrency:
   group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
   cancel-in-progress: false
+  queue: max
 
 # Wave 1 (GCE retirement): the host-install activation step that consumed
 # this value was retired. The literal remains exactly once, solely as the
@@ -24,11 +25,11 @@ env:
 jobs:
   ingress:
     name: Validate and transport bounded Agent OS invocation
-    if: ${{ github.event.issue.pull_request == null && !startsWith(github.event.comment.body, '/agent-os ready-admit') && !startsWith(github.event.comment.body, '/agent-os merge-admit') && !startsWith(github.event.comment.body, '/agent-os validate-draft') && !startsWith(github.event.comment.body, '/agent-os recover-ready') && github.event.comment.body != '/agent-os codespace-start' }}
+    if: ${{ github.event.issue.pull_request == null && startsWith(github.event.comment.body, '/agent-os ') && !startsWith(github.event.comment.body, '/agent-os ready-admit') && !startsWith(github.event.comment.body, '/agent-os merge-admit') && !startsWith(github.event.comment.body, '/agent-os validate-draft') && !startsWith(github.event.comment.body, '/agent-os recover-ready') && github.event.comment.body != '/agent-os codespace-start' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Parse low-trust issue comment envelope
         id: transport
@@ -676,14 +677,14 @@ jobs:
 
       - name: Authenticate bounded Agent OS transport
         if: ${{ steps.transport.outputs.accepted == 'true' && steps.transport.outputs.is_notion_read != 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && (steps.codespaces_discovery.outputs.selected != 'true' || steps.codespaces_discovery.outputs.capable != 'true') && steps.route.outputs.preferred == 'gce' }}
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: projects/966859826758/locations/global/workloadIdentityPools/agent-os-github/providers/agent-os-main
           service_account: agent-os-transport@agent-os-502614.iam.gserviceaccount.com
 
       - name: Install Google Cloud CLI
         if: ${{ steps.transport.outputs.accepted == 'true' && steps.transport.outputs.is_notion_read != 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && (steps.codespaces_discovery.outputs.selected != 'true' || steps.codespaces_discovery.outputs.capable != 'true') && steps.route.outputs.preferred == 'gce' }}
-        uses: google-github-actions/setup-gcloud@v3
+        uses: google-github-actions/setup-gcloud@26f734c2779b00b7dda794207734c511110a4368 # v3.0.0
 
       - name: Invoke exact governed GCE control path
         if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && (steps.codespaces_discovery.outputs.selected != 'true' || steps.codespaces_discovery.outputs.capable != 'true') && steps.route.outputs.preferred == 'gce' }}
@@ -890,7 +891,7 @@ jobs:
 
       - name: Publish bounded ingress evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-ingress-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-ingress/*.json
@@ -912,7 +913,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -982,7 +983,7 @@ jobs:
 
       - name: Publish bounded refresh evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-refresh-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-refresh/result.json
@@ -1005,7 +1006,7 @@ jobs:
       statuses: read
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install bounded admission runtime dependencies
         run: python -m pip install PyGithub==2.10.0 PyYAML==6.0.3
@@ -1052,7 +1053,7 @@ jobs:
 
       - name: Publish bounded admission evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-ready-admission-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-ready/*.json
@@ -1073,7 +1074,7 @@ jobs:
       statuses: read
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install bounded runtime dependencies
         run: python -m pip install PyGithub==2.10.0 PyYAML==6.0.3
@@ -1134,7 +1135,7 @@ jobs:
 
       - name: Publish bounded merge-admission receipt artifacts
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-merge-admission-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-merge-admission/*.json
@@ -1169,7 +1170,7 @@ jobs:
       run_conclusion: ${{ steps.dispatch.outputs.run_conclusion }}
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # No later step runs git against the remote; do not leave the job
           # token in .git/config where an installed dependency could read it.
@@ -1241,7 +1242,7 @@ jobs:
 
       - name: Publish bounded dispatch evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-draft-validation-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-draft-validation/*.json
@@ -1261,7 +1262,7 @@ jobs:
       issues: write
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # No later step runs git against the remote; do not leave the job
           # token in .git/config where an installed dependency could read it.
@@ -1336,7 +1337,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # No later step runs git against the remote; do not leave the job
           # token in .git/config where an installed dependency could read it.
@@ -1391,7 +1392,7 @@ jobs:
 
       - name: Publish bounded dispatch evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-ready-recovery-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-ready-recovery/*.json
@@ -1408,11 +1409,12 @@ jobs:
     concurrency:
       group: agent-os-codespace-lifecycle-${{ github.repository_id }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
     steps:
       - name: Check out canonical workflow source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -1440,7 +1442,7 @@ jobs:
 
       - name: Publish bounded lifecycle evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: agent-os-codespace-start-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-os-codespace-start/*.json
