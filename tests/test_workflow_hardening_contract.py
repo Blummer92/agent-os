@@ -66,7 +66,7 @@ def test_ingress_seals_transport_with_immutable_no_retry_record():
     assert '"terminal_command_disposition": False' in script
     assert '"retry_authorized": False' in script
     assert "command-reconciliation.json" in script
-    assert steps[upload]["with"]["if-no-files-found"] == "warn"
+    assert steps[upload]["with"]["if-no-files-found"] == "error"
     assert "agent-os-ingress/*.json" in steps[upload]["with"]["path"]
 
 
