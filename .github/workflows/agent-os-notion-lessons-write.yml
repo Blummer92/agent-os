@@ -118,16 +118,16 @@ jobs:
           known = ('Area', 'Learning Type', 'Source Link', 'Status', 'Surface Before Work?')
           prerequisites = result.get('activation_prerequisites')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
-              out.write('Agent OS Lessons Learned: ' + status + '\\n\\n')
+              out.write('Agent OS Lessons Learned: ' + status + '\n\n')
               for key in ('reason_code', 'write_attempts', 'readback_verified',
                           'independent_state', 'independent_reason_code',
                           'persisted_state_verified', 'write_causality_established',
                           'execution_receipt_present'):
                   value = diagnostic.get(key)
                   if bounded(value):
-                      out.write(f'{key}: `{value}`\\n\\n')
+                      out.write(f'{key}: `{value}`\n\n')
               if type(prerequisites) is dict:
-                  out.write(f"required_fields_present: `{prerequisites.get('required_fields_present') is True}`\\n\\n")
+                  out.write(f"required_fields_present: `{prerequisites.get('required_fields_present') is True}`\n\n")
                   for key in ('missing_owner_activation', 'missing_reviewed_metadata'):
                       value = prerequisites.get(key)
                       if type(value) is list:
@@ -139,9 +139,9 @@ jobs:
                                   break
                       else:
                           found = []
-                      out.write(f'{key}: `{found}`\\n\\n')
-              out.write('safe_to_retry: `False`\\n\\n')
-              out.write('Uncertain or missing evidence requires canonical readback. Never auto-retry a write.\\n')
+                      out.write(f'{key}: `{found}`\n\n')
+              out.write('safe_to_retry: `False`\n\n')
+              out.write('Uncertain or missing evidence requires canonical readback. Never auto-retry a write.\n')
           PY
 
   qa_draft_readiness:
