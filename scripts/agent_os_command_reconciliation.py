@@ -77,6 +77,9 @@ def reconcile(
         key = _key(REPOSITORY, receipt["issue_number"], receipt["comment_id"], run["operation"])
         if key not in commands:
             raise ValueError("unmatched-run-receipt")
+        if (receipt.get("operation") != run["operation"]
+                or receipt.get("logical_command_key") != key):
+            raise ValueError("run-command-identity-mismatch")
         if receipt.get("run_id") != run["run_id"] or receipt.get("run_attempt") != run["run_attempt"]:
             raise ValueError("run-receipt-mismatch")
         attempts[key].append(run)
