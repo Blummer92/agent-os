@@ -5,12 +5,19 @@ import argparse
 import json
 from pathlib import Path
 
-STATES = frozenset(("blocked", "admitted", "persisted", "unchanged", "uncertain"))
+STATES = frozenset(("blocked", "admitted", "persisted", "unchanged", "uncertain", "conflict", "unverified"))
 REASONS = frozenset((
     "admission-failed", "execution-incomplete", "stale-revision-refused",
     "bounded-request-unavailable", "event-unreadable", "explicit-bounded-owner-request",
     "writer-did-not-confirm-persistence", "writer-request-binding-mismatch",
     "independent-verifier-unavailable",
+    "exact-canonical-readback-confirmed", "write-or-readback-unconfirmed",
+    "page-changed-before-write", "duplicate-changed-before-reuse",
+    "identical-canonical-content", "direct-duplicate-reused",
+    "possible-semantic-duplicate", "precheck-incomplete",
+    "canonical-readback-mismatch", "provider-capability-or-read-unavailable",
+    "write-receipt-target-mismatch", "protected-field-present-after-create",
+    "canonical-reader-contract-invalid", "non-routine-property-changed",
 ))
 
 def _read(path: Path) -> dict:
