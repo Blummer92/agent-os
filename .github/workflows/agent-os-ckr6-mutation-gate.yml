@@ -168,6 +168,7 @@ jobs:
               08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py|\
               08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py|\
               08_Tooling/agent-os-execution-service/tests/test_ckr6_production_*|\
+              08_Tooling/agent-os-execution-service/tests/test_task_qa_acceptance.py|\
               docs/4269-protected-learning-notion-connection.md)
                 learning=true ;;
             esac
@@ -235,6 +236,7 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_lifecycle.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_qa_attestation.py \
+            08_Tooling/agent-os-execution-service/tests/test_task_qa_acceptance.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_acceptance.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_lifecycle_simulation.py \
             08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py \
