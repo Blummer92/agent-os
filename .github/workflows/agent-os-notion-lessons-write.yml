@@ -77,57 +77,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Publish sanitized result summary
+      - name: Publish allowlisted result summary
         if: ${{ always() }}
         run: |
           python - <<'PY'
           import json
           import os
           from pathlib import Path
-          root = Path(os.environ['RUNNER_TEMP']) / 'agent-os-lessons-write'
-          target = root / 'result.json'
-          if not target.exists():
-              target = root / 'admission.json'
+          diagnostic = Path(os.environ['RUNNER_TEMP']) / 'agent-os-lessons-write' / 'public-diagnostic.json'
           try:
-              result = json.loads(target.read_text()) if target.exists() else {}
+              report = json.loads(diagnostic.read_text(encoding='utf-8'))
           except (OSError, ValueError):
-              result = {}
-          if (root / 'execution-started').exists() and (
-              target.name != 'result.json' or not isinstance(result, dict)
-              or result.get('status') == 'admitted' or not result
-          ):
-              result = {'status': 'uncertain', 'reason_code': 'execution-incomplete',
-                        'write_attempts': 1, 'readback_verified': False}
-          verification_path = root / 'verification.json'
-          try:
-              verification = json.loads(verification_path.read_text()) if verification_path.exists() else {}
-          except (OSError, ValueError):
-              verification = {}
+              report = {}
+          if not isinstance(report, dict) or report.get('schema_version') != 1:
+              report = {'status': 'unavailable', 'reason_code': 'unavailable', 'safe_to_retry': False}
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
-              summary.write('Agent OS Lessons Learned: ' + result.get('status', 'unavailable') + '\n\n')
-              for key in ('reason_code', 'recovery_reason', 'write_attempts',
-                          'readback_verified', 'page_id', 'lesson_id', 'revision',
-                          'create_reservation_acquired', 'create_receipt_recovered',
-                          'update_receipt_recovered'):
-                  summary.write(f'{key}: `{result.get(key)}`\n\n')
-              summary.write('independent_state_verification: `' + verification.get('status', 'not-run') + '`\n\n')
-              summary.write('persisted_state_verified: `' + str(verification.get('persisted_state_verified') is True) + '`\n\n')
-              summary.write('independent_reason_code: `' + verification.get('reason_code', 'not-run') + '`\n\n')
-              summary.write('write_causality_established: `' + str(
-                  verification.get('write_causality_established') is True
-              ) + '`\n\n')
-              if result.get('status') == 'uncertain' and result.get('write_attempts') == 1:
-                  summary.write('Operator action: inspect the canonical Notion destination '
-                                'before submitting any new create request. '
-                                'Never treat this outcome as authorization to retry.\n\n')
-              prerequisites = result.get('activation_prerequisites')
-              if isinstance(prerequisites, dict):
-                  known = ('Area', 'Learning Type', 'Source Link', 'Status', 'Surface Before Work?')
-                  summary.write(f"required_fields_present: `{prerequisites.get('required_fields_present') is True}`\n\n")
-                  for key in ('missing_owner_activation', 'missing_reviewed_metadata'):
-                      value = prerequisites.get(key)
-                      names = [name for name in value if name in known][:5] if isinstance(value, list) else []
-                      summary.write(f'{key}: `{names}`\n\n')
+              summary.write('## Agent OS Lessons Learned — bounded diagnostic\n\n')
+              # The diagnostic module validates this fixed schema before creating the file.
+              # Never echo the raw result, an event body, a Notion page ID, or a revision.
+              for key in ('status', 'reason_code', 'write_attempts', 'readback_verified',
+                          'independent_state', 'persisted_state_verified',
+                          'write_causality_established', 'execution_receipt_present'):
+                  value = report.get(key)
+                  if type(value) in (bool, int) or (type(value) is str and
+                      len(value) <= 80 and all(ch.islower() or ch.isdigit() or ch == '-' for ch in value)):
+                      summary.write(f'{key}: `{value}`\n\n')
+              summary.write('safe_to_retry: `False`\n\n')
+              summary.write('An uncertain result requires independent canonical readback; never auto-retry a write.\n')
           PY
 
   qa_draft_readiness:
