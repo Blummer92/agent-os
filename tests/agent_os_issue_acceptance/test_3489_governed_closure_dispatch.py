@@ -96,7 +96,7 @@ def request_obj(issue: int, **overrides):
         decision=LifecycleOwnerDecision(
             repository=data["repository"],
             issue_number=issue,
-            pull_request_number=None,
+            pull_request_number=data.get("pull_request_number"),
             requested_mutations=("close-issue",),
             authorizer_id=data["authorizer_id"],
             decision_id=data["decision_id"],
@@ -663,8 +663,8 @@ def post_merge_fake(issue=200, *, merged=True, body=None, head=None):
                 "merged": merged,
                 "merged_at": "2026-10-26T18:00:00Z" if merged else None,
                 "merge_commit_sha": "e" * 40,
-                "head": {"sha": head or "c" * 40},
-                "base": {"ref": "main", "repo": {"full_name": REPO}},
+                "head": {"sha": head or "c" * 40, "repo": {"full_name": REPO}},
+                "base": {"ref": "main", "sha": "d" * 40, "repo": {"full_name": REPO}},
                 "title": "Closure integration",
                 "body": body if body is not None else f"Fixes #{issue}",
             }
@@ -673,13 +673,17 @@ def post_merge_fake(issue=200, *, merged=True, body=None, head=None):
     return fake, observation, transport
 
 
+def post_merge_request_obj(issue, **overrides):
+    return request_obj(issue, pull_request_number=500, **overrides)
+
+
 def test_verified_merge_observation_consumed_by_existing_closure_batch():
     from scripts.agent_os_issue_acceptance.github_closure_dispatch import (
         run_post_merge_closure_dispatch,
     )
     fake, observation, transport = post_merge_fake()
     result = run_post_merge_closure_dispatch(
-        observation, (request_obj(200),), transport
+        observation, (post_merge_request_obj(200),), transport
     )
     assert result[0]["status"] == "closed-verified"
     assert result[0]["merge_observation_id"] == observation.observation_id
@@ -706,7 +710,7 @@ def test_post_merge_refuses_unverified_merge_or_lineage(merged, body, head):
     )
     with pytest.raises(ValueError, match="merge-observation"):
         run_post_merge_closure_dispatch(
-            observation, (request_obj(200),), transport
+            observation, (post_merge_request_obj(200),), transport
         )
     assert fake.patch_calls == []
 
@@ -718,7 +722,7 @@ def test_verified_merge_does_not_bypass_independent_closure_admission():
     fake, observation, transport = post_merge_fake()
     outcomes = run_post_merge_closure_dispatch(
         observation,
-        (request_obj(200, decision_recorded=False),),
+        (post_merge_request_obj(200, decision_recorded=False),),
         transport,
     )
     assert outcomes[0]["status"] == "blocked"
@@ -733,7 +737,7 @@ def test_nonclosing_declared_linkage_requires_exact_issue():
         body="Part of #200\n\nNon-closing: #200"
     )
     result = run_post_merge_closure_dispatch(
-        observation, (request_obj(200),), transport
+        observation, (post_merge_request_obj(200),), transport
     )
     assert result[0]["status"] == "closed-verified"
     assert len(fake.patch_calls) == 1
@@ -758,7 +762,7 @@ def test_post_merge_rejects_non_tuple_requests():
     fake, observation, transport = post_merge_fake()
     with pytest.raises(TypeError):
         run_post_merge_closure_dispatch(
-            observation, [request_obj(200)], transport  # type: ignore[arg-type]
+            observation, [post_merge_request_obj(200)], transport  # type: ignore[arg-type]
         )
     assert fake.patch_calls == []
 
@@ -818,7 +822,7 @@ def _post_merge_with_pr_overrides(**overrides):
 def test_post_merge_identity_mismatch_refuses_without_write(overrides, error):
     fake, observation, transport, run = _post_merge_with_pr_overrides(**overrides)
     with pytest.raises(ValueError, match=error):
-        run(observation, (request_obj(200),), transport)
+        run(observation, (post_merge_request_obj(200),), transport)
     assert fake.patch_calls == []
 
 
@@ -826,7 +830,7 @@ def test_post_merge_matching_actor_still_closes_verified():
     fake, observation, transport, run = _post_merge_with_pr_overrides(
         merged_by={"login": "repository-owner"}
     )
-    result = run(observation, (request_obj(200),), transport)
+    result = run(observation, (post_merge_request_obj(200),), transport)
     assert result[0]["status"] == "closed-verified"
     assert len(fake.patch_calls) == 1
 
@@ -834,7 +838,7 @@ def test_post_merge_matching_actor_still_closes_verified():
 def test_post_merge_decision_repository_mismatch_refuses_without_write():
     fake, observation, transport, run = _post_merge_with_pr_overrides()
     with pytest.raises(ValueError, match="merge-observation.repository-mismatch"):
-        run(observation, (request_obj(200, repository="Other/repo"),), transport)
+        run(observation, (post_merge_request_obj(200, repository="Other/repo"),), transport)
     assert fake.patch_calls == []
 
 
@@ -842,7 +846,7 @@ def test_post_merge_incomplete_satisfaction_blocks_without_write():
     fake, observation, transport, run = _post_merge_with_pr_overrides()
     outcomes = run(
         observation,
-        (request_obj(200, satisfaction=satisfaction(200, complete=False)),),
+        (post_merge_request_obj(200, satisfaction=satisfaction(200, complete=False)),),
         transport,
     )
     assert outcomes[0]["status"] == "blocked"
@@ -853,7 +857,7 @@ def test_post_merge_incomplete_satisfaction_blocks_without_write():
 def test_post_merge_failed_qa_blocks_without_write():
     fake, observation, transport, run = _post_merge_with_pr_overrides()
     outcomes = run(
-        observation, (request_obj(200, verdict="fail"),), transport
+        observation, (post_merge_request_obj(200, verdict="fail"),), transport
     )
     assert outcomes[0]["status"] == "blocked"
     assert "closure.acceptance-not-passed" in outcomes[0]["reason_codes"]
