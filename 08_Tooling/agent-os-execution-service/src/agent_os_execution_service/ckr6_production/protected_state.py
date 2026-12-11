@@ -363,6 +363,10 @@ class ProtectedApprovalState:
             if facts is None or facts[1] != 0 or row[0] is None:
                 raise ProtectedStateBlocked("ckr6-protected-retirement-not-active")
             self._check_commitment(repository, pr_number, facts)
+            # The original grant can be withdrawn after assignment() and
+            # before the terminal audit. A retired row would evade recovery.
+            # Check the independent source again while the local write is held.
+            self._active(row[0])
             con.execute(
                 """INSERT INTO retirements(repository,pr_number,merge_commit,terminal_id)
                    VALUES (?,?,?,?) ON CONFLICT(repository,pr_number) DO NOTHING""",
