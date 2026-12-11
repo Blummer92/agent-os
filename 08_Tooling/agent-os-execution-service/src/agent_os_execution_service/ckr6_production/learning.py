@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..lesson_learning_loop import capture_lesson_candidate
 from ..ckr6_task_start import TaskStartObservation
+from .autonomous_aggregate import AggregateReceipt
 
 if TYPE_CHECKING:
     from .host import TrustedTaskMetadata
@@ -115,6 +116,7 @@ class EngineeringLearningIntake:
 
     def after_task(self, metadata: TrustedTaskMetadata, *,
                    trusted_no_match: TaskStartObservation | None = None,
+                   trusted_head_proof: AggregateReceipt | None = None,
                    learning_enabled: Callable[[], bool] | None = None,
                    expected_outcome: VerifiedEngineeringOutcome | None = None) -> str:
         if len(metadata.linked_issue_numbers) != 1:
@@ -177,6 +179,35 @@ class EngineeringLearningIntake:
                         "selection_basis": "no-relevant-signal",
                         "request_comment_id": observation.request_comment_id,
                     }
+            if trusted_head_proof is not None:
+                # The autonomous host passes a fresh independently verified
+                # current-head aggregate proof, not a worker/PR assertion.
+                # This is evidence of an empty CKR6 selection, never a
+                # permission to create or publish a CKR5 lesson.
+                proof = trusted_head_proof
+                if (
+                    type(proof) is not AggregateReceipt
+                    or proof.repository != outcome.repository
+                    or proof.pr_number != outcome.pr_number
+                    or proof.issue_number != outcome.issue_number
+                    or proof.head_sha != outcome.head_sha
+                    or proof.status != "not-needed"
+                    or proof.selection != ()
+                    or proof.selected_lesson_ids != ()
+                    or type(proof.receipt_digest) is not str
+                    or re.fullmatch(r"[0-9a-f]{64}", proof.receipt_digest) is None
+                    or type(proof.result_digest) is not str
+                    or re.fullmatch(r"[0-9a-f]{64}", proof.result_digest) is None
+                    or type(proof.producer_run_id) is not str
+                    or re.fullmatch(r"[1-9][0-9]{0,19}", proof.producer_run_id) is None
+                    or knowledge_gap is not None
+                ):
+                    return "learning-pr-head-evidence-invalid"
+                knowledge_gap = {
+                    "selection_basis": "verified-no-applicable-lesson",
+                    "head_sha": proof.head_sha,
+                    "receipt_digest": proof.receipt_digest,
+                }
             repo = f"https://github.com/{outcome.repository}"
             pr = f"{repo}/pull/{outcome.pr_number}"
             issue = f"{repo}/issues/{outcome.issue_number}"
