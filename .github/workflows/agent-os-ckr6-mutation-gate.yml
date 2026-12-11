@@ -319,6 +319,7 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_lifecycle.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_qa_attestation.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_acceptance.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_lifecycle_simulation.py \
             08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py \
             08_Tooling/agent-os-execution-service/tests/test_lesson_reader_composition.py \
