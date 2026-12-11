@@ -1940,14 +1940,19 @@ def test_restarted_host_resumes_completion_without_recoding(world, tmp_path):
 
 
 def test_continuation_can_be_installed_only_once(world):
+    completion = SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None)
     world.host.install_continuation(
-        on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: False)
+        on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: False,
+        completion=completion)
     with pytest.raises(ValueError, match="already-installed"):
         world.host.install_continuation(
             on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True)
     with pytest.raises(TypeError):
         type(world.host).install_continuation(
             world.producer, on_verified_head=None, scheduler_claim_ready=lambda _p: True)
+    with pytest.raises(TypeError, match="completion-invalid"):
+        world.producer.install_continuation(
+            on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True)
     with pytest.raises(TypeError, match="completion-invalid"):
         world.producer.install_continuation(
             on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True,
@@ -1989,16 +1994,21 @@ def test_continuation_loader_is_default_off(flag, error):
     ("missing-installation", "continuation-unavailable"),
     ("no-loader", "continuation-bindings-missing"),
     ("loader-installs-nothing", "continuation-not-installed"),
+    ("installs-without-completion", "continuation-not-installed"),
     ("installs", None),
 ])
 def test_enabled_continuation_requires_owner_installed_bindings(monkeypatch, bindings, error):
     from agent_os_execution_service import ckr6_actions_protected_host as protected
     from agent_os_execution_service.ckr6_production import autonomous_cli
 
-    service = SimpleNamespace(_on_verified_head=None, _scheduler_claim_ready=None)
+    service = SimpleNamespace(_on_verified_head=None, _scheduler_claim_ready=None,
+                              _completion=None)
 
     def install(target):
         target._on_verified_head = target._scheduler_claim_ready = lambda _p: True
+        if bindings == "installs":
+            target._completion = SimpleNamespace(
+                after_coding=lambda *_: None, terminal=lambda *_: None)
 
     def load():
         if bindings == "missing-installation":
