@@ -188,6 +188,32 @@ def test_terminal_never_retires_before_every_obligation(ctx, setup, state):
     assert step.state == state and step.terminal is None and ctx.audit == []
 
 
+@pytest.mark.parametrize("learning", [
+    "learning-publication-verified", "learning-publication-blocked",
+    "learning-existing-lesson-verified", "learning-publication-queued",
+    "learning-publication-unconfirmed", "learning-event-already-staged",
+])
+def test_publisher_dispatch_outcome_never_blocks_terminal(ctx, learning):
+    ctx.learning = learning
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == "terminal-completed" and step.terminal["learning_status"] == learning
+
+
+@pytest.mark.parametrize("learning", [
+    "learning-stage-unconfirmed", "learning-handoff-unavailable", "learning-host-disabled",
+    "learning-evidence-changed",
+])
+def test_unstaged_learning_blocks_retirement(ctx, learning):
+    ctx.learning = learning
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == "learning-pending" and ctx.audit == []
+
+
+def test_issue_readback_must_name_the_issue(ctx):
+    ctx.transport.issue.pop("number")
+    assert ctx.completion.terminal(ASSIGNMENT, _merged()).state == "merged-evidence-invalid"
+
+
 @pytest.mark.parametrize("reason, state", [
     ("not_planned", "terminal-closed-not_planned"), (None, "terminal-closed-unspecified"),
 ])

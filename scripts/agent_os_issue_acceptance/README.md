@@ -258,7 +258,9 @@ Native closing channels (#4254). Merge admission also covers the closing
 channels GitHub applies on merge to the default branch:
 
 - every PR commit message (scanned with
-  `detect_github_effective_closing_references`; at most 250 commits);
+  `detect_github_effective_closing_references`). GitHub's listing stops at 250
+  commits, so the listing must equal the PR's own `commits` count (at most
+  250) and must end at the evaluated head;
 - manually linked `closingIssuesReferences` (at most 50).
 
 `PullRequestMergeEvidence.commit_messages` and `linked_closing_issues` default
@@ -266,7 +268,10 @@ to `None`, meaning not collected, which blocks with
 `pull-request.closing-channels-unverified`. An unadmitted target in any channel
 blocks with `pull-request.unauthorized-closing-reference` under every merge
 method. The live dispatch path collects both channels completely or refuses to
-merge. The merge executor never supplies a custom commit message.
+merge. Admission assumes GitHub's default merge commit message. No merge
+executor in this repository supplies one, and any merge executor must not
+pass a custom `commit_message` or `commit_title`; the admission receipt does
+not yet bind that requirement.
 
 ## Issue-comment mutation readback
 

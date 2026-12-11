@@ -319,17 +319,29 @@ def _closing_channels(
     the default branch, and manually linked issues close at merge. A partial
     or unbounded read is never evidence that a channel is empty.
     """
+    # GitHub's PR-commit listing stops at 250 commits, so its own count
+    # cannot reveal a larger PR. Bind the listing to the PR's true commit
+    # count and to the evaluated head before trusting it as complete.
+    true_count = getattr(pr, "commits", None)
+    head = getattr(getattr(pr, "head", None), "sha", None)
+    if (type(true_count) is not int or not 0 < true_count <= MAX_CLOSING_CHANNEL_COMMITS
+            or type(head) is not str):
+        raise ValueError("commit closing channel unbounded")
     commits = pr.get_commits()
     total = getattr(commits, "totalCount", None)
-    if type(total) is not int or total < 0 or total > MAX_CLOSING_CHANNEL_COMMITS:
+    if type(total) is not int or total != true_count:
         raise ValueError("commit closing channel unbounded")
     messages = []
+    last_sha = None
     for item in commits:
         message = getattr(getattr(item, "commit", None), "message", None)
         if type(message) is not str:
             raise ValueError("commit message unavailable")
         messages.append(message)
-    if len(messages) != total:
+        last_sha = getattr(item, "sha", None)
+        if len(messages) > true_count:
+            raise ValueError("commit closing channel incomplete")
+    if len(messages) != true_count or last_sha != head:
         raise ValueError("commit closing channel incomplete")
     owner, name = repository.split("/", 1)
     _, response = github_client.requester.graphql_query(

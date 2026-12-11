@@ -23,9 +23,14 @@ from .learning import VerifiedEngineeringOutcome
 
 TERMINAL_SCHEMA = "ckr6-assignment-terminal-v1"
 _MAX_COMPARE_FILES = 300
+# Every status returned after the event is durably in the CKR5 journal. The
+# publisher dispatch outcome (verified, blocked, queued, unconfirmed) belongs to
+# the publication path and never gates closure or retirement.
 _STAGED_LEARNING = frozenset({
     "learning-proposal-staged", "learning-outcome-recorded",
-    "learning-event-already-staged",
+    "learning-event-already-staged", "learning-publication-verified",
+    "learning-publication-blocked", "learning-existing-lesson-verified",
+    "learning-publication-queued", "learning-publication-unconfirmed",
 })
 _CLAIM_KEYS = frozenset({
     "workflow_id", "task_id", "owner", "request_id", "repository",
@@ -205,7 +210,7 @@ class AssignmentCompletion:
             return CompletionStep("learning-pending", head, learning)
         issue_number = self._claim["issue_number"]
         issue = self._transport.read_issue(issue_number)
-        if issue.get("number") not in (None, issue_number) or "pull_request" in issue:
+        if issue.get("number") != issue_number or "pull_request" in issue:
             return CompletionStep("merged-evidence-invalid", head)
         if issue.get("state") != "closed":
             return CompletionStep("merged-closure-pending", head)

@@ -67,6 +67,11 @@ class EngineeringReadback:
     # The one pinned-owner QA check run observed for the exact subject; set
     # only when ``qa_passed``. A locator for session registration, not authority.
     qa_check_id: int | None = None
+    # The subject identity the observation was bound to (never caller-rebound).
+    repository: str | None = None
+    issue_number: int | None = None
+    pr_number: int | None = None
+    issue_body_digest: str | None = None
 
 
 def engineering_completion_subject(repository, issue_number, pr_number, head, base_sha, body, claims):
@@ -218,10 +223,12 @@ def read_engineering_completion(reader, owners, repository, issue_number, body, 
         )
     return EngineeringReadback(
         head_sha=claimed_head, qa_passed=qa == "passed", qa_check_id=qa_check_id,
+        repository=repository, issue_number=issue_number, pr_number=pr_number,
+        issue_body_digest=issue_body_digest(body),
     )
 
 
-def qa_record_from_engineering_readback(readback, owners, issue_number, body):
+def qa_record_from_engineering_readback(readback, owners, issue_number, body, *, pr_number=None):
     """Project one independently observed QA pass into a session ``QaRecord``.
 
     Pure. The caller must have just obtained ``readback`` from
@@ -240,6 +247,14 @@ def qa_record_from_engineering_readback(readback, owners, issue_number, body):
         or type(readback.head_sha) is not str or not _SHA.fullmatch(readback.head_sha)
         or type(issue_number) is not int or issue_number < 1
         or type(body) is not str
+        # The observation's own subject must be exactly this issue and body:
+        # a QA pass for one issue is never re-labelled as another's.
+        or type(readback.repository) is not str
+        or readback.repository.casefold() != owners.repository.casefold()
+        or readback.issue_number != issue_number
+        or readback.issue_body_digest != issue_body_digest(body)
+        or type(readback.pr_number) is not int
+        or (pr_number is not None and readback.pr_number != pr_number)
     ):
         return None
     locator = f"github-check-run:{readback.qa_check_id}"

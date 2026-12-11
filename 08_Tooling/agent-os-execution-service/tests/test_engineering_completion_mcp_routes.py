@@ -787,3 +787,29 @@ def test_no_session_record_without_an_exact_observed_qa_pass(change):
     issue = 0 if change == "wrong-issue" else ISSUE
     assert readback is None or qa_record_from_engineering_readback(
         readback, owners, issue, ENGINEERING) is None
+
+
+@pytest.mark.parametrize("rebind", ["other-issue", "edited-body", "other-pr", "other-repo"])
+def test_observed_qa_pass_cannot_be_relabelled_for_another_subject(rebind):
+    from dataclasses import replace
+
+    from agent_os_execution_service.engineering_completion_readback import (
+        EngineeringCheckOwners, qa_record_from_engineering_readback, read_engineering_completion,
+    )
+
+    owners = EngineeringCheckOwners(REPO, 4321, 4322)
+    reader, claims = _qa_bridge_reader()
+    readback = read_engineering_completion(reader, owners, REPO, ISSUE, ENGINEERING, claims)
+    assert readback.issue_number == ISSUE and readback.pr_number == ISSUE + 50
+    assert qa_record_from_engineering_readback(
+        readback, owners, ISSUE, ENGINEERING, pr_number=ISSUE + 50) is not None
+    if rebind == "other-issue":
+        assert qa_record_from_engineering_readback(readback, owners, ISSUE + 1, ENGINEERING) is None
+    elif rebind == "edited-body":
+        assert qa_record_from_engineering_readback(readback, owners, ISSUE, ENGINEERING + "x") is None
+    elif rebind == "other-pr":
+        assert qa_record_from_engineering_readback(
+            readback, owners, ISSUE, ENGINEERING, pr_number=ISSUE + 51) is None
+    else:
+        assert qa_record_from_engineering_readback(
+            replace(readback, repository="other/repo"), owners, ISSUE, ENGINEERING) is None

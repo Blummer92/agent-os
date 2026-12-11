@@ -192,15 +192,26 @@ class _PR:
     def get_labels(self):
         return list(self._labels)
 
+    @property
+    def commits(self):
+        """GitHub's true PR commit count (not capped like the listing)."""
+        return self.__dict__.get("_true_commits", len(self._messages()))
+
+    def _messages(self):
+        return getattr(self, "_commit_messages", ("Implement the change",))
+
     def get_commits(self):
-        return _Commits(getattr(self, "_commit_messages", ("Implement the change",)))
+        return _Commits(self._messages(), head=self.head.sha)
 
 
 class _Commits(list):
     """PyGithub PaginatedList shape: iterable plus ``totalCount``."""
 
-    def __init__(self, messages, total=None):
-        super().__init__(SimpleNamespace(commit=SimpleNamespace(message=m)) for m in messages)
+    def __init__(self, messages, total=None, head=HEAD):
+        super().__init__(
+            SimpleNamespace(sha=head if index == len(messages) - 1 else f"{index + 1:040x}",
+                            commit=SimpleNamespace(message=m))
+            for index, m in enumerate(messages))
         self.totalCount = len(messages) if total is None else total
 
 
@@ -969,6 +980,27 @@ def test_unbounded_or_partial_commit_listing_never_proves_no_closing_keyword(tot
         def get_commits(self):
             return _Commits(("one", "two"), total=total)
     receipt = _run(pr=_Partial())
+    assert receipt["merge_authorized"] is False
+    assert receipt["reason_codes"] == ["pull-request.closing-channels-unverified"]
+
+
+@pytest.mark.parametrize("case", ["capped-listing", "true-count-over-bound", "stale-head",
+                                  "missing-true-count"])
+def test_capped_or_stale_commit_listing_never_proves_no_closing_keyword(case):
+    # GitHub lists at most 250 PR commits and reports that capped count.
+    listed = tuple(f"commit {n}" for n in range(250))
+    if case == "capped-listing":
+        pr = _PR(_commit_messages=listed, _true_commits=300)
+    elif case == "true-count-over-bound":
+        pr = _PR(_commit_messages=listed + ("one more",), _true_commits=251)
+    elif case == "stale-head":
+        class _Stale(_PR):
+            def get_commits(self):
+                return _Commits(self._messages(), head="f" * 40)
+        pr = _Stale()
+    else:
+        pr = _PR(_true_commits=None)
+    receipt = _run(pr=pr)
     assert receipt["merge_authorized"] is False
     assert receipt["reason_codes"] == ["pull-request.closing-channels-unverified"]
 
