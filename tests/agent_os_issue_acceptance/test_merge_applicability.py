@@ -400,6 +400,141 @@ def test_merge_receipt_binds_exact_nonclosing_message_and_rejects_custom_text():
         require_bound_merge_message({**receipt, "status": "blocked"}, **expected)
 
 
+def test_governed_native_executor_uses_only_exact_bound_message_after_human_card():
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import execute_governed_merge
+
+    receipt = _run()
+    merged, approval, refreshes = [], [], []
+    def fresh():
+        refreshes.append(True)
+        return _run()
+    def approve(bound):
+        approval.append(bound)
+        return True
+    def merge(**kwargs):
+        merged.append(kwargs)
+        return {"merged": True, "sha": "d" * 40}
+
+    result = execute_governed_merge(
+        receipt, evaluate_current=fresh, request_human_approval=approve,
+        native_merge=merge,
+    )
+    assert result["status"] == "merge-api-reported-success"
+    assert result["merge_commit_sha"] == "d" * 40
+    assert len(refreshes) == 2 and len(approval) == 1 and len(merged) == 1
+    assert approval[0] == receipt["human_origin_attestation"]["binding"]
+    assert merged[0] == {
+        "repository_full_name": REPO, "pr_number": PR_NUMBER,
+        "merge_method": "squash", "expected_head_sha": HEAD,
+        "commit_title": f"Agent OS governed merge PR {PR_NUMBER}",
+        "commit_message": f"Approved source head: {HEAD}",
+    }
+
+
+@pytest.mark.parametrize("approval", [False, None, "true", 1])
+def test_governed_executor_refuses_missing_or_untrusted_human_card(approval):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    original = _run()
+    merges = []
+    with pytest.raises(GovernedMergeBlocked, match="human-approval-required"):
+        execute_governed_merge(
+            original, evaluate_current=lambda: _run(),
+            request_human_approval=lambda _binding: approval,
+            native_merge=lambda **kw: merges.append(kw),
+        )
+    assert merges == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("status", "blocked"),
+    ("expected_head_sha", "f" * 40),
+    ("authorization_id", "merge-authorization:" + "f" * 64),
+    ("merge_authorized", True),
+])
+def test_governed_executor_refuses_mutated_receipt_before_human_card(field, value):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    old = {**_run(), field: value}
+    calls = []
+    with pytest.raises(GovernedMergeBlocked):
+        execute_governed_merge(
+            old, evaluate_current=lambda: _run(),
+            request_human_approval=lambda binding: calls.append(binding) or True,
+            native_merge=lambda **kw: calls.append(kw),
+        )
+    assert calls == []
+
+
+def test_governed_executor_rechecks_head_and_scope_after_human_approval():
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    original = _run()
+    reads, merges = [], []
+    def live():
+        reads.append(True)
+        if len(reads) == 1:
+            return _run()
+        changed = _run()
+        return {**changed, "observed_head_sha": "f" * 40}
+    with pytest.raises(GovernedMergeBlocked):
+        execute_governed_merge(
+            original, evaluate_current=live,
+            request_human_approval=lambda _binding: True,
+            native_merge=lambda **kw: merges.append(kw),
+        )
+    assert len(reads) == 2 and merges == []
+
+
+def test_governed_executor_rejects_unbound_custom_message_and_rebase():
+    from copy import deepcopy
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    original = _run()
+    for kind in ("closing-title", "closing-message", "rebase"):
+        changed = deepcopy(original)
+        bound = changed["human_origin_attestation"]["binding"]
+        if kind == "closing-title":
+            bound["merge_message"]["commit_title"] = "Fixes #9999"
+        elif kind == "closing-message":
+            bound["merge_message"]["commit_message"] = "Closes #9999"
+        else:
+            changed["expected_method"] = "rebase"
+            bound["merge_method"] = "rebase"
+        calls = []
+        with pytest.raises(GovernedMergeBlocked):
+            execute_governed_merge(
+                changed, evaluate_current=lambda: _run(),
+                request_human_approval=lambda binding: calls.append(binding) or True,
+                native_merge=lambda **kw: calls.append(kw),
+            )
+        assert calls == []
+
+
+@pytest.mark.parametrize("outcome", ["timeout", "rejected"])
+def test_governed_executor_never_retries_ambiguous_merge(outcome):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeUnconfirmed, execute_governed_merge,
+    )
+    calls = []
+    def native(**kwargs):
+        calls.append(kwargs)
+        if outcome == "timeout":
+            raise TimeoutError("response may have been lost")
+        return {"merged": False}
+    with pytest.raises(GovernedMergeUnconfirmed):
+        execute_governed_merge(
+            _run(), evaluate_current=lambda: _run(),
+            request_human_approval=lambda _binding: True,
+            native_merge=native,
+        )
+    assert len(calls) == 1
+
+
 def test_wrong_merge_method_blocked():
     receipt = _run(transport=_transport(merge_admission_method_or_none="merge"))
     assert receipt["dispatch_checks_passed"] is False
