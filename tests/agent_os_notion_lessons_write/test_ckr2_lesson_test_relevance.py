@@ -94,3 +94,22 @@ def test_request_prose_alone_does_not_qualify(entry, positive):
     assert not outcome.qualified
     assert outcome.positive_hits == 0
     assert not outcome.publication_authorized
+
+
+def test_actual_registered_reversal_candidate_qualifies_and_abstains_on_hard_negatives():
+    """F-31: test the shipped catalog row, not only the synthetic stand-in."""
+    from scripts.agent_os_notion_lessons_write.catalog import LESSONS, target_for
+    actual = "ckr2-reversed-instruction-lexical-match"
+    assert actual in LESSONS
+    assert target_for(actual) is None
+    assert "reverse the action or ordering" in lesson_for(actual)["What To Do Next Time"]
+    outcome = qualify_reviewed_create(
+        actual,
+        positive_requests=(REVERSE_TASK,),
+        hard_negative_requests=(REPORT_TASK, CALENDAR),
+    )
+    assert outcome.qualified, outcome
+    assert outcome.positive_hits == 1
+    assert outcome.hard_negative_false_positives == 0
+    assert outcome.publication_authorized is False
+    assert outcome.activation_authorized is False
