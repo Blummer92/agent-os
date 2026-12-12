@@ -1536,14 +1536,20 @@ def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
     workflow = yaml.safe_load(workflow_text)
     steps = workflow["jobs"]["execute"]["steps"]
     install = workflow_text.split("      - name: Install existing Agent OS runtime", 1)[1].split(
-        "      - name: Execute zero-read CKR6 request", 1
+        "      - name: Prepare optional code anchors without lesson credentials", 1
     )[0]
+    native = next(step for step in steps if step["name"] == "Prepare optional code anchors without lesson credentials")
     zero_read = next(step for step in steps if step["name"] == "Execute zero-read CKR6 request")
     read = next(step for step in steps if step["name"] == "Execute read-only Lessons Learned CKR6 request")
     postback = next(step for step in steps if step["name"] == "Post bounded CKR6 result to issue")
 
     assert "AGENT_OS_CKR6_RESULT_CARD" not in install
     assert "requirements-ast-grep-advisory" not in install
+    assert native["if"] == "${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_RESULT_CARD == 'enabled' }}"
+    assert not native.get("env")  # no Notion or GitHub credentials forwarded to installer
+    assert "NOTION_TOKEN" not in native["run"] and "GITHUB_TOKEN" not in native["run"]
+    assert "python -m pip install --no-deps --only-binary=:all: --require-hashes" in native["run"]
+    assert "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt" in native["run"]
     assert "AGENT_OS_CKR6_RESULT_CARD" not in zero_read.get("env", {})
     assert "--card-evidence" not in zero_read["run"]
     assert read["if"] == "${{ needs.classify.outputs.retrieval_required == 'true' }}"
@@ -1556,8 +1562,7 @@ def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
 
 
 @pytest.mark.parametrize("switch", [None, "", "true", "enabled"])
-@pytest.mark.parametrize("native_fails", [False, True])
-def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, switch, native_fails):
+def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, switch):
     """Execute the actual YAML Bash step with an inert Python argv recorder."""
     import os
     import subprocess
@@ -1585,7 +1590,6 @@ def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, 
         "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
         "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID": "test-data-source",
         "NOTION_TOKEN": "test-notion-token",
-        "NATIVE_SHIM_FAIL": "1" if native_fails else "0",
     }
     env.pop("AGENT_OS_CKR6_RESULT_CARD", None)
     if switch is not None:
@@ -1604,13 +1608,42 @@ def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, 
     if switch == "enabled":
         expected.extend(["--card-evidence", str(tmp_path / "agent-os-ckr6/card-evidence.json")])
     calls = [json.loads(line) for line in process.stdout.splitlines()]
-    if switch == "enabled":
-        assert calls[0] == ["-m", "pip", "install", "--no-deps", "--only-binary=:all:", "--require-hashes", "-r", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]
-        assert len(calls) == 2  # bad native install must not suppress result
-        assert ("optional native code anchors unavailable" in process.stderr) is native_fails
-    else:
-        assert len(calls) == 1
-    assert calls[-1] == expected
+    assert calls == [expected]  # the secret-bearing step performs no installs
+    assert "optional native code anchors unavailable" not in process.stderr
+
+
+@pytest.mark.parametrize("native_fails", [False, True])
+def test_4310_optional_native_install_fails_open_only_for_card_anchors(tmp_path, native_fails):
+    """Native install runs in a separate, secret-free step and never blocks CKR6."""
+    import os
+    import subprocess
+    import sys
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github/workflows/agent-os-ckr6.yml").read_text())
+    step = next(s for s in workflow["jobs"]["execute"]["steps"]
+                if s["name"] == "Prepare optional code anchors without lesson credentials")
+    shim = tmp_path / "python"
+    shim.write_text(
+        f"#!{sys.executable}\\nimport json, sys\\n"
+        "print(json.dumps(sys.argv[1:]))\\n"
+        f"sys.exit({9 if native_fails else 0})\\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")}
+    env.pop("NOTION_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
+    process = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", step["run"]],
+        env=env, cwd=tmp_path, capture_output=True, text=True, check=True, timeout=10,
+    )
+    assert [json.loads(line) for line in process.stdout.splitlines()] == [
+        ["-m", "pip", "install", "--no-deps", "--only-binary=:all:",
+         "--require-hashes", "-r", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]
+    ]
+    assert ("optional native code anchors unavailable" in process.stderr) is native_fails
 
 
 # P2 readability mutation controls: display-only, never admission or QA authority.
