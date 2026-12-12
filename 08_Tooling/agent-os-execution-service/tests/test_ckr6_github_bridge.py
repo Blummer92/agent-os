@@ -1626,9 +1626,9 @@ def test_4310_optional_native_install_fails_open_only_for_card_anchors(tmp_path,
                 if s["name"] == "Prepare optional code anchors without lesson credentials")
     shim = tmp_path / "python"
     shim.write_text(
-        f"#!{sys.executable}\\nimport json, sys\\n"
-        "print(json.dumps(sys.argv[1:]))\\n"
-        f"sys.exit({9 if native_fails else 0})\\n",
+        f"#!{sys.executable}\nimport json, sys\n"
+        "print(json.dumps(sys.argv[1:]))\n"
+        f"sys.exit({9 if native_fails else 0})\n",
         encoding="utf-8",
     )
     shim.chmod(0o700)
