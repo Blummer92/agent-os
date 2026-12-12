@@ -1571,7 +1571,7 @@ def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, 
     )
     shim = tmp_path / "python"
     shim.write_text(
-        f"#!{sys.executable}\\nimport json, sys\\nprint(json.dumps(sys.argv[1:]))\\n",
+        f"#!{sys.executable}\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n",
         encoding="utf-8",
     )
     shim.chmod(0o700)
