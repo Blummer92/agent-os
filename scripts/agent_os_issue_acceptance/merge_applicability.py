@@ -26,6 +26,8 @@ from .lifecycle_mutation_authorization import (
 )
 from .lifecycle_mutation_guard import LifecycleStateSnapshot
 from .merge_authorization import (
+    MAX_CLOSING_CHANNEL_COMMITS,
+    MAX_LINKED_CLOSING_ISSUES,
     MergeAuthorizationRecord,
     MERGE_AUTHORIZATION_CURRENT_SCHEMA_VERSION,
     MergeCheckEvidence,
@@ -42,6 +44,36 @@ from .merge_authorization_source import (
     github_comment_snapshot,
     reacquire_merge_authorization_source,
 )
+
+def _bound_merge_message(pr_number: int, head_sha: str) -> dict[str, str]:
+    """Non-closing text bound to the reviewed merge invocation."""
+    return {
+        "commit_title": f"Agent OS governed merge PR {pr_number}",
+        "commit_message": f"Approved source head: {head_sha}",
+    }
+
+
+def require_bound_merge_message(
+    receipt: object, *, commit_title: object, commit_message: object,
+) -> None:
+    """Enforce the admitted text at the native merge executor's call boundary.
+
+    The caller still needs separate, fresh human approval for the full binding.
+    A passing content receipt alone never authorizes a merge.
+    """
+    if (type(receipt) is not dict
+            or receipt.get("status") != "awaiting-human-attestation"
+            or receipt.get("dispatch_checks_passed") is not True):
+        raise ValueError("merge-message-admission-unverified")
+    auth = receipt.get("human_origin_attestation")
+    bound = auth.get("binding") if type(auth) is dict else None
+    expected = bound.get("merge_message") if type(bound) is dict else None
+    if (type(expected) is not dict
+            or type(commit_title) is not str or type(commit_message) is not str
+            or commit_title != expected.get("commit_title")
+            or commit_message != expected.get("commit_message")):
+        raise ValueError("merge-message-not-admitted")
+
 
 _BASE_SUCCESS_REASON = "approval-and-applicability-evidence-not-wired"
 _MAX_FILES = 5000
@@ -294,6 +326,77 @@ query ($owner: String!, $name: String!, $number: Int!, $cursor: String) {
 """
 
 
+_CLOSING_ISSUES_QUERY = """
+query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 50) {
+        totalCount
+        nodes { number repository { nameWithOwner } }
+      }
+    }
+  }
+}
+"""
+
+
+def _closing_channels(
+    github_client: Any, repository: str, pr: Any,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Collect GitHub's non-title/body issue-closing channels for one PR.
+
+    Closing keywords in commit messages close issues once the commits reach
+    the default branch, and manually linked issues close at merge. A partial
+    or unbounded read is never evidence that a channel is empty.
+    """
+    # GitHub's PR-commit listing stops at 250 commits, so its own count
+    # cannot reveal a larger PR. Bind the listing to the PR's true commit
+    # count and to the evaluated head before trusting it as complete.
+    true_count = getattr(pr, "commits", None)
+    head = getattr(getattr(pr, "head", None), "sha", None)
+    if (type(true_count) is not int or not 0 < true_count <= MAX_CLOSING_CHANNEL_COMMITS
+            or type(head) is not str):
+        raise ValueError("commit closing channel unbounded")
+    commits = pr.get_commits()
+    total = getattr(commits, "totalCount", None)
+    if type(total) is not int or total != true_count:
+        raise ValueError("commit closing channel unbounded")
+    messages = []
+    last_sha = None
+    for item in commits:
+        message = getattr(getattr(item, "commit", None), "message", None)
+        if type(message) is not str:
+            raise ValueError("commit message unavailable")
+        messages.append(message)
+        last_sha = getattr(item, "sha", None)
+        if len(messages) > true_count:
+            raise ValueError("commit closing channel incomplete")
+    if len(messages) != true_count or last_sha != head:
+        raise ValueError("commit closing channel incomplete")
+    owner, name = repository.split("/", 1)
+    _, response = github_client.requester.graphql_query(
+        _CLOSING_ISSUES_QUERY, {"owner": owner, "name": name, "number": pr.number},
+    )
+    if not isinstance(response, dict) or response.get("errors"):
+        raise ValueError("linked closing issues unavailable")
+    item = response.get("data", {}).get("repository", {}).get("pullRequest", {})
+    page = item.get("closingIssuesReferences") if isinstance(item, dict) else None
+    if (not isinstance(page, dict) or not isinstance(page.get("nodes"), list)
+            or type(page.get("totalCount")) is not int
+            or page["totalCount"] != len(page["nodes"])
+            or page["totalCount"] > MAX_LINKED_CLOSING_ISSUES):
+        raise ValueError("linked closing issues incomplete")
+    linked = []
+    for node in page["nodes"]:
+        repo = node.get("repository") if isinstance(node, dict) else None
+        number = node.get("number") if isinstance(node, dict) else None
+        owner_repo = repo.get("nameWithOwner") if isinstance(repo, dict) else None
+        if type(number) is not int or number < 1 or type(owner_repo) is not str:
+            raise ValueError("linked closing issue malformed")
+        linked.append(f"{owner_repo}#{number}")
+    return tuple(messages), tuple(linked)
+
+
 def _unresolved_review_threads(github_client: Any, repository: str, number: int) -> int:
     """Count every unresolved PR review thread from authenticated GraphQL pages.
 
@@ -419,6 +522,8 @@ def evaluate_merge_dispatch_applicability(
                                "authorization_id": record.authorization_id,
                                "authorization_revision": record.authorization_revision,
                                "changed_scope_fingerprint": record.binding.changed_scope_fingerprint,
+                               "merge_message": _bound_merge_message(
+                                   pr.number, base_kwargs["expected_head_sha"]),
                            })
 
         # Only native v1.2 merge records may authorize new dispatches.
@@ -523,6 +628,18 @@ def evaluate_merge_dispatch_applicability(
         verified.append("reviews")
         verified.append("review-threads")
 
+        # Commit-message and manually linked closing channels (all merge methods).
+        try:
+            commit_messages, linked_closing_issues = _closing_channels(
+                github_client, repository, pr,
+            )
+        except Exception:
+            return _receipt(**{
+                **base_kwargs,
+                "reason_codes": ["pull-request.closing-channels-unverified"],
+            })
+        verified.append("closing-channels")
+
         # Lifecycle-mutation admission binding the owner's instruction to the head.
         actor = transport.get("actor") if isinstance(transport, dict) else None
         if not isinstance(actor, str) or not actor:
@@ -600,6 +717,8 @@ def evaluate_merge_dispatch_applicability(
             pr_body=pr.body or "",
             pr_metadata_sha256=pr_metadata_fingerprint(pr.title or "", pr.body or ""),
             closure_admissions=(),
+            commit_messages=commit_messages,
+            linked_closing_issues=linked_closing_issues,
         )
         canonical = evaluate_merge_authorization_applicability(
             record, pr_evidence, evaluated_at=now_text,

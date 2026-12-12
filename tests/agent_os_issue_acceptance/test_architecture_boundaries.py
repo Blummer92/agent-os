@@ -71,6 +71,7 @@ DOMAIN_RULES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "defect_evidence_mutation_guard",
                 "evidence_compatibility",
                 "exact_file_draft_route",
+                "governed_merge_executor",
                 "ready_for_review_compatibility",
                 "issue_operational_state",
                 "state_identity_validation",

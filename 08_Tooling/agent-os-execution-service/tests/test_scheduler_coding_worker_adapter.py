@@ -35,6 +35,9 @@ def test_real_verified_worker_stage_only_not_parent_acceptance():
     assert observations == [("invoke", request), ("verify", result)]
     output = outcome["output"]
     assert output["coding_worker_result_id"] == result.result_id
+    assert output["coding_worker_base_sha"] == request.base_sha == result.base_sha
+    assert output["coding_worker_files_changed"] == sorted(result.files_changed)
+    assert output["coding_worker_result_sha"] == result.result_sha_or_none
     assert output["validation_verified"] is False
     assert output["independent_qa_verified"] is False
     assert output["parent_acceptance_verified"] is False

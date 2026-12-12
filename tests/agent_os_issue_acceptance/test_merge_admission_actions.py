@@ -285,6 +285,8 @@ def test_fully_matching_record_yields_non_authorizing_candidate_receipt():
     assert contract["consumer"].startswith("chatgpt-github-connector")
     assert "receipt.status == 'awaiting-human-attestation'" in contract["merge_dispatch_allowed_only_when_all_true"]
     assert any("fresh per-call runtime human approval card was tapped" in item for item in contract["merge_dispatch_allowed_only_when_all_true"])
+    assert any("require_bound_merge_message" in item for item in contract["merge_dispatch_allowed_only_when_all_true"])
+    assert any("commit_title" in item and "commit_message" in item for item in contract["forbidden"])
 
 
 def test_expired_record_is_rejected_not_matched():

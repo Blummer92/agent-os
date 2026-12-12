@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..lesson_learning_loop import capture_lesson_candidate
 from ..ckr6_task_start import TaskStartObservation
+from .autonomous_aggregate import AggregateReceipt
 
 if TYPE_CHECKING:
     from .host import TrustedTaskMetadata
@@ -38,8 +39,12 @@ def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
     label: str
     matched = revision = None
     reasons = [r for r in (qualified.get("reason_codes") or ()) if type(r) is str]
-    if status in ("non-reusable", "insufficient-evidence"):
+    if status == "non-reusable":
         label = NO_LESSON_WARRANTED
+    elif status == "insufficient-evidence":
+        # An incomplete QA or novelty basis cannot prove that no reusable
+        # lesson exists. Hold instead of permanently discarding the review.
+        label = HOLD
     elif type(proposal) is not dict:
         label = HOLD
     else:
@@ -83,6 +88,10 @@ class VerifiedEngineeringOutcome:
     # Optional authenticated CKR6 observation. A no-match is a knowledge gap,
     # not proof of a reusable rule or a grant to publish a lesson.
     issue_start_observation: TaskStartObservation | None = None
+    # Authenticated independent QA verdict ("pass"/"fail") and the run/job
+    # evidence locator. None only for sources predating QA attestation v2.
+    qa_verdict: str | None = None
+    qa_evidence_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +109,13 @@ class EngineeringLearningIntake:
     # Host-installed read of the *complete* existing-lesson catalogue as ``(summaries, complete)``. The producer's own
     # candidate can never assert it: without this port every candidate holds at ``existing-set-incomplete``.
     read_existing_lessons: Callable[[], tuple[list[dict], bool]] | None = None
+    # Reconcile a previously staged, authenticated no-lesson head record
+    # after restart/merge. Never treat a missing prior record as evidence.
+    read_staged: Callable[[str], dict | None] | None = None
+    # Installed only by the protected autonomous host; this independently
+    # re-verifies owner grant, exact live head, and signed producer evidence.
+    # A caller-supplied AggregateReceipt alone never establishes provenance.
+    read_verified_head: Callable[[int, str], AggregateReceipt] | None = None
 
     def _trusted_existing(self) -> tuple[list[dict], bool]:
         if self.read_existing_lessons is None:
@@ -111,6 +127,7 @@ class EngineeringLearningIntake:
 
     def after_task(self, metadata: TrustedTaskMetadata, *,
                    trusted_no_match: TaskStartObservation | None = None,
+                   trusted_head_proof: AggregateReceipt | None = None,
                    learning_enabled: Callable[[], bool] | None = None,
                    expected_outcome: VerifiedEngineeringOutcome | None = None) -> str:
         if len(metadata.linked_issue_numbers) != 1:
@@ -173,6 +190,49 @@ class EngineeringLearningIntake:
                         "selection_basis": "no-relevant-signal",
                         "request_comment_id": observation.request_comment_id,
                     }
+            if trusted_head_proof is not None:
+                # The autonomous host passes a fresh independently verified
+                # current-head aggregate proof, not a worker/PR assertion.
+                # This is evidence of an empty CKR6 selection, never a
+                # permission to create or publish a CKR5 lesson.
+                proof = trusted_head_proof
+                if (
+                    type(proof) is not AggregateReceipt
+                    or proof.repository != outcome.repository
+                    or proof.pr_number != outcome.pr_number
+                    or proof.issue_number != outcome.issue_number
+                    or proof.head_sha != outcome.head_sha
+                    or proof.status != "not-needed"
+                    or proof.selection != ()
+                    or proof.selected_lesson_ids != ()
+                    or type(proof.receipt_digest) is not str
+                    or re.fullmatch(r"[0-9a-f]{64}", proof.receipt_digest) is None
+                    or type(proof.result_digest) is not str
+                    or re.fullmatch(r"[0-9a-f]{64}", proof.result_digest) is None
+                    or type(proof.producer_run_id) is not str
+                    or re.fullmatch(r"[1-9][0-9]{0,19}", proof.producer_run_id) is None
+                ):
+                    return "learning-pr-head-evidence-invalid"
+                if self.read_verified_head is None:
+                    return "learning-pr-head-verifier-unavailable"
+                try:
+                    verified = self.read_verified_head(outcome.pr_number, outcome.head_sha)
+                except Exception:
+                    return "learning-pr-head-evidence-unavailable"
+                if type(verified) is not AggregateReceipt or verified != proof:
+                    return "learning-pr-head-evidence-invalid"
+                head_gap = {
+                    "head_sha": verified.head_sha,
+                    "receipt_digest": verified.receipt_digest,
+                }
+                # Preserve BOTH independently qualified observations; a
+                # task-start gap is not contradicted by the later exact-head
+                # empty selection. Retain the canonical issue-start marker
+                # for the existing publisher's stricter no-match contract.
+                if knowledge_gap is None:
+                    knowledge_gap = {"selection_basis": "verified-zero-selection", **head_gap}
+                else:
+                    knowledge_gap = {**knowledge_gap, "pr_head_zero_selection": head_gap}
             repo = f"https://github.com/{outcome.repository}"
             pr = f"{repo}/pull/{outcome.pr_number}"
             issue = f"{repo}/issues/{outcome.issue_number}"
@@ -186,11 +246,7 @@ class EngineeringLearningIntake:
             # asserts about the existing set.
             candidate.pop("existing_lessons", None)
             candidate.pop("existing_set_complete", None)
-            existing, complete = self._trusted_existing()
-            if complete:
-                candidate["existing_lessons"] = existing
-                candidate["existing_set_complete"] = True
-            qualified = capture_lesson_candidate(candidate)
+            qualified = capture_lesson_candidate(candidate, read_trusted_existing=self._trusted_existing)
             if self.read_verified(metadata.task_id) != outcome:
                 return "learning-evidence-changed"
             proposal = qualified.get("lesson_proposal")
@@ -207,6 +263,41 @@ class EngineeringLearningIntake:
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
             event_key = f"ckr6-learning-v1:{digest}"
+            if trusted_head_proof is None and self.read_staged is not None:
+                # Terminal reconciliation may occur after the PR has merged,
+                # when the original current-head proof is no longer live.
+                # Reuse only an identical protected staging record for this
+                # exact authenticated QA event; never invent new gap evidence.
+                previous = self.read_staged(event_key)
+                if previous is not None:
+                    if type(previous) is not dict:
+                        return "learning-stage-conflict"
+                    gap = previous.get("knowledge_gap")
+                    # Replaying a QA event must not erase a previously
+                    # authenticated task-start no-match record. A missing
+                    # observation cannot be reconstructed from a later
+                    # PR-head proof or from journal prose.
+                    if (type(gap) is dict
+                            and gap.get("selection_basis") == "no-relevant-signal"
+                            and (knowledge_gap is None
+                                 or knowledge_gap.get("selection_basis") != "no-relevant-signal"
+                                 or knowledge_gap.get("request_comment_id") != gap.get("request_comment_id"))):
+                        return "learning-stage-conflict"
+                    if type(gap) is dict:
+                        head_gap = (gap if gap.get("selection_basis") == "verified-zero-selection"
+                                    else gap.get("pr_head_zero_selection"))
+                        if head_gap is not None:
+                            if (type(head_gap) is not dict
+                                    or head_gap.get("head_sha") != outcome.head_sha
+                                    or type(head_gap.get("receipt_digest")) is not str
+                                    or re.fullmatch(r"[0-9a-f]{64}", head_gap["receipt_digest"]) is None
+                                    or (knowledge_gap is not None
+                                        and any(gap.get(k) != v for k, v in knowledge_gap.items()))):
+                                return "learning-stage-conflict"
+                            replay = {**report, "knowledge_gap": deepcopy(gap)}
+                            if previous != replay:
+                                return "learning-stage-conflict"
+                            report = replay
             if learning_enabled is not None and not learning_enabled():
                 return "learning-host-disabled"
             staged = self.stage_once(event_key, report)

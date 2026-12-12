@@ -8,6 +8,9 @@ Commands
                                     print the record the OWNER must author on the
                                     linked issue (no I/O; the owner's act grants)
   register --proposal F             install the approval iff the owner record is current
+  receive-webhook --event F --signature HMAC
+                                    verify one GitHub PR wake and dispatch the live head;
+                                    requires a protected host and owner authorization
   reconcile                         detect live heads, request producer runs,
                                     publish independently verified exact-head status
   verify-completed --pr N --head SHA  verify protected completion without a status writer
@@ -24,6 +27,8 @@ Environment (trusted host / trusted runner only)
                                     on a different filesystem and restore domain
   AGENT_OS_CKR6_APPROVAL_KEY_FILE    32-byte key file (0600)
   AGENT_OS_CKR6_RECEIPT_KEY_FILE     32-byte key file (0600)
+  AGENT_OS_CKR6_WEBHOOK_SECRET_FILE  independent 32-byte HMAC key file (0600);
+                                    receive-webhook only, never a PR runner secret
   GITHUB_TOKEN                       read credential (+ actions:write to dispatch)
   AGENT_OS_CKR6_STATUS_TOKEN         statuses:write credential (host only)
   AGENT_OS_CKR6_STATUS_WRITER        dedicated bot login (host only)
@@ -120,11 +125,44 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool,
                 or not raw_id.isdecimal() or raw_id[0] == "0"):
             raise ConfigError("agent_os_ckr6_status_writer_id-invalid")
         writer_id = int(raw_id)
-    return Ckr6AutonomyService(
+    service = Ckr6AutonomyService(
         transport=read, status_transport=status, store=store,
         dispatcher=DurableHeadDispatcher(state / "heads.db"), intake=intake,
         approval_key=approval_key, receipt_key=receipt_key, clock=clock,
         status_writer_login=writer, status_writer_id=writer_id)
+    _install_continuation(env, service)
+    return service
+
+
+def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) -> None:
+    """Default off. Only the fixed owner-installed host bindings may continue.
+
+    The bindings module (never a checkout or PR payload) supplies the existing
+    Scheduler claim guard, coding callback and completion ports. A configured
+    but missing or invalid installation is a configuration error, never a
+    silent fallback to the non-continuing service.
+    """
+    flag = env.get("AGENT_OS_CKR6_CONTINUATION", "")
+    if flag in ("", "disabled"):
+        return
+    if flag != "enabled":
+        raise ConfigError("agent_os_ckr6_continuation-invalid")
+    from ..ckr6_actions_protected_host import _load_protected_host
+
+    try:
+        load = getattr(_load_protected_host(), "load_autonomous_continuation", None)
+        if not callable(load):
+            raise ConfigError("agent_os_ckr6_continuation-bindings-missing")
+        load(service)
+    except ConfigError:
+        raise
+    except Exception:
+        raise ConfigError("agent_os_ckr6_continuation-unavailable") from None
+    if (service._on_verified_head is None or service._scheduler_claim_ready is None
+            or service._completion is None
+            or not all(callable(getattr(service._completion, name, None))
+                       for name in ("after_coding", "terminal"))):
+        raise ConfigError("agent_os_ckr6_continuation-not-installed")
 
 
 def _proposal(path: str) -> ScopedTaskApproval:
@@ -148,6 +186,9 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     record.add_argument("--owner", required=True)
     record.add_argument("--revoke", action="store_true")
     sub.add_parser("register").add_argument("--proposal", required=True)
+    wake = sub.add_parser("receive-webhook", help="Authenticated PR wake on the protected host")
+    wake.add_argument("--event", required=True)
+    wake.add_argument("--signature", required=True)
     sub.add_parser("reconcile")
     verify = sub.add_parser("verify-completed")
     verify.add_argument("--pr", type=int, required=True)
@@ -203,10 +244,34 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                    "merge_authorized": False})
             return 0
         if args.command == "register":
-            binding = service.register(_proposal(args.proposal))
+            approval = _proposal(args.proposal)
+            binding = service.register(approval)
+            # No separate publish or authorization step is required for head A.
+            # Wake the EXISTING scoped durable queue immediately after the
+            # authenticated grant is recorded; failures remain reconciliable.
+            dispatch = service.reconcile_registered_pr(approval.pr_number)
             _emit({"state": "registered", "head_sha": binding.head_sha,
-                   "task_approval_id": binding.task_approval_id})
-            return 0
+                   "task_approval_id": binding.task_approval_id,
+                   "ckr6_head_state": dispatch.state,
+                   "ckr6_head_sha": dispatch.head_sha,
+                   "ckr6_head_reason": dispatch.reason})
+            return 0 if dispatch.state in (
+                "producer-dispatched", "verified-current-head", "idle",
+            ) else _EXIT_BLOCKED
+        if args.command == "receive-webhook":
+            # This is a trusted-host adapter to the existing HMAC-verifying
+            # dispatcher, NOT a new GitHub Action or an owner grant.  Bounded
+            # input keeps an untrusted webhook body from exhausting the host.
+            secret = _key(env, "AGENT_OS_CKR6_WEBHOOK_SECRET_FILE")
+            try:
+                with Path(args.event).open("rb") as source:
+                    payload = source.read(256 * 1024 + 1)
+            except OSError:
+                raise ConfigError("ckr6-webhook-event-unavailable") from None
+            outcome = service.receive_webhook(
+                body=payload, signature=args.signature, webhook_secret=secret)
+            _emit(asdict(outcome))
+            return 0 if outcome.state in ("queued", "producer-dispatched", "ignored", "idle") else _EXIT_BLOCKED
         if args.command == "reconcile":
             outcomes = service.reconcile()
             for outcome in outcomes:

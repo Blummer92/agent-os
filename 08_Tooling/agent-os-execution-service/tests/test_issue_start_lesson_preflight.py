@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
@@ -215,8 +216,8 @@ def test_issue_start_diagnostics_are_a_copy_not_the_orchestrator_mapping(monkeyp
 
 
 def test_issue_start_bounded_page_with_more_preserves_row_bound_and_read_count():
-    # Snapshot A is independently bounded at 100 rows/page, 5 pages and
-    # 500 total. Even a relevant first page cannot admit a partial corpus.
+    # Snapshot A is bounded at 100 rows/page and the shared 32-read ceiling.
+    # Even a relevant first page cannot admit a partial corpus.
     calls = []
 
     def reader(query):
@@ -228,13 +229,13 @@ def test_issue_start_bounded_page_with_more_preserves_row_bound_and_read_count()
         }
 
     result = _material_call(reader)
-    assert len(calls) == 5
+    assert len(calls) == orch.SNAPSHOT_MAX_PAGES == 32
     assert calls[0]["page_size"] == 100
     assert result["lesson_retrieval_status"] == "insufficient"
     assert result["substantial_hypothesis_admissible"] is False
     assert result["selected_lesson_ids"] == []
     assert result["retrieval_diagnostics"]["incomplete_reason_code"] == "row-bound-exceeded"
-    assert result["retrieval_diagnostics"]["read_count"] == 5
+    assert result["retrieval_diagnostics"]["read_count"] == orch.SNAPSHOT_MAX_PAGES
     assert "SENSITIVE-CURSOR-DO-NOT-LEAK" not in repr(result)
 
 

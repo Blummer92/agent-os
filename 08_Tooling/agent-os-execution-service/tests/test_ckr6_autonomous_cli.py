@@ -47,8 +47,99 @@ def test_owner_record_is_printed_not_posted(proposal_file, capsys):
 
 
 def test_kill_switch_disables_every_runtime_command(tmp_path, capsys):
-    for argv in (["bootstrap"], ["reconcile"], ["produce", "--pr", "1", "--run-id", "1", "--artifact", "x"]):
+    for argv in (["bootstrap"], ["reconcile"], ["receive-webhook", "--event", "event.json", "--signature", "sha256=" + "0" * 64], ["produce", "--pr", "1", "--run-id", "1", "--artifact", "x"]):
         assert cli.main(argv, env={"AGENT_OS_CKR6_AUTONOMY": "off"}) == 3
+
+
+
+def test_register_dispatches_initial_head_without_second_owner_command(
+    world, proposal_file, monkeypatch, capsys,
+):
+    path, approval = proposal_file
+    world.authorize(approval)
+    monkeypatch.setattr(cli, "build_service", lambda *_a, **_k: world.host)
+    assert cli.main(
+        ["register", "--proposal", str(path)],
+        env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
+    ) == 0
+    response = json.loads(capsys.readouterr().out)
+    assert response["state"] == "registered"
+    assert response["head_sha"] == A
+    assert response["ckr6_head_state"] == "producer-dispatched"
+    assert response["ckr6_head_sha"] == A
+    assert world.gh.dispatches == [{"ref": "main", "inputs": {"pr_number": str(PR)}}]
+    assert len(world.gh.comments) == 1  # original verified grant only
+    assert world.host.reconcile_registered_pr(PR).state == "idle"
+    assert len(world.gh.dispatches) == 1
+
+
+def test_register_without_owner_record_never_dispatches(
+    world, proposal_file, monkeypatch, capsys,
+):
+    path, _ = proposal_file
+    monkeypatch.setattr(cli, "build_service", lambda *_a, **_k: world.host)
+    assert cli.main(
+        ["register", "--proposal", str(path)],
+        env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
+    ) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["state"] == "blocked"
+    assert world.gh.dispatches == [] and world.store.active_targets() == ()
+
+
+def test_authenticated_webhook_cli_wakes_existing_live_head(
+    world, tmp_path, monkeypatch, capsys,
+):
+    from test_ckr6_autonomous_wake import webhook, sign, SECRET
+    import json as _json
+
+    approval = world.proposal()
+    world.authorize(approval)
+    world.host.register(approval)
+    payload = webhook(sha="d" * 40)  # untrusted event SHA, live PR is A
+    event = tmp_path / "event.json"
+    event.write_bytes(payload)
+    key = tmp_path / "webhook.key"
+    key.write_bytes(SECRET)
+    key.chmod(0o600)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled",
+           "AGENT_OS_CKR6_WEBHOOK_SECRET_FILE": str(key)}
+    monkeypatch.setattr(cli, "build_service", lambda *_a, **_k: world.host)
+    args = ["receive-webhook", "--event", str(event), "--signature", sign(payload)]
+    assert cli.main(args, env=env) == 0
+    receipt = _json.loads(capsys.readouterr().out)
+    assert receipt["state"] == "queued" and receipt["head_sha"] == A
+    assert len(world.gh.dispatches) == 1
+    assert cli.main(args, env=env) == 0
+    capsys.readouterr()
+    assert len(world.gh.dispatches) == 1
+
+
+def test_webhook_cli_rejects_forgery_and_missing_secret(
+    world, tmp_path, monkeypatch, capsys,
+):
+    from test_ckr6_autonomous_wake import webhook, sign, SECRET
+
+    approval = world.proposal()
+    world.authorize(approval)
+    world.host.register(approval)
+    event = tmp_path / "event.json"
+    body = webhook()
+    event.write_bytes(body)
+    key = tmp_path / "webhook.key"
+    key.write_bytes(SECRET)
+    key.chmod(0o600)
+    monkeypatch.setattr(cli, "build_service", lambda *_a, **_k: world.host)
+    args = ["receive-webhook", "--event", str(event),
+            "--signature", sign(webhook(sha="e" * 40))]
+    assert cli.main(args, env={"AGENT_OS_CKR6_AUTONOMY": "enabled",
+                               "AGENT_OS_CKR6_WEBHOOK_SECRET_FILE": str(key)}) == 1
+    assert json.loads(capsys.readouterr().out)["reason"] == "ckr6-wake-unauthenticated"
+    assert not world.gh.dispatches
+    assert cli.main(args, env={"AGENT_OS_CKR6_AUTONOMY": "enabled"}) == 4
+    assert json.loads(capsys.readouterr().out)["state"] == "config-invalid"
+    assert not world.gh.dispatches
+
 
 
 def test_group_readable_key_is_refused(tmp_path, monkeypatch, capsys):

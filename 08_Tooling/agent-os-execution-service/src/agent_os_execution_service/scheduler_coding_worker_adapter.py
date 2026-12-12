@@ -134,6 +134,11 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             "coding_worker_request_id": request.request_id,
             "coding_worker_result_id": result.result_id,
             "coding_worker_status": result.status.value,
+            # Verified result identity, persisted so a later stage can attribute
+            # the published PR commit to this exact output (never authority).
+            "coding_worker_base_sha": result.base_sha,
+            "coding_worker_files_changed": sorted(result.files_changed),
+            "coding_worker_result_sha": result.result_sha_or_none,
             "validation_verified": False,
             "independent_qa_verified": False,
             "parent_acceptance_verified": False,
