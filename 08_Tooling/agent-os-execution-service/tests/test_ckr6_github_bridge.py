@@ -1527,7 +1527,7 @@ def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
     assert _added_lines(patch[patch.index("@@ -"):]) == frozenset({2})
 
 
-def test_result_card_execute_evidence_is_opt_in_and_zero_read_is_unchanged():
+def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
     """#4310: obtain selected-source evidence only on the existing read-only path."""
     import yaml
 
