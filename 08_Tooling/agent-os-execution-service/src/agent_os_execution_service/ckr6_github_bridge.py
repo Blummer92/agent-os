@@ -1116,7 +1116,7 @@ def _admission_card(
     projection: dict | None = None,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
-    from .ckr6_card_evidence import render_locations
+    from .ckr6_card_evidence import render_issue_scope, render_locations
 
     rows = payload.get("selected_lessons")
     lesson_rows = rows[:MAX_HINTS] if isinstance(rows, list) else []
@@ -1161,6 +1161,7 @@ def _admission_card(
     why_heading = "📚 Lessons and match reasons"
     proposal = []
     locations = render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None else []
+    issue_context = render_issue_scope(GITHUB_REPOSITORY, projection) if projection is not None else []
     if not ids:
         title, explanation, complete_no_match = _no_selection_display(payload)
         lesson_lines = [explanation]
@@ -1190,7 +1191,8 @@ def _admission_card(
         *lesson_lines, "</details>", "",
         "<details>", "<summary>🔗 Evidence and source links</summary>", "",
         f"**CKR6 request:** {request}", "",
-        *context[:4], *([""] + locations if locations else []), "", "</details>", "",
+        *context[:4], *([""] + issue_context if issue_context else []),
+        *([""] + locations if locations else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
         f"**Next step:** {qa_action}", "",
@@ -2055,24 +2057,34 @@ def main() -> int:
         result = _load_result(args.result) if args.result and Path(args.result).exists() else None
         token = os.environ.get("GITHUB_TOKEN", "")
         card_projection = None
-        if args.result_card and args.card_evidence and result is not None:
-            from .ckr6_card_evidence import github_reader, projection_is_current, validate_projection
+        if args.result_card and result is not None:
+            from .ckr6_card_evidence import (
+                build_issue_scope_projection, github_reader, projection_is_current,
+                validate_projection,
+            )
 
             try:
-                evidence_bytes = Path(args.card_evidence).read_bytes()
-                if len(evidence_bytes) > 32 * 1024:
-                    raise ValueError("CKR6 presentation exceeds readback budget")
-                raw_projection = json.loads(evidence_bytes.decode("utf-8"))
                 envelope = envelope_from_event(
                     event, expected_repository=args.repository, allowed_actor=args.allowed_actor,
                 )
-                projection = validate_projection(raw_projection, {
-                    **result, "request_comment_id": event["comment"]["id"],
-                })
-                if projection_is_current(event, envelope, projection, github_reader(args.repository, token)):
-                    card_projection = projection
+                github = github_reader(args.repository, token)
+                if args.card_evidence and Path(args.card_evidence).is_file():
+                    evidence_bytes = Path(args.card_evidence).read_bytes()
+                    if len(evidence_bytes) > 32 * 1024:
+                        raise ValueError("CKR6 presentation exceeds readback budget")
+                    projection = json.loads(evidence_bytes.decode("utf-8"))
+                else:
+                    # The P2 workflow is postback-only. Read public issue scope
+                    # here without altering the executed CKR6 selection result.
+                    projection = build_issue_scope_projection(event, envelope, github)
+                if projection is not None:
+                    validate_projection(projection, {
+                        **result, "request_comment_id": event["comment"]["id"],
+                    })
+                    if projection_is_current(event, envelope, projection, github):
+                        card_projection = projection
             except Exception:
-                pass  # Renderer-only readback failure cannot alter trusted postback.
+                pass  # Advisory issue context cannot affect the machine receipt.
         posted = postback_result_comment(
             event=event,
             repository=args.repository,

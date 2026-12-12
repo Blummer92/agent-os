@@ -7,7 +7,7 @@ import binascii
 import re
 from collections.abc import Mapping
 from dataclasses import replace
-from hashlib import sha1
+from hashlib import sha1, sha256
 from urllib.parse import quote
 
 from agent_memory_context_manager.coding_knowledge_selection import (
@@ -34,7 +34,99 @@ _NOTION_PAGE_URL = re.compile(
     r"(?:[A-Za-z0-9_-]{1,100}-)?([0-9a-fA-F]{32})"
 )
 _NOTION_PAGE_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32}")
+_ISSUE_TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+_ISSUE_FILE = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
+_MAX_ISSUE_BODY_BYTES = 32 * 1024
+_MAX_ISSUE_REQUIRED_FILES = 8
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$")
+
+
+def _verified_issue_scope(repository: str, number: int, record: object) -> dict | None:
+    """Return bounded, public issue metadata, never a selection input.
+
+    GitHub's updated_at and body digest describe one observed snapshot,
+    not an immutable Git revision. Re-read both immediately before postback.
+    """
+    from scripts.agent_os_issue_acceptance.parse_issue import (
+        project_issue_metadata, scan_issue_metadata,
+    )
+
+    if (
+        type(record) is not dict
+        or type(record.get("number")) is not int
+        or record["number"] != number
+        or "pull_request" in record
+        or type(record.get("updated_at")) is not str
+        or _ISSUE_TIMESTAMP.fullmatch(record["updated_at"]) is None
+    ):
+        return None
+    url = f"https://github.com/{repository}/issues/{number}"
+    if record.get("html_url") not in (None, url):
+        return None
+    body = record.get("body")
+    if type(body) is not str or not body or len(body.encode("utf-8")) > _MAX_ISSUE_BODY_BYTES:
+        return None
+    revision = record["updated_at"]
+    scan = scan_issue_metadata(
+        body, source_locator=url, source_revision=revision,
+        expected_revision=revision, retrieval_complete=True,
+        pagination_complete=True, accessible=True,
+    )
+    metadata = project_issue_metadata(scan)
+    if not metadata.present or metadata.manual_review:
+        return None
+    files = metadata.required_files
+    raw_files = metadata.raw.get("required_files")
+    if (
+        type(raw_files) is not list
+        or any(type(value) is not str for value in raw_files)
+        or not files or len(files) > _MAX_ISSUE_REQUIRED_FILES
+        or any(type(path) is not str or len(path) > 240 or _ISSUE_FILE.fullmatch(path) is None
+               or {".", ".."} & set(path.split("/"))
+               for path in files)
+    ):
+        return None
+    return {
+        "issue": number,
+        "updated_at": revision,
+        "body_sha256": sha256(body.encode("utf-8")).hexdigest(),
+        "required_files": list(dict.fromkeys(files)),
+    }
+
+
+def render_issue_scope(repository: str, projection: dict) -> list[str]:
+    """Explain related issue scope separately from the actual selection reason."""
+    scope = projection.get("issue_scope")
+    if scope is None:
+        return []
+    number, required = scope["issue"], scope["required_files"]
+    files = ", ".join(f"`{path}`" for path in required)
+    lines = [
+        f"**Linked issue scope (context, not a selection reason):** "
+        f"[Issue #{number}](https://github.com/{repository}/issues/{number}) "
+        f"lists these required files: {files}.",
+    ]
+    matched = sorted({
+        anchor["path"] for anchor in projection["anchors"]
+        if anchor["path"] in required
+    })
+    if matched:
+        lines.append(
+            "**Issue-to-code overlap:** Verified changed-code evidence also touches "
+            + ", ".join(f"`{path}`" for path in matched)
+            + ". This does not mean the issue metadata caused CKR6 to select the lesson."
+        )
+    else:
+        lines.append(
+            "No required-file overlap has been verified against the card's "
+            "changed-code anchors. This does not establish whether a lesson applies."
+        )
+    return lines
+
+
+def build_issue_scope_projection(event, envelope, github) -> dict | None:
+    """Postback-only read: no Notion fetch, selector call, or protected write."""
+    return _subject(event, envelope, github)
 
 
 def _original_notion_link(rows: object) -> str | None:
@@ -119,7 +211,10 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
     if (
         type(value) is not dict
-        or value.keys() != {"pr", "issue", "head", "base", "request", "anchors", "sources"}
+        or set(value) not in (
+            {"pr", "issue", "head", "base", "request", "anchors", "sources"},
+            {"pr", "issue", "head", "base", "request", "anchors", "sources", "issue_scope"},
+        )
         or any(not _positive(value[key]) for key in ("pr", "issue", "request"))
         or value["request"] != payload.get("request_comment_id")
         or payload.get("issue_number") not in (value["pr"], value["issue"])
@@ -165,6 +260,23 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             or not anchor["start"] <= anchor["changed_line"] <= anchor["end"]
         ):
             raise ValueError("CKR6 card anchor is invalid")
+    if "issue_scope" in value:
+        scope = value["issue_scope"]
+        paths = scope.get("required_files") if type(scope) is dict else None
+        if (
+            type(scope) is not dict
+            or set(scope) != {"issue", "updated_at", "body_sha256", "required_files"}
+            or type(scope["issue"]) is not int or scope["issue"] != value["issue"]
+            or type(scope["updated_at"]) is not str
+            or _ISSUE_TIMESTAMP.fullmatch(scope["updated_at"]) is None
+            or type(scope["body_sha256"]) is not str
+            or re.fullmatch(r"[0-9a-f]{64}", scope["body_sha256"]) is None
+            or type(paths) is not list or not 1 <= len(paths) <= _MAX_ISSUE_REQUIRED_FILES
+            or any(type(path) is not str or len(path) > 240 or _ISSUE_FILE.fullmatch(path) is None
+                   or {".", ".."} & set(path.split("/")) for path in paths)
+            or len(set(paths)) != len(paths)
+        ):
+            raise ValueError("CKR6 issue scope evidence is invalid")
     if (value["anchors"] or value["sources"]) and payload.get("status") != "sufficient":
         raise ValueError("CKR6 card anchors require a selection")
     return value
@@ -238,10 +350,14 @@ def _subject(event, envelope, github):
     linked = github.read_issue(issue)
     if linked.get("number") != issue or "pull_request" in linked:
         return None
-    return {
+    subject = {
         "pr": pr, "issue": issue, "head": head, "base": binding.base_sha,
         "request": event["comment"]["id"], "anchors": [], "sources": {},
     }
+    scope = _verified_issue_scope(envelope.repository, issue, linked)
+    if scope is not None:
+        subject["issue_scope"] = scope
+    return subject
 
 
 def _changed_definitions(github, repository, projection, base_sha, paths):
@@ -392,6 +508,8 @@ def projection_is_current(event, envelope, projection, github) -> bool:
     if subject is None or not all(
         subject[key] == projection[key] for key in ("pr", "issue", "head", "base", "request")
     ):
+        return False
+    if projection.get("issue_scope") != subject.get("issue_scope"):
         return False
     anchors = projection.get("anchors", ())
     if not anchors:
