@@ -61,3 +61,55 @@ def test_invalid_reports_fail_closed(tmp_path, invalid):
     _junit(new, [("b", None)])
     with pytest.raises(ValueError):
         mod.compare(str(old), str(new))
+
+
+def _junit_exact_ids(path, cases):
+    root = ET.Element("testsuite")
+    for test_id, result in cases:
+        classname, name = test_id.split("::", 1)
+        node = ET.SubElement(root, "testcase", classname=classname, name=name)
+        if result:
+            ET.SubElement(node, result, message="failure description")
+    ET.ElementTree(root).write(path)
+
+
+def test_page_budget_migration_only_waives_a_real_passing_replacement(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    before, after = next(iter(mod.REVIEWED_TEST_MIGRATIONS.items()))
+    assert before.endswith("[page-bound-page-bound-exceeded-5]")
+    assert after.endswith("[page-bound-page-bound-exceeded-32]")
+    _junit_exact_ids(old, [(before, None)])
+    _junit_exact_ids(new, [(after, None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is True
+    assert report["missing_baseline_tests"] == []
+    assert report["verified_test_migrations"] == [
+        {"baseline_test_id": before, "candidate_test_id": after}
+    ]
+
+
+@pytest.mark.parametrize("replacement", ["missing", "failure", "error", "different"])
+def test_page_budget_migration_never_hides_missing_or_failed_coverage(tmp_path, replacement):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    before, after = next(iter(mod.REVIEWED_TEST_MIGRATIONS.items()))
+    _junit_exact_ids(old, [(before, None)])
+    actual = after if replacement in ("failure", "error") else (
+        after + "-unreviewed" if replacement == "different" else "tests.other::unrelated"
+    )
+    _junit_exact_ids(new, [(actual, replacement if replacement in ("failure", "error") else None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is False
+    assert report["missing_baseline_tests"] == [before]
+    assert report["verified_test_migrations"] == []
+    assert len(report["new_failures"]) == (1 if replacement in ("failure", "error") else 0)
+
+
+def test_page_budget_mapping_does_not_waive_other_missing_tests(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    before, after = next(iter(mod.REVIEWED_TEST_MIGRATIONS.items()))
+    _junit_exact_ids(old, [(before, None), ("tests.other::security_check", None)])
+    _junit_exact_ids(new, [(after, None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is False
+    assert report["missing_baseline_tests"] == ["tests.other::security_check"]
+    assert len(report["verified_test_migrations"]) == 1

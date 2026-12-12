@@ -69,8 +69,8 @@ def run_verified_qa_handoff(event: object, receipt: object, *,
     must independently authenticate the final run, exact task and PR head.
     The original host then re-reads that source before staging a lesson.
     """
+    from .ckr6_production.assignment_completion import verify_task_qa_outcome
     from .ckr6_production.host import TrustedTaskMetadata
-    from .ckr6_production.learning import VerifiedEngineeringOutcome
 
     if (not receipt_is_admitted(receipt, event)
             or getattr(stage_result, "status", None) != "pass"
@@ -91,25 +91,13 @@ def run_verified_qa_handoff(event: object, receipt: object, *,
     if type(pr) is not int or pr < 1 or type(head) is not str:
         return "learning-qa-handoff-blocked"
     try:
-        if ports.read_current_pr_head(pr) != head:
-            return "learning-qa-head-stale"
-        outcome = ports.read_verified_qa(task_id)
+        # Route-neutral core shared with the autonomous completion path.
+        status, outcome = verify_task_qa_outcome(
+            metadata, task_id=task_id, pr=pr, head=head,
+            read_verified_qa=ports.read_verified_qa,
+            read_current_pr_head=ports.read_current_pr_head)
         if outcome is None:
-            return "learning-qa-evidence-unavailable"
-        if (type(outcome) is not VerifiedEngineeringOutcome
-                or outcome.assignment_id != task_id
-                or outcome.repository != metadata.repository
-                or outcome.issue_number != metadata.linked_issue_numbers[0]
-                or outcome.pr_number != pr or outcome.head_sha != head
-                or type(outcome.event_id) is not str or not outcome.event_id
-                or type(outcome.candidate) is not dict):
-            return "learning-qa-evidence-binding-invalid"
-        exact_ref = f"https://github.com/{GITHUB_REPOSITORY}/pull/{pr}/commits/{head}"
-        if exact_ref not in outcome.candidate.get("evidence_refs", ()):
-            return "learning-qa-head-evidence-missing"
-        if (ports.read_verified_qa(task_id) != outcome
-                or ports.read_current_pr_head(pr) != head):
-            return "learning-qa-evidence-changed"
+            return status
         return ports.trusted_coder_host.after_verified_qa(metadata, expected_outcome=outcome)
     except Exception:
         return "learning-qa-handoff-unconfirmed"
@@ -135,9 +123,7 @@ def resume_verified_qa_handoff(
     durable Scheduler completion. Do NOT redispatch Coder or create a second
     task, Notion writer, authority ledger, queue, or workflow.
     """
-    from .ckr6_scheduler_dispatch import require_protected_scheduler_store
-    from workflow_scheduler.models import TaskMode, TaskStatus
-    from .coding_worker_contract import CodingWorkerOperation
+    from .ckr6_scheduler_dispatch import require_completed_coding_task
     from types import SimpleNamespace
 
     if not receipt_is_admitted(receipt, event):
@@ -160,20 +146,7 @@ def resume_verified_qa_handoff(
                 or type(claim.get("owner")) is not str
                 or type(claim.get("request_id")) is not str):
             return "learning-qa-recovery-bindings-invalid"
-        require_protected_scheduler_store(bound.repository)
-        task = bound.repository.get_task(task_id)
-        if (task is None or task.id != task_id
-                or task.workflow_id != claim["workflow_id"]
-                or task.owner != claim["owner"]
-                or task.idempotency_key != claim["request_id"]
-                or task.action not in tuple("coding-worker:" + op.value for op in CodingWorkerOperation)
-                or task.mode is not TaskMode.PRODUCTION
-                or task.production_ready is not True
-                or task.status is not TaskStatus.COMPLETED
-                or task.lease_lock is not None
-                or type(task.payload) is not dict
-                or task.payload.get("coding_worker_request_id") != claim["request_id"]
-                or type(task.payload.get("result")) is not dict):
+        if require_completed_coding_task(bound.repository, claim) is None:
             return "learning-qa-recovery-task-not-verified"
         if prewrite_decision(event, transport=transport, reader=reader) != receipt:
             return "learning-qa-recovery-head-stale"

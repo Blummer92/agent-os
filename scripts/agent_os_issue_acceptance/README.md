@@ -254,6 +254,37 @@ PR/head/base/scope/check/review evidence immediately before merge. Persistence
 does not create authority, and the release runner remains an ordering-only
 consumer.
 
+Native closing channels (#4254). Merge admission also covers the closing
+channels GitHub applies on merge to the default branch:
+
+- every PR commit message (scanned with
+  `detect_github_effective_closing_references`). GitHub's listing stops at 250
+  commits, so the listing must equal the PR's own `commits` count (at most
+  250) and must end at the evaluated head;
+- manually linked `closingIssuesReferences` (at most 50).
+
+`PullRequestMergeEvidence.commit_messages` and `linked_closing_issues` default
+to `None`, meaning not collected, which blocks with
+`pull-request.closing-channels-unverified`. An unadmitted target in any channel
+blocks with `pull-request.unauthorized-closing-reference` under every merge
+method. The live dispatch path collects both channels completely or refuses to
+merge. The dispatch receipt binds exact non-closing `commit_title` and
+`commit_message` values in `human_origin_attestation.binding.merge_message`.
+The repository now provides `governed_merge_executor.execute_governed_merge`
+as the only repository-owned native merge call boundary. It takes **trusted,
+host-installed** fresh evaluator, per-invocation human approval-card and
+GitHub merge adapters. It re-evaluates after the card, always sends the
+exact non-closing title/body and `expected_head_sha` together, and never
+retries an ambiguous write. The caller cannot supply different merge text.
+Rebase is refused by this boundary because GitHub does not guarantee its
+custom merge-commit text. The GitHub default message is never trusted.
+
+**Deployment requirement:** the external ChatGPT GitHub connector is not
+rewired by adding repository source. The protected host must route every
+governed native merge through this function and exclude any bypass path
+before this boundary can be independently declared enforced in production.
+The read-only merge-admission workflow still never performs a merge.
+
 ## Issue-comment mutation readback
 
 `comment_mutation_readback.py` (#2785) classifies a connected issue-comment mutation only after caller-supplied canonical readback. Exact target/body identity yields `persisted`; a complete readback with no matching comment yields `not-persisted`; incomplete, duplicate, target-mismatched, or unknown-provider evidence remains `uncertain`. Retry eligibility is evidence only and never performs or authorizes a GitHub write.
@@ -346,6 +377,20 @@ Trust-boundary repairs (#3690):
 - QA evidence bound to a validated head fails closed
   (`closure.acceptance-head-unverifiable`) against a snapshot with no
   comparable head; unbound QA evidence for issue-only closure is unchanged.
+  For post-merge closure of head-bound QA, the host constructs
+  `GitHubClosureReader(transport, merged_pull_request_number=N)` (or passes
+  the same argument to `run_closure_dispatch`). Every plan and pre-write
+  snapshot then re-reads that PR from GitHub. `merged_pr_lifecycle_snapshot`
+  binds the merged head only for a merged, same-repository PR into `main`
+  that links exactly this issue. The owner decision must name the same PR.
+  The head is never caller-supplied.
+- Session QA delivery (#4254): `qa_record_from_engineering_readback` projects
+  one observed pass of the pinned-QA-App check
+  `agent-os/engineering-independent-qa-v1` (exact completion subject) into a
+  `QaRecord` (`evaluator_id=github-app:<id>`,
+  `evidence_id=github-check-run:<id>`). The host still registers it through
+  `HostRegistry.register_qa_delivery`, and `verify_qa_record` plus the closure
+  gates are unchanged.
 - `ClosureIssueReadback.issue_body_digest` lets the canonical reader report
   the current body digest; `run_closure_batch` refuses a satisfaction record
   bound to any other body (`closure.satisfaction-stale`). Without reader body

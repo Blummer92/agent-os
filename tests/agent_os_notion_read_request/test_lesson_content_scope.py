@@ -490,6 +490,16 @@ def test_malformed_cursor_rejects_read(shipped_catalog, cursor) -> None:
 def test_repeated_cursor_replaying_records_rejects_read(shipped_catalog) -> None:
     replay = _page([_lesson(1)], has_more=True, next_cursor="same")
     http = FakeNotionHttp([replay, replay, _page([_lesson(1)])])
+    with pytest.raises(NotionReadRequestError, match="not successful"):
+        _execute(shipped_catalog, http)
+    assert len(http.requests) == 2
+
+
+def test_duplicate_record_with_valid_cursor_rejects_read(shipped_catalog) -> None:
+    http = FakeNotionHttp([
+        _page([_lesson(1)], has_more=True, next_cursor="next"),
+        _page([_lesson(1)]),
+    ])
     with pytest.raises(NotionReadRequestError, match="duplicate record"):
         _execute(shipped_catalog, http)
 
@@ -499,9 +509,9 @@ def test_repeated_cursor_never_terminating_rejects_read(shipped_catalog) -> None
         _page([_lesson(n)], has_more=True, next_cursor="same") for n in range(1, 6)
     ]
     http = FakeNotionHttp(pages)
-    with pytest.raises(NotionReadRequestError, match="incomplete"):
+    with pytest.raises(NotionReadRequestError, match="not successful"):
         _execute(shipped_catalog, http)
-    assert len(http.requests) == 5
+    assert len(http.requests) == 2
 
 
 def test_has_more_at_max_pages_rejects_read(shipped_catalog) -> None:

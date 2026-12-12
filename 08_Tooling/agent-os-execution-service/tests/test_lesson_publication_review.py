@@ -357,3 +357,99 @@ def test_the_lesson_candidate_ingress_carries_the_review_into_the_serialized_res
 def test_malformed_existing_lesson_input_is_rejected_not_ignored(bad):
     with pytest.raises(ValueError):
         loop.capture_lesson_candidate(capture_payload(**bad))
+
+
+@pytest.mark.parametrize("case", ["last-page-duplicate", "no-match", "incomplete"])
+def test_trusted_catalogue_reviews_all_137_rows_or_holds(case):
+    from agent_os_execution_service.lesson_reader_composition import (
+        bind_existing_lesson_catalogue, build_lesson_read_executor,
+    )
+    from ckr_v2_fixtures import PagedNotion, notion_row
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    rows = [notion_row(n, title="Calibrate optical sensor equipment")
+            for n in range(1, 138)]
+    if case == "last-page-duplicate":
+        rows[-1] = notion_row(137, title="Prevent premature issue closure",
+                              next_time=CLOSING_NEXT, guardrail=CLOSING_GUARD, source_link=REF_A)
+    pages = PagedNotion(rows)
+
+    def post(url, _headers, body, _timeout):
+        assert url.endswith("/data_sources/canonical-source/query")
+        page = pages(body)
+        if case == "incomplete" and body.get("start_cursor"):
+            return {**page, "has_more": True, "next_cursor": None}
+        return page
+
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=post)
+    read_catalogue = bind_existing_lesson_catalogue(
+        build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter))
+    proposal = loop.capture_lesson_candidate(
+        capture_payload(), read_trusted_existing=read_catalogue)["lesson_proposal"]
+    review = proposal["publication_review"]
+    assert [query.get("start_cursor") for query in pages.queries] == [None, "100"]
+    assert proposal["publication_authorized"] is False
+    if case == "last-page-duplicate":
+        assert review["verdict"] == "duplicate"
+        assert review["matched_lesson_id"] == "LL-137"
+    elif case == "no-match":
+        assert review["verdict"] == "no-lexical-match"
+        assert "novelty-not-semantically-verified" in review["reason_codes"]
+    else:
+        assert review["verdict"] == "human-review"
+        assert review["reason_codes"] == ["existing-set-incomplete"]
+
+    # The governed intake still owns routing. Exercise the real handoff with
+    # a different PR reference so the late duplicate becomes an existing
+    # lesson revision proposal, never a publisher wake.
+    from types import SimpleNamespace
+    from agent_os_execution_service.ckr6_production.learning import (
+        EngineeringLearningIntake, VerifiedEngineeringOutcome,
+    )
+
+    pages.queries.clear()
+    repo, head, task = "Blummer92/agent-os", "a" * 40, "catalogue-test"
+    exact_ref = f"https://github.com/{repo}/pull/3960/commits/{head}"
+    outcome = VerifiedEngineeringOutcome(
+        task, repo, 3305, 3960, head, "verified-fixture",
+        capture_payload(evidence_refs=[exact_ref], existing_lessons=[], existing_set_complete=True),
+    )
+    staged, wakes = {}, []
+
+    def stage_once(key, report):
+        assert key not in staged
+        staged[key] = report
+        return True
+
+    def wake(key):
+        assert key in staged
+        wakes.append(key)
+        return "learning-publication-queued"
+
+    intake = EngineeringLearningIntake(lambda _: outcome, stage_once, wake, read_catalogue)
+    result = intake.after_task(
+        SimpleNamespace(task_id=task, repository=repo, linked_issue_numbers=(3305,)),
+        expected_outcome=outcome,
+    )
+    (event_key,) = staged
+    report = staged[event_key]
+    assert report["publication_authorized"] is report["activation_authorized"] is False
+    assert [query.get("start_cursor") for query in pages.queries] == [None, "100"]
+    if case == "no-match":
+        assert result == "learning-publication-queued"
+        assert wakes == [event_key]
+    else:
+        assert result == "learning-proposal-staged"
+        assert wakes == []
+        if case == "last-page-duplicate":
+            assert report["decision"]["matched_lesson_id"] == "LL-137"
+
+
+def test_non_reusable_finding_never_fetches_trusted_catalogue():
+    def unexpected_read():
+        pytest.fail("non-reusable findings do not need a duplicate scan")
+
+    report = loop.capture_lesson_candidate(
+        capture_payload(signal="ordinary-pass"), read_trusted_existing=unexpected_read)
+    assert report["status"] == "non-reusable"
+    assert report["lesson_proposal"] is None
