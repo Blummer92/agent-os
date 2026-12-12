@@ -246,9 +246,15 @@ jobs:
           result=$?
           echo "$result" > "$RUNNER_TEMP/mutation-$LANE/exit-code.txt"
           tail -n 45 "$RUNNER_TEMP/mutation-$LANE/run.log"
-          mutmut results --all > "$RUNNER_TEMP/mutation-$LANE/results.txt" 2>&1
+          # In mutmut 3.10, --all is a boolean VALUE option, not a flag.
+          # Bare '--all' exits 2 even after a fully executed mutation run.
+          mutmut results --all true > "$RUNNER_TEMP/mutation-$LANE/results.txt" 2>&1
           results_status=$?
           echo "$results_status" > "$RUNNER_TEMP/mutation-$LANE/results-exit-code.txt"
+          mutmut export-cicd-stats > "$RUNNER_TEMP/mutation-$LANE/export.log" 2>&1
+          export_status=$?
+          echo "$export_status" > "$RUNNER_TEMP/mutation-$LANE/export-exit-code.txt"
+          cp ".mutants-$LANE/mutmut-cicd-stats.json" "$RUNNER_TEMP/mutation-$LANE/cicd-stats.json" 2>/dev/null || :
           find ".mutants-$LANE" -maxdepth 5 -type f | sort > "$RUNNER_TEMP/mutation-$LANE/generated-files.txt" 2>/dev/null || :
           python - <<'PY'
           import json, os
@@ -260,12 +266,45 @@ jobs:
           PY
           # Report partial evidence even when the producer fails. A generated
           # mutant ("not checked") or "no tests" is not a behavioral result.
-          test "$result" -eq 0 && test "$results_status" -eq 0 || exit 1
-          grep -Eq ': (killed|survived)$' "$RUNNER_TEMP/mutation-$LANE/results.txt" || {
-            echo "::error::No mutant produced a behavioral test result"
-            exit 1
-          }
-          if grep -Eq ': not checked$' "$RUNNER_TEMP/mutation-$LANE/results.txt"; then
+          test "$result" -eq 0 && test "$results_status" -eq 0 && test "$export_status" -eq 0 || exit 1
+          # The authoritative export distinguishes completed from partial
+          # campaigns; stdout-only grep is not sufficient for accounting.
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          lane = os.environ["LANE"]
+          path = Path(os.environ["RUNNER_TEMP"]) / f"mutation-{lane}/cicd-stats.json"
+          if not path.is_file():
+              raise SystemExit("mutation-audit-stats-export-missing")
+          d = json.loads(path.read_text(encoding="utf-8"))
+          fields = ("total", "killed", "survived", "no_tests", "skipped",
+                    "suspicious", "timeout", "check_was_interrupted_by_user", "segfault")
+          if any(type(d.get(k)) is not int or d[k] < 0 for k in fields):
+              raise SystemExit("mutation-audit-malformed-stats")
+          completed = sum(d[k] for k in fields if k != "total")
+          if d["total"] == 0 or d["killed"] + d["survived"] == 0:
+              raise SystemExit("mutation-audit-no-behavioral-results")
+          if completed != d["total"]:
+              raise SystemExit("mutation-audit-incomplete-run")
+          if d["check_was_interrupted_by_user"] or d["segfault"]:
+              raise SystemExit("mutation-audit-interrupted-or-crashed-mutants")
+          print(json.dumps({"lane": lane, **{k: d[k] for k in fields},
+                            "kill_rate": round(d["killed"] / (d["killed"] + d["survived"]), 4)}))
+          PY
+          if grep -Eq ': not checked
+      - name: Preserve results, including partial or blocked campaigns
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ckr6-mutmut-${{ matrix.lane }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/mutation-${{ matrix.lane }}/
+            .mutants-${{ matrix.lane }}/mutmut-stats.json
+            .mutants-${{ matrix.lane }}/mutmut-debug.log
+          if-no-files-found: warn
+          retention-days: 30
+ "$RUNNER_TEMP/mutation-$LANE/results.txt"; then
             echo "::error::Mutation run left unchecked mutants"
             exit 1
           fi
