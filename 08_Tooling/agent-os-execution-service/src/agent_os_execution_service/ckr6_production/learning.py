@@ -273,6 +273,16 @@ class EngineeringLearningIntake:
                     if type(previous) is not dict:
                         return "learning-stage-conflict"
                     gap = previous.get("knowledge_gap")
+                    # Replaying a QA event must not erase a previously
+                    # authenticated task-start no-match record. A missing
+                    # observation cannot be reconstructed from a later
+                    # PR-head proof or from journal prose.
+                    if (type(gap) is dict
+                            and gap.get("selection_basis") == "no-relevant-signal"
+                            and (knowledge_gap is None
+                                 or knowledge_gap.get("selection_basis") != "no-relevant-signal"
+                                 or knowledge_gap.get("request_comment_id") != gap.get("request_comment_id"))):
+                        return "learning-stage-conflict"
                     if type(gap) is dict:
                         head_gap = (gap if gap.get("selection_basis") == "verified-zero-selection"
                                     else gap.get("pr_head_zero_selection"))
