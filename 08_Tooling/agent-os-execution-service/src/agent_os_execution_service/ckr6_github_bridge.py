@@ -1184,14 +1184,16 @@ def _admission_card(
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         f"> [!{alert}]", f"> {lead}", "",
-        "**Before coding:** Review the selected guidance; selection alone does not prove use." if ids
+        "**Before coding:** Obtain the selected lesson through the trusted private CKR6 guidance reader. This public card does not deliver its instructions or prove application." if ids
         else "**Before coding:** No lesson was selected in this result.", "",
         "<details>", f"<summary>{why_heading}</summary>", "",
         *lesson_lines, "</details>", "",
         "<details>", "<summary>🔗 Evidence and source links</summary>", "",
         f"**CKR6 request:** {request}", "",
         *context[:4], *([""] + locations if locations else []),
-        *([""] + issue_context if issue_context else []), "", "</details>", "",
+        *([""] + issue_context if issue_context else []),
+        *(["**Original lesson source:** Unverified in this result; related GitHub links are not the Notion lesson page."]
+          if ids and projection is None else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
         f"**Next step:** {qa_action}", "",
