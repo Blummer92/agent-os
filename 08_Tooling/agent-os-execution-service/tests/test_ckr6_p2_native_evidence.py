@@ -38,7 +38,19 @@ def read_evidence(*, files=None, changed=None, truncated=False):
     return response, calls
 
 
+def _require_pinned_native_engine():
+    """Do not mistake an optional missing native runner for a source defect."""
+    try:
+        from ast_grep_py import SgRoot  # noqa: F401
+        installed = metadata.version(advisory.ENGINE_PACKAGE)
+    except ImportError:
+        pytest.skip("optional pinned AST-GREP engine is not installed in this suite")
+    if installed != advisory.ENGINE_VERSION:
+        pytest.skip("installed AST-GREP version is not the pinned evidence engine")
+
+
 def test_pinned_native_engine_matches_same_case_and_blob_as_currency():
+    _require_pinned_native_engine()
     (findings, lines), calls = read_evidence()
     assert len(calls) == len(findings) == 1
     finding = findings[0]
@@ -74,6 +86,7 @@ def test_unsupported_patch_has_no_anchor(patch):
 
 
 def test_saturated_github_comparison_has_no_proof_of_completeness():
+    _require_pinned_native_engine()
     target = {"filename": PATH, "status": "modified", "sha": BLOB, "patch": PATCH}
     other = [{"filename": f"other/x{i}.py", "status": "modified"} for i in range(299)]
     assert read_evidence(files=other + [target]) == (((), {}), [])
