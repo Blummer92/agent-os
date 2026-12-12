@@ -328,7 +328,10 @@ def test_capture_holds_a_candidate_with_no_diagnosis_even_when_nothing_matches()
 
 def test_the_lesson_candidate_ingress_carries_the_review_into_the_serialized_result(monkeypatch):
     monkeypatch.setattr(bridge, "resolve_lesson_read_route",
-                        lambda: (_ for _ in ()).throw(AssertionError("capture must not read")))
+                        lambda: type("NoRoute", (), {
+                            "execute_read": None,
+                            "reason_code": "connector-surface-unavailable",
+                        })())
     envelope = bridge.parse_envelope({
         "operation": "lesson-candidate", "repository": "Blummer92/agent-os", "issue_number": 3418,
         "task_reference": "issue:#3418",
@@ -338,7 +341,9 @@ def test_the_lesson_candidate_ingress_carries_the_review_into_the_serialized_res
     assert result["notion_read_performed"] is False
     comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=11)
     parsed = bridge.parse_ckr6_result_comment(comment)
-    assert parsed["lesson_proposal"]["publication_review"]["verdict"] == "duplicate"
+    # Caller supplied an alleged duplicate, not a trusted complete catalogue.
+    assert parsed["lesson_proposal"]["publication_review"]["verdict"] == "human-review"
+    assert "existing-set-incomplete" in parsed["lesson_proposal"]["publication_review"]["reason_codes"]
     assert len(comment.encode("utf-8")) < bridge.MAX_RESULT_COMMENT_BYTES
 
 

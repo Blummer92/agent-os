@@ -5,6 +5,8 @@ from test_lesson_learning_loop import _learning_envelope, candidate
 
 
 def request(**changes):
+    changes.setdefault("root_cause_or_diagnosis",
+                       "The guarded duplicate-review route lacked a complete trusted catalogue.")
     return _learning_envelope("lesson-candidate", "candidate", candidate(**changes))
 
 
