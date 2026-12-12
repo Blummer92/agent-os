@@ -175,14 +175,20 @@ jobs:
           AGENT_OS_EVENT: ${{ github.event_path }}
           AGENT_OS_REPOSITORY: ${{ github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}
         run: |
           set -euo pipefail
+          # Leave unset until protected readers understand both formats.
+          presentation=()
+          if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
+            presentation+=(--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")
+          fi
           python -m agent_os_execution_service.ckr6_github_bridge \
             --phase postback \
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
-            --api-url "$GITHUB_API_URL" > "$RUNNER_TEMP/agent-os-ckr6/postback.json"
+            --api-url "$GITHUB_API_URL" "${presentation[@]}" > "$RUNNER_TEMP/agent-os-ckr6/postback.json"
 
       - name: Bind CKR6 result to exact producer and posted comment
         if: ${{ success() }}

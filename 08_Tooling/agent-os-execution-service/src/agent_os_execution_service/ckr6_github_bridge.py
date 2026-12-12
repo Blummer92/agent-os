@@ -7,9 +7,11 @@ and Notion reads remain with their existing owners.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -960,14 +962,272 @@ class _ResultCommentTooLarge(ValueError):
     """The exact encoded result exceeds the postback byte budget."""
 
 
+_CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
+_CARD_PAYLOAD_SUFFIX = " -->"
+_CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
+
+
+def _card_visual_style(status: object, has_lessons: bool) -> tuple[str, str, str]:
+    """Use GitHub's built-in colored alerts, never external badges or CSS."""
+    if status == "sufficient" and has_lessons:
+        return "🟢", "TIP", "Lessons selected for review. This is not a QA approval."
+    if status == "not-needed":
+        return "🔵", "NOTE", "No lesson was selected. Check the outcome below."
+    if status == "manual-review":
+        return "🟡", "WARNING", "A reviewer must assess the lesson evidence."
+    if status == "rejected":
+        return "🔴", "CAUTION", "The CKR6 request was rejected. No lesson approval is implied."
+    if status == "unavailable-safe-fallback":
+        return "🟠", "WARNING", "Lesson lookup was unavailable. Applicable lessons have not been ruled out."
+    return "🟡", "WARNING", "Lesson evidence is incomplete or requires review."
+
+
+_MATCH_CATEGORIES = (
+    ("🧩", "Code pattern", "Compare the changed implementation with the lesson's reviewed code conditions.", frozenset({"definition-case-matched"})),
+    ("📦", "Library or dependency", "Check library usage, configuration and integration against the lesson.", frozenset({"exact-library-match", "library-tie-coverage-text-match", "ecosystem-capability-match"})),
+    ("🔁", "Workflow or automation", "Review ordering, retries, reconciliation and readback relevant to this workflow.", frozenset({"pr-refresh-reconciliation-text-match", "notion-writer-readback-text-match", "verified-notion-executor-outcome-match"})),
+    ("🧾", "Evidence and verification", "Verify the trusted source, exact revision and supporting receipts.", frozenset({"github-rest-evidence-text-match", "executed-revision-evidence-text-match"})),
+    ("🗂️", "Affected code area", "Inspect the affected files and compare them with the lesson's guidance.", frozenset({"target-path-match", "applicability-evidence-text-match"})),
+    ("🔎", "Task similarity", "Check that this broad match is genuinely relevant before applying the lesson.", frozenset({"keyword-overlap"})),
+)
+
+
+def _lesson_match_category(codes: object, has_anchor: bool) -> tuple[str, str, str]:
+    """Classify the *match evidence*, not a Notion lesson taxonomy."""
+    if has_anchor:
+        return _MATCH_CATEGORIES[0][:3]
+    reviewed = {code for code in codes if type(code) is str} if isinstance(codes, list) else set()
+    for icon, title, action, reasons in _MATCH_CATEGORIES:
+        if reviewed & reasons:
+            return icon, title, action
+    return "📘", "Other selected guidance", "Read the selected lesson and confirm it applies to this task."
+
+
+def _result_card(
+    payload: Mapping[str, object], *, projection: dict | None = None,
+) -> str:
+    """One compact, native GitHub Markdown card with only public-safe evidence."""
+    labels = {
+        "sufficient": "Applicable guidance selected",
+        "not-needed": "No applicable guidance required",
+        "insufficient": "More evidence needed",
+        "manual-review": "Manual review needed",
+        "rejected": "Request rejected",
+        "unavailable-safe-fallback": "Lesson lookup unavailable",
+    }
+    status = payload.get("status")
+    title = labels.get(status if isinstance(status, str) else "", "See the CKR6 evidence")
+    selected = payload.get("selected_lesson_ids")
+    ids = (
+        [item for item in selected[:MAX_HINTS] if isinstance(item, str) and re.fullmatch(r"LL-[1-9][0-9]{0,9}", item)]
+        if isinstance(selected, list) else []
+    )
+    request_id = payload.get("request_comment_id")
+    request = "Request unavailable"
+    if type(request_id) is int and request_id > 0:
+        request = f"[Request #{request_id}](#issuecomment-{request_id})"
+        if projection is not None:
+            number = payload["issue_number"]
+            kind = "pull" if number == projection["pr"] else "issues"
+            request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
+    if payload.get("operation") in ("issue-start", "failed-repair"):
+        return _admission_card(payload, title=title, ids=ids, request=request, projection=projection)
+    icon, alert, lead = _card_visual_style(status, bool(ids))
+    if status == "sufficient" and not ids:
+        title = "Lesson selection needs review"
+    return "\n".join([
+        f"### {icon} CKR6 · {title}", "",
+        f"> [!{alert}]", f"> {lead}", "",
+        "<details>", "<summary>📚 Lessons</summary>", "",
+        *([f"- `{item}`" for item in ids] or ["No lesson IDs in this result."]),
+        "", "Selection alone does not verify delivery or use.", "",
+        "</details>", "",
+        "<details>", "<summary>🔗 Evidence</summary>", "",
+        f"{request}. This result does not grant execution or merge permission.", "",
+        "</details>",
+    ])
+
+
+def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool]:
+    """Describe a completed check separately from an incomplete or failed lookup."""
+    status = payload.get("status")
+    codes = payload.get("reason_codes")
+    reasons = codes if isinstance(codes, list) else []
+    if result_proves_complete_assessment(payload):
+        return "No applicable lesson found", "CKR6 completed the required lesson check and found no applicable lesson for this task.", True
+    if (
+        status == "not-needed" and payload.get("retrieval_required") is False
+        and payload.get("notion_read_performed") is False
+        and payload.get("selected_lesson_ids") == []
+    ):
+        return "Lesson lookup not needed", "This request did not require a lesson lookup.", False
+    if "lesson-read-incomplete" in reasons:
+        return "Lesson lookup incomplete", "The lesson search did not finish. CKR6 cannot confirm whether a lesson applies.", False
+    if any(code in reasons for code in (
+        "connector-surface-unavailable", "governed-github-route-required",
+        "lesson-read-route-unavailable", "lesson-read-timeout", "lesson-read-connection-error",
+    )):
+        return "Lesson lookup unavailable", "CKR6 could not reach the lesson source. It has not ruled out applicable lessons.", False
+    if status == "manual-review":
+        return "Manual review needed", "CKR6 could not decide automatically. A reviewer needs to check the lesson evidence.", False
+    if status == "unavailable-safe-fallback" or any(
+        code in reasons for code in (
+            "lesson-retrieval-unavailable-specialized-knowledge-required",
+            "lesson-retrieval-unavailable-github-only-fallback",
+        )
+    ):
+        return "Lesson lookup unavailable", "CKR6 could not finish checking lessons. It has not ruled out an applicable lesson.", False
+    if "no-relevant-candidate" in reasons:
+        return "No lesson selected", "CKR6 did not select a lesson, but has not confirmed that none applies.", False
+    return "No lesson selected", "CKR6 did not select a lesson. This result does not explain why.", False
+
+
+_SELECTION_REASON_COPY = {
+    "applicability-evidence-text-match": "The lesson's documented applicability evidence matched this task",
+    "definition-case-matched": "A reviewed code-structure condition also matched",
+    "target-path-match": "A task file path matched the lesson's documented area",
+    "exact-library-match": "The requested library matched this lesson",
+    "ecosystem-capability-match": "The task's ecosystem and capabilities matched this lesson",
+    "keyword-overlap": "A task keyword matched the lesson; verify relevance before applying it",
+    "library-tie-coverage-text-match": "The lesson describes the requested library coverage behavior",
+    "pr-refresh-reconciliation-text-match": "The lesson describes the requested PR refresh workflow",
+    "notion-writer-readback-text-match": "The lesson covers the requested Notion write-and-readback workflow",
+    "github-rest-evidence-text-match": "The lesson concerns GitHub REST evidence checks relevant to this task",
+    "executed-revision-evidence-text-match": "The lesson concerns the requested executed-revision evidence check",
+    "verified-notion-executor-outcome-match": "The lesson concerns verifying a Notion execution result",
+}
+
+
+def _selection_explanation(codes: object) -> str:
+    """Translate only reviewed reason codes; never print provider-supplied prose."""
+    if not isinstance(codes, list):
+        return "CKR6 selected this lesson, but did not include a displayable reason"
+    phrases = [
+        _SELECTION_REASON_COPY[code] for code in codes
+        if type(code) is str and code in _SELECTION_REASON_COPY
+    ]
+    return "; ".join(dict.fromkeys(phrases)) if phrases else (
+        "CKR6 selected this lesson, but did not include a displayable reason"
+    )
+
+
+def _admission_card(
+    payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
+    projection: dict | None = None,
+) -> str:
+    """Separate selection, source links and QA without inventing authority."""
+    from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
+
+    rows = payload.get("selected_lessons")
+    lesson_rows = rows[:MAX_HINTS] if isinstance(rows, list) else []
+    anchors = (projection or {}).get("anchors", ())
+    lesson_lines = []
+    for lesson_id in ids:
+        records = [row for row in lesson_rows if isinstance(row, dict) and row.get("lesson_id") == lesson_id]
+        codes = records[0].get("selection_reason_codes") if len(records) == 1 else None
+        matches = [anchor for anchor in anchors if anchor["lesson"] == lesson_id]
+        icon, category, next_step = _lesson_match_category(codes, bool(matches))
+        why = _selection_explanation(codes)
+        lesson_lines.extend([
+            f"#### {icon} Lesson {lesson_id} · {category}", "",
+            f"**Why selected:** {why}.", "",
+            f"**Review focus:** {next_step}", "",
+        ])
+        if matches:
+            first = matches[0]
+            kind = "function" if first["kind"] == "function_definition" else "class"
+            lesson_lines.extend([
+                f"**Code evidence:** The PR changes the {kind} `{first['name']}` in"
+                f" `{first['path']}`. See the verified line link under Evidence."
+                " A code match does not prove the lesson was followed.", "",
+            ])
+        else:
+            lesson_lines.extend([
+                "**Code evidence:** No changed code line has been verified for this lesson.", "",
+            ])
+
+    refs = payload.get("canonical_github_refs")
+    context = []
+    if projection is None and isinstance(refs, list):
+        for ref in refs[:MAX_HINTS]:
+            if isinstance(ref, str) and _PUBLIC_SOURCE.fullmatch(ref):
+                kind, number = ref.rsplit("/", 2)[-2:]
+                label = "Issue" if kind == "issues" else "PR"
+                line = f"- [{label} #{number}]({ref})"
+                if line not in context:
+                    context.append(line)
+
+    why_heading = "📚 Lessons and match reasons"
+    proposal = []
+    locations = render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None else []
+    issue_context = render_issue_scope(GITHUB_REPOSITORY, projection) if projection is not None else []
+    if not ids:
+        title, explanation, complete_no_match = _no_selection_display(payload)
+        lesson_lines = [explanation]
+        if complete_no_match:
+            proposal = [
+                "A new lesson requires independently reviewed reusable evidence for this task and commit.",
+                f"[Review how to propose a lesson](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
+                "08_Tooling/agent-os-execution-service/CKR6_GITHUB_BRIDGE.md#learning-loop-operations-3418)"
+                " (instructions only; this link does not create a lesson).",
+            ]
+
+    icon, alert, lead = _card_visual_style(payload.get("status"), bool(ids))
+    if payload.get("status") == "sufficient" and not ids:
+        title = "Lesson selection needs review"
+    qa_action = (
+        "Review the changed code links against the selected lessons; a match does not prove compliance."
+        if any(anchor["lesson"] in ids for anchor in anchors)
+        else "Read the selected lessons and review the PR changes manually; no changed-line link was verified."
+        if ids else "No lesson-specific code link is available for this result."
+    )
+    return "\n".join([
+        f"### {icon} CKR6 · {title}", "",
+        f"> [!{alert}]", f"> {lead}", "",
+        "**Before coding:** Review the selected guidance; selection alone does not prove use." if ids
+        else "**Before coding:** No lesson was selected in this result.", "",
+        "<details>", f"<summary>{why_heading}</summary>", "",
+        *lesson_lines, "</details>", "",
+        "<details>", "<summary>🔗 Evidence and source links</summary>", "",
+        f"**CKR6 request:** {request}", "",
+        *context[:4], *([""] + locations if locations else []),
+        *([""] + issue_context if issue_context else []), "", "</details>", "",
+        "<details>", "<summary>🧪 QA and next steps</summary>", "",
+        "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
+        f"**Next step:** {qa_action}", "",
+        *proposal, "", "</details>",
+    ])
+
+
+def _card_result_body(
+    payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
+) -> str:
+    # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
+    encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
+    evidence = ""
+    if projection is not None:
+        from .ckr6_card_evidence import validate_projection
+
+        validate_projection(projection, payload)
+        data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
+        evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
+    return (
+        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIX + encoded
+        + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
+        + _result_card(payload, projection=projection)
+    )
+
+
 def serialize_ckr6_result_comment(
-    result: Mapping[str, object], *, request_comment_id: int
+    result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False,
+    card_projection: dict | None = None,
 ) -> str:
     """Serialize one bounded CKR6 result as a host-consumable issue comment.
 
     The comment is the machine-consumable ChatGPT boundary for the finite
-    GitHub ingress (#2851): marker line + canonical compact JSON, following
-    the existing receipt pattern. It never starts with COMMAND_PREFIX, so the
+    GitHub ingress (#2851): canonical compact JSON after a marker, with an
+    opt-in card wrapper once readers support it. The wrapper hides the same
+    public receipt, not secret data. It never starts with COMMAND_PREFIX, so the
     postback cannot retrigger the ingress workflow. Only RESULT_FIELDS are
     carried; anything else fails closed instead of being passed through.
     """
@@ -979,17 +1239,30 @@ def serialize_ckr6_result_comment(
     if unknown:
         raise ValueError(f"result carries unexpected fields: {sorted(unknown)}")
     payload = {**result, "request_comment_id": request_comment_id}
-    body = CKR6_RESULT_MARKER + "\n" + _canonical_result_json(payload)
+    serialized = _canonical_result_json(payload)
+    body = CKR6_RESULT_MARKER + "\n" + serialized
     if len(body.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
         raise _ResultCommentTooLarge("serialized CKR6 result exceeds the bounded comment size")
-    return body
+    if not presentation_card:
+        return body
+    try:
+        card = _card_result_body(payload, serialized, projection=card_projection)
+        if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
+            print("ckr6-card: render-too-large", file=sys.stderr)
+            return body
+        return card
+    except Exception:
+        # A presentation-only import, validation, or renderer failure must not
+        # prevent the original machine receipt from being posted and consumed.
+        print("ckr6-card: render-unavailable", file=sys.stderr)
+        return body
 
 
 def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     """Parse one CKR6 result comment back into its bounded payload.
 
-    This is the consumption-side contract for the host: strict marker + exactly
-    two lines + canonical compact JSON. A missing result comment is
+    Accept the legacy two-line receipt or the canonical card wrapper. Both
+    contain the same compact JSON and neither establishes provenance. A missing result comment is
     ``result-not-returned`` evidence, never an admission.
     """
     if type(body) is not str:
@@ -997,15 +1270,41 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     prefix = CKR6_RESULT_MARKER + "\n"
     if not body.startswith(prefix):
         raise ValueError("comment is not a CKR6 result comment")
-    if body.count("\n") != 1:
-        raise ValueError("CKR6 result comment must contain exactly two lines")
     serialized = body[len(prefix):]
+    is_card = serialized.startswith(_CARD_PAYLOAD_PREFIX)
+    if is_card:
+        if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
+            raise ValueError("CKR6 result card exceeds the bounded comment size")
+        data_line = serialized.split("\n", 1)[0]
+        if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
+            raise ValueError("CKR6 result card data is malformed")
+        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+        try:
+            serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
+        except ValueError as exc:
+            raise ValueError("CKR6 result card data is malformed") from exc
+        if len(prefix.encode("utf-8")) + len(serialized.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
+            raise ValueError("CKR6 result card payload exceeds the bounded comment size")
+    elif body.count("\n") != 1:
+        raise ValueError("CKR6 result comment must contain exactly two lines")
     try:
         payload = json.loads(serialized)
         if type(payload) is not dict or _canonical_result_json(payload) != serialized:
             raise ValueError("CKR6 result payload must be canonical compact JSON")
     except RecursionError:
         raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
+    projection = None
+    if is_card:
+        _, _, after_payload = body.partition("\n")[2].partition("\n")
+        evidence_line = after_payload.partition("\n")[0]
+        if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
+            encoded = evidence_line[len(_CARD_PROJECTION_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+            try:
+                projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+            except (ValueError, RecursionError) as exc:
+                raise ValueError("CKR6 card evidence is malformed") from exc
+    if is_card and _card_result_body(payload, serialized, projection=projection) != body:
+        raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
 
@@ -1623,6 +1922,8 @@ def postback_result_comment(
     result: dict[str, object] | None,
     api_url: str,
     token: str,
+    presentation_card: bool = False,
+    card_projection: dict | None = None,
 ) -> dict[str, object]:
     """Post the bounded CKR6 result comment to the originating issue.
 
@@ -1650,7 +1951,10 @@ def postback_result_comment(
     request_comment_id: int = comment["id"]
     payload = result if result is not None else _fallback_result(repository, issue_number)
     try:
-        body = serialize_ckr6_result_comment(payload, request_comment_id=request_comment_id)
+        body = serialize_ckr6_result_comment(
+            payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
+            card_projection=card_projection,
+        )
     except _ResultCommentTooLarge:
         proposal = payload.get("lesson_proposal")
         reasons = payload.get("reason_codes")
@@ -1675,7 +1979,10 @@ def postback_result_comment(
             "lesson_proposal": bounded_proposal,
             "reason_codes": [*reasons, "proposed-applicability-hints-omitted-from-comment"],
         }
-        body = serialize_ckr6_result_comment(comment_payload, request_comment_id=request_comment_id)
+        body = serialize_ckr6_result_comment(
+            comment_payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
+            card_projection=card_projection,
+        )
 
     import urllib.request
 
@@ -1736,6 +2043,9 @@ def main() -> int:
     parser.add_argument("--output", required=False)
     parser.add_argument("--retrieval-required", choices=("true", "false"))
     parser.add_argument("--result", required=False)
+    parser.add_argument("--result-card", action="store_true",
+                        help="Render postback after all CKR6 consumers support hidden receipts")
+    parser.add_argument("--card-evidence", help="Ephemeral public-safe presentation data for postback")
     parser.add_argument("--api-url", required=False, default="https://api.github.com")
     args = parser.parse_args()
 
@@ -1747,12 +2057,45 @@ def main() -> int:
         # actor re-check, only the issue/comment identity for correlation.
         result = _load_result(args.result) if args.result and Path(args.result).exists() else None
         token = os.environ.get("GITHUB_TOKEN", "")
+        card_projection = None
+        if args.result_card and result is not None:
+            try:
+                from .ckr6_card_evidence import (
+                    build_issue_scope_projection, github_reader, projection_is_current,
+                    validate_projection,
+                )
+
+                envelope = envelope_from_event(
+                    event, expected_repository=args.repository, allowed_actor=args.allowed_actor,
+                )
+                github = github_reader(args.repository, token)
+                if args.card_evidence and Path(args.card_evidence).is_file():
+                    evidence_bytes = Path(args.card_evidence).read_bytes()
+                    if len(evidence_bytes) > 32 * 1024:
+                        raise ValueError("CKR6 presentation exceeds readback budget")
+                    projection = json.loads(evidence_bytes.decode("utf-8"))
+                else:
+                    # The P2 workflow is postback-only. Read public issue scope
+                    # here without altering the executed CKR6 selection result.
+                    projection = build_issue_scope_projection(event, envelope, github)
+                if projection is not None:
+                    validate_projection(projection, {
+                        **result, "request_comment_id": event["comment"]["id"],
+                    })
+                    if projection_is_current(event, envelope, projection, github):
+                        card_projection = projection
+                    else:
+                        print("ckr6-card: projection-stale", file=sys.stderr)
+            except Exception:
+                print("ckr6-card: projection-unavailable", file=sys.stderr)
         posted = postback_result_comment(
             event=event,
             repository=args.repository,
             result=result,
             api_url=args.api_url,
             token=token,
+            presentation_card=args.result_card,
+            card_projection=card_projection,
         )
         print(json.dumps(posted, sort_keys=True))
         return 0
@@ -1786,6 +2129,22 @@ def main() -> int:
         json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
+    if args.phase == "execute" and args.card_evidence and result.get("operation") in ("issue-start", "failed-repair"):
+        from .ckr6_card_evidence import build_projection, github_reader, validate_projection
+
+        try:
+            token = os.environ.get("GITHUB_TOKEN", "")
+            route = resolve_lesson_read_route() if result.get("status") == "sufficient" else None
+            projection = build_projection(
+                event, envelope, _request(envelope), result,
+                github_reader(args.repository, token), route.execute_read if route else None,
+            )
+            if projection is not None:
+                validate_projection(projection, {**result, "request_comment_id": event["comment"]["id"]})
+                Path(args.card_evidence).write_text(_canonical_result_json(projection), encoding="utf-8")
+        except Exception:
+            # Advisory data collection is isolated from the admitted result.
+            pass
     # Written after the result so diagnostics can never block or alter it.
     for item in diagnostics:
         write_retrieval_diagnostics_summary(item)

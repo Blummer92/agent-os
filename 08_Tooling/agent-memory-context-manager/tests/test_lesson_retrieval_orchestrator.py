@@ -527,39 +527,6 @@ def _stress_snapshot_rows():
             rows.append(_ckr6_area_row(n, area, learning_type=learning_type))
     return rows
 
-
-
-
-def _stress_or_shape_rows(*, with_testing_lesson_overflow):
-    # ADVERSARIAL STRESS FIXTURE, not a count-consistent reproduction.
-    # Mistake 26 and QA feedback 28 exceed the measured 13 and 15, and the
-    # optional Governance overflow (25 rows) exceeds the measured 23. The
-    # single planted Automation x Testing lesson row also contradicts the exact
-    # measured Automation x Testing lesson = 8. It stays
-    # useful because it forces every OR alternative and the Learning Type
-    # alternative to overflow. The only Testing-lesson-typed row is planted in
-    # Automation, so selecting it proves the cell union reached it.
-    plan = {("Testing", "Mistake"): 13, ("Testing", "QA feedback"): 15,
-            ("Automation", "Mistake"): 13, ("Automation", "QA feedback"): 13}
-    rows, n = [], 3000
-    for (area, learning_type), count in plan.items():
-        for _ in range(count):
-            n += 1
-            rows.append(_ckr6_area_row(n, area, learning_type=learning_type))
-    planted = _ckr6_area_row(9003, "Automation", learning_type="Testing lesson")
-    rows.append(planted)
-    if with_testing_lesson_overflow:
-        rows += [_ckr6_area_row(3500 + i, "Governance", learning_type="Testing lesson")
-                 for i in range(25)]
-    return rows
-
-
-
-
-
-
-
-
 def test_identical_sub_queries_reached_from_two_alternatives_are_read_once():
     rows = _stress_snapshot_rows()
     calls = []
