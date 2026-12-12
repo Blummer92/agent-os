@@ -351,33 +351,34 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
     from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result, report_only_issue_number
     from .ckr6_production.github_transport import bind_live_pull_request
 
-    refs = _target_pr_numbers(envelope.task_reference)
+    prs = _target_pr_numbers(envelope.task_reference)
     heads = {match[0].lower() for match in _HEAD_REFERENCE_RE.finditer(envelope.task_reference)}
-    if len(refs) != 1 or len(heads) != 1:
+    if len(prs) != 1 or len(heads) != 1:
         return None
-    pr, head = next(iter(refs)), next(iter(heads))
-    is_pr_thread = "pull_request" in event["issue"]
-    if is_pr_thread and envelope.issue_number != pr:
+    pr, head = next(iter(prs)), next(iter(heads))
+    pr_thread = "pull_request" in event["issue"]
+    if pr_thread and envelope.issue_number != pr:
         return None
+
     pull = github.read_pull(pr)
+    # Keep the gate's parent claim and the canonical PR parser independent.
     issue = _pr_parent_issue(pull, pr)
-    if (
-        issue is None
-        or report_only_issue_number(parse_linked_issue_result(pull.get("body") or "", pull.get("title") or "")) != issue
-        or (not is_pr_thread and envelope.issue_number != issue)
-    ):
+    pr_link = parse_linked_issue_result(pull.get("body") or "", pull.get("title") or "")
+    if (issue is None or report_only_issue_number(pr_link) != issue
+            or (not pr_thread and envelope.issue_number != issue)):
         return None
+    # The existing transport verifies repository, refs, issue and exact SHA.
     binding = bind_live_pull_request(
         pull, repository=envelope.repository, pr_number=pr, head_sha=head, issue_number=issue,
     )
-    linked = github.read_issue(issue)
-    if linked.get("number") != issue or "pull_request" in linked:
+    linked_issue = github.read_issue(issue)
+    if linked_issue.get("number") != issue or "pull_request" in linked_issue:
         return None
     subject = {
         "pr": pr, "issue": issue, "head": head, "base": binding.base_sha,
         "request": event["comment"]["id"], "anchors": [], "sources": {},
     }
-    scope = _verified_issue_scope(envelope.repository, issue, linked)
+    scope = _verified_issue_scope(envelope.repository, issue, linked_issue)
     if scope is not None:
         subject["issue_scope"] = scope
     return subject

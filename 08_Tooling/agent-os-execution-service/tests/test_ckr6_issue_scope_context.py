@@ -274,3 +274,31 @@ def test_duplicate_issueplan_root_key_fails_closed():
 def test_duplicate_yaml_required_files_key_fails_closed():
     text = _body(extra="  required_files:\n    - other.py\n")
     assert evidence._verified_issue_scope(REPO, ISSUE, _issue(text)) is None
+
+
+def test_canonical_pr_parser_disagrees_with_gate_on_title_closing_reference():
+    # The gate binds the parent from body; the existing canonical parser also
+    # checks the title's GitHub-effective closing syntax before display.
+    event, envelope, pull = _live_subject_inputs()
+    pull["title"] = "Closes #4309"
+    github = SimpleNamespace(read_pull=lambda _: pull, read_issue=lambda _: _issue())
+    assert evidence.build_issue_scope_projection(event, envelope, github) is None
+
+
+def test_exact_issue_scope_is_reread_before_card_postback():
+    # The same existing GitHub reader is called again; a changed issue body
+    # invalidates optional presentation context, not the selection result.
+    event, envelope, pull = _live_subject_inputs()
+    observed = []
+
+    def issue_read(number):
+        observed.append(number)
+        if len(observed) == 1:
+            return _issue()
+        return _issue(_body(files=["another.py"]))
+
+    github = SimpleNamespace(read_pull=lambda _: pull, read_issue=issue_read)
+    projection = evidence.build_issue_scope_projection(event, envelope, github)
+    assert projection is not None and projection["issue_scope"]["required_files"] == [PATH]
+    assert not evidence.projection_is_current(event, envelope, projection, github)
+    assert observed == [ISSUE, ISSUE]
