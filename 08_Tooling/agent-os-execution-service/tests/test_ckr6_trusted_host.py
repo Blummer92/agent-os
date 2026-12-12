@@ -1016,7 +1016,9 @@ def test_knowledge_gap_replay_conflict_is_not_silently_overwritten(tmp_path):
 
     assert host.after_verified_qa(meta()) == "learning-proposal-staged"
     current[0] = replace(finding, issue_start_observation=None)
-    assert host.after_verified_qa(meta()) == "learning-handoff-unavailable"
+    # A previously staged authenticated no-match cannot be erased. The new
+    # explicit conflict reason is more precise than the old caught exception.
+    assert host.after_verified_qa(meta()) == "learning-stage-conflict"
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
     assert sim.posts == 0
 
