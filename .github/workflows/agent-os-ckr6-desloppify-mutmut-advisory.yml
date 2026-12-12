@@ -149,7 +149,6 @@ jobs:
           cfg += "source_paths = " + arr([str(src)]) + "\n"
           cfg += "only_mutate = " + arr(sources) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
-          cfg += "tests_dir = " + json.dumps(str(tests)) + "\n"
           cfg += "pytest_add_cli_args = " + arr(["-q"]) + "\n"
           cfg += "debug = true\n"
           cfg += 'mutants_dir = ".mutants-' + os.environ["LANE"] + '"\n'
