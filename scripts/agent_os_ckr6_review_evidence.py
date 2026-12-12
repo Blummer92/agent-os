@@ -57,10 +57,38 @@ NO_MATCH_ROW_COUNTERS = (
     "miss_target_path_rows",
 )
 NO_MATCH_COUNTERS = (*NO_MATCH_ROW_COUNTERS, "miss_library_hints_not_named")
+# Finite producer-owned terminal diagnostic vocabulary (CKR6 GitHub bridge).
+# This standalone offline intake must not import the hosted bridge or its providers.
+TERMINAL_QUERY_BUCKETS = frozenset({
+    "unobserved", "broad-or", "workspace", "title-fallback", "known-reference",
+    "area:Agent OS", "area:CI/CD", "area:Testing",
+})
+TERMINAL_PAGE_ROW_BUCKETS = frozenset({
+    "0-24", "25", "over-25", "0-99", "100", "over-100", "unobserved",
+})
+TERMINAL_PAGE_HAS_MORE = frozenset({"true", "false", "invalid"})
+TERMINAL_PAGE_FIELDS = frozenset({
+    "terminal_page_row_count_bucket", "terminal_page_has_more",
+    "terminal_page_cursor_present",
+})
 
 
 def _positive_int(value: object, *, expected: int | None = None) -> bool:
     return type(value) is int and 0 < value <= 10**15 and (expected is None or value == expected)
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate JSON keys, including inside nested objects."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate-json-key")
+        result[key] = value
+    return result
+
+
+def _reject_constant(_: str) -> None:
+    raise ValueError("invalid-json-constant")
 
 
 def _load(path: Path) -> Mapping[str, Any]:
@@ -68,7 +96,8 @@ def _load(path: Path) -> Mapping[str, Any]:
         data = source.read(MAX_INPUT_BYTES + 1)
     if len(data) > MAX_INPUT_BYTES:
         raise ValueError("oversized")
-    raw = json.loads(data.decode("utf-8"))
+    raw = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object,
+                     parse_constant=_reject_constant)
     if type(raw) is not dict:
         raise ValueError("invalid-json")
     return raw
@@ -83,6 +112,21 @@ def _finite_diagnostics(diagnostics: Mapping[str, Any] | None) -> dict[str, Any]
                "terminal_page_has_more", "terminal_page_cursor_present"}
     if set(diagnostics) - allowed:
         raise ValueError("diagnostic-schema")
+    terminal = diagnostics.get("terminal_query_bucket")
+    page_present = set(diagnostics) & TERMINAL_PAGE_FIELDS
+    if "terminal_query_bucket" in diagnostics and (
+        type(terminal) is not str or terminal not in TERMINAL_QUERY_BUCKETS
+    ):
+        raise ValueError("diagnostic-terminal-query")
+    if page_present:
+        if page_present != TERMINAL_PAGE_FIELDS or "terminal_query_bucket" not in diagnostics:
+            raise ValueError("diagnostic-terminal-shape")
+        if (type(diagnostics["terminal_page_row_count_bucket"]) is not str
+                or diagnostics["terminal_page_row_count_bucket"] not in TERMINAL_PAGE_ROW_BUCKETS
+                or type(diagnostics["terminal_page_has_more"]) is not str
+                or diagnostics["terminal_page_has_more"] not in TERMINAL_PAGE_HAS_MORE
+                or type(diagnostics["terminal_page_cursor_present"]) is not bool):
+            raise ValueError("diagnostic-terminal-value")
     basis = diagnostics.get("selection_basis")
     if basis is not None and (type(basis) is not str or basis not in BASES):
         raise ValueError("diagnostic-basis")
@@ -100,6 +144,8 @@ def _finite_diagnostics(diagnostics: Mapping[str, Any] | None) -> dict[str, Any]
         "malformed-pagination", "unknown-incomplete",
     }:
         raise ValueError("diagnostic-incomplete")
+    if page_present and incomplete == "none":
+        raise ValueError("diagnostic-terminal-shape")
     has_miss_counters = any(field in diagnostics for field in NO_MATCH_COUNTERS)
     if has_miss_counters and (
         basis != "no-relevant-signal" or incomplete != "none"
@@ -174,6 +220,10 @@ def build_review_evidence(
     selected = result.get("selected_lesson_ids", [])
     if type(selected) is not list or len(selected) > 3 or any(type(s) is not str or not ID_RE.fullmatch(s) for s in selected):
         raise ValueError("selected-ids")
+    if len(set(selected)) != len(selected):
+        raise ValueError("selected-ids-duplicate")
+    if selected and status in {"not-needed", "rejected", "unavailable-safe-fallback"}:
+        raise ValueError("status-selection-conflict")
     raw_candidates = result.get("rejected_candidate_provenance", [])
     if type(raw_candidates) is not list or len(raw_candidates) > MAX_CANDIDATES:
         raise ValueError("candidates")
