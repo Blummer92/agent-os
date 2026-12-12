@@ -589,6 +589,22 @@ def _page_state(page: Mapping) -> tuple:
     ))
 
 
+# Notion-managed properties may change as a side effect of a legitimate PATCH.
+# Compare only the non-requested, owner-controlled properties.
+_SERVER_DERIVED_TYPES = frozenset({"last_edited_time", "last_edited_by", "formula", "rollup"})
+
+
+def _routine_comparable(page: Mapping, lesson: Mapping) -> dict:
+    """Refuse changes to any non-reviewed writable property."""
+    return {
+        key: value for key, value in page["properties"].items()
+        if key not in lesson
+        and not (isinstance(value, Mapping)
+                 and value.get("type") in _SERVER_DERIVED_TYPES)
+    }
+
+
+
 def execute(request: AdmittedRequest, client) -> dict:
     """Consume owner admission under the existing policy, never infer authority."""
     return _execute_entry(
@@ -761,8 +777,8 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                 result.update(reason_code="canonical-reader-contract-invalid")
                 return result
         if existing is not None:
-            before = {key: value for key, value in existing["properties"].items() if key not in lesson}
-            after = {key: value for key, value in readback["properties"].items() if key not in lesson}
+            before = _routine_comparable(existing, lesson)
+            after = _routine_comparable(readback, lesson)
             if before != after:
                 result.update(reason_code="non-routine-property-changed")
                 return result
