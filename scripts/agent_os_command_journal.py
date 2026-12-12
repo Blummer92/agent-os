@@ -8,7 +8,9 @@ or enable automatic retry based on its contents.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import stat
 import sqlite3
 from pathlib import Path
 from typing import Iterable, Mapping
@@ -70,6 +72,26 @@ def _validate(row: object) -> tuple[str, int, int, str, str, str]:
     return repo, issue, comment, operation, identity, row["reconciliation_status"]
 
 
+def _private_database_path(db_path: Path) -> None:
+    """Reject shared, symlinked, or foreign-owned protected journal storage."""
+    if not db_path.is_absolute() or db_path == Path("/"):
+        raise ValueError("command-journal-absolute-path-required")
+    parent = db_path.parent
+    if parent.is_symlink() or db_path.is_symlink():
+        raise ValueError("command-journal-symlink-refused")
+    if not parent.exists():
+        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory = parent.stat(follow_symlinks=False)
+    if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
+            or directory.st_mode & 0o077):
+        raise ValueError("command-journal-directory-not-private")
+    if db_path.exists():
+        file_info = db_path.stat(follow_symlinks=False)
+        if (not stat.S_ISREG(file_info.st_mode) or file_info.st_uid != os.getuid()
+                or file_info.st_mode & 0o077 or file_info.st_nlink != 1):
+            raise ValueError("command-journal-file-not-private")
+
+
 def record_observations(db_path: Path, rows: Iterable[Mapping]) -> int:
     """Persist a whole finite provider-observation batch atomically.
 
@@ -85,8 +107,16 @@ def record_observations(db_path: Path, rows: Iterable[Mapping]) -> int:
     if len(entries) > 500:
         raise ValueError("command-journal-batch-unbounded")
     prepared = [_validate(entry) for entry in entries]
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path, timeout=10, isolation_level=None) as connection:
+    _private_database_path(db_path)
+    # SQLite may create -journal, -wal or -shm sidecars. Enforce private
+    # creation independently of the host's default umask.
+    previous_umask = os.umask(0o077)
+    try:
+        connection = sqlite3.connect(db_path, timeout=10, isolation_level=None)
+    finally:
+        os.umask(previous_umask)
+    with connection:
+        _private_database_path(db_path)
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("PRAGMA synchronous=FULL")
         connection.executescript(_SCHEMA)
@@ -125,6 +155,7 @@ def record_observations(db_path: Path, rows: Iterable[Mapping]) -> int:
 
 def read_journal(db_path: Path) -> list[dict[str, object]]:
     """Bounded, deterministic readback. No command bodies or secrets stored."""
+    _private_database_path(db_path)
     with sqlite3.connect(db_path, timeout=10) as connection:
         rows = connection.execute(
             "SELECT repository, issue_number, comment_id, operation, "
