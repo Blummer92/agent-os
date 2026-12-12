@@ -288,6 +288,48 @@ class DurableHeadDispatcher:
             raise DispatchBlocked("ckr6-dispatch-receipt-invalid")
         return seq, generation, receipt
 
+    def active_targets(self, *, limit: int = 100) -> tuple[tuple[str, int], ...]:
+        """Bounded diagnostic view; queued work never supplies authorization."""
+        page, next_cursor = self.active_targets_page(limit=limit)
+        if next_cursor is not None:
+            raise DispatchBlocked("ckr6-dispatch-targets-oversized")
+        return page
+
+    def active_targets_page(
+        self, *, after: tuple[str, int] | None = None, limit: int = 100,
+    ) -> tuple[tuple[tuple[str, int], ...], tuple[str, int] | None]:
+        """Keyset page of unsettled LATEST attempts, without claiming leases."""
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise DispatchBlocked("ckr6-dispatch-limit-invalid")
+        if after is not None:
+            if type(after) is not tuple or len(after) != 2:
+                raise DispatchBlocked("ckr6-dispatch-cursor-invalid")
+            self._target(after[0], after[1])
+        cutoff = "" if after is None else (
+            " AND (h.repository > ? OR (h.repository = ? AND h.pr_number > ?))"
+        )
+        params = (limit + 1,) if after is None else (
+            after[0], after[0], after[1], limit + 1,
+        )
+        with self._connect() as con:
+            rows = con.execute(
+                """SELECT h.repository,h.pr_number
+                   FROM head_attempts AS h
+                   WHERE h.seq = (
+                     SELECT MAX(previous.seq) FROM head_attempts AS previous
+                     WHERE previous.repository=h.repository
+                       AND previous.pr_number=h.pr_number
+                   )
+                   AND h.status IN ('pending','working','produced','publishing')"""
+                + cutoff + " ORDER BY h.repository,h.pr_number LIMIT ?",
+                params,
+            ).fetchall()
+        targets = tuple((repository, pr) for repository, pr in rows)
+        for repository, pr in targets:
+            self._target(repository, pr)
+        page = targets[:limit]
+        return page, (page[-1] if len(targets) > limit else None)
+
     def due_stage(self, *, repository: str, pr_number: int, now: int) -> tuple[str, str] | None:
         """Read-only: (head, stage) of the latest active head when a claim is due.
 

@@ -31,12 +31,16 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ..ckr6_gate_revalidate import WORKFLOW as GATE_WORKFLOW_FILE, select_run
+from ..ckr6_gate_revalidate import (
+    WORKFLOW as GATE_WORKFLOW_FILE,
+    is_runnable_gate_outcome,
+    select_run,
+)
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .autonomous_aggregate import _CONTEXT, AggregateReceipt
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
-from .autonomous_runner import CycleOutcome, run_once, verify_completed_head
+from .autonomous_runner import CycleOutcome, GateRunNotRunnable, run_once, verify_completed_head
 from .autonomous_wake import WakeBlocked, receive_pr_webhook, reconcile_known_assignments
 from .owner_authorization import OwnerAuthorizedIntake
 from .protected_state import ProtectedApprovalState, ProtectedStateBlocked
@@ -96,6 +100,15 @@ class ReconcileOutcome:
     state: str
     head_sha: str | None = None
     reason: str | None = None
+
+
+class ReconcileInventoryIncomplete(Exception):
+    """A failed sweep with the outcomes already observed before the read failed."""
+
+    def __init__(self, outcomes: tuple[ReconcileOutcome, ...], reason: str) -> None:
+        super().__init__(reason)
+        self.outcomes = outcomes
+        self.reason = reason
 
 
 class Ckr6AutonomyService:
@@ -231,14 +244,29 @@ class Ckr6AutonomyService:
         """
         now = self._now()
         results = []
-        cursor = None
-        while True:
-            # Keyset pages: no fixed target ceiling fails the whole sweep.
-            page, cursor = self._store.active_targets_page(after=cursor)
-            for repository, pr in page:
-                results.append(self._reconcile_target(repository, pr, now))
-            if cursor is None:
-                return tuple(results)
+        seen: set[tuple[str, int]] = set()
+        # Enumerate approvals first, then durable queue orphans. Inventory
+        # never substitutes for the per-target approval and dispatch fences.
+        inventories = (
+            (self._store.active_targets_page, "ckr6-approval-inventory-unavailable"),
+            (self._dispatcher.active_targets_page, "ckr6-dispatch-inventory-unavailable"),
+        )
+        for read_page, reason in inventories:
+            cursor = None
+            while True:
+                try:
+                    page, cursor = read_page(after=cursor)
+                except (ProtectedStateBlocked, DispatchBlocked):
+                    if not results:
+                        raise
+                    raise ReconcileInventoryIncomplete(tuple(results), reason) from None
+                for repository, pr in page:
+                    if (repository, pr) not in seen:
+                        seen.add((repository, pr))
+                        results.append(self._reconcile_target(repository, pr, now))
+                if cursor is None:
+                    break
+        return tuple(results)
 
     def reconcile_registered_pr(self, pr_number: int) -> ReconcileOutcome:
         """Advance only this newly registered, owner-authorized PR head.
@@ -425,6 +453,8 @@ class Ckr6AutonomyService:
         if run is None or run.get("status") != "completed":
             raise RuntimeError("ckr6-autonomy-gate-run-not-ready")
         if (run.get("conclusion") == "success") != admitted:
+            if not is_runnable_gate_outcome(run):
+                raise GateRunNotRunnable
             if recheck is not None:
                 recheck()
             self._transport.rerun_workflow_run(str(run["id"]))
@@ -610,7 +640,7 @@ def _reason(exc: Exception) -> str:
 
 
 __all__ = [
-    "AssignmentMetadata", "Ckr6AutonomyService", "ReconcileOutcome",
+    "AssignmentMetadata", "Ckr6AutonomyService", "ReconcileOutcome", "ReconcileInventoryIncomplete",
     "PRODUCER_WORKFLOW_FILE", "RECEIPT_ARTIFACT_NAME", "RECEIPT_ARTIFACT_MEMBER",
     "producer_run_title",
 ]
