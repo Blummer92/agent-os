@@ -348,6 +348,21 @@ def test_canonical_duplicate_catalogue_follows_the_final_cursor_at_137_rows():
     assert [query.get("start_cursor") for query in pages.queries] == [None, "100"]
 
 
+def test_trusted_catalogue_preserves_archived_status_for_duplicate_review():
+    from ckr_v2_fixtures import notion_row
+    archived = notion_row(
+        87, title="Closing keyword behavior", status="Archived note",
+        next_time="Avoid merge actions before the final review.",
+        guardrail="Do not treat unreviewed issue closure as acceptance.",
+    )
+    summaries, complete = lesson_reader_composition.bind_existing_lesson_catalogue(
+        lambda _query: {"results": [archived], "has_more": False, "next_cursor": None}
+    )()
+    assert complete is True
+    assert summaries[0]["lesson_id"] == "LL-87"
+    assert summaries[0]["archived"] is True
+
+
 @pytest.mark.parametrize("selected_count, expected_reads", [(20, 1), (137, 2)])
 def test_category_preview_filters_before_pagination(selected_count, expected_reads):
     from ckr_v2_fixtures import PagedNotion, lesson
