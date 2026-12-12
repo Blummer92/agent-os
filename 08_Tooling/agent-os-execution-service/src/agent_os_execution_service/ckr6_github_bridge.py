@@ -965,11 +965,15 @@ _CARD_PAYLOAD_PREFIXES = {
     1: "<!-- agent-os-ckr6-card-data:v1 ",
     2: "<!-- agent-os-ckr6-card-data:v2 ",
     3: "<!-- agent-os-ckr6-card-data:v3 ",
+    4: "<!-- agent-os-ckr6-card-data:v4 ",
 }
 _CARD_PAYLOAD_SUFFIX = " -->"
+_CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 
 
-def _result_card(payload: Mapping[str, object], *, version: int) -> str:
+def _result_card(
+    payload: Mapping[str, object], *, version: int, projection: dict | None = None,
+) -> str:
     """Display only bounded, public metadata; never interpolate lesson prose."""
     labels = {
         "sufficient": "Applicable guidance selected",
@@ -990,8 +994,14 @@ def _result_card(payload: Mapping[str, object], *, version: int) -> str:
     request = "Request unavailable"
     if type(request_id) is int and request_id > 0:
         request = f"[Request #{request_id}](#issuecomment-{request_id})"
+        if projection is not None:
+            number = payload["issue_number"]
+            kind = "pull" if number == projection["pr"] else "issues"
+            request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
     if version >= 2 and payload.get("operation") in ("issue-start", "failed-repair"):
-        return _admission_card(payload, title=title, ids=ids, request=request, version=version)
+        return _admission_card(
+            payload, title=title, ids=ids, request=request, version=version, projection=projection,
+        )
     return "\n".join([
         f"### CKR6 · {title}",
         "",
@@ -1013,7 +1023,7 @@ def _result_card(payload: Mapping[str, object], *, version: int) -> str:
     ])
 
 
-def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool]:
+def _no_selection_display(payload: Mapping[str, object], *, version: int = 3) -> tuple[str, str, bool]:
     """Explain a bounded lookup outcome without implying QA or publication."""
     status = payload.get("status")
     codes = payload.get("reason_codes")
@@ -1028,6 +1038,11 @@ def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool
         return "Lesson lookup not needed", "The request did not require a lesson lookup.", False
     if "lesson-read-incomplete" in reasons:
         return "Lesson lookup incomplete", "CKR6 did not finish reading the catalog. This is not a no-match.", False
+    if version >= 4 and any(code in reasons for code in (
+        "connector-surface-unavailable", "governed-github-route-required",
+        "lesson-read-route-unavailable", "lesson-read-timeout", "lesson-read-connection-error",
+    )):
+        return "Lesson lookup unavailable", "The reader was unavailable. The search did not establish a no-match.", False
     if status == "manual-review":
         return "Manual review needed", "CKR6 could not confirm a lesson automatically.", False
     if status == "unavailable-safe-fallback" or any(
@@ -1045,6 +1060,7 @@ def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool
 
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str, version: int,
+    projection: dict | None = None,
 ) -> str:
     """A read-only selection result has no independent QA or worker-use evidence."""
     reasons = {
@@ -1081,11 +1097,26 @@ def _admission_card(
                     context.append(line)
     why_heading = "Why CKR6 selected it"
     proposal = []
+    locations = ["These links are task context, not verified lesson-to-code links."]
+    qa = [
+        "QA evidence is not included in this admission result.",
+        "Exact code lines and lesson application require independent QA on the finished commit.",
+    ]
+    if version >= 4:
+        from .ckr6_card_evidence import render_locations
+
+        locations = (
+            render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None
+            else [f"- `{lesson}` · Relevant to this task · no lines verified." for lesson in ids]
+        )
+        qa = ["Independent QA is pending for this result. Lesson application requires independent verification."]
     if version >= 3 and not ids:
-        title, explanation, complete_no_match = _no_selection_display(payload)
+        title, explanation, complete_no_match = _no_selection_display(payload, version=version)
         why_heading = "Why no lesson was selected"
         lesson_lines = [explanation]
-        if complete_no_match:
+        if version >= 4 and complete_no_match:
+            proposal = ["A lesson proposal needs an independently verified reusable finding on this assignment and head."]
+        elif complete_no_match:
             proposal = [
                 "",
                 f"[Propose a lesson](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
@@ -1110,15 +1141,14 @@ def _admission_card(
         request + ".",
         *(context[:4] or ["No verified GitHub context link in this result."]),
         "",
-        "These links are task context, not verified lesson-to-code links.",
+        *locations,
         "",
         "</details>",
         "",
         "<details>",
         "<summary>After coding · Independent QA</summary>",
         "",
-        "QA evidence is not included in this admission result.",
-        "Exact code lines and lesson application require independent QA on the finished commit.",
+        *qa,
         *proposal,
         "",
         "</details>",
@@ -1126,18 +1156,27 @@ def _admission_card(
 
 
 def _card_result_body(
-    payload: Mapping[str, object], serialized: str, *, version: int = 3,
+    payload: Mapping[str, object], serialized: str, *, version: int = 3, projection: dict | None = None,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
+    evidence = ""
+    if version == 4 and projection is not None:
+        from .ckr6_card_evidence import validate_projection
+
+        validate_projection(projection, payload)
+        data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
+        evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     return (
         CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIXES[version] + encoded
-        + _CARD_PAYLOAD_SUFFIX + "\n\n" + _result_card(payload, version=version)
+        + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
+        + _result_card(payload, version=version, projection=projection)
     )
 
 
 def serialize_ckr6_result_comment(
-    result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False
+    result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False,
+    card_version: int = 3, card_projection: dict | None = None,
 ) -> str:
     """Serialize one bounded CKR6 result as a host-consumable issue comment.
 
@@ -1160,7 +1199,17 @@ def serialize_ckr6_result_comment(
     body = CKR6_RESULT_MARKER + "\n" + serialized
     if len(body.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
         raise _ResultCommentTooLarge("serialized CKR6 result exceeds the bounded comment size")
-    return _card_result_body(payload, serialized) if presentation_card else body
+    if not presentation_card:
+        return body
+    try:
+        card = _card_result_body(payload, serialized, version=card_version, projection=card_projection)
+        if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
+            return body
+        return card
+    except Exception:
+        # A presentation-only import, validation, or renderer failure must not
+        # prevent the original machine receipt from being posted and consumed.
+        return body
 
 
 def parse_ckr6_result_comment(body: object) -> dict[str, object]:
@@ -1201,7 +1250,19 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
             raise ValueError("CKR6 result payload must be canonical compact JSON")
     except RecursionError:
         raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
-    if card_version is not None and _card_result_body(payload, serialized, version=card_version) != body:
+    projection = None
+    if card_version == 4:
+        _, _, after_payload = body.partition("\n")[2].partition("\n")
+        evidence_line = after_payload.partition("\n")[0]
+        if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
+            encoded = evidence_line[len(_CARD_PROJECTION_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+            try:
+                projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+            except (ValueError, RecursionError) as exc:
+                raise ValueError("CKR6 card evidence is malformed") from exc
+    if card_version is not None and _card_result_body(
+        payload, serialized, version=card_version, projection=projection,
+    ) != body:
         raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
@@ -1821,6 +1882,8 @@ def postback_result_comment(
     api_url: str,
     token: str,
     presentation_card: bool = False,
+    card_version: int = 3,
+    card_projection: dict | None = None,
 ) -> dict[str, object]:
     """Post the bounded CKR6 result comment to the originating issue.
 
@@ -1850,6 +1913,7 @@ def postback_result_comment(
     try:
         body = serialize_ckr6_result_comment(
             payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
+            card_version=card_version, card_projection=card_projection,
         )
     except _ResultCommentTooLarge:
         proposal = payload.get("lesson_proposal")
@@ -1877,6 +1941,7 @@ def postback_result_comment(
         }
         body = serialize_ckr6_result_comment(
             comment_payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
+            card_version=card_version, card_projection=card_projection,
         )
 
     import urllib.request
@@ -1940,6 +2005,7 @@ def main() -> int:
     parser.add_argument("--result", required=False)
     parser.add_argument("--result-card", action="store_true",
                         help="Render postback after all CKR6 consumers support hidden receipts")
+    parser.add_argument("--card-evidence", help="Ephemeral public-safe presentation data for postback")
     parser.add_argument("--api-url", required=False, default="https://api.github.com")
     args = parser.parse_args()
 
@@ -1951,6 +2017,25 @@ def main() -> int:
         # actor re-check, only the issue/comment identity for correlation.
         result = _load_result(args.result) if args.result and Path(args.result).exists() else None
         token = os.environ.get("GITHUB_TOKEN", "")
+        card_projection = None
+        if args.result_card and args.card_evidence and result is not None:
+            from .ckr6_card_evidence import github_reader, projection_is_current, validate_projection
+
+            try:
+                evidence_bytes = Path(args.card_evidence).read_bytes()
+                if len(evidence_bytes) > 32 * 1024:
+                    raise ValueError("CKR6 presentation exceeds readback budget")
+                raw_projection = json.loads(evidence_bytes.decode("utf-8"))
+                envelope = envelope_from_event(
+                    event, expected_repository=args.repository, allowed_actor=args.allowed_actor,
+                )
+                projection = validate_projection(raw_projection, {
+                    **result, "request_comment_id": event["comment"]["id"],
+                })
+                if projection_is_current(event, envelope, projection, github_reader(args.repository, token)):
+                    card_projection = projection
+            except Exception:
+                pass  # Renderer-only readback failure cannot alter trusted postback.
         posted = postback_result_comment(
             event=event,
             repository=args.repository,
@@ -1958,6 +2043,8 @@ def main() -> int:
             api_url=args.api_url,
             token=token,
             presentation_card=args.result_card,
+            card_version=4,
+            card_projection=card_projection,
         )
         print(json.dumps(posted, sort_keys=True))
         return 0
@@ -1991,6 +2078,22 @@ def main() -> int:
         json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
+    if args.phase == "execute" and args.card_evidence and result.get("operation") in ("issue-start", "failed-repair"):
+        from .ckr6_card_evidence import build_projection, github_reader, validate_projection
+
+        try:
+            token = os.environ.get("GITHUB_TOKEN", "")
+            route = resolve_lesson_read_route() if result.get("status") == "sufficient" else None
+            projection = build_projection(
+                event, envelope, _request(envelope), result,
+                github_reader(args.repository, token), route.execute_read if route else None,
+            )
+            if projection is not None:
+                validate_projection(projection, {**result, "request_comment_id": event["comment"]["id"]})
+                Path(args.card_evidence).write_text(_canonical_result_json(projection), encoding="utf-8")
+        except Exception:
+            # Advisory data collection is isolated from the admitted result.
+            pass
     # Written after the result so diagnostics can never block or alter it.
     for item in diagnostics:
         write_retrieval_diagnostics_summary(item)

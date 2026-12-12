@@ -1241,7 +1241,10 @@ def test_workflow_postback_card_is_explicit_and_default_off(tmp_path, switch, ex
     args = (tmp_path / "agent-os-ckr6/postback.json").read_text().splitlines()
     assert args[:4] == ["-m", "agent_os_execution_service.ckr6_github_bridge", "--phase", "postback"]
     assert args.count("--result-card") == int(expected)
-    assert args[-2 - expected:] == ["--api-url", "https://api.github.com"] + (["--result-card"] if expected else [])
+    options = ["--api-url", "https://api.github.com"]
+    if expected:
+        options += ["--result-card", "--card-evidence", str(tmp_path / "agent-os-ckr6/card-evidence.json")]
+    assert args[-len(options):] == options
 
 
 def test_admission_card_does_not_require_qa_or_expose_raw_reason_text():
@@ -1297,3 +1300,150 @@ def test_no_lesson_card_explains_outcome_and_only_offers_proposal_for_complete_n
     assert "[Request #777]" in v3
     assert ("[Propose a lesson]" in v3) is can_propose
     assert "untrusted rationale" not in v3
+
+
+@pytest.mark.parametrize("scenario", ["match", "stale", "revision", "unrelated", "prose", "wrong-blob", "no-pr"])
+def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, scenario):
+    import base64
+    import importlib.metadata
+    import sys
+    from hashlib import sha1
+    from types import SimpleNamespace
+
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+    from agent_os_execution_service.ckr_guidance_delivery import DeliveryRefused
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    from ckr_v2_fixtures import notion_page, notion_row
+    from scripts import agent_os_ast_grep_advisory as advisory
+
+    repo = "Blummer92/agent-os"
+    head = "a" * 40
+    base = "b" * 40
+    path = "08_Tooling/agent-os-execution-service/src/example.py"
+    text = b"def refresh():\n    return 1\n"
+    blob = sha1(f"blob {len(text)}\0".encode() + text, usedforsecurity=False).hexdigest()
+    positive = "scheduler fixture teardown clock"
+    condition = f"definition:{path}:function_definition:refresh:1:2:{blob}"
+    row = notion_row(69, title="Clock fixture", next_time=positive, guardrail="PRIVATE_TEST_GUIDANCE")
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [
+            {"type": "text", "text": {"content": positive if scenario == "prose" else f"{positive}\n{condition}"}}
+        ],
+    }
+    revision = row["last_edited_time"]
+    task_reference = "Continue authorized issue #4190."
+    if scenario != "no-pr":
+        task_reference = f"PR #2851 at {head}, linked issue #4190."
+    request = _pr_event(payload(task_reference=task_reference, capability_keywords=[positive]))
+    request["comment"]["id"] = 777
+    envelope = bridge.envelope_from_event(request, expected_repository=repo, allowed_actor="Blummer92")
+    result = _result(
+        status="sufficient", selected_lesson_ids=["LL-69"],
+        selected_lessons=[{
+            "lesson_id": "LL-69", "source_revision": revision,
+            "guidance_sha256": guidance_digest("LL-69", revision, positive, "PRIVATE_TEST_GUIDANCE"),
+        }],
+    )
+    if scenario == "revision":
+        row["last_edited_time"] = "2026-11-21T10:00:00.000Z"
+
+    node = {
+        "kind": "function_definition", "name": "refresh", "line_start": 1, "line_end": 2,
+        "column_start": 0, "column_end": 12,
+    }
+    native_calls = []
+
+    def inspect(source, *, path, blob, root_factory, allowed_roots):
+        native_calls.append((source, path, blob))
+        return {"path": path, "git_blob_sha1": blob, "finding_count": 1, "findings": [node]}
+
+    # Exercise the GitHub/Notion handoff and real reviewed-case matcher.
+    # Separately tested native AST discovery is a stand-in at this unit seam.
+    monkeypatch.setitem(sys.modules, "ast_grep_py", SimpleNamespace(SgRoot=object))
+    monkeypatch.setattr(importlib.metadata, "version", lambda _: advisory.ENGINE_VERSION)
+    monkeypatch.setattr(advisory, "inspect_python", inspect)
+
+    def read_pull(number):
+        assert scenario != "no-pr"
+        assert number == 2851
+        return {
+            "number": number, "state": "open", "body": "Part of #4190\nNon-closing: #4190",
+            "head": {"sha": "d" * 40 if scenario == "stale" else head, "ref": "agent/card", "repo": {"full_name": repo}},
+            "base": {"sha": base, "ref": "main", "repo": {"full_name": repo}},
+        }
+
+    def compare(old, new):
+        assert (old, new) == (base, head)
+        changed = "unrelated.py" if scenario == "unrelated" else path
+        return {"files": [{"filename": changed, "sha": blob, "status": "modified"}]}
+
+    def read_contents(endpoint, params):
+        assert endpoint == f"/repos/{repo}/contents/{path}" and params == {"ref": head}
+        source = b"unrelated bytes" if scenario == "wrong-blob" else text
+        return {"type": "file", "path": path, "sha": blob, "encoding": "base64",
+                "content": base64.b64encode(source).decode()}
+
+    github = SimpleNamespace(
+        read_pull=read_pull, read_base_comparison=compare, read_json=read_contents,
+        read_issue=lambda number: {"number": number},
+    )
+    arguments = (request, envelope, bridge._request(envelope), result, github, lambda _: notion_page(row))
+    if scenario == "stale":
+        with pytest.raises(ValueError, match="pr-head-not-current"):
+            evidence.build_projection(*arguments)
+        return
+    if scenario == "revision":
+        with pytest.raises(DeliveryRefused, match="stale-lesson-revision"):
+            evidence.build_projection(*arguments)
+        return
+    projection = evidence.build_projection(*arguments)
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True, card_version=4, card_projection=projection,
+    )
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
+    assert '"request_comment_id"' not in card and "PRIVATE_TEST_GUIDANCE" not in card
+    assert "Independent QA is pending" in card
+    if scenario == "match":
+        assert native_calls == [(text.decode(), path, blob)]
+        assert f"/blob/{head}/{path}#L1-L2" in card
+        assert f"/pull/2851/commits/{head}" in card
+        assert "/pull/2851#issuecomment-777" in card
+        assert "[1](https://github.com/Blummer92/agent-os/pull/1)" in card
+        record = {
+            "id": 778, "body": card,
+            "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
+            "html_url": f"https://github.com/{repo}/pull/2851#issuecomment-778",
+            "created_at": "2026-12-12T05:00:02Z", "updated_at": "2026-12-12T05:00:02Z",
+        }
+        expected = dict(
+            expected_request_comment_id=777, expected_request_created_at="2026-12-12T05:00:01Z",
+            expected_issue_number=2851, expected_repository=repo, expected_operation="issue-start",
+            expected_target_kind="pr",
+        )
+        assert bridge.consume_ckr6_result_comment(record, **expected) == bridge.parse_ckr6_result_comment(legacy)
+        with pytest.raises(ValueError, match="trusted producer"):
+            bridge.consume_ckr6_result_comment({**record, "user": {"login": "someone", "id": 99}}, **expected)
+    else:
+        assert not native_calls
+        assert "Relevant to this task · no lines verified" in card
+        assert "Potentially applies" not in card
+
+
+def test_v4_presentation_failure_preserves_original_machine_receipt(monkeypatch):
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _result(status="sufficient", selected_lesson_ids=["LL-53"])
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+
+    def broken_renderer(*args, **kwargs):
+        raise RuntimeError("native renderer unavailable")
+
+    monkeypatch.setattr(evidence, "validate_projection", broken_renderer)
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+        card_version=4, card_projection={"invalid": True},
+    )
+    assert card == legacy
+    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
