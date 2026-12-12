@@ -1,5 +1,6 @@
 """Offline crash/restart, duplicate, and contradictory ingress journal controls."""
 import hashlib
+import os
 import sqlite3
 
 import pytest
@@ -133,3 +134,36 @@ def test_reconciler_into_journal_persists_unstarted_and_observed(tmp_path):
     assert updated[124]["conflict"] == 1
     assert updated[124]["terminal_command_disposition"] == 0
     assert updated[124]["retry_authorized"] == 0
+
+
+def test_private_journal_modes_are_enforced(tmp_path):
+    db = tmp_path / "private" / "commands.db"
+    record_observations(db, [row()])
+    assert db.parent.stat().st_mode & 0o077 == 0
+    assert db.stat().st_mode & 0o077 == 0
+    assert read_journal(db)[0]["retry_authorized"] == 0
+
+
+def test_world_readable_database_is_refused(tmp_path):
+    db = tmp_path / "commands.db"
+    record_observations(db, [row()])
+    os.chmod(db, 0o644)
+    with pytest.raises(ValueError, match="file-not-private"):
+        read_journal(db)
+
+
+def test_shared_parent_directory_is_refused(tmp_path):
+    parent = tmp_path / "shared"
+    parent.mkdir(mode=0o755)
+    os.chmod(parent, 0o755)
+    with pytest.raises(ValueError, match="directory-not-private"):
+        record_observations(parent / "commands.db", [row()])
+
+
+def test_symlinked_database_is_refused(tmp_path):
+    db = tmp_path / "commands.db"
+    record_observations(db, [row()])
+    link = tmp_path / "alias.db"
+    link.symlink_to(db)
+    with pytest.raises(ValueError, match="symlink-refused"):
+        read_journal(link)
