@@ -1527,21 +1527,81 @@ def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
     assert _added_lines(patch[patch.index("@@ -"):]) == frozenset({2})
 
 
-def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
-    """Issue #4190 authorizes only the existing postback step in workflow YAML."""
+def test_result_card_execute_evidence_is_opt_in_and_zero_read_is_unchanged():
+    """#4310: obtain selected-source evidence only on the existing read-only path."""
+    import yaml
+
     root = Path(__file__).resolve().parents[3]
-    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
-    install = workflow.split("      - name: Install existing Agent OS runtime", 1)[1].split(
+    workflow_text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(workflow_text)
+    steps = workflow["jobs"]["execute"]["steps"]
+    install = workflow_text.split("      - name: Install existing Agent OS runtime", 1)[1].split(
         "      - name: Execute zero-read CKR6 request", 1
     )[0]
-    execute_read = workflow.split("      - name: Execute read-only Lessons Learned CKR6 request", 1)[1].split(
-        "      - name: Publish bounded CKR6 summary", 1
-    )[0]
+    zero_read = next(step for step in steps if step["name"] == "Execute zero-read CKR6 request")
+    read = next(step for step in steps if step["name"] == "Execute read-only Lessons Learned CKR6 request")
+    postback = next(step for step in steps if step["name"] == "Post bounded CKR6 result to issue")
+
     assert "AGENT_OS_CKR6_RESULT_CARD" not in install
     assert "requirements-ast-grep-advisory" not in install
-    assert "AGENT_OS_CKR6_RESULT_CARD" not in execute_read
-    assert "--card-evidence" not in execute_read
-    assert "GITHUB_TOKEN: ${{ github.token }}" in execute_read  # pre-existing CKR7 reader
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in zero_read.get("env", {})
+    assert "--card-evidence" not in zero_read["run"]
+    assert read["if"] == "${{ needs.classify.outputs.retrieval_required == 'true' }}"
+    assert read["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    assert read["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+    assert read["run"].count('evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")') == 1
+    assert read["run"].count(' "${evidence[@]}"') == 1
+    assert postback["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+    assert '--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json"' in postback["run"]
+
+
+@pytest.mark.parametrize("switch", [None, "", "true", "enabled"])
+def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, switch):
+    """Execute the actual YAML Bash step with an inert Python argv recorder."""
+    import os
+    import subprocess
+    import sys
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github/workflows/agent-os-ckr6.yml").read_text())
+    step = next(
+        step for step in workflow["jobs"]["execute"]["steps"]
+        if step["name"] == "Execute read-only Lessons Learned CKR6 request"
+    )
+    shim = tmp_path / "python"
+    shim.write_text(
+        f"#!{sys.executable}\\nimport json, sys\\nprint(json.dumps(sys.argv[1:]))\\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    event_path = tmp_path / "event.json"
+    env = {
+        **os.environ,
+        "PATH": str(tmp_path) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
+        "RUNNER_TEMP": str(tmp_path),
+        "AGENT_OS_EVENT": str(event_path),
+        "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
+        "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID": "test-data-source",
+        "NOTION_TOKEN": "test-notion-token",
+    }
+    env.pop("AGENT_OS_CKR6_RESULT_CARD", None)
+    if switch is not None:
+        env["AGENT_OS_CKR6_RESULT_CARD"] = switch
+    process = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", step["run"]],
+        env=env, cwd=tmp_path, capture_output=True, text=True, check=True, timeout=10,
+    )
+    expected = [
+        "-m", "agent_os_execution_service.ckr6_github_bridge",
+        "--phase", "execute", "--event", str(event_path),
+        "--repository", "Blummer92/agent-os", "--allowed-actor", "Blummer92",
+        "--retrieval-required", "true",
+        "--output", str(tmp_path / "agent-os-ckr6/result.json"),
+    ]
+    if switch == "enabled":
+        expected.extend(["--card-evidence", str(tmp_path / "agent-os-ckr6/card-evidence.json")])
+    assert json.loads(process.stdout) == expected
 
 
 # P2 readability mutation controls: display-only, never admission or QA authority.
