@@ -263,11 +263,16 @@ jobs:
           selected = Path("selected-tests.txt").read_text().splitlines()
           found = [str(p) for p in selected if (base / p).is_file()]
           print(json.dumps({"mutant_tree_exists": base.exists(), "selected_tests_copied": len(found), "selected_tests": len(selected), "copied_paths": found}))
+          if not selected or len(found) != len(selected):
+              raise SystemExit("mutation-audit-tests-not-copied")
           PY
+          mirror_status=$?
           # Report partial evidence even when the producer fails. A generated
           # mutant ("not checked") or "no tests" is not a behavioral result.
-          test "$result" -eq 0 && test "$results_status" -eq 0 && test "$export_status" -eq 0 || exit 1
-          # The authoritative export distinguishes completed from partial
+          test "$result" -eq 0 && test "$results_status" -eq 0 && test "$export_status" -eq 0 && test "$mirror_status" -eq 0 || exit 1
+          set -e
+          test -s "$RUNNER_TEMP/mutation-$LANE/results.txt"
+          # The machine-readable export distinguishes completed from partial
           # campaigns; stdout-only grep is not sufficient for accounting.
           python - <<'PY'
           import json
@@ -292,19 +297,7 @@ jobs:
           print(json.dumps({"lane": lane, **{k: d[k] for k in fields},
                             "kill_rate": round(d["killed"] / (d["killed"] + d["survived"]), 4)}))
           PY
-          if grep -Eq ': not checked
-      - name: Preserve results, including partial or blocked campaigns
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ckr6-mutmut-${{ matrix.lane }}-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/mutation-${{ matrix.lane }}/
-            .mutants-${{ matrix.lane }}/mutmut-stats.json
-            .mutants-${{ matrix.lane }}/mutmut-debug.log
-          if-no-files-found: warn
-          retention-days: 30
- "$RUNNER_TEMP/mutation-$LANE/results.txt"; then
+          if grep -Eq ': not checked$' "$RUNNER_TEMP/mutation-$LANE/results.txt"; then
             echo "::error::Mutation run left unchecked mutants"
             exit 1
           fi
