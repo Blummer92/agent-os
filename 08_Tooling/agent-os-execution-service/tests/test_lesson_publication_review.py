@@ -326,21 +326,78 @@ def test_capture_holds_a_candidate_with_no_diagnosis_even_when_nothing_matches()
     assert "candidate-root-cause-missing" in review["reason_codes"]
 
 
-def test_the_lesson_candidate_ingress_carries_the_review_into_the_serialized_result(monkeypatch):
-    monkeypatch.setattr(bridge, "resolve_lesson_read_route",
-                        lambda: (_ for _ in ()).throw(AssertionError("capture must not read")))
+def test_public_lesson_candidate_reads_trusted_catalogue_and_ignores_caller_completeness(monkeypatch):
+    from ckr_v2_fixtures import notion_row
+    calls = []
+
+    def trusted_read(query):
+        calls.append(query)
+        return {"results": [
+            notion_row(87, title="Closing keywords close issues at merge",
+                       next_time=CLOSING_NEXT, guardrail=CLOSING_GUARD,
+                       source_link=REF_A),
+        ], "has_more": False, "next_cursor": None}
+
+    monkeypatch.setattr(
+        bridge, "resolve_lesson_read_route",
+        lambda: type("Route", (), {"execute_read": staticmethod(trusted_read)})(),
+    )
     envelope = bridge.parse_envelope({
         "operation": "lesson-candidate", "repository": "Blummer92/agent-os", "issue_number": 3418,
         "task_reference": "issue:#3418",
-        "candidate": capture_payload(existing_lessons=[summary()], existing_set_complete=True),
+        "candidate": capture_payload(existing_lessons=[], existing_set_complete=True),
     })
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
     result = bridge.execute_envelope(envelope, retrieval_required=False)
-    assert result["notion_read_performed"] is False
+    assert result["notion_read_performed"] is True
+    assert calls == [{"page_size": 100, "max_pages": 20, "max_results": 2000}]
     comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=11)
     parsed = bridge.parse_ckr6_result_comment(comment)
     assert parsed["lesson_proposal"]["publication_review"]["verdict"] == "duplicate"
+    assert parsed["lesson_proposal"]["publication_review"]["matched_lesson_id"] == "LL-87"
+    assert parsed["lesson_proposal"]["publication_authorized"] is False
     assert len(comment.encode("utf-8")) < bridge.MAX_RESULT_COMMENT_BYTES
 
+
+def test_public_candidate_unavailable_catalogue_stays_human_review(monkeypatch):
+    reads = []
+
+    def unavailable(_query):
+        reads.append(True)
+        raise TimeoutError("private provider details")
+
+    monkeypatch.setattr(
+        bridge, "resolve_lesson_read_route",
+        lambda: type("Route", (), {"execute_read": staticmethod(unavailable)})(),
+    )
+    envelope = bridge.parse_envelope({
+        "operation": "lesson-candidate", "repository": "Blummer92/agent-os", "issue_number": 3418,
+        "task_reference": "issue:#3418",
+        "candidate": capture_payload(existing_lessons=[], existing_set_complete=True),
+    })
+    result = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert reads == [True]
+    assert result["notion_read_performed"] is True
+    assert result["lesson_proposal"]["publication_review"]["verdict"] == "human-review"
+    assert result["lesson_proposal"]["publication_authorized"] is False
+    assert "private provider details" not in str(result)
+
+
+def test_public_candidate_missing_trusted_route_does_not_fallback_to_payload(monkeypatch):
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route",
+                        lambda: type("Route", (), {
+                            "execute_read": None, "reason_code": "connector-surface-unavailable"
+                        })())
+    envelope = bridge.parse_envelope({
+        "operation": "lesson-candidate", "repository": "Blummer92/agent-os", "issue_number": 3418,
+        "task_reference": "issue:#3418",
+        "candidate": capture_payload(existing_lessons=[], existing_set_complete=True),
+    })
+    result = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert result["status"] == "manual-review"
+    assert result["reason_codes"] == ["connector-surface-unavailable"]
+    assert result["execution_authorized"] is False
+    assert result["side_effects_performed"] is False
 
 @pytest.mark.parametrize(
     "bad",
