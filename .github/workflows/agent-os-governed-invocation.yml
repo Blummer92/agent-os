@@ -991,6 +991,11 @@ jobs:
     # reintroduce operand parsing here (#1875).
     if: ${{ github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os refresh-pr') }}
     runs-on: ubuntu-latest
+    # All issue-command lanes share one per-issue queue, not just ingress.
+    concurrency:
+      group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       issues: write
@@ -1083,6 +1088,11 @@ jobs:
     # the receipt against a fresh PR readback.
     if: ${{ github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os ready-admit ') }}
     runs-on: ubuntu-latest
+    # All issue-command lanes share one per-issue queue, not just ingress.
+    concurrency:
+      group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       pull-requests: read
@@ -1150,6 +1160,11 @@ jobs:
     # No merge, authorization creation, or GitHub write is granted.
     if: ${{ github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os merge-admit ') }}
     runs-on: ubuntu-latest
+    # All issue-command lanes share one per-issue queue, not just ingress.
+    concurrency:
+      group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       issues: read
@@ -1240,6 +1255,11 @@ jobs:
     # this workflow remains owner-only.
     if: ${{ github.event.issue.pull_request == null && github.ref == 'refs/heads/main' && (github.event.comment.user.id == 32861845 || github.event.comment.user.id == 199175422) && startsWith(github.event.comment.body, '/agent-os validate-draft ') }}
     runs-on: ubuntu-latest
+    # All issue-command lanes share one per-issue queue, not just ingress.
+    concurrency:
+      group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       actions: write
       contents: read
@@ -1341,6 +1361,11 @@ jobs:
     needs: draft_validation_dispatch
     if: ${{ always() && github.event.issue.pull_request == null && github.ref == 'refs/heads/main' && (github.event.comment.user.id == 32861845 || github.event.comment.user.id == 199175422) && startsWith(github.event.comment.body, '/agent-os validate-draft ') }}
     runs-on: ubuntu-latest
+    # All issue-command lanes share one per-issue queue, not just ingress.
+    concurrency:
+      group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       issues: write
@@ -1415,6 +1440,11 @@ jobs:
     # needs no issues: write.
     if: ${{ github.event.issue.pull_request == null && github.ref == 'refs/heads/main' && (github.event.comment.user.id == 32861845 || github.event.comment.user.id == 199175422) && startsWith(github.event.comment.body, '/agent-os recover-ready ') }}
     runs-on: ubuntu-latest
+    # All issue-command lanes share one per-issue queue, not just ingress.
+    concurrency:
+      group: agent-os-ingress-${{ github.repository_id }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       actions: write
       contents: read

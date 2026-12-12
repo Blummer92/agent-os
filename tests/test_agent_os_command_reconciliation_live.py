@@ -14,7 +14,7 @@ NOW = datetime(2026, 12, 11, 18, 0, tzinfo=timezone.utc)
 def stamp(): return "2026-12-11T17:00:00Z"
 
 def sample():
-    comment = {"id": 321, "created_at": stamp(), "updated_at": stamp(), "user": {"login": "Blummer92"},
+    comment = {"id": 321, "created_at": stamp(), "updated_at": stamp(), "user": {"login": "Blummer92", "id": 32861845},
                "body": "/agent-os resume executor-handoff:" + "a"*64,
                "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4254"}
     issue = {"number": 4254}
@@ -169,3 +169,15 @@ def test_changed_operation_cannot_rebind_old_receipt():
     out = observe(provider, download, now=NOW)
     assert out["unmatched_receipt_runs"] == 1
     assert out["edited_source_comments"] == 1
+
+def test_owner_login_spoof_cannot_become_reconciled_command():
+    fetch, download = calls()
+    def spoof(path):
+        data = fetch(path)
+        if path.startswith("repos/Blummer92/agent-os/issues/comments?"):
+            return [{**data[0], "user": {"login": "Blummer92", "id": 123456789}}]
+        return data
+    result = observe(spoof, download, now=NOW)
+    assert result["source_commands"] == 0
+    assert result["findings"] == []
+    assert result["external_writes"] == 0

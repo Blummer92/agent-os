@@ -120,7 +120,7 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
     edited_source_comments = 0
     for row in comments:
         author = row.get("user")
-        if not isinstance(author, dict) or author.get("login") != "Blummer92":
+        if not isinstance(author, dict) or type(author.get("id")) is not int or author["id"] != 32861845:
             continue
         body = row.get("body")
         if type(body) is not str or len(body.encode("utf-8")) > 1048576:
