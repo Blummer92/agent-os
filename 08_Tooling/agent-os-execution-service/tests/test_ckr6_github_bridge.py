@@ -1302,7 +1302,10 @@ def test_no_lesson_card_explains_outcome_and_only_offers_proposal_for_complete_n
     assert "untrusted rationale" not in v3
 
 
-@pytest.mark.parametrize("scenario", ["match", "stale", "revision", "unrelated", "prose", "wrong-blob", "no-pr"])
+@pytest.mark.parametrize("scenario", [
+    "match", "stale", "revision", "unrelated", "prose", "wrong-blob", "no-pr",
+    "no-patch", "outside-edit",
+])
 def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, scenario):
     import base64
     import importlib.metadata
@@ -1332,6 +1335,8 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
         ],
     }
     revision = row["last_edited_time"]
+    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
+    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
     task_reference = "Continue authorized issue #4190."
     if scenario != "no-pr":
         task_reference = f"PR #2851 at {head}, linked issue #4190."
@@ -1376,7 +1381,12 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
     def compare(old, new):
         assert (old, new) == (base, head)
         changed = "unrelated.py" if scenario == "unrelated" else path
-        return {"files": [{"filename": changed, "sha": blob, "status": "modified"}]}
+        patch = "@@ -1,2 +1,2 @@\\n def refresh():\\n-    return 0\\n+    return 1\\n"
+        if scenario == "no-patch":
+            patch = None
+        elif scenario == "outside-edit":
+            patch = "@@ -4 +4 @@\\n-old\\n+new\\n"
+        return {"files": [{"filename": changed, "sha": blob, "status": "modified", "patch": patch}]}
 
     def read_contents(endpoint, params):
         assert endpoint == f"/repos/{repo}/contents/{path}" and params == {"ref": head}
@@ -1408,6 +1418,10 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
     if scenario == "match":
         assert native_calls == [(text.decode(), path, blob)]
         assert f"/blob/{head}/{path}#L1-L2" in card
+        assert f"/blob/{head}/{path}#L2" in card
+        assert "diff changes line 2" in card
+        assert "[Original Notion lesson record](https://www.notion.so/0123456789abcdef0123456789abcdef)" in card
+        assert "requires access" in card
         assert f"/pull/2851/commits/{head}" in card
         assert "/pull/2851#issuecomment-777" in card
         assert "[1](https://github.com/Blummer92/agent-os/pull/1)" in card
@@ -1426,8 +1440,11 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
         with pytest.raises(ValueError, match="trusted producer"):
             bridge.consume_ckr6_result_comment({**record, "user": {"login": "someone", "id": 99}}, **expected)
     else:
-        assert not native_calls
-        assert "Relevant to this task · no lines verified" in card
+        if scenario == "outside-edit":
+            assert native_calls == [(text.decode(), path, blob)]
+        else:
+            assert not native_calls
+        assert "no changed code lines verified" in card
         assert "Potentially applies" not in card
 
 
@@ -1447,3 +1464,30 @@ def test_v4_presentation_failure_preserves_original_machine_receipt(monkeypatch)
     )
     assert card == legacy
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
+
+
+@pytest.mark.parametrize(("patch", "expected"), [
+    ("@@ -1,2 +1,2 @@\\n def a():\\n-    return 0\\n+    return 1\\n", {2}),
+    ("@@ -1 +1 @@\\n-before\\n+after\\n", {1}),
+    ("@@ -1 +1,0 @@\\n-before\\n", set()),
+    ("@@ -1 +1 @@\\n-before\\n", set()),
+    ("@@ -1 +1 @@\\n+changed\\n", set()),
+    (None, set()),
+])
+def test_v4_only_complete_added_diff_lines_support_code_anchors(patch, expected):
+    from agent_os_execution_service.ckr6_card_evidence import _added_lines
+
+    assert _added_lines(patch) == frozenset(expected)
+
+
+def test_v4_notion_source_link_fails_closed_on_unverified_url():
+    from agent_os_execution_service.ckr6_card_evidence import _original_notion_link
+
+    row = {"object": "page", "id": "01234567-89ab-cdef-0123-456789abcdef"}
+    assert _original_notion_link([row]) is None
+    row["url"] = "https://evil.example/Clock-fixture-0123456789abcdef0123456789abcdef"
+    assert _original_notion_link([row]) is None
+    row["url"] = "https://www.notion.so/Clock-fixture-ffffffffffffffffffffffffffffffff"
+    assert _original_notion_link([row]) is None
+    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
+    assert _original_notion_link([row]) == "https://www.notion.so/0123456789abcdef0123456789abcdef"

@@ -1080,7 +1080,30 @@ def _admission_card(
             if isinstance(codes, list) else []
         )
         why = ", ".join(labels) or "No displayable selection reason recorded"
-        lesson_lines.append(f"- `{lesson_id}`: {why}.")
+        if version >= 4:
+            anchors = [
+                anchor for anchor in (projection or {}).get("anchors", ())
+                if anchor["lesson"] == lesson_id
+            ]
+            if anchors:
+                first = anchors[0]
+                kind = "function" if first["kind"] == "function_definition" else "class"
+                lesson_lines.append(
+                    f"- `{lesson_id}`: {why}. Independently, the reviewed"
+                    f" {kind} condition for `{first['name']}` in"
+                    f" `{first['path']}` matches this exact-head code blob,"
+                    f" and the PR diff changes line {first['changed_line']} inside"
+                    " that definition. This supports potential relevance,"
+                    " not proof of compliance or independent QA."
+                )
+            else:
+                lesson_lines.append(
+                    f"- `{lesson_id}`: {why}. No reviewed structural condition"
+                    " was verified against a changed definition in this PR;"
+                    " selection alone does not identify an applicable code line."
+                )
+        else:
+            lesson_lines.append(f"- `{lesson_id}`: {why}.")
 
     # These are context pointers, never a lesson's original source or code proof.
     refs = payload.get("canonical_github_refs")
@@ -1109,13 +1132,21 @@ def _admission_card(
             render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None
             else [f"- `{lesson}` · Relevant to this task · no lines verified." for lesson in ids]
         )
-        qa = ["Independent QA is pending for this result. Lesson application requires independent verification."]
+        qa = [
+            "Independent QA is pending for this result. The selection and code anchors do not prove delivery or lesson use.",
+            "Review the linked changed lines against the selected revision's guidance. A green CI run is not an assignment-bound QA attestation.",
+        ]
     if version >= 3 and not ids:
         title, explanation, complete_no_match = _no_selection_display(payload, version=version)
         why_heading = "Why no lesson was selected"
         lesson_lines = [explanation]
         if version >= 4 and complete_no_match:
-            proposal = ["A lesson proposal needs an independently verified reusable finding on this assignment and head."]
+            proposal = [
+                "An independently verified reusable finding on this assignment and head is required before proposing a lesson.",
+                f"[Review lesson proposal instructions](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
+                "08_Tooling/agent-os-execution-service/CKR6_GITHUB_BRIDGE.md#learning-loop-operations-3418)"
+                " (instructions only; no automated Notion write).",
+            ]
         elif complete_no_match:
             proposal = [
                 "",

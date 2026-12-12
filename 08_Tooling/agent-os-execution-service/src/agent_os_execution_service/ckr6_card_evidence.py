@@ -27,7 +27,80 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 _LESSON = re.compile(r"LL-[1-9][0-9]{0,9}")
 _SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _KINDS = {"function_definition": "Function", "class_definition": "Class"}
-_PUBLIC_SOURCE = re.compile(r"https://github\.com/Blummer92/agent-os/(?:issues|pull)/[1-9][0-9]{0,9}")
+_PUBLIC_SOURCE = re.compile(r"https://github\\.com/Blummer92/agent-os/(?:issues|pull)/[1-9][0-9]{0,9}")
+_PUBLIC_NOTION = re.compile(r"https://www\\.notion\\.so/[0-9a-f]{32}")
+_NOTION_PAGE_URL = re.compile(
+    r"https://(?:www\\.)?notion\\.so/(?:[A-Za-z0-9_-]{1,100}/)?"
+    r"(?:[A-Za-z0-9_-]{1,100}-)?([0-9a-fA-F]{32})"
+)
+_NOTION_PAGE_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32}")
+_HUNK = re.compile(r"^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(?: .*)?$")
+
+
+def _original_notion_link(rows: object) -> str | None:
+    """Link only a canonical Notion page URL whose ID matches the selected row.
+
+    The public card never includes the page's private title or guidance.
+    Access to the source page still requires the viewer's Notion permission.
+    """
+    if type(rows) not in (list, tuple) or len(rows) != 1:
+        return None
+    row = rows[0]
+    if not isinstance(row, Mapping) or row.get("object") != "page":
+        return None
+    page_id, url = row.get("id"), row.get("url")
+    if type(page_id) is not str or _NOTION_PAGE_ID.fullmatch(page_id) is None or type(url) is not str:
+        return None
+    match = _NOTION_PAGE_URL.fullmatch(url)
+    if match is None or match.group(1).lower() != page_id.replace("-", "").lower():
+        return None
+    return f"https://www.notion.so/{match.group(1).lower()}"
+
+
+def _added_lines(patch: object) -> frozenset[int]:
+    """Return only new-side '+' lines from a complete, bounded unified diff.
+
+    No patch, deletions without added lines, truncated/malformed hunks or
+    GitHub compare omissions never establish a modified definition.
+    """
+    if type(patch) is not str or not patch or len(patch) > 200_000:
+        return frozenset()
+    changed: set[int] = set()
+    in_hunk = False
+    new_line = old_seen = new_seen = old_count = new_count = 0
+    for line in patch.splitlines():
+        if line.startswith("@@"):
+            if in_hunk and (old_seen != old_count or new_seen != new_count):
+                return frozenset()
+            m = _HUNK.fullmatch(line)
+            if m is None:
+                return frozenset()
+            old_count = int(m.group(2) or "1")
+            new_count = int(m.group(4) or "1")
+            new_line = int(m.group(3))
+            old_seen = new_seen = 0
+            in_hunk = True
+        elif not in_hunk:
+            return frozenset()
+        elif line.startswith("+"):
+            changed.add(new_line)
+            new_line += 1
+            new_seen += 1
+        elif line.startswith("-"):
+            old_seen += 1
+        elif line.startswith(" "):
+            new_line += 1
+            old_seen += 1
+            new_seen += 1
+        elif line == r"\\ No newline at end of file":
+            continue
+        else:
+            return frozenset()
+        if old_seen > old_count or new_seen > new_count:
+            return frozenset()
+    if not in_hunk or old_seen != old_count or new_seen != new_count:
+        return frozenset()
+    return frozenset(changed)
 
 
 def _is_path(value: object) -> bool:
@@ -66,14 +139,15 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             or _LESSON.fullmatch(lesson) is None
             or lesson not in selected
             or type(sources) is not list
-            or not 1 <= len(sources) <= 2
-            or any(type(url) is not str or _PUBLIC_SOURCE.fullmatch(url) is None for url in sources)
+            or not 1 <= len(sources) <= 3
+            or len(set(sources)) != len(sources)
+            or any(type(url) is not str or (_PUBLIC_SOURCE.fullmatch(url) is None and _PUBLIC_NOTION.fullmatch(url) is None) for url in sources)
         ):
             raise ValueError("CKR6 card lesson source is invalid")
     for anchor in value["anchors"]:
         if (
             type(anchor) is not dict
-            or anchor.keys() != {"lesson", "path", "kind", "name", "start", "end", "blob"}
+            or anchor.keys() != {"lesson", "path", "kind", "name", "start", "end", "blob", "changed_line"}
             or type(anchor["lesson"]) is not str
             or _LESSON.fullmatch(anchor["lesson"]) is None
             or anchor["lesson"] not in selected
@@ -87,6 +161,8 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             or anchor["end"] < anchor["start"]
             or type(anchor["blob"]) is not str
             or _SHA.fullmatch(anchor["blob"]) is None
+            or not _positive(anchor["changed_line"])
+            or not anchor["start"] <= anchor["changed_line"] <= anchor["end"]
         ):
             raise ValueError("CKR6 card anchor is invalid")
     if (value["anchors"] or value["sources"]) and payload.get("status") != "sufficient":
@@ -101,21 +177,31 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     lines = [f"[PR #{pr} at commit `{head[:12]}`]({base}/pull/{pr}/commits/{head})."]
     for lesson in lesson_ids:
         sources = projection["sources"].get(lesson, [])
-        if sources:
-            links = ", ".join(f"[{url.rsplit('/', 1)[-1]}]({url})" for url in sources)
-            lines.append(f"- `{lesson}` · Lesson source {links}.")
+        notion = [url for url in sources if _PUBLIC_NOTION.fullmatch(url)]
+        github = [url for url in sources if _PUBLIC_SOURCE.fullmatch(url)]
+        if notion:
+            lines.append(f"- `{lesson}` · [Original Notion lesson record]({notion[0]}) (requires access).")
+        else:
+            lines.append(f"- `{lesson}` · Original Notion page link not validated; no private record URL published.")
+        if github:
+            links = ", ".join(f"[{url.rsplit('/', 1)[-1]}]({url})" for url in github)
+            lines.append(f"- `{lesson}` · Documented GitHub sources: {links}.")
         matches = [anchor for anchor in projection["anchors"] if anchor["lesson"] == lesson]
         if not matches:
-            lines.append(f"- `{lesson}` · Relevant to this task · no lines verified.")
+            lines.append(f"- `{lesson}` · Selected for this task; no changed code lines verified.")
         for anchor in matches:
             path, start, end = anchor["path"], anchor["start"], anchor["end"]
+            line = anchor["changed_line"]
             link = f"{base}/blob/{head}/{quote(path, safe='/')}#L{start}-L{end}"
-            kind = _KINDS[anchor["kind"]]
+            changed_link = f"{base}/blob/{head}/{quote(path, safe='/')}#L{line}"
+            kind = _KINDS[anchor["kind"]].lower()
             lines.append(
-                f"- `{lesson}` · **Potentially applies** → [`{path}:{start}–{end}`]({link})"
-                f" → **Condition:** a reviewed {kind.lower()} definition case matches `{anchor['name']}`"
-                " in the exact-head blob. **Check:** inspect the linked implementation"
-                " against the selected lesson guidance; this anchor alone does not prove application."
+                f"- `{lesson}` · **Potentially applies:** [`{path}:{start}–{end}`]({link})"
+                f" contains [changed line {line}]({changed_link}) in the base-to-head PR diff."
+                f" Its reviewed condition identifies the {kind} `{anchor['name']}`"
+                " at the same exact-head blob and lines. **What to check:** compare"
+                " the changed implementation with the selected lesson's guidance."
+                " Structural relevance does not establish lesson compliance."
             )
     return lines
 
@@ -162,23 +248,27 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
     )
 
     if version(ENGINE_PACKAGE) != ENGINE_VERSION:
-        return ()
+        return (), {}
     head = projection["head"]
     comparison = github.read_base_comparison(base_sha, head)
     files = comparison.get("files")
     if type(files) is not list or len(files) > 300:
-        return ()
+        return (), {}
     reports = []
+    changed_by_path = {}
     seen = set()
     for file in files:
         if not isinstance(file, Mapping):
-            return ()
+            return (), {}
         path = file.get("filename")
         if not _is_path(path) or path not in paths or file.get("status") not in {"added", "modified", "renamed", "copied"}:
             continue
         if path in seen:
-            return ()
+            return (), {}
         seen.add(path)
+        touched = _added_lines(file.get("patch"))
+        if not touched:
+            continue
         blob = file.get("sha")
         if type(blob) is not str or _SHA.fullmatch(blob) is None or blob not in paths[path]:
             continue
@@ -204,6 +294,7 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
                 source.decode("utf-8"), path=path, blob=blob, root_factory=SgRoot,
                 allowed_roots=(path.rsplit("/", 1)[0],) if "/" in path else (),
             ))
+            changed_by_path[path] = touched
         except (ValueError, binascii.Error):
             continue
         if len(reports) == _MAX_ANCHORS:
@@ -213,7 +304,7 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
         "advisory_only": True, "merge_authority": False, "ckr_integration": False,
         "engine": {"name": ENGINE_PACKAGE, "version": ENGINE_VERSION},
         "head_sha": head, "files": reports,
-    })
+    }), changed_by_path
 
 
 def build_projection(event, envelope, request, result, github, reader):
@@ -233,7 +324,8 @@ def build_projection(event, envelope, request, result, github, reader):
         resolve_guidance((item,), lambda _: rows)
         lesson = validate_selected_lesson_rows(item.lesson_id, rows)
         lessons[item.lesson_id] = lesson
-        sources = list(dict.fromkeys(
+        original = _original_notion_link(rows)
+        sources = ([original] if original else []) + list(dict.fromkeys(
             url for url in lesson.canonical_github_refs if _PUBLIC_SOURCE.fullmatch(url)
         ))[:2]
         if sources and len(projection["sources"]) < _MAX_ANCHORS:
@@ -249,7 +341,7 @@ def build_projection(event, envelope, request, result, github, reader):
     if not paths:
         return projection
 
-    findings = _changed_definitions(github, envelope.repository, projection, projection["base"], paths)
+    findings, touched = _changed_definitions(github, envelope.repository, projection, projection["base"], paths)
     observed = replace(request, structural_findings=findings)
     for candidate in candidates:
         evaluation = evaluate_applicability(observed, candidate)
@@ -261,10 +353,17 @@ def build_projection(event, envelope, request, result, github, reader):
             one = replace(request, structural_findings=(finding,))
             if not any(case is not None and _definition_case_satisfied(case, one) for case in cases):
                 continue
+            changed_lines = sorted(
+                line for line in touched.get(finding.source_path, ())
+                if finding.line_start <= line <= finding.line_end
+            )
+            if not changed_lines:
+                continue
             projection["anchors"].append({
                 "lesson": candidate.knowledge_id, "path": finding.source_path,
                 "kind": finding.kind, "name": finding.name, "start": finding.line_start,
                 "end": finding.line_end, "blob": finding.blob_sha1,
+                "changed_line": changed_lines[0],
             })
             if len(projection["anchors"]) == _MAX_ANCHORS:
                 return projection
@@ -297,7 +396,7 @@ def projection_is_current(event, envelope, projection, github) -> bool:
         if not isinstance(anchor, Mapping) or not _is_path(anchor.get("path")):
             return False
         paths.setdefault(anchor["path"], set()).add(anchor.get("blob"))
-    findings = _changed_definitions(github, envelope.repository, subject, subject["base"], paths)
+    findings, touched = _changed_definitions(github, envelope.repository, subject, subject["base"], paths)
     observed = {
         (finding.source_path, finding.kind, finding.name, finding.line_start,
          finding.line_end, finding.blob_sha1)
@@ -305,5 +404,8 @@ def projection_is_current(event, envelope, projection, github) -> bool:
     }
     return all(
         (anchor["path"], anchor["kind"], anchor["name"], anchor["start"],
-         anchor["end"], anchor["blob"]) in observed for anchor in anchors
+         anchor["end"], anchor["blob"]) in observed
+        and anchor["changed_line"] in touched.get(anchor["path"], ())
+        and anchor["start"] <= anchor["changed_line"] <= anchor["end"]
+        for anchor in anchors
     )
