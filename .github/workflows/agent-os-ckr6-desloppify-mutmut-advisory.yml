@@ -135,22 +135,53 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import shutil
           from pathlib import Path
           base = Path("08_Tooling/agent-os-execution-service")
           src = base / "src/agent_os_execution_service"
           tests = base / "tests"
-          sources = [str(src / name) for name in os.environ["SOURCES"].split()]
+          original_sources = [src / name for name in os.environ["SOURCES"].split()]
           selected = [str(tests / name) for name in os.environ["TESTS"].split()]
-          if not all(Path(x).is_file() for x in sources + selected):
+          if not all(Path(x).is_file() for x in original_sources + [Path(s) for s in selected]):
               raise SystemExit("mutation-audit-input-missing")
+          # Mutmut 3 identifies functions by importable module name, not by
+          # nested distribution pathname. Place a clean ephemeral package in
+          # the checkout root so mutated names match imports exactly.
+          package = Path("agent_os_execution_service")
+          if package.exists():
+              raise SystemExit("mutation-audit-shadow-package-already-present")
+          shutil.copytree(src, package)
+          sources = [str(package / file.name) for file in original_sources]
+          # The repository's conftest normally prioritizes the original
+          # editable service. Change only the runner's temporary checkout so
+          # every test resolves its package in mutmut's isolated root.
+          conftest = tests / "conftest.py"
+          original = '_prefer_paths(repository / "src", package)'
+          content = conftest.read_text(encoding="utf-8")
+          if content.count(original) != 1:
+              raise SystemExit("mutation-audit-conftest-preimage-missing")
+          conftest.write_text(content.replace(original, '_prefer_paths(repository, repository / "src", package)'), encoding="utf-8")
+          # A fail-closed dynamic import-origin check runs both on clean
+          # baseline and within the mutated tree.
+          binding = tests / "test_ckr6_mutation_import_binding.py"
+          if binding.exists():
+              raise SystemExit("mutation-audit-binding-fixture-already-present")
+          binding.write_text(
+              "from pathlib import Path\n"
+              "def test_mutated_source_package_is_imported():\n"
+              "    import agent_os_execution_service.ckr_guidance_delivery as target\n"
+              "    root = Path(__file__).resolve().parents[3]\n"
+              "    assert Path(target.__file__).resolve().parent == (root / 'agent_os_execution_service').resolve()\n",
+              encoding="utf-8")
+          selected.append(str(binding))
           def arr(a):
               return "[" + ",".join(json.dumps(s) for s in a) + "]"
           cfg = "\n[tool.mutmut]\n"
-          cfg += "source_paths = " + arr([str(src)]) + "\n"
+          cfg += "source_paths = " + arr([str(package)]) + "\n"
           cfg += "only_mutate = " + arr(sources) + "\n"
           # Mutmut 3 runs pytest from its own mutants_dir.  The nested service
           # test tree does not live at root tests/, so preserve it explicitly.
-          cfg += "also_copy = " + arr([str(tests), str(base / "runtime_dependency_preflight.py"), str(base / "pyproject.toml"), "src", "pytest.ini", ".github", "scripts"]) + "\n"
+          cfg += "also_copy = " + arr([str(tests), str(base / "runtime_dependency_preflight.py"), str(base / "pyproject.toml"), str(base / "ckr6_policy"), "src", "pytest.ini", ".github", "scripts"]) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
           cfg += "pytest_add_cli_args = " + arr(["-q"]) + "\n"
           cfg += "debug = true\n"
