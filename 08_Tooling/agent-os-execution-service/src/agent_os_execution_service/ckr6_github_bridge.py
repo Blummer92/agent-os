@@ -2145,8 +2145,9 @@ def main() -> int:
                 validate_projection(projection, {**result, "request_comment_id": event["comment"]["id"]})
                 Path(args.card_evidence).write_text(_canonical_result_json(projection), encoding="utf-8")
         except Exception:
-            # Advisory data collection is isolated from the admitted result.
-            pass
+            # Presentation failure is non-authorizing. Emit a finite status only;
+            # never expose Notion fields or mutate the canonical result.
+            print("ckr6-card: projection-collection-unavailable", file=sys.stderr)
     # Written after the result so diagnostics can never block or alter it.
     for item in diagnostics:
         write_retrieval_diagnostics_summary(item)
