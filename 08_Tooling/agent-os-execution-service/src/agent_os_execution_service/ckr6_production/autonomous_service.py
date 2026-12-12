@@ -240,6 +240,18 @@ class Ckr6AutonomyService:
             if cursor is None:
                 return tuple(results)
 
+    def reconcile_registered_pr(self, pr_number: int) -> ReconcileOutcome:
+        """Advance only this newly registered, owner-authorized PR head.
+
+        Registration is a protected-store decision, not a webhook. The
+        original scoped assignment is reread by _reconcile_target, and the
+        existing durable dispatcher does all idempotency, supersession and
+        uncertain-dispatch fencing. Other PRs are not touched here.
+        """
+        if type(pr_number) is not int or pr_number < 1:
+            raise ValueError("ckr6-autonomy-pr-invalid")
+        return self._reconcile_target(GITHUB_REPOSITORY, pr_number, self._now())
+
     def _reconcile_target(self, repository: str, pr: int, now: int) -> ReconcileOutcome:
         """Each PR is isolated: one broken assignment never blocks another."""
         try:
