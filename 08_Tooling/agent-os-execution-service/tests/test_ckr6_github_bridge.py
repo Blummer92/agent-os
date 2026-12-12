@@ -1697,6 +1697,7 @@ def test_card_exact_changed_line_provenance_and_limitation_are_clear():
     text = _readable_text(_readable_result(), _readable_projection())
     assert "[Issue #4190]" in text
     assert "[Lesson LL-53 · Notion]" in text
+    assert "[Review changed files](https://github.com/Blummer92/agent-os/pull/4308/files)" in text
     assert "(access required)" in text
     assert "[Code line 44]" in text
     assert "Possible code match" in text
@@ -1711,6 +1712,8 @@ def test_card_missing_provenance_or_code_line_is_honest():
     prj["sources"] = {}
     text = _readable_text(_readable_result(), prj)
     assert "Original lesson link was not verified" in text
+    assert "[Review changed files](https://github.com/Blummer92/agent-os/pull/4308/files)" in text
+    assert "[Code line 44]" not in text
     assert "Lesson LL-53 · Notion" not in text
     assert "No changed code line has been verified" in text
     assert "Review the changed code links" not in text
