@@ -207,7 +207,7 @@ class EngineeringLearningIntake:
                 ):
                     return "learning-pr-head-evidence-invalid"
                 knowledge_gap = {
-                    "selection_basis": "verified-no-applicable-lesson",
+                    "selection_basis": "verified-zero-selection",
                     "head_sha": proof.head_sha,
                     "receipt_digest": proof.receipt_digest,
                 }
@@ -253,7 +253,7 @@ class EngineeringLearningIntake:
                         return "learning-stage-conflict"
                     gap = previous.get("knowledge_gap")
                     if (type(gap) is dict
-                            and gap.get("selection_basis") == "verified-no-applicable-lesson"):
+                            and gap.get("selection_basis") == "verified-zero-selection"):
                         if (gap.get("head_sha") != outcome.head_sha
                                 or type(gap.get("receipt_digest")) is not str
                                 or re.fullmatch(r"[0-9a-f]{64}", gap["receipt_digest"]) is None):
