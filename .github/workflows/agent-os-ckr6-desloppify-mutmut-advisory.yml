@@ -184,7 +184,7 @@ jobs:
           cfg += "only_mutate = " + arr(sources) + "\n"
           # Mutmut 3 runs pytest from its own mutants_dir.  The nested service
           # test tree does not live at root tests/, so preserve it explicitly.
-          cfg += "also_copy = " + arr([str(tests), str(base / "runtime_dependency_preflight.py"), str(base / "pyproject.toml"), str(base / "ckr6_policy"), "src", "pytest.ini", ".github", "scripts"]) + "\n"
+          cfg += "also_copy = " + arr([str(base), "src", "pytest.ini", ".github", "scripts", "docs"]) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
           # A package-closure structural check needs the complete checkout.
           # The canonical baseline runs it. Its hardcoded discovery is not valid
