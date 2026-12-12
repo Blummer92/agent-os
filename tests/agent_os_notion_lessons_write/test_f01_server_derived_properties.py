@@ -42,6 +42,33 @@ class ServerDerivedPropertyTests(unittest.TestCase):
         )
         self.assertEqual(verdict["status"], "verified-current-state")
 
+    def test_formula_and_rollup_recalculation_are_server_derived(self):
+        before = live_like_page()
+        before["properties"]["Computed Summary"] = {
+            "type": "formula", "formula": {"type": "string", "string": "before"},
+        }
+        before["properties"]["Total"] = {
+            "type": "rollup", "rollup": {"type": "number", "number": 1},
+        }
+        client = LiveLikeClient(before)
+        original_update = client.update
+
+        def recalculate(page_id, intended):
+            receipt = original_update(page_id, intended)
+            client.page["properties"]["Computed Summary"]["formula"]["string"] = "after"
+            client.page["properties"]["Total"]["rollup"]["number"] = 2
+            return receipt
+
+        client.update = recalculate
+        result = execute(T.update_request(), client)
+        self.assertEqual((result["status"], result["reason_code"]),
+                         ("persisted", "exact-canonical-readback-confirmed"))
+        self.assertEqual(client.calls.count("write"), 1)
+        verdict = verify_persisted_write(
+            result, lambda _request: client, expected_request_id=result["request_id"],
+        )
+        self.assertEqual(verdict["status"], "verified-current-state")
+
     def test_non_routine_changes_still_fail_closed(self):
         for case, mutate in (
             ("status", lambda p: p.update(Status={
@@ -58,6 +85,10 @@ class ServerDerivedPropertyTests(unittest.TestCase):
                 "type": "rich_text",
                 "rich_text": [{"type": "text", "plain_text": "x"}],
             }})),
+            ("writable-owner-camouflaged-as-formula", lambda p: p.update({
+                "Owner / Agent": {"type": "formula",
+                                  "formula": {"type": "string", "string": "x"}},
+            })),
         ):
             with self.subTest(case=case):
                 client = LiveLikeClient(deepcopy(live_like_page()))
