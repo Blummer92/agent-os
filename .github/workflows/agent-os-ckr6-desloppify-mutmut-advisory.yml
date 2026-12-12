@@ -150,7 +150,7 @@ jobs:
           cfg += "only_mutate = " + arr(sources) + "\n"
           # Mutmut 3 runs pytest from its own mutants_dir.  The nested service
           # test tree does not live at root tests/, so preserve it explicitly.
-          cfg += "also_copy = " + arr([str(tests), "pytest.ini", ".github/workflows/agent-os-ckr6.yml", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]) + "\n"
+          cfg += "also_copy = " + arr([str(tests), "pytest.ini", ".github", "scripts"]) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
           cfg += "pytest_add_cli_args = " + arr(["-q"]) + "\n"
           cfg += "debug = true\n"
