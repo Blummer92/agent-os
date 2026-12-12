@@ -170,8 +170,11 @@ def _learning_envelope(operation, key, detail):
 
 
 def _no_route(monkeypatch):
+    # A trusted, complete empty catalogue is required to assess a new lesson.
     monkeypatch.setattr(bridge, "resolve_lesson_read_route",
-                        lambda: (_ for _ in ()).throw(AssertionError("capture must not read")))
+                        lambda: type("Route", (), {"execute_read": staticmethod(
+                            lambda _query: {"results": [], "has_more": False, "next_cursor": None}
+                        )})())
 
 
 def test_capture_runs_producer_ckr5_and_projection_through_the_ingress(monkeypatch):
@@ -181,7 +184,7 @@ def test_capture_runs_producer_ckr5_and_projection_through_the_ingress(monkeypat
         original = getattr(loop, name)
         monkeypatch.setattr(loop, name, lambda *a, _o=original, _n=name, **k: (calls.append(_n), _o(*a, **k))[1])
     envelope = _learning_envelope("lesson-candidate", "candidate", candidate())
-    assert bridge.classify_envelope(envelope)["retrieval_required"] is False
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
     result = bridge.execute_envelope(envelope, retrieval_required=False)
     assert calls == ["normalize_learning_outcome", "evaluate_coding_failure", "project_lesson_to_notion"]
     assert result["status"] == "reusable-new"
@@ -193,7 +196,7 @@ def test_capture_runs_producer_ckr5_and_projection_through_the_ingress(monkeypat
     assert {"Status", "Surface Before Work?"}.isdisjoint(draft["properties"])
     assert proposal["catalog_ready"] is True
     assert not any(proposal[k] for k in ("authority_created", "notion_write_performed", "publication_authorized"))
-    assert result["notion_read_performed"] is False
+    assert result["notion_read_performed"] is True
     comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=9)
     assert bridge.parse_ckr6_result_comment(comment)["lesson_proposal"]["lesson_identity"] == proposal["lesson_identity"]
 
@@ -212,7 +215,8 @@ def test_materiality_threshold_excludes_noise_without_proposal(monkeypatch, chan
     assert (result["status"], result["lesson_proposal"]) == (status, None)
 
 
-def test_candidate_envelope_is_strict():
+def test_candidate_envelope_is_strict(monkeypatch):
+    _no_route(monkeypatch)
     # Malformed detail is refused as a bounded rejection receipt, never a proposal.
     for detail in (candidate(Status="Applied"), candidate(signal="anything")):
         result = bridge.execute_envelope(_learning_envelope("lesson-candidate", "candidate", detail),
