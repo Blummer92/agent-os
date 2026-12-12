@@ -162,6 +162,7 @@ def test_an_incomplete_or_malformed_catalogue_read_holds(tmp_path, port):
 
 def test_lesson_decision_is_a_finite_pure_label():
     assert lesson_decision({"status": "non-reusable", "lesson_proposal": None})["label"] == NO_LESSON_WARRANTED
+    assert lesson_decision({"status": "insufficient-evidence", "lesson_proposal": None})["label"] == HOLD
     assert lesson_decision({"status": "manual-review", "lesson_proposal": None})["label"] == HOLD
     assert lesson_decision({"status": "reusable-new", "lesson_proposal": {
         "operation": "create", "catalog_ready": True,
