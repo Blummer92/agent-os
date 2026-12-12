@@ -11,6 +11,7 @@ import base64
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -1137,7 +1138,8 @@ def _admission_card(
             kind = "function" if first["kind"] == "function_definition" else "class"
             lesson_lines.extend([
                 f"**Code evidence:** The PR changes the {kind} `{first['name']}` in"
-                f" `{first['path']}`. See the verified line link under Evidence.", "",
+                f" `{first['path']}`. See the verified line link under Evidence."
+                " A code match does not prove the lesson was followed.", "",
             ])
         else:
             lesson_lines.extend([
@@ -1146,7 +1148,7 @@ def _admission_card(
 
     refs = payload.get("canonical_github_refs")
     context = []
-    if isinstance(refs, list):
+    if projection is None and isinstance(refs, list):
         for ref in refs[:MAX_HINTS]:
             if isinstance(ref, str) and _PUBLIC_SOURCE.fullmatch(ref):
                 kind, number = ref.rsplit("/", 2)[-2:]
@@ -1188,8 +1190,8 @@ def _admission_card(
         *lesson_lines, "</details>", "",
         "<details>", "<summary>🔗 Evidence and source links</summary>", "",
         f"**CKR6 request:** {request}", "",
-        *context[:4], *([""] + issue_context if issue_context else []),
-        *([""] + locations if locations else []), "", "</details>", "",
+        *context[:4], *([""] + locations if locations else []),
+        *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
         f"**Next step:** {qa_action}", "",
@@ -1246,11 +1248,13 @@ def serialize_ckr6_result_comment(
     try:
         card = _card_result_body(payload, serialized, projection=card_projection)
         if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
+            print("ckr6-card: render-too-large", file=sys.stderr)
             return body
         return card
     except Exception:
         # A presentation-only import, validation, or renderer failure must not
         # prevent the original machine receipt from being posted and consumed.
+        print("ckr6-card: render-unavailable", file=sys.stderr)
         return body
 
 
@@ -2055,12 +2059,12 @@ def main() -> int:
         token = os.environ.get("GITHUB_TOKEN", "")
         card_projection = None
         if args.result_card and result is not None:
-            from .ckr6_card_evidence import (
-                build_issue_scope_projection, github_reader, projection_is_current,
-                validate_projection,
-            )
-
             try:
+                from .ckr6_card_evidence import (
+                    build_issue_scope_projection, github_reader, projection_is_current,
+                    validate_projection,
+                )
+
                 envelope = envelope_from_event(
                     event, expected_repository=args.repository, allowed_actor=args.allowed_actor,
                 )
@@ -2080,8 +2084,10 @@ def main() -> int:
                     })
                     if projection_is_current(event, envelope, projection, github):
                         card_projection = projection
+                    else:
+                        print("ckr6-card: projection-stale", file=sys.stderr)
             except Exception:
-                pass  # Advisory issue context cannot affect the machine receipt.
+                print("ckr6-card: projection-unavailable", file=sys.stderr)
         posted = postback_result_comment(
             event=event,
             repository=args.repository,

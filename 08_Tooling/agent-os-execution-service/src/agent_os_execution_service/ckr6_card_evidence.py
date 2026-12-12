@@ -22,6 +22,7 @@ from .ckr_guidance_delivery import resolve_guidance, selection_from_verified_res
 from .lesson_reader_composition import bind_selected_lesson_row_reader, validate_selected_lesson_rows
 
 _MAX_ANCHORS = 4
+_MAX_SOURCE_LESSONS = 4
 _PUBLIC_PATH = re.compile(r"[A-Za-z0-9_./-]{1,240}\.py")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _LESSON = re.compile(r"LL-[1-9][0-9]{0,9}")
@@ -68,6 +69,27 @@ def _issue_metadata_keys_unique(scan) -> bool:
     return len(keys) == len(blocks[0].value) and len(keys) == len(set(keys))
 
 
+def _issue_revision(value: object) -> bool:
+    from .ckr6_github_bridge import _utc
+
+    if type(value) is not str or _ISSUE_TIMESTAMP.fullmatch(value) is None:
+        return False
+    try:
+        _utc(value, "issue updated_at")
+    except ValueError:
+        return False
+    return True
+
+
+def _issue_required_files(paths: object) -> bool:
+    return (
+        type(paths) is list and 1 <= len(paths) <= _MAX_ISSUE_REQUIRED_FILES
+        and all(type(path) is str and len(path) <= 240 and _ISSUE_FILE.fullmatch(path)
+                and not ({"..", "."} & set(path.split("/"))) for path in paths)
+        and len(set(paths)) == len(paths)
+    )
+
+
 def _verified_issue_scope(repository: str, number: int, record: object) -> dict | None:
     """Return bounded, public issue metadata, never a selection input.
 
@@ -79,16 +101,15 @@ def _verified_issue_scope(repository: str, number: int, record: object) -> dict 
     )
 
     if (
-        type(record) is not dict
+        not isinstance(record, Mapping)
         or type(record.get("number")) is not int
         or record["number"] != number
         or "pull_request" in record
-        or type(record.get("updated_at")) is not str
-        or _ISSUE_TIMESTAMP.fullmatch(record["updated_at"]) is None
+        or not _issue_revision(record.get("updated_at"))
     ):
         return None
     url = f"https://github.com/{repository}/issues/{number}"
-    if record.get("html_url") not in (None, url):
+    if record.get("html_url") != url:
         return None
     body = record.get("body")
     if type(body) is not str or not body or len(body.encode("utf-8")) > _MAX_ISSUE_BODY_BYTES:
@@ -102,22 +123,14 @@ def _verified_issue_scope(repository: str, number: int, record: object) -> dict 
     metadata = project_issue_metadata(scan)
     if not metadata.present or metadata.manual_review or not _issue_metadata_keys_unique(scan):
         return None
-    files = metadata.required_files
     raw_files = metadata.raw.get("required_files")
-    if (
-        type(raw_files) is not list
-        or any(type(value) is not str for value in raw_files)
-        or not files or len(files) > _MAX_ISSUE_REQUIRED_FILES
-        or any(type(path) is not str or len(path) > 240 or _ISSUE_FILE.fullmatch(path) is None
-               or {".", ".."} & set(path.split("/"))
-               for path in files)
-    ):
+    if not _issue_required_files(raw_files):
         return None
     return {
         "issue": number,
         "updated_at": revision,
         "body_sha256": sha256(body.encode("utf-8")).hexdigest(),
-        "required_files": list(dict.fromkeys(files)),
+        "required_files": list(raw_files),
     }
 
 
@@ -133,20 +146,16 @@ def render_issue_scope(repository: str, projection: dict) -> list[str]:
         f"[Issue #{number}](https://github.com/{repository}/issues/{number}) "
         f"lists these required files: {files}.",
     ]
-    matched = sorted({
+    lines.append("This context does not establish whether a lesson applies to the change.")
+    matched = dict.fromkeys(
         anchor["path"] for anchor in projection["anchors"]
         if anchor["path"] in required
-    })
+    )
     if matched:
         lines.append(
             "**Issue-to-code overlap:** Verified changed-code evidence also touches "
             + ", ".join(f"`{path}`" for path in matched)
             + ". This does not mean the issue metadata caused CKR6 to select the lesson."
-        )
-    else:
-        lines.append(
-            "No required-file overlap has been verified against the card's "
-            "changed-code anchors. This does not establish whether a lesson applies."
         )
     return lines
 
@@ -229,6 +238,27 @@ def _positive(value: object) -> bool:
     return type(value) is int and 0 < value <= 999_999_999_999
 
 
+def _valid_anchor(anchor: object) -> bool:
+    return not (
+        type(anchor) is not dict
+        or anchor.keys() != {"lesson", "path", "kind", "name", "start", "end", "blob", "changed_line"}
+        or type(anchor["lesson"]) is not str
+        or _LESSON.fullmatch(anchor["lesson"]) is None
+        or not _is_path(anchor["path"])
+        or type(anchor["kind"]) is not str
+        or anchor["kind"] not in _KINDS
+        or type(anchor["name"]) is not str
+        or _SYMBOL.fullmatch(anchor["name"]) is None
+        or not _positive(anchor["start"])
+        or not _positive(anchor["end"])
+        or anchor["end"] < anchor["start"]
+        or type(anchor["blob"]) is not str
+        or _SHA.fullmatch(anchor["blob"]) is None
+        or not _positive(anchor["changed_line"])
+        or not anchor["start"] <= anchor["changed_line"] <= anchor["end"]
+    )
+
+
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
     if (
@@ -244,7 +274,7 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         or type(value["anchors"]) is not list
         or len(value["anchors"]) > _MAX_ANCHORS
         or type(value["sources"]) is not dict
-        or len(value["sources"]) > _MAX_ANCHORS
+        or len(value["sources"]) > _MAX_SOURCE_LESSONS
     ):
         raise ValueError("CKR6 card evidence is invalid")
     selected = payload.get("selected_lesson_ids")
@@ -257,31 +287,18 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             or lesson not in selected
             or type(sources) is not list
             or not 1 <= len(sources) <= 3
-            or len(set(sources)) != len(sources)
             or any(type(url) is not str or (_PUBLIC_SOURCE.fullmatch(url) is None and _PUBLIC_NOTION.fullmatch(url) is None) for url in sources)
+            or len(set(sources)) != len(sources)
         ):
             raise ValueError("CKR6 card lesson source is invalid")
+    seen = set()
     for anchor in value["anchors"]:
-        if (
-            type(anchor) is not dict
-            or anchor.keys() != {"lesson", "path", "kind", "name", "start", "end", "blob", "changed_line"}
-            or type(anchor["lesson"]) is not str
-            or _LESSON.fullmatch(anchor["lesson"]) is None
-            or anchor["lesson"] not in selected
-            or not _is_path(anchor["path"])
-            or type(anchor["kind"]) is not str
-            or anchor["kind"] not in _KINDS
-            or type(anchor["name"]) is not str
-            or _SYMBOL.fullmatch(anchor["name"]) is None
-            or not _positive(anchor["start"])
-            or not _positive(anchor["end"])
-            or anchor["end"] < anchor["start"]
-            or type(anchor["blob"]) is not str
-            or _SHA.fullmatch(anchor["blob"]) is None
-            or not _positive(anchor["changed_line"])
-            or not anchor["start"] <= anchor["changed_line"] <= anchor["end"]
-        ):
+        if not _valid_anchor(anchor) or anchor["lesson"] not in selected:
             raise ValueError("CKR6 card anchor is invalid")
+        key = tuple(sorted(anchor.items()))
+        if key in seen:
+            raise ValueError("CKR6 card anchor is duplicated")
+        seen.add(key)
     if "issue_scope" in value:
         scope = value["issue_scope"]
         paths = scope.get("required_files") if type(scope) is dict else None
@@ -289,14 +306,10 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             type(scope) is not dict
             or set(scope) != {"issue", "updated_at", "body_sha256", "required_files"}
             or type(scope["issue"]) is not int or scope["issue"] != value["issue"]
-            or type(scope["updated_at"]) is not str
-            or _ISSUE_TIMESTAMP.fullmatch(scope["updated_at"]) is None
+            or not _issue_revision(scope["updated_at"])
             or type(scope["body_sha256"]) is not str
             or re.fullmatch(r"[0-9a-f]{64}", scope["body_sha256"]) is None
-            or type(paths) is not list or not 1 <= len(paths) <= _MAX_ISSUE_REQUIRED_FILES
-            or any(type(path) is not str or len(path) > 240 or _ISSUE_FILE.fullmatch(path) is None
-                   or {".", ".."} & set(path.split("/")) for path in paths)
-            or len(set(paths)) != len(paths)
+            or not _issue_required_files(paths)
         ):
             raise ValueError("CKR6 issue scope evidence is invalid")
     if (value["anchors"] or value["sources"]) and payload.get("status") != "sufficient":
@@ -310,10 +323,16 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     pr = projection["pr"]
     base = f"https://github.com/{repository}"
     lines = [f"**Current change:** [PR #{pr}]({base}/pull/{pr}) · [Commit `{head[:12]}`]({base}/commit/{head})"]
+    issue = projection["issue"]
+    issue_url = f"{base}/issues/{issue}"
+    if "issue_scope" not in projection:
+        lines.append(f"[Issue #{issue}]({issue_url})")
+    rendered = {f"{base}/pull/{pr}", issue_url}
     for lesson in lesson_ids:
         sources = projection["sources"].get(lesson, [])
         notion = [url for url in sources if _PUBLIC_NOTION.fullmatch(url)]
-        github = [url for url in sources if _PUBLIC_SOURCE.fullmatch(url)]
+        github = [url for url in sources if url not in rendered and _PUBLIC_SOURCE.fullmatch(url)]
+        rendered.update(github)
         if notion:
             lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
         else:
@@ -326,8 +345,6 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
                 links.append(f"[{label} #{number}]({url})")
             lines.append(f"- `{lesson}` · Related GitHub records: {', '.join(links)}.")
         matches = [anchor for anchor in projection["anchors"] if anchor["lesson"] == lesson]
-        if not matches:
-            lines.append(f"- `{lesson}` · No changed code line has been verified for this lesson.")
         for anchor in matches:
             path, start, end = anchor["path"], anchor["start"], anchor["end"]
             line = anchor["changed_line"]
@@ -340,7 +357,6 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
                 f" ([Code definition · {start}–{end}]({link}))."
                 " That matches a reviewed code-structure condition."
                 " **Review:** Compare this change with the lesson's guidance."
-                " A code match does not prove the lesson was followed."
             )
     return lines
 
@@ -387,17 +403,23 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
 def _changed_definitions(github, repository, projection, base_sha, paths):
     from importlib.metadata import version
 
-    from ast_grep_py import SgRoot
     from scripts.agent_os_ast_grep_advisory import (
         ENGINE_PACKAGE, ENGINE_VERSION, MAX_BYTES, SCHEMA, inspect_python,
     )
 
-    if version(ENGINE_PACKAGE) != ENGINE_VERSION:
+    try:
+        if version(ENGINE_PACKAGE) != ENGINE_VERSION:
+            return (), {}
+        from ast_grep_py import SgRoot
+    except ImportError:
         return (), {}
     head = projection["head"]
     comparison = github.read_base_comparison(base_sha, head)
+    if not isinstance(comparison, Mapping) or comparison.get("truncated", False) is not False:
+        return (), {}
     files = comparison.get("files")
-    if type(files) is not list or len(files) > 300:
+    # GitHub caps the first-page file list at 300 with no completeness receipt.
+    if type(files) is not list or len(files) >= 300:
         return (), {}
     reports = []
     changed_by_path = {}
@@ -440,7 +462,7 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
                 allowed_roots=(path.rsplit("/", 1)[0],) if "/" in path else (),
             ))
             changed_by_path[path] = touched
-        except (ValueError, binascii.Error):
+        except (ValueError, binascii.Error, RuntimeError):
             continue
         if len(reports) == _MAX_ANCHORS:
             break
@@ -473,7 +495,7 @@ def build_projection(event, envelope, request, result, github, reader):
         sources = ([original] if original else []) + list(dict.fromkeys(
             url for url in lesson.canonical_github_refs if _PUBLIC_SOURCE.fullmatch(url)
         ))[:2]
-        if sources and len(projection["sources"]) < _MAX_ANCHORS:
+        if sources and len(projection["sources"]) < _MAX_SOURCE_LESSONS:
             projection["sources"][item.lesson_id] = sources
 
     paths = {}
@@ -528,21 +550,25 @@ def github_reader(repository: str, token: str):
 def projection_is_current(event, envelope, projection, github) -> bool:
     # Re-check the exact head and the complete GitHub blob/compare proof just
     # before posting. The ephemeral presentation file is never an authority.
+    if type(projection) is not dict or type(projection.get("anchors")) is not list:
+        return False
+    anchors = projection["anchors"]
+    if len(anchors) > _MAX_ANCHORS or not all(_valid_anchor(anchor) for anchor in anchors):
+        return False
     subject = build_issue_scope_projection(event, envelope, github)
     if subject is None or not all(
-        subject[key] == projection[key] for key in ("pr", "issue", "head", "base", "request")
+        subject[key] == projection.get(key) for key in ("pr", "issue", "head", "base", "request")
     ):
         return False
     if projection.get("issue_scope") != subject.get("issue_scope"):
         return False
-    anchors = projection.get("anchors", ())
+    # Source links are observed at selection time, not proof of freshness.
+    # Postback intentionally has no separate lesson credential or read route.
     if not anchors:
         return True
     paths = {}
     for anchor in anchors:
-        if not isinstance(anchor, Mapping) or not _is_path(anchor.get("path")):
-            return False
-        paths.setdefault(anchor["path"], set()).add(anchor.get("blob"))
+        paths.setdefault(anchor["path"], set()).add(anchor["blob"])
     findings, touched = _changed_definitions(github, envelope.repository, subject, subject["base"], paths)
     observed = {
         (finding.source_path, finding.kind, finding.name, finding.line_start,
