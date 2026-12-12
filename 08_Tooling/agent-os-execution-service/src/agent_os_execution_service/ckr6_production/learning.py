@@ -112,6 +112,10 @@ class EngineeringLearningIntake:
     # Reconcile a previously staged, authenticated no-lesson head record
     # after restart/merge. Never treat a missing prior record as evidence.
     read_staged: Callable[[str], dict | None] | None = None
+    # Installed only by the protected autonomous host; this independently
+    # re-verifies owner grant, exact live head, and signed producer evidence.
+    # A caller-supplied AggregateReceipt alone never establishes provenance.
+    read_verified_head: Callable[[int, str], AggregateReceipt] | None = None
 
     def _trusted_existing(self) -> tuple[list[dict], bool]:
         if self.read_existing_lessons is None:
@@ -207,14 +211,28 @@ class EngineeringLearningIntake:
                     or re.fullmatch(r"[0-9a-f]{64}", proof.result_digest) is None
                     or type(proof.producer_run_id) is not str
                     or re.fullmatch(r"[1-9][0-9]{0,19}", proof.producer_run_id) is None
-                    or knowledge_gap is not None
                 ):
                     return "learning-pr-head-evidence-invalid"
-                knowledge_gap = {
-                    "selection_basis": "verified-zero-selection",
-                    "head_sha": proof.head_sha,
-                    "receipt_digest": proof.receipt_digest,
+                if self.read_verified_head is None:
+                    return "learning-pr-head-verifier-unavailable"
+                try:
+                    verified = self.read_verified_head(outcome.pr_number, outcome.head_sha)
+                except Exception:
+                    return "learning-pr-head-evidence-unavailable"
+                if type(verified) is not AggregateReceipt or verified != proof:
+                    return "learning-pr-head-evidence-invalid"
+                head_gap = {
+                    "head_sha": verified.head_sha,
+                    "receipt_digest": verified.receipt_digest,
                 }
+                # Preserve BOTH independently qualified observations; a
+                # task-start gap is not contradicted by the later exact-head
+                # empty selection. Retain the canonical issue-start marker
+                # for the existing publisher's stricter no-match contract.
+                if knowledge_gap is None:
+                    knowledge_gap = {"selection_basis": "verified-zero-selection", **head_gap}
+                else:
+                    knowledge_gap = {**knowledge_gap, "pr_head_zero_selection": head_gap}
             repo = f"https://github.com/{outcome.repository}"
             pr = f"{repo}/pull/{outcome.pr_number}"
             issue = f"{repo}/issues/{outcome.issue_number}"
@@ -245,8 +263,7 @@ class EngineeringLearningIntake:
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
             event_key = f"ckr6-learning-v1:{digest}"
-            if (trusted_head_proof is None and knowledge_gap is None
-                    and self.read_staged is not None):
+            if trusted_head_proof is None and self.read_staged is not None:
                 # Terminal reconciliation may occur after the PR has merged,
                 # when the original current-head proof is no longer live.
                 # Reuse only an identical protected staging record for this
@@ -256,16 +273,21 @@ class EngineeringLearningIntake:
                     if type(previous) is not dict:
                         return "learning-stage-conflict"
                     gap = previous.get("knowledge_gap")
-                    if (type(gap) is dict
-                            and gap.get("selection_basis") == "verified-zero-selection"):
-                        if (gap.get("head_sha") != outcome.head_sha
-                                or type(gap.get("receipt_digest")) is not str
-                                or re.fullmatch(r"[0-9a-f]{64}", gap["receipt_digest"]) is None):
-                            return "learning-stage-conflict"
-                        replay = {**report, "knowledge_gap": deepcopy(gap)}
-                        if previous != replay:
-                            return "learning-stage-conflict"
-                        report = replay
+                    if type(gap) is dict:
+                        head_gap = (gap if gap.get("selection_basis") == "verified-zero-selection"
+                                    else gap.get("pr_head_zero_selection"))
+                        if head_gap is not None:
+                            if (type(head_gap) is not dict
+                                    or head_gap.get("head_sha") != outcome.head_sha
+                                    or type(head_gap.get("receipt_digest")) is not str
+                                    or re.fullmatch(r"[0-9a-f]{64}", head_gap["receipt_digest"]) is None
+                                    or (knowledge_gap is not None
+                                        and any(gap.get(k) != v for k, v in knowledge_gap.items()))):
+                                return "learning-stage-conflict"
+                            replay = {**report, "knowledge_gap": deepcopy(gap)}
+                            if previous != replay:
+                                return "learning-stage-conflict"
+                            report = replay
             if learning_enabled is not None and not learning_enabled():
                 return "learning-host-disabled"
             staged = self.stage_once(event_key, report)
