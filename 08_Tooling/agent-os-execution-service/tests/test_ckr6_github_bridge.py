@@ -1145,3 +1145,41 @@ def test_failed_repair_activation_rejects_missing_or_cross_attempt_identity(monk
     monkeypatch.setattr(bridge, "activate_agent_os_failed_repair", lambda **kwargs: raw)
     with pytest.raises(ValueError, match="does not match the requested attempt"):
         bridge.execute_envelope(envelope, retrieval_required=True)
+
+
+def test_result_card_hides_json_and_keeps_the_same_receipt():
+    result = {**_result(), "status": "sufficient", "selected_lesson_ids": ["LL-69"]}
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
+    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- ")
+    assert '"request_comment_id"' not in card
+    assert "<summary>Lessons</summary>" in card
+    assert "<summary>Evidence</summary>" in card
+    assert "- `LL-69`" in card
+    assert "Selection alone does not verify delivery or use." in card
+
+
+@pytest.mark.parametrize("edit", [
+    lambda card: card.replace("Applicable guidance selected", "Gate passed"),
+    lambda card: card.replace("card-data:v1 ", "card-data:v1 !"),
+    lambda card: card + "\nUntrusted linked text",
+])
+def test_result_card_parser_rejects_changed_presentation_or_hidden_data(edit):
+    card = bridge.serialize_ckr6_result_comment(
+        {**_result(), "status": "sufficient"}, request_comment_id=777, presentation_card=True,
+    )
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(edit(card))
+
+
+def test_result_card_shows_no_raw_provider_text_or_unvalidated_lesson_ids():
+    result = {
+        **_result(), "status": "<script>fake status</script>",
+        "reason_codes": ["credential-looking-marker"],
+        "selected_lesson_ids": ["<details>bad</details>", "LL-69"],
+    }
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert "fake status" not in card
+    assert "credential-looking-marker" not in card and "<details>bad</details>" not in card
+    assert "- `LL-69`" in card

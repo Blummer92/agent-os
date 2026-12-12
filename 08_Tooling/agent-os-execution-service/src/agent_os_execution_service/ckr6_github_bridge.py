@@ -7,6 +7,7 @@ and Notion reads remain with their existing owners.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -960,14 +961,70 @@ class _ResultCommentTooLarge(ValueError):
     """The exact encoded result exceeds the postback byte budget."""
 
 
+_CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v1 "
+_CARD_PAYLOAD_SUFFIX = " -->"
+
+
+def _result_card(payload: Mapping[str, object]) -> str:
+    """Display only bounded, public metadata; never interpolate lesson prose."""
+    labels = {
+        "sufficient": "Applicable guidance selected",
+        "not-needed": "No applicable guidance required",
+        "insufficient": "More evidence needed",
+        "manual-review": "Manual review needed",
+        "rejected": "Request rejected",
+        "unavailable-safe-fallback": "Lesson lookup unavailable",
+    }
+    status = payload.get("status")
+    title = labels.get(status if isinstance(status, str) else "", "See the CKR6 evidence")
+    selected = payload.get("selected_lesson_ids")
+    ids = (
+        [item for item in selected[:MAX_HINTS] if isinstance(item, str) and re.fullmatch(r"LL-[1-9][0-9]{0,9}", item)]
+        if isinstance(selected, list) else []
+    )
+    request_id = payload.get("request_comment_id")
+    request = "Request unavailable"
+    if type(request_id) is int and request_id > 0:
+        request = f"[Request #{request_id}](#issuecomment-{request_id})"
+    return "\n".join([
+        f"### CKR6 · {title}",
+        "",
+        "<details>",
+        "<summary>Lessons</summary>",
+        "",
+        *([f"- `{item}`" for item in ids] or ["No lesson IDs in this result."]),
+        "",
+        "Selection alone does not verify delivery or use.",
+        "",
+        "</details>",
+        "",
+        "<details>",
+        "<summary>Evidence</summary>",
+        "",
+        f"{request}. This result does not grant execution or merge permission.",
+        "",
+        "</details>",
+    ])
+
+
+def _card_result_body(payload: Mapping[str, object], serialized: str) -> str:
+    # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
+    encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
+    return (
+        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIX + encoded + _CARD_PAYLOAD_SUFFIX
+        + "\n\n" + _result_card(payload)
+    )
+
+
 def serialize_ckr6_result_comment(
-    result: Mapping[str, object], *, request_comment_id: int
+    result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False
 ) -> str:
     """Serialize one bounded CKR6 result as a host-consumable issue comment.
 
     The comment is the machine-consumable ChatGPT boundary for the finite
-    GitHub ingress (#2851): marker line + canonical compact JSON, following
-    the existing receipt pattern. It never starts with COMMAND_PREFIX, so the
+    GitHub ingress (#2851): canonical compact JSON after a marker, with an
+    opt-in card wrapper once readers support it. The wrapper hides the same
+    public receipt, not secret data. It never starts with COMMAND_PREFIX, so the
     postback cannot retrigger the ingress workflow. Only RESULT_FIELDS are
     carried; anything else fails closed instead of being passed through.
     """
@@ -979,17 +1036,18 @@ def serialize_ckr6_result_comment(
     if unknown:
         raise ValueError(f"result carries unexpected fields: {sorted(unknown)}")
     payload = {**result, "request_comment_id": request_comment_id}
-    body = CKR6_RESULT_MARKER + "\n" + _canonical_result_json(payload)
+    serialized = _canonical_result_json(payload)
+    body = CKR6_RESULT_MARKER + "\n" + serialized
     if len(body.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
         raise _ResultCommentTooLarge("serialized CKR6 result exceeds the bounded comment size")
-    return body
+    return _card_result_body(payload, serialized) if presentation_card else body
 
 
 def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     """Parse one CKR6 result comment back into its bounded payload.
 
-    This is the consumption-side contract for the host: strict marker + exactly
-    two lines + canonical compact JSON. A missing result comment is
+    Accept the legacy two-line receipt or the canonical card wrapper. Both
+    contain the same compact JSON and neither establishes provenance. A missing result comment is
     ``result-not-returned`` evidence, never an admission.
     """
     if type(body) is not str:
@@ -997,15 +1055,31 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     prefix = CKR6_RESULT_MARKER + "\n"
     if not body.startswith(prefix):
         raise ValueError("comment is not a CKR6 result comment")
-    if body.count("\n") != 1:
-        raise ValueError("CKR6 result comment must contain exactly two lines")
     serialized = body[len(prefix):]
+    is_card = serialized.startswith(_CARD_PAYLOAD_PREFIX)
+    if is_card:
+        if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
+            raise ValueError("CKR6 result card exceeds the bounded comment size")
+        data_line = serialized.split("\n", 1)[0]
+        if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
+            raise ValueError("CKR6 result card data is malformed")
+        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+        try:
+            serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
+        except ValueError as exc:
+            raise ValueError("CKR6 result card data is malformed") from exc
+        if len(prefix.encode("utf-8")) + len(serialized.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
+            raise ValueError("CKR6 result card payload exceeds the bounded comment size")
+    elif body.count("\n") != 1:
+        raise ValueError("CKR6 result comment must contain exactly two lines")
     try:
         payload = json.loads(serialized)
         if type(payload) is not dict or _canonical_result_json(payload) != serialized:
             raise ValueError("CKR6 result payload must be canonical compact JSON")
     except RecursionError:
         raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
+    if is_card and _card_result_body(payload, serialized) != body:
+        raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
 
@@ -1623,6 +1697,7 @@ def postback_result_comment(
     result: dict[str, object] | None,
     api_url: str,
     token: str,
+    presentation_card: bool = False,
 ) -> dict[str, object]:
     """Post the bounded CKR6 result comment to the originating issue.
 
@@ -1650,7 +1725,9 @@ def postback_result_comment(
     request_comment_id: int = comment["id"]
     payload = result if result is not None else _fallback_result(repository, issue_number)
     try:
-        body = serialize_ckr6_result_comment(payload, request_comment_id=request_comment_id)
+        body = serialize_ckr6_result_comment(
+            payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
+        )
     except _ResultCommentTooLarge:
         proposal = payload.get("lesson_proposal")
         reasons = payload.get("reason_codes")
@@ -1675,7 +1752,9 @@ def postback_result_comment(
             "lesson_proposal": bounded_proposal,
             "reason_codes": [*reasons, "proposed-applicability-hints-omitted-from-comment"],
         }
-        body = serialize_ckr6_result_comment(comment_payload, request_comment_id=request_comment_id)
+        body = serialize_ckr6_result_comment(
+            comment_payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
+        )
 
     import urllib.request
 
@@ -1736,6 +1815,8 @@ def main() -> int:
     parser.add_argument("--output", required=False)
     parser.add_argument("--retrieval-required", choices=("true", "false"))
     parser.add_argument("--result", required=False)
+    parser.add_argument("--result-card", action="store_true",
+                        help="Render postback after all CKR6 consumers support hidden receipts")
     parser.add_argument("--api-url", required=False, default="https://api.github.com")
     args = parser.parse_args()
 
@@ -1753,6 +1834,7 @@ def main() -> int:
             result=result,
             api_url=args.api_url,
             token=token,
+            presentation_card=args.result_card,
         )
         print(json.dumps(posted, sort_keys=True))
         return 0

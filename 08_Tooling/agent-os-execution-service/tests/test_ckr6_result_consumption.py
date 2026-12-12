@@ -998,3 +998,14 @@ def test_sufficient_without_completed_lesson_read_never_admits(
     else:
         payload[read_indicator] = unproven
     assert bridge.ckr6_result_admits_boundary(payload) is False
+
+
+def test_card_consumption_preserves_exact_request_and_producer_checks():
+    card = bridge.serialize_ckr6_result_comment(
+        _result(), request_comment_id=REQUEST_ID, presentation_card=True,
+    )
+    assert _consume(_record(card)) == _consume(_comment(_result()))
+    with pytest.raises(ValueError):
+        _consume(_record(card, account_id=123))
+    with pytest.raises(ValueError):
+        _consume(_record(card), request_id=REQUEST_ID + 1)
