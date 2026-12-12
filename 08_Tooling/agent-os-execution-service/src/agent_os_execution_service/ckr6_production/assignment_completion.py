@@ -21,6 +21,7 @@ import re
 from typing import Any, Callable, Mapping
 
 from .learning import VerifiedEngineeringOutcome
+from .autonomous_aggregate import AggregateReceipt
 
 TERMINAL_SCHEMA = "ckr6-assignment-terminal-v1"
 _MAX_COMPARE_FILES = 300
@@ -188,7 +189,14 @@ class AssignmentCompletion:
         status, outcome = self._verified_qa(head)
         if outcome is None:
             return CompletionStep("qa-pending", head, status)
-        learning = self._host.after_verified_qa(self._metadata, expected_outcome=outcome)
+        # Only the protected CKR6 service can supply this independently
+        # authenticated current-head proof. Older test/dedicated QA callers
+        # may not supply one; never infer a no-match from their absence.
+        if type(proof) is AggregateReceipt and proof.status == "not-needed":
+            learning = self._host.after_verified_qa(
+                self._metadata, expected_outcome=outcome, trusted_head_proof=proof)
+        else:
+            learning = self._host.after_verified_qa(self._metadata, expected_outcome=outcome)
         if outcome.qa_verdict == "pass":
             # CKR5's existing reviewed disposition (new, revise, link,
             # no-lesson, or hold) must be durably staged before reporting
