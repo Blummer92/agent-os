@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ckr6-desloppify-mutmut-${{ github.event.pull_request.number }}
+  group: ckr6-desloppify-mutmut-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 jobs:
   hygiene-and-fixtures:
