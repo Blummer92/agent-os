@@ -964,6 +964,7 @@ class _ResultCommentTooLarge(ValueError):
 _CARD_PAYLOAD_PREFIXES = {
     1: "<!-- agent-os-ckr6-card-data:v1 ",
     2: "<!-- agent-os-ckr6-card-data:v2 ",
+    3: "<!-- agent-os-ckr6-card-data:v3 ",
 }
 _CARD_PAYLOAD_SUFFIX = " -->"
 
@@ -989,8 +990,8 @@ def _result_card(payload: Mapping[str, object], *, version: int) -> str:
     request = "Request unavailable"
     if type(request_id) is int and request_id > 0:
         request = f"[Request #{request_id}](#issuecomment-{request_id})"
-    if version == 2 and payload.get("operation") in ("issue-start", "failed-repair"):
-        return _admission_card(payload, title=title, ids=ids, request=request)
+    if version >= 2 and payload.get("operation") in ("issue-start", "failed-repair"):
+        return _admission_card(payload, title=title, ids=ids, request=request, version=version)
     return "\n".join([
         f"### CKR6 · {title}",
         "",
@@ -1012,8 +1013,38 @@ def _result_card(payload: Mapping[str, object], *, version: int) -> str:
     ])
 
 
+def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool]:
+    """Explain a bounded lookup outcome without implying QA or publication."""
+    status = payload.get("status")
+    codes = payload.get("reason_codes")
+    reasons = codes if isinstance(codes, list) else []
+    if result_proves_complete_assessment(payload):
+        return "No applicable lesson found", "CKR6 finished the lookup and found no applicable lesson.", True
+    if (
+        status == "not-needed" and payload.get("retrieval_required") is False
+        and payload.get("notion_read_performed") is False
+        and payload.get("selected_lesson_ids") == []
+    ):
+        return "Lesson lookup not needed", "The request did not require a lesson lookup.", False
+    if "lesson-read-incomplete" in reasons:
+        return "Lesson lookup incomplete", "CKR6 did not finish reading the catalog. This is not a no-match.", False
+    if status == "manual-review":
+        return "Manual review needed", "CKR6 could not confirm a lesson automatically.", False
+    if status == "unavailable-safe-fallback" or any(
+        code in reasons for code in (
+            "lesson-read-timeout", "lesson-read-connection-error",
+            "lesson-retrieval-unavailable-specialized-knowledge-required",
+            "lesson-retrieval-unavailable-github-only-fallback",
+        )
+    ):
+        return "Lesson lookup unavailable", "The reader could not supply enough evidence to conclude no match.", False
+    if "no-relevant-candidate" in reasons:
+        return "No lesson selected", "No candidate cleared selection, but CKR6 did not verify a completed no-match.", False
+    return "No lesson selected", "This result does not establish why no lesson was selected.", False
+
+
 def _admission_card(
-    payload: Mapping[str, object], *, title: str, ids: list[str], request: str
+    payload: Mapping[str, object], *, title: str, ids: list[str], request: str, version: int,
 ) -> str:
     """A read-only selection result has no independent QA or worker-use evidence."""
     reasons = {
@@ -1048,13 +1079,26 @@ def _admission_card(
                 line = f"- [{caption} #{number}]({ref})"
                 if line not in context:
                     context.append(line)
+    why_heading = "Why CKR6 selected it"
+    proposal = []
+    if version >= 3 and not ids:
+        title, explanation, complete_no_match = _no_selection_display(payload)
+        why_heading = "Why no lesson was selected"
+        lesson_lines = [explanation]
+        if complete_no_match:
+            proposal = [
+                "",
+                f"[Propose a lesson](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
+                "08_Tooling/agent-os-execution-service/CKR6_GITHUB_BRIDGE.md#learning-loop-operations-3418) "
+                "after independent QA confirms something reusable. This opens instructions, not a Notion write.",
+            ]
     return "\n".join([
         f"### CKR6 · {title}",
         "",
         "**Before coding:** This is a lesson-selection result, not proof of delivery or use.",
         "",
         "<details>",
-        "<summary>Why CKR6 selected it</summary>",
+        f"<summary>{why_heading}</summary>",
         "",
         *(lesson_lines or ["No lesson was selected in this result."]),
         "",
@@ -1075,13 +1119,14 @@ def _admission_card(
         "",
         "QA evidence is not included in this admission result.",
         "Exact code lines and lesson application require independent QA on the finished commit.",
+        *proposal,
         "",
         "</details>",
     ])
 
 
 def _card_result_body(
-    payload: Mapping[str, object], serialized: str, *, version: int = 2,
+    payload: Mapping[str, object], serialized: str, *, version: int = 3,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")

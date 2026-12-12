@@ -1161,7 +1161,7 @@ def test_result_card_separates_admission_and_later_qa_without_changing_receipt()
     prior_card = bridge._card_result_body(parsed, legacy.split("\n", 1)[1], version=1)
     card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(prior_card) == parsed
-    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v2 ")
+    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v3 ")
     assert '"request_comment_id"' not in card
     assert "<summary>Why CKR6 selected it</summary>" in card
     assert "- `LL-69`: Matched documented applicability evidence." in card
@@ -1172,15 +1172,18 @@ def test_result_card_separates_admission_and_later_qa_without_changing_receipt()
 
 @pytest.mark.parametrize("edit", [
     lambda card: card.replace("Applicable guidance selected", "Gate passed"),
-    lambda card: card.replace("card-data:v2 ", "card-data:v2 !"),
+    lambda card: card.replace("card-data:v3 ", "card-data:v3 !"),
     lambda card: card + "\nUntrusted linked text",
 ])
 def test_result_card_parser_rejects_changed_presentation_or_hidden_data(edit):
     card = bridge.serialize_ckr6_result_comment(
-        {**_result(), "status": "sufficient"}, request_comment_id=777, presentation_card=True,
+        {**_result(), "status": "sufficient", "selected_lesson_ids": ["LL-69"]},
+        request_comment_id=777, presentation_card=True,
     )
+    changed = edit(card)
+    assert changed != card
     with pytest.raises(ValueError):
-        bridge.parse_ckr6_result_comment(edit(card))
+        bridge.parse_ckr6_result_comment(changed)
 
 
 def test_result_card_shows_no_raw_provider_text_or_unvalidated_lesson_ids():
@@ -1261,3 +1264,36 @@ def test_learning_proposal_card_does_not_claim_a_coding_admission():
     assert bridge.parse_ckr6_result_comment(card)["operation"] == "lesson-candidate"
     assert "Before coding" not in card
     assert "After coding" not in card
+
+
+@pytest.mark.parametrize(("updates", "heading", "can_propose"), [
+    ({}, "No applicable lesson found", True),
+    ({"notion_read_performed": False, "retrieval_required": False,
+      "reason_codes": []}, "Lesson lookup not needed", False),
+    ({"status": "insufficient", "notion_read_performed": False,
+      "reason_codes": ["lesson-read-incomplete"]}, "Lesson lookup incomplete", False),
+    ({"status": "unavailable-safe-fallback", "notion_read_performed": False,
+      "reason_codes": ["lesson-read-timeout"]}, "Lesson lookup unavailable", False),
+    ({"status": "manual-review", "reason_codes": ["untrusted rationale"]}, "Manual review needed", False),
+    ({"status": "insufficient", "reason_codes": ["no-relevant-candidate"]}, "No lesson selected", False),
+    ({"notion_read_performed": False}, "No lesson selected", False),
+])
+def test_no_lesson_card_explains_outcome_and_only_offers_proposal_for_complete_no_match(
+    updates, heading, can_propose,
+):
+    result = {
+        **_result(), "operation": "issue-start", "status": "not-needed",
+        "selected_lesson_ids": [], "selected_lessons": [], "retrieval_required": True,
+        "notion_read_performed": True, "materiality_source": "independent-assessment-required",
+        "reason_codes": ["no-applicable-lesson-after-complete-snapshot"], **updates,
+    }
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    parsed = bridge.parse_ckr6_result_comment(legacy)
+    v2 = bridge._card_result_body(parsed, legacy.split("\n", 1)[1], version=2)
+    v3 = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(v2) == bridge.parse_ckr6_result_comment(v3) == parsed
+    assert f"### CKR6 · {heading}" in v3
+    assert "<summary>Why no lesson was selected</summary>" in v3
+    assert "[Request #777]" in v3
+    assert ("[Propose a lesson]" in v3) is can_propose
+    assert "untrusted rationale" not in v3
