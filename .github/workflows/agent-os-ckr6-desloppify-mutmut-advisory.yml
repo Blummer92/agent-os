@@ -164,17 +164,19 @@ jobs:
           if content.count(original) != 1:
               raise SystemExit("mutation-audit-conftest-preimage-missing")
           conftest.write_text(content.replace(original, '_prefer_paths(repository, repository / "src", package)'), encoding="utf-8")
-          # A fail-closed dynamic import-origin check runs both on clean
-          # baseline and within the mutated tree.
+          # Check each instrumented module, not an unrelated package sentinel.
+          modules = tuple(file.stem for file in original_sources)
           binding = tests / "test_ckr6_mutation_import_binding.py"
           if binding.exists():
               raise SystemExit("mutation-audit-binding-fixture-already-present")
           binding.write_text(
+              "from importlib import import_module\n"
               "from pathlib import Path\n"
               "def test_mutated_source_package_is_imported():\n"
-              "    import agent_os_execution_service.ckr_guidance_delivery as target\n"
               "    root = Path(__file__).resolve().parents[3]\n"
-              "    assert Path(target.__file__).resolve().parent == (root / 'agent_os_execution_service').resolve()\n",
+              f"    for name in {modules!r}:\n"
+              "        target = import_module(f'agent_os_execution_service.{name}')\n"
+              "        assert Path(target.__file__).resolve() == root / 'agent_os_execution_service' / f'{name}.py'\n",
               encoding="utf-8")
           selected.append(str(binding))
           def arr(a):
@@ -182,21 +184,21 @@ jobs:
           cfg = "\n[tool.mutmut]\n"
           cfg += "source_paths = " + arr([str(package)]) + "\n"
           cfg += "only_mutate = " + arr(sources) + "\n"
-          # Mutmut 3 runs pytest from its own mutants_dir.  The nested service
-          # test tree does not live at root tests/, so preserve it explicitly.
-          cfg += "also_copy = " + arr([str(base), "src", "pytest.ini", ".github", "scripts", "docs"]) + "\n"
+          # Keep the same structural tests in both workspaces. The runtime
+          # closure test needs package metadata, not extra executable copies.
+          copies = [
+              str(tests), str(base / "runtime_dependency_preflight.py"),
+              str(base / "pyproject.toml"), str(base / "CKR6_GITHUB_BRIDGE.md"),
+              str(base / "ckr6_policy"), "src", "pytest.ini", ".github", "scripts",
+              "08_Tooling/reusable-capability-registry/pyproject.toml",
+              "08_Tooling/agent-memory-context-manager/pyproject.toml",
+              "08_Tooling/workflow-scheduler/pyproject.toml",
+          ]
+          if not all(Path(path).exists() for path in copies):
+              raise SystemExit("mutation-audit-mirror-input-missing")
+          cfg += "also_copy = " + arr(copies) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
-          # A package-closure structural check needs the complete checkout.
-          # The canonical baseline runs it. Its hardcoded discovery is not valid
-          # inside this bounded mutmut mirror; retain every behavioral test.
-          mutation_args = ["-q"]
-          if os.environ["LANE"] == "card":
-              mutation_args += [
-                  "--deselect=" + str(tests / "test_ckr6_github_bridge.py")
-                  + "::test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"
-              ]
-          cfg += "pytest_add_cli_args = " + arr(mutation_args) + "\n"
-
+          cfg += 'pytest_add_cli_args = ["-q"]\n'
           cfg += "debug = true\n"
           cfg += 'mutants_dir = ".mutants-' + os.environ["LANE"] + '"\n'
           cfg += "max_stack_depth = 8\n"
@@ -221,8 +223,9 @@ jobs:
           result=$?
           echo "$result" > "$RUNNER_TEMP/mutation-$LANE/exit-code.txt"
           tail -n 45 "$RUNNER_TEMP/mutation-$LANE/run.log"
-          mutmut results > "$RUNNER_TEMP/mutation-$LANE/results.txt" 2>&1
-          echo "$?" > "$RUNNER_TEMP/mutation-$LANE/results-exit-code.txt"
+          mutmut results --all > "$RUNNER_TEMP/mutation-$LANE/results.txt" 2>&1
+          results_status=$?
+          echo "$results_status" > "$RUNNER_TEMP/mutation-$LANE/results-exit-code.txt"
           find ".mutants-$LANE" -maxdepth 5 -type f | sort > "$RUNNER_TEMP/mutation-$LANE/generated-files.txt" 2>/dev/null || :
           python - <<'PY'
           import json, os
@@ -232,7 +235,17 @@ jobs:
           found = [str(p) for p in selected if (base / p).is_file()]
           print(json.dumps({"mutant_tree_exists": base.exists(), "selected_tests_copied": len(found), "selected_tests": len(selected), "copied_paths": found}))
           PY
-          exit 0
+          # Report partial evidence even when the producer fails. A generated
+          # mutant ("not checked") or "no tests" is not a behavioral result.
+          test "$result" -eq 0 && test "$results_status" -eq 0 || exit 1
+          grep -Eq ': (killed|survived)$' "$RUNNER_TEMP/mutation-$LANE/results.txt" || {
+            echo "::error::No mutant produced a behavioral test result"
+            exit 1
+          }
+          if grep -Eq ': not checked$' "$RUNNER_TEMP/mutation-$LANE/results.txt"; then
+            echo "::error::Mutation run left unchecked mutants"
+            exit 1
+          fi
       - name: Preserve results, including partial or blocked campaigns
         if: always()
         uses: actions/upload-artifact@v4

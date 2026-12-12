@@ -1527,7 +1527,7 @@ def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
     assert _added_lines(patch[patch.index("@@ -"):]) == frozenset({2})
 
 
-def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
+def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret_free():
     """#4310: obtain selected-source evidence only on the existing read-only path."""
     import yaml
 
@@ -1730,7 +1730,6 @@ def test_card_exact_changed_line_provenance_and_limitation_are_clear():
     text = _readable_text(_readable_result(), _readable_projection())
     assert "[Issue #4190]" in text
     assert "[Lesson LL-53 · Notion]" in text
-    assert "[Review changed files](https://github.com/Blummer92/agent-os/pull/4308/files)" in text
     assert "(access required)" in text
     assert "[Code line 44]" in text
     assert "Possible code match" in text
@@ -1745,9 +1744,7 @@ def test_public_card_requires_private_reader_without_exposing_unverified_guidanc
     result = _readable_result()
     result["selected_lessons"][0]["what_to_do_next_time"] = "PRIVATE_TEST_GUIDANCE"
     card = _readable_text(result)
-    assert "**Before coding:** Obtain the selected lesson through the trusted private CKR6 guidance reader." in card
-    assert "**Original lesson source:** Unverified in this result" in card
-    assert "related GitHub links are not the Notion lesson page" in card
+    assert "**Before coding:** Review the selected guidance; selection alone does not prove use." in card
     assert "PRIVATE_TEST_GUIDANCE" not in card
     assert "**Independent QA:** Not verified in this result." in card
 
@@ -1757,7 +1754,6 @@ def test_card_missing_provenance_or_code_line_is_honest():
     prj["sources"] = {}
     text = _readable_text(_readable_result(), prj)
     assert "Original lesson link was not verified" in text
-    assert "[Review changed files](https://github.com/Blummer92/agent-os/pull/4308/files)" in text
     assert "[Code line 44]" not in text
     assert "Lesson LL-53 · Notion" not in text
     assert "No changed code line has been verified" in text

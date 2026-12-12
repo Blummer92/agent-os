@@ -322,8 +322,7 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     head = projection["head"]
     pr = projection["pr"]
     base = f"https://github.com/{repository}"
-    lines = [f"**Current change:** [PR #{pr}]({base}/pull/{pr}) · [Commit `{head[:12]}`]({base}/commit/{head})"
-             f" · [Review changed files]({base}/pull/{pr}/files)"]
+    lines = [f"**Current change:** [PR #{pr}]({base}/pull/{pr}) · [Commit `{head[:12]}`]({base}/commit/{head})"]
     issue = projection["issue"]
     issue_url = f"{base}/issues/{issue}"
     if "issue_scope" not in projection:
