@@ -1827,7 +1827,13 @@ def _completion_world(world, tmp_path, *, result_sha=B, verdict="pass"):
         return outcome.status == "pass"
 
     class Learning:
-        def after_verified_qa(self, metadata, *, expected_outcome=None, trusted_no_match=None):
+        def after_verified_qa(self, metadata, *, expected_outcome=None, trusted_no_match=None,
+                              trusted_head_proof=None):
+            # The protected direct-producer can deliver zero-selection evidence.
+            # This fixture models a staged CKR5 outcome, not lesson publication.
+            if trusted_head_proof is not None:
+                assert trusted_head_proof.status == "not-needed"
+                assert trusted_head_proof.head_sha == expected_outcome.head_sha
             if any(item.event_id == expected_outcome.event_id for item in staged):
                 return "learning-event-already-staged"
             staged.append(expected_outcome)
