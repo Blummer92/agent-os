@@ -409,7 +409,7 @@ class BoundedExistingLessonCatalogue:
             raise TypeError("canonical catalogue requires bound read executor")
 
     def __call__(self) -> tuple[list[dict[str, Any]], bool]:
-        from agent_memory_context_manager.lesson_activation_bridge import normalize_lesson_row
+        from agent_memory_context_manager.lesson_activation_bridge import _plain_text, normalize_lesson_row
         from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
         from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS
 
@@ -431,7 +431,20 @@ class BoundedExistingLessonCatalogue:
                         or lesson.lesson_id in seen):
                     return [], False
                 seen.add(lesson.lesson_id)
+                # Content status 'Archived note' is not a deleted Notion page.
+                # It must reach duplicate review rather than appearing active.
+                props = row.get("properties", {})
+                cause = None
+                if "Root Cause" in props:
+                    root = props["Root Cause"]
+                    if not isinstance(root, Mapping) or root.get("type") != "rich_text":
+                        return [], False
+                    cause = _plain_text(root.get("rich_text"))
+                    if cause is None:
+                        return [], False
                 output.append({
+                    "root_cause": cause,
+                    "archived": lesson.archived,
                     "lesson_id": lesson.lesson_id,
                     "source_revision": lesson.source_revision,
                     "title": lesson.title,
