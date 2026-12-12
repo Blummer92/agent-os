@@ -140,6 +140,12 @@ jobs:
           evidence=()
           if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
             evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")
+            # Only the advisory card needs the existing pinned native matcher.
+            # A missing wheel may suppress code anchors, never selection or postback.
+            if ! python -m pip install --no-deps --only-binary=:all: --require-hashes \
+              -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt; then
+              echo "ckr6-card: optional native code anchors unavailable" >&2
+            fi
           fi
           python -m agent_os_execution_service.ckr6_github_bridge \
             --phase execute \
