@@ -105,6 +105,9 @@ class EngineeringLearningIntake:
     # Host-installed read of the *complete* existing-lesson catalogue as ``(summaries, complete)``. The producer's own
     # candidate can never assert it: without this port every candidate holds at ``existing-set-incomplete``.
     read_existing_lessons: Callable[[], tuple[list[dict], bool]] | None = None
+    # Reconcile a previously staged, authenticated no-lesson head record
+    # after restart/merge. Never treat a missing prior record as evidence.
+    read_staged: Callable[[str], dict | None] | None = None
 
     def _trusted_existing(self) -> tuple[list[dict], bool]:
         if self.read_existing_lessons is None:
@@ -238,6 +241,27 @@ class EngineeringLearningIntake:
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
             event_key = f"ckr6-learning-v1:{digest}"
+            if (trusted_head_proof is None and knowledge_gap is None
+                    and self.read_staged is not None):
+                # Terminal reconciliation may occur after the PR has merged,
+                # when the original current-head proof is no longer live.
+                # Reuse only an identical protected staging record for this
+                # exact authenticated QA event; never invent new gap evidence.
+                previous = self.read_staged(event_key)
+                if previous is not None:
+                    if type(previous) is not dict:
+                        return "learning-stage-conflict"
+                    gap = previous.get("knowledge_gap")
+                    if (type(gap) is dict
+                            and gap.get("selection_basis") == "verified-no-applicable-lesson"):
+                        if (gap.get("head_sha") != outcome.head_sha
+                                or type(gap.get("receipt_digest")) is not str
+                                or re.fullmatch(r"[0-9a-f]{64}", gap["receipt_digest"]) is None):
+                            return "learning-stage-conflict"
+                        replay = {**report, "knowledge_gap": deepcopy(gap)}
+                        if previous != replay:
+                            return "learning-stage-conflict"
+                        report = replay
             if learning_enabled is not None and not learning_enabled():
                 return "learning-host-disabled"
             staged = self.stage_once(event_key, report)
