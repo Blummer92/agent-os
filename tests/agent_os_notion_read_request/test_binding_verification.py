@@ -844,21 +844,35 @@ def test_reviewed_lesson_inspection_reuses_implementation(number):
     assert result["notion_writes_performed"] is False
 
 
-def test_third_synthetic_reviewed_entry_needs_no_dispatch_branch(monkeypatch):
+def test_unapproved_catalogue_entry_cannot_grant_new_read_request(monkeypatch):
     from types import MappingProxyType
     from scripts.agent_os_notion_lessons_write import catalog
     from scripts.agent_os_notion_read_request import binding_verification as bv
     entries = dict(catalog.LESSONS)
     entries["synthetic-reviewed"] = MappingProxyType({
-        "target_lesson_id": "LL-123", "properties": MappingProxyType({"Guardrail": "Synthetic"})})
+        "target_lesson_id": "LL-123",
+        "properties": MappingProxyType({"Guardrail": "Synthetic"}),
+    })
     monkeypatch.setattr(catalog, "LESSONS", MappingProxyType(entries))
-    assert "verify-ll-123-current-revision" in bv._binding_verification_request_ids()
-    result = bv.verify_reviewed_lesson_revision(
-        ReviewedAdapter(123), request_id="verify-ll-123-current-revision", generated_at="synthetic")
-    assert result["lesson"]["lesson_id"] == "LL-123"
-    assert bv.admit_binding_verification_request(
+    assert "verify-ll-123-current-revision" not in bv._binding_verification_request_ids()
+    result = bv.admit_binding_verification_request(
         transport(request_id="verify-ll-123-current-revision", issue_number=3418),
-        expected_repository=REPOSITORY, expected_actor=ACTOR)["status"] == "admitted"
+        expected_repository=REPOSITORY, expected_actor=ACTOR,
+    )
+    assert result["status"] == "rejected"
+
+
+def test_removed_approved_target_cannot_grant_stale_read_request(monkeypatch):
+    from types import MappingProxyType
+    from scripts.agent_os_notion_lessons_write import catalog
+    from scripts.agent_os_notion_read_request import binding_verification as bv
+    entries = {
+        key: entry for key, entry in catalog.LESSONS.items()
+        if entry["target_lesson_id"] != "LL-93"
+    }
+    monkeypatch.setattr(catalog, "LESSONS", MappingProxyType(entries))
+    with pytest.raises(NotionReadRequestError, match="approved lesson inspection target unavailable"):
+        bv._reviewed_inspection_requests()
 
 
 @pytest.mark.parametrize("issue", [1, 3417, 3418])
