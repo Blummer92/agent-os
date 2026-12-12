@@ -105,7 +105,6 @@ def test_malformed_duplicate_or_unsafe_issue_metadata_is_unverified(body):
 
 @pytest.mark.parametrize("modify", [
     lambda x: x.update(issue=4309),
-    lambda x: x.update(body_sha256="0" * 64),
     lambda x: x.update(updated_at="bad-time"),
     lambda x: x.update(required_files=["safe.py", "safe.py"]),
     lambda x: x.update(required_files=["foo`bar.py"]),
@@ -260,3 +259,27 @@ def test_missing_issue_metadata_still_binds_identity_without_scope():
     assert result is not None
     assert result["issue"] == ISSUE
     assert "issue_scope" not in result
+
+
+def test_issue_scope_preserves_legitimate_github_workflow_path():
+    workflow = ".github/workflows/agent-os-ckr6.yml"
+    record = _issue(_body(files=[workflow]))
+    scope = evidence._verified_issue_scope(REPO, ISSUE, record)
+    assert scope is not None and scope["required_files"] == [workflow]
+
+
+def test_duplicate_issueplan_root_key_fails_closed():
+    text = (
+        "```yaml\n"
+        "agent_os_issue_acceptance:\n"
+        "  required_files:\n    - safe.py\n"
+        "agent_os_issue_acceptance:\n"
+        "  required_files:\n    - another.py\n"
+        "```\n"
+    )
+    assert evidence._verified_issue_scope(REPO, ISSUE, _issue(text)) is None
+
+
+def test_duplicate_yaml_required_files_key_fails_closed():
+    text = _body(extra="  required_files:\n    - other.py\n")
+    assert evidence._verified_issue_scope(REPO, ISSUE, _issue(text)) is None

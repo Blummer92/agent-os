@@ -41,6 +41,33 @@ _MAX_ISSUE_REQUIRED_FILES = 8
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$")
 
 
+def _issue_metadata_keys_unique(scan) -> bool:
+    """Do not trust YAML duplicate keys silently overwritten by safe_load.
+
+    Inspect the canonical scanner's one discovered metadata candidate rather
+    than interpreting the surrounding issue Markdown as YAML.
+    """
+    import yaml
+    from yaml.nodes import MappingNode, ScalarNode
+
+    if len(scan.candidates) != 1:
+        return False
+    try:
+        top = yaml.compose(scan.candidates[0].raw, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return False
+    if not isinstance(top, MappingNode):
+        return False
+    root_keys = [key.value for key, _ in top.value if isinstance(key, ScalarNode)]
+    if len(root_keys) != len(top.value) or len(root_keys) != len(set(root_keys)):
+        return False
+    blocks = [value for key, value in top.value if key.value == "agent_os_issue_acceptance"]
+    if len(blocks) != 1 or not isinstance(blocks[0], MappingNode):
+        return False
+    keys = [key.value for key, _ in blocks[0].value if isinstance(key, ScalarNode)]
+    return len(keys) == len(blocks[0].value) and len(keys) == len(set(keys))
+
+
 def _verified_issue_scope(repository: str, number: int, record: object) -> dict | None:
     """Return bounded, public issue metadata, never a selection input.
 
@@ -73,7 +100,7 @@ def _verified_issue_scope(repository: str, number: int, record: object) -> dict 
         pagination_complete=True, accessible=True,
     )
     metadata = project_issue_metadata(scan)
-    if not metadata.present or metadata.manual_review:
+    if not metadata.present or metadata.manual_review or not _issue_metadata_keys_unique(scan):
         return None
     files = metadata.required_files
     raw_files = metadata.raw.get("required_files")
