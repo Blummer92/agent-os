@@ -1601,7 +1601,13 @@ def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, 
     ]
     if switch == "enabled":
         expected.extend(["--card-evidence", str(tmp_path / "agent-os-ckr6/card-evidence.json")])
-    assert json.loads(process.stdout) == expected
+    calls = [json.loads(line) for line in process.stdout.splitlines()]
+    if switch == "enabled":
+        assert calls[0] == ["-m", "pip", "install", "--no-deps", "--only-binary=:all:", "--require-hashes", "-r", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]
+        assert len(calls) == 2
+    else:
+        assert len(calls) == 1
+    assert calls[-1] == expected
 
 
 # P2 readability mutation controls: display-only, never admission or QA authority.
