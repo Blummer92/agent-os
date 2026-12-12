@@ -102,6 +102,15 @@ class ReconcileOutcome:
     reason: str | None = None
 
 
+class ReconcileInventoryIncomplete(Exception):
+    """A failed sweep with the outcomes already observed before the read failed."""
+
+    def __init__(self, outcomes: tuple[ReconcileOutcome, ...], reason: str) -> None:
+        super().__init__(reason)
+        self.outcomes = outcomes
+        self.reason = reason
+
+
 class Ckr6AutonomyService:
     def __init__(
         self, *, transport: Any, status_transport: Any,
@@ -236,26 +245,28 @@ class Ckr6AutonomyService:
         now = self._now()
         results = []
         seen: set[tuple[str, int]] = set()
-        cursor = None
-        while True:
-            # Keep main's keyset pagination: no global 100-target limit.
-            page, cursor = self._store.active_targets_page(after=cursor)
-            for repository, pr in page:
-                seen.add((repository, pr))
-                results.append(self._reconcile_target(repository, pr, now))
-            if cursor is None:
-                break
-        # Independently enumerate the durable queue, including targets whose
-        # protected approval was lost. Never manufacture an approval or retry
-        # an ambiguous producer dispatch from inventory.
-        cursor = None
-        while True:
-            page, cursor = self._dispatcher.active_targets_page(after=cursor)
-            for repository, pr in page:
-                if (repository, pr) not in seen:
-                    results.append(self._reconcile_target(repository, pr, now))
-            if cursor is None:
-                return tuple(results)
+        # Enumerate approvals first, then durable queue orphans. Inventory
+        # never substitutes for the per-target approval and dispatch fences.
+        inventories = (
+            (self._store.active_targets_page, "ckr6-approval-inventory-unavailable"),
+            (self._dispatcher.active_targets_page, "ckr6-dispatch-inventory-unavailable"),
+        )
+        for read_page, reason in inventories:
+            cursor = None
+            while True:
+                try:
+                    page, cursor = read_page(after=cursor)
+                except (ProtectedStateBlocked, DispatchBlocked):
+                    if not results:
+                        raise
+                    raise ReconcileInventoryIncomplete(tuple(results), reason) from None
+                for repository, pr in page:
+                    if (repository, pr) not in seen:
+                        seen.add((repository, pr))
+                        results.append(self._reconcile_target(repository, pr, now))
+                if cursor is None:
+                    break
+        return tuple(results)
 
     def reconcile_registered_pr(self, pr_number: int) -> ReconcileOutcome:
         """Advance only this newly registered, owner-authorized PR head.
@@ -629,7 +640,7 @@ def _reason(exc: Exception) -> str:
 
 
 __all__ = [
-    "AssignmentMetadata", "Ckr6AutonomyService", "ReconcileOutcome",
+    "AssignmentMetadata", "Ckr6AutonomyService", "ReconcileOutcome", "ReconcileInventoryIncomplete",
     "PRODUCER_WORKFLOW_FILE", "RECEIPT_ARTIFACT_NAME", "RECEIPT_ARTIFACT_MEMBER",
     "producer_run_title",
 ]

@@ -2179,3 +2179,39 @@ def test_queue_recovery_cursor_validation_and_empty_page(world):
         queue.active_targets_page(limit=0)
     with pytest.raises(DispatchBlocked, match="cursor-invalid"):
         queue.active_targets_page(after="not-a-cursor")
+
+
+@pytest.mark.parametrize("source", ["approval", "dispatch"])
+def test_reconcile_reports_prior_outcomes_when_inventory_page_fails(
+        world, monkeypatch, capsys, source):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+
+    registered(world)
+    queue = world.host._dispatcher
+    inventory = world.store if source == "approval" else queue
+    cursor = (REPO, PR)
+    error = ProtectedStateBlocked if source == "approval" else DispatchBlocked
+
+    def fail_later_page(*, after=None):
+        if after is None:
+            return (cursor,), cursor
+        assert after == cursor
+        raise error("ckr6-internal-detail-must-not-be-emitted")
+
+    monkeypatch.setattr(autonomous_cli, "build_service", lambda *_a, **_kw: world.host)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled"}
+    with monkeypatch.context() as fault:
+        fault.setattr(inventory, "active_targets_page", fail_later_page)
+        exit_code = autonomous_cli.main(["reconcile"], env=env)
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert exit_code == autonomous_cli._EXIT_BLOCKED
+    assert records == [
+        {"pr_number": PR, "state": "producer-dispatched", "head_sha": A, "reason": None},
+        {"state": "inventory-incomplete", "reason": f"ckr6-{source}-inventory-unavailable"},
+    ]
+    assert len(world.gh.dispatches) == 1
+
+    assert autonomous_cli.main(["reconcile"], env=env) == 0
+    assert len(world.gh.dispatches) == 1

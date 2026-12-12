@@ -49,7 +49,7 @@ from typing import Callable, Mapping
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from ..host_github_read_transport import HostGitHubReadTransport
 from .autonomous_dispatch import DurableHeadDispatcher
-from .autonomous_service import Ckr6AutonomyService
+from .autonomous_service import Ckr6AutonomyService, ReconcileInventoryIncomplete
 from .github_transport import GitHubRestTransport, GitHubTransportError, env_token_source
 from .http import UrllibHttpClient
 from .owner_authorization import (
@@ -273,9 +273,16 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             _emit(asdict(outcome))
             return 0 if outcome.state in ("queued", "producer-dispatched", "ignored", "idle") else _EXIT_BLOCKED
         if args.command == "reconcile":
-            outcomes = service.reconcile()
+            incomplete = None
+            try:
+                outcomes = service.reconcile()
+            except ReconcileInventoryIncomplete as exc:
+                outcomes, incomplete = exc.outcomes, exc.reason
             for outcome in outcomes:
                 _emit(asdict(outcome))
+            if incomplete is not None:
+                _emit({"state": "inventory-incomplete", "reason": incomplete})
+                return _EXIT_BLOCKED
             return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
         artifact = Path(args.artifact)
         outcome = service.produce(args.pr, run_id=args.run_id,
