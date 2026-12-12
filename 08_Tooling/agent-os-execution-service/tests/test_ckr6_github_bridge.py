@@ -1556,7 +1556,8 @@ def test_result_card_execute_evidence_is_opt_in_and_zero_read_is_unchanged():
 
 
 @pytest.mark.parametrize("switch", [None, "", "true", "enabled"])
-def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, switch):
+@pytest.mark.parametrize("native_fails", [False, True])
+def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, switch, native_fails):
     """Execute the actual YAML Bash step with an inert Python argv recorder."""
     import os
     import subprocess
@@ -1571,7 +1572,7 @@ def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, 
     )
     shim = tmp_path / "python"
     shim.write_text(
-        f"#!{sys.executable}\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n",
+        f"#!{sys.executable}\nimport json, sys, os\nprint(json.dumps(sys.argv[1:]))\nif sys.argv[1:3] == ['-m', 'pip'] and os.getenv('NATIVE_SHIM_FAIL') == '1': sys.exit(9)\n",
         encoding="utf-8",
     )
     shim.chmod(0o700)
@@ -1584,6 +1585,7 @@ def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, 
         "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
         "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID": "test-data-source",
         "NOTION_TOKEN": "test-notion-token",
+        "NATIVE_SHIM_FAIL": "1" if native_fails else "0",
     }
     env.pop("AGENT_OS_CKR6_RESULT_CARD", None)
     if switch is not None:
@@ -1604,7 +1606,8 @@ def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, 
     calls = [json.loads(line) for line in process.stdout.splitlines()]
     if switch == "enabled":
         assert calls[0] == ["-m", "pip", "install", "--no-deps", "--only-binary=:all:", "--require-hashes", "-r", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]
-        assert len(calls) == 2
+        assert len(calls) == 2  # bad native install must not suppress result
+        assert ("optional native code anchors unavailable" in process.stderr) is native_fails
     else:
         assert len(calls) == 1
     assert calls[-1] == expected
