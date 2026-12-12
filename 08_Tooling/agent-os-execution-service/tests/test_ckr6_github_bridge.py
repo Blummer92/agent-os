@@ -1527,8 +1527,12 @@ def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
     assert _added_lines(patch[patch.index("@@ -"):]) == frozenset({2})
 
 
-def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret_free():
-    """#4310: obtain selected-source evidence only on the existing read-only path."""
+def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
+    """Preserve baseline default-off execution while validating the opted-in read-only path.
+
+    The original test identity remains valid for the unchanged runtime-install
+    and zero-read boundaries. An enabled read is separately covered below.
+    """
     import yaml
 
     root = Path(__file__).resolve().parents[3]
