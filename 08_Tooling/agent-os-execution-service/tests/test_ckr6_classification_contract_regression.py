@@ -67,7 +67,7 @@ def envelope(operation: str, specialized: bool | None = False, **hints):
         ("issue-start", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
         ("failed-repair", False, True, "filtered-data-source-query", "failed-pr-repair-material-use-evaluation-required", {}),
         ("failed-repair", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
-        ("lesson-candidate", False, False, "none", "learning-operation:lesson-candidate", {}),
+        ("lesson-candidate", False, True, "complete-catalogue", "learning-operation:lesson-candidate", {}),
         ("lesson-refinement", False, True, "known-reference", "learning-operation:lesson-refinement", {}),
         ("failed-repair", None, True, "filtered-data-source-query",
          "failed-pr-repair-material-use-evaluation-required", {}),
