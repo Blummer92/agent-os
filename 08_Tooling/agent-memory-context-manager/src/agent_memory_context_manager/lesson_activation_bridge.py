@@ -35,6 +35,7 @@ from .coding_knowledge_selection import (
     _APPLICABILITY_REASON,
     _EXECUTED_REVISION_REASON,
     _LIBRARY_TIE_REASON,
+    _LESSON_TEST_REASON,
     _NOTION_EXECUTOR_REASON,
     _PR_REFRESH_REASON,
     _match_candidate,
@@ -564,7 +565,7 @@ def describe_selection_basis(
     # Applicability-evidence matches are lexical too, so they share the
     # generic-tie abstention in the orchestrator; they are not verified
     # mechanism evidence in the lesson_applicability.py sense.
-    elif reasons & (_GENERIC_REASONS | {_LIBRARY_TIE_REASON, _NOTION_EXECUTOR_REASON, _PR_REFRESH_REASON, _APPLICABILITY_REASON}):
+    elif reasons & (_GENERIC_REASONS | {_LIBRARY_TIE_REASON, _NOTION_EXECUTOR_REASON, _PR_REFRESH_REASON, _APPLICABILITY_REASON, _LESSON_TEST_REASON}):
         basis = "generic-unique" if len(tied) <= MAX_SELECTED else "generic-tie-lexical-cut"
     else:  # pragma: no cover - the matcher has no other reason vocabulary
         basis = "no-relevant-signal"

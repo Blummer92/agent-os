@@ -1204,6 +1204,36 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when verifying a CKR result read from the selected repository conversation for a request; Do not apply to satisfying a PR thread result with a result found only on the linked issue",
         }),
     }),
+    # Reviewed, non-authorizing lesson candidates from consolidated #4115/#4117.
+    "ckr2-selection-reason-caller-basis": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Selection reporting is observational evidence, never admission, eligibility, or write authority. Missing reason registration must fail loudly in tests, not silently in handoff envelopes.",
+            "Learning Type": "Testing lesson",
+            "Lesson Learned": "When you add a lesson-matching rule, test what the caller actually sees",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4114",
+            "What Happened": "PR #4114 added a verified contextual match reason to the lesson selector, but the basis classifier in the reporting layer was not updated, so a successful match was diagnosed as no-relevant-signal with relevance-miss counters attached. Independent QA caught the contradiction pre-merge; the fix registered the reason in the existing basis fallback and added selector-to-caller assertions in the same change.",
+            "What To Do Next Time": "When adding or renaming a selection reason, register it in every diagnostics/reporting consumer in the same PR and extend the selector-to-caller regression test: a true match reports the right basis, an unrelated task still reports no signal, and an incomplete read stays not-evaluated.",
+            "Area": "Governance",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/issues/4026",),
+        }),
+    }),
+    "ckr6-mutation-identity-executed-code": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Do not credit a green mutant run as evidence of test adequacy unless the mutated code actually executed. Absent or mismatched import proof is INVALID, not PASS. Never mistake this local QA evidence for full mutation coverage or CKR6 admission.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Verify the executed code identity before trusting mutation-test results",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4026",
+            "What Happened": "PR #4114 QA v1 ran three deliberately defective selector variants; all reported 58 passing tests. Its import check ran in a separate process, so the results did not prove which code pytest executed. QA v2 verified the mutant module path and SHA-256 inside pytest; all three mutants were caught (3, 7, and 6 failures). Diagnosis: A preflight import in one process does not bind a later pytest run to the same mutated source.",
+            "What To Do Next Time": "In the actual pytest process, verify the loaded module path, source hash, and module identity before and after the test run. Include a known-fault control, preserve per-mutant logs, and distinguish killed, survived, and invalid outcomes.",
+            "Area": "Testing",
+            "Supporting Source Links": (
+                "https://github.com/Blummer92/agent-os/pull/4114",
+            ),
+        }),
+    }),
+
 })
 
 
