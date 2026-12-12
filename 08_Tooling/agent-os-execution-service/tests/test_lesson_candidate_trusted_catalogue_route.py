@@ -162,3 +162,23 @@ def test_trashed_page_never_certifies_complete_trusted_catalogue():
     )()
     assert rows == []
     assert complete is False
+
+
+def test_legacy_is_archived_flag_is_not_lost_in_duplicate_review():
+    from ckr_v2_fixtures import notion_row
+    row = notion_row(904, title="Archived lesson")
+    row["is_archived"] = True
+    summaries, complete = bind_existing_lesson_catalogue(
+        lambda _query: {"results": [row], "has_more": False, "next_cursor": None}
+    )()
+    assert complete is True
+    assert summaries[0]["archived"] is True
+
+
+def test_malformed_archive_marker_refuses_trusted_completeness():
+    from ckr_v2_fixtures import notion_row
+    row = notion_row(905, title="Malformed archive marker")
+    row["is_archived"] = "false"
+    assert bind_existing_lesson_catalogue(
+        lambda _query: {"results": [row], "has_more": False, "next_cursor": None}
+    )() == ([], False)
