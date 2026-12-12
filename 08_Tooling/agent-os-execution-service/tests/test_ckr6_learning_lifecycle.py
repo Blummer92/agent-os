@@ -238,7 +238,7 @@ def test_autonomous_verified_no_lesson_is_staged_for_qa_review_not_published(tmp
     assert status == "learning-proposal-staged"
     (record,) = staged(service)
     assert record["knowledge_gap"] == {
-        "selection_basis": "verified-no-applicable-lesson",
+        "selection_basis": "verified-zero-selection",
         "head_sha": "a" * 40, "receipt_digest": "b" * 64,
     }
     assert record["decision"]["label"] == NEW_LESSON_CANDIDATE
@@ -260,7 +260,7 @@ def test_autonomous_verified_no_lesson_may_warrant_no_new_lesson(tmp_path):
     )
     assert status == "learning-outcome-recorded"
     (record,) = staged(service)
-    assert record["knowledge_gap"]["selection_basis"] == "verified-no-applicable-lesson"
+    assert record["knowledge_gap"]["selection_basis"] == "verified-zero-selection"
     assert record["decision"]["label"] == NO_LESSON_WARRANTED
     assert record["outcome"]["lesson_proposal"] is None
     assert record["publication_authorized"] is False
