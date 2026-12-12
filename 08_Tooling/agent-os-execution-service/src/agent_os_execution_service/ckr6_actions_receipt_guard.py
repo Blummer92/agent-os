@@ -116,7 +116,11 @@ def require_claim_bound_worker(
         or scheduler_claim["request_id"] != worker_request.request_id
         or scheduler_claim["task_id"] != worker_request.task_id
         or worker_request.repository != scheduler_claim["repository"]
-        or worker_request.base_sha != receipt["head_sha"]
+        # CodingWorkerRequest.base_sha is the checked-out PR HEAD at the
+        # initial worker edit, NOT the PR's base-branch commit. The original
+        # contract name is retained for wire and request-id compatibility.
+        or worker_request.base_sha != scheduler_claim["head_sha"]
+        or scheduler_claim["head_sha"] != receipt["head_sha"]
         or type(scheduler_claim["workflow_id"]) is not str
         or not scheduler_claim["workflow_id"].strip()
         or type(scheduler_claim["owner"]) is not str
