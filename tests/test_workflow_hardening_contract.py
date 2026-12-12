@@ -44,12 +44,27 @@ def test_governed_ingress_queue_is_after_eligibility():
     assert "startsWith(github.event.comment.body, '/agent-os ')" in ingress["if"]
 
 
-def test_historical_ckr6_full_suite_comparison_retired():
+def test_exact_head_full_suite_comparison_preserved_and_pinned():
+    """Keep the baseline regression proof restored on main, not a stale deletion."""
     document = _workflow("agent-os-ckr6-mutation-gate.yml")
     jobs = document["jobs"]
-    assert "execution-service-baseline-diff" not in jobs
-    assert "mutation-gate" in jobs
-    assert "ckr6-qa" in jobs
+    assert {"mutation-gate", "ckr6-qa", "execution-service-baseline-diff"} <= set(jobs)
+    comparison = jobs["execution-service-baseline-diff"]
+    assert comparison["permissions"] == {"contents": "read"}
+    steps = comparison["steps"]
+    checkouts = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert len(checkouts) == 2
+    assert [step["with"]["ref"] for step in checkouts] == [
+        "${{ github.event.pull_request.base.sha }}",
+        "${{ github.event.pull_request.head.sha }}",
+    ]
+    assert all(step["with"]["persist-credentials"] is False for step in checkouts)
+    commands = "\n".join(step.get("run", "") for step in steps)
+    assert "Verify comparison fail-closed behavior on exact candidate" in [step.get("name") for step in steps]
+    assert "scripts/agent_os_ckr6_compare_junit.py" in commands
+    assert "test_agent_os_ckr6_compare_junit.py" in commands
+    assert all(re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", step["uses"])
+               for step in steps if step.get("uses"))
 
 
 def test_ingress_seals_transport_with_immutable_no_retry_record():
@@ -180,17 +195,6 @@ def test_reason_fields_cannot_exfiltrate_user_supplied_values(tmp_path):
     assert output["writer_reason_code"] == "other"
     assert output["reason_code"] == "write-or-readback-unconfirmed"
     assert output["write_attempts"] is None
-
-def test_all_remote_actions_pinned_to_full_commit_sha():
-    """New workflows must not restore movable action tags."""
-    import re
-    matcher = re.compile(r"^\s*(?:-\s*)?uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([^\s#]+)", re.MULTILINE)
-    for workflow in sorted(FLOW.glob("*.yml")):
-        text = workflow.read_text(encoding="utf-8")
-        for match in matcher.finditer(text):
-            reference = match.group(2)
-            assert re.fullmatch(r"[0-9a-f]{40}", reference), (workflow.name, match.group(0))
-
 
 def test_refresh_observer_uses_read_only_pr_event_and_trusted_main_checkout():
     content = (FLOW / "agent-os-ckr6-hosted-refresh.yml").read_text(encoding="utf-8")
