@@ -217,6 +217,97 @@ def test_scheduler_route_no_match_observation_is_recorded_as_a_gap(tmp_path):
     assert record["decision"]["label"] == NEW_LESSON_CANDIDATE, "a gap is context, never the reason for a lesson"
 
 
+def _direct_no_lesson_proof(**updates):
+    from agent_os_execution_service.ckr6_production.autonomous_aggregate import AggregateReceipt
+    values = dict(
+        repository=REPO, issue_number=4026, pr_number=4255,
+        head_sha="a" * 40, producer_run_id="123",
+        receipt_digest="b" * 64, result_digest="c" * 64,
+        status="not-needed", task_approval_id="owner-approval",
+        selection=(), selected_lesson_ids=(),
+    )
+    values.update(updates)
+    return AggregateReceipt(**values)
+
+
+def test_autonomous_verified_no_lesson_is_staged_for_qa_review_not_published(tmp_path):
+    service, sim, host, status = run_qa(
+        tmp_path, existing=lambda: ([], True),
+        trusted_head_proof=_direct_no_lesson_proof(),
+    )
+    assert status == "learning-proposal-staged"
+    (record,) = staged(service)
+    assert record["knowledge_gap"] == {
+        "selection_basis": "verified-no-applicable-lesson",
+        "head_sha": "a" * 40, "receipt_digest": "b" * 64,
+    }
+    assert record["decision"]["label"] == NEW_LESSON_CANDIDATE
+    assert record["publication_authorized"] is False
+    assert record["activation_authorized"] is False
+    # Exactly the same authenticated QA event is recovered after losing
+    # the active live-head proof, rather than losing its original gap marker.
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert staged(service) == [record]
+    assert sim.posts == 0
+
+
+def test_autonomous_verified_no_lesson_may_warrant_no_new_lesson(tmp_path):
+    base = _learning_outcome()
+    ordinary = replace(base, candidate={**base.candidate, "reusable_rule_proven": False})
+    service, sim, host, status = run_qa(
+        tmp_path, outcome=ordinary, existing=lambda: ([], True),
+        trusted_head_proof=_direct_no_lesson_proof(),
+    )
+    assert status == "learning-outcome-recorded"
+    (record,) = staged(service)
+    assert record["knowledge_gap"]["selection_basis"] == "verified-no-applicable-lesson"
+    assert record["decision"]["label"] == NO_LESSON_WARRANTED
+    assert record["outcome"]["lesson_proposal"] is None
+    assert record["publication_authorized"] is False
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert sim.posts == 0
+
+
+@pytest.mark.parametrize("change", [
+    {"repository": "other/repository"},
+    {"issue_number": 1},
+    {"pr_number": 9999},
+    {"head_sha": "e" * 40},
+    {"status": "sufficient"},
+    {"receipt_digest": "not-a-digest"},
+    {"result_digest": "not-a-digest"},
+    {"producer_run_id": "not-an-id"},
+    {"selected_lesson_ids": ("LL-1",)},
+    {"selection": (("LL-1", "r", "digest"),)},
+])
+def test_autonomous_no_lesson_evidence_misbinding_cannot_stage(tmp_path, change):
+    service, sim, _, status = run_qa(
+        tmp_path, existing=lambda: ([], True),
+        trusted_head_proof=_direct_no_lesson_proof(**change),
+    )
+    assert status == "learning-pr-head-evidence-invalid"
+    assert staged(service) == []
+    assert sim.posts == 0
+
+
+def test_staged_autonomous_gap_conflict_does_not_rewrite_decision(tmp_path):
+    service, _, host, status = run_qa(
+        tmp_path, existing=lambda: ([], True),
+        trusted_head_proof=_direct_no_lesson_proof(),
+    )
+    assert status == "learning-proposal-staged"
+    first = staged(service)
+    outcome = replace(_learning_outcome(), candidate={
+        **_learning_outcome().candidate, "what_to_do_next_time": "Different proposed rule."})
+    # Same stable event ID, different content: exact staging conflict, not
+    # a new request/lesson.
+    changed = service.host(
+        read_verified_learning_outcome=lambda _: outcome,
+        read_existing_lessons=lambda: ([], True))
+    assert changed.after_verified_qa(meta()) == "learning-stage-conflict"
+    assert staged(service) == first
+
+
 def test_forged_or_foreign_no_match_observation_is_refused(tmp_path):
     good = _complete_no_match_observation()
     wrong_issue = TaskStartObservation("result-consumed", 337, {**good.result, "issue_number": 1})
