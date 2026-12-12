@@ -3,7 +3,7 @@ name: Agent OS CKR6 Hosted Refresh Observer
 # Isolated from the privileged issue-comment bridge. No event or job in
 # this workflow can submit a request, read Notion, or rerun a check.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 permissions: {}
@@ -16,9 +16,8 @@ jobs:
   plan-pr-refresh:
     name: Plan CKR6 refresh (read-only)
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       github.repository == 'Blummer92/agent-os' &&
-      vars.AGENT_OS_CKR6_HOSTED_REFRESH_OBSERVE == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-latest
@@ -29,13 +28,29 @@ jobs:
       issues: read
       pull-requests: read
     steps:
-      # pull_request_target's SHA is the trusted base, not the PR head.
-      # Never fetch or execute candidate code or artifacts in this lane.
+      # pull_request's SHA is an untrusted merge ref. Explicitly check out main.
+      # Never fetch or execute candidate PR code, artifacts, or dependencies.
       - name: Check out trusted base revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
+      - name: Verify protected base and exact current PR before execution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EVENT_BASE" ]]
+          [[ "$EVENT_BASE" =~ ^[0-9a-f]{40}$ && "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          current="$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          jq -e --arg head "$EVENT_HEAD" --arg base "$EVENT_BASE" \
+            '.state == "open" and .head.sha == $head and .base.sha == $base and
+             .head.repo.full_name == "Blummer92/agent-os" and
+             .base.repo.full_name == "Blummer92/agent-os" and
+             .base.ref == "main"' <<<"$current" >/dev/null
       - name: Install existing CKR6 runtime
         run: |
           python -m pip install \
@@ -49,4 +64,48 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CKR6_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: python -m agent_os_execution_service.ckr6_hosted_refresh
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Trusted base already has plan_refresh(), but the old CLI ignores pull_request.
+          # Invoke the read-only planner directly instead of accepting a false no-op.
+          python - <<'PY' > "$RUNNER_TEMP/ckr6-refresh-observation.json"
+          import json
+          import os
+          import time
+          from agent_os_execution_service import ckr6_hosted_refresh as refresh
+          event = refresh.gate._load_event(os.environ["GITHUB_EVENT_PATH"])
+          transport = refresh.GitHubRestTransport(
+              refresh.UrllibHttpClient(
+                  timeout=5, max_response_bytes=refresh.MAX_RESPONSE_BYTES_CEILING
+              ),
+              repository=refresh.GITHUB_REPOSITORY, token_source=refresh.env_token_source(),
+          )
+          for attempt in range(3):
+              plan = refresh.plan_refresh(
+                  event, default_branch=os.environ["CKR6_DEFAULT_BRANCH"],
+                  transport=transport
+              )
+              if plan.reason != refresh.gate.HEAD_PROPOSAL_UNPROVEN or attempt == 2:
+                  break
+              time.sleep(5)
+          print(json.dumps(plan.summary(), sort_keys=True))
+          PY
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "ckr6-refresh-observation.json").read_text())
+          # A successful exit from the OLD main-branch CLI means it ignored
+          # pull_request entirely. Do not count that as an enabled canary.
+          if (type(report) is not dict or report.get("head_sha") != os.environ["EVENT_HEAD"]
+                  or report.get("pr_number") != int(os.environ["PR_NUMBER"])
+                  or report.get("request_posted") is not False
+                  or report.get("reason") in (None, "event-not-applicable", "event-invalid")):
+              raise SystemExit("Hosted observer did not qualify this PR head")
+          print(json.dumps(report, sort_keys=True))
+          PY
+          # A head update during the read-only observation voids the receipt.
+          current_head="$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha')"
+          test "$current_head" = "$EVENT_HEAD"

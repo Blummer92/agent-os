@@ -23,13 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHADOW_HEAD }}
           persist-credentials: false
       - name: Verify exact head before install
         run: test "$(git rev-parse HEAD)" = "$SHADOW_HEAD"
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.11"
       - name: Install aggregate dependencies
@@ -40,7 +40,7 @@ jobs:
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
       - name: Collect root files and assign whole modules
         run: python -m scripts.ci_perf.root_shadow plan "$RUNNER_TEMP/root-shadow.json"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: root-shadow-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/root-shadow.json
@@ -56,13 +56,13 @@ jobs:
       matrix:
         lane: [serial, "0", "1", "2", "3"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHADOW_HEAD }}
           persist-credentials: false
       - name: Verify exact head before install
         run: test "$(git rev-parse HEAD)" = "$SHADOW_HEAD"
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.11"
       - name: Install aggregate dependencies
@@ -71,7 +71,7 @@ jobs:
           python -m pip install -r 08_Tooling/workflow-scheduler/requirements.txt
           python -m pip install -e "./08_Tooling/instructional-materials-coach[test]"
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
           name: root-shadow-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
@@ -87,7 +87,7 @@ jobs:
           python scripts/agent_os_ci_test_completeness.py --suite-dir "$GITHUB_WORKSPACE" \
             --suite-name root --python-bin "$(command -v python)" \
             --junit "$RUNNER_TEMP/root-shadow/root.xml" --receipt "$RUNNER_TEMP/root-shadow/completeness.json"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: root-shadow-lane-${{ matrix.lane }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/root-shadow/
@@ -104,18 +104,18 @@ jobs:
     steps:
       - name: Refuse any missing or unsuccessful lane
         run: test "$ROOT_RESULT" = success
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHADOW_HEAD }}
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.11"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
           name: root-shadow-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
           pattern: root-shadow-lane-*-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/downloads

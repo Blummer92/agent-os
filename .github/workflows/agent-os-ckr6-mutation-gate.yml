@@ -46,12 +46,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out canonical source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
 
@@ -124,13 +124,13 @@ jobs:
       contents: read
     steps:
       - name: Check out exact PR base independently
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: baseline
           persist-credentials: false
       - name: Check out exact candidate head independently
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           path: candidate
@@ -144,7 +144,7 @@ jobs:
           test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_HEAD"
           test "$(git -C baseline rev-parse HEAD)" = "$EXPECTED_BASE"
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
       - name: Install independent runtime environments
@@ -197,7 +197,7 @@ jobs:
           cat "$RUNNER_TEMP/ckr6-baseline-diff/comparison.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve source reports for independent review
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: ckr6-full-suite-baseline-diff-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-baseline-diff/
@@ -213,7 +213,7 @@ jobs:
       contents: read
     steps:
       - name: Check out candidate exact head (no persisted credentials)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
@@ -255,8 +255,11 @@ jobs:
               scripts/agent_os_trusted_status_publisher.py|\
               tests/test_agent_os_trusted_status_publisher.py|\
               08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py|\
+              08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_qa_acceptance.py|\
+              08_Tooling/agent-os-execution-service/tests/test_task_qa_acceptance.py|\
               08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py|\
               08_Tooling/agent-os-execution-service/tests/test_ckr6_production_*|\
+              08_Tooling/agent-os-execution-service/tests/test_task_qa_acceptance.py|\
               docs/4269-protected-learning-notion-connection.md)
                 learning=true ;;
             esac
@@ -272,7 +275,7 @@ jobs:
           echo "notion=$notion" >> "$GITHUB_OUTPUT"
       - name: Set up Python
         if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
       - name: Install existing runtime and test dependencies
@@ -324,6 +327,7 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_lifecycle.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_qa_attestation.py \
+            08_Tooling/agent-os-execution-service/tests/test_task_qa_acceptance.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_learning_acceptance.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_lifecycle_simulation.py \
             08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py \

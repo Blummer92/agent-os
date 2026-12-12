@@ -251,7 +251,7 @@ def test_governed_validation_paths_do_not_upgrade_pip_unconditionally():
 
 def test_validation_gate_cache_paths_match_installed_dependency_manifests():
     content = WORKFLOW.read_text(encoding="utf-8")
-    assert "uses: actions/setup-python@v7" in content
+    assert "uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97" in content
     assert 'cache: "pip"' in content
     _assert_dependency_cache_parity(content)
 

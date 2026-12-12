@@ -411,7 +411,7 @@ def test_workflow_artifact_manifest_preserves_trusted_result_and_diagnostics():
         (proof, "agent-os-ckr6-proof-", "${{ runner.temp }}/agent-os-ckr6/producer-attestation.json"),
         (diagnostic, "agent-os-ckr6-diagnostics-", "${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json"),
     ):
-        assert upload["uses"] == "actions/upload-artifact@v7"
+        assert upload["uses"] == "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f"
         assert upload["with"]["name"].startswith(expected_name)
         assert upload["with"]["path"] == expected_path
         assert upload["with"]["retention-days"] == 3
