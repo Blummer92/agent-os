@@ -428,6 +428,7 @@ class BoundedExistingLessonCatalogue:
                 # Otherwise an old lesson could be mistaken for a new idea.
                 if (not isinstance(row, Mapping) or row.get("object") != "page"
                         or type(row.get("archived", False)) is not bool
+                        or type(row.get("is_archived", False)) is not bool
                         or row.get("in_trash", False) is not False):
                     return [], False
                 lesson = normalize_lesson_row(row)
@@ -448,7 +449,8 @@ class BoundedExistingLessonCatalogue:
                         return [], False
                 output.append({
                     "root_cause": cause,
-                    "archived": lesson.archived or row.get("archived", False),
+                    "archived": (lesson.archived or row.get("archived", False)
+                                 or row.get("is_archived", False)),
                     "lesson_id": lesson.lesson_id,
                     "source_revision": lesson.source_revision,
                     "title": lesson.title,
