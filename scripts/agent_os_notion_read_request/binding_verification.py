@@ -30,7 +30,7 @@ from .catalog import load_catalog
 from .models import INGRESS_REASON, SCHEMA_VERSION, NotionReadRequestError
 from .runner import MAX_TRANSPORT_BYTES
 from scripts.agent_os_notion_lessons_write import catalog as reviewed_catalog
-from scripts.agent_os_notion_lessons_write.catalog import LESSON_ID, SOURCE_LINK, WRITABLE_TYPES
+from scripts.agent_os_notion_lessons_write.catalog import LESSON_ID, SOURCE_LINK
 from scripts.agent_os_notion_lessons_write.writer import _single, _lesson_id, _page, _check_schema, _values
 from scripts.agent_os_notion_lessons_write.admission import WriteBlocked, notion_id
 
@@ -58,18 +58,20 @@ _PHOTOGRAPHY_ALLOWED_ACTIONS = ("get_database", "get_page")
 _ADDITIONAL_UNIT_ALLOWED_ACTIONS = ("get_data_source", "query_data_source")
 
 
+_APPROVED_LESSON_INSPECTION_IDS = frozenset({"LL-87", "LL-93"})
+
+
 def _reviewed_inspection_requests() -> dict[str, str]:
-    """Only reviewed, non-null Lesson ID targets can acquire an inspect slug."""
-    targets: dict[str, str] = {}
-    for reviewed_id in reviewed_catalog.LESSONS:
-        target = reviewed_catalog.entry_for(reviewed_id)["target_lesson_id"]
-        if target is not None:
-            if LESSON_ID.fullmatch(target) is None:
-                raise NotionReadRequestError("invalid reviewed lesson target")
-            request_id = f"verify-{target.lower()}-current-revision"
-            if request_id in targets and targets[request_id] != target:
-                raise NotionReadRequestError("ambiguous reviewed lesson target")
-            targets[request_id] = target
+    """Only explicitly owner-reviewed targets can acquire a read capability."""
+    reviewed = {
+        reviewed_catalog.entry_for(request_id)["target_lesson_id"]
+        for request_id in reviewed_catalog.LESSONS
+    }
+    targets = {}
+    for target in sorted(_APPROVED_LESSON_INSPECTION_IDS):
+        if LESSON_ID.fullmatch(target) is None or target not in reviewed:
+            raise NotionReadRequestError("approved lesson inspection target unavailable")
+        targets[f"verify-{target.lower()}-current-revision"] = target
     return targets
 
 
@@ -500,7 +502,7 @@ def verify_reviewed_lesson_revision(adapter: object, *, request_id: str,
         if _lesson_id(page) != lesson_id:
             raise WriteBlocked("lesson-identity-mismatch")
         _check_schema(schema, notion_id(source_id), {}, extra_types={
-            **WRITABLE_TYPES, "Surface Before Work?": "checkbox",
+            "Source Link": "url", "Surface Before Work?": "checkbox",
         })
         props = page.get("properties")
         if not isinstance(props, Mapping):
