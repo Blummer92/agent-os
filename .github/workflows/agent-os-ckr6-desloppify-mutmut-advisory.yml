@@ -148,6 +148,9 @@ jobs:
           cfg = "\n[tool.mutmut]\n"
           cfg += "source_paths = " + arr([str(src)]) + "\n"
           cfg += "only_mutate = " + arr(sources) + "\n"
+          # Mutmut 3 runs pytest from its own mutants_dir.  The nested service
+          # test tree does not live at root tests/, so preserve it explicitly.
+          cfg += "also_copy = " + arr([str(tests), "pytest.ini", ".github/workflows/agent-os-ckr6.yml", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
           cfg += "pytest_add_cli_args = " + arr(["-q"]) + "\n"
           cfg += "debug = true\n"
@@ -174,7 +177,17 @@ jobs:
           result=$?
           echo "$result" > "$RUNNER_TEMP/mutation-$LANE/exit-code.txt"
           tail -n 45 "$RUNNER_TEMP/mutation-$LANE/run.log"
-          find ".mutants-$LANE" -maxdepth 3 -type f | sort > "$RUNNER_TEMP/mutation-$LANE/generated-files.txt" 2>/dev/null || :
+          mutmut results > "$RUNNER_TEMP/mutation-$LANE/results.txt" 2>&1
+          echo "$?" > "$RUNNER_TEMP/mutation-$LANE/results-exit-code.txt"
+          find ".mutants-$LANE" -maxdepth 5 -type f | sort > "$RUNNER_TEMP/mutation-$LANE/generated-files.txt" 2>/dev/null || :
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          base = Path(".mutants-" + os.environ["LANE"])
+          selected = Path("selected-tests.txt").read_text().splitlines()
+          found = [str(p) for p in selected if (base / p).is_file()]
+          print(json.dumps({"mutant_tree_exists": base.exists(), "selected_tests_copied": len(found), "selected_tests": len(selected), "copied_paths": found}))
+          PY
           exit 0
       - name: Preserve results, including partial or blocked campaigns
         if: always()
