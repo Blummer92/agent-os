@@ -761,8 +761,21 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                 result.update(reason_code="canonical-reader-contract-invalid")
                 return result
         if existing is not None:
-            before = {key: value for key, value in existing["properties"].items() if key not in lesson}
-            after = {key: value for key, value in readback["properties"].items() if key not in lesson}
+            # Notion updates these system-owned properties on every PATCH.
+            # Exclude them only when both snapshots agree on their immutable
+            # system type; never ignore a user-editable or type-changed field.
+            system_fields = {
+                name for name, old in existing["properties"].items()
+                if name not in lesson
+                and isinstance(old, Mapping)
+                and old.get("type") in ("last_edited_time", "last_edited_by")
+                and isinstance(readback["properties"].get(name), Mapping)
+                and readback["properties"][name].get("type") == old["type"]
+            }
+            before = {key: value for key, value in existing["properties"].items()
+                      if key not in lesson and key not in system_fields}
+            after = {key: value for key, value in readback["properties"].items()
+                     if key not in lesson and key not in system_fields}
             if before != after:
                 result.update(reason_code="non-routine-property-changed")
                 return result
