@@ -1707,6 +1707,18 @@ def test_card_exact_changed_line_provenance_and_limitation_are_clear():
     assert text.count("<details>") == text.count("</details>") == 3
 
 
+def test_public_card_requires_private_reader_without_exposing_unverified_guidance():
+    """A selected lesson is not a private delivery receipt or proof of use."""
+    result = _readable_result()
+    result["selected_lessons"][0]["what_to_do_next_time"] = "PRIVATE_TEST_GUIDANCE"
+    card = _readable_text(result)
+    assert "**Before coding:** Obtain the selected lesson through the trusted private CKR6 guidance reader." in card
+    assert "**Original lesson source:** Unverified in this result" in card
+    assert "related GitHub links are not the Notion lesson page" in card
+    assert "PRIVATE_TEST_GUIDANCE" not in card
+    assert "**Independent QA:** Not verified in this result." in card
+
+
 def test_card_missing_provenance_or_code_line_is_honest():
     prj = _readable_projection(anchors=False)
     prj["sources"] = {}
