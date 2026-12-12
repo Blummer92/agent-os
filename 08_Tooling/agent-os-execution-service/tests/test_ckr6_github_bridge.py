@@ -1163,10 +1163,10 @@ def test_result_card_separates_admission_and_later_qa_without_changing_receipt()
     assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v4 ")
     assert '"request_comment_id"' not in card
     assert "<summary>Why CKR6 selected it</summary>" in card
-    assert "- `LL-69`: Matched documented applicability evidence." in card
+    assert "- `LL-69`: The lesson's documented applicability evidence matched this task." in card
     assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in card
     assert "<summary>After coding · Independent QA</summary>" in card
-    assert "Independent QA is pending" in card
+    assert "Independent QA has not been verified" in card
 
 
 @pytest.mark.parametrize("edit", [
@@ -1208,6 +1208,12 @@ def test_result_card_shows_no_raw_provider_text_or_unvalidated_lesson_ids():
     (None, False),
     ("", False),
     ("true", False),
+    ("ENABLED", False),
+    ("enabled ", False),
+    (" enabled", False),
+    ("on", False),
+    ("1", False),
+    ("enabled\n", False),
     ("enabled; echo unexpected", False),
     ("enabled", True),
 ])
@@ -1255,9 +1261,9 @@ def test_admission_card_does_not_require_qa_or_expose_raw_reason_text():
     }
     card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
     assert bridge.parse_ckr6_result_comment(card)["status"] == "sufficient"
-    assert "No displayable selection reason recorded" in card
+    assert "did not include a displayable reason" in card
     assert "<em>do not display</em>" not in card
-    assert "Independent QA is pending" in card
+    assert "Independent QA has not been verified" in card
 
 
 def test_learning_proposal_card_does_not_claim_a_coding_admission():
@@ -1296,7 +1302,7 @@ def test_no_lesson_card_explains_outcome_and_only_offers_proposal_for_complete_n
     assert f"### CKR6 · {heading}" in card
     assert "<summary>Why no lesson was selected</summary>" in card
     assert "[Request #777]" in card
-    assert ("[Review lesson proposal instructions]" in card) is can_propose
+    assert ("[Review how to propose a lesson]" in card) is can_propose
     assert "untrusted rationale" not in card
 
 
@@ -1412,17 +1418,17 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
     assert '"request_comment_id"' not in card and "PRIVATE_TEST_GUIDANCE" not in card
-    assert "Independent QA is pending" in card
+    assert "Independent QA has not been verified" in card
     if scenario == "match":
         assert native_calls == [(text.decode(), path, blob)]
         assert f"/blob/{head}/{path}#L1-L2" in card
         assert f"/blob/{head}/{path}#L2" in card
-        assert "diff changes line 2" in card
-        assert "[Original Notion lesson record](https://www.notion.so/0123456789abcdef0123456789abcdef)" in card
-        assert "requires access" in card
+        assert "[line 2]" in card
+        assert "[Open original lesson in Notion](https://www.notion.so/0123456789abcdef0123456789abcdef)" in card
+        assert "access required" in card
         assert f"/pull/2851/commits/{head}" in card
         assert "/pull/2851#issuecomment-777" in card
-        assert "[1](https://github.com/Blummer92/agent-os/pull/1)" in card
+        assert "[PR #1](https://github.com/Blummer92/agent-os/pull/1)" in card
         record = {
             "id": 778, "body": card,
             "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
@@ -1442,7 +1448,7 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
             assert native_calls == [(text.decode(), path, blob)]
         else:
             assert not native_calls
-        assert "no changed code lines verified" in card
+        assert "No changed code line has been verified" in card
         assert "Potentially applies" not in card
 
 
@@ -1535,3 +1541,191 @@ def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
     assert "AGENT_OS_CKR6_RESULT_CARD" not in execute_read
     assert "--card-evidence" not in execute_read
     assert "GITHUB_TOKEN: ${{ github.token }}" in execute_read  # pre-existing CKR7 reader
+
+
+# P2 readability mutation controls: display-only, never admission or QA authority.
+_READABILITY_REASONS = [
+    ("applicability-evidence-text-match", "documented applicability evidence"),
+    ("definition-case-matched", "reviewed code-structure condition"),
+    ("target-path-match", "task file path"),
+    ("exact-library-match", "requested library"),
+    ("ecosystem-capability-match", "ecosystem and capabilities"),
+    ("keyword-overlap", "task keyword"),
+    ("library-tie-coverage-text-match", "library coverage"),
+    ("pr-refresh-reconciliation-text-match", "PR refresh"),
+    ("notion-writer-readback-text-match", "Notion write-and-readback"),
+    ("github-rest-evidence-text-match", "GitHub REST evidence"),
+    ("executed-revision-evidence-text-match", "executed-revision"),
+    ("verified-notion-executor-outcome-match", "Notion execution"),
+]
+
+
+def _readable_result(**updates):
+    return {
+        **_result(), "operation": "issue-start", "status": "sufficient",
+        "issue_number": 4308,
+        "selected_lesson_ids": ["LL-53"],
+        "selected_lessons": [{"lesson_id": "LL-53", "selection_reason_codes": ["target-path-match"]}],
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/pull/4308"],
+        **updates,
+    }
+
+
+def _readable_projection(lessons=("LL-53",), anchors=True):
+    return {
+        "pr": 4308, "issue": 4190, "head": "a" * 40, "base": "b" * 40, "request": 777,
+        "sources": {lesson: ["https://www.notion.so/" + "c" * 32,
+                             "https://github.com/Blummer92/agent-os/issues/4190"]
+                    for lesson in lessons},
+        "anchors": [
+            {"lesson": lesson, "path": "pkg/bridge.py", "kind": "function_definition",
+             "name": "refresh", "start": 40, "end": 61, "changed_line": 44,
+             "blob": "d" * 40}
+            for lesson in lessons
+        ] if anchors else [],
+    }
+
+
+def _readable_text(value, projection=None):
+    return bridge._result_card({**value, "request_comment_id": 777}, projection=projection)
+
+
+@pytest.mark.parametrize("code,expected", _READABILITY_REASONS)
+def test_card_reason_is_finite_and_readable(code, expected):
+    value = _readable_result(selected_lessons=[
+        {"lesson_id": "LL-53", "selection_reason_codes": [code]},
+    ])
+    text = _readable_text(value)
+    assert expected in text and code not in text
+    assert "No displayable selection reason" not in text
+    assert "No changed code line has been verified" in text or "has not verified a changed code line" in text
+
+
+@pytest.mark.parametrize("untrusted", [
+    ["<script>malicious</script>"], "<script>not-a-list</script>",
+    {"token": "PRIVATE_TEST_GUIDANCE"}, 42,
+])
+def test_card_reasons_never_echo_untrusted_content(untrusted):
+    text = _readable_text(_readable_result(selected_lessons=[
+        {"lesson_id": "LL-53", "selection_reason_codes": untrusted},
+    ]))
+    assert "did not include a displayable reason" in text
+    assert "<script>" not in text and "PRIVATE_TEST_GUIDANCE" not in text
+
+
+def test_card_reasons_are_deduplicated():
+    text = _readable_text(_readable_result(selected_lessons=[
+        {"lesson_id": "LL-53", "selection_reason_codes":
+            ["target-path-match", "target-path-match", "keyword-overlap"]},
+    ]))
+    assert text.count("task file path") == 1
+    assert text.count("task keyword") == 1
+    assert "target-path-match" not in text
+
+
+def test_card_exact_changed_line_provenance_and_limitation_are_clear():
+    text = _readable_text(_readable_result(), _readable_projection())
+    assert "[Issue #4190]" in text
+    assert "[Open original lesson in Notion]" in text
+    assert "(access required)" in text
+    assert "[line 44]" in text
+    assert "Possible code match" in text
+    assert "A code match does not prove the lesson was followed" in text
+    assert "The PR also changes the function" in text
+    assert "exact-head blob" not in text and "base-to-head PR diff" not in text
+    assert text.count("<details>") == text.count("</details>") == 3
+
+
+def test_card_missing_provenance_or_code_line_is_honest():
+    prj = _readable_projection(anchors=False)
+    prj["sources"] = {}
+    text = _readable_text(_readable_result(), prj)
+    assert "Original lesson link was not verified" in text
+    assert "Open original lesson in Notion" not in text
+    assert "No changed code line has been verified" in text
+    assert "Review the changed code links" not in text
+
+
+def test_card_two_lessons_both_explained_and_linked():
+    value = _readable_result(
+        selected_lesson_ids=["LL-53", "LL-95"],
+        selected_lessons=[
+            {"lesson_id": "LL-53", "selection_reason_codes": ["target-path-match"]},
+            {"lesson_id": "LL-95", "selection_reason_codes": ["keyword-overlap"]},
+        ],
+    )
+    text = _readable_text(value, _readable_projection(("LL-53", "LL-95")))
+    for lesson in ("LL-53", "LL-95"):
+        assert ("- " + chr(96) + lesson + chr(96) + ":") in text
+        assert ("- " + chr(96) + lesson + chr(96) + " · **Possible code match:**") in text
+    assert len(text) < 5200
+
+
+@pytest.mark.parametrize("change,title,explanation", [
+    ({"status": "not-needed", "retrieval_required": True, "notion_read_performed": True,
+      "reason_codes": ["no-applicable-lesson-after-complete-snapshot"]},
+     "No applicable lesson found", "completed the required lesson check"),
+    ({"status": "not-needed", "retrieval_required": False, "notion_read_performed": False,
+      "reason_codes": ["knowledge-not-needed"]},
+     "Lesson lookup not needed", "did not require a lesson lookup"),
+    ({"status": "insufficient", "reason_codes": ["lesson-read-incomplete"]},
+     "Lesson lookup incomplete", "cannot confirm whether a lesson applies"),
+    ({"status": "unavailable-safe-fallback", "reason_codes": ["lesson-read-timeout"]},
+     "Lesson lookup unavailable", "has not ruled out applicable lessons"),
+    ({"status": "manual-review", "reason_codes": ["untrusted reason"]},
+     "Manual review needed", "A reviewer needs to check"),
+    ({"status": "insufficient", "reason_codes": ["no-relevant-candidate"]},
+     "No lesson selected", "has not confirmed that none applies"),
+])
+def test_card_no_lesson_result_has_accurate_readable_message(change, title, explanation):
+    value = _readable_result(**{
+        "selected_lesson_ids": [], "selected_lessons": [], "canonical_github_refs": [],
+        "retrieval_required": True, "notion_read_performed": True, **change,
+    })
+    text = _readable_text(value)
+    assert "### CKR6 · " + title in text
+    assert explanation in text
+    assert "no-match" not in text
+    assert "This result selects lessons" not in text
+    assert "Review the linked changed lines" not in text
+    if title != "No applicable lesson found":
+        assert "Review how to propose a lesson" not in text
+
+
+def test_card_no_match_proposal_does_not_claim_it_is_working_action():
+    value = _readable_result(
+        status="not-needed", selected_lesson_ids=[], selected_lessons=[],
+        retrieval_required=True, notion_read_performed=True,
+        reason_codes=["no-applicable-lesson-after-complete-snapshot"],
+    )
+    text = _readable_text(value)
+    assert "[Review how to propose a lesson]" in text
+    assert "this link does not create a lesson" in text
+    assert "No lesson-specific code link is available" in text
+
+
+@pytest.mark.parametrize("alter", [
+    lambda s: s.replace("Why CKR6 selected it", "Why CKR6 ignored it"),
+    lambda s: s.replace("card-data:v4 ", "card-data:v3 "),
+    lambda s: s.replace("Possible code match", "Verified compliance"),
+    lambda s: s.replace("Issue #4190", "Issue #4100"),
+])
+def test_card_visible_tamper_or_version_change_is_rejected(alter):
+    value = _readable_result()
+    card = bridge.serialize_ckr6_result_comment(
+        value, request_comment_id=777, presentation_card=True,
+        card_projection=_readable_projection(),
+    )
+    changed = alter(card)
+    assert changed != card
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(changed)
+
+
+def test_card_rendering_failure_preserves_exact_legacy_receipt(monkeypatch):
+    value = _readable_result()
+    old = bridge.serialize_ckr6_result_comment(value, request_comment_id=777)
+    monkeypatch.setattr(bridge, "_result_card", lambda *a, **kw: 1 / 0)
+    assert bridge.serialize_ckr6_result_comment(
+        value, request_comment_id=777, presentation_card=True,
+    ) == old

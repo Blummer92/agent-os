@@ -1010,27 +1010,27 @@ def _result_card(
 
 
 def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool]:
-    """Explain a bounded lookup outcome without implying QA or publication."""
+    """Describe a completed check separately from an incomplete or failed lookup."""
     status = payload.get("status")
     codes = payload.get("reason_codes")
     reasons = codes if isinstance(codes, list) else []
     if result_proves_complete_assessment(payload):
-        return "No applicable lesson found", "CKR6 finished the lookup and found no applicable lesson.", True
+        return "No applicable lesson found", "CKR6 completed the required lesson check and found no applicable lesson for this task.", True
     if (
         status == "not-needed" and payload.get("retrieval_required") is False
         and payload.get("notion_read_performed") is False
         and payload.get("selected_lesson_ids") == []
     ):
-        return "Lesson lookup not needed", "The request did not require a lesson lookup.", False
+        return "Lesson lookup not needed", "This request did not require a lesson lookup.", False
     if "lesson-read-incomplete" in reasons:
-        return "Lesson lookup incomplete", "CKR6 did not finish reading the catalog. This is not a no-match.", False
+        return "Lesson lookup incomplete", "The lesson search did not finish. CKR6 cannot confirm whether a lesson applies.", False
     if any(code in reasons for code in (
         "connector-surface-unavailable", "governed-github-route-required",
         "lesson-read-route-unavailable", "lesson-read-timeout", "lesson-read-connection-error",
     )):
-        return "Lesson lookup unavailable", "The reader was unavailable. The search did not establish a no-match.", False
+        return "Lesson lookup unavailable", "CKR6 could not reach the lesson source. It has not ruled out applicable lessons.", False
     if status == "manual-review":
-        return "Manual review needed", "CKR6 could not confirm a lesson automatically.", False
+        return "Manual review needed", "CKR6 could not decide automatically. A reviewer needs to check the lesson evidence.", False
     if status == "unavailable-safe-fallback" or any(
         code in reasons for code in (
             "lesson-read-timeout", "lesson-read-connection-error",
@@ -1038,53 +1038,73 @@ def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool
             "lesson-retrieval-unavailable-github-only-fallback",
         )
     ):
-        return "Lesson lookup unavailable", "The reader could not supply enough evidence to conclude no match.", False
+        return "Lesson lookup unavailable", "CKR6 could not finish checking lessons. It has not ruled out an applicable lesson.", False
     if "no-relevant-candidate" in reasons:
-        return "No lesson selected", "No candidate cleared selection, but CKR6 did not verify a completed no-match.", False
-    return "No lesson selected", "This result does not establish why no lesson was selected.", False
+        return "No lesson selected", "CKR6 did not select a lesson, but has not confirmed that none applies.", False
+    return "No lesson selected", "CKR6 did not select a lesson. This result does not explain why.", False
+
+
+_SELECTION_REASON_COPY = {
+    "applicability-evidence-text-match": "The lesson's documented applicability evidence matched this task",
+    "definition-case-matched": "A reviewed code-structure condition also matched",
+    "target-path-match": "A task file path matched the lesson's documented area",
+    "exact-library-match": "The requested library matched this lesson",
+    "ecosystem-capability-match": "The task's ecosystem and capabilities matched this lesson",
+    "keyword-overlap": "A task keyword matched the lesson; verify relevance before applying it",
+    "library-tie-coverage-text-match": "The lesson describes the requested library coverage behavior",
+    "pr-refresh-reconciliation-text-match": "The lesson describes the requested PR refresh workflow",
+    "notion-writer-readback-text-match": "The lesson covers the requested Notion write-and-readback workflow",
+    "github-rest-evidence-text-match": "The lesson concerns GitHub REST evidence checks relevant to this task",
+    "executed-revision-evidence-text-match": "The lesson concerns the requested executed-revision evidence check",
+    "verified-notion-executor-outcome-match": "The lesson concerns verifying a Notion execution result",
+}
+
+
+def _selection_explanation(codes: object) -> str:
+    """Translate only reviewed reason codes; never print provider-supplied prose."""
+    if not isinstance(codes, list):
+        return "CKR6 selected this lesson, but did not include a displayable reason"
+    phrases = [
+        _SELECTION_REASON_COPY[code] for code in codes
+        if type(code) is str and code in _SELECTION_REASON_COPY
+    ]
+    return "; ".join(dict.fromkeys(phrases)) if phrases else (
+        "CKR6 selected this lesson, but did not include a displayable reason"
+    )
 
 
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
     projection: dict | None = None,
 ) -> str:
-    """Selection and structural applicability are not independent QA."""
+    """Explain selection clearly without confusing it with compliance or QA."""
     from .ckr6_card_evidence import render_locations
 
     rows = payload.get("selected_lessons")
     lesson_rows = rows[:MAX_HINTS] if isinstance(rows, list) else []
     lesson_lines = []
+    anchors = (projection or {}).get("anchors", ())
     for lesson_id in ids:
         records = [
             row for row in lesson_rows
             if isinstance(row, dict) and row.get("lesson_id") == lesson_id
         ]
         codes = records[0].get("selection_reason_codes") if len(records) == 1 else None
-        why = (
-            "Matched documented applicability evidence"
-            if isinstance(codes, list) and "applicability-evidence-text-match" in codes
-            else "No displayable selection reason recorded"
-        )
-        anchors = [
-            anchor for anchor in (projection or {}).get("anchors", ())
-            if anchor["lesson"] == lesson_id
-        ]
-        if anchors:
-            first = anchors[0]
+        why = _selection_explanation(codes)
+        matches = [anchor for anchor in anchors if anchor["lesson"] == lesson_id]
+        if matches:
+            first = matches[0]
             kind = "function" if first["kind"] == "function_definition" else "class"
             lesson_lines.append(
-                f"- `{lesson_id}`: {why}. Independently, the reviewed"
-                f" {kind} condition for `{first['name']}` in"
-                f" `{first['path']}` matches this exact-head code blob,"
-                f" and the PR diff changes line {first['changed_line']} inside"
-                " that definition. This supports potential relevance,"
-                " not proof of compliance or independent QA."
+                f"- `{lesson_id}`: {why}. The PR also changes the {kind}"
+                f" `{first['name']}` in `{first['path']}`, where a reviewed"
+                " code-structure condition matched. See the changed line below."
+                " This does not prove the lesson was followed."
             )
         else:
             lesson_lines.append(
-                f"- `{lesson_id}`: {why}. No reviewed structural condition"
-                " was verified against a changed definition in this PR;"
-                " selection alone does not identify an applicable code line."
+                f"- `{lesson_id}`: {why}. CKR6 has not verified a changed code"
+                " line for this lesson. Check the lesson before using it."
             )
 
     refs = payload.get("canonical_github_refs")
@@ -1104,7 +1124,10 @@ def _admission_card(
     proposal = []
     locations = (
         render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None
-        else [f"- `{lesson}` · Selected for this task; no changed code lines verified." for lesson in ids]
+        else [
+            f"- `{lesson}` · No changed code line has been verified for this lesson."
+            for lesson in ids
+        ]
     )
     if not ids:
         title, explanation, complete_no_match = _no_selection_display(payload)
@@ -1112,24 +1135,31 @@ def _admission_card(
         lesson_lines = [explanation]
         if complete_no_match:
             proposal = [
-                "An independently verified reusable finding on this assignment and head is required before proposing a lesson.",
-                f"[Review lesson proposal instructions](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
+                "A new lesson can be proposed only after an independent review finds reusable evidence for this task and commit.",
+                f"[Review how to propose a lesson](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
                 "08_Tooling/agent-os-execution-service/CKR6_GITHUB_BRIDGE.md#learning-loop-operations-3418)"
-                " (instructions only; no automated Notion write).",
+                " (instructions only; this link does not create a lesson).",
             ]
+    qa_action = (
+        "Review the changed code links against the selected lessons. A match alone does not prove the lesson was followed."
+        if any(anchor["lesson"] in ids for anchor in anchors)
+        else "Read the selected lessons and review the PR changes manually; no changed-line link was verified."
+        if ids else "No lesson-specific code link is available for this result."
+    )
+    before_coding = ("This result selects lessons; it does not prove they were used."
+                     if ids else "No lesson was selected in this result.")
     return "\n".join([
         f"### CKR6 · {title}",
-        "", "**Before coding:** This is a lesson-selection result, not proof of delivery or use.", "",
+        "", f"**Before coding:** {before_coding}", "",
         "<details>", f"<summary>{why_heading}</summary>", "",
         *(lesson_lines or ["No lesson was selected in this result."]), "",
         "</details>", "",
         "<details>", "<summary>Where to look</summary>", "",
-        request + ".", *(context[:4] or ["No verified GitHub context link in this result."]),
-        "", *locations, "", "</details>", "",
+        request + ".", *(context[:4] or ["No supporting GitHub issue or PR link was verified."]),
+        *( [""] + locations if locations else []), "", "</details>", "",
         "<details>", "<summary>After coding · Independent QA</summary>", "",
-        "Independent QA is pending for this result. The selection and code anchors do not prove delivery or lesson use.",
-        "Review the linked changed lines against the selected revision's guidance. A green CI run is not an assignment-bound QA attestation.",
-        *proposal, "", "</details>",
+        "Independent QA has not been verified in this result. Passing CI alone does not establish lesson compliance.",
+        qa_action, *proposal, "", "</details>",
     ])
 
 

@@ -171,6 +171,7 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
 
 
 def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -> list[str]:
+    """Show original sources and changed code, never claim the lesson was used."""
     head = projection["head"]
     pr = projection["pr"]
     base = f"https://github.com/{repository}"
@@ -180,15 +181,19 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
         notion = [url for url in sources if _PUBLIC_NOTION.fullmatch(url)]
         github = [url for url in sources if _PUBLIC_SOURCE.fullmatch(url)]
         if notion:
-            lines.append(f"- `{lesson}` · [Original Notion lesson record]({notion[0]}) (requires access).")
+            lines.append(f"- `{lesson}` · [Open original lesson in Notion]({notion[0]}) (access required).")
         else:
-            lines.append(f"- `{lesson}` · Original Notion page link not validated; no private record URL published.")
+            lines.append(f"- `{lesson}` · Original lesson link was not verified.")
         if github:
-            links = ", ".join(f"[{url.rsplit('/', 1)[-1]}]({url})" for url in github)
-            lines.append(f"- `{lesson}` · Documented GitHub sources: {links}.")
+            links = []
+            for url in github:
+                kind, number = url.rsplit("/", 2)[-2:]
+                label = "Issue" if kind == "issues" else "PR"
+                links.append(f"[{label} #{number}]({url})")
+            lines.append(f"- `{lesson}` · Related GitHub records: {', '.join(links)}.")
         matches = [anchor for anchor in projection["anchors"] if anchor["lesson"] == lesson]
         if not matches:
-            lines.append(f"- `{lesson}` · Selected for this task; no changed code lines verified.")
+            lines.append(f"- `{lesson}` · No changed code line has been verified for this lesson.")
         for anchor in matches:
             path, start, end = anchor["path"], anchor["start"], anchor["end"]
             line = anchor["changed_line"]
@@ -196,12 +201,12 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
             changed_link = f"{base}/blob/{head}/{quote(path, safe='/')}#L{line}"
             kind = _KINDS[anchor["kind"]].lower()
             lines.append(
-                f"- `{lesson}` · **Potentially applies:** [`{path}:{start}–{end}`]({link})"
-                f" contains [changed line {line}]({changed_link}) in the base-to-head PR diff."
-                f" Its reviewed condition identifies the {kind} `{anchor['name']}`"
-                " at the same exact-head blob and lines. **What to check:** compare"
-                " the changed implementation with the selected lesson's guidance."
-                " Structural relevance does not establish lesson compliance."
+                f"- `{lesson}` · **Possible code match:** The PR changes"
+                f" [line {line}]({changed_link}) inside the {kind} `{anchor['name']}`"
+                f" ([`{path}:{start}–{end}`]({link}))."
+                " That matches a reviewed code-structure condition."
+                " **Review:** Compare this change with the lesson's guidance."
+                " A code match does not prove the lesson was followed."
             )
     return lines
 
