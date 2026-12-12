@@ -128,18 +128,26 @@ jobs:
           # step. No new credential, permission, or write: the job's
           # permissions block is unchanged and the token is never logged.
           GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}
         run: |
           set -euo pipefail
           test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
           test -n "$NOTION_TOKEN"
           mkdir -p "$RUNNER_TEMP/agent-os-ckr6"
+          # Presentation-only: capture verified source/code evidence at the
+          # existing read-only execution boundary, never in write-enabled postback.
+          # Unset/other values preserve the historical zero-extra-read path.
+          evidence=()
+          if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
+            evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")
+          fi
           python -m agent_os_execution_service.ckr6_github_bridge \
             --phase execute \
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --allowed-actor Blummer92 \
             --retrieval-required true \
-            --output "$RUNNER_TEMP/agent-os-ckr6/result.json"
+            --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]}"
 
       - name: Publish bounded CKR6 summary
         if: ${{ always() }}
