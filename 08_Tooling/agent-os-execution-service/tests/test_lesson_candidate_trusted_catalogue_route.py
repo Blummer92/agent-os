@@ -90,6 +90,37 @@ def test_archived_and_root_cause_are_preserved_for_duplicate_review():
     assert rows[0]["root_cause"] == "prior regression cause"
 
 
+
+def test_complete_live_shaped_catalogue_blocks_a_duplicate_and_archived_match(monkeypatch):
+    from ckr_v2_fixtures import notion_row
+
+    # Build an existing Notion record with the exact guidance the production
+    # CKR5 projection generated, rather than handwaving a lexical similarity.
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    row = notion_row(
+        901, title=draft["Lesson Learned"],
+        next_time=draft["What To Do Next Time"], guardrail=draft["Guardrail"],
+        source_link=draft["Source Link"],
+    )
+
+    def read_rows(items):
+        return lambda query: {"results": items, "has_more": False, "next_cursor": None}
+
+    duplicate = simulate(monkeypatch, read_rows([row]))
+    assert decision(duplicate)["verdict"] == "duplicate"
+    assert decision(duplicate)["matched_lesson_id"] == "LL-901"
+    assert duplicate["notion_read_performed"] is True
+    nonauthorizing(duplicate)
+
+    row["properties"]["Status"]["select"]["name"] = "Archived note"
+    archived = simulate(monkeypatch, read_rows([row]))
+    assert decision(archived)["verdict"] == "human-review"
+    assert "matches-archived-lesson" in decision(archived)["reason_codes"]
+    assert decision(archived)["matched_lesson_id"] == "LL-901"
+    nonauthorizing(archived)
+
+
 def test_malformed_optional_cause_never_certifies_catalogue():
     from ckr_v2_fixtures import lesson
     row = lesson(1)
