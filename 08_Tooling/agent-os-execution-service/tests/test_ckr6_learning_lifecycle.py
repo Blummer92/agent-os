@@ -42,12 +42,18 @@ def staged(service):
     return [json.loads(f.read_text())["payload"] for f in files]
 
 
-def run_qa(tmp_path, *, outcome=None, existing=None, dispatch=None, **kw):
+def run_qa(tmp_path, *, outcome=None, existing=None, dispatch=None,
+           head_verifier=None, **kw):
     service, sim, _ = build(tmp_path)
     outcome = outcome or _learning_outcome()
     publish = None if dispatch is None else (lambda key, read: dispatch(key, read))
+    if head_verifier is None and "trusted_head_proof" in kw:
+        # Synthetic, independently supplied positive proof for local contract
+        # testing only. Production MUST install a trusted live readback port.
+        head_verifier = lambda _pr, _sha: kw["trusted_head_proof"]
     host = service.host(
         read_verified_learning_outcome=lambda _: outcome, publish_learning_event=publish,
+        read_verified_learning_head=head_verifier,
         **({} if existing is None else {"read_existing_lessons": existing}))
     return service, sim, host, host.after_verified_qa(meta(), **kw)
 
@@ -289,6 +295,86 @@ def test_autonomous_no_lesson_evidence_misbinding_cannot_stage(tmp_path, change)
     assert status == "learning-pr-head-evidence-invalid"
     assert staged(service) == []
     assert sim.posts == 0
+
+
+def test_both_valid_issue_start_and_pr_head_no_match_are_preserved(tmp_path):
+    """Two distinct verified no-lesson observations are not a conflict."""
+    outcome = replace(
+        _learning_outcome(), issue_start_observation=_complete_no_match_observation()
+    )
+    service, sim, host, status = run_qa(
+        tmp_path, outcome=outcome, existing=lambda: ([], True),
+        trusted_head_proof=_direct_no_lesson_proof(),
+    )
+    assert status == "learning-proposal-staged"
+    (record,) = staged(service)
+    assert record["knowledge_gap"] == {
+        "selection_basis": "no-relevant-signal",
+        "request_comment_id": 337,
+        "pr_head_zero_selection": {
+            "head_sha": "a" * 40, "receipt_digest": "b" * 64,
+        },
+    }
+    assert record["publication_authorized"] is False
+    assert record["activation_authorized"] is False
+    # A replay without a live current-head proof must preserve the whole
+    # existing event, not stage a competing result.
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert staged(service) == [record]
+    assert sim.posts == 0
+
+
+def test_valid_zero_selection_cannot_stage_without_protected_verifier(tmp_path):
+    service, sim, _ = build(tmp_path)
+    host = service.host(
+        read_verified_learning_outcome=lambda _: _learning_outcome(),
+        read_existing_lessons=lambda: ([], True),
+    )
+    assert host.after_verified_qa(
+        meta(), trusted_head_proof=_direct_no_lesson_proof()
+    ) == "learning-pr-head-verifier-unavailable"
+    assert staged(service) == []
+    assert sim.posts == 0
+
+
+def test_disagreeing_or_unavailable_current_head_verifier_blocks(tmp_path):
+    for i, verifier in enumerate((
+        lambda _pr, _sha: _direct_no_lesson_proof(receipt_digest="f" * 64),
+        lambda _pr, _sha: None,
+        lambda _pr, _sha: (_ for _ in ()).throw(RuntimeError("unavailable")),
+    )):
+        folder = tmp_path / str(i)
+        folder.mkdir()
+        service, sim, _, status = run_qa(
+            folder, existing=lambda: ([], True),
+            trusted_head_proof=_direct_no_lesson_proof(),
+            head_verifier=verifier,
+        )
+        assert status in (
+            "learning-pr-head-evidence-invalid", "learning-pr-head-evidence-unavailable"
+        )
+        assert staged(service) == []
+        assert sim.posts == 0
+
+
+def test_dual_no_match_rejects_conflicting_replay(tmp_path):
+    outcome = replace(
+        _learning_outcome(), issue_start_observation=_complete_no_match_observation()
+    )
+    service, _, _, first = run_qa(
+        tmp_path, outcome=outcome, existing=lambda: ([], True),
+        trusted_head_proof=_direct_no_lesson_proof(),
+    )
+    assert first == "learning-proposal-staged"
+    changed = service.host(
+        read_verified_learning_outcome=lambda _: replace(
+            outcome, issue_start_observation=None
+        ),
+        read_existing_lessons=lambda: ([], True),
+    )
+    # The same event identity cannot lose its initial no-match evidence.
+    assert changed.after_verified_qa(meta()) == "learning-stage-conflict"
+    assert len(staged(service)) == 1
 
 
 def test_staged_autonomous_gap_conflict_does_not_rewrite_decision(tmp_path):
