@@ -135,7 +135,8 @@ def test_repair_worker_refuses_issue_start_only_receipt_even_if_all_other_bindin
         )
     assert invoked == []
 
-def test_worker_checkout_head_is_not_pr_base_branch_commit():
+@pytest.mark.parametrize("move_claim_with_checkout", [False, True])
+def test_worker_checkout_head_is_not_pr_base_branch_commit(move_claim_with_checkout):
     from agent_os_execution_service.ckr6_actions_receipt_guard import require_claim_bound_worker
     from _scheduler_coding_worker_fixtures import worker_request
     from dataclasses import replace
@@ -158,6 +159,8 @@ def test_worker_checkout_head_is_not_pr_base_branch_commit():
     assert adapter is not None
     bad_checkout = replace(checkout, base_sha=pr_base_commit_sha, request_id="")
     bad_claim = dict(claim, request_id=bad_checkout.request_id)
+    if move_claim_with_checkout:
+        bad_claim["head_sha"] = pr_base_commit_sha
     with pytest.raises(ValueError, match="claim-mismatch"):
         require_claim_bound_worker(
             admitting_receipt(), event(), scheduler_claim=bad_claim,

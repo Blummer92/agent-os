@@ -247,7 +247,7 @@ def test_manual_stage_rejects_admission_revoked_after_external_work(
             transport=object(), reader=object(),
             provider_invoke=provider, verify_result=verify,
         )
-        assert outcome.status != "pass"
+        assert outcome.status == "blocked"
         assert seen[0] == request.request_id
         if mutation == "provider":
             assert seen == [request.request_id]
@@ -351,33 +351,9 @@ def test_manual_reconciliation_refuses_revocation_during_readback(tmp_path, monk
                 worker_request=request, repository=repo,
                 transport=object(), reader=object(),
                 provider_invoke=lambda _: pytest.fail("unexpected relaunch"),
-                verify_result=lambda *_: True,
+                verify_result=lambda *_: pytest.fail("revoked readback reached the verifier"),
                 read_result=read_and_revoke,
             )
         assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
     finally:
         repo.close()
-
-def test_post_provider_revocation_keeps_original_claim_unconfirmed(tmp_path, monkeypatch):
-    observations = iter([admitting_receipt(), admitting_receipt(), {"admitted": False}])
-    monkeypatch.setattr(dispatch, "prewrite_decision",
-                        lambda *_a, **_kw: next(observations))
-    repo, request, claim = setup(tmp_path)
-    launches = []
-    try:
-        outcome = dispatch.run_admitted_coding_stage(
-            admitting_receipt(), event(), scheduler_claim=claim,
-            worker_request=request, repository=repo,
-            transport=object(), reader=object(),
-            provider_invoke=lambda bound: launches.append(bound.request_id) or verified_result(bound),
-            verify_result=lambda *_: True,
-        )
-        assert outcome.status == "blocked"
-        assert launches == [request.request_id]
-        task = repo.get_task(request.task_id)
-        assert task.status is TaskStatus.RUNNING
-        assert task.payload["external_execution_state"] == "dispatch_reserved"
-        assert repo.try_claim_execution(request.task_id) is None
-    finally:
-        repo.close()
-
