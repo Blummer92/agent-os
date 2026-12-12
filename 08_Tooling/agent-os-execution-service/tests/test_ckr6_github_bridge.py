@@ -1162,11 +1162,12 @@ def test_result_card_separates_admission_and_later_qa_without_changing_receipt()
     assert bridge.parse_ckr6_result_comment(card) == parsed
     assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v4 ")
     assert '"request_comment_id"' not in card
-    assert "<summary>Why CKR6 selected it</summary>" in card
-    assert "- `LL-69`: The lesson's documented applicability evidence matched this task." in card
+    assert "<summary>📚 Lessons and match reasons</summary>" in card
+    assert "#### 🗂️ Lesson LL-69 · Affected code area" in card
+    assert "**Why selected:** The lesson's documented applicability evidence matched this task." in card
     assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in card
-    assert "<summary>After coding · Independent QA</summary>" in card
-    assert "Independent QA has not been verified" in card
+    assert "<summary>🧪 QA and next steps</summary>" in card
+    assert "**Independent QA:** Not verified" in card
 
 
 @pytest.mark.parametrize("edit", [
@@ -1263,7 +1264,7 @@ def test_admission_card_does_not_require_qa_or_expose_raw_reason_text():
     assert bridge.parse_ckr6_result_comment(card)["status"] == "sufficient"
     assert "did not include a displayable reason" in card
     assert "<em>do not display</em>" not in card
-    assert "Independent QA has not been verified" in card
+    assert "**Independent QA:** Not verified" in card
 
 
 def test_learning_proposal_card_does_not_claim_a_coding_admission():
@@ -1299,8 +1300,8 @@ def test_no_lesson_card_explains_outcome_and_only_offers_proposal_for_complete_n
     parsed = bridge.parse_ckr6_result_comment(legacy)
     card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
     assert bridge.parse_ckr6_result_comment(card) == parsed
-    assert f"### CKR6 · {heading}" in card
-    assert "<summary>Why no lesson was selected</summary>" in card
+    assert f"CKR6 · {heading}" in card
+    assert "<summary>📚 Lessons and match reasons</summary>" in card
     assert "[Request #777]" in card
     assert ("[Review how to propose a lesson]" in card) is can_propose
     assert "untrusted rationale" not in card
@@ -1418,15 +1419,15 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
     assert '"request_comment_id"' not in card and "PRIVATE_TEST_GUIDANCE" not in card
-    assert "Independent QA has not been verified" in card
+    assert "**Independent QA:** Not verified" in card
     if scenario == "match":
         assert native_calls == [(text.decode(), path, blob)]
         assert f"/blob/{head}/{path}#L1-L2" in card
         assert f"/blob/{head}/{path}#L2" in card
-        assert "[line 2]" in card
-        assert "[Open original lesson in Notion](https://www.notion.so/0123456789abcdef0123456789abcdef)" in card
+        assert "[Code line 2]" in card
+        assert "[Lesson LL-69 · Notion](https://www.notion.so/0123456789abcdef0123456789abcdef)" in card
         assert "access required" in card
-        assert f"/pull/2851/commits/{head}" in card
+        assert f"/commit/{head}" in card
         assert "/pull/2851#issuecomment-777" in card
         assert "[PR #1](https://github.com/Blummer92/agent-os/pull/1)" in card
         record = {
@@ -1626,12 +1627,12 @@ def test_card_reasons_are_deduplicated():
 def test_card_exact_changed_line_provenance_and_limitation_are_clear():
     text = _readable_text(_readable_result(), _readable_projection())
     assert "[Issue #4190]" in text
-    assert "[Open original lesson in Notion]" in text
+    assert "[Lesson LL-53 · Notion]" in text
     assert "(access required)" in text
-    assert "[line 44]" in text
+    assert "[Code line 44]" in text
     assert "Possible code match" in text
     assert "A code match does not prove the lesson was followed" in text
-    assert "The PR also changes the function" in text
+    assert "The PR changes the function" in text
     assert "exact-head blob" not in text and "base-to-head PR diff" not in text
     assert text.count("<details>") == text.count("</details>") == 3
 
@@ -1641,7 +1642,7 @@ def test_card_missing_provenance_or_code_line_is_honest():
     prj["sources"] = {}
     text = _readable_text(_readable_result(), prj)
     assert "Original lesson link was not verified" in text
-    assert "Open original lesson in Notion" not in text
+    assert "Lesson LL-53 · Notion" not in text
     assert "No changed code line has been verified" in text
     assert "Review the changed code links" not in text
 
@@ -1656,8 +1657,8 @@ def test_card_two_lessons_both_explained_and_linked():
     )
     text = _readable_text(value, _readable_projection(("LL-53", "LL-95")))
     for lesson in ("LL-53", "LL-95"):
-        assert ("- " + chr(96) + lesson + chr(96) + ":") in text
-        assert ("- " + chr(96) + lesson + chr(96) + " · **Possible code match:**") in text
+        assert ("#### 🧩 Lesson " + lesson + " · Code pattern") in text
+        assert ("**Code evidence:** The PR changes the function") in text
     assert len(text) < 5200
 
 
@@ -1683,7 +1684,7 @@ def test_card_no_lesson_result_has_accurate_readable_message(change, title, expl
         "retrieval_required": True, "notion_read_performed": True, **change,
     })
     text = _readable_text(value)
-    assert "### CKR6 · " + title in text
+    assert "CKR6 · " + title in text
     assert explanation in text
     assert "no-match" not in text
     assert "This result selects lessons" not in text
@@ -1705,7 +1706,7 @@ def test_card_no_match_proposal_does_not_claim_it_is_working_action():
 
 
 @pytest.mark.parametrize("alter", [
-    lambda s: s.replace("Why CKR6 selected it", "Why CKR6 ignored it"),
+    lambda s: s.replace("Lessons and match reasons", "Why CKR6 ignored it"),
     lambda s: s.replace("card-data:v4 ", "card-data:v3 "),
     lambda s: s.replace("Possible code match", "Verified compliance"),
     lambda s: s.replace("Issue #4190", "Issue #4100"),

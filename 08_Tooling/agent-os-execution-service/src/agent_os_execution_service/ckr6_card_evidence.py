@@ -175,13 +175,13 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     head = projection["head"]
     pr = projection["pr"]
     base = f"https://github.com/{repository}"
-    lines = [f"[PR #{pr} at commit `{head[:12]}`]({base}/pull/{pr}/commits/{head})."]
+    lines = [f"**Current change:** [PR #{pr}]({base}/pull/{pr}) · [Commit `{head[:12]}`]({base}/commit/{head})"]
     for lesson in lesson_ids:
         sources = projection["sources"].get(lesson, [])
         notion = [url for url in sources if _PUBLIC_NOTION.fullmatch(url)]
         github = [url for url in sources if _PUBLIC_SOURCE.fullmatch(url)]
         if notion:
-            lines.append(f"- `{lesson}` · [Open original lesson in Notion]({notion[0]}) (access required).")
+            lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
         else:
             lines.append(f"- `{lesson}` · Original lesson link was not verified.")
         if github:
@@ -202,8 +202,8 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
             kind = _KINDS[anchor["kind"]].lower()
             lines.append(
                 f"- `{lesson}` · **Possible code match:** The PR changes"
-                f" [line {line}]({changed_link}) inside the {kind} `{anchor['name']}`"
-                f" ([`{path}:{start}–{end}`]({link}))."
+                f" [Code line {line}]({changed_link}) inside the {kind} `{anchor['name']}`"
+                f" ([Code definition · {start}–{end}]({link}))."
                 " That matches a reviewed code-structure condition."
                 " **Review:** Compare this change with the lesson's guidance."
                 " A code match does not prove the lesson was followed."
