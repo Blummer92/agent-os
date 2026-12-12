@@ -125,7 +125,8 @@ def test_offline_source_to_provider_to_independent_proof_boundaries():
     in-memory fixture, not a Claude CLI / ChatGPT Coder receipt. The synthetic
     criterion verifier is deliberately test-only, never a production signer.
     """
-    page = notion_row(7, title="Verify a patch", next_time="Re-run the focused assertions.",
+    page = notion_row(7, title=TASK,
+                      next_time=f"{TASK}. Re-run the focused assertions.",
                       guardrail="Never omit the current-head readback.")
     # Use the stable Notion page-id URL; private guidance itself is never shown.
     page_id = page["id"].replace("-", "").lower()
