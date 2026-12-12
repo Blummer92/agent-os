@@ -176,31 +176,9 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             transport, pr=pr, head=head, issue=issue,
             request_id=request_id, task_hash=task_hash,
             selector_at=event_comment["created_at"])
-        decision = gate.run_gate(
-            reader=reader, repository=GITHUB_REPOSITORY,
-            issue_number=issue, pr_number=pr,
-            head_repository=GITHUB_REPOSITORY, head_branch=branch,
-            head_sha=head,
-        )
-        if (decision.admitted is not True or decision.operation != "issue-start"
-                or decision.status not in ("sufficient", "not-needed")
-                or decision.request_comment_id != request_id):
-            return {**blocked, "reason": decision.reason_code[:_MAX_REASON]}
-        # After reading CKR6 evidence, prove the PR's grant context and
-        # exact head have not moved. Re-evaluate latest comment population
-        # to prevent a newly blocked request rescuing an earlier admission.
-        if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
-            raise PrewriteBlocked("prewrite-pr-changed")
-        fresh = gate.run_gate(
-            reader=reader, repository=GITHUB_REPOSITORY,
-            issue_number=issue, pr_number=pr,
-            head_repository=GITHUB_REPOSITORY, head_branch=branch,
-            head_sha=head,
-        )
-        if (fresh.admitted is not True or fresh.operation != "issue-start"
-                or fresh.status not in ("sufficient", "not-needed")
-                or fresh.request_comment_id != request_id):
-            raise PrewriteBlocked("prewrite-ckr6-changed")
+        # One canonical gate read is sufficient when it is the LAST
+        # assessment, after independent producer proof and final currentness
+        # readbacks. Never reuse this receipt without a fresh downstream gate.
         verified_result_comment_id = verify_producer(
             transport, reader, thread=thread, kind=kind,
             request_id=request_id, request_created=request_at,
@@ -222,6 +200,20 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             selector_at=event_comment["created_at"],
         ) != (thread, kind, request_at, request_body):
             raise PrewriteBlocked("prewrite-request-changed")
+        # Re-read the complete CKR6 population exactly once, last: this
+        # includes the newest owner request, both issue/PR threads and the
+        # exact head observation. Producer verification and immutable selector
+        # checks above do not substitute for a late revocation check.
+        fresh = gate.run_gate(
+            reader=reader, repository=GITHUB_REPOSITORY,
+            issue_number=issue, pr_number=pr,
+            head_repository=GITHUB_REPOSITORY, head_branch=branch,
+            head_sha=head,
+        )
+        if (fresh.admitted is not True or fresh.operation != "issue-start"
+                or fresh.status not in ("sufficient", "not-needed")
+                or fresh.request_comment_id != request_id):
+            raise PrewriteBlocked("prewrite-ckr6-changed")
         return {**blocked, "admitted": True, "reason": "prewrite-ckr6-admitted",
                 "pr_number": pr, "head_sha": head,
                 "request_comment_id": fresh.request_comment_id,
