@@ -104,8 +104,11 @@ jobs:
             sources: "ckr_guidance_delivery.py ckr6_scheduler_dispatch.py"
             tests: "test_ckr6_guidance_delivery_verification.py test_ckr6_lesson_delivery_dispatch.py test_ckr6_launch_guidance.py"
           - lane: fulfillment
-            sources: "ckr6_lesson_fulfillment.py ckr6_fulfillment_ci.py"
-            tests: "test_ckr6_fulfillment_ci.py test_ckr6_lesson_lifecycle_simulation.py test_ckr6_production_e2e.py"
+            # This lane measures the pure, provider-independent fulfillment policy.
+            # ckr6_fulfillment_ci requires a canonical on-disk module path.
+            # Do not distort that security boundary in a mutation mirror.
+            sources: "ckr6_lesson_fulfillment.py"
+            tests: "test_ckr6_lesson_fulfillment.py test_ckr6_lesson_lifecycle_simulation.py"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -183,7 +186,17 @@ jobs:
           # test tree does not live at root tests/, so preserve it explicitly.
           cfg += "also_copy = " + arr([str(tests), str(base / "runtime_dependency_preflight.py"), str(base / "pyproject.toml"), str(base / "ckr6_policy"), "src", "pytest.ini", ".github", "scripts"]) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
-          cfg += "pytest_add_cli_args = " + arr(["-q"]) + "\n"
+          # A package-closure structural check needs the complete checkout.
+          # The canonical baseline runs it. Its hardcoded discovery is not valid
+          # inside this bounded mutmut mirror; retain every behavioral test.
+          mutation_args = ["-q"]
+          if os.environ["LANE"] == "card":
+              mutation_args += [
+                  "--deselect=" + str(tests / "test_ckr6_github_bridge.py")
+                  + "::test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"
+              ]
+          cfg += "pytest_add_cli_args = " + arr(mutation_args) + "\n"
+
           cfg += "debug = true\n"
           cfg += 'mutants_dir = ".mutants-' + os.environ["LANE"] + '"\n'
           cfg += "max_stack_depth = 8\n"
