@@ -1381,11 +1381,11 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
     def compare(old, new):
         assert (old, new) == (base, head)
         changed = "unrelated.py" if scenario == "unrelated" else path
-        patch = "@@ -1,2 +1,2 @@\\n def refresh():\\n-    return 0\\n+    return 1\\n"
+        patch = "@@ -1,2 +1,2 @@\n def refresh():\n-    return 0\n+    return 1\n"
         if scenario == "no-patch":
             patch = None
         elif scenario == "outside-edit":
-            patch = "@@ -4 +4 @@\\n-old\\n+new\\n"
+            patch = "@@ -4 +4 @@\n-old\n+new\n"
         return {"files": [{"filename": changed, "sha": blob, "status": "modified", "patch": patch}]}
 
     def read_contents(endpoint, params):
@@ -1467,11 +1467,11 @@ def test_v4_presentation_failure_preserves_original_machine_receipt(monkeypatch)
 
 
 @pytest.mark.parametrize(("patch", "expected"), [
-    ("@@ -1,2 +1,2 @@\\n def a():\\n-    return 0\\n+    return 1\\n", {2}),
-    ("@@ -1 +1 @@\\n-before\\n+after\\n", {1}),
-    ("@@ -1 +1,0 @@\\n-before\\n", set()),
-    ("@@ -1 +1 @@\\n-before\\n", set()),
-    ("@@ -1 +1 @@\\n+changed\\n", set()),
+    ("@@ -1,2 +1,2 @@\n def a():\n-    return 0\n+    return 1\n", {2}),
+    ("@@ -1 +1 @@\n-before\n+after\n", {1}),
+    ("@@ -1 +1,0 @@\n-before\n", set()),
+    ("@@ -1 +1 @@\n-before\n", set()),
+    ("@@ -1 +1 @@\n+changed\n", set()),
     (None, set()),
 ])
 def test_v4_only_complete_added_diff_lines_support_code_anchors(patch, expected):

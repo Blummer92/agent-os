@@ -27,14 +27,14 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 _LESSON = re.compile(r"LL-[1-9][0-9]{0,9}")
 _SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _KINDS = {"function_definition": "Function", "class_definition": "Class"}
-_PUBLIC_SOURCE = re.compile(r"https://github\\.com/Blummer92/agent-os/(?:issues|pull)/[1-9][0-9]{0,9}")
-_PUBLIC_NOTION = re.compile(r"https://www\\.notion\\.so/[0-9a-f]{32}")
+_PUBLIC_SOURCE = re.compile(r"https://github\.com/Blummer92/agent-os/(?:issues|pull)/[1-9][0-9]{0,9}")
+_PUBLIC_NOTION = re.compile(r"https://www\.notion\.so/[0-9a-f]{32}")
 _NOTION_PAGE_URL = re.compile(
-    r"https://(?:www\\.)?notion\\.so/(?:[A-Za-z0-9_-]{1,100}/)?"
+    r"https://(?:www\.)?notion\.so/(?:[A-Za-z0-9_-]{1,100}/)?"
     r"(?:[A-Za-z0-9_-]{1,100}-)?([0-9a-fA-F]{32})"
 )
 _NOTION_PAGE_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32}")
-_HUNK = re.compile(r"^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(?: .*)?$")
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$")
 
 
 def _original_notion_link(rows: object) -> str | None:
@@ -92,7 +92,7 @@ def _added_lines(patch: object) -> frozenset[int]:
             new_line += 1
             old_seen += 1
             new_seen += 1
-        elif line == r"\\ No newline at end of file":
+        elif line == r"\ No newline at end of file":
             continue
         else:
             return frozenset()
