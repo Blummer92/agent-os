@@ -433,3 +433,23 @@ def test_partial_selection_not_mistaken_for_authorization(status):
     report = build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
     assert report["ckr6"]["selected_lesson_ids"] == ["LL-10"]
     assert report["ckr6"]["selection_is_applicability_proof"] is False
+
+
+def test_rejected_candidate_review_state_is_explicit_and_not_admission():
+    event, result, diagnostics = fixture()
+    result["rejected_candidate_provenance"].append({
+        "lesson_id": "LL-11",
+        "source_revision": "2026-11-16T00:41:00.000Z",
+        "currentness": "stale",
+        "provenance": "canonical-github-ref-missing-or-rejected",
+    })
+    report = build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+    assert [entry["lesson_id"] for entry in report["candidate_provenance"]] == ["LL-10", "LL-11"]
+    assert all(entry["review_status"] == "unreviewed" for entry in report["candidate_provenance"])
+    assert all(set(entry) == {"lesson_id", "source_revision", "currentness", "provenance", "review_status"}
+               for entry in report["candidate_provenance"])
+    assert report["review_state"] == "requires-independent-exact-revision-review"
+    assert report["ckr6"]["selection_is_applicability_proof"] is False
+    assert report["execution_authorized"] is False
+    assert report["merge_authorized"] is False
+    assert report["notion_writes_authorized"] is False
