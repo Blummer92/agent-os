@@ -1183,3 +1183,42 @@ def test_result_card_shows_no_raw_provider_text_or_unvalidated_lesson_ids():
     assert "fake status" not in card
     assert "credential-looking-marker" not in card and "<details>bad</details>" not in card
     assert "- `LL-69`" in card
+
+
+@pytest.mark.parametrize(("switch", "expected"), [
+    (None, False),
+    ("", False),
+    ("true", False),
+    ("enabled; echo unexpected", False),
+    ("enabled", True),
+])
+def test_workflow_postback_card_is_explicit_and_default_off(tmp_path, switch, expected):
+    import subprocess
+    from textwrap import dedent
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    step = workflow.split("      - name: Post bounded CKR6 result to issue", 1)[1].split(
+        "      - name: Bind CKR6 result to exact producer and posted comment", 1,
+    )[0]
+    assert "AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}" in step
+    script = dedent(step.split("        run: |\n", 1)[1])
+    (tmp_path / "agent-os-ckr6").mkdir()
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "RUNNER_TEMP": str(tmp_path),
+        "AGENT_OS_EVENT": str(tmp_path / "event.json"),
+        "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
+        "GITHUB_API_URL": "https://api.github.com",
+    }
+    if switch is not None:
+        env["AGENT_OS_CKR6_RESULT_CARD"] = switch
+    # Exercise the real shell step, without running Python or calling GitHub.
+    subprocess.run(
+        ["bash", "-c", "python() { printf '%s\\n' \"$@\"; }\n" + script],
+        env=env, check=True, timeout=10,
+    )
+    args = (tmp_path / "agent-os-ckr6/postback.json").read_text().splitlines()
+    assert args[:4] == ["-m", "agent_os_execution_service.ckr6_github_bridge", "--phase", "postback"]
+    assert args.count("--result-card") == int(expected)
+    assert args[-2 - expected:] == ["--api-url", "https://api.github.com"] + (["--result-card"] if expected else [])
