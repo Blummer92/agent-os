@@ -961,11 +961,14 @@ class _ResultCommentTooLarge(ValueError):
     """The exact encoded result exceeds the postback byte budget."""
 
 
-_CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v1 "
+_CARD_PAYLOAD_PREFIXES = {
+    1: "<!-- agent-os-ckr6-card-data:v1 ",
+    2: "<!-- agent-os-ckr6-card-data:v2 ",
+}
 _CARD_PAYLOAD_SUFFIX = " -->"
 
 
-def _result_card(payload: Mapping[str, object]) -> str:
+def _result_card(payload: Mapping[str, object], *, version: int) -> str:
     """Display only bounded, public metadata; never interpolate lesson prose."""
     labels = {
         "sufficient": "Applicable guidance selected",
@@ -986,6 +989,8 @@ def _result_card(payload: Mapping[str, object]) -> str:
     request = "Request unavailable"
     if type(request_id) is int and request_id > 0:
         request = f"[Request #{request_id}](#issuecomment-{request_id})"
+    if version == 2 and payload.get("operation") in ("issue-start", "failed-repair"):
+        return _admission_card(payload, title=title, ids=ids, request=request)
     return "\n".join([
         f"### CKR6 · {title}",
         "",
@@ -1007,12 +1012,82 @@ def _result_card(payload: Mapping[str, object]) -> str:
     ])
 
 
-def _card_result_body(payload: Mapping[str, object], serialized: str) -> str:
+def _admission_card(
+    payload: Mapping[str, object], *, title: str, ids: list[str], request: str
+) -> str:
+    """A read-only selection result has no independent QA or worker-use evidence."""
+    reasons = {
+        "applicability-evidence-text-match": "Matched documented applicability evidence",
+    }
+    rows = payload.get("selected_lessons")
+    lesson_rows = rows[:MAX_HINTS] if isinstance(rows, list) else []
+    lesson_lines = []
+    for lesson_id in ids:
+        records = [
+            row for row in lesson_rows
+            if isinstance(row, dict) and row.get("lesson_id") == lesson_id
+        ]
+        codes = records[0].get("selection_reason_codes") if len(records) == 1 else None
+        labels = (
+            [label for code, label in reasons.items() if code in codes]
+            if isinstance(codes, list) else []
+        )
+        why = ", ".join(labels) or "No displayable selection reason recorded"
+        lesson_lines.append(f"- `{lesson_id}`: {why}.")
+
+    # These are context pointers, never a lesson's original source or code proof.
+    refs = payload.get("canonical_github_refs")
+    context = []
+    ref_pattern = rf"https://github\.com/{re.escape(GITHUB_REPOSITORY)}/(issues|pull)/([1-9][0-9]{{0,9}})"
+    if isinstance(refs, list):
+        for ref in refs[:MAX_HINTS]:
+            match = re.fullmatch(ref_pattern, ref) if isinstance(ref, str) else None
+            if match:
+                kind, number = match.groups()
+                caption = "Issue" if kind == "issues" else "PR"
+                line = f"- [{caption} #{number}]({ref})"
+                if line not in context:
+                    context.append(line)
+    return "\n".join([
+        f"### CKR6 · {title}",
+        "",
+        "**Before coding:** This is a lesson-selection result, not proof of delivery or use.",
+        "",
+        "<details>",
+        "<summary>Why CKR6 selected it</summary>",
+        "",
+        *(lesson_lines or ["No lesson was selected in this result."]),
+        "",
+        "</details>",
+        "",
+        "<details>",
+        "<summary>Where to look</summary>",
+        "",
+        request + ".",
+        *(context[:4] or ["No verified GitHub context link in this result."]),
+        "",
+        "These links are task context, not verified lesson-to-code links.",
+        "",
+        "</details>",
+        "",
+        "<details>",
+        "<summary>After coding · Independent QA</summary>",
+        "",
+        "QA evidence is not included in this admission result.",
+        "Exact code lines and lesson application require independent QA on the finished commit.",
+        "",
+        "</details>",
+    ])
+
+
+def _card_result_body(
+    payload: Mapping[str, object], serialized: str, *, version: int = 2,
+) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
     return (
-        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIX + encoded + _CARD_PAYLOAD_SUFFIX
-        + "\n\n" + _result_card(payload)
+        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIXES[version] + encoded
+        + _CARD_PAYLOAD_SUFFIX + "\n\n" + _result_card(payload, version=version)
     )
 
 
@@ -1056,14 +1131,17 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if not body.startswith(prefix):
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
-    is_card = serialized.startswith(_CARD_PAYLOAD_PREFIX)
-    if is_card:
+    card_version = next(
+        (version for version, marker in _CARD_PAYLOAD_PREFIXES.items() if serialized.startswith(marker)),
+        None,
+    )
+    if card_version is not None:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+        encoded = data_line[len(_CARD_PAYLOAD_PREFIXES[card_version]):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
         except ValueError as exc:
@@ -1078,7 +1156,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
             raise ValueError("CKR6 result payload must be canonical compact JSON")
     except RecursionError:
         raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
-    if is_card and _card_result_body(payload, serialized) != body:
+    if card_version is not None and _card_result_body(payload, serialized, version=card_version) != body:
         raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 

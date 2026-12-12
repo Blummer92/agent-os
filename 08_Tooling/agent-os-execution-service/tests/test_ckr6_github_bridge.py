@@ -1147,22 +1147,32 @@ def test_failed_repair_activation_rejects_missing_or_cross_attempt_identity(monk
         bridge.execute_envelope(envelope, retrieval_required=True)
 
 
-def test_result_card_hides_json_and_keeps_the_same_receipt():
-    result = {**_result(), "status": "sufficient", "selected_lesson_ids": ["LL-69"]}
+def test_result_card_separates_admission_and_later_qa_without_changing_receipt():
+    result = {
+        **_result(), "status": "sufficient", "selected_lesson_ids": ["LL-69"],
+        "selected_lessons": [{
+            "lesson_id": "LL-69",
+            "selection_reason_codes": ["applicability-evidence-text-match"],
+        }],
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/pull/4308"],
+    }
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    parsed = bridge.parse_ckr6_result_comment(legacy)
+    prior_card = bridge._card_result_body(parsed, legacy.split("\n", 1)[1], version=1)
     card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
-    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
-    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- ")
+    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(prior_card) == parsed
+    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v2 ")
     assert '"request_comment_id"' not in card
-    assert "<summary>Lessons</summary>" in card
-    assert "<summary>Evidence</summary>" in card
-    assert "- `LL-69`" in card
-    assert "Selection alone does not verify delivery or use." in card
+    assert "<summary>Why CKR6 selected it</summary>" in card
+    assert "- `LL-69`: Matched documented applicability evidence." in card
+    assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in card
+    assert "<summary>After coding · Independent QA</summary>" in card
+    assert "QA evidence is not included in this admission result." in card
 
 
 @pytest.mark.parametrize("edit", [
     lambda card: card.replace("Applicable guidance selected", "Gate passed"),
-    lambda card: card.replace("card-data:v1 ", "card-data:v1 !"),
+    lambda card: card.replace("card-data:v2 ", "card-data:v2 !"),
     lambda card: card + "\nUntrusted linked text",
 ])
 def test_result_card_parser_rejects_changed_presentation_or_hidden_data(edit):
@@ -1178,11 +1188,18 @@ def test_result_card_shows_no_raw_provider_text_or_unvalidated_lesson_ids():
         **_result(), "status": "<script>fake status</script>",
         "reason_codes": ["credential-looking-marker"],
         "selected_lesson_ids": ["<details>bad</details>", "LL-69"],
+        "canonical_github_refs": [
+            "https://github.com/Blummer92/agent-os/blob/deadbeef/private.py#L2",
+            "https://github.com/untrusted/source/pull/22",
+            "https://github.com/Blummer92/agent-os/issues/4190",
+        ],
     }
     card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
     assert "fake status" not in card
     assert "credential-looking-marker" not in card and "<details>bad</details>" not in card
     assert "- `LL-69`" in card
+    assert "private.py" not in card and "untrusted/source" not in card
+    assert "[Issue #4190]" in card
 
 
 @pytest.mark.parametrize(("switch", "expected"), [
@@ -1222,3 +1239,25 @@ def test_workflow_postback_card_is_explicit_and_default_off(tmp_path, switch, ex
     assert args[:4] == ["-m", "agent_os_execution_service.ckr6_github_bridge", "--phase", "postback"]
     assert args.count("--result-card") == int(expected)
     assert args[-2 - expected:] == ["--api-url", "https://api.github.com"] + (["--result-card"] if expected else [])
+
+
+def test_admission_card_does_not_require_qa_or_expose_raw_reason_text():
+    result = {
+        **_result(), "operation": "failed-repair", "status": "sufficient",
+        "selected_lesson_ids": ["LL-69"], "selected_lessons": [{
+            "lesson_id": "LL-69", "selection_reason_codes": ["<em>do not display</em>"],
+        }],
+    }
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card)["status"] == "sufficient"
+    assert "No displayable selection reason recorded" in card
+    assert "<em>do not display</em>" not in card
+    assert "QA evidence is not included in this admission result." in card
+
+
+def test_learning_proposal_card_does_not_claim_a_coding_admission():
+    result = {**_result(), "operation": "lesson-candidate"}
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card)["operation"] == "lesson-candidate"
+    assert "Before coding" not in card
+    assert "After coding" not in card
