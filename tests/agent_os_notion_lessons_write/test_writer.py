@@ -249,6 +249,79 @@ class WriterTests(unittest.TestCase):
             self.assertEqual(client.page["properties"][name], value)
         self.assertEqual(result["revision"], "2026-10-08T21:00:00.000Z")
 
+    def test_notion_system_edit_metadata_does_not_hide_a_persisted_update(self):
+        initial = page()
+        initial["properties"]["Last Edited"] = {
+            "type": "last_edited_time", "last_edited_time": REVISION,
+        }
+        initial["properties"]["Last Edited By"] = {
+            "type": "last_edited_by", "last_edited_by": {"object": "user", "id": "before"},
+        }
+
+        class SystemEditClient(Client):
+            def update(self, page_id, intended):
+                receipt = super().update(page_id, intended)
+                self.page["properties"]["Last Edited"]["last_edited_time"] = "2026-10-08T21:00:00.000Z"
+                self.page["properties"]["Last Edited By"]["last_edited_by"] = {
+                    "object": "user", "id": "after",
+                }
+                return receipt
+
+        client = SystemEditClient(initial)
+        written = execute(update_request(), client)
+        self.assertEqual((written["status"], written["reason_code"]),
+                         ("persisted", "exact-canonical-readback-confirmed"))
+        self.assertTrue(written["readback_verified"])
+        self.assertEqual(client.calls.count("write"), 1)
+
+        from scripts.agent_os_notion_lessons_write.verify_live_write import verify_persisted_write
+        checked = verify_persisted_write(written, lambda _request_id: client,
+                                         expected_request_id=UPDATE)
+        self.assertEqual(checked["status"], "verified-current-state")
+        self.assertTrue(checked["persisted_state_verified"])
+
+    def test_notion_system_edit_exception_never_masks_user_property_drift(self):
+        initial = page()
+        initial["properties"]["Last Edited"] = {
+            "type": "last_edited_time", "last_edited_time": REVISION,
+        }
+
+        class DriftClient(Client):
+            def update(self, page_id, intended):
+                receipt = super().update(page_id, intended)
+                self.page["properties"]["Last Edited"]["last_edited_time"] = "2026-10-08T21:00:00.000Z"
+                self.page["properties"]["Status"] = {
+                    "type": "select", "select": {"name": "Applied"},
+                }
+                return receipt
+
+        client = DriftClient(initial)
+        written = execute(update_request(), client)
+        self.assertEqual((written["status"], written["reason_code"]),
+                         ("uncertain", "non-routine-property-changed"))
+        self.assertFalse(written["readback_verified"])
+        self.assertEqual(client.calls.count("write"), 1)
+
+    def test_notion_system_field_type_drift_remains_a_conflict(self):
+        initial = page()
+        initial["properties"]["Last Edited"] = {
+            "type": "last_edited_time", "last_edited_time": REVISION,
+        }
+
+        class TypeDriftClient(Client):
+            def update(self, page_id, intended):
+                receipt = super().update(page_id, intended)
+                self.page["properties"]["Last Edited"] = {
+                    "type": "rich_text", "rich_text": [],
+                }
+                return receipt
+
+        client = TypeDriftClient(initial)
+        written = execute(update_request(), client)
+        self.assertEqual((written["status"], written["reason_code"]),
+                         ("uncertain", "non-routine-property-changed"))
+        self.assertEqual(client.calls.count("write"), 1)
+
     def test_identical_update_is_unchanged_without_revision_dependence(self):
         metadata = dict(lesson_for(UPDATE))
         client = Client(page(metadata=metadata))
