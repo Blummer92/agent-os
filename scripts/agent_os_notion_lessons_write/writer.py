@@ -594,15 +594,22 @@ def _page_state(page: Mapping) -> tuple:
 _SERVER_DERIVED_TYPES = frozenset({"last_edited_time", "last_edited_by", "formula", "rollup"})
 
 
-def _routine_comparable(page: Mapping, lesson: Mapping) -> dict:
-    """Refuse changes to any non-reviewed writable property."""
-    return {
-        key: value for key, value in page["properties"].items()
-        if key not in lesson
-        and not (isinstance(value, Mapping)
-                 and value.get("type") in _SERVER_DERIVED_TYPES)
-    }
-
+def _routine_properties_unchanged(before: Mapping, after: Mapping, lesson: Mapping) -> bool:
+    """Allow derived-value recalculation, never a property identity/type change."""
+    old = {key: value for key, value in before["properties"].items() if key not in lesson}
+    new = {key: value for key, value in after["properties"].items() if key not in lesson}
+    if old.keys() != new.keys():
+        return False
+    for key, previous in old.items():
+        current = new[key]
+        if (isinstance(previous, Mapping) and isinstance(current, Mapping)
+                and previous.get("type") in _SERVER_DERIVED_TYPES
+                and current.get("type") == previous.get("type")
+                and current.get("id") == previous.get("id")):
+            continue
+        if current != previous:
+            return False
+    return True
 
 
 def execute(request: AdmittedRequest, client) -> dict:
@@ -777,9 +784,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                 result.update(reason_code="canonical-reader-contract-invalid")
                 return result
         if existing is not None:
-            before = _routine_comparable(existing, lesson)
-            after = _routine_comparable(readback, lesson)
-            if before != after:
+            if not _routine_properties_unchanged(existing, readback, lesson):
                 result.update(reason_code="non-routine-property-changed")
                 return result
         result.update(status="persisted", reason_code="exact-canonical-readback-confirmed",
