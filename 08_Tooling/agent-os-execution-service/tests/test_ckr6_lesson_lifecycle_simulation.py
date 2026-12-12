@@ -14,12 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+from agent_os_execution_service import ckr6_card_evidence, ckr6_scheduler_dispatch as dispatch
 from agent_os_execution_service.ckr6_lesson_fulfillment import (
-    LandingSubject, LookupEvidence, check_lesson_fulfillment,
+    ApprovedCriterion, CriterionProof, LandingSubject, LookupEvidence,
+    RequirementPlan, check_lesson_fulfillment,
 )
 from agent_os_execution_service.ckr_guidance_delivery import (
-    LAUNCH_BOUND, PROVIDER_RECEIVED, SelectedLesson, advisory_context, resolve_guidance, verify_launch_guidance,
+    LAUNCH_BOUND, PROVIDER_RECEIVED, SelectedLesson, advisory_context, resolve_guidance,
+    verify_guidance_delivery, verify_launch_guidance,
 )
 from workflow_scheduler.models import TaskStatus
 
@@ -114,3 +116,73 @@ def test_full_offline_lifecycle_from_no_lesson_to_later_launch_with_the_new_guid
 def test_the_default_policy_file_still_approves_no_lesson_criteria():
     policy = next(Path(__file__).resolve().parents[1].rglob("lesson_requirements.json"))
     assert json.loads(policy.read_text()) == {"version": 1, "lessons": {}}
+
+
+def test_offline_source_to_provider_to_independent_proof_boundaries():
+    """#4310: one fixture across all four seams; never accepted as live Coder evidence.
+
+    The provider observation is independent of the gateway trace, but is an
+    in-memory fixture, not a Claude CLI / ChatGPT Coder receipt. The synthetic
+    criterion verifier is deliberately test-only, never a production signer.
+    """
+    page = notion_row(7, title="Verify a patch", next_time="Re-run the focused assertions.",
+                      guardrail="Never omit the current-head readback.")
+    # Use the stable Notion page-id URL; private guidance itself is never shown.
+    page_id = page["id"].replace("-", "").lower()
+    page["url"] = f"https://www.notion.so/Verify-a-patch-{page_id}"
+    canonical = ckr6_card_evidence._original_notion_link([page])
+    assert canonical == f"https://www.notion.so/{page_id}"
+    assert ckr6_card_evidence._original_notion_link([{**page, "url": "https://example.com/notion"}]) is None
+    assert ckr6_card_evidence._original_notion_link([{**page, "id": "f" * 32}]) is None
+
+    outcome, provider_prompts = retrieve([page], RELATED)
+    assert outcome.admitted is True and len(provider_prompts) == 1
+    selected = tuple(SelectedLesson(*identity) for identity in selection_for([page]))
+    guidance = resolve_guidance(selected, selected_reader([page]))
+    claims = [event for event in outcome.trace if event.get("event") == "advisory-guidance-composed"]
+    assert len(claims) == 1
+    assert verify_guidance_delivery(claims[0], provider_prompts, guidance) is None
+    assert verify_guidance_delivery(claims[0], [], guidance) == "context-not-delivered"
+    assert verify_guidance_delivery(claims[0], provider_prompts * 2, guidance) == "context-delivered-more-than-once"
+    assert "Never omit the current-head readback." in provider_prompts[0]
+
+    # A valid public card can point to this source but not reveal its guidance.
+    projection = {
+        "pr": 4255, "issue": 4026, "head": "b" * 40, "base": "a" * 40,
+        "request": 99, "sources": {"LL-7": [canonical]}, "anchors": [],
+    }
+    locations = "\n".join(ckr6_card_evidence.render_locations(
+        "Blummer92/agent-os", projection, ["LL-7"]))
+    assert f"[Lesson LL-7 · Notion]({canonical})" in locations
+    assert "Re-run the focused assertions." not in locations
+    assert "Code line" not in locations  # no reviewed definition match: do not guess
+
+    subject = LandingSubject("Blummer92/agent-os", (4026,), 4255, "b" * 40, "task-2")
+    lookup = LookupEvidence(subject, 99, "c" * 64, selected)
+    criterion = ApprovedCriterion("current-head-tests", "d" * 64)
+    plan = RequirementPlan(selected[0], (criterion,))
+    # The registered production adapter has no authenticated producer record or
+    # owner-approved plan. Missing either MUST keep the landing check red.
+    missing_producer = check_lesson_fulfillment(
+        subject, read_complete_lookup=lambda _: lookup,
+        read_approved_requirements=lambda _: plan, verify_criterion=lambda *_: None)
+    assert missing_producer.passed is False
+    assert missing_producer.reason == "criterion-not-independently-verified"
+
+    # An explicit synthetic trusted CI port exercises the positive semantics;
+    # this is NOT production evidence of applying a lesson.
+    proof = CriterionProof(lookup, selected[0], criterion, 101, 1, 102, 103, "e" * 64)
+    verified = check_lesson_fulfillment(
+        subject, read_complete_lookup=lambda _: lookup,
+        read_approved_requirements=lambda _: plan, verify_criterion=lambda *_: proof)
+    assert verified.passed is True
+    assert verified.reason == "all-criteria-independently-verified"
+    assert verified.proofs == (proof,)
+    changed_head = LandingSubject(subject.repository, subject.linked_issue_numbers,
+                                  subject.pr_number, "f" * 40, subject.task_id)
+    stale = check_lesson_fulfillment(
+        changed_head, read_complete_lookup=lambda _: lookup,
+        read_approved_requirements=lambda _: plan,
+        verify_criterion=lambda *_: pytest.fail("stale head reached proof lookup"))
+    assert stale.passed is False and stale.reason == "lookup-not-current"
+
