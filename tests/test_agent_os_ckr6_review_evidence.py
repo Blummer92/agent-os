@@ -373,3 +373,63 @@ def test_incomplete_retrieval_does_not_report_an_evaluated_selection_basis(basis
     assert report["retrieval"]["selection_basis"] == "not-evaluated"
     assert report["retrieval"]["incomplete_reason_code"] == "repeated-cursor"
     assert report["source"]["request_run_artifact_association"] == "supplied-unverified"
+
+
+@pytest.mark.parametrize("payload", [
+    '{"repository":"Blummer92/agent-os","repository":"other"}',
+    '{"outer":{"issue_number":1,"issue_number":2}}',
+    '{"status":NaN}',
+])
+def test_ambiguous_json_refused(tmp_path, payload):
+    path = tmp_path / "ambiguous.json"
+    path.write_text(payload, encoding="utf-8")
+    with pytest.raises(ValueError):
+        _load(path)
+
+
+@pytest.mark.parametrize("change", [
+    {"terminal_query_bucket": ["workspace"]},
+    {"terminal_query_bucket": "PRIVATE"},
+    {"terminal_page_row_count_bucket": "0-24"},
+    {"terminal_query_bucket": "workspace", "terminal_page_row_count_bucket": "0-24"},
+    {"terminal_query_bucket": "workspace", "terminal_page_row_count_bucket": "0-24",
+     "terminal_page_has_more": "false", "terminal_page_cursor_present": "yes"},
+])
+def test_invalid_terminal_diagnostics_refused(change):
+    event, result, diagnostics = fixture()
+    diagnostics.update(change)
+    with pytest.raises(ValueError, match="^diagnostic-terminal"):
+        build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+
+
+def test_valid_terminal_page_signature_stays_observational():
+    event, result, diagnostics = fixture()
+    diagnostics.update(incomplete_reason_code="missing-cursor", terminal_query_bucket="workspace",
+                       terminal_page_row_count_bucket="100", terminal_page_has_more="true",
+                       terminal_page_cursor_present=False)
+    report = build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+    assert report["retrieval"]["available"] is True
+    assert report["retrieval"]["incomplete_reason_code"] == "missing-cursor"
+    assert report["merge_authorized"] is False
+
+
+@pytest.mark.parametrize("selected,status", [
+    (["LL-10", "LL-10"], "sufficient"),
+    (["LL-10"], "not-needed"),
+    (["LL-10"], "rejected"),
+    (["LL-10"], "unavailable-safe-fallback"),
+])
+def test_invalid_selected_lesson_status_refused(selected, status):
+    event, result, diagnostics = fixture()
+    result.update(selected_lesson_ids=selected, status=status)
+    with pytest.raises(ValueError, match="^(selected-ids-duplicate|status-selection-conflict)$"):
+        build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+
+
+@pytest.mark.parametrize("status", ["insufficient", "manual-review", "sufficient"])
+def test_partial_selection_not_mistaken_for_authorization(status):
+    event, result, diagnostics = fixture()
+    result.update(selected_lesson_ids=["LL-10"], status=status)
+    report = build_review_evidence(event, result, diagnostics, run_id=1, run_attempt=1)
+    assert report["ckr6"]["selected_lesson_ids"] == ["LL-10"]
+    assert report["ckr6"]["selection_is_applicability_proof"] is False
