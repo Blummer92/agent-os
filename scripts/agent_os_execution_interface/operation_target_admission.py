@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
+from .repository_identity import validate_repository_issue
+
 
 class LifecycleOperation(str, Enum):
     CLOSE_ISSUE = "close-issue"
@@ -55,10 +57,7 @@ def evaluate_operation_target_admission(
     capable_alternative_available: bool,
 ) -> OperationTargetAdmission:
     """Fail closed unless the selected operation is current, typed, and capable."""
-    if type(repository) is not str or "/" not in repository or not repository.strip():
-        raise ValueError("repository must be non-empty owner/name text")
-    if type(target_number) is not int or target_number < 1:
-        raise ValueError("target_number must be a positive built-in integer")
+    validate_repository_issue(repository, target_number)
     if type(operation) is not LifecycleOperation:
         raise TypeError("operation must be an exact LifecycleOperation")
     if type(selected_target_kind) is not TargetKind:

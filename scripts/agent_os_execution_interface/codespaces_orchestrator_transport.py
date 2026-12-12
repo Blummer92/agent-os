@@ -460,35 +460,43 @@ def _failure(
 
 def default_list_candidates() -> tuple[CodespaceCandidate, ...]:
     """List Codespaces for the repository via the gh CLI. Network I/O."""
+    # Use one bounded page and refuse incomplete population evidence. The
+    # historical --paginate call could silently select from a partial response.
     completed = subprocess.run(
-        ("gh", "api", f"repos/{REPOSITORY}/codespaces", "--paginate"),
+        ("gh", "api", "-H", "Accept: application/vnd.github+json",
+         f"/repos/{REPOSITORY}/codespaces?per_page=100"),
         check=False,
         capture_output=True,
         text=True,
         timeout=60,
     )
     if completed.returncode != 0:
-        raise RuntimeError(f"gh api codespaces failed: {completed.stderr[-500:]}")
+        raise RuntimeError("gh api codespaces unavailable")
     try:
-        payload = json.loads(completed.stdout or "{}")
-    except json.JSONDecodeError as exc:
+        payload = json.loads(completed.stdout)
+    except (TypeError, ValueError) as exc:
         raise RuntimeError("gh api codespaces returned invalid JSON") from exc
-    items = payload.get("codespaces", [])
+    if type(payload) is not dict:
+        raise RuntimeError("codespaces listing must be an object")
+    items = payload.get("codespaces")
+    count = payload.get("total_count")
+    if (type(items) is not list or type(count) is not int
+            or count != len(items) or count > 100):
+        raise RuntimeError("codespaces population incomplete or malformed")
     candidates: list[CodespaceCandidate] = []
     for item in items:
+        if (type(item) is not dict or type(item.get("repository")) is not dict
+                or type(item.get("owner")) is not dict):
+            raise RuntimeError("codespaces candidate evidence malformed")
         try:
-            candidates.append(
-                CodespaceCandidate(
-                    name=str(item["name"]),
-                    state=str(item["state"]),
-                    repository_full_name=str(
-                        (item.get("repository") or {}).get("full_name", "")
-                    ),
-                    owner_login=str((item.get("owner") or {}).get("login", "")),
-                )
-            )
-        except (KeyError, TypeError, ValueError):
-            continue
+            candidates.append(CodespaceCandidate(
+                name=item["name"],
+                state=item["state"],
+                repository_full_name=item["repository"]["full_name"],
+                owner_login=item["owner"]["login"],
+            ))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RuntimeError("codespaces candidate evidence malformed") from exc
     return tuple(candidates)
 
 
