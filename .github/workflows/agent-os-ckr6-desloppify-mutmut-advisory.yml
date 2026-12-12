@@ -65,16 +65,36 @@ jobs:
                   )
                   if not fixture:
                       continue
-                  # An absence of a literal reference is a review candidate only.
-                  references = []
-                  for other, other_text in text.items():
-                      if other == file:
-                          continue
-                      if node.name in other_text:
-                          references.append(other)
+                  # A pytest fixture can be consumed by tests in its own
+                  # module, or automatically via @pytest.fixture(autouse=True).
+                  # Absence of a cross-file text hit is NOT evidence of dead code.
+                  autouse = any(
+                      isinstance(d, ast.Call)
+                      and any(kw.arg == "autouse"
+                              and isinstance(kw.value, ast.Constant)
+                              and kw.value.value is True for kw in d.keywords)
+                      for d in node.decorator_list
+                      if isinstance(d, ast.Call)
+                  )
+                  in_module_consumers = sum(
+                      1 for consumer in ast.walk(tree)
+                      if isinstance(consumer, (ast.FunctionDef, ast.AsyncFunctionDef))
+                      and consumer is not node
+                      and any(a.arg == node.name for a in (
+                          consumer.args.posonlyargs + consumer.args.args
+                          + consumer.args.kwonlyargs))
+                  )
+                  references = [
+                      other for other, other_text in text.items()
+                      if other != file and node.name in other_text
+                  ]
                   defs.append({"path": file, "line": node.lineno, "name": node.name,
+                               "autouse": autouse,
+                               "same_file_signature_consumers": in_module_consumers,
                                "referenced_in_other_test_files": len(references),
-                               "candidate_for_manual_review": not references})
+                               "candidate_for_manual_review": not (
+                                   autouse or in_module_consumers or references),
+                               "deletion_verified": False})
           out = Path("fixture-inventory.json")
           out.write_text(json.dumps({"files_scanned": len(tests), "fixtures": defs},
                                     indent=2), encoding="utf-8")
