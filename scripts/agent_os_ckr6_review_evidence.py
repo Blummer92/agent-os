@@ -59,9 +59,13 @@ NO_MATCH_ROW_COUNTERS = (
 NO_MATCH_COUNTERS = (*NO_MATCH_ROW_COUNTERS, "miss_library_hints_not_named")
 # Finite producer-owned terminal diagnostic vocabulary (CKR6 GitHub bridge).
 # This standalone offline intake must not import the hosted bridge or its providers.
+# Mirror the finite CKR6 bridge vocabulary without importing hosted providers.
 TERMINAL_QUERY_BUCKETS = frozenset({
     "unobserved", "broad-or", "workspace", "title-fallback", "known-reference",
-    "area:Agent OS", "area:CI/CD", "area:Testing",
+    *(f"area:{area}" for area in ["Curriculum","Automation","Dashboard","Governance","Documentation","Testing"]),
+    *(f"type:{kind}" for kind in ["Mistake","QA feedback","Testing lesson","Deployment lesson","Scope/permission lesson","Trigger lesson"]),
+    *(f"area:{area}/type:{kind}" for area in ["Curriculum","Automation","Dashboard","Governance","Documentation","Testing"]
+      for kind in ["Mistake","QA feedback","Testing lesson","Deployment lesson","Scope/permission lesson","Trigger lesson"]),
 })
 TERMINAL_PAGE_ROW_BUCKETS = frozenset({
     "0-24", "25", "over-25", "0-99", "100", "over-100", "unobserved",
