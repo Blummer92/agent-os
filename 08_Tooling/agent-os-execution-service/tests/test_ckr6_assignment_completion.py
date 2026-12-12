@@ -91,6 +91,36 @@ def test_after_coding_happy_path_and_verdicts(ctx):
     assert (step.state, step.reason) == ("qa-pending", "learning-qa-evidence-unavailable")
 
 
+def test_verified_autonomous_zero_selection_reaches_post_qa_ckr5(ctx):
+    """Use the authenticated head proof, never an arbitrary worker assertion."""
+    from agent_os_execution_service.ckr6_production.autonomous_aggregate import AggregateReceipt
+
+    observed = []
+    ctx.completion._host = SimpleNamespace(after_verified_qa=lambda metadata, **kwargs: (
+        observed.append((metadata, kwargs)) or "learning-outcome-recorded"))
+    proof = AggregateReceipt(
+        repository=REPO, pr_number=PR, head_sha=B,
+        producer_run_id="123", receipt_digest="d" * 64,
+        status="not-needed", task_approval_id="owner-record",
+        issue_number=ISSUE, result_digest="e" * 64)
+    step = ctx.completion.after_coding(ASSIGNMENT, proof)
+    assert step.state == "awaiting-governed-merge"
+    assert len(observed) == 1
+    assert observed[0][1]["expected_outcome"] == ctx.qa
+    assert observed[0][1]["trusted_head_proof"] is proof
+
+    proof_with_lessons = mod.AggregateReceipt(
+        repository=REPO, pr_number=PR, head_sha=B,
+        producer_run_id="124", receipt_digest="f" * 64,
+        status="sufficient", task_approval_id="owner-record",
+        issue_number=ISSUE, result_digest="1" * 64,
+        selection=(("LL-7", "revision", "a" * 64),),
+        selected_lesson_ids=("LL-7",))
+    step = ctx.completion.after_coding(ASSIGNMENT, proof_with_lessons)
+    assert step.state == "awaiting-governed-merge"
+    assert "trusted_head_proof" not in observed[1][1]
+
+
 @pytest.mark.parametrize("learning", [
     "learning-intake-unavailable", "learning-host-disabled",
     "learning-evidence-changed", "learning-preflight-binding-invalid",
