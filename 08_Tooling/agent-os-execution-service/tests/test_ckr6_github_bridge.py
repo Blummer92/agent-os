@@ -1528,11 +1528,33 @@ def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
 
 
 def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
-    """Preserve baseline default-off execution while validating the opted-in read-only path.
+    """Baseline invariant: opt-in card wiring leaves the default execution path intact.
 
-    The original test identity remains valid for the unchanged runtime-install
-    and zero-read boundaries. An enabled read is separately covered below.
+    #4310 deliberately changes the opt-in read phase, superseding #4190's
+    former postback-only restriction. Default-off and zero-read are unchanged.
     """
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow_text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(workflow_text)
+    steps = workflow["jobs"]["execute"]["steps"]
+    install = workflow_text.split("      - name: Install existing Agent OS runtime", 1)[1].split(
+        "      - name: Prepare optional code anchors without lesson credentials", 1
+    )[0]
+    zero_read = next(step for step in steps if step["name"] == "Execute zero-read CKR6 request")
+    read = next(step for step in steps if step["name"] == "Execute read-only Lessons Learned CKR6 request")
+
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in install
+    assert "requirements-ast-grep-advisory" not in install
+    assert "--card-evidence" not in zero_read["run"]
+    assert not zero_read.get("env", {}).get("AGENT_OS_CKR6_RESULT_CARD")
+    assert "evidence=()" in read["run"]
+    assert 'if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then' in read["run"]
+    assert ' "${evidence[@]}"' in read["run"]
+
+def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret_free():
+    """#4310: validate native installer isolation and opted-in read-only evidence."""
     import yaml
 
     root = Path(__file__).resolve().parents[3]
