@@ -81,6 +81,31 @@ def _artifact_receipt(download: Callable[[str], bytes], artifact_id: int) -> dic
     return receipt
 
 
+def _ingress_job_state(fetch_json: Callable[[str], object], run_id: int) -> str:
+    """Separate an expected skipped ingress from a started job missing evidence.
+
+    The run's overall conclusion cannot establish whether this conditional job
+    ran. Jobs are separately returned by GitHub, not supplied by the receipt.
+    Unknown/truncated inventories are blockers, never successful exclusions.
+    """
+    response = fetch_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/jobs?per_page=100")
+    if (type(response) is not dict or type(response.get("jobs")) is not list
+            or type(response.get("total_count")) is not int
+            or response["total_count"] != len(response["jobs"])
+            or len(response["jobs"]) > PAGE_SIZE):
+        return "unknown"
+    jobs = [x for x in response["jobs"] if type(x) is dict
+            and x.get("name") == "Validate and transport bounded Agent OS invocation"]
+    if len(jobs) != 1 or jobs[0].get("status") != "completed":
+        return "unknown"
+    conclusion = jobs[0].get("conclusion")
+    if conclusion == "skipped":
+        return "skipped"
+    if conclusion in {"success", "failure", "cancelled", "timed_out", "neutral", "action_required"}:
+        return "started"
+    return "unknown"
+
+
 def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes],
             *, now: datetime) -> dict:
     if now.tzinfo is None:
@@ -92,6 +117,7 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
     )
     issue_cache: dict[int, object] = {}
     selected: list[dict] = []
+    edited_source_comments = 0
     for row in comments:
         author = row.get("user")
         if not isinstance(author, dict) or author.get("login") != "Blummer92":
@@ -102,6 +128,10 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
         operation = OP.match(body)
         if operation is None or operation.group(1) not in OPERATIONS:
             continue
+        # GitHub's present-day comment body is mutable. Do not silently treat
+        # edited command text as immutable source evidence.
+        if _timestamp(row.get("updated_at")) != _timestamp(row.get("created_at")):
+            edited_source_comments += 1
         url = row.get("issue_url")
         match = ISSUE_URL.fullmatch(url) if type(url) is str else None
         if match is None or type(row.get("id")) is not int or row["id"] <= 0:
@@ -128,6 +158,9 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
     known = {(x["issue_number"], x["comment_id"], x["operation"]) for x in selected}
     observed: list[dict] = []
     missing_artifacts: list[int] = []
+    skipped_non_ingress_runs: list[int] = []
+    unknown_run_ids: list[int] = []
+    unmatched_receipt_runs: list[int] = []
     for run in runs:
         run_id, attempt = run.get("id"), run.get("run_attempt")
         if (type(run_id) is not int or run_id <= 0
@@ -146,13 +179,27 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
                      and a.get("expired") is False and type(a.get("id")) is int]
         if len(artifacts) > 1:
             raise ValueError("duplicate-provider-artifact")
+        job_state = _ingress_job_state(fetch_json, run_id)
         if not artifacts:
-            missing_artifacts.append(run_id)
+            if job_state == "skipped":
+                skipped_non_ingress_runs.append(run_id)
+            elif job_state == "started":
+                missing_artifacts.append(run_id)
+            else:
+                unknown_run_ids.append(run_id)
+            continue
+        if job_state != "started":
+            # Even an apparent receipt cannot certify a skipped or unknown job.
+            unknown_run_ids.append(run_id)
             continue
         receipt = _artifact_receipt(download, artifacts[0]["id"])
         identity = (receipt.get("issue_number"), receipt.get("comment_id"),
                     receipt.get("operation"))
         if identity not in known:
+            # Covers deleted commands and edits to different or non-command
+            # text. A historic receipt may not disappear from the audit just
+            # because the mutable live comment no longer matches it.
+            unmatched_receipt_runs.append(run_id)
             continue
         observed.append(dict(repository=REPOSITORY, event="issue_comment",
                              operation=identity[2], run_id=run_id,
@@ -162,6 +209,10 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
                 window_hours=WINDOW_HOURS, comments_considered=len(comments),
                 source_commands=len(selected), source_runs=len(runs),
                 missing_artifact_runs=len(missing_artifacts),
+                skipped_non_ingress_runs=len(skipped_non_ingress_runs),
+                unknown_run_count=len(unknown_run_ids),
+                unmatched_receipt_runs=len(unmatched_receipt_runs),
+                edited_source_comments=edited_source_comments,
                 findings=findings, external_writes=0, auto_retries=0)
 
 
@@ -214,8 +265,13 @@ def main(argv: list[str] | None = None) -> int:
         "no-started-run-receipt", "duplicate-or-replayed-attempt",
         "receipt-invalid-or-incomplete") for x in outcome["findings"])
     print(json.dumps({"commands": outcome["source_commands"], "gaps": gaps,
-                      "unbound_runs": outcome["missing_artifact_runs"]}))
-    return 1 if gaps or outcome["missing_artifact_runs"] else 0
+                      "unbound_runs": outcome["missing_artifact_runs"],
+                      "unknown_runs": outcome["unknown_run_count"],
+                      "unmatched_receipts": outcome["unmatched_receipt_runs"],
+                      "edited_commands": outcome["edited_source_comments"]}))
+    return 1 if any((gaps, outcome["missing_artifact_runs"],
+                     outcome["unknown_run_count"], outcome["unmatched_receipt_runs"],
+                     outcome["edited_source_comments"])) else 0
 
 
 if __name__ == "__main__":
