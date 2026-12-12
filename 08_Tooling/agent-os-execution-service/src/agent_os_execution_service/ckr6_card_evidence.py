@@ -68,7 +68,7 @@ def _added_lines(patch: object) -> frozenset[int]:
     changed: set[int] = set()
     in_hunk = False
     new_line = old_seen = new_seen = old_count = new_count = 0
-    for line in patch.splitlines():
+    for line in patch.replace("\r\n", "\n").removesuffix("\n").split("\n"):
         if line.startswith("@@"):
             if in_hunk and (old_seen != old_count or new_seen != new_count):
                 return frozenset()

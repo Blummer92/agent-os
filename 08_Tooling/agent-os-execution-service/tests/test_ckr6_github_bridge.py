@@ -1500,3 +1500,38 @@ def test_only_v4_public_cards_emit_while_legacy_machine_receipts_still_read():
     for version in (1, 2, 3):
         with pytest.raises(ValueError):
             bridge.parse_ckr6_result_comment(card.replace("card-data:v4 ", f"card-data:v{version} "))
+
+
+def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
+    """Git counts LF boundaries, not Unicode separators inside Python text."""
+    import subprocess
+    from agent_os_execution_service.ckr6_card_evidence import _added_lines
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    source = tmp_path / "fixture.py"
+    source.write_text('def f():\n    return "old\u2028value"\n', encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "fixture.py"], check=True)
+    source.write_text('def f():\n    return "new\u2028value"\n', encoding="utf-8")
+    patch = subprocess.check_output(
+        ["git", "-C", str(tmp_path), "diff", "--unified=1", "--", "fixture.py"],
+        text=True, encoding="utf-8",
+    )
+    assert "\u2028" in patch
+    assert _added_lines(patch[patch.index("@@ -"):]) == frozenset({2})
+
+
+def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
+    """Issue #4190 authorizes only the existing postback step in workflow YAML."""
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    install = workflow.split("      - name: Install existing Agent OS runtime", 1)[1].split(
+        "      - name: Execute zero-read CKR6 request", 1
+    )[0]
+    execute_read = workflow.split("      - name: Execute read-only Lessons Learned CKR6 request", 1)[1].split(
+        "      - name: Publish bounded CKR6 summary", 1
+    )[0]
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in install
+    assert "requirements-ast-grep-advisory" not in install
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in execute_read
+    assert "--card-evidence" not in execute_read
+    assert "GITHUB_TOKEN: ${{ github.token }}" in execute_read  # pre-existing CKR7 reader

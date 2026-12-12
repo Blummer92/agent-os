@@ -89,8 +89,6 @@ jobs:
           python-version: '3.11'
 
       - name: Install existing Agent OS runtime
-        env:
-          AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}
         run: |
           python -m pip install \
             -e 08_Tooling/reusable-capability-registry \
@@ -99,13 +97,6 @@ jobs:
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
-          if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
-            # Presentation is advisory. A missing native wheel must not block admission.
-            if ! python -m pip install --no-deps --only-binary=:all: --require-hashes \
-              -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt; then
-              echo "::warning::Optional CKR6 code anchors unavailable; retaining receipt" >&2
-            fi
-          fi
 
       - name: Execute zero-read CKR6 request
         if: ${{ needs.classify.outputs.retrieval_required == 'false' }}
@@ -128,7 +119,6 @@ jobs:
         env:
           AGENT_OS_EVENT: ${{ github.event_path }}
           AGENT_OS_REPOSITORY: ${{ github.repository }}
-          AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
           # CKR7 receipt barrier (#3418): refinement must fetch the cited
@@ -143,17 +133,13 @@ jobs:
           test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
           test -n "$NOTION_TOKEN"
           mkdir -p "$RUNNER_TEMP/agent-os-ckr6"
-          presentation=()
-          if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
-            presentation+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")
-          fi
           python -m agent_os_execution_service.ckr6_github_bridge \
             --phase execute \
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --allowed-actor Blummer92 \
             --retrieval-required true \
-            --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${presentation[@]}"
+            --output "$RUNNER_TEMP/agent-os-ckr6/result.json"
 
       - name: Publish bounded CKR6 summary
         if: ${{ always() }}

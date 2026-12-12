@@ -1009,3 +1009,43 @@ def test_card_consumption_preserves_exact_request_and_producer_checks():
         _consume(_record(card, account_id=123))
     with pytest.raises(ValueError):
         _consume(_record(card), request_id=REQUEST_ID + 1)
+
+
+@pytest.mark.parametrize("format_name", ["machine", "v4"])
+def test_trusted_result_consumer_accepts_both_formats_without_changing_authority(format_name):
+    """Candidate reader migration: display format cannot change trusted admission."""
+    result = _result()
+    body = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=REQUEST_ID, presentation_card=(format_name == "v4"),
+    )
+    expected = _consume(_record(body))
+    assert expected == _consume(_comment(result))
+    assert expected["request_comment_id"] == REQUEST_ID
+    assert expected["execution_authorized"] is False
+    assert expected["merge_authorized"] is False
+
+
+@pytest.mark.parametrize("change", [
+    "wrong-author", "wrong-request", "edited", "wrong-location", "body-tamper", "retired-version",
+])
+def test_trusted_v4_result_consumer_rejects_malformed_or_untrusted_evidence(change):
+    """A valid visible card cannot bypass the existing producer/consumer gates."""
+    body = bridge.serialize_ckr6_result_comment(
+        _result(), request_comment_id=REQUEST_ID, presentation_card=True,
+    )
+    record = _record(body)
+    request_id = REQUEST_ID
+    if change == "wrong-author":
+        record["user"] = {"login": "untrusted", "id": 314, "type": "User"}
+    elif change == "wrong-request":
+        request_id += 1
+    elif change == "edited":
+        record["updated_at"] = "2026-11-11T11:00:00Z"
+    elif change == "wrong-location":
+        record["issue_url"] = f"https://api.github.com/repos/{REPOSITORY}/issues/4308"
+    elif change == "body-tamper":
+        record["body"] = body.replace("Before coding", "Before QA")
+    elif change == "retired-version":
+        record["body"] = body.replace("card-data:v4 ", "card-data:v3 ")
+    with pytest.raises(ValueError):
+        _consume(record, request_id=request_id)
