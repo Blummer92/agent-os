@@ -158,6 +158,38 @@ unattended producer deployment requires its original authenticated approval,
 owner-credential isolation, durable reconciliation and hosted two-head
 qualification; the read-only Actions observer must not gain a write token.
 
+### Trusted direct CKR6 producer is a separate admitted route (#4254)
+
+The owner-comment state machine above governs **GitHub MCP-only callers**.
+An independently deployed, originally owner-authorized protected CKR6 host
+uses the already existing `Ckr6AutonomyService` route instead: one protected
+original grant, a signed webhook or registered-assignment reconciliation wake
+for every current PR head, the durable `DurableHeadDispatcher`, a distinct
+trusted producer-run/receipt per SHA, and separate authenticated aggregate
+status. This route **does not** post a new owner comment for each SHA, invent
+a grant from the PR body, or replace the manual gate with a success claim.
+Its status is admissible only through the gate's existing separately verified
+protected-completion path when autonomous operation is explicitly enabled.
+
+When a verified CKR6 head selects no lesson (`not-needed`), do not interpret
+the empty selection as a publication instruction. After independently
+authenticated coding QA, carry the verified head's bounded zero-selection
+evidence to CKR5's existing lesson-review intake. Stage **one** disposition
+for that exact QA event: create candidate, revise existing, link existing,
+no lesson warranted, or hold. Only a reviewed reusable candidate may continue
+through separately authorized publication/enrollment. An incomplete retrieval,
+uncertain evidence, missing QA or failed preflight is **hold/blocked**, not
+automatically `no-lesson-warranted` and never CKR6 green by assertion.
+A repeated QA callback or host restart must reconcile the original staged
+decision; it must not create another lesson or overwrite the old record.
+
+The new `autonomous_cli register` and `receive-webhook` interfaces are
+trusted-host entrypoints, not a GitHub-hosted webhook subscription. They
+require an installed protected runner/host, original owner grant, private
+signing material, bounded event delivery and recovery reconciliation; the
+read-only GitHub Actions observer never receives those credentials.
+No hosted A-to-B acceptance is implied by repository tests alone.
+
 ## Canonical Role
 ChatGPT-facing implementation router for Agent OS.
 
