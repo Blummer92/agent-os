@@ -961,20 +961,15 @@ class _ResultCommentTooLarge(ValueError):
     """The exact encoded result exceeds the postback byte budget."""
 
 
-_CARD_PAYLOAD_PREFIXES = {
-    1: "<!-- agent-os-ckr6-card-data:v1 ",
-    2: "<!-- agent-os-ckr6-card-data:v2 ",
-    3: "<!-- agent-os-ckr6-card-data:v3 ",
-    4: "<!-- agent-os-ckr6-card-data:v4 ",
-}
+_CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
 _CARD_PAYLOAD_SUFFIX = " -->"
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 
 
 def _result_card(
-    payload: Mapping[str, object], *, version: int, projection: dict | None = None,
+    payload: Mapping[str, object], *, projection: dict | None = None,
 ) -> str:
-    """Display only bounded, public metadata; never interpolate lesson prose."""
+    """Render a single current card format from bounded public metadata."""
     labels = {
         "sufficient": "Applicable guidance selected",
         "not-needed": "No applicable guidance required",
@@ -998,32 +993,23 @@ def _result_card(
             number = payload["issue_number"]
             kind = "pull" if number == projection["pr"] else "issues"
             request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
-    if version >= 2 and payload.get("operation") in ("issue-start", "failed-repair"):
+    if payload.get("operation") in ("issue-start", "failed-repair"):
         return _admission_card(
-            payload, title=title, ids=ids, request=request, version=version, projection=projection,
+            payload, title=title, ids=ids, request=request, projection=projection,
         )
     return "\n".join([
-        f"### CKR6 · {title}",
-        "",
-        "<details>",
-        "<summary>Lessons</summary>",
-        "",
+        f"### CKR6 · {title}", "",
+        "<details>", "<summary>Lessons</summary>", "",
         *([f"- `{item}`" for item in ids] or ["No lesson IDs in this result."]),
-        "",
-        "Selection alone does not verify delivery or use.",
-        "",
-        "</details>",
-        "",
-        "<details>",
-        "<summary>Evidence</summary>",
-        "",
-        f"{request}. This result does not grant execution or merge permission.",
-        "",
+        "", "Selection alone does not verify delivery or use.", "",
+        "</details>", "",
+        "<details>", "<summary>Evidence</summary>", "",
+        f"{request}. This result does not grant execution or merge permission.", "",
         "</details>",
     ])
 
 
-def _no_selection_display(payload: Mapping[str, object], *, version: int = 3) -> tuple[str, str, bool]:
+def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool]:
     """Explain a bounded lookup outcome without implying QA or publication."""
     status = payload.get("status")
     codes = payload.get("reason_codes")
@@ -1038,7 +1024,7 @@ def _no_selection_display(payload: Mapping[str, object], *, version: int = 3) ->
         return "Lesson lookup not needed", "The request did not require a lesson lookup.", False
     if "lesson-read-incomplete" in reasons:
         return "Lesson lookup incomplete", "CKR6 did not finish reading the catalog. This is not a no-match.", False
-    if version >= 4 and any(code in reasons for code in (
+    if any(code in reasons for code in (
         "connector-surface-unavailable", "governed-github-route-required",
         "lesson-read-route-unavailable", "lesson-read-timeout", "lesson-read-connection-error",
     )):
@@ -1059,13 +1045,12 @@ def _no_selection_display(payload: Mapping[str, object], *, version: int = 3) ->
 
 
 def _admission_card(
-    payload: Mapping[str, object], *, title: str, ids: list[str], request: str, version: int,
+    payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
     projection: dict | None = None,
 ) -> str:
-    """A read-only selection result has no independent QA or worker-use evidence."""
-    reasons = {
-        "applicability-evidence-text-match": "Matched documented applicability evidence",
-    }
+    """Selection and structural applicability are not independent QA."""
+    from .ckr6_card_evidence import render_locations
+
     rows = payload.get("selected_lessons")
     lesson_rows = rows[:MAX_HINTS] if isinstance(rows, list) else []
     lesson_lines = []
@@ -1075,37 +1060,33 @@ def _admission_card(
             if isinstance(row, dict) and row.get("lesson_id") == lesson_id
         ]
         codes = records[0].get("selection_reason_codes") if len(records) == 1 else None
-        labels = (
-            [label for code, label in reasons.items() if code in codes]
-            if isinstance(codes, list) else []
+        why = (
+            "Matched documented applicability evidence"
+            if isinstance(codes, list) and "applicability-evidence-text-match" in codes
+            else "No displayable selection reason recorded"
         )
-        why = ", ".join(labels) or "No displayable selection reason recorded"
-        if version >= 4:
-            anchors = [
-                anchor for anchor in (projection or {}).get("anchors", ())
-                if anchor["lesson"] == lesson_id
-            ]
-            if anchors:
-                first = anchors[0]
-                kind = "function" if first["kind"] == "function_definition" else "class"
-                lesson_lines.append(
-                    f"- `{lesson_id}`: {why}. Independently, the reviewed"
-                    f" {kind} condition for `{first['name']}` in"
-                    f" `{first['path']}` matches this exact-head code blob,"
-                    f" and the PR diff changes line {first['changed_line']} inside"
-                    " that definition. This supports potential relevance,"
-                    " not proof of compliance or independent QA."
-                )
-            else:
-                lesson_lines.append(
-                    f"- `{lesson_id}`: {why}. No reviewed structural condition"
-                    " was verified against a changed definition in this PR;"
-                    " selection alone does not identify an applicable code line."
-                )
+        anchors = [
+            anchor for anchor in (projection or {}).get("anchors", ())
+            if anchor["lesson"] == lesson_id
+        ]
+        if anchors:
+            first = anchors[0]
+            kind = "function" if first["kind"] == "function_definition" else "class"
+            lesson_lines.append(
+                f"- `{lesson_id}`: {why}. Independently, the reviewed"
+                f" {kind} condition for `{first['name']}` in"
+                f" `{first['path']}` matches this exact-head code blob,"
+                f" and the PR diff changes line {first['changed_line']} inside"
+                " that definition. This supports potential relevance,"
+                " not proof of compliance or independent QA."
+            )
         else:
-            lesson_lines.append(f"- `{lesson_id}`: {why}.")
+            lesson_lines.append(
+                f"- `{lesson_id}`: {why}. No reviewed structural condition"
+                " was verified against a changed definition in this PR;"
+                " selection alone does not identify an applicable code line."
+            )
 
-    # These are context pointers, never a lesson's original source or code proof.
     refs = payload.get("canonical_github_refs")
     context = []
     ref_pattern = rf"https://github\.com/{re.escape(GITHUB_REPOSITORY)}/(issues|pull)/([1-9][0-9]{{0,9}})"
@@ -1118,96 +1099,62 @@ def _admission_card(
                 line = f"- [{caption} #{number}]({ref})"
                 if line not in context:
                     context.append(line)
+
     why_heading = "Why CKR6 selected it"
     proposal = []
-    locations = ["These links are task context, not verified lesson-to-code links."]
-    qa = [
-        "QA evidence is not included in this admission result.",
-        "Exact code lines and lesson application require independent QA on the finished commit.",
-    ]
-    if version >= 4:
-        from .ckr6_card_evidence import render_locations
-
-        locations = (
-            render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None
-            else [f"- `{lesson}` · Relevant to this task · no lines verified." for lesson in ids]
-        )
-        qa = [
-            "Independent QA is pending for this result. The selection and code anchors do not prove delivery or lesson use.",
-            "Review the linked changed lines against the selected revision's guidance. A green CI run is not an assignment-bound QA attestation.",
-        ]
-    if version >= 3 and not ids:
-        title, explanation, complete_no_match = _no_selection_display(payload, version=version)
+    locations = (
+        render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None
+        else [f"- `{lesson}` · Selected for this task; no changed code lines verified." for lesson in ids]
+    )
+    if not ids:
+        title, explanation, complete_no_match = _no_selection_display(payload)
         why_heading = "Why no lesson was selected"
         lesson_lines = [explanation]
-        if version >= 4 and complete_no_match:
+        if complete_no_match:
             proposal = [
                 "An independently verified reusable finding on this assignment and head is required before proposing a lesson.",
                 f"[Review lesson proposal instructions](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
                 "08_Tooling/agent-os-execution-service/CKR6_GITHUB_BRIDGE.md#learning-loop-operations-3418)"
                 " (instructions only; no automated Notion write).",
             ]
-        elif complete_no_match:
-            proposal = [
-                "",
-                f"[Propose a lesson](https://github.com/{GITHUB_REPOSITORY}/blob/main/"
-                "08_Tooling/agent-os-execution-service/CKR6_GITHUB_BRIDGE.md#learning-loop-operations-3418) "
-                "after independent QA confirms something reusable. This opens instructions, not a Notion write.",
-            ]
     return "\n".join([
         f"### CKR6 · {title}",
-        "",
-        "**Before coding:** This is a lesson-selection result, not proof of delivery or use.",
-        "",
-        "<details>",
-        f"<summary>{why_heading}</summary>",
-        "",
-        *(lesson_lines or ["No lesson was selected in this result."]),
-        "",
-        "</details>",
-        "",
-        "<details>",
-        "<summary>Where to look</summary>",
-        "",
-        request + ".",
-        *(context[:4] or ["No verified GitHub context link in this result."]),
-        "",
-        *locations,
-        "",
-        "</details>",
-        "",
-        "<details>",
-        "<summary>After coding · Independent QA</summary>",
-        "",
-        *qa,
-        *proposal,
-        "",
-        "</details>",
+        "", "**Before coding:** This is a lesson-selection result, not proof of delivery or use.", "",
+        "<details>", f"<summary>{why_heading}</summary>", "",
+        *(lesson_lines or ["No lesson was selected in this result."]), "",
+        "</details>", "",
+        "<details>", "<summary>Where to look</summary>", "",
+        request + ".", *(context[:4] or ["No verified GitHub context link in this result."]),
+        "", *locations, "", "</details>", "",
+        "<details>", "<summary>After coding · Independent QA</summary>", "",
+        "Independent QA is pending for this result. The selection and code anchors do not prove delivery or lesson use.",
+        "Review the linked changed lines against the selected revision's guidance. A green CI run is not an assignment-bound QA attestation.",
+        *proposal, "", "</details>",
     ])
 
 
 def _card_result_body(
-    payload: Mapping[str, object], serialized: str, *, version: int = 3, projection: dict | None = None,
+    payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
     evidence = ""
-    if version == 4 and projection is not None:
+    if projection is not None:
         from .ckr6_card_evidence import validate_projection
 
         validate_projection(projection, payload)
         data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     return (
-        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIXES[version] + encoded
+        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIX + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + _result_card(payload, version=version, projection=projection)
+        + _result_card(payload, projection=projection)
     )
 
 
 def serialize_ckr6_result_comment(
     result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False,
-    card_version: int = 3, card_projection: dict | None = None,
+    card_projection: dict | None = None,
 ) -> str:
     """Serialize one bounded CKR6 result as a host-consumable issue comment.
 
@@ -1233,7 +1180,7 @@ def serialize_ckr6_result_comment(
     if not presentation_card:
         return body
     try:
-        card = _card_result_body(payload, serialized, version=card_version, projection=card_projection)
+        card = _card_result_body(payload, serialized, projection=card_projection)
         if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             return body
         return card
@@ -1256,17 +1203,14 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if not body.startswith(prefix):
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
-    card_version = next(
-        (version for version, marker in _CARD_PAYLOAD_PREFIXES.items() if serialized.startswith(marker)),
-        None,
-    )
-    if card_version is not None:
+    is_card = serialized.startswith(_CARD_PAYLOAD_PREFIX)
+    if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        encoded = data_line[len(_CARD_PAYLOAD_PREFIXES[card_version]):-len(_CARD_PAYLOAD_SUFFIX)]
+        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
         except ValueError as exc:
@@ -1282,7 +1226,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     except RecursionError:
         raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
     projection = None
-    if card_version == 4:
+    if is_card:
         _, _, after_payload = body.partition("\n")[2].partition("\n")
         evidence_line = after_payload.partition("\n")[0]
         if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
@@ -1291,9 +1235,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
-    if card_version is not None and _card_result_body(
-        payload, serialized, version=card_version, projection=projection,
-    ) != body:
+    if is_card and _card_result_body(payload, serialized, projection=projection) != body:
         raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
@@ -1913,7 +1855,6 @@ def postback_result_comment(
     api_url: str,
     token: str,
     presentation_card: bool = False,
-    card_version: int = 3,
     card_projection: dict | None = None,
 ) -> dict[str, object]:
     """Post the bounded CKR6 result comment to the originating issue.
@@ -1944,7 +1885,7 @@ def postback_result_comment(
     try:
         body = serialize_ckr6_result_comment(
             payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_version=card_version, card_projection=card_projection,
+            card_projection=card_projection,
         )
     except _ResultCommentTooLarge:
         proposal = payload.get("lesson_proposal")
@@ -1972,7 +1913,7 @@ def postback_result_comment(
         }
         body = serialize_ckr6_result_comment(
             comment_payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_version=card_version, card_projection=card_projection,
+            card_projection=card_projection,
         )
 
     import urllib.request
@@ -2074,7 +2015,6 @@ def main() -> int:
             api_url=args.api_url,
             token=token,
             presentation_card=args.result_card,
-            card_version=4,
             card_projection=card_projection,
         )
         print(json.dumps(posted, sort_keys=True))

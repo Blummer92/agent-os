@@ -1158,21 +1158,20 @@ def test_result_card_separates_admission_and_later_qa_without_changing_receipt()
     }
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
     parsed = bridge.parse_ckr6_result_comment(legacy)
-    prior_card = bridge._card_result_body(parsed, legacy.split("\n", 1)[1], version=1)
     card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
-    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(prior_card) == parsed
-    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v3 ")
+    assert bridge.parse_ckr6_result_comment(card) == parsed
+    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v4 ")
     assert '"request_comment_id"' not in card
     assert "<summary>Why CKR6 selected it</summary>" in card
     assert "- `LL-69`: Matched documented applicability evidence." in card
     assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in card
     assert "<summary>After coding · Independent QA</summary>" in card
-    assert "QA evidence is not included in this admission result." in card
+    assert "Independent QA is pending" in card
 
 
 @pytest.mark.parametrize("edit", [
     lambda card: card.replace("Applicable guidance selected", "Gate passed"),
-    lambda card: card.replace("card-data:v3 ", "card-data:v3 !"),
+    lambda card: card.replace("card-data:v4 ", "card-data:v4 !"),
     lambda card: card + "\nUntrusted linked text",
 ])
 def test_result_card_parser_rejects_changed_presentation_or_hidden_data(edit):
@@ -1258,7 +1257,7 @@ def test_admission_card_does_not_require_qa_or_expose_raw_reason_text():
     assert bridge.parse_ckr6_result_comment(card)["status"] == "sufficient"
     assert "No displayable selection reason recorded" in card
     assert "<em>do not display</em>" not in card
-    assert "QA evidence is not included in this admission result." in card
+    assert "Independent QA is pending" in card
 
 
 def test_learning_proposal_card_does_not_claim_a_coding_admission():
@@ -1292,14 +1291,13 @@ def test_no_lesson_card_explains_outcome_and_only_offers_proposal_for_complete_n
     }
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
     parsed = bridge.parse_ckr6_result_comment(legacy)
-    v2 = bridge._card_result_body(parsed, legacy.split("\n", 1)[1], version=2)
-    v3 = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
-    assert bridge.parse_ckr6_result_comment(v2) == bridge.parse_ckr6_result_comment(v3) == parsed
-    assert f"### CKR6 · {heading}" in v3
-    assert "<summary>Why no lesson was selected</summary>" in v3
-    assert "[Request #777]" in v3
-    assert ("[Propose a lesson]" in v3) is can_propose
-    assert "untrusted rationale" not in v3
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card) == parsed
+    assert f"### CKR6 · {heading}" in card
+    assert "<summary>Why no lesson was selected</summary>" in card
+    assert "[Request #777]" in card
+    assert ("[Review lesson proposal instructions]" in card) is can_propose
+    assert "untrusted rationale" not in card
 
 
 @pytest.mark.parametrize("scenario", [
@@ -1409,7 +1407,7 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
         return
     projection = evidence.build_projection(*arguments)
     card = bridge.serialize_ckr6_result_comment(
-        result, request_comment_id=777, presentation_card=True, card_version=4, card_projection=projection,
+        result, request_comment_id=777, presentation_card=True, card_projection=projection,
     )
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
@@ -1460,7 +1458,7 @@ def test_v4_presentation_failure_preserves_original_machine_receipt(monkeypatch)
     monkeypatch.setattr(evidence, "validate_projection", broken_renderer)
     card = bridge.serialize_ckr6_result_comment(
         result, request_comment_id=777, presentation_card=True,
-        card_version=4, card_projection={"invalid": True},
+        card_projection={"invalid": True},
     )
     assert card == legacy
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
@@ -1491,3 +1489,14 @@ def test_v4_notion_source_link_fails_closed_on_unverified_url():
     assert _original_notion_link([row]) is None
     row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
     assert _original_notion_link([row]) == "https://www.notion.so/0123456789abcdef0123456789abcdef"
+
+
+def test_only_v4_public_cards_emit_while_legacy_machine_receipts_still_read():
+    result = _result()
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v4 ")
+    assert bridge.parse_ckr6_result_comment(legacy) == bridge.parse_ckr6_result_comment(card)
+    for version in (1, 2, 3):
+        with pytest.raises(ValueError):
+            bridge.parse_ckr6_result_comment(card.replace("card-data:v4 ", f"card-data:v{version} "))
