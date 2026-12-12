@@ -184,15 +184,18 @@ jobs:
           cfg = "\n[tool.mutmut]\n"
           cfg += "source_paths = " + arr([str(package)]) + "\n"
           cfg += "only_mutate = " + arr(sources) + "\n"
-          # Keep the same structural tests in both workspaces. The runtime
-          # closure test needs package metadata, not extra executable copies.
+          # Keep the same structural tests in both workspaces. Copy the three
+          # editable dependency directories, not their nested pyproject files:
+          # mutmut 3.10 copies standalone files without creating missing parent
+          # directories, so nested file entries crash mutant generation.
+          # Retain the mutated-import binding guard to reject false survivors.
           copies = [
               str(tests), str(base / "runtime_dependency_preflight.py"),
               str(base / "pyproject.toml"), str(base / "CKR6_GITHUB_BRIDGE.md"),
               str(base / "ckr6_policy"), "src", "pytest.ini", ".github", "scripts",
-              "08_Tooling/reusable-capability-registry/pyproject.toml",
-              "08_Tooling/agent-memory-context-manager/pyproject.toml",
-              "08_Tooling/workflow-scheduler/pyproject.toml",
+              "08_Tooling/reusable-capability-registry",
+              "08_Tooling/agent-memory-context-manager",
+              "08_Tooling/workflow-scheduler",
           ]
           if not all(Path(path).exists() for path in copies):
               raise SystemExit("mutation-audit-mirror-input-missing")
