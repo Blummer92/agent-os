@@ -14,7 +14,7 @@ NOW = datetime(2026, 12, 11, 18, 0, tzinfo=timezone.utc)
 def stamp(): return "2026-12-11T17:00:00Z"
 
 def sample():
-    comment = {"id": 321, "created_at": stamp(), "user": {"login": "Blummer92"},
+    comment = {"id": 321, "created_at": stamp(), "updated_at": stamp(), "user": {"login": "Blummer92"},
                "body": "/agent-os resume executor-handoff:" + "a"*64,
                "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4254"}
     issue = {"number": 4254}
@@ -45,6 +45,8 @@ def calls(*, omit_artifact=False, change_issue=False):
             return issue
         if path.startswith("repos/Blummer92/agent-os/actions/workflows/"):
             return {"workflow_runs":[run]}
+        if path == "repos/Blummer92/agent-os/actions/runs/876/jobs?per_page=100":
+            return {"total_count":1,"jobs":[{"name":"Validate and transport bounded Agent OS invocation","status":"completed","conclusion":"success"}]}
         if path == "repos/Blummer92/agent-os/actions/runs/876/artifacts?per_page=100":
             return {"total_count":0 if omit_artifact else 1,
                     "artifacts":[] if omit_artifact else [artifact]}
@@ -99,3 +101,71 @@ def test_auth_redirect_strips_sensitive_authorization():
     assert next_req is not None
     assert not next_req.has_header("Authorization")
     assert not next_req.has_header("X-GitHub-Api-Version")
+
+
+def test_unrelated_skipped_ingress_is_not_a_missing_receipt():
+    fetch, download = calls(omit_artifact=True)
+    def provider(path):
+        if path.endswith("/jobs?per_page=100"):
+            return {"total_count":1,"jobs":[{"name":"Validate and transport bounded Agent OS invocation","status":"completed","conclusion":"skipped"}]}
+        return fetch(path)
+    out = observe(provider, download, now=NOW)
+    assert out["missing_artifact_runs"] == 0
+    assert out["skipped_non_ingress_runs"] == 1
+
+
+def test_unknown_ingress_job_is_explicitly_unresolved():
+    fetch, download = calls(omit_artifact=True)
+    def provider(path):
+        if path.endswith("/jobs?per_page=100"):
+            return {"total_count":0,"jobs":[]}
+        return fetch(path)
+    out = observe(provider, download, now=NOW)
+    assert out["unknown_run_count"] == 1
+
+
+def test_edited_command_cannot_be_reported_as_clean():
+    fetch, download = calls()
+    def provider(path):
+        value = fetch(path)
+        if path.startswith("repos/Blummer92/agent-os/issues/comments?"):
+            value[0]["updated_at"] = "2026-12-11T17:01:00Z"
+        return value
+    out = observe(provider, download, now=NOW)
+    assert out["edited_source_comments"] == 1
+
+
+def test_edited_to_noncommand_keeps_unmatched_receipt_visible():
+    fetch, download = calls()
+    def provider(path):
+        value = fetch(path)
+        if path.startswith("repos/Blummer92/agent-os/issues/comments?"):
+            value[0]["body"] = "not a command"
+            value[0]["updated_at"] = "2026-12-11T17:01:00Z"
+        return value
+    out = observe(provider, download, now=NOW)
+    assert out["source_commands"] == 0
+    assert out["unmatched_receipt_runs"] == 1
+
+
+def test_deleted_source_comment_keeps_unmatched_receipt_visible():
+    fetch, download = calls()
+    def provider(path):
+        if path.startswith("repos/Blummer92/agent-os/issues/comments?"):
+            return []
+        return fetch(path)
+    out = observe(provider, download, now=NOW)
+    assert out["unmatched_receipt_runs"] == 1
+
+
+def test_changed_operation_cannot_rebind_old_receipt():
+    fetch, download = calls()
+    def provider(path):
+        value = fetch(path)
+        if path.startswith("repos/Blummer92/agent-os/issues/comments?"):
+            value[0]["body"] = "/agent-os diagnose"
+            value[0]["updated_at"] = "2026-12-11T17:01:00Z"
+        return value
+    out = observe(provider, download, now=NOW)
+    assert out["unmatched_receipt_runs"] == 1
+    assert out["edited_source_comments"] == 1
