@@ -383,6 +383,42 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     assert world.host.reconcile()[0].state == "idle"
 
 
+def test_registered_head_a_then_signed_webhook_head_b_stays_exact_and_deduplicated(world):
+    """The new trusted CLI seams reach the preexisting A/B producer lifecycle."""
+    registered(world)
+    first = world.host.reconcile_registered_pr(PR)
+    assert (first.state, first.head_sha) == ("producer-dispatched", A)
+    assert world.host.reconcile_registered_pr(PR).state == "idle"
+    assert len(world.gh.dispatches) == 1
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+    world.tick()
+    assert world.host.reconcile()[0].state == "verified-current-head"
+
+    world.gh.head = B
+    world.tick()
+    event = json.dumps({
+        "action": "synchronize",
+        "repository": {"full_name": REPO},
+        "pull_request": {"number": PR, "head": {"sha": C}},
+    }).encode()
+    signature = "sha256=" + hmac.digest(WEBHOOK_SECRET, event, "sha256").hex()
+    wake = world.host.receive_webhook(
+        body=event, signature=signature, webhook_secret=WEBHOOK_SECRET)
+    assert wake.state == "queued" and wake.head_sha == B
+    repeat = world.host.receive_webhook(
+        body=event, signature=signature, webhook_secret=WEBHOOK_SECRET)
+    assert repeat.head_sha == B
+    assert len(world.gh.dispatches) == 1
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+    world.tick()
+    published = world.host.reconcile()
+    assert published[0].state == "verified-current-head"
+    assert published[0].head_sha == B
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+    assert sorted(world.gh.success_heads()) == [A, B]
+    assert len(world.gh.comments) == 1  # owner original grant only
+
+
 def test_concurrent_duplicate_wakes_reserve_only_one_producer_dispatch(world, monkeypatch):
     """Both workers observe due before either reserves; only one may dispatch."""
     registered(world)
