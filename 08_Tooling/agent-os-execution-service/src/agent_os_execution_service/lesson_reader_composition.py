@@ -438,6 +438,7 @@ class BoundedExistingLessonCatalogue:
                     "what_to_do_next_time": lesson.what_to_do_next_time,
                     "guardrail": lesson.guardrail,
                     "canonical_github_refs": list(lesson.canonical_github_refs),
+                    "archived": lesson.archived,
                 })
             return output, True
         except Exception:
