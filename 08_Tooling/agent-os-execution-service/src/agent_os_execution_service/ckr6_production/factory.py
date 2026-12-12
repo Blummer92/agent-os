@@ -60,7 +60,7 @@ class ProductionCkr6Service:
     existing_lesson_catalogue: BoundedExistingLessonCatalogue | None = None
 
     def host(self, *, read_verified_learning_outcome=None, publish_learning_event=None,
-             read_existing_lessons=None, **kwargs: Any):
+             read_existing_lessons=None, read_verified_learning_head=None, **kwargs: Any):
         from .host import TrustedCoderHost
         from .learning import EngineeringLearningIntake
 
@@ -76,6 +76,10 @@ class ProductionCkr6Service:
             read_verified_learning_outcome is None or not callable(read_existing_lessons)
         ):
             raise ValueError("learning-catalogue-composition-invalid")
+        if read_verified_learning_head is not None and (
+            read_verified_learning_outcome is None or not callable(read_verified_learning_head)
+        ):
+            raise ValueError("learning-head-verifier-composition-invalid")
         if read_verified_learning_outcome is not None:
             # Never let a QA producer supply its own existing-lesson set.
             # Production may install the canonical, bounded Notion reader.
@@ -93,6 +97,8 @@ class ProductionCkr6Service:
                     lambda event_key: publish_learning_event(event_key, stage.read_staged_learning)
                 ),
                 read_existing_lessons,
+                stage.read_staged_learning,
+                read_verified_learning_head,
             )
         return TrustedCoderHost(self, **kwargs)
 

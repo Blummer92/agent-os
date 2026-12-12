@@ -13,6 +13,7 @@ from functools import partial
 
 import pytest
 
+from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 from ckr_v2_fixtures import DIAGNOSTIC_REVISION as REVISION
@@ -215,7 +216,7 @@ def test_trusted_result_schema_and_default_behavior_unchanged(monkeypatch):
 
 @pytest.mark.parametrize(("scenario", "expected_code", "expected_reads"), [
     ("row-bound", "row-bound-exceeded", 1),
-    ("page-bound", "page-bound-exceeded", 5),
+    ("page-bound", "page-bound-exceeded", orch.SNAPSHOT_MAX_PAGES),
     ("missing-cursor", "missing-cursor", 1),
     ("repeated-cursor", "repeated-cursor", 2),
     ("malformed-page", "malformed-page", 1),
@@ -625,10 +626,8 @@ def test_terminal_query_bucket_rejects_hostile_values_and_summary_leaks(tmp_path
 def test_4011_two_terminal_page_shapes_are_finite_and_fail_closed(
     monkeypatch, tmp_path, count, has_more, row_bucket, more_bucket, cursor
 ):
-    # A constant cursor trips the repeated-cursor guard on the third snapshot
-    # page (read_snapshot refuses to re-issue a seen cursor), so the 100-row
-    # case reported 'repeated-cursor' instead of the intended
-    # 'row-bound-exceeded'. Each issued page needs its own cursor.
+    # A constant cursor trips the repeated-cursor guard. Use unique cursors
+    # to reach the full snapshot row bound and test its terminal diagnostics.
     calls = []
 
     def reader(query):
@@ -642,7 +641,7 @@ def test_4011_two_terminal_page_shapes_are_finite_and_fail_closed(
     result, sink = _run(monkeypatch, reader)
     _assert_fail_closed(result)
     assert sink[0]["incomplete_reason_code"] == "row-bound-exceeded"
-    assert len(calls) == (5 if has_more else 1)
+    assert len(calls) == (orch.SNAPSHOT_MAX_PAGES if has_more else 1)
     assert all(query["page_size"] == 100 for query in calls)
     assert sink[0]["terminal_page_row_count_bucket"] == row_bucket
     assert sink[0]["terminal_page_has_more"] == more_bucket

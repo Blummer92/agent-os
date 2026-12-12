@@ -313,7 +313,7 @@ def test_canonical_duplicate_catalogue_is_complete_only_when_whole_set_is_bounde
     summaries, complete = bind_existing_lesson_catalogue(full_read)()
     assert complete is True and len(summaries) == 1
     assert summaries[0]["lesson_id"] == "LL-1"
-    assert calls == [{"page_size": 26, "max_pages": 1, "max_results": 26}]
+    assert calls == [{"page_size": 100, "max_pages": 20, "max_results": 2000}]
 
 
 @pytest.mark.parametrize("case", ["paginated", "overflow", "duplicate", "bad-row", "unavailable"])
@@ -327,8 +327,97 @@ def test_duplicate_catalogue_refuses_false_completeness(case):
         if case == "paginated":
             return {"results": [one], "has_more": True, "next_cursor": "page2"}
         if case == "overflow":
-            return {"results": [lesson(i) for i in range(1, 27)], "has_more": False, "next_cursor": None}
+            return {"results": [one] * 2001, "has_more": False, "next_cursor": None}
         if case == "duplicate":
             return {"results": [one, one], "has_more": False, "next_cursor": None}
         return {"results": [{"object": "page"}], "has_more": False, "next_cursor": None}
     assert bind_existing_lesson_catalogue(read)() == ([], False)
+
+
+def test_canonical_duplicate_catalogue_follows_the_final_cursor_at_137_rows():
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    pages = PagedNotion([lesson(n) for n in range(1, 138)])
+    adapter = NotionReadOnlyAdapter(
+        token="offline", http_post_query_data_source=lambda _u, _h, body, _t: pages(body))
+    executor = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    rows, complete = lesson_reader_composition.bind_existing_lesson_catalogue(executor)()
+    assert complete is True
+    assert [row["lesson_id"] for row in rows] == [f"LL-{n}" for n in range(1, 138)]
+    assert [query.get("start_cursor") for query in pages.queries] == [None, "100"]
+
+
+@pytest.mark.parametrize("selected_count, expected_reads", [(20, 1), (137, 2)])
+def test_category_preview_filters_before_pagination(selected_count, expected_reads):
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    def area(number):
+        if number > selected_count:
+            return "Governance"
+        return "Testing" if number % 2 else "New operational area"
+
+    pages = PagedNotion([lesson(number, area=area(number)) for number in range(1, 162)])
+
+    def read_page(url, _headers, body, _timeout):
+        assert url.endswith("/data_sources/canonical-source/query")
+        assert body["filter"] == {"or": [
+            {"property": "Area", "select": {"equals": "Testing"}},
+            {"property": "Area", "select": {"equals": "New operational area"}},
+        ]}
+        return pages(body)
+
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=read_page)
+    executor = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    results = lesson_reader_composition.preview_lessons_by_area(
+        "Testing", "New operational area", "Testing", execute_read=executor,
+    )
+    assert len(pages.queries) == expected_reads
+    assert [request.get("start_cursor") for request in pages.queries] == [None, "100"][:expected_reads]
+    assert [hit.lesson_id for hit in results] == [f"LL-{n}" for n in range(1, selected_count + 1)]
+    assert {hit.area for hit in results} == {"Testing", "New operational area"}
+    assert all(type(hit) is lesson_reader_composition.LessonCategoryHit for hit in results)
+
+
+@pytest.mark.parametrize("areas", [(), ("",), ("Testing ",), ("a\x00b",), (True,), ("a",) * 17])
+def test_category_preview_refuses_invalid_labels_before_io(areas):
+    def unexpected_read(_):
+        pytest.fail("invalid Area labels must not invoke the reader")
+
+    with pytest.raises(ValueError, match="exact Notion Area"):
+        lesson_reader_composition.preview_lessons_by_area(*areas, execute_read=unexpected_read)
+
+
+def test_category_preview_uses_default_canonical_reader_and_allows_a_complete_empty_result(monkeypatch):
+    calls = []
+
+    def read(query):
+        calls.append(query)
+        return {"results": [], "has_more": False, "next_cursor": None}
+
+    monkeypatch.setattr(lesson_reader_composition, "build_lesson_read_executor", lambda: read)
+    assert lesson_reader_composition.preview_lessons_by_area("Testing") == ()
+    assert calls[0]["filter"] == {"property": "Area", "select": {"equals": "Testing"}}
+
+
+@pytest.mark.parametrize("case", ["continuation", "missing-terminal-flag", "overflow", "wrong-area", "duplicate"])
+def test_category_preview_never_returns_partial_or_off_filter_results(case):
+    from ckr_v2_fixtures import lesson
+
+    one = lesson(1)
+    one["properties"]["Area"] = {"type": "select", "select": {"name": "Testing"}}
+    response = {"results": [one], "has_more": False, "next_cursor": None}
+    if case == "continuation":
+        response.update(has_more=True, next_cursor="next")
+    elif case == "missing-terminal-flag":
+        del response["has_more"]
+    elif case == "overflow":
+        response["results"] *= 2001
+    elif case == "wrong-area":
+        one["properties"]["Area"]["select"]["name"] = "Governance"
+    else:
+        response["results"].append(one)
+
+    with pytest.raises(LessonReadUnavailableError, match="^category-preview-(incomplete|invalid-row)$"):
+        lesson_reader_composition.preview_lessons_by_area("Testing", execute_read=lambda _: response)

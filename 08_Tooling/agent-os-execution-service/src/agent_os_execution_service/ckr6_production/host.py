@@ -525,7 +525,8 @@ class TrustedCoderHost:
             self._queue_metrics()
 
     def _record_learning(self, metadata: TrustedTaskMetadata, *,
-                         expected_outcome=None, trusted_no_match=None) -> str:
+                         expected_outcome=None, trusted_no_match=None,
+                         trusted_head_proof=None) -> str:
         """Record verified learning using the one intake installed on this host."""
         intake = self._learning_intake
         if intake is None:
@@ -550,7 +551,7 @@ class TrustedCoderHost:
         # OFF may change during the independently authenticated evidence read.
         # Recheck before staging and before any protected publisher wake.
         status = intake.after_task(
-            metadata, trusted_no_match=no_match,
+            metadata, trusted_no_match=no_match, trusted_head_proof=trusted_head_proof,
             learning_enabled=lambda: self._service.mode.current() is not Ckr6Mode.OFF,
             expected_outcome=expected_outcome,
         )
@@ -559,7 +560,8 @@ class TrustedCoderHost:
         return status
 
     def after_verified_qa(self, metadata: TrustedTaskMetadata, *,
-                          expected_outcome=None, trusted_no_match=None) -> str:
+                          expected_outcome=None, trusted_no_match=None,
+                          trusted_head_proof=None) -> str:
         """Trusted-launcher QA completion, never a coding or publication grant.
 
         The launcher supplies the authenticated QA reader when composing the
@@ -571,7 +573,8 @@ class TrustedCoderHost:
             raise TypeError("learning-task-metadata-invalid")
         metadata.validate()
         return self._record_learning(
-            metadata, expected_outcome=expected_outcome, trusted_no_match=trusted_no_match)
+            metadata, expected_outcome=expected_outcome, trusted_no_match=trusted_no_match,
+            trusted_head_proof=trusted_head_proof)
 
     def _queue_metrics(self) -> None:
         service = self._service

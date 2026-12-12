@@ -573,6 +573,43 @@ def scheduler_claim_guard(
     return ready
 
 
+def require_completed_coding_task(repository: Any, scheduler_claim: dict) -> Any:
+    """Return the original settled Scheduler coding task, or None.
+
+    Route-neutral: shared by the Actions QA recovery and the autonomous
+    completion path. A COMPLETED task proves only that coding settled; it is
+    never QA, validation, merge or closure evidence. Never re-dispatches.
+    """
+    from .coding_worker_contract import CodingWorkerOperation
+    from workflow_scheduler.models import TaskMode, TaskStatus
+
+    if type(scheduler_claim) is not dict:
+        return None
+    task_id = scheduler_claim.get("task_id")
+    if (type(task_id) is not str or not task_id
+            or type(scheduler_claim.get("workflow_id")) is not str
+            or type(scheduler_claim.get("owner")) is not str
+            or type(scheduler_claim.get("request_id")) is not str):
+        return None
+    require_protected_scheduler_store(repository)
+    task = repository.get_task(task_id)
+    if (task is None or task.id != task_id
+            or task.workflow_id != scheduler_claim["workflow_id"]
+            or task.owner != scheduler_claim["owner"]
+            or task.idempotency_key != scheduler_claim["request_id"]
+            or task.action not in tuple(
+                "coding-worker:" + op.value for op in CodingWorkerOperation)
+            or task.mode is not TaskMode.PRODUCTION
+            or task.production_ready is not True
+            or task.status is not TaskStatus.COMPLETED
+            or task.lease_lock is not None
+            or type(task.payload) is not dict
+            or task.payload.get("coding_worker_request_id") != scheduler_claim["request_id"]
+            or type(task.payload.get("result")) is not dict):
+        return None
+    return task
+
+
 def _require_bound_task(repository: Any, scheduler_claim: dict,
                         worker_request: CodingWorkerRequest, *,
                         recovery: bool = False) -> Any:

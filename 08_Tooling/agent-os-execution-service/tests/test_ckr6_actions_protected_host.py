@@ -322,6 +322,7 @@ def test_authenticated_qa_handoff_requires_current_head_and_qa_evidence():
         issue_number=receipt["linked_issue_number"],
         pr_number=receipt["pr_number"], head_sha=receipt["head_sha"],
         event_id="qa-completed-1", candidate={"evidence_refs": [exact_ref]},
+        qa_verdict="pass", qa_evidence_id="qa-run:987.1:123",
     )
     current = {"head": receipt["head_sha"], "qa": evidence}
     staged = []
@@ -341,6 +342,14 @@ def test_authenticated_qa_handoff_requires_current_head_and_qa_evidence():
     assert run() == "learning-publication-queued"
     assert staged == [(metadata, evidence)]
     staged.clear()
+    for broken, expected in (
+        (replace(evidence, qa_verdict=None), "qa-verdict-missing"),
+        (replace(evidence, qa_evidence_id=None), "learning-qa-evidence-binding-invalid"),
+    ):
+        current["qa"] = broken
+        assert run() == expected
+        assert staged == []
+    current["qa"] = evidence
     current["head"] = "f" * 40
     assert run() == "learning-qa-head-stale"
     current["head"] = receipt["head_sha"]

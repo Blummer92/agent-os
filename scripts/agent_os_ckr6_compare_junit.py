@@ -11,6 +11,17 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
+# Exactly one independently observed parameter-contract migration (PR #4306).
+# This mapping is not a wildcard: absent, renamed-to-something-else or failing
+# replacements still block. Preserve exact JUnit identities for every other test.
+REVIEWED_TEST_MIGRATIONS = {
+    "08_Tooling.agent-os-execution-service.tests.test_ckr6_retrieval_diagnostics::"
+    "test_incomplete_subreasons_are_finite_and_fail_closed[page-bound-page-bound-exceeded-5]":
+    "08_Tooling.agent-os-execution-service.tests.test_ckr6_retrieval_diagnostics::"
+    "test_incomplete_subreasons_are_finite_and_fail_closed[page-bound-page-bound-exceeded-32]",
+}
+
+
 def identities(path: str) -> tuple[set[str], set[str], dict[str, str]]:
     root = ET.parse(path).getroot()
     collected: set[str] = set()
@@ -34,7 +45,15 @@ def compare(baseline: str, candidate: str) -> dict[str, object]:
     b_collected, b_failed, _ = identities(baseline)
     c_collected, c_failed, c_detail = identities(candidate)
     # A test that disappeared may represent lost coverage, not a fix.
-    missing = sorted(b_collected - c_collected)
+    # Apply only the exact, reviewed 5 -> 32 page-contract migration if its
+    # replacement exists AND passes. All other identities remain strict.
+    missing = b_collected - c_collected
+    migrations = []
+    for previous, replacement in REVIEWED_TEST_MIGRATIONS.items():
+        if previous in missing and replacement in c_collected and replacement not in c_failed:
+            missing.remove(previous)
+            migrations.append({"baseline_test_id": previous, "candidate_test_id": replacement})
+    missing = sorted(missing)
     novel = sorted(c_failed - b_failed)
     common = sorted(c_failed & b_failed)
     resolved = sorted(b_failed - c_failed)
@@ -47,6 +66,7 @@ def compare(baseline: str, candidate: str) -> dict[str, object]:
         "resolved_failures": resolved,
         "new_failures": [{"test_id": item, "kind": c_detail[item]} for item in novel],
         "missing_baseline_tests": missing,
+        "verified_test_migrations": migrations,
         "comparison_passed": not novel and not missing,
     }
 
