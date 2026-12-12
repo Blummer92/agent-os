@@ -16,13 +16,13 @@ BLOB = sha1(b"blob " + str(len(CODE)).encode() + b"\0" + CODE, usedforsecurity=F
 PATCH = "@@ -1,2 +1,2 @@\n def refresh():\n-    return 1\n+    return 2\n"
 
 
-def read_evidence(*, files=None, changed=None, truncated=False):
+def read_evidence(*, files=None, truncated=False):
     file = {"filename": PATH, "status": "modified", "sha": BLOB, "patch": PATCH}
     entries = [file] if files is None else files
     def contents(route, query):
         assert route.endswith("/contents/pkg/bridge.py") and query == {"ref": HEAD}
         return dict(type="file", path=PATH, sha=BLOB, encoding="base64",
-                    content=b64encode(CODE).decode(), **(changed or {}))
+                    content=b64encode(CODE).decode())
     calls = []
     def compare(base, head):
         assert (base, head) == (BASE, HEAD)
