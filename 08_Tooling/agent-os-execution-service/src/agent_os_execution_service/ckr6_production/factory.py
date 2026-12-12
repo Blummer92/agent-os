@@ -93,6 +93,7 @@ class ProductionCkr6Service:
                     lambda event_key: publish_learning_event(event_key, stage.read_staged_learning)
                 ),
                 read_existing_lessons,
+                stage.read_staged_learning,
             )
         return TrustedCoderHost(self, **kwargs)
 
