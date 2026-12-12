@@ -424,7 +424,11 @@ class BoundedExistingLessonCatalogue:
             output = []
             seen = set()
             for row in rows:
-                if not _lesson_page(row):
+                # Archived lessons must remain visible to duplicate screening.
+                # Selection-only readers may still require active pages.
+                if (not isinstance(row, Mapping) or row.get("object") != "page"
+                        or type(row.get("archived", False)) is not bool
+                        or row.get("in_trash", False) is not False):
                     return [], False
                 lesson = normalize_lesson_row(row)
                 if (type(lesson) is not LessonRecordEvidence
@@ -438,7 +442,7 @@ class BoundedExistingLessonCatalogue:
                     "what_to_do_next_time": lesson.what_to_do_next_time,
                     "guardrail": lesson.guardrail,
                     "canonical_github_refs": list(lesson.canonical_github_refs),
-                    "archived": lesson.archived,
+                    "archived": lesson.archived or row.get("archived", False),
                 })
             return output, True
         except Exception:
