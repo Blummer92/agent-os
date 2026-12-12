@@ -9,27 +9,27 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ckr6-desloppify-mutmut-\${{ github.event.pull_request.number }}
+  group: ckr6-desloppify-mutmut-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 jobs:
   hygiene-and-fixtures:
-    if: \${{ github.event.pull_request.number == 4311 }}
+    if: ${{ github.event.pull_request.number == 4311 }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Verify exact head and install scanner
         env:
-          EXPECTED_SHA: \${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          python -m pip install "desloppify==1.0"
+          python -m pip install desloppify
       - name: Run full Python service health scan
         continue-on-error: true
         run: |
@@ -84,13 +84,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ckr6-desloppify-fixtures-\${{ github.run_id }}
+          name: ckr6-desloppify-fixtures-${{ github.run_id }}
           path: |
-            \${{ runner.temp }}/ckr6-audit/
+            ${{ runner.temp }}/ckr6-audit/
             fixture-inventory.json
           if-no-files-found: warn
   mutmut:
-    if: \${{ github.event.pull_request.number == 4311 }}
+    if: ${{ github.event.pull_request.number == 4311 }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -109,14 +109,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install production import graph and pinned mutmut
         env:
-          EXPECTED_SHA: \${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
@@ -128,9 +128,9 @@ jobs:
             "pytest>=8,<10" "mutmut==3.10.0"
       - name: Select production modules and focused regression set
         env:
-          LANE: \${{ matrix.lane }}
-          SOURCES: \${{ matrix.sources }}
-          TESTS: \${{ matrix.tests }}
+          LANE: ${{ matrix.lane }}
+          SOURCES: ${{ matrix.sources }}
+          TESTS: ${{ matrix.tests }}
         run: |
           python - <<'PY'
           import json
@@ -163,7 +163,7 @@ jobs:
           python -m pytest -q $(cat selected-tests.txt)
       - name: Run actual broad mutation experiment
         env:
-          LANE: \${{ matrix.lane }}
+          LANE: ${{ matrix.lane }}
         run: |
           set +e
           mkdir -p "$RUNNER_TEMP/mutation-$LANE"
@@ -178,10 +178,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ckr6-mutmut-\${{ matrix.lane }}-\${{ github.run_id }}
+          name: ckr6-mutmut-${{ matrix.lane }}-${{ github.run_id }}
           path: |
-            \${{ runner.temp }}/mutation-\${{ matrix.lane }}/
-            .mutants-\${{ matrix.lane }}/mutmut-stats.json
-            .mutants-\${{ matrix.lane }}/mutmut-debug.log
+            ${{ runner.temp }}/mutation-${{ matrix.lane }}/
+            .mutants-${{ matrix.lane }}/mutmut-stats.json
+            .mutants-${{ matrix.lane }}/mutmut-debug.log
           if-no-files-found: warn
           retention-days: 30
