@@ -396,7 +396,7 @@ def test_postback_complete_rejects_active_or_repeated_run(monkeypatch):
 
 def test_postback_waits_for_existing_gate_to_complete_then_reruns_once(monkeypatch):
     event, calls = _postback_fixture(monkeypatch, {
-        "id": 88, "status": "completed", "run_attempt": 1,
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
         "run_started_at": "2026-11-14T15:50:00Z",
     })
     original = r.api
@@ -469,7 +469,7 @@ def test_postback_attempt_drift_fails_closed_without_post(monkeypatch):
     assert not any(method == "POST" for method, _ in calls)
 
 
-@pytest.mark.parametrize("conclusion", ["cancelled", "skipped", "timed_out", "action_required"])
+@pytest.mark.parametrize("conclusion", ["cancelled", "skipped", "timed_out", "action_required", "startup_failure", None])
 def test_postback_nonrunnable_completed_gate_never_reruns(monkeypatch, conclusion):
     event, calls = _postback_fixture(monkeypatch, {
         "id": 88, "status": "completed", "conclusion": conclusion,
@@ -483,7 +483,7 @@ def test_postback_nonrunnable_completed_gate_never_reruns(monkeypatch, conclusio
 
 def test_postback_immediate_completion_never_sleeps(monkeypatch):
     event, calls = _postback_fixture(monkeypatch, {
-        "id": 88, "status": "completed", "run_attempt": 2,
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 2,
         "run_started_at": "2026-11-14T15:56:09Z",
     })
     monkeypatch.setattr(r.time, "sleep", lambda _: pytest.fail("completed gate must not wait"))
@@ -690,7 +690,7 @@ def _postback_fixture(monkeypatch, run_payload, receipt=None):
 
 def test_second_request_same_head_reruns_attempt_two_finished_before_receipt(monkeypatch):
     event, calls = _postback_fixture(monkeypatch, {
-        "id": 88, "status": "completed", "run_attempt": 2,
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 2,
         "run_started_at": "2026-11-14T15:50:00Z",
         "updated_at": "2026-11-14T15:50:30Z"})
     result = r.evaluate(event, "unused", postback_complete=True)
@@ -700,7 +700,7 @@ def test_second_request_same_head_reruns_attempt_two_finished_before_receipt(mon
 
 def test_straddling_attempt_started_before_receipt_finished_after_is_rerun(monkeypatch):
     event, calls = _postback_fixture(monkeypatch, {
-        "id": 88, "status": "completed", "run_attempt": 2,
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 2,
         "run_started_at": "2026-11-14T15:56:00Z", "updated_at": "2026-11-14T15:56:40Z"})
     assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
     assert [c for c in calls if c[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
@@ -709,7 +709,7 @@ def test_straddling_attempt_started_before_receipt_finished_after_is_rerun(monke
 def test_gate_attempt_started_after_receipt_is_not_rerun_again(monkeypatch):
     for started in ("2026-11-14T15:56:09Z", "2026-11-14T16:30:00Z"):
         event, calls = _postback_fixture(monkeypatch, {
-            "id": 88, "status": "completed", "run_attempt": 2,
+            "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 2,
             "run_started_at": started, "updated_at": "2026-11-14T16:31:00Z"})
         assert r.evaluate(event, "unused", postback_complete=True) == {
             "disposition": "not-applicable", "reason_code": "already-rerun", "run_ids": []}
@@ -718,20 +718,20 @@ def test_gate_attempt_started_after_receipt_is_not_rerun_again(monkeypatch):
 
 def test_missing_or_invalid_timing_fails_closed_without_rerun(monkeypatch):
     bad_runs = [
-        {"id": 88, "status": "completed", "run_attempt": 1},
-        {"id": 88, "status": "completed", "run_attempt": 1, "run_started_at": "yesterday"},
-        {"id": 88, "status": "completed", "run_attempt": 1, "run_started_at": 5},
+        {"id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1},
+        {"id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1, "run_started_at": "yesterday"},
+        {"id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1, "run_started_at": 5},
         # started in the same second as the receipt: ambiguous, fail closed
-        {"id": 88, "status": "completed", "run_attempt": 1, "run_started_at": RECEIPT_AT},
+        {"id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1, "run_started_at": RECEIPT_AT},
         # updated_at alone is not accepted as the timing source
-        {"id": 88, "status": "completed", "run_attempt": 1, "updated_at": "2026-11-14T15:50:00Z"},
+        {"id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1, "updated_at": "2026-11-14T15:50:00Z"},
     ]
     for payload in bad_runs:
         event, calls = _postback_fixture(monkeypatch, payload)
         with pytest.raises(r.RevalidationBlocked, match="gate-run-invalid"):
             r.evaluate(event, "unused", postback_complete=True)
         assert not any(method == "POST" for method, _ in calls)
-    good = {"id": 88, "status": "completed", "run_attempt": 1, "run_started_at": "2026-11-14T15:50:00Z"}
+    good = {"id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1, "run_started_at": "2026-11-14T15:50:00Z"}
     for receipt in ({"status": "insufficient"},
                     {"status": "insufficient", "receipt_created_at": "bad"}):
         event, calls = _postback_fixture(monkeypatch, good, receipt=receipt)

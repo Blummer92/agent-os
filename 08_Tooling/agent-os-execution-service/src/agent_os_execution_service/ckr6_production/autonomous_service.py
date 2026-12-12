@@ -31,12 +31,16 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ..ckr6_gate_revalidate import WORKFLOW as GATE_WORKFLOW_FILE, select_run
+from ..ckr6_gate_revalidate import (
+    WORKFLOW as GATE_WORKFLOW_FILE,
+    is_runnable_gate_outcome,
+    select_run,
+)
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .autonomous_aggregate import _CONTEXT, AggregateReceipt
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
-from .autonomous_runner import CycleOutcome, run_once, verify_completed_head
+from .autonomous_runner import CycleOutcome, GateRunNotRunnable, run_once, verify_completed_head
 from .autonomous_wake import WakeBlocked, receive_pr_webhook, reconcile_known_assignments
 from .owner_authorization import OwnerAuthorizedIntake
 from .protected_state import ProtectedApprovalState, ProtectedStateBlocked
@@ -438,6 +442,8 @@ class Ckr6AutonomyService:
         if run is None or run.get("status") != "completed":
             raise RuntimeError("ckr6-autonomy-gate-run-not-ready")
         if (run.get("conclusion") == "success") != admitted:
+            if not is_runnable_gate_outcome(run):
+                raise GateRunNotRunnable
             if recheck is not None:
                 recheck()
             self._transport.rerun_workflow_run(str(run["id"]))

@@ -244,6 +244,14 @@ document nor a green local mutation gate authorizes those operations.
   already published results.
 - `AGENT_OS_CKR6_STATUS_WRITER` must name a dedicated identity. Naming a shared
   one such as `github-actions[bot]` would let other workflows write the status.
+- An unstarted or otherwise non-runnable exact-head landing run (including
+  `action_required`) does not get a rerun request or complete the protected
+  handoff. The host reports `ckr6-aggregate-gate-run-not-runnable` and can
+  reconcile the retained receipt after a runnable attempt exists. Qualify
+  an independently authorized Actions start path; do not relax the guard.
+- The connected refresh caller refuses title/body metadata that the canonical
+  detector reads as an effective issue-closing reference, before it posts
+  approval or triggers a refresh. Use one verified non-closing primary link.
 - A Draft final-candidate `workflow_dispatch` run is not re-run by the host.
 - Already published `agent-os/authoritative-aggregate` results are not
   rewritten on revocation; the re-run mutation gate carries the invalidation.

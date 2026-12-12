@@ -838,6 +838,36 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
     assert B not in world.gh.success_heads()
 
 
+
+@pytest.mark.parametrize("conclusion", [
+    "action_required", "startup_failure", "cancelled", "skipped", "timed_out", None,
+])
+def test_non_runnable_gate_keeps_exact_head_pending_without_touching_actions(world, conclusion):
+    registered(world)
+    run = world.gh.check(GATE_FILE, A)
+    run["conclusion"] = conclusion
+    world.host.reconcile()
+    world.run_producer()
+    producer_runs = set(world.gh.runs)
+    dispatches = list(world.gh.dispatches)
+    world.tick()
+
+    result = world.host.reconcile()[0]
+    assert (result.state, result.reason) == ("retry-pending", "ckr6-aggregate-gate-run-not-runnable")
+    assert world.gh.reruns == []
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+
+    # A later runnable exact-head failure can resume the original publication;
+    # it must not start a second producer or use a different head's run.
+    run["conclusion"] = "failure"
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.host.verify_completed(PR, A).head_sha == A
+    assert [run_id for run_id, _ in world.gh.reruns] == [run["id"]]
+    assert set(world.gh.runs) == producer_runs
+    assert world.gh.dispatches == dispatches
+
 def test_protected_reader_refuses_rewind_after_newer_completion(world):
     registered(world)
     world.cycle()
