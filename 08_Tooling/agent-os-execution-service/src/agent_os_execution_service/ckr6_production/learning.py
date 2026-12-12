@@ -39,8 +39,12 @@ def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
     label: str
     matched = revision = None
     reasons = [r for r in (qualified.get("reason_codes") or ()) if type(r) is str]
-    if status in ("non-reusable", "insufficient-evidence"):
+    if status == "non-reusable":
         label = NO_LESSON_WARRANTED
+    elif status == "insufficient-evidence":
+        # An incomplete QA or novelty basis cannot prove that no reusable
+        # lesson exists. Hold instead of permanently discarding the review.
+        label = HOLD
     elif type(proposal) is not dict:
         label = HOLD
     else:
