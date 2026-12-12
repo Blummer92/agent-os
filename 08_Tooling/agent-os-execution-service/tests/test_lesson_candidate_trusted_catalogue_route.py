@@ -128,3 +128,37 @@ def test_malformed_optional_cause_never_certifies_catalogue():
     assert bind_existing_lesson_catalogue(
         lambda query: {"results": [row], "has_more": False, "next_cursor": None},
     )() == ([], False)
+
+
+def test_physically_archived_page_remains_visible_to_duplicate_review(monkeypatch):
+    from ckr_v2_fixtures import notion_row
+
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    row = notion_row(
+        902, title=draft["Lesson Learned"], status="Applied",
+        next_time=draft["What To Do Next Time"], guardrail=draft["Guardrail"],
+        source_link=draft["Source Link"],
+    )
+    row["archived"] = True
+
+    def read(_query):
+        return {"results": [row], "has_more": False, "next_cursor": None}
+
+    screened = simulate(monkeypatch, read)
+    assert decision(screened)["verdict"] == "human-review"
+    assert "matches-archived-lesson" in decision(screened)["reason_codes"]
+    assert decision(screened)["matched_lesson_id"] == "LL-902"
+    nonauthorizing(screened)
+
+
+def test_trashed_page_never_certifies_complete_trusted_catalogue():
+    from ckr_v2_fixtures import notion_row
+
+    row = notion_row(903, title="Former lesson")
+    row["in_trash"] = True
+    rows, complete = bind_existing_lesson_catalogue(
+        lambda _query: {"results": [row], "has_more": False, "next_cursor": None},
+    )()
+    assert rows == []
+    assert complete is False
