@@ -147,6 +147,48 @@ regression tests. Preview metadata cannot authorize coding or publication.
 No workflow definitions or permissions are changed by this PR. These features
 remain source-only and are not evidence of hosted Notion qualification.
 
+## PR #4307: protected event and CKR5 verification qualification
+
+Source-only changes, **not** evidence of a deployed watcher, producer, or
+owner grant:
+
+- `autonomous_cli register` now advances the newly owner-authorized PR's
+  live current head through the existing durable dispatcher. An owner record
+  must be authenticated before the call; registering an unapproved proposal
+  must not dispatch.
+- `autonomous_cli receive-webhook --event F --signature sha256=...` is a
+  bounded **protected-host CLI ingress**, not an Internet-facing webhook
+  server. `AGENT_OS_CKR6_WEBHOOK_SECRET_FILE` is a separately retained 0600
+  private HMAC key file. GitHub's event delivery must be terminated by an
+  owner-installed ingress that passes the original unmodified event bytes
+  and signature; no PR-controlled workflow may hold the secret.
+- Regardless of whether a webhook arrives, the **existing** protected-host
+  timer must invoke `autonomous_cli reconcile` to recover missed pushes,
+  uncertain dispatches, producer completion and restarts. Demonstrate
+  automatic head A and subsequent head B from *one* original scope grant,
+  with distinct signed receipts, exact-head gate readback and zero manual
+  follow-up commands. Exercise revocation, wrong SHA and duplicate deliveries.
+- CKR5's `EngineeringLearningIntake` now verifies a non-authorizing
+  `not-needed` head receipt independently at the QA handoff. The
+  owner-installed protected composition supplies the explicit
+  `read_verified_learning_head` port to `service.host(...)`. Bind it to
+  the already installed `Ckr6AutonomyService.verify_coding_head`, returning
+  **only the independently verified receipt** from that call. Missing,
+  unavailable, mismatched, old-head or revoked-grant reads block staging;
+  never use an unverified `AggregateReceipt` constructed from a worker,
+  webhook or PR comment.
+- A verified task-start no-match and a separately verified empty
+  exact-head selection are two compatible signals. Store both under
+  `knowledge_gap`; the issue-start signal remains the canonical publisher
+  authorization prerequisite. CKR5 stages one reviewed decision after QA,
+  and incomplete evidence is a hold. Owner activation/Notion publication
+  remains separately governed.
+
+**Current qualification status:** the above source and offline tests do not
+prove installed event delivery, installed proof-read ports, a protected
+approval signing record, or a hosted A-to-B acceptance. Neither this
+document nor a green local mutation gate authorizes those operations.
+
 ## Remaining external blockers (hosted autonomy is NOT claimed)
 
 1. **Authorization** — items 1 and 2 above.
