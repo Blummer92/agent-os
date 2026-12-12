@@ -103,7 +103,7 @@ jobs:
       - name: Prepare optional code anchors without lesson credentials
         if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_RESULT_CARD == 'enabled' }}
         run: |
-          # This optional installer never receives NOTION_TOKEN or GITHUB_TOKEN.
+          # This optional installer receives no lesson or GitHub API credentials.
           # A unavailable native wheel must not block the canonical lesson read.
           if ! python -m pip install --no-deps --only-binary=:all: --require-hashes \
             -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt; then
