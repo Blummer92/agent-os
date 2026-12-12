@@ -1071,7 +1071,6 @@ def _no_selection_display(payload: Mapping[str, object]) -> tuple[str, str, bool
         return "Manual review needed", "CKR6 could not decide automatically. A reviewer needs to check the lesson evidence.", False
     if status == "unavailable-safe-fallback" or any(
         code in reasons for code in (
-            "lesson-read-timeout", "lesson-read-connection-error",
             "lesson-retrieval-unavailable-specialized-knowledge-required",
             "lesson-retrieval-unavailable-github-only-fallback",
         )
@@ -1116,7 +1115,7 @@ def _admission_card(
     projection: dict | None = None,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
-    from .ckr6_card_evidence import render_issue_scope, render_locations
+    from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
 
     rows = payload.get("selected_lessons")
     lesson_rows = rows[:MAX_HINTS] if isinstance(rows, list) else []
@@ -1147,12 +1146,10 @@ def _admission_card(
 
     refs = payload.get("canonical_github_refs")
     context = []
-    ref_pattern = rf"https://github\.com/{re.escape(GITHUB_REPOSITORY)}/(issues|pull)/([1-9][0-9]{{0,9}})"
     if isinstance(refs, list):
         for ref in refs[:MAX_HINTS]:
-            match = re.fullmatch(ref_pattern, ref) if isinstance(ref, str) else None
-            if match:
-                kind, number = match.groups()
+            if isinstance(ref, str) and _PUBLIC_SOURCE.fullmatch(ref):
+                kind, number = ref.rsplit("/", 2)[-2:]
                 label = "Issue" if kind == "issues" else "PR"
                 line = f"- [{label} #{number}]({ref})"
                 if line not in context:

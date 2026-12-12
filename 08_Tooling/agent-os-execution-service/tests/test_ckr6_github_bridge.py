@@ -1200,7 +1200,7 @@ def test_result_card_shows_no_raw_provider_text_or_unvalidated_lesson_ids():
     card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
     assert "fake status" not in card
     assert "credential-looking-marker" not in card and "<details>bad</details>" not in card
-    assert "- `LL-69`" in card
+    assert sum(line.startswith("#### ") and "Lesson LL-69 · " in line for line in card.splitlines()) == 1
     assert "private.py" not in card and "untrusted/source" not in card
     assert "[Issue #4190]" in card
 
