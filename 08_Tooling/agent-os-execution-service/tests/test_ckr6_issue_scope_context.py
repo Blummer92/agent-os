@@ -155,7 +155,7 @@ def test_changed_issue_digest_or_revision_blocks_optional_projection(monkeypatch
     projection = _projection(scope)
     subject = _projection(deepcopy(scope))
     event, envelope, github = {}, SimpleNamespace(), object()
-    monkeypatch.setattr(evidence, "_subject", lambda *args: deepcopy(subject))
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: deepcopy(subject))
     assert evidence.projection_is_current(event, envelope, projection, github) is True
     subject["issue_scope"]["body_sha256"] = "0" * 64
     assert evidence.projection_is_current(event, envelope, projection, github) is False
@@ -179,15 +179,6 @@ def test_scope_context_never_changes_selection_payload():
     assert "Linked issue scope" in card
     assert payload == before
     assert payload["selected_lessons"] == before["selected_lessons"]
-
-
-def test_read_only_issue_scope_helper_calls_existing_subject(monkeypatch):
-    expected = _projection(evidence._verified_issue_scope(REPO, ISSUE, _issue()))
-    observed = []
-    monkeypatch.setattr(evidence, "_subject", lambda *args: (observed.append(args), expected)[1])
-    result = evidence.build_issue_scope_projection("event", "envelope", "github")
-    assert result is expected
-    assert observed == [("event", "envelope", "github")]
 
 
 def _live_subject_inputs():

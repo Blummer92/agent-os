@@ -151,11 +151,6 @@ def render_issue_scope(repository: str, projection: dict) -> list[str]:
     return lines
 
 
-def build_issue_scope_projection(event, envelope, github) -> dict | None:
-    """Postback-only read: no Notion fetch, selector call, or protected write."""
-    return _subject(event, envelope, github)
-
-
 def _original_notion_link(rows: object) -> str | None:
     """Link only a canonical Notion page URL whose ID matches the selected row.
 
@@ -350,7 +345,8 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     return lines
 
 
-def _subject(event, envelope, github):
+def build_issue_scope_projection(event, envelope, github) -> dict | None:
+    """Read a verified current PR, linked issue, and optional public scope."""
     from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _pr_parent_issue, _target_pr_numbers
     from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result, report_only_issue_number
     from .ckr6_production.github_transport import bind_live_pull_request
@@ -457,7 +453,7 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
 
 def build_projection(event, envelope, request, result, github, reader):
     """Read selected rows and exact code through the existing trusted routes."""
-    subject = _subject(event, envelope, github)
+    subject = build_issue_scope_projection(event, envelope, github)
     if subject is None:
         return None
     projection = subject
@@ -531,7 +527,7 @@ def github_reader(repository: str, token: str):
 def projection_is_current(event, envelope, projection, github) -> bool:
     # Re-check the exact head and the complete GitHub blob/compare proof just
     # before posting. The ephemeral presentation file is never an authority.
-    subject = _subject(event, envelope, github)
+    subject = build_issue_scope_projection(event, envelope, github)
     if subject is None or not all(
         subject[key] == projection[key] for key in ("pr", "issue", "head", "base", "request")
     ):
