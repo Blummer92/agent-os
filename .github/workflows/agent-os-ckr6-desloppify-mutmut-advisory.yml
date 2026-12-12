@@ -149,7 +149,9 @@ jobs:
           cfg += "source_paths = " + arr([str(src)]) + "\n"
           cfg += "only_mutate = " + arr(sources) + "\n"
           cfg += "pytest_add_cli_args_test_selection = " + arr(selected) + "\n"
-          cfg += "pytest_add_cli_args = " + arr(["-q","--tb=short"]) + "\n"
+          cfg += "tests_dir = " + json.dumps(str(tests)) + "\n"
+          cfg += "pytest_add_cli_args = " + arr(["-q"]) + "\n"
+          cfg += "debug = true\n"
           cfg += 'mutants_dir = ".mutants-' + os.environ["LANE"] + '"\n'
           cfg += "max_stack_depth = 8\n"
           with Path("pyproject.toml").open("a", encoding="utf-8") as f:
@@ -168,6 +170,7 @@ jobs:
           set +e
           mkdir -p "$RUNNER_TEMP/mutation-$LANE"
           mutmut --help > "$RUNNER_TEMP/mutation-$LANE/cli-help.txt" 2>&1
+          python -m pytest --version > "$RUNNER_TEMP/mutation-$LANE/pytest-version.txt" 2>&1
           timeout -s INT -k 15s 1950s mutmut run > "$RUNNER_TEMP/mutation-$LANE/run.log" 2>&1
           result=$?
           echo "$result" > "$RUNNER_TEMP/mutation-$LANE/exit-code.txt"
