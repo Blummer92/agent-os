@@ -280,7 +280,7 @@ def source_only_allowed(event, envelope) -> bool:
         and type(issue.get("number")) is int
         and issue["number"] == getattr(envelope, "issue_number", None)
         and "pull_request" not in issue
-        and getattr(envelope, "target_kind", None) == "issue"
+        and getattr(envelope, "target_kind", "issue") == "issue"
         and type(task) is str
         and not _target_pr_numbers(task)
         and _HEAD_REFERENCE_RE.search(task) is None
