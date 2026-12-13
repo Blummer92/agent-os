@@ -250,7 +250,7 @@ def test_candidate_card_preserves_adapter_cause_without_provider_text_or_authori
     def provider(_url, _headers, query, _timeout):
         calls.append(dict(query))
         if case == "malformed-pagination":
-            return {"results": [], "has_more": True, "next_cursor": private}
+            return {"results": [], "has_more": True, "next_cursor": None}
         if case == "timeout":
             raise NotionReadOnlyAdapterError(
                 f"Notion API request timed out: {private}", is_transient=True,
