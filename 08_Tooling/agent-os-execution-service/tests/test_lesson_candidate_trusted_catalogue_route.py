@@ -149,6 +149,51 @@ def test_trusted_catalogue_over_1024_still_fails_closed(monkeypatch, field):
     nonauthorizing(result)
 
 
+
+def test_post_read_trusted_conversion_failure_reports_attempt_without_leaking(monkeypatch):
+    """Unexpected trusted conversion failure is not a pre-provider envelope rejection."""
+    from ckr_v2_fixtures import notion_row
+
+    private = "private-page-title-token"
+    row = notion_row(999, title="Safe comparison")
+    # Source-link arrays produced by a trusted page may contain more than the
+    # downstream bounded-reference count, despite otherwise valid page shape.
+    row["properties"]["Supporting Source Links"] = {
+        "type": "rich_text", "rich_text": [
+            {"plain_text": f"https://github.com/Blummer92/agent-os/pull/{n}"}
+            for n in range(100, 122)
+        ],
+    }
+    calls = []
+    def read(_query):
+        calls.append(private)
+        return {"results": [row], "has_more": False, "next_cursor": None}
+
+    result = simulate(monkeypatch, read)
+    assert calls == [private]
+    assert result["status"] == "rejected"
+    assert result["lesson_proposal"] is None
+    assert result["notion_read_performed"] is True
+    assert result["reason_codes"] == ["catalogue-post-read-invalid"]
+    assert private not in repr(result)
+    assert all(result[key] is False for key in (
+        "execution_authorized", "github_writes_authorized", "merge_authorized",
+        "closure_authorized", "side_effects_performed",
+    ))
+
+
+def test_rejected_caller_detail_does_not_report_trusted_read(monkeypatch):
+    calls = []
+    def forbidden(_query):
+        calls.append("unexpected")
+        raise AssertionError("must validate before read")
+
+    result = simulate(monkeypatch, forbidden, source_reference="")
+    assert result["status"] == "rejected"
+    assert result["notion_read_performed"] is False
+    assert calls == []
+
+
 def test_archived_and_root_cause_are_preserved_for_duplicate_review():
     from ckr_v2_fixtures import lesson
     row = lesson(1)
