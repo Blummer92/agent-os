@@ -382,6 +382,8 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
         notion_count = sum(bool(_PUBLIC_NOTION.fullmatch(url)) for url in urls)
         if (status == "verified" and notion_count != 1) or (status != "verified" and notion_count):
             raise ValueError("CKR6 source-only verification contradicts its links")
+        if status == "verified" and lesson not in sources:
+            raise ValueError("CKR6 verified source is missing")
     return value
 
 
