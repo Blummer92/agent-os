@@ -681,3 +681,68 @@ def test_offline_cli_requires_every_input_before_read(args, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         replay.main(args)
     assert exc.value.code == 2
+
+
+def test_pinned_reader_never_uses_unbounded_or_overread_call(tmp_path, monkeypatch):
+    """The one-byte lookahead must bound actual IO, not only reject after reading."""
+    import io
+    from hashlib import sha256
+    from agent_memory_context_manager.lesson_fts5_replay import _read_pinned
+
+    payload = b'{"checked":true}'
+    target = tmp_path / "page.json"
+    target.write_bytes(payload)
+    real_open = type(target).open
+    calls = []
+
+    class AuditedRead(io.BytesIO):
+        def read(self, count=-1):
+            calls.append(count)
+            assert count == len(payload) + 1, (
+                "Snapshot reader must use exactly one-byte bounded lookahead"
+            )
+            return super().read(count)
+
+    def audited_open(self, *args, **kwargs):
+        if self == target:
+            return AuditedRead(payload)
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(target), "open", audited_open)
+    assert _read_pinned(target, sha256(payload).hexdigest(), len(payload)) == {
+        "checked": True,
+    }
+    assert calls == [len(payload) + 1]
+
+
+def test_receipt_pin_validation_refuses_bad_type_length_and_alphabet_before_io(
+    tmp_path, monkeypatch,
+):
+    """A missing or malformed custodian pin cannot touch the snapshot files."""
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    request = _request(library_hints=("sqlite",))
+    monkeypatch.setattr(
+        replay, "_read_pinned",
+        lambda *_args, **_kwargs: pytest.fail("invalid approval pin reached disk"),
+    )
+    for invalid in (None, 123, [], "a" * 63, "a" * 65, "g" * 64, "A" * 64):
+        result = replay.compare_frozen_snapshot(
+            request, tmp_path, approved_receipt_sha256=invalid,
+        )
+        assert (result.state, result.reason, result.baseline_ids, result.shadow_ids) == (
+            "unscorable", "snapshot-evidence-invalid-or-incomplete", (), (),
+        )
+
+
+def test_exact_maximum_normalized_row_bound_is_inclusive(monkeypatch):
+    """A valid full-sized corpus is accepted; one row beyond the limit refuses."""
+    monkeypatch.setattr(shadow, "SNAPSHOT_MAX_ROWS", 2)
+    rows = _input()[:3]
+    accepted = shadow.compare_fts5_shadow(_request(), rows[:2], snapshot_complete=True)
+    assert accepted.state == "scored"
+    refused = shadow.compare_fts5_shadow(_request(), rows, snapshot_complete=True)
+    assert (refused.state, refused.reason) == (
+        "unscorable", "record-bound-or-type-invalid",
+    )
+    assert not refused.shadow_ids
