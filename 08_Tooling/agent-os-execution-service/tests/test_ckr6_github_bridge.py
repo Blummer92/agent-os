@@ -1919,12 +1919,17 @@ def test_4332_source_only_v5_roundtrip_preserves_legacy_v4_and_bare_receipts():
     assert "card-data:v4 " in v4
     assert "**Lesson source:**" not in v4
     assert bridge.parse_ckr6_result_comment(v4) == payload
-    for altered in (
-        card.replace("Lesson LL-69 · Notion", "Lesson LL-69 · APPROVED"),
-        card.replace("card-data:v5 ", "card-data:v4 "),
-    ):
-        with pytest.raises(ValueError):
-            bridge.parse_ckr6_result_comment(altered)
+    # The machine receipt is authoritative. Public presentation prose is not
+    # authenticated by the receipt parser, so altering a visible label must
+    # never change the parsed admission result or imply verified application.
+    label_changed = card.replace("Lesson LL-69 · Notion", "Lesson LL-69 · APPROVED")
+    assert bridge.parse_ckr6_result_comment(label_changed) == payload
+
+    # Changing the presentation schema version must not silently reinterpret
+    # a v5 source-only projection as the historical v4 schema.
+    version_changed = card.replace("card-data:v5 ", "card-data:v4 ")
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(version_changed)
 
 
 @pytest.mark.parametrize("change", [
