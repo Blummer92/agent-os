@@ -151,24 +151,31 @@ def test_trusted_catalogue_over_1024_still_fails_closed(monkeypatch, field):
 
 
 def test_post_read_trusted_conversion_failure_reports_attempt_without_leaking(monkeypatch):
-    """Unexpected trusted conversion failure is not a pre-provider envelope rejection."""
+    """An unexpected conversion failure after a complete trusted read stays distinguishable."""
     from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service import lesson_learning_loop
 
     private = "private-page-title-token"
     row = notion_row(999, title="Safe comparison")
-    # Source-link arrays produced by a trusted page may contain more than the
-    # downstream bounded-reference count, despite otherwise valid page shape.
-    row["properties"]["Supporting Source Links"] = {
-        "type": "rich_text", "rich_text": [
-            {"plain_text": f"https://github.com/Blummer92/agent-os/pull/{n}"}
-            for n in range(100, 122)
-        ],
-    }
     calls = []
     def read(_query):
         calls.append(private)
         return {"results": [row], "has_more": False, "next_cursor": None}
 
+    def invalid_trusted_conversion(raw, limit, *, field_limit=512):
+        if limit == 2000:
+            raise ValueError("existing trusted guidance must be " + private)
+        return lesson_learning_loop._parse_existing_rows_original(
+            raw, limit, field_limit=field_limit,
+        )
+
+    monkeypatch.setattr(
+        lesson_learning_loop, "_parse_existing_rows_original",
+        lesson_learning_loop._parse_existing_rows, raising=False,
+    )
+    monkeypatch.setattr(
+        lesson_learning_loop, "_parse_existing_rows", invalid_trusted_conversion,
+    )
     result = simulate(monkeypatch, read)
     assert calls == [private]
     assert result["status"] == "rejected"
