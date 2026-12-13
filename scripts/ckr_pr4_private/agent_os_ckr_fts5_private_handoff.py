@@ -6,7 +6,6 @@ comparison requires an independently issued receipt hash.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import os
@@ -98,71 +97,101 @@ def _load_exact_request(path: Path, checkout: Path):
     return request
 
 
-def _record_page(page: object, expected_index: int, cursor: str | None, seen: set[str | None], rows: int,
-                 page_size: int, row_limit: int) -> tuple[bytes, str | None, bool, int]:
-    if cursor in seen or type(page) is not dict:
-        raise Refusal("capture-cursor-or-page-invalid")
-    seen.add(cursor)
-    values = page.get("results")
-    has_more = page.get("has_more")
-    next_cursor = page.get("next_cursor")
-    if (type(values) is not list or len(values) > page_size
-            or any(type(row) is not dict for row in values)
-            or type(has_more) is not bool or rows + len(values) > row_limit):
-        raise Refusal("capture-page-invalid-or-overbound")
-    if has_more and (type(next_cursor) is not str or not next_cursor or next_cursor in seen):
-        raise Refusal("capture-pagination-invalid")
-    if not has_more and next_cursor not in (None, ""):
-        raise Refusal("capture-terminal-cursor-invalid")
-    raw = json.dumps(page, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    if len(raw) > MAX_PAGE_BYTES:
-        raise Refusal("capture-page-overbound")
-    return raw, next_cursor if has_more else None, has_more, len(values)
+def _inspect_frozen_capture(output: Path, query: dict, replay: object, *,
+                            max_pages: int, page_size: int, row_limit: int) -> dict:
+    """Verify the original capture's files; do not implement another cursor.
 
-
-def _write_capture(query: dict, execute_read, output: Path, *, max_pages: int, page_size: int,
-                   row_limit: int) -> dict:
-    _private_new_directory(output)
-    cursor = None
-    seen: set[str | None] = set()
-    pages: list[dict] = []
-    total_rows = 0
-    complete = False
-    latest_revision = None
-    for index in range(max_pages):
-        payload = dict(query)
-        if cursor is not None:
-            payload["start_cursor"] = cursor
-        response = execute_read(payload)
-        raw, cursor, has_more, nrows = _record_page(
-            response, index, cursor, seen, total_rows, page_size, row_limit,
-        )
+    The original #4026 capture script owns pagination. The approved offline
+    evaluator separately repeats this integrity check against the independently
+    supplied receipt digest before either arm is scored.
+    """
+    if output.is_symlink() or not output.is_dir():
+        raise Refusal("private-capture-directory-invalid")
+    info = output.stat()
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise Refusal("private-capture-permissions-invalid")
+    receipt_path = output / "receipt.json"
+    receipt_stat = receipt_path.stat(follow_symlinks=False)
+    if (not stat.S_ISREG(receipt_stat.st_mode) or receipt_stat.st_uid != os.geteuid()
+            or receipt_stat.st_mode & 0o077):
+        raise Refusal("original-capture-receipt-permissions-invalid")
+    receipt = replay._read_pinned(receipt_path, None, MAX_RECEIPT_BYTES)
+    if (type(receipt) is not dict or receipt.get("schema") != "ckr500-canonical-snapshot/v1"
+            or receipt.get("complete") is not True or receipt.get("query") != query
+            or type(receipt.get("captured_utc")) is not str
+            or not receipt["captured_utc"]):
+        raise Refusal("original-capture-receipt-or-query-invalid")
+    entries = receipt.get("pages")
+    if type(entries) is not list or not 1 <= len(entries) <= max_pages:
+        raise Refusal("original-capture-page-inventory-invalid")
+    count, latest_revision = 0, None
+    for index, entry in enumerate(entries):
         filename = f"page_{index:03d}.json"
-        _write_private(output / filename, raw)
-        pages.append({"file": filename, "sha256": sha256(raw).hexdigest(),
-                      "rows": nrows, "has_more": has_more,
-                      "next_cursor_present": bool(cursor)})
-        total_rows += nrows
-        # Only for a private revision watermark; not used to infer relevance.
-        for row in response["results"]:
+        if (type(entry) is not dict or entry.get("file") != filename
+                or type(entry.get("sha256")) is not str
+                or type(entry.get("rows")) is not int):
+            raise Refusal("original-capture-page-identity-invalid")
+        path = output / filename
+        stat_info = path.stat(follow_symlinks=False)
+        if (not stat.S_ISREG(stat_info.st_mode) or stat_info.st_uid != os.geteuid()
+                or stat_info.st_mode & 0o077):
+            raise Refusal("original-capture-page-permissions-invalid")
+        page = replay._read_pinned(path, entry["sha256"], MAX_PAGE_BYTES)
+        rows = page.get("results") if type(page) is dict else None
+        expected_more = index < len(entries) - 1
+        if (type(rows) is not list or len(rows) > page_size
+                or any(type(row) is not dict for row in rows)
+                or entry["rows"] != len(rows)
+                or entry.get("has_more") is not expected_more
+                or entry.get("next_cursor_present") is not expected_more
+                or page.get("has_more") is not expected_more
+                or bool(page.get("next_cursor")) is not expected_more):
+            raise Refusal("original-capture-page-evidence-invalid")
+        if not expected_more and page.get("next_cursor") not in (None, ""):
+            raise Refusal("original-capture-terminal-page-invalid")
+        count += len(rows)
+        for row in rows:
             rev = row.get("last_edited_time")
             if type(rev) is str and (latest_revision is None or rev > latest_revision):
                 latest_revision = rev
-        if not has_more:
-            complete = True
-            break
-    if not complete:
-        raise Refusal("capture-incomplete-bound-exhausted")
-    receipt = {"schema": "ckr500-canonical-snapshot/v1", "complete": True,
-               "captured_utc": datetime.now(timezone.utc).isoformat(),
-               "source_revision_watermark": latest_revision,
-               "selector_commit": PINNED_MERGE, "query": query,
-               "total_rows": total_rows, "pages": pages}
-    raw_receipt = json.dumps(receipt, sort_keys=True, indent=1).encode("utf-8")
-    if len(raw_receipt) > MAX_RECEIPT_BYTES:
-        raise Refusal("capture-receipt-overbound")
-    _write_private(output / "receipt.json", raw_receipt)
-    return {"captured_utc": receipt["captured_utc"], "pages": len(pages), "rows": total_rows}
+    if (type(receipt.get("total_rows")) is not int or receipt["total_rows"] != count
+            or count > row_limit):
+        raise Refusal("original-capture-total-rows-invalid")
+    return {"captured_utc": receipt["captured_utc"], "pages": len(entries),
+            "rows": count, "source_revision_watermark": latest_revision}
+
+
+def _invoke_original_cursor(checkout: Path, output: Path, query: dict, replay: object, *,
+                            max_pages: int, page_size: int, row_limit: int) -> dict:
+    """Call #4026 capture_snapshot.py unchanged: one canonical cursor owner."""
+    _private_parent(output)
+    if output.exists() or output.is_symlink():
+        raise Refusal("capture-output-already-exists")
+    source = checkout / "08_Tooling/ckr6-4026-one-time/capture_snapshot.py"
+    if source.is_symlink() or not source.is_file():
+        raise Refusal("original-capture-script-unavailable")
+    try:
+        # Suppress original script's row counts and provider output from logs.
+        result = subprocess.run(
+            [sys.executable, str(source), str(output)],
+            cwd=checkout, capture_output=True, timeout=600, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Refusal("original-capture-invocation-failed") from exc
+    if result.returncode != 0:
+        raise Refusal("original-capture-refused")
+    info = _inspect_frozen_capture(output, query, replay, max_pages=max_pages,
+                                   page_size=page_size, row_limit=row_limit)
+    # The original receipt retains its #4026 selector_commit field unchanged.
+    # Our actual execution identity and watermark go into a *private sidecar*,
+    # not a rewritten/repinned original receipt or a self-issued approval hash.
+    sidecar = {"runtime_commit": PINNED_MERGE,
+               "capture_script": "08_Tooling/ckr6-4026-one-time/capture_snapshot.py",
+               "captured_utc": info["captured_utc"],
+               "source_revision_watermark": info["source_revision_watermark"]}
+    _write_private(output / "capture_provenance.json",
+                   json.dumps(sidecar, sort_keys=True, indent=1).encode("utf-8"))
+    return info
 
 
 def capture(args, checkout: Path, request: object) -> int:
@@ -173,31 +202,20 @@ def capture(args, checkout: Path, request: object) -> int:
     from agent_memory_context_manager import lesson_retrieval_orchestrator as orchestrator
     from agent_memory_context_manager.coding_knowledge_selection import RetrievalEscalation
     from agent_memory_context_manager.lesson_preflight import plan_lesson_preflight
-    from agent_os_execution_service import lesson_reader_composition as composition
-    from workflow_scheduler.adapters import notion_readonly_adapter as notion
-    for module in (orchestrator, composition, notion):
+    for module in (orchestrator,):
         _require_pinned_module(module, checkout)
     if request.known_knowledge_refs or request.attempted_retrieval or not plan_lesson_preflight(request).retrieval_required:
         raise Refusal("request-not-full-snapshot-route")
     query = orchestrator.build_escalation_query(request, RetrievalEscalation.WORKSPACE_SEARCH)
 
-    # Reuse the frozen #4026 API-completeness wrapper *without modifying* its code.
-    import importlib.util
-    source = checkout / "08_Tooling/ckr6-4026-one-time/capture_snapshot.py"
-    spec = importlib.util.spec_from_file_location("ckr4026_readonly_capture", source)
-    if spec is None or spec.loader is None:
-        raise Refusal("frozen-adapter-unavailable")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    if not issubclass(module._CompleteSnapshotAdapter, notion.NotionReadOnlyAdapter):
-        raise Refusal("frozen-adapter-unavailable")
-    route = composition.resolve_lesson_read_route(adapter=module._CompleteSnapshotAdapter())
-    if route.execute_read is None:
-        raise Refusal("canonical-reader-unavailable")
-    summary = _write_capture(query, route.execute_read, args.output,
-                             max_pages=orchestrator.SNAPSHOT_MAX_PAGES,
-                             page_size=orchestrator.SNAPSHOT_PAGE_SIZE,
-                             row_limit=orchestrator.SNAPSHOT_MAX_ROWS)
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+    _require_pinned_module(replay, checkout)
+    _invoke_original_cursor(
+        checkout, args.output, query, replay,
+        max_pages=orchestrator.SNAPSHOT_MAX_PAGES,
+        page_size=orchestrator.SNAPSHOT_PAGE_SIZE,
+        row_limit=orchestrator.SNAPSHOT_MAX_ROWS,
+    )
     # Avoid exposing counts or source metadata in potentially public runner logs.
     print(json.dumps({"status": "capture-complete-private"}, sort_keys=True))
     return 0
