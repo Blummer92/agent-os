@@ -113,6 +113,11 @@ def compare_frozen_snapshot(
     }
     if baseline.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW:
         return FTS5ShadowComparison("unscorable", "canonical-manual-review", **baseline_fields)
+    # A canonical safe fallback is not a completed retrieval/selection.
+    # In particular a provider failure without an incomplete-reason diagnostic
+    # must not be relabeled as a qualified offline lexical comparison.
+    if baseline.lesson_retrieval_status is LessonRetrievalStatus.UNAVAILABLE_SAFE_FALLBACK:
+        return FTS5ShadowComparison("unscorable", "canonical-unavailable", **baseline_fields)
 
     normalized = []
     refused = set()
