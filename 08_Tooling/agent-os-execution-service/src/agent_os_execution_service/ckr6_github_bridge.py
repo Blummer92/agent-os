@@ -1108,9 +1108,17 @@ def _result_card(
     if payload.get("operation") in ("issue-start", "failed-repair"):
         return _admission_card(payload, title=title, ids=ids, request=request, projection=projection)
     icon, alert, lead = _card_visual_style(status, bool(ids))
+    proposal = payload.get("lesson_proposal")
+    publication = proposal.get("publication_review") if isinstance(proposal, Mapping) else None
+    review_incomplete = (
+        isinstance(publication, Mapping)
+        and publication.get("verdict") == "human-review"
+        and isinstance(publication.get("reason_codes"), list)
+        and "existing-set-incomplete" in publication["reason_codes"]
+    )
     catalogue_copy = (
         _catalogue_diagnostic_copy(payload.get("reason_codes"))
-        if payload.get("operation") == "lesson-candidate" else None
+        if payload.get("operation") == "lesson-candidate" and review_incomplete else None
     )
     if status == "sufficient" and not ids:
         title = "Lesson selection needs review"
