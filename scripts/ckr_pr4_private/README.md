@@ -1,6 +1,6 @@
 # CKR6 #4318: private FTS5 capture and repeat (Draft / operator-only)
 
-This is an **opt-in private operator utility**, not an approved data collection, a Notion connection, a production integration, or a new GitHub Actions workflow. It invokes **the original #4026 `capture_snapshot.py`** for the complete canonical read (including its sole Notion pagination/cursor loop), then offers a **separate** replay command that accepts only an independently issued SHA-256 pin. It does not modify the frozen #4026 capture/replay tooling, production CKR2/CKR6, selectors, flags, or Notion state.
+This is an **opt-in private operator utility**, not an approved data collection, a Notion connection, a production integration, or a new GitHub Actions workflow. It reuses the **existing `NotionReadOnlyAdapter` object** through `resolve_lesson_read_route` and observes provider pages without advancing cursors. The adapter already owns `start_cursor`, repeated-cursor detection and pagination. The separate replay command accepts only an independently issued SHA-256 pin. It does not modify the frozen #4026 capture/replay tooling, production CKR2/CKR6, selectors, flags, or Notion state.
 
 **Stop before any private read** unless the repository owner has appointed an authorized Notion snapshot custodian, approved one exact #4318 capture, and designated a separate independent receipt verifier/issuer. Governance issue #4054 remains a paused blinded evaluation; running this one comparison does not ratify that study or authorize PR-5.
 
@@ -28,9 +28,9 @@ python /operator/agent_os_ckr_fts5_private_handoff.py \
   --acknowledge-approved-capture
 ```
 
-The `--acknowledge-approved-capture` flag is a deliberate operator assertion, **not** a cryptographic authorization or a way to self-appoint a custodian. This step requires existing `NOTION_TOKEN` and `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID` bindings. It calls the frozen #4026 `capture_snapshot.py` unchanged, which owns the original `_CompleteSnapshotAdapter`, read route, and cursor pagination. The wrapper verifies that the output receipt query is exactly the query derived from the authenticated #4318 request, verifies file-level bounds and integrity, and adds a separate private `capture_provenance.json` with the actual runtime SHA and source-revision watermark. No second cursor implementation exists in this utility. The original `receipt.json` is never rewritten, and no "approved" digest is generated. The original receipt retains #4026's historical `selector_commit` field; the sidecar distinguishes the pinned #4320 runtime used for this new capture. Its UTC capture date is a **new snapshot**, not the historical live run.
+The `--acknowledge-approved-capture` flag is a deliberate operator assertion, **not** a cryptographic authorization or a way to self-appoint a custodian. This step requires existing `NOTION_TOKEN` and `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID` bindings. It uses the existing pinned `NotionReadOnlyAdapter._collect_post_pages` via the canonical `resolve_lesson_read_route` object. The existing frozen #4026 `_CompleteSnapshotAdapter` provides provider-completeness validation, with a minimal page observer that stores the read-only page bytes. **The wrapper does not handle, modify or advance a Notion cursor.** After the adapter verifies its terminal page, the wrapper writes the private receipt bound to the exact #4318 query and pinned #4320 runtime and includes a UTC capture timestamp and source-revision watermark. It does not generate any approved hash. Its UTC capture date is a **new snapshot**, not the historical live run.
 
-If Notion is unavailable, pagination is incomplete, a cursor is malformed/repeated, a bound is exceeded, the request differs, or the runtime is wrong, capture fails without a complete receipt. Do not reuse a failed directory: investigate privately before obtaining any separate authorization for another capture.
+The existing Scheduler adapter has an intrinsic **20-page / 2,000-row** ceiling, while CKR11 permits 32 pages / 3,200 rows. This utility deliberately uses the smaller existing adapter ceiling and **refuses a larger corpus without writing a complete receipt**. Widening shared production adapter limits would require separate review; it is not part of this PR. If Notion is unavailable, pagination is incomplete, a cursor is malformed/repeated, a bound is exceeded, the request differs, or the runtime is wrong, capture fails without a complete receipt. Do not reuse a failed directory: investigate privately before obtaining any separate authorization for another capture.
 
 ### Step B — independent issuer approves receipt pin
 
@@ -56,7 +56,7 @@ Do not run this command with synthetic fixtures and call it a real comparison. R
 python -m unittest discover -s scripts/ckr_pr4_private -p 'test_*.py' -v
 ```
 
-These stdlib tests verify the handoff and receipt integrity with synthetic pages and stub subprocess results; the existing frozen #4026 capture owns and tests cursor pagination. A passing test never establishes live Notion access, approval, authenticated source provenance, independent digest issuance or real-data ranking.
+These stdlib tests verify the adapter observer, private receipt and replay boundaries with synthetic pages and mocked read routes. The pinned Scheduler adapter itself owns and tests cursor pagination; these mocks are not proof of live Notion behavior. A passing test never establishes live Notion access, approval, authenticated source provenance, independent digest issuance or real-data ranking.
 
 ## Non-goals and boundaries
 
