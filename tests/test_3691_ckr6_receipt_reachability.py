@@ -33,7 +33,10 @@ no shared helper.
 """
 from __future__ import annotations
 
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,7 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/agent-os-ckr6.yml"
 
 # The only shape accepted for a reporter step's `run`: strict mode, then one
-# python command whose arguments are `--flag value` pairs. Nothing may follow
+# python command (optionally preceded by the exact default-off card setup)
+# whose arguments are `--flag value` pairs. Nothing may follow
 # the command on its line (`|| true`, `; exit 0`), precede it (an `exit 0` or a
 # conditional), or wrap it (a heredoc, an `echo`).
 _REPORTER_COMMAND = re.compile(
@@ -51,6 +55,15 @@ _REPORTER_COMMAND = re.compile(
     r'((?:\s+--[\w-]+\s+(?:"[^"|;&\s]*"|[\w.-]+))+)'
     r'(\s+>\s+"\$RUNNER_TEMP/agent-os-ckr6/postback\.json")?'
 )
+_BRIDGE = "-m agent_os_execution_service.ckr6_github_bridge"
+_CARD_SETUP = [
+    "presentation=()",
+    'if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then',
+    'presentation+=(--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")',
+    "fi",
+]
+_CARD_EXPANSION = ' "${presentation[@]}"'
+_CAPTURE = ' > "$RUNNER_TEMP/agent-os-ckr6/postback.json"'
 _FLAG_PAIR = re.compile(r'(--[\w-]+)\s+("[^"|;&\s]*"|[\w.-]+)')
 # Exact arguments of each reporter as the workflow passes them today. A flag
 # that is added, repeated, repointed or replaced (`--help x`, `--event x`)
@@ -104,19 +117,31 @@ def _emits(step: dict) -> bool:
         for line in re.sub(r"\\\n\s*", " ", str(step.get("run", ""))).splitlines()
         if line.strip()
     ]
-    if len(lines) != 2 or lines[0] != "set -euo pipefail":
+    if not lines or lines[0] != "set -euo pipefail":
         return False
-    match = _REPORTER_COMMAND.fullmatch(lines[1])
+    commands = [line for line in lines[1:] if not line.startswith("#")]
+    card_setup = commands[:-1] == _CARD_SETUP
+    if len(commands) != (len(_CARD_SETUP) + 1 if card_setup else 1):
+        return False
+    command = commands[-1]
+    if card_setup:
+        suffix = _CARD_EXPANSION + _CAPTURE
+        if not command.endswith(suffix):
+            return False
+        command = command.removesuffix(suffix) + _CAPTURE
+    match = _REPORTER_COMMAND.fullmatch(command)
     if match is None:
         return False
     pairs = _FLAG_PAIR.findall(match.group(2))
     reporter = re.sub(r"\s+", " ", match.group(1)).split(" ", 1)[1]
+    if card_setup and reporter != _BRIDGE:
+        return False
     expected = _EXPECTED_ARGS[reporter]
     capture = match.group(3) or ""
-    if reporter == "-m agent_os_execution_service.ckr6_github_bridge":
+    if reporter == _BRIDGE:
         # Capture the server-created postback ID for producer attestation.
         # Reject all other redirections, shell wrappers and command chaining.
-        if capture != ' > "$RUNNER_TEMP/agent-os-ckr6/postback.json"':
+        if capture != _CAPTURE:
             return False
     elif capture:
         return False
@@ -267,6 +292,45 @@ def test_postback_capture_is_exact_and_cannot_be_repointed() -> None:
         postback["run"] + "\nexit 0",
     ):
         assert not _emits({**postback, "run": modified})
+
+
+@pytest.mark.parametrize("switch", [None, "", "true", "enabled"])
+def test_postback_bash_preserves_receipt_and_exact_opt_in(tmp_path, switch) -> None:
+    postback = next(
+        step for step in _workflow()["jobs"]["execute"]["steps"]
+        if step.get("name") == "Post bounded CKR6 result to issue"
+    )
+    assert _emits(postback)  # Only execute the tightly checked script.
+    output = tmp_path / "agent-os-ckr6"
+    output.mkdir()
+    shim = tmp_path / "python"
+    shim.write_text(
+        f"#!{sys.executable}\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    env = {
+        "PATH": str(tmp_path),
+        "RUNNER_TEMP": str(tmp_path),
+        "AGENT_OS_EVENT": str(tmp_path / "event with spaces.json"),
+        "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
+        "GITHUB_API_URL": "https://api.github.com",
+    }
+    if switch is not None:
+        env["AGENT_OS_CKR6_RESULT_CARD"] = switch
+    subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", postback["run"]],
+        env=env, cwd=tmp_path, check=True, timeout=5,
+    )
+    args = [
+        "-m", "agent_os_execution_service.ckr6_github_bridge",
+        "--phase", "postback", "--event", env["AGENT_OS_EVENT"],
+        "--repository", env["AGENT_OS_REPOSITORY"],
+        "--result", str(output / "result.json"), "--api-url", env["GITHUB_API_URL"],
+    ]
+    if switch == "enabled":
+        args += ["--result-card", "--card-evidence", str(output / "card-evidence.json")]
+    assert json.loads((output / "postback.json").read_text(encoding="utf-8")) == args
 
 
 def test_execute_failure_with_a_working_runtime_has_two_emitters_so_dedupe_decides() -> None:

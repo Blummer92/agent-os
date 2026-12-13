@@ -838,6 +838,36 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
     assert B not in world.gh.success_heads()
 
 
+
+@pytest.mark.parametrize("conclusion", [
+    "action_required", "startup_failure", "cancelled", "skipped", "timed_out", None,
+])
+def test_non_runnable_gate_keeps_exact_head_pending_without_touching_actions(world, conclusion):
+    registered(world)
+    run = world.gh.check(GATE_FILE, A)
+    run["conclusion"] = conclusion
+    world.host.reconcile()
+    world.run_producer()
+    producer_runs = set(world.gh.runs)
+    dispatches = list(world.gh.dispatches)
+    world.tick()
+
+    result = world.host.reconcile()[0]
+    assert (result.state, result.reason) == ("retry-pending", "ckr6-aggregate-gate-run-not-runnable")
+    assert world.gh.reruns == []
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+
+    # A later runnable exact-head failure can resume the original publication;
+    # it must not start a second producer or use a different head's run.
+    run["conclusion"] = "failure"
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.host.verify_completed(PR, A).head_sha == A
+    assert [run_id for run_id, _ in world.gh.reruns] == [run["id"]]
+    assert set(world.gh.runs) == producer_runs
+    assert world.gh.dispatches == dispatches
+
 def test_protected_reader_refuses_rewind_after_newer_completion(world):
     registered(world)
     world.cycle()
@@ -2073,3 +2103,115 @@ def test_enabled_continuation_requires_owner_installed_bindings(monkeypatch, bin
     else:
         with pytest.raises(autonomous_cli.ConfigError, match=error):
             autonomous_cli._install_continuation(env, service)
+
+def test_reconcile_reports_orphaned_durable_queue_without_dispatch(world):
+    # A queue row can survive a state restore while the independent approval
+    # store no longer holds the original grant. Never silently skip that row.
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    assert world.store.active_targets() == ()
+    assert world.host._dispatcher.active_targets() == ((REPO, PR),)
+    result = world.host.reconcile()
+    assert len(result) == 1 and result[0].state == "blocked"
+    assert world.gh.dispatches == []
+
+
+def test_recovery_inventory_is_bounded_and_does_not_grant_approval(world):
+    queue = world.host._dispatcher
+    assert queue.active_targets() == ()
+    with pytest.raises(DispatchBlocked, match="limit-invalid"):
+        queue.active_targets(limit=0)
+
+def test_expired_uncertain_dispatch_reservation_is_durable_after_restart(world):
+    """Restart/lease expiry cannot authorize another producer dispatch."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    world.host._dispatcher.record_dispatch(
+        repository=REPO, pr_number=PR, head_sha=A,
+        now=now, until=now + 30, max_dispatches=10,
+    )
+    world.tick(120)
+    recovered = DurableHeadDispatcher(world.state / "heads.db")
+    later = int(world.now[0].timestamp())
+    with pytest.raises(DispatchBlocked, match="unclaimed-reconcile-required"):
+        recovered.due_stage(repository=REPO, pr_number=PR, now=later)
+    with pytest.raises(DispatchBlocked, match="prior-dispatch-unconfirmed"):
+        recovered.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=later, until=later + 30, max_dispatches=10,
+        )
+    assert world.gh.dispatches == []
+
+
+
+def test_reconcile_paginates_orphaned_queue_targets_without_global_limit(world, monkeypatch):
+    registered(world)
+    queue = world.host._dispatcher
+    entries = tuple((REPO, number) for number in range(20000, 20150))
+    pages = {None: (entries[:100], entries[99]),
+             entries[99]: (entries[100:], None)}
+    monkeypatch.setattr(queue, "active_targets_page",
+                        lambda *, after=None, limit=100: pages[after])
+    seen = []
+    monkeypatch.setattr(
+        world.host, "_reconcile_target",
+        lambda repository, pr, now: (
+            seen.append((repository, pr)) or service_mod.ReconcileOutcome(pr, "blocked")
+        ),
+    )
+    outcomes = world.host.reconcile()
+    assert len(outcomes) == 151
+    assert len(seen) == 151 and set(seen) == {(REPO, PR), *entries}
+    assert world.gh.dispatches == []
+
+
+def test_queue_recovery_cursor_validation_and_empty_page(world):
+    queue = world.host._dispatcher
+    assert queue.active_targets_page() == ((), None)
+    with pytest.raises(DispatchBlocked, match="limit-invalid"):
+        queue.active_targets_page(limit=0)
+    with pytest.raises(DispatchBlocked, match="cursor-invalid"):
+        queue.active_targets_page(after="not-a-cursor")
+
+
+@pytest.mark.parametrize("source", ["approval", "dispatch"])
+def test_reconcile_reports_prior_outcomes_when_inventory_page_fails(
+        world, monkeypatch, capsys, source):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+
+    registered(world)
+    queue = world.host._dispatcher
+    inventory = world.store if source == "approval" else queue
+    cursor = (REPO, PR)
+    error = ProtectedStateBlocked if source == "approval" else DispatchBlocked
+
+    def fail_later_page(*, after=None):
+        if after is None:
+            return (cursor,), cursor
+        assert after == cursor
+        raise error("ckr6-internal-detail-must-not-be-emitted")
+
+    monkeypatch.setattr(autonomous_cli, "build_service", lambda *_a, **_kw: world.host)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled"}
+    with monkeypatch.context() as fault:
+        fault.setattr(inventory, "active_targets_page", fail_later_page)
+        exit_code = autonomous_cli.main(["reconcile"], env=env)
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert exit_code == autonomous_cli._EXIT_BLOCKED
+    assert records == [
+        {"pr_number": PR, "state": "producer-dispatched", "head_sha": A, "reason": None},
+        {"state": "inventory-incomplete", "reason": f"ckr6-{source}-inventory-unavailable"},
+    ]
+    assert len(world.gh.dispatches) == 1
+
+    assert autonomous_cli.main(["reconcile"], env=env) == 0
+    assert len(world.gh.dispatches) == 1

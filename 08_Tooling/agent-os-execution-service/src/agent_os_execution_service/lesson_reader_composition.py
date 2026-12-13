@@ -409,7 +409,7 @@ class BoundedExistingLessonCatalogue:
             raise TypeError("canonical catalogue requires bound read executor")
 
     def __call__(self) -> tuple[list[dict[str, Any]], bool]:
-        from agent_memory_context_manager.lesson_activation_bridge import normalize_lesson_row
+        from agent_memory_context_manager.lesson_activation_bridge import _plain_text, normalize_lesson_row
         from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
         from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS
 
@@ -424,14 +424,33 @@ class BoundedExistingLessonCatalogue:
             output = []
             seen = set()
             for row in rows:
-                if not _lesson_page(row):
+                # Duplicate screening must see physically archived pages too.
+                # Otherwise an old lesson could be mistaken for a new idea.
+                if (not isinstance(row, Mapping) or row.get("object") != "page"
+                        or type(row.get("archived", False)) is not bool
+                        or type(row.get("is_archived", False)) is not bool
+                        or row.get("in_trash", False) is not False):
                     return [], False
                 lesson = normalize_lesson_row(row)
                 if (type(lesson) is not LessonRecordEvidence
                         or lesson.lesson_id in seen):
                     return [], False
                 seen.add(lesson.lesson_id)
+                # Content status 'Archived note' is not a deleted Notion page.
+                # It must reach duplicate review rather than appearing active.
+                props = row.get("properties", {})
+                cause = None
+                if "Root Cause" in props:
+                    root = props["Root Cause"]
+                    if not isinstance(root, Mapping) or root.get("type") != "rich_text":
+                        return [], False
+                    cause = _plain_text(root.get("rich_text"))
+                    if cause is None:
+                        return [], False
                 output.append({
+                    "root_cause": cause,
+                    "archived": (lesson.archived or row.get("archived", False)
+                                 or row.get("is_archived", False)),
                     "lesson_id": lesson.lesson_id,
                     "source_revision": lesson.source_revision,
                     "title": lesson.title,

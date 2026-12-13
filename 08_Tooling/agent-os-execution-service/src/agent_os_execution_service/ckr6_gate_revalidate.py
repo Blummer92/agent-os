@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Mapping
 
 from .ckr6_github_bridge import (
     CKR6_PRODUCER_ACCOUNT_ID as BOT_ID,
@@ -198,6 +199,11 @@ def current_targets(event, token):
     return [target[0]] if target is not None else []
 
 
+def is_runnable_gate_outcome(run: Mapping[str, object]) -> bool:
+    """An existing gate must complete a real success/failure to be rerunnable."""
+    return run.get("status") == "completed" and run.get("conclusion") in ("success", "failure")
+
+
 def select_run(pr, listing):
     head = pr.get("head")
     if pr.get("state") != "open" or not isinstance(head, dict):
@@ -357,7 +363,7 @@ def evaluate(event, token, *, postback_complete=False):
                 raise RevalidationBlocked("gate-run-invalid")
             state = run.get("status")
             if state == "completed":
-                if run.get("conclusion") in {"cancelled", "skipped", "timed_out", "action_required"}:
+                if not is_runnable_gate_outcome(run):
                     raise RevalidationBlocked("gate-run-invalid")
                 break
             if state not in {"queued", "in_progress", "waiting", "pending", "requested"}:
