@@ -589,3 +589,76 @@ def test_offline_replay_rejects_each_non_full_snapshot_route_independently(tmp_p
         assert (result.state, result.reason, result.baseline_ids, result.shadow_ids) == (
             "unscorable", "request-not-full-snapshot-route", (), (),
         )
+
+
+def test_pinned_reader_accepts_exact_budget_and_rejects_one_extra_byte(tmp_path):
+    # Exact byte budgets catch off-by-one readers and prevent unbounded
+    # allocation even if the approved digest matches the supplied file.
+    from hashlib import sha256
+    from agent_memory_context_manager.lesson_fts5_replay import _read_pinned
+    import json
+
+    payload = b'{"safe":true}'
+    target = tmp_path / "bounded.json"
+    target.write_bytes(payload)
+    digest = sha256(payload).hexdigest()
+    assert _read_pinned(target, digest, len(payload)) == {"safe": True}
+    with pytest.raises(ValueError):
+        _read_pinned(target, digest, len(payload) - 1)
+    # A substituted digest must not be mistaken for approved bytes.
+    with pytest.raises(ValueError):
+        _read_pinned(target, "0" * 64, len(payload))
+    assert json.loads(payload) == {"safe": True}
+
+
+def test_canonical_unavailable_never_promotes_fts5_even_with_no_incomplete_code(tmp_path, monkeypatch):
+    # Canonical fallback can be caused by conditions other than an explicit
+    # pagination-incomplete diagnostic. Neither permits shadow scoring.
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+    from agent_memory_context_manager.lesson_preflight import LessonRetrievalStatus
+
+    req = _request(library_hints=("sqlite",))
+    digest = _capture(tmp_path, req, [{
+        "results": [_notion_row(1, "sqlite")], "has_more": False,
+        "next_cursor": None,
+    }])
+    original = replay.orchestrate_lesson_retrieval
+
+    def unavailable(request, *, execute_read, independent_assessment):
+        value = original(
+            request, execute_read=execute_read,
+            independent_assessment=independent_assessment,
+        )
+        return replace(
+            value,
+            lesson_retrieval_status=LessonRetrievalStatus.UNAVAILABLE_SAFE_FALLBACK,
+        )
+
+    monkeypatch.setattr(replay, "orchestrate_lesson_retrieval", unavailable)
+    monkeypatch.setattr(
+        shadow.sqlite3, "connect",
+        lambda *_args, **_kwargs: pytest.fail("canonical unavailable must not score"),
+    )
+    result = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=digest,
+    )
+    assert (result.state, result.reason, result.baseline_status) == (
+        "unscorable", "canonical-unavailable", "unavailable-safe-fallback",
+    )
+    assert not result.shadow_ids and not result.unqualified_lexical_leads
+
+
+def test_read_pinned_rejects_symlink_and_missing_files_even_if_digest_matches(tmp_path):
+    from hashlib import sha256
+    from agent_memory_context_manager.lesson_fts5_replay import _read_pinned
+
+    target = tmp_path / "trusted.json"
+    payload = b'{"results":[]}'
+    target.write_bytes(payload)
+    pin = sha256(payload).hexdigest()
+    link = tmp_path / "link.json"
+    link.symlink_to(target)
+    with pytest.raises(ValueError):
+        _read_pinned(link, pin, len(payload))
+    with pytest.raises(ValueError):
+        _read_pinned(tmp_path / "missing.json", pin, len(payload))
