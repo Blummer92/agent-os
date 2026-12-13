@@ -552,3 +552,89 @@ def test_catalogue_rejects_unrecognized_error_string_without_echo():
     assert bind_existing_lesson_catalogue(malicious).inspect() == (
         [], False, "catalogue-provider-unavailable",
     )
+
+
+@pytest.mark.parametrize("removed", [
+    "Area", "Learning Type", "Applies To", "Surface Before Work?", "Supporting Cases",
+])
+def test_duplicate_catalogue_uses_review_fields_not_activation_only_metadata(removed):
+    """A legacy lesson remains a duplicate candidate without activation metadata."""
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from agent_memory_context_manager.lesson_activation_bridge import (
+        LessonActivationSkip, normalize_lesson_row,
+    )
+    from ckr_v2_fixtures import lesson
+
+    row = lesson(1)
+    row["properties"].pop(removed, None)
+    assert isinstance(normalize_lesson_row(row), LessonActivationSkip) if removed in (
+        "Area", "Learning Type", "Applies To", "Surface Before Work?",
+    ) else True
+
+    rows, complete, reason = bind_existing_lesson_catalogue(lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    }).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert rows[0]["lesson_id"] == "LL-1"
+    assert rows[0]["what_to_do_next_time"]
+    assert rows[0]["guardrail"]
+
+
+@pytest.mark.parametrize("case", [
+    "missing-id", "missing-revision", "missing-title", "missing-guidance",
+    "malformed-status", "empty-guidance", "oversized-guidance", "malformed-root",
+])
+def test_duplicate_catalogue_still_blocks_missing_comparison_evidence(case):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from ckr_v2_fixtures import lesson
+
+    row = lesson(1)
+    props = row["properties"]
+    if case == "missing-id":
+        props.pop("Lesson ID")
+    elif case == "missing-revision":
+        row.pop("last_edited_time")
+    elif case == "missing-title":
+        props.pop("Lesson Learned")
+    elif case == "missing-guidance":
+        props.pop("Guardrail")
+    elif case == "malformed-status":
+        props["Status"] = {"type": "checkbox", "checkbox": True}
+    elif case == "empty-guidance":
+        props["Guardrail"] = {"type": "rich_text", "rich_text": []}
+    elif case == "oversized-guidance":
+        props["Guardrail"] = {"type": "rich_text", "rich_text": [
+            {"plain_text": "x" * 1025},
+        ]}
+    elif case == "malformed-root":
+        props["Root Cause"] = {"type": "checkbox", "checkbox": True}
+
+    diagnostic = bind_existing_lesson_catalogue(lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    }).inspect()
+    assert diagnostic[0] == [] and diagnostic[1] is False
+    assert diagnostic[2] in {"catalogue-row-unusable", "catalogue-root-cause-malformed"}
+
+
+def test_duplicate_catalogue_archived_legacy_lesson_is_retained():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from ckr_v2_fixtures import lesson
+    row = lesson(1)
+    row["properties"].pop("Area")
+    row["properties"]["Status"]["select"]["name"] = "Archived note"
+    rows, complete, reason = bind_existing_lesson_catalogue(lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    }).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert rows[0]["archived"] is True
+
+
+def test_duplicate_catalogue_legacy_duplicates_remain_blocking():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from ckr_v2_fixtures import lesson
+    first, second = lesson(1), lesson(1)
+    first["properties"].pop("Area")
+    second["properties"].pop("Learning Type")
+    assert bind_existing_lesson_catalogue(lambda _: {
+        "results": [first, second], "has_more": False, "next_cursor": None,
+    }).inspect() == ([], False, "catalogue-duplicate-identity")
