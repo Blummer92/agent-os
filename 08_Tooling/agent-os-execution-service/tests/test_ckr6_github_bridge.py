@@ -1869,3 +1869,70 @@ def test_card_rendering_failure_preserves_exact_legacy_receipt(monkeypatch):
     assert bridge.serialize_ckr6_result_comment(
         value, request_comment_id=777, presentation_card=True,
     ) == old
+
+
+def test_4332_source_only_projection_renders_verified_notion_link_without_pr_claim():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _result(
+        status="sufficient", operation="issue-start", issue_number=4332,
+        selected_lesson_ids=["LL-69"],
+        selected_lessons=[{
+            "lesson_id": "LL-69",
+            "source_revision": "2026-11-20T10:00:00.000Z",
+            "guidance_sha256": "a" * 64,
+        }],
+    )
+    source = {"issue": 4332, "request": 777, "sources": {
+        "LL-69": ["https://www.notion.so/" + "a" * 32],
+    }}
+    evidence.validate_projection(source, {**result, "request_comment_id": 777})
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True, card_projection=source,
+    )
+    assert "[Lesson LL-69 · Notion]" in card
+    assert "No PR/head or changed-code match was verified" in card
+    assert "**Current change:**" not in card
+    assert "**Code evidence:** No changed code line has been verified" in card
+    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(
+        bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    )
+
+
+@pytest.mark.parametrize("change", [
+    {"pr": 4333},
+    {"anchors": []},
+    {"head": "a" * 40},
+    {"request": 778},
+    {"issue": 4333},
+    {"sources": {"LL-69": ["https://evil.example/" + "a" * 32]}},
+    {"sources": {"LL-70": ["https://www.notion.so/" + "a" * 32]}},
+])
+def test_4332_source_only_projection_rejects_unbound_or_private_evidence(change):
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _result(
+        status="sufficient", operation="issue-start", issue_number=4332,
+        selected_lesson_ids=["LL-69"],
+    )
+    source = {"issue": 4332, "request": 777, "sources": {
+        "LL-69": ["https://www.notion.so/" + "a" * 32],
+    }}
+    source.update(change)
+    with pytest.raises(ValueError):
+        evidence.validate_projection(source, {**result, "request_comment_id": 777})
+
+
+def test_4332_source_only_projection_does_not_promote_rejected_selection():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    source = {"issue": 4332, "request": 777, "sources": {
+        "LL-69": ["https://www.notion.so/" + "a" * 32],
+    }}
+    result = _result(
+        status="manual-review", operation="issue-start", issue_number=4332,
+        selected_lesson_ids=["LL-69"],
+    )
+    with pytest.raises(ValueError):
+        evidence.validate_projection(source, {**result, "request_comment_id": 777})
+
