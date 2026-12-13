@@ -774,3 +774,38 @@ def test_canonical_preflight_receives_the_actual_bounded_ranking(monkeypatch):
     assert result.state == "scored"
     assert len(seen) == 1
     assert seen[0] == result.baseline_shortlist_ids
+
+
+def test_offline_query_budget_does_not_erase_canonical_shortlist(tmp_path, monkeypatch):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+
+    request = CodingKnowledgeRequest(
+        task_reference="Opaque", library_hints=("sqlite",),
+        capability_keywords=(" ".join(f"term{i}" for i in range(65)),),
+        specialized_knowledge_required=True,
+    )
+    digest = _capture(tmp_path, request, [
+        {"results": [_notion_row(1, "sqlite")], "has_more": False, "next_cursor": None},
+    ])
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("over-budget lexical query opened SQLite"))
+    result = compare_frozen_snapshot(request, tmp_path, approved_receipt_sha256=digest)
+    assert (result.state, result.reason) == ("unscorable", "search-hints-absent-or-oversized")
+    assert result.baseline_status == "sufficient"
+    assert result.baseline_ids == result.baseline_shortlist_ids == ("LL-1",)
+    assert result.shadow_ids == result.lexical_hit_ids == result.unqualified_lexical_leads == ()
+
+
+def test_only_positive_text_can_supply_a_lexical_hit():
+    # LL-2's exclusion does not fire but its text still must not become
+    # a lexical lead. LL-3 must beat a non-hit inside the same bucket.
+    rows = (
+        _row(1, "Routine configuration"),
+        _row(2, "Routine configuration", cases=("Do not apply to duplicate-validator generated fixture artifacts",)),
+        _row(3, "Duplicate validators"),
+    )
+    for ordered in (rows, rows[::-1]):
+        result = shadow.compare_fts5_shadow(_request(), ordered, snapshot_complete=True)
+        assert result.state == "scored"
+        assert result.shadow_ids == ("LL-3", "LL-1")
+        assert result.lexical_hit_ids == ("LL-3",)
+        assert result.unqualified_lexical_leads == ()

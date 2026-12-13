@@ -98,10 +98,6 @@ def compare_fts5_shadow(
     if len(records) > SNAPSHOT_MAX_ROWS or any(type(row) is not LessonRecordEvidence for row in records):
         return FTS5ShadowComparison("unscorable", "record-bound-or-type-invalid")
 
-    query = _query(request)
-    if query is None:
-        return FTS5ShadowComparison("unscorable", "search-hints-absent-or-oversized")
-
     # A conflicting duplicate revision is not a rankable document. Keep the
     # original CKR2 identity-refusal behavior rather than picking a winner.
     rows_by_id: dict[str, LessonRecordEvidence] = {}
@@ -121,6 +117,10 @@ def compare_fts5_shadow(
         }
         if baseline.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW:
             return FTS5ShadowComparison("unscorable", "canonical-manual-review", **baseline_fields)
+        query = _query(request)
+        if query is None:
+            return FTS5ShadowComparison("unscorable", "search-hints-absent-or-oversized", **baseline_fields)
+
         buckets: dict[int, list[LessonRecordEvidence]] = {}
         bucket_by_id: dict[str, int] = {}
         excluded: set[str] = set()
@@ -208,3 +208,4 @@ def compare_fts5_shadow(
         return FTS5ShadowComparison("unavailable", reason, **baseline_fields)
     except (ValueError, TypeError, KeyError, IndexError):
         return FTS5ShadowComparison("unscorable", "canonical-data-invalid")
+
