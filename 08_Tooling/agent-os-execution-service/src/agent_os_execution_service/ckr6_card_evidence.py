@@ -520,6 +520,14 @@ def build_projection(event, envelope, request, result, github, reader):
         raise
     if result.get("status") != "sufficient":
         return subject
+    # Only a request with no PR/head claim may use source-only evidence.
+    # A claimed PR that cannot be verified is not permission to bypass the
+    # existing exact-head provenance boundary.
+    if subject is None:
+        from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _target_pr_numbers
+        if (_target_pr_numbers(envelope.task_reference)
+                or _HEAD_REFERENCE_RE.search(envelope.task_reference)):
+            return None
     projection = subject if subject is not None else {
         "issue": envelope.issue_number,
         "request": event["comment"]["id"],
