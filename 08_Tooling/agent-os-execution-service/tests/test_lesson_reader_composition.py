@@ -496,3 +496,58 @@ def test_duplicate_catalogue_inspection_preserves_complete_multi_page_read():
     rows, complete, reason = catalogue.inspect()
     assert (len(rows), complete, reason) == (137, True, "catalogue-complete")
     assert [query.get("start_cursor") for query in provider.queries] == [None, "100"]
+
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("malformed-pagination", "notion-malformed-pagination"),
+    ("timeout", "notion-timeout"),
+    ("connection", "notion-connection-error"),
+    ("http", "notion-http-403"),
+])
+def test_catalogue_preserves_finite_reader_cause_through_real_adapter(case, expected):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from workflow_scheduler.adapters.notion_readonly_adapter import (
+        NotionReadOnlyAdapter, NotionReadOnlyAdapterError,
+    )
+
+    private = "private-provider-text-cursor-and-credential"
+    calls = []
+
+    def provider(_url, _headers, query, _timeout):
+        calls.append(dict(query))
+        if case == "malformed-pagination":
+            return {"results": [], "has_more": True, "next_cursor": None}
+        if case == "timeout":
+            raise NotionReadOnlyAdapterError(
+                f"Notion API request timed out: {private}", is_transient=True,
+            )
+        if case == "connection":
+            raise NotionReadOnlyAdapterError(
+                f"Notion API connection error: {private}", is_transient=True,
+            )
+        raise NotionReadOnlyAdapterError(f"Notion API returned HTTP 403: {private}")
+
+    adapter = NotionReadOnlyAdapter(
+        token="offline", http_post_query_data_source=provider,
+    )
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    catalogue = bind_existing_lesson_catalogue(reader)
+    assert catalogue.inspect() == ([], False, expected)
+    assert catalogue() == ([], False)
+    assert len(calls) == 2
+    assert all(query["page_size"] == 100 for query in calls)
+    assert private not in repr(catalogue.inspect())
+
+
+def test_catalogue_rejects_unrecognized_error_string_without_echo():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+
+    private = "<script>notion-http-403 secret=provider-raw-message</script>"
+
+    def malicious(_query):
+        raise LessonReadUnavailableError(private)
+
+    assert bind_existing_lesson_catalogue(malicious).inspect() == (
+        [], False, "catalogue-provider-unavailable",
+    )

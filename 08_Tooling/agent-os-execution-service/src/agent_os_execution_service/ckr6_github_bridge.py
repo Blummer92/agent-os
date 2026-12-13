@@ -1028,6 +1028,50 @@ def _lesson_match_category(codes: object, has_anchor: bool) -> tuple[str, str, s
     return "📘", "Other selected guidance", "Read the selected lesson and confirm it applies to this task."
 
 
+_CATALOGUE_DIAGNOSTIC_COPY = {
+    # Fixed display text, not provider messages or values from a result.
+    "catalogue-reader-unbound": "The trusted catalogue reader was not bound.",
+    "catalogue-response-malformed": "The catalogue response was malformed.",
+    "catalogue-result-budget-exceeded": "The catalogue exceeded its safe row budget.",
+    "catalogue-pagination-malformed": "The catalogue pagination metadata was malformed.",
+    "catalogue-pagination-incomplete": "The catalogue scan did not reach its final page.",
+    "catalogue-row-malformed": "A catalogue page had invalid metadata.",
+    "catalogue-row-trashed": "A trashed catalogue page requires manual review.",
+    "catalogue-row-unusable": "A catalogue lesson could not be normalized.",
+    "catalogue-duplicate-identity": "The catalogue contained duplicate lesson identities.",
+    "catalogue-root-cause-malformed": "A catalogue lesson had malformed root-cause metadata.",
+    "catalogue-provider-timeout": "The trusted catalogue request timed out.",
+    "catalogue-provider-connection-error": "The trusted catalogue connection failed.",
+    "catalogue-provider-unavailable": "The catalogue provider was unavailable.",
+    "catalogue-reader-error": "The trusted catalogue reader failed.",
+    "notion-malformed-pagination": "The Notion reader rejected malformed pagination.",
+    "notion-malformed-response": "The Notion reader rejected a malformed response.",
+    "notion-malformed-output": "The Notion reader rejected malformed output.",
+    "notion-adapter-contract-error": "The Notion reader rejected its request contract.",
+    "notion-timeout": "The Notion request timed out.",
+    "notion-connection-error": "The Notion connection failed.",
+    "notion-read-failure": "The Notion read failed.",
+    "lesson-read-runtime-error": "The Notion read encountered an internal failure.",
+}
+_NOTION_HTTP_CATALOGUE_COPY = "The Notion API returned an HTTP error."
+
+
+def _catalogue_diagnostic_copy(codes: object) -> str | None:
+    """Only render fixed text for recognized catalogue failure codes."""
+    if type(codes) is not list:
+        return None
+    for code in codes:
+        if type(code) is not str:
+            continue
+        message = _CATALOGUE_DIAGNOSTIC_COPY.get(code)
+        if message is not None:
+            return message
+        # The canonical reader emits a bounded HTTP status code, never a body.
+        if re.fullmatch(r"notion-http-[1-5][0-9]{2}", code):
+            return _NOTION_HTTP_CATALOGUE_COPY
+    return None
+
+
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
 ) -> str:
@@ -1058,6 +1102,10 @@ def _result_card(
     if payload.get("operation") in ("issue-start", "failed-repair"):
         return _admission_card(payload, title=title, ids=ids, request=request, projection=projection)
     icon, alert, lead = _card_visual_style(status, bool(ids))
+    catalogue_copy = (
+        _catalogue_diagnostic_copy(payload.get("reason_codes"))
+        if payload.get("operation") == "lesson-candidate" else None
+    )
     if status == "sufficient" and not ids:
         title = "Lesson selection needs review"
     return "\n".join([
@@ -1069,6 +1117,7 @@ def _result_card(
         "</details>", "",
         "<details>", "<summary>🔗 Evidence</summary>", "",
         f"{request}. This result does not grant execution or merge permission.", "",
+        *([f"**Catalogue diagnostic:** {catalogue_copy}", ""] if catalogue_copy else []),
         "</details>",
     ])
 

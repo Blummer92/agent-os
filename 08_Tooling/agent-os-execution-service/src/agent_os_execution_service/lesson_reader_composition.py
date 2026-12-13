@@ -53,6 +53,15 @@ _UTC_REVISION = re.compile(
 _HTTP_FAILURE_RE = re.compile(r"^Notion API returned HTTP ([1-5][0-9]{2}):")
 
 
+_NOTION_READER_FAILURE_CODES = frozenset({
+    # Codes already issued by _read_notion_output; never trust arbitrary
+    # LessonReadUnavailableError arguments as public diagnostic data.
+    "notion-malformed-pagination", "notion-malformed-response",
+    "notion-malformed-output", "notion-adapter-contract-error",
+    "notion-timeout", "notion-connection-error", "notion-read-failure",
+    "lesson-read-runtime-error",
+})
+
 class LessonReadUnavailableError(RuntimeError):
     """The existing read-only Notion surface could not return lesson rows.
 
@@ -480,7 +489,15 @@ class BoundedExistingLessonCatalogue:
             return [], False, "catalogue-provider-timeout"
         except ConnectionError:
             return [], False, "catalogue-provider-connection-error"
-        except LessonReadUnavailableError:
+        except LessonReadUnavailableError as exc:
+            # The canonical adapter has already removed provider text. Retain
+            # only its finite known codes, never an arbitrary exception string.
+            code = exc.args[0] if len(exc.args) == 1 else None
+            if type(code) is str and (
+                code in _NOTION_READER_FAILURE_CODES
+                or re.fullmatch(r"notion-http-[1-5][0-9]{2}", code)
+            ):
+                return [], False, code
             return [], False, "catalogue-provider-unavailable"
         except Exception:
             return [], False, "catalogue-reader-error"
