@@ -119,7 +119,7 @@ def test_sql_operator_and_unicode_hints_are_quoted_literals():
     assert query and ";" not in query and "*" not in query
     # No SQL templating occurs, even when FTS operators are supplied.
     result = shadow.compare_fts5_shadow(req, _input(), snapshot_complete=True)
-    assert result.state in {"scored", "unavailable"}
+    assert result.state == "scored"
 
 
 def test_oversized_queries_are_not_silently_truncated():
@@ -373,3 +373,172 @@ def test_bm25_order_uses_smaller_scores_before_canonical_tie_order():
     assert result.state == "scored"
     assert result.shadow_ids[:2] == ("LL-2", "LL-1")
     assert result.lexical_hit_ids == result.shadow_ids
+
+
+def test_full_pool_bucket_priority_beats_stronger_lexical_hit():
+    request = CodingKnowledgeRequest(
+        task_reference="Opaque", ecosystem_hints=("python",),
+        library_hints=("sqlite",), capability_keywords=("failure-avoidance", "duplicate validators"),
+        specialized_knowledge_required=True,
+    )
+    rows = tuple(_row(i, f"Duplicate validators in fixture {i}") for i in range(1, 8))
+    rows += (replace(_row(9, "Engine reference"), library_name="sqlite"),)
+    one = shadow.compare_fts5_shadow(request, rows, snapshot_complete=True)
+    two = shadow.compare_fts5_shadow(request, tuple(reversed(rows)), snapshot_complete=True)
+    assert one == two and one.state == "scored"
+    assert one.shadow_ids[0] == "LL-9" and len(one.shadow_ids) == 5
+    assert one.baseline_ids == ("LL-9",)
+    assert one.matched_candidate_count == 8
+
+
+def test_untrusted_lower_bucket_rows_cannot_enter_shadow_shortlist():
+    request = _request(library_hints=("sqlite",))
+    good = replace(_row(1, "sqlite"), library_name="sqlite")
+    stale = replace(_row(2, "Duplicate validators"), currentness=KnowledgeCurrentness.STALE)
+    conflict = replace(_row(3, "Duplicate validators"), authority_conflict=True)
+    result = shadow.compare_fts5_shadow(request, (good, stale, conflict), snapshot_complete=True)
+    assert result.state == "scored"
+    assert result.baseline_ids == result.shadow_ids == ("LL-1",)
+
+
+def test_in_snapshot_refusal_precedes_all_shadow_scoring(tmp_path, monkeypatch):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+    req = _request(library_hints=("sqlite",))
+    row = _notion_row(1, "sqlite")
+    row["properties"]["Source Link"]["url"] = None
+    digest = _capture(tmp_path, req, [{"results": [row], "has_more": False, "next_cursor": None}])
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("refusal cannot score"))
+    result = compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest)
+    assert (result.state, result.reason, result.baseline_status) == (
+        "unscorable", "canonical-manual-review", "manual-review",
+    )
+    assert result.shadow_ids == () and result.baseline_ids == ()
+
+
+def test_pinned_manifest_rejects_semantic_mismatch_and_duplicate_json(tmp_path):
+    import json
+    from hashlib import sha256
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+
+    req = _request()
+    pages = [
+        {"results": [], "has_more": True, "next_cursor": "page2"},
+        {"results": [], "has_more": False, "next_cursor": None},
+    ]
+    _capture(tmp_path, req, pages)
+    receipt = tmp_path / "receipt.json"
+    original = json.loads(receipt.read_text())
+
+    malformed = (
+        {**original, "complete": False},
+        {**original, "total_rows": True},
+        {**original, "total_rows": 1},
+        {**original, "query": {}},
+        {**original, "pages": list(reversed(original["pages"]))},
+        {**original, "pages": [{**original["pages"][0], "rows": True}, original["pages"][1]]},
+        {**original, "pages": [{**original["pages"][0], "has_more": False}, original["pages"][1]]},
+        {**original, "pages": [{**original["pages"][0], "next_cursor_present": False}, original["pages"][1]]},
+        {**original, "pages": [{**original["pages"][0], "file": "../page_000.json"}, original["pages"][1]]},
+    )
+    duplicate = b'{"complete":false,' + json.dumps(original).encode()[1:]
+    for raw in (*map(lambda x: json.dumps(x).encode(), malformed), duplicate):
+        receipt.write_bytes(raw)
+        result = compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=sha256(raw).hexdigest())
+        assert result.reason == "snapshot-evidence-invalid-or-incomplete"
+        assert result.baseline_status is None
+        assert not result.shadow_ids
+
+
+def test_cursor_reuse_and_symlink_page_abstain_even_if_bytes_are_approved(tmp_path):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+
+    req = _request()
+    pages = [
+        {"results": [], "has_more": True, "next_cursor": "same"},
+        {"results": [], "has_more": True, "next_cursor": "same"},
+        {"results": [], "has_more": False, "next_cursor": None},
+    ]
+    digest = _capture(tmp_path, req, pages)
+    assert compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest).state == "unscorable"
+    digest = _capture(tmp_path, req, pages[-1:])
+    page = tmp_path / "page_000.json"
+    target = tmp_path / "identical.json"
+    page.rename(target)
+    page.symlink_to(target)
+    assert compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest).state == "unscorable"
+
+
+def test_sqlite_unavailability_preserves_the_independent_baseline(monkeypatch):
+    def unsupported(*_args, **_kwargs):
+        raise sqlite3.OperationalError("no such module: fts5")
+    monkeypatch.setattr(shadow.sqlite3, "connect", unsupported)
+    request = _request(library_hints=("sqlite",))
+    row = replace(_row(1, "sqlite"), library_name="sqlite")
+    result = shadow.compare_fts5_shadow(request, (row,), snapshot_complete=True)
+    assert result.state == "unavailable" and not result.shadow_ids
+    assert result.baseline_status == "sufficient"
+    assert result.baseline_ids == result.baseline_shortlist_ids == ("LL-1",)
+
+
+def test_ckr11_generic_tie_refusal_is_not_replaced_by_fts5(tmp_path, monkeypatch):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+    req = _request()
+    rows = [_notion_row(i, f"Duplicate validators in fixture {i}") for i in range(1, 5)]
+    digest = _capture(tmp_path, req, [{"results": rows, "has_more": False, "next_cursor": None}])
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("generic refusal cannot score"))
+    result = compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest)
+    assert (result.state, result.reason, result.baseline_status) == (
+        "unscorable", "canonical-manual-review", "manual-review",
+    )
+    assert result.baseline_ids == result.shadow_ids == ()
+
+
+def test_approved_oversized_receipt_is_not_read_as_valid(tmp_path):
+    from hashlib import sha256
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request()
+    _capture(tmp_path, req, [{"results": [], "has_more": False, "next_cursor": None}])
+    receipt = tmp_path / "receipt.json"
+    # A well-formed receipt that differs only by harmless whitespace still
+    # cannot exceed the bounded byte budget, even with a matching digest.
+    padded = receipt.read_bytes().ljust(replay._MAX_RECEIPT_BYTES + 1, b" ")
+    receipt.write_bytes(padded)
+    result = replay.compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=sha256(padded).hexdigest())
+    assert result.state == "unscorable" and result.baseline_status is None
+
+
+def test_canonical_retrieval_does_not_depend_on_sqlite_even_after_offline_import(monkeypatch):
+    from agent_memory_context_manager import lesson_fts5_replay  # noqa: F401
+    from agent_memory_context_manager.lesson_retrieval_orchestrator import orchestrate_lesson_retrieval
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("canonical retrieval must not use FTS5"))
+    result = orchestrate_lesson_retrieval(
+        _request(library_hints=("sqlite",)),
+        execute_read=lambda _: {"results": [_notion_row(1, "sqlite")], "has_more": False, "next_cursor": None},
+        independent_assessment=True,
+    )
+    assert result.lesson_retrieval_status.value == "sufficient"
+    assert result.selected_lesson_ids == ("LL-1",)
+    assert not result.authority_created
+
+
+def test_snapshot_rejects_canonical_reader_that_did_not_consume_all_pages(tmp_path, monkeypatch):
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+    req = _request(library_hints=("sqlite",))
+    pages = [
+        {"results": [_notion_row(1, "sqlite")], "has_more": True, "next_cursor": "later"},
+        {"results": [], "has_more": False, "next_cursor": None},
+    ]
+    digest = _capture(tmp_path, req, pages)
+    canonical = replay.orchestrate_lesson_retrieval
+
+    def stops_early(request, *, execute_read, independent_assessment):
+        def truncated_read(query):
+            # Simulate a replay consumer that mistakes page one for the end.
+            return {**execute_read(query), "has_more": False, "next_cursor": None}
+        return canonical(request, execute_read=truncated_read, independent_assessment=independent_assessment)
+
+    monkeypatch.setattr(replay, "orchestrate_lesson_retrieval", stops_early)
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("partial canonical replay must not score"))
+    result = replay.compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest)
+    assert result.state == "unscorable" and result.reason == "canonical-replay-incomplete"

@@ -42,3 +42,12 @@ def test_pr4_cli_replays_canonical_snapshot_with_real_fts5(tmp_path, capsys):
     assert report["baseline_status"] == "sufficient"
     assert report["baseline_ids"] == report["shadow_ids"] == ["LL-1"]
     assert report["unqualified_lexical_leads"] == ["LL-2"]
+
+    assert main([
+        "--request", str(request_file), "--snapshot", str(tmp_path),
+        "--approved-receipt-sha256", "0" * 64,
+    ]) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["state"] == "unscorable"
+    assert denied["reason"] == "snapshot-evidence-invalid-or-incomplete"
+    assert denied["baseline_ids"] == denied["shadow_ids"] == []

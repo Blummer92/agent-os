@@ -205,6 +205,6 @@ def compare_fts5_shadow(
     except sqlite3.Error as exc:
         reason = ("sqlite-fts5-unavailable" if str(exc) == "no such module: fts5"
                   else "sqlite-operation-failed")
-        return FTS5ShadowComparison("unavailable", reason)
+        return FTS5ShadowComparison("unavailable", reason, **baseline_fields)
     except (ValueError, TypeError, KeyError, IndexError):
         return FTS5ShadowComparison("unscorable", "canonical-data-invalid")
