@@ -22,179 +22,152 @@ spec.loader.exec_module(subject)
 
 
 class CaptureTests(unittest.TestCase):
-    """Test handoff/manifest, not a second pagination algorithm."""
+    """The canonical adapter owns the cursor; this utility observes pages."""
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        self.checkout = self.root / "checkout"
-        self.script = self.checkout / "08_Tooling/ckr6-4026-one-time/capture_snapshot.py"
-        self.script.parent.mkdir(parents=True)
-        self.script.write_text("# frozen original capture script\n")
+        self.root.chmod(0o700)
         self.query = {"page_size": 100, "filter": {"and": [{"property": "Status"}]}}
-        self.replay = SimpleNamespace(_read_pinned=self._read_pinned)
+        self.calls = []
 
-    def _read_pinned(self, path, digest, bound):
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("snapshot symlink or missing")
-        raw = path.read_bytes()
-        if len(raw) > bound or (digest is not None and sha256(raw).hexdigest() != digest):
-            raise ValueError("snapshot bound or digest")
-        return json.loads(raw)
-
-    def _pages(self):
+    @staticmethod
+    def pages():
         return [
             {"results": [{"last_edited_time": "2026-12-10T00:00:00Z"}],
-             "has_more": True, "next_cursor": "second"},
+             "has_more": True, "next_cursor": "opaque-token"},
             {"results": [{"last_edited_time": "2026-12-12T00:00:00Z"}],
              "has_more": False, "next_cursor": None},
         ]
 
-    def _write_fixture(self, output, pages=None, *, query=None, complete=True):
-        pages = self._pages() if pages is None else pages
-        output.mkdir(mode=0o700)
-        entries = []
-        for i, page in enumerate(pages):
-            raw = json.dumps(page, sort_keys=True, separators=(",", ":")).encode()
-            file = output / f"page_{i:03d}.json"
-            file.write_bytes(raw)
-            file.chmod(0o600)
-            entries.append({"file": file.name, "sha256": sha256(raw).hexdigest(),
-                            "rows": len(page["results"]), "has_more": page["has_more"],
-                            "next_cursor_present": bool(page.get("next_cursor"))})
-        receipt = {"schema": "ckr500-canonical-snapshot/v1",
-                   "selector_commit": "cd068fc9af0e9bdb5310fa1adaa798fcb2f934c5",
-                   "captured_utc": "2026-12-13T16:00:00Z", "query": self.query if query is None else query,
-                   "complete": complete, "total_rows": sum(x["rows"] for x in entries),
-                   "pages": entries}
-        file = output / "receipt.json"
-        file.write_text(json.dumps(receipt))
-        file.chmod(0o600)
-        return receipt
+    def invoke(self, pages=None, *, output=None, max_pages=20, page_size=100,
+               max_results=2000, response_more=None):
+        pages = self.pages() if pages is None else pages
+        output = output or self.root / "snapshot"
+        calls = self.calls
 
-    def _invoke(self, output=None, **overrides):
-        return subject._invoke_original_cursor(
-            self.checkout, self.root / "snapshot" if output is None else output,
-            self.query, self.replay,
-            max_pages=overrides.get("max_pages", 32),
-            page_size=overrides.get("page_size", 100),
-            row_limit=overrides.get("row_limit", 3200),
-        )
+        class FakeOriginalAdapter:
+            def __init__(self):
+                self.index = 0
 
-    @patch.object(subject.subprocess, "run")
-    def test_exact_original_script_invoked_only_once_and_receipt_preserved(self, run):
-        out = self.root / "snapshot"
-        original = self._write_fixture(out)
-        # _invoke requires an absent destination: the mocked original creates it.
-        import shutil
-        shutil.rmtree(out)
-        def invoke(cmd, **kwargs):
-            self.assertEqual(cmd, [subject.sys.executable, str(self.script), str(out)])
-            self.assertEqual(kwargs["cwd"], self.checkout)
-            self.assertTrue(kwargs["capture_output"])
-            self._write_fixture(out)
-            return SimpleNamespace(returncode=0, stdout=b"private rows count", stderr=b"")
-        run.side_effect = invoke
-        result = self._invoke(out)
-        self.assertEqual((result["rows"], result["pages"]), (2, 2))
-        self.assertEqual(result["source_revision_watermark"], "2026-12-12T00:00:00Z")
-        self.assertEqual(run.call_count, 1)
-        self.assertEqual(json.loads((out / "receipt.json").read_text()), original)
-        self.assertEqual(os.stat(out).st_mode & 0o777, 0o700)
-        for name in ("receipt.json", "page_000.json", "page_001.json", "capture_provenance.json"):
-            self.assertEqual(os.stat(out / name).st_mode & 0o777, 0o600)
+            def _post_query_data_source(self, *args, **kwargs):
+                value = pages[self.index]
+                self.index += 1
+                return value
 
-    @patch.object(subject.subprocess, "run")
-    def test_original_refusal_is_not_treated_as_complete(self, run):
-        run.return_value = SimpleNamespace(returncode=3, stdout=b"anything", stderr=b"")
-        with self.assertRaisesRegex(subject.Refusal, "original-capture-refused"):
-            self._invoke()
+        def canonical_route(*, adapter):
+            calls.append(("bound-original-adapter", adapter))
 
-    @patch.object(subject.subprocess, "run")
-    def test_original_invocation_timeout_fails_closed(self, run):
-        run.side_effect = subprocess.TimeoutExpired("capture", 600)
-        with self.assertRaisesRegex(subject.Refusal, "original-capture-invocation-failed"):
-            self._invoke()
+            def execute_read(query):
+                calls.append(("read", query))
+                rows = []
+                last = None
+                for _ in range(min(max_pages, len(pages))):
+                    last = adapter._post_query_data_source()
+                    rows.extend(last.get("results", []))
+                    if not last.get("has_more"):
+                        break
+                return {"results": rows, "has_more": (
+                    last.get("has_more") if response_more is None else response_more),
+                    "next_cursor": last.get("next_cursor")}
 
-    def test_query_binding_mismatch_refused(self):
-        out = self.root / "snapshot"
-        self._write_fixture(out, query={"page_size": 99})
-        with self.assertRaisesRegex(subject.Refusal, "original-capture-receipt-or-query-invalid"):
-            subject._inspect_frozen_capture(out, self.query, self.replay,
-                                            max_pages=32, page_size=100, row_limit=3200)
+            return SimpleNamespace(execute_read=execute_read)
 
-    def test_incomplete_receipt_refused(self):
-        out = self.root / "snapshot"
-        self._write_fixture(out, complete=False)
-        with self.assertRaisesRegex(subject.Refusal, "original-capture-receipt-or-query-invalid"):
-            subject._inspect_frozen_capture(out, self.query, self.replay,
-                                            max_pages=32, page_size=100, row_limit=3200)
+        return subject._capture_with_existing_adapter(
+            output, self.query, FakeOriginalAdapter, canonical_route,
+            max_pages=max_pages, page_size=page_size, max_results=max_results)
 
-    def test_bad_page_digest_refused(self):
-        out = self.root / "snapshot"
-        self._write_fixture(out)
-        (out / "page_001.json").write_text("corrupt")
-        with self.assertRaises(ValueError):
-            subject._inspect_frozen_capture(out, self.query, self.replay,
-                                            max_pages=32, page_size=100, row_limit=3200)
+    def test_existing_adapter_object_owns_pagination(self):
+        info = self.invoke()
+        self.assertEqual((info["rows"], info["pages"]), (2, 2))
+        self.assertEqual(info["source_revision_watermark"], "2026-12-12T00:00:00Z")
+        self.assertEqual(len([x for x in self.calls if x[0] == "read"]), 1)
+        self.assertEqual(self.calls[1][1]["max_pages"], 20)
+        self.assertEqual(self.calls[1][1]["max_results"], 2000)
+        self.assertEqual(self.calls[1][1]["filter"], self.query["filter"])
+        output = self.root / "snapshot"
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual(receipt["selector_commit"], subject.PINNED_MERGE)
+        self.assertEqual(receipt["query"], self.query)
+        self.assertEqual([x["file"] for x in receipt["pages"]], ["page_000.json", "page_001.json"])
+        self.assertTrue(receipt["complete"])
+        self.assertEqual(receipt["total_rows"], 2)
+        for entry in receipt["pages"]:
+            self.assertEqual(sha256((output / entry["file"]).read_bytes()).hexdigest(), entry["sha256"])
+        self.assertEqual(os.stat(output).st_mode & 0o777, 0o700)
+        for name in ("receipt.json", "page_000.json", "page_001.json"):
+            self.assertEqual(os.stat(output / name).st_mode & 0o777, 0o600)
+
+    def test_incomplete_original_adapter_result_refused_without_receipt(self):
+        with self.assertRaisesRegex(subject.Refusal, "capture-incomplete"):
+            self.invoke(response_more=True)
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+
+    def test_pagination_ceiling_refuses_instead_of_adding_second_cursor(self):
+        with self.assertRaisesRegex(subject.Refusal, "capture-incomplete"):
+            self.invoke(max_pages=1)
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+
+    def test_over_adapter_budget_refused(self):
+        with self.assertRaisesRegex(subject.Refusal, "canonical-adapter-bounds-invalid"):
+            self.invoke(max_pages=21)
+        self.assertFalse((self.root / "snapshot").exists())
 
     def test_terminal_page_with_cursor_refused(self):
-        out = self.root / "snapshot"
-        pages = self._pages()
-        pages[-1]["next_cursor"] = "invalid"
-        self._write_fixture(out, pages)
-        with self.assertRaisesRegex(subject.Refusal, "original-capture-page-evidence-invalid"):
-            subject._inspect_frozen_capture(out, self.query, self.replay,
-                                            max_pages=32, page_size=100, row_limit=3200)
+        pages = self.pages()
+        pages[1]["next_cursor"] = "dangling"
+        with self.assertRaisesRegex(subject.Refusal, "capture-terminal-page-invalid"):
+            self.invoke(pages)
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
 
-    def test_missing_page_refused(self):
-        out = self.root / "snapshot"
-        self._write_fixture(out)
-        (out / "page_001.json").unlink()
-        with self.assertRaises(FileNotFoundError):
-            subject._inspect_frozen_capture(out, self.query, self.replay,
-                                            max_pages=32, page_size=100, row_limit=3200)
+    def test_malformed_has_more_refused(self):
+        pages = self.pages()
+        pages[1]["has_more"] = "false"
+        with self.assertRaisesRegex(subject.Refusal, "capture-provider-page-invalid-or-overbound"):
+            self.invoke(pages)
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
 
-    def test_page_size_bound_refused(self):
-        out = self.root / "snapshot"
-        self._write_fixture(out, [{"results": [{}] * 101, "has_more": False}])
-        with self.assertRaisesRegex(subject.Refusal, "original-capture-page-evidence-invalid"):
-            subject._inspect_frozen_capture(out, self.query, self.replay,
-                                            max_pages=32, page_size=100, row_limit=3200)
+    def test_oversized_page_refused(self):
+        pages = [{"results": [{}] * 101, "has_more": False, "next_cursor": None}]
+        with self.assertRaisesRegex(subject.Refusal, "capture-provider-page-invalid-or-overbound"):
+            self.invoke(pages)
 
-    def test_page_count_bound_refused(self):
-        out = self.root / "snapshot"
-        self._write_fixture(out)
-        with self.assertRaisesRegex(subject.Refusal, "original-capture-page-inventory-invalid"):
-            subject._inspect_frozen_capture(out, self.query, self.replay,
-                                            max_pages=1, page_size=100, row_limit=3200)
+    def test_non_mapping_row_refused(self):
+        pages = [{"results": [1], "has_more": False, "next_cursor": None}]
+        with self.assertRaisesRegex(subject.Refusal, "capture-provider-page-invalid-or-overbound"):
+            self.invoke(pages)
+
+    def test_absent_canonical_route_refused(self):
+        class NoopAdapter:
+            pass
+        def missing(*, adapter):
+            return SimpleNamespace(execute_read=None)
+        with self.assertRaisesRegex(subject.Refusal, "canonical-reader-unavailable"):
+            subject._capture_with_existing_adapter(
+                self.root / "snapshot", self.query, NoopAdapter, missing,
+                max_pages=20, page_size=100, max_results=2000)
 
     def test_private_parent_required_before_original_execution(self):
         public = self.root / "world"
         public.mkdir(mode=0o755)
         public.chmod(0o755)
         with self.assertRaisesRegex(subject.Refusal, "private-parent-not-owner-only"):
-            self._invoke(public / "snapshot")
+            self.invoke(output=public / "snapshot")
 
     def test_existing_or_symlink_destination_refused(self):
         target = self.root / "snapshot"
         target.mkdir()
-        with self.assertRaisesRegex(subject.Refusal, "capture-output-already-exists"):
-            self._invoke(target)
+        with self.assertRaises(FileExistsError):
+            self.invoke(output=target)
         target.rmdir()
         target.symlink_to(self.root, target_is_directory=True)
         with self.assertRaisesRegex(subject.Refusal, "private-path-symlink"):
-            self._invoke(target)
+            self.invoke(output=target)
 
     def test_no_self_issued_approval_digest(self):
-        out = self.root / "snapshot"
-        self._write_fixture(out)
-        subject._inspect_frozen_capture(out, self.query, self.replay,
-                                        max_pages=32, page_size=100, row_limit=3200)
-        self.assertFalse((out / "approved_receipt_sha256").exists())
-
-
+        self.invoke()
+        self.assertFalse((self.root / "snapshot/approved_receipt_sha256").exists())
 
 class ComparisonTests(unittest.TestCase):
     def setUp(self):
