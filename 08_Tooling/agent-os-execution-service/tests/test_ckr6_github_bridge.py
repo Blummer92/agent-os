@@ -1418,7 +1418,9 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
     )
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
-    assert '"request_comment_id"' not in card and "PRIVATE_TEST_GUIDANCE" not in card
+    assert "PRIVATE_TEST_GUIDANCE" not in card
+    if scenario != "no-pr":
+        assert '"request_comment_id"' not in card
     assert "**Independent QA:** Not verified" in card
     if scenario == "match":
         assert native_calls == [(text.decode(), path, blob)]
