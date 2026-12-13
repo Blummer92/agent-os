@@ -514,10 +514,10 @@ def build_projection(event, envelope, request, result, github, reader):
     """Read selected sources through CKR11; add code evidence only when verified."""
     try:
         subject = build_issue_scope_projection(event, envelope, github)
-    except (ValueError, TypeError, KeyError, RuntimeError):
-        # Exact PR/head presentation is optional. Never manufacture a PR or
-        # changed-code claim just to deliver verified lesson source links.
-        subject = None
+    except (ValueError, TypeError, KeyError, RuntimeError) as exc:
+        # A stale or inconsistent claimed PR/head is not an ordinary
+        # no-PR request. Preserve the existing fail-closed boundary.
+        raise
     if result.get("status") != "sufficient":
         return subject
     projection = subject if subject is not None else {
@@ -538,8 +538,14 @@ def build_projection(event, envelope, request, result, github, reader):
             # digest from the already-selected trusted CKR6 result.
             resolve_guidance((item,), lambda _: rows)
             lesson = validate_selected_lesson_rows(item.lesson_id, rows)
-        except (LessonReadUnavailableError, DeliveryRefused):
-            # Partial/stale/ambiguous rows may not contribute link evidence.
+        except DeliveryRefused as exc:
+            # Stale guidance must never be silently converted into a usable
+            # source link. Preserve the original exact-revision refusal.
+            if str(exc) == "stale-lesson-revision" and subject is not None:
+                raise
+            continue
+        except LessonReadUnavailableError:
+            # A missing or malformed row is not positive source evidence.
             continue
         if lesson is None:
             continue
