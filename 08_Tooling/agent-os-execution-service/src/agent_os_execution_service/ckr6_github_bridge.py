@@ -980,6 +980,7 @@ class _ResultCommentTooLarge(ValueError):
 
 _CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
 _CARD_PAYLOAD_SUFFIX = " -->"
+_EXTENDED_CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 
 
@@ -1021,6 +1022,7 @@ def _lesson_match_category(codes: object, has_anchor: bool) -> tuple[str, str, s
 
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
+    extended: bool = False,
 ) -> str:
     """One compact, native GitHub Markdown card with only public-safe evidence."""
     labels = {
@@ -1047,7 +1049,9 @@ def _result_card(
             kind = "pull" if number == projection["pr"] else "issues"
             request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
     if payload.get("operation") in ("issue-start", "failed-repair"):
-        return _admission_card(payload, title=title, ids=ids, request=request, projection=projection)
+        return _admission_card(
+            payload, title=title, ids=ids, request=request, projection=projection, extended=extended,
+        )
     icon, alert, lead = _card_visual_style(status, bool(ids))
     if status == "sufficient" and not ids:
         title = "Lesson selection needs review"
@@ -1129,7 +1133,7 @@ def _selection_explanation(codes: object) -> str:
 
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
-    projection: dict | None = None,
+    projection: dict | None = None, extended: bool = False,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
     from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
@@ -1150,10 +1154,10 @@ def _admission_card(
             f"**Review focus:** {next_step}", "",
         ])
         basis = (projection or {}).get("match_basis", {}).get(lesson_id)
-        if basis is not None:
+        if extended and basis is not None:
             lesson_lines.extend([
-                f"**Evidence for this text match:** Task capability `{basis['hint']}`"
-                f" shares `{', '.join(basis['tokens'])}` with reviewed applicability"
+                f"**Evidence for this text match:** Task capability tokens"
+                f" `{', '.join(basis['tokens'])}` also appear in reviewed applicability"
                 f" case {basis['case']}. This is a lexical relevance hypothesis,"
                 " not proof that this specific code change satisfies the lesson.", "",
             ])
@@ -1183,7 +1187,8 @@ def _admission_card(
 
     why_heading = "📚 Lessons and match reasons"
     proposal = []
-    locations = render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None else []
+    locations = (render_locations(GITHUB_REPOSITORY, projection, ids, extended=extended)
+                 if projection is not None else [])
     issue_context = render_issue_scope(GITHUB_REPOSITORY, projection) if projection is not None else []
     if not ids:
         title, explanation, complete_no_match = _no_selection_display(payload)
@@ -1217,9 +1222,11 @@ def _admission_card(
         *context[:4], *([""] + locations if locations else []),
         *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
-        "**Private guidance delivery:** Not verified by this public card; require an authenticated, exact-selection launch receipt from the protected host.",
-        "**Lesson application:** Not verified by this public card; require an independent exact-head fulfillment decision.",
-        "",
+        *([
+            "**Private guidance delivery:** Not verified by this public card; require an authenticated, exact-selection launch receipt from the protected host.",
+            "**Lesson application:** Not verified by this public card; require an independent exact-head fulfillment decision.",
+            "",
+        ] if extended else []),
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
         f"**Next step:** {qa_action}", "",
         *proposal, "", "</details>",
@@ -1228,26 +1235,30 @@ def _admission_card(
 
 def _card_result_body(
     payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
+    extended: bool = False,
 ) -> str:
+    card_prefix = _EXTENDED_CARD_PAYLOAD_PREFIX if extended else _CARD_PAYLOAD_PREFIX
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
     evidence = ""
     if projection is not None:
-        from .ckr6_card_evidence import validate_projection
+        from .ckr6_card_evidence import EXTENDED_PROJECTION_FIELDS, validate_projection
 
+        if not extended and EXTENDED_PROJECTION_FIELDS.intersection(projection):
+            raise ValueError("CKR6 v4 cannot carry extended card evidence")
         validate_projection(projection, payload)
         data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     return (
-        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIX + encoded
+        CKR6_RESULT_MARKER + "\n" + card_prefix + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + _result_card(payload, projection=projection)
+        + _result_card(payload, projection=projection, extended=extended)
     )
 
 
 def serialize_ckr6_result_comment(
     result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False,
-    card_projection: dict | None = None,
+    card_projection: dict | None = None, extended_card: bool = False,
 ) -> str:
     """Serialize one bounded CKR6 result as a host-consumable issue comment.
 
@@ -1273,7 +1284,16 @@ def serialize_ckr6_result_comment(
     if not presentation_card:
         return body
     try:
-        card = _card_result_body(payload, serialized, projection=card_projection)
+        if not extended_card and card_projection is not None:
+            from .ckr6_card_evidence import EXTENDED_PROJECTION_FIELDS
+
+            card_projection = {
+                key: value for key, value in card_projection.items()
+                if key not in EXTENDED_PROJECTION_FIELDS
+            }
+        card = _card_result_body(
+            payload, serialized, projection=card_projection, extended=extended_card,
+        )
         if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             print("ckr6-card: render-too-large", file=sys.stderr)
             return body
@@ -1298,14 +1318,15 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if not body.startswith(prefix):
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
-    is_card = serialized.startswith(_CARD_PAYLOAD_PREFIX)
-    if is_card:
+    card_prefix = next((marker for marker in (_CARD_PAYLOAD_PREFIX, _EXTENDED_CARD_PAYLOAD_PREFIX)
+                        if serialized.startswith(marker)), None)
+    if card_prefix is not None:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+        encoded = data_line[len(card_prefix):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
         except ValueError as exc:
@@ -1321,7 +1342,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     except RecursionError:
         raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
     projection = None
-    if is_card:
+    if card_prefix is not None:
         _, _, after_payload = body.partition("\n")[2].partition("\n")
         evidence_line = after_payload.partition("\n")[0]
         if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
@@ -1330,8 +1351,15 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
-    if is_card and _card_result_body(payload, serialized, projection=projection) != body:
-        raise ValueError("CKR6 result card does not match its canonical payload")
+        try:
+            canonical_card = _card_result_body(
+                payload, serialized, projection=projection,
+                extended=card_prefix == _EXTENDED_CARD_PAYLOAD_PREFIX,
+            )
+        except (KeyError, TypeError, RecursionError) as exc:
+            raise ValueError("CKR6 result card is malformed") from exc
+        if canonical_card != body:
+            raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
 
@@ -1950,7 +1978,7 @@ def postback_result_comment(
     api_url: str,
     token: str,
     presentation_card: bool = False,
-    card_projection: dict | None = None,
+    card_projection: dict | None = None, extended_card: bool = False,
 ) -> dict[str, object]:
     """Post the bounded CKR6 result comment to the originating issue.
 
@@ -1980,7 +2008,7 @@ def postback_result_comment(
     try:
         body = serialize_ckr6_result_comment(
             payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_projection=card_projection,
+            card_projection=card_projection, extended_card=extended_card,
         )
     except _ResultCommentTooLarge:
         proposal = payload.get("lesson_proposal")
@@ -2008,7 +2036,7 @@ def postback_result_comment(
         }
         body = serialize_ckr6_result_comment(
             comment_payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_projection=card_projection,
+            card_projection=card_projection, extended_card=extended_card,
         )
 
     import urllib.request
@@ -2072,6 +2100,8 @@ def main() -> int:
     parser.add_argument("--result", required=False)
     parser.add_argument("--result-card", action="store_true",
                         help="Render postback after all CKR6 consumers support hidden receipts")
+    parser.add_argument("--extended-result-card", action="store_true",
+                        help="Explicit v5 opt-in; requires a qualified consumer")
     parser.add_argument("--card-evidence", help="Ephemeral public-safe presentation data for postback")
     parser.add_argument("--api-url", required=False, default="https://api.github.com")
     args = parser.parse_args()
@@ -2122,7 +2152,7 @@ def main() -> int:
             api_url=args.api_url,
             token=token,
             presentation_card=args.result_card,
-            card_projection=card_projection,
+            card_projection=card_projection, extended_card=args.extended_result_card,
         )
         print(json.dumps(posted, sort_keys=True))
         return 0

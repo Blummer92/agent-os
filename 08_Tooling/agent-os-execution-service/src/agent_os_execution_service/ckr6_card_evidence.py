@@ -18,15 +18,17 @@ from agent_memory_context_manager.coding_knowledge_selection import (
 from agent_memory_context_manager.lesson_preflight import _as_selection_candidate
 from agent_memory_context_manager.structural_context import structural_findings_from_report
 
-from .ckr_guidance_delivery import resolve_guidance, selection_from_verified_result
-from .lesson_reader_composition import bind_selected_lesson_row_reader, validate_selected_lesson_rows
+from .ckr_guidance_delivery import DeliveryRefused, resolve_guidance, selection_from_verified_result
+from .lesson_reader_composition import (
+    LessonReadUnavailableError, bind_selected_lesson_row_reader, validate_selected_lesson_rows,
+)
 
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
 _MAX_REVIEW_TARGETS = 6
-_PUBLIC_HINT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,119}")
+EXTENDED_PROJECTION_FIELDS = frozenset({"source_status", "match_basis", "review_targets"})
 _PUBLIC_TOKEN = re.compile(r"[a-z0-9_-]{3,40}")
-_SOURCE_STATUS = frozenset({"verified", "row-unavailable", "row-nonunique", "page-id-unavailable", "url-unavailable", "url-shape-unsupported", "url-id-mismatch"})
+_SOURCE_STATUS = frozenset({"verified", "row-unavailable", "row-nonunique", "page-id-unavailable", "url-unavailable", "url-shape-unsupported", "url-id-mismatch", "selection-row-unverified"})
 _PUBLIC_PATH = re.compile(r"[A-Za-z0-9_./-]{1,240}\.py")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _LESSON = re.compile(r"LL-[1-9][0-9]{0,9}")
@@ -189,6 +191,10 @@ def _original_notion_link(rows: object) -> str | None:
     return _original_notion_link_status(rows)[0]
 
 
+def _hint_tokens(hint: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9_-]+", hint.lower()))
+
+
 def _public_match_basis(request, candidate) -> dict | None:
     """Describe a text hypothesis with only caller-owned hints, not lesson text."""
     observation = evaluate_applicability(request, candidate)
@@ -196,16 +202,21 @@ def _public_match_basis(request, candidate) -> dict | None:
         return None
     for index, shared in observation.evidence:
         tokens = tuple(sorted(set(shared)))
-        if (len(tokens) < 2
+        if (not 0 <= index < 8 or len(tokens) < 2
                 or any(type(token) is not str or _PUBLIC_TOKEN.fullmatch(token) is None
                        for token in tokens)):
             continue
         for hint in request.capability_keywords:
-            if (type(hint) is not str or _PUBLIC_HINT.fullmatch(hint) is None
-                    or not set(tokens) <= set(re.findall(r"[a-z0-9_-]+", hint.lower()))):
+            if type(hint) is not str or not set(tokens) <= _hint_tokens(hint):
                 continue
-            return {"case": index + 1, "hint": hint, "tokens": list(tokens[:4])}
+            return {"case": index + 1, "tokens": list(tokens[:4])}
     return None
+
+
+def _is_review_path(path: object) -> bool:
+    return (type(path) is str and len(path) <= 240
+            and _ISSUE_FILE.fullmatch(path) is not None
+            and all(part not in {".", ".."} for part in path.split("/")))
 
 
 def _changed_review_targets(github, base: str, head: str, hints) -> list[str]:
@@ -214,21 +225,28 @@ def _changed_review_targets(github, base: str, head: str, hints) -> list[str]:
     These are review targets, never evidence that a lesson or definition
     matches. Incomplete comparisons abstain.
     """
-    wanted = {path for path in hints if _is_path(path)}
+    wanted = {path for path in hints if _is_review_path(path)}
     if not wanted:
         return []
-    comparison = github.read_base_comparison(base, head)
+    try:
+        comparison = github.read_base_comparison(base, head)
+    except (RuntimeError, OSError):
+        return []
     if (not isinstance(comparison, Mapping)
             or comparison.get("truncated", False) is not False
             or type(comparison.get("files")) is not list
             or len(comparison["files"]) >= 300):
         return []
     changed = set()
+    seen = set()
     for file in comparison["files"]:
         if not isinstance(file, Mapping):
             return []
-        name = file.get("filename")
-        if name in wanted and file.get("status") in {"added", "modified", "renamed", "copied"}:
+        name, status = file.get("filename"), file.get("status")
+        if type(name) is not str or not name or name in seen or type(status) is not str:
+            return []
+        seen.add(name)
+        if name in wanted and status in {"added", "modified", "renamed", "copied"}:
             changed.add(name)
     return sorted(changed)[:_MAX_REVIEW_TARGETS]
 
@@ -317,7 +335,7 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     if (
         type(value) is not dict
         or not ({"pr", "issue", "head", "base", "request", "anchors", "sources"} <= set(value)
-                <= {"pr", "issue", "head", "base", "request", "anchors", "sources", "issue_scope", "source_status", "match_basis", "review_targets"})
+                <= {"pr", "issue", "head", "base", "request", "anchors", "sources", "issue_scope"} | EXTENDED_PROJECTION_FIELDS)
         or any(not _positive(value[key]) for key in ("pr", "issue", "request"))
         or value["request"] != payload.get("request_comment_id")
         or payload.get("issue_number") not in (value["pr"], value["issue"])
@@ -368,23 +386,27 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         evidence = value["match_basis"]
         if type(evidence) is not dict or len(evidence) > _MAX_SOURCE_LESSONS:
             raise ValueError("CKR6 public match context is invalid")
+        rows = payload.get("selected_lessons")
+        text_matches = {
+            row["lesson_id"] for row in rows
+            if isinstance(row, Mapping) and type(row.get("lesson_id")) is str
+            and isinstance(row.get("selection_reason_codes"), list)
+            and "applicability-evidence-text-match" in row["selection_reason_codes"]
+        } if isinstance(rows, list) else set()
         for lesson, info in evidence.items():
             if (type(lesson) is not str or lesson not in selected
                     or type(info) is not dict
-                    or set(info) != {"case", "hint", "tokens"}
+                    or lesson not in text_matches or set(info) != {"case", "tokens"}
                     or type(info["case"]) is not int or not 1 <= info["case"] <= 8
-                    or type(info["hint"]) is not str or _PUBLIC_HINT.fullmatch(info["hint"]) is None
                     or type(info["tokens"]) is not list or not 2 <= len(info["tokens"]) <= 4
-                    or len(info["tokens"]) != len(set(info["tokens"]))
                     or any(type(token) is not str or _PUBLIC_TOKEN.fullmatch(token) is None
                            for token in info["tokens"])
-                    or not set(info["tokens"]) <= set(
-                        re.findall(r"[a-z0-9_-]+", info["hint"].lower()))):
+                    or info["tokens"] != sorted(set(info["tokens"]))):
                 raise ValueError("CKR6 public match context is invalid")
     if "review_targets" in value:
         targets = value["review_targets"]
         if (type(targets) is not list or len(targets) > _MAX_REVIEW_TARGETS
-                or any(not _is_path(path) for path in targets)
+                or any(not _is_review_path(path) for path in targets)
                 or targets != sorted(set(targets))):
             raise ValueError("CKR6 review targets are invalid")
     if "issue_scope" in value:
@@ -406,7 +428,9 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     return value
 
 
-def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -> list[str]:
+def render_locations(
+    repository: str, projection: dict, lesson_ids: list[str], *, extended: bool = False,
+) -> list[str]:
     """Show original sources and changed code, never claim the lesson was used."""
     head = projection["head"]
     pr = projection["pr"]
@@ -426,7 +450,8 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
             lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
         else:
             reason = projection.get("source_status", {}).get(lesson, "verification-unavailable")
-            lines.append(f"- `{lesson}` · Original lesson link was not verified ({reason}).")
+            detail = f" ({reason})" if extended else ""
+            lines.append(f"- `{lesson}` · Original lesson link was not verified{detail}.")
         if github:
             links = []
             for url in github:
@@ -448,7 +473,7 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
                 " That matches a reviewed code-structure condition."
                 " **Review:** Compare this change with the lesson's guidance."
             )
-    if projection.get("review_targets"):
+    if extended and projection.get("review_targets"):
         lines.append("**Exact-head changed-file review targets (not proven lesson matches):**")
         for path in projection["review_targets"]:
             lines.append(f"- [{path}]({base}/blob/{head}/{quote(path, safe='/')})")
@@ -608,12 +633,26 @@ def build_projection(event, envelope, request, result, github, reader):
     lessons = {}
     selection = selection_from_verified_result(result)
     for item in selection:
-        rows = fetch(item.lesson_id)
-        resolve_guidance((item,), lambda _: rows)
-        lesson = validate_selected_lesson_rows(item.lesson_id, rows)
-        lessons[item.lesson_id] = lesson
+        try:
+            rows = fetch(item.lesson_id)
+        except (LessonReadUnavailableError, OSError):
+            rows = ()
         original, source_status = _original_notion_link_status(rows)
-        projection["source_status"][item.lesson_id] = source_status
+        try:
+            resolve_guidance((item,), lambda _: rows)
+            lesson = validate_selected_lesson_rows(item.lesson_id, rows)
+        except (DeliveryRefused, LessonReadUnavailableError):
+            if len(projection["source_status"]) < _MAX_SOURCE_LESSONS:
+                projection["source_status"][item.lesson_id] = (
+                    source_status if source_status in {"row-unavailable", "row-nonunique"}
+                    else "selection-row-unverified"
+                )
+            continue
+        if lesson is None:
+            continue
+        lessons[item.lesson_id] = lesson
+        if len(projection["source_status"]) < _MAX_SOURCE_LESSONS:
+            projection["source_status"][item.lesson_id] = source_status
         selected_record = next((
             row for row in result.get("selected_lessons", ())
             if isinstance(row, Mapping) and row.get("lesson_id") == item.lesson_id
@@ -621,7 +660,7 @@ def build_projection(event, envelope, request, result, github, reader):
         if (selected_record is not None and
                 "applicability-evidence-text-match" in selected_record.get("selection_reason_codes", ())):
             basis = _public_match_basis(request, _as_selection_candidate(lesson))
-            if basis is not None:
+            if basis is not None and len(projection["match_basis"]) < _MAX_SOURCE_LESSONS:
                 projection["match_basis"][item.lesson_id] = basis
         sources = ([original] if original else []) + list(dict.fromkeys(
             url for url in lesson.canonical_github_refs if _PUBLIC_SOURCE.fullmatch(url)
@@ -694,6 +733,12 @@ def projection_is_current(event, envelope, projection, github) -> bool:
     if projection.get("issue_scope") != subject.get("issue_scope"):
         return False
     targets = projection.get("review_targets", [])
+    if targets and not set(targets) <= set(envelope.target_path_hints):
+        return False
+    public_tokens = [_hint_tokens(hint) for hint in getattr(envelope, "capability_keywords", ())]
+    for basis in projection.get("match_basis", {}).values():
+        if not any(set(basis["tokens"]) <= hint for hint in public_tokens):
+            return False
     if targets and _changed_review_targets(
         github, subject["base"], subject["head"], targets,
     ) != targets:
