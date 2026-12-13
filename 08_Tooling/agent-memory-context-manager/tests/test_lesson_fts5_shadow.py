@@ -166,3 +166,210 @@ def test_duplicate_identical_rows_do_not_change_shadow_order():
     two = shadow.compare_fts5_shadow(_request(), source + (source[0],), snapshot_complete=True)
     assert (one.state, one.shadow_ids, one.unqualified_lexical_leads) == (
         two.state, two.shadow_ids, two.unqualified_lexical_leads)
+
+
+def test_full_pool_library_coverage_survives_bm25_and_five_id_cut():
+    req = CodingKnowledgeRequest(
+        task_reference="Compare both libraries",
+        library_hints=("sqlite", "duckdb"),
+        capability_keywords=("sqlite validation",),
+        specialized_knowledge_required=True,
+    )
+    rows = tuple(replace(_row(i, f"sqlite validation example {i}"), library_name="sqlite") for i in range(1, 8))
+    rows += (replace(_row(99, "Engine guide"), library_name="duckdb"),)
+    result = shadow.compare_fts5_shadow(req, rows, snapshot_complete=True)
+    assert result.state == "scored"
+    assert result.baseline_status == "sufficient"
+    assert "LL-99" in result.baseline_ids and "LL-99" in result.shadow_ids[:3]
+    assert len(result.baseline_ids) == 3 and len(result.baseline_shortlist_ids) == 5
+    assert result.matched_candidate_count == 8
+
+
+def test_stale_relevant_refusal_does_not_become_a_shadow_recommendation(monkeypatch):
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("refusal must skip FTS"))
+    rows = (replace(_input()[0], currentness=KnowledgeCurrentness.STALE), *_input()[1:])
+    result = shadow.compare_fts5_shadow(_request(), rows, snapshot_complete=True)
+    assert (result.state, result.reason, result.baseline_status) == (
+        "unscorable", "canonical-manual-review", "manual-review",
+    )
+    assert not result.shadow_ids
+
+
+def test_private_guidance_fields_do_not_enter_the_index():
+    row = replace(_row(1, "General title", guidance="privateguidance"),
+                  guardrail="privateguardrail")
+    req = CodingKnowledgeRequest(
+        task_reference="Opaque", capability_keywords=("privateguidance", "privateguardrail"),
+        specialized_knowledge_required=True,
+    )
+    result = shadow.compare_fts5_shadow(req, (row,), snapshot_complete=True)
+    assert result.state == "scored"
+    assert not result.lexical_hit_ids and not result.unqualified_lexical_leads
+
+
+def test_non_fts_sqlite_error_is_distinct_and_bounded(monkeypatch):
+    def broken(*_):
+        raise sqlite3.OperationalError("provider detail must not leave this function")
+    monkeypatch.setattr(shadow.sqlite3, "connect", broken)
+    result = shadow.compare_fts5_shadow(_request(), _input(), snapshot_complete=True)
+    assert (result.state, result.reason) == ("unavailable", "sqlite-operation-failed")
+
+
+def _notion_row(number, title, *, area="Automation", applicability=None):
+    def rich(text):
+        return {"type": "rich_text", "rich_text": [
+            {"type": "text", "plain_text": text, "text": {"content": text}},
+        ]}
+    def select(name):
+        return {"type": "select", "select": {"name": name}}
+    properties = {
+        "Lesson ID": rich(f"LL-{number}"),
+        "Lesson Learned": {"type": "title", "title": [{"plain_text": title, "type": "text", "text": {"content": title}}]},
+        "Status": select("New"),
+        "Surface Before Work?": {"type": "checkbox", "checkbox": True},
+        "Area": select(area),
+        "Applies To": {"type": "multi_select", "multi_select": []},
+        "Learning Type": select("Mistake"),
+        "Source Link": {"type": "url", "url": f"https://github.com/Blummer92/agent-os/issues/{number}"},
+        "Guardrail": rich("Private guardrail must not reach the report."),
+        "What To Do Next Time": rich("Private recommendation must not reach the report."),
+    }
+    if applicability is not None:
+        properties["Supporting Cases"] = rich(applicability)
+    return {"object": "page", "last_edited_time": "2026-12-12T00:00:00Z", "properties": properties}
+
+
+def _capture(directory, request, pages):
+    # Synthetic capture in the existing receipt shape. No provider reads.
+    import json
+    from hashlib import sha256
+    from agent_memory_context_manager.coding_knowledge_selection import RetrievalEscalation
+    from agent_memory_context_manager.lesson_retrieval_orchestrator import build_escalation_query
+    entries = []
+    for i, page in enumerate(pages):
+        name = f"page_{i:03d}.json"
+        raw = json.dumps(page).encode()
+        (directory / name).write_bytes(raw)
+        entries.append({"file": name, "sha256": sha256(raw).hexdigest(), "rows": len(page["results"]),
+                        "has_more": page["has_more"], "next_cursor_present": bool(page.get("next_cursor"))})
+    receipt = {
+        "schema": "ckr500-canonical-snapshot/v1", "complete": True, "pages": entries,
+        "total_rows": sum(entry["rows"] for entry in entries),
+        "query": build_escalation_query(request, RetrievalEscalation.WORKSPACE_SEARCH),
+    }
+    raw = json.dumps(receipt).encode()
+    (directory / "receipt.json").write_bytes(raw)
+    return sha256(raw).hexdigest()
+
+
+def test_offline_replay_reuses_canonical_normalization_and_keeps_lexical_leads_separate(tmp_path):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+    req = CodingKnowledgeRequest(task_reference="Opaque", library_hints=("sqlite",),
+                                 capability_keywords=("duplicate validators",),
+                                 specialized_knowledge_required=True)
+    pages = [
+        {"results": [_notion_row(1, "sqlite")], "has_more": True, "next_cursor": "opaque"},
+        {"results": [_notion_row(2, "Duplicate validators", area="Governance")],
+         "has_more": False, "next_cursor": None},
+    ]
+    digest = _capture(tmp_path, req, pages)
+    result = compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest)
+    assert result.state == "scored"  # Mandatory proof of FTS5 execution on this lane.
+    assert result.baseline_status == "sufficient"
+    assert result.baseline_ids == ("LL-1",)
+    assert result.shadow_ids == ("LL-1",)
+    assert result.unqualified_lexical_leads == ("LL-2",)
+    assert "Private" not in str(result)
+
+
+def test_frozen_replay_rejects_unapproved_and_incomplete_input_before_sqlite(tmp_path, monkeypatch):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+    req = _request()
+    pages = [{"results": [_notion_row(1, "sqlite")], "has_more": True, "next_cursor": "opaque"}]
+    digest = _capture(tmp_path, req, pages)
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("must not index incomplete input"))
+    for pin in ("0" * 64, digest):
+        result = compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=pin)
+        assert result.state == "unscorable" and result.baseline_status is None
+        assert not result.shadow_ids
+
+
+def test_frozen_replay_hard_negative_never_becomes_a_selected_lesson(tmp_path):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+    req = CodingKnowledgeRequest(
+        task_reference="Opaque", capability_keywords=("duplicate validators",),
+        specialized_knowledge_required=True,
+    )
+    pages = [{"results": [_notion_row(2, "Duplicate validators", area="Governance")],
+              "has_more": False, "next_cursor": None}]
+    digest = _capture(tmp_path, req, pages)
+    result = compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest)
+    assert result.state == "scored" and result.baseline_status in {"not-needed", "insufficient"}
+    assert result.baseline_ids == result.shadow_ids == ()
+    assert result.unqualified_lexical_leads == ("LL-2",)
+
+
+def test_frozen_replay_checks_page_bytes_against_approved_receipt(tmp_path):
+    from agent_memory_context_manager.lesson_fts5_replay import compare_frozen_snapshot
+    req = _request()
+    digest = _capture(tmp_path, req, [
+        {"results": [_notion_row(1, "sqlite")], "has_more": False, "next_cursor": None},
+    ])
+    with (tmp_path / "page_000.json").open("ab") as handle:
+        handle.write(b" ")
+    result = compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest)
+    assert result.reason == "snapshot-evidence-invalid-or-incomplete"
+
+
+def test_exclusion_is_not_ranked_or_returned_as_a_lexical_lead():
+    req = CodingKnowledgeRequest(
+        task_reference="Opaque", capability_keywords=("duplicate validators", "generated files"),
+        specialized_knowledge_required=True,
+    )
+    row = _row(7, "Duplicate validators", cases=(
+        "Apply when reducing duplicate validators", "Do not apply to generated files",
+    ))
+    result = shadow.compare_fts5_shadow(req, (row,), snapshot_complete=True)
+    assert result.state == "scored"
+    assert result.shadow_ids == result.unqualified_lexical_leads == ()
+
+
+def test_bounds_do_not_truncate_the_pool(monkeypatch):
+    from agent_memory_context_manager.lesson_retrieval_orchestrator import SNAPSHOT_MAX_ROWS
+    monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("over-bound input must skip FTS"))
+    result = shadow.compare_fts5_shadow(_request(), (_row(1, "x"),) * (SNAPSHOT_MAX_ROWS + 1), snapshot_complete=True)
+    assert result.reason == "record-bound-or-type-invalid"
+
+
+def test_in_memory_connections_close_and_parallel_requests_agree(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    real_connect = sqlite3.connect
+    closed = []
+
+    class Connection(sqlite3.Connection):
+        def close(self):
+            super().close()
+            closed.append(True)
+
+    def connect(name):
+        assert name == ":memory:"
+        return real_connect(name, factory=Connection)
+
+    monkeypatch.setattr(shadow.sqlite3, "connect", connect)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(executor.map(lambda _: shadow.compare_fts5_shadow(
+            _request(), _input(), snapshot_complete=True), range(8)))
+    assert results[0].state == "scored"
+    assert len(closed) == 8 and all(result == results[0] for result in results)
+
+
+def test_bm25_order_uses_smaller_scores_before_canonical_tie_order():
+    # Same canonical relevance bucket (ecosystem + capability), different
+    # lexical title strength; request supplied no authority to change a bucket.
+    req = _request()
+    weak = _row(1, "A duplicate in a broad migration strategy")
+    strong = _row(2, "Duplicate validators")
+    result = shadow.compare_fts5_shadow(req, (weak, strong), snapshot_complete=True)
+    assert result.state == "scored"
+    assert result.shadow_ids[:2] == ("LL-2", "LL-1")
+    assert result.lexical_hit_ids == result.shadow_ids

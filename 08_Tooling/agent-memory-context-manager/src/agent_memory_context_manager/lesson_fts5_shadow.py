@@ -15,16 +15,16 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from .coding_knowledge_selection import (
-    CodingKnowledgeRequest,
+    CodingKnowledgeRequest, KnowledgeCurrentness,
     _applicability_case_kind,
     _match_candidate,
-    _rank_tied_candidates,
+    _rank_tied_candidates, required_library_coverage_order,
 )
 from .lesson_activation_bridge import _bound_relevant_lessons_with_order
 from .lesson_preflight import (
     LessonRecordEvidence,
     _as_selection_candidate,
-    _lesson_is_eligible,
+    _lesson_is_eligible, consume_lesson_preflight, LessonRetrievalStatus,
 )
 from .lesson_retrieval_orchestrator import SNAPSHOT_MAX_ROWS
 
@@ -42,7 +42,9 @@ class FTS5ShadowComparison:
 
     state: str  # scored | unscorable | unavailable
     reason: str  # closed diagnostic vocabulary, no provider text
-    baseline_ids: tuple[str, ...] = ()
+    baseline_ids: tuple[str, ...] = ()  # canonical selected IDs, not the five-ID shortlist
+    baseline_status: str | None = None
+    baseline_shortlist_ids: tuple[str, ...] = ()
     shadow_ids: tuple[str, ...] = ()
     lexical_hit_ids: tuple[str, ...] = ()
     matched_candidate_count: int = 0
@@ -67,6 +69,11 @@ def _query(request: CodingKnowledgeRequest) -> str | None:
     # Every term is a quoted FTS literal (never an operator). All SQL
     # values are bound parameters; no task text is inserted into SQL syntax.
     return " OR ".join('"' + term.replace('"', '""') + '"' for term in sorted(terms))
+
+
+def _indexable(row: LessonRecordEvidence) -> bool:
+    return (_lesson_is_eligible(row) and row.currentness is KnowledgeCurrentness.CURRENT
+            and not row.authority_conflict)
 
 
 def compare_fts5_shadow(
@@ -105,13 +112,24 @@ def compare_fts5_shadow(
     unique_rows = tuple(rows_by_id.values())
 
     try:
-        _, baseline_ids = _bound_relevant_lessons_with_order(request, unique_rows)
+        bounded, baseline_order = _bound_relevant_lessons_with_order(request, unique_rows)
+        baseline = consume_lesson_preflight(request, bounded, _ranked_order=baseline_order)
+        baseline_fields = {
+            "baseline_ids": baseline.selected_lesson_ids,
+            "baseline_status": baseline.lesson_retrieval_status.value,
+            "baseline_shortlist_ids": baseline_order,
+        }
+        if baseline.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW:
+            return FTS5ShadowComparison("unscorable", "canonical-manual-review", **baseline_fields)
         buckets: dict[int, list[LessonRecordEvidence]] = {}
         bucket_by_id: dict[str, int] = {}
+        excluded: set[str] = set()
         for row in unique_rows:
-            bucket, _ = _match_candidate(request, _as_selection_candidate(row))
+            bucket, reasons = _match_candidate(request, _as_selection_candidate(row))
             bucket_by_id[row.lesson_id] = bucket
-            if bucket and _lesson_is_eligible(row):
+            if "applicability-exclusion-fired" in reasons:
+                excluded.add(row.lesson_id)
+            if bucket and _indexable(row):
                 buckets.setdefault(bucket, []).append(row)
 
         # Existing canonical full-bucket order is the deterministic fallback
@@ -129,13 +147,13 @@ def compare_fts5_shadow(
         # Include only eligible rows, including bucket-zero rows, in the
         # lexical corpus. Bucket-zero cannot enter the proposed shortlist.
         indexable = tuple(sorted(
-            (row for row in unique_rows if _lesson_is_eligible(row)),
+            (row for row in unique_rows if _indexable(row) and row.lesson_id not in excluded),
             key=lambda r: (r.lesson_id.casefold(), r.lesson_id),
         ))
         with closing(sqlite3.connect(":memory:")) as con:
             con.execute(
                 "CREATE VIRTUAL TABLE lesson_search USING fts5("
-                "title, cases, guidance, keywords, tokenize='unicode61')"
+                "title, cases, keywords, tokenize='unicode61')"
             )
             for index, row in enumerate(indexable, 1):
                 positive_cases = (
@@ -143,13 +161,13 @@ def compare_fts5_shadow(
                     if _applicability_case_kind(case) != "exclusion"
                 )
                 con.execute(
-                    "INSERT INTO lesson_search(rowid, title, cases, guidance, keywords) "
-                    "VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO lesson_search(rowid, title, cases, keywords) "
+                    "VALUES (?, ?, ?, ?)",
                     (index, row.title, " ".join(positive_cases),
-                     row.what_to_do_next_time, " ".join(row.keywords)),
+                     " ".join(row.keywords)),
                 )
             matched = con.execute(
-                "SELECT rowid, bm25(lesson_search, 4.0, 2.0, 1.0, 1.0) "
+                "SELECT rowid, bm25(lesson_search, 4.0, 2.0, 1.0) "
                 "FROM lesson_search WHERE lesson_search MATCH ?",
                 (query,),
             ).fetchall()
@@ -166,7 +184,10 @@ def compare_fts5_shadow(
                     canonical_index[row.lesson_id],
                 ),
             )
-            ranked.extend(row.lesson_id for row in group)
+            order = required_library_coverage_order(
+                request, (_as_selection_candidate(row) for row in group),
+            )
+            ranked.extend(group[index].lesson_id for index in order)
         ranked_tuple = tuple(ranked[:_MAX_RANKED_IDS])
         hits = tuple(item for item in ranked_tuple if item in score_by_id)
         # D-prime diagnostic: lexical matches rejected by the current
@@ -177,9 +198,13 @@ def compare_fts5_shadow(
         )[:_MAX_RANKED_IDS])
         return FTS5ShadowComparison(
             "scored", "lexical-comparison-only" if buckets else "no-canonical-matches",
-            tuple(baseline_ids), ranked_tuple, hits, sum(map(len, buckets.values())), leads,
+            shadow_ids=ranked_tuple, lexical_hit_ids=hits,
+            matched_candidate_count=sum(map(len, buckets.values())),
+            unqualified_lexical_leads=leads, **baseline_fields,
         )
-    except sqlite3.Error:
-        return FTS5ShadowComparison("unavailable", "sqlite-fts5-unavailable")
+    except sqlite3.Error as exc:
+        reason = ("sqlite-fts5-unavailable" if str(exc) == "no such module: fts5"
+                  else "sqlite-operation-failed")
+        return FTS5ShadowComparison("unavailable", reason)
     except (ValueError, TypeError, KeyError, IndexError):
         return FTS5ShadowComparison("unscorable", "canonical-data-invalid")
