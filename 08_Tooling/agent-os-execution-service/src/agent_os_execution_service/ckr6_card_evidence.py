@@ -18,8 +18,10 @@ from agent_memory_context_manager.coding_knowledge_selection import (
 from agent_memory_context_manager.lesson_preflight import _as_selection_candidate
 from agent_memory_context_manager.structural_context import structural_findings_from_report
 
-from .ckr_guidance_delivery import resolve_guidance, selection_from_verified_result
-from .lesson_reader_composition import bind_selected_lesson_row_reader, validate_selected_lesson_rows
+from .ckr_guidance_delivery import DeliveryRefused, resolve_guidance, selection_from_verified_result
+from .lesson_reader_composition import (
+    LessonReadUnavailableError, bind_selected_lesson_row_reader, validate_selected_lesson_rows,
+)
 
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
@@ -261,6 +263,34 @@ def _valid_anchor(anchor: object) -> bool:
 
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
+    # The protected producer can verify source pages even if no PR/head card
+    # projection is possible. This distinct schema cannot carry code anchors,
+    # an inferred PR identity, private text, or a current-head claim.
+    if type(value) is dict and set(value) == {"issue", "request", "sources"}:
+        if (
+            not _positive(value["issue"])
+            or value["issue"] != payload.get("issue_number")
+            or not _positive(value["request"])
+            or value["request"] != payload.get("request_comment_id")
+            or payload.get("operation") not in ("issue-start", "failed-repair")
+            or payload.get("status") != "sufficient"
+            or type(value["sources"]) is not dict
+            or len(value["sources"]) > _MAX_SOURCE_LESSONS
+            or type(payload.get("selected_lesson_ids")) is not list
+        ):
+            raise ValueError("CKR6 links-only evidence is invalid")
+        for lesson, sources in value["sources"].items():
+            if (
+                type(lesson) is not str or _LESSON.fullmatch(lesson) is None
+                or lesson not in payload["selected_lesson_ids"]
+                or type(sources) is not list or not 1 <= len(sources) <= 3
+                or len(set(sources)) != len(sources)
+                or any(type(url) is not str or
+                       (_PUBLIC_SOURCE.fullmatch(url) is None and _PUBLIC_NOTION.fullmatch(url) is None)
+                       for url in sources)
+            ):
+                raise ValueError("CKR6 links-only lesson source is invalid")
+        return value
     if (
         type(value) is not dict
         or set(value) not in (
@@ -319,15 +349,21 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
 
 def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -> list[str]:
     """Show original sources and changed code, never claim the lesson was used."""
-    head = projection["head"]
-    pr = projection["pr"]
     base = f"https://github.com/{repository}"
-    lines = [f"**Current change:** [PR #{pr}]({base}/pull/{pr}) · [Commit `{head[:12]}`]({base}/commit/{head})"]
     issue = projection["issue"]
     issue_url = f"{base}/issues/{issue}"
-    if "issue_scope" not in projection:
-        lines.append(f"[Issue #{issue}]({issue_url})")
-    rendered = {f"{base}/pull/{pr}", issue_url}
+    if "pr" not in projection:
+        lines = ["**Lesson sources:** Verified against selected Notion rows at readback time. "
+                 "No PR/head or changed-code match was verified by this projection."]
+        rendered = {issue_url}
+        lines.append(f"[Issue or PR #{issue}]({issue_url})")
+    else:
+        head = projection["head"]
+        pr = projection["pr"]
+        lines = [f"**Current change:** [PR #{pr}]({base}/pull/{pr}) · [Commit `{head[:12]}`]({base}/commit/{head})"]
+        if "issue_scope" not in projection:
+            lines.append(f"[Issue #{issue}]({issue_url})")
+        rendered = {f"{base}/pull/{pr}", issue_url}
     for lesson in lesson_ids:
         sources = projection["sources"].get(lesson, [])
         notion = [url for url in sources if _PUBLIC_NOTION.fullmatch(url)]
@@ -344,7 +380,7 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
                 label = "Issue" if kind == "issues" else "PR"
                 links.append(f"[{label} #{number}]({url})")
             lines.append(f"- `{lesson}` · Related GitHub records: {', '.join(links)}.")
-        matches = [anchor for anchor in projection["anchors"] if anchor["lesson"] == lesson]
+        matches = [anchor for anchor in projection.get("anchors", ()) if anchor["lesson"] == lesson]
         for anchor in matches:
             path, start, end = anchor["path"], anchor["start"], anchor["end"]
             line = anchor["changed_line"]
@@ -475,21 +511,38 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
 
 
 def build_projection(event, envelope, request, result, github, reader):
-    """Read selected rows and exact code through the existing trusted routes."""
-    subject = build_issue_scope_projection(event, envelope, github)
-    if subject is None:
-        return None
-    projection = subject
-    if result.get("status") != "sufficient" or reader is None:
+    """Read selected sources through CKR11; add code evidence only when verified."""
+    try:
+        subject = build_issue_scope_projection(event, envelope, github)
+    except (ValueError, TypeError, KeyError, RuntimeError):
+        # Exact PR/head presentation is optional. Never manufacture a PR or
+        # changed-code claim just to deliver verified lesson source links.
+        subject = None
+    if result.get("status") != "sufficient":
+        return subject
+    projection = subject if subject is not None else {
+        "issue": envelope.issue_number,
+        "request": event["comment"]["id"],
+        "sources": {},
+    }
+    if reader is None:
         return projection
 
+    selection = selection_from_verified_result(result)
     fetch = bind_selected_lesson_row_reader(reader)
     lessons = {}
-    selection = selection_from_verified_result(result)
     for item in selection:
-        rows = fetch(item.lesson_id)
-        resolve_guidance((item,), lambda _: rows)
-        lesson = validate_selected_lesson_rows(item.lesson_id, rows)
+        try:
+            rows = fetch(item.lesson_id)
+            # Requires exact identity, revision, current status, and guidance
+            # digest from the already-selected trusted CKR6 result.
+            resolve_guidance((item,), lambda _: rows)
+            lesson = validate_selected_lesson_rows(item.lesson_id, rows)
+        except (LessonReadUnavailableError, DeliveryRefused):
+            # Partial/stale/ambiguous rows may not contribute link evidence.
+            continue
+        if lesson is None:
+            continue
         lessons[item.lesson_id] = lesson
         original = _original_notion_link(rows)
         sources = ([original] if original else []) + list(dict.fromkeys(
@@ -497,6 +550,10 @@ def build_projection(event, envelope, request, result, github, reader):
         ))[:2]
         if sources and len(projection["sources"]) < _MAX_SOURCE_LESSONS:
             projection["sources"][item.lesson_id] = sources
+
+    # A source-only projection cannot claim code overlap or PR currentness.
+    if subject is None:
+        return projection
 
     paths = {}
     candidates = [_as_selection_candidate(lesson) for lesson in lessons.values()]
@@ -508,7 +565,9 @@ def build_projection(event, envelope, request, result, github, reader):
     if not paths:
         return projection
 
-    findings, touched = _changed_definitions(github, envelope.repository, projection, projection["base"], paths)
+    findings, touched = _changed_definitions(
+        github, envelope.repository, projection, projection["base"], paths
+    )
     observed = replace(request, structural_findings=findings)
     for candidate in candidates:
         evaluation = evaluate_applicability(observed, candidate)
@@ -548,6 +607,12 @@ def github_reader(repository: str, token: str):
 
 
 def projection_is_current(event, envelope, projection, github) -> bool:
+    # Source-only evidence has no PR/head claim to revalidate. Its request
+    # identity is checked again after parsing the trusted owner-authored event;
+    # the links themselves are selection-time observations, not live proof.
+    if type(projection) is dict and set(projection) == {"issue", "request", "sources"}:
+        return (projection["issue"] == envelope.issue_number
+                and projection["request"] == event["comment"]["id"])
     # Re-check the exact head and the complete GitHub blob/compare proof just
     # before posting. The ephemeral presentation file is never an authority.
     if type(projection) is not dict or type(projection.get("anchors")) is not list:
