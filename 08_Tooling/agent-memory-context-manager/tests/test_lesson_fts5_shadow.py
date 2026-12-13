@@ -726,7 +726,8 @@ def test_receipt_pin_validation_refuses_bad_type_length_and_alphabet_before_io(
         replay, "_read_pinned",
         lambda *_args, **_kwargs: pytest.fail("invalid approval pin reached disk"),
     )
-    for invalid in (None, 123, [], "a" * 63, "a" * 65, "g" * 64, "A" * 64):
+    for invalid in (None, 123, [], "a" * 63, "a" * 65, "g" * 64, "A" * 64,
+                    "X" * 64, "f" * 63 + "X"):
         result = replay.compare_frozen_snapshot(
             request, tmp_path, approved_receipt_sha256=invalid,
         )
