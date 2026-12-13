@@ -87,7 +87,8 @@ def _notion_failure_code(message: object, fallback: str) -> str:
     ):
         return "notion-malformed-pagination"
     if (
-        message.startswith("Notion API returned invalid JSON:")
+        message == "Notion API returned invalid JSON"
+        or message.startswith("Notion API returned invalid JSON:")
         or message.startswith("Notion API returned a non-object JSON payload")
         or message.startswith("Notion API returned a malformed response")
         or message.startswith("Notion API response is missing required")
@@ -523,3 +524,4 @@ __all__ = [
     "resolve_lesson_read_route",
     "validate_selected_lesson_rows",
 ]
+

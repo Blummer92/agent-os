@@ -1053,7 +1053,13 @@ _CATALOGUE_DIAGNOSTIC_COPY = {
     "notion-read-failure": "The Notion read failed.",
     "lesson-read-runtime-error": "The Notion read encountered an internal failure.",
 }
-_NOTION_HTTP_CATALOGUE_COPY = "The Notion API returned an HTTP error."
+_NOTION_HTTP_CATALOGUE_COPY = {
+    "notion-http-400": "Notion rejected the request (HTTP 400). Check the configured source and query.",
+    "notion-http-401": "Notion did not authenticate the reader (HTTP 401). Check its credential binding.",
+    "notion-http-403": "Notion refused access (HTTP 403). Check the read integration's permission.",
+    "notion-http-404": "Notion could not find or expose the source (HTTP 404). Check its binding and sharing.",
+    "notion-http-429": "Notion rate-limited the read (HTTP 429). Check the provider limit before retrying.",
+}
 
 
 def _catalogue_diagnostic_copy(codes: object) -> str | None:
@@ -1068,7 +1074,7 @@ def _catalogue_diagnostic_copy(codes: object) -> str | None:
             return message
         # The canonical reader emits a bounded HTTP status code, never a body.
         if re.fullmatch(r"notion-http-[1-5][0-9]{2}", code):
-            return _NOTION_HTTP_CATALOGUE_COPY
+            return _NOTION_HTTP_CATALOGUE_COPY.get(code, f"The Notion API returned HTTP {code[-3:]}.")
     return None
 
 
@@ -1117,7 +1123,13 @@ def _result_card(
         "</details>", "",
         "<details>", "<summary>🔗 Evidence</summary>", "",
         f"{request}. This result does not grant execution or merge permission.", "",
-        *([f"**Catalogue diagnostic:** {catalogue_copy}", ""] if catalogue_copy else []),
+        *([
+            f"**Catalogue diagnostic:** {catalogue_copy}",
+            "**Duplicate review:** Catalogue incomplete. No lesson was selected. "
+            "The current evidence cannot establish whether the proposal is new or a duplicate.",
+            "**Next step:** Check the trusted read for this failure before repeating duplicate review.",
+            "",
+        ] if catalogue_copy else []),
         "</details>",
     ])
 
@@ -2233,4 +2245,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 

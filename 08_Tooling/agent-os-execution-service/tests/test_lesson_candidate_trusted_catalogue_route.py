@@ -1,4 +1,8 @@
 """QA F-02/F-03/F-06: the governed CKR5 route uses only trusted catalogue evidence."""
+import io
+import json
+from urllib.error import HTTPError, URLError
+
 import pytest
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
@@ -229,47 +233,57 @@ def test_complete_candidate_has_no_catalogue_error_code(monkeypatch):
 
 
 
-@pytest.mark.parametrize(("case", "expected", "display"), [
-    ("malformed-pagination", "notion-malformed-pagination",
-     "The Notion reader rejected malformed pagination."),
-    ("timeout", "notion-timeout", "The Notion request timed out."),
-    ("connection", "notion-connection-error", "The Notion connection failed."),
-    ("http", "notion-http-403", "The Notion API returned an HTTP error."),
+@pytest.mark.parametrize(("case", "expected", "display", "cursors"), [
+    ("missing-has-more", "notion-malformed-pagination",
+     "The Notion reader rejected malformed pagination.", [None]),
+    ("missing-cursor", "notion-malformed-pagination",
+     "The Notion reader rejected malformed pagination.", [None]),
+    ("repeated-cursor", "notion-malformed-pagination",
+     "The Notion reader rejected malformed pagination.", [None, "opaque-cursor"]),
+    ("invalid-json", "notion-malformed-response",
+     "The Notion reader rejected a malformed response.", [None]),
+    ("timeout", "notion-timeout", "The Notion request timed out.", [None]),
+    ("connection", "notion-connection-error", "The Notion connection failed.", [None]),
+    *((status, f"notion-http-{status}", f"HTTP {status}", [None])
+      for status in (400, 401, 403, 404, 429, 500, 503)),
 ])
 def test_candidate_card_preserves_adapter_cause_without_provider_text_or_authority(
-    monkeypatch, case, expected, display,
+    monkeypatch, case, expected, display, cursors,
 ):
     from agent_os_execution_service.lesson_reader_composition import build_lesson_read_executor
-    from workflow_scheduler.adapters.notion_readonly_adapter import (
-        NotionReadOnlyAdapter, NotionReadOnlyAdapterError,
-    )
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
 
     private = "private-provider-text-opaque-cursor-token"
     calls = []
 
-    def provider(_url, _headers, query, _timeout):
-        calls.append(dict(query))
-        if case == "malformed-pagination":
-            return {"results": [], "has_more": True, "next_cursor": None}
+    def provider(request, *, timeout):
+        calls.append(json.loads(request.data).get("start_cursor"))
+        if case == "missing-has-more":
+            return io.BytesIO(b'{"results":[]}')
+        if case == "missing-cursor":
+            return io.BytesIO(b'{"results":[],"has_more":true}')
+        if case == "repeated-cursor":
+            return io.BytesIO(b'{"results":[],"has_more":true,"next_cursor":"opaque-cursor"}')
+        if case == "invalid-json":
+            return io.BytesIO(private.encode())
         if case == "timeout":
-            raise NotionReadOnlyAdapterError(
-                f"Notion API request timed out: {private}", is_transient=True,
-            )
+            raise TimeoutError(private)
         if case == "connection":
-            raise NotionReadOnlyAdapterError(
-                f"Notion API connection error: {private}", is_transient=True,
-            )
-        raise NotionReadOnlyAdapterError(f"Notion API returned HTTP 403: {private}")
+            raise URLError(private)
+        raise HTTPError(
+            request.full_url, case, private, {},
+            io.BytesIO(json.dumps({"message": private, "request_id": private}).encode()),
+        )
 
-    adapter = NotionReadOnlyAdapter(
-        token="offline", http_post_query_data_source=provider,
-    )
+    monkeypatch.setattr("urllib.request.urlopen", provider)
+    adapter = NotionReadOnlyAdapter(token="offline-synthetic-token")
     reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
     result = simulate(monkeypatch, reader)
 
-    assert len(calls) == 1
+    assert calls == cursors
     assert result["status"] == "reusable-new"
     assert result["notion_read_performed"] is True
+    assert result["selected_lesson_ids"] == []
     assert expected in result["reason_codes"]
     assert decision(result)["verdict"] == "human-review"
     assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
@@ -278,11 +292,76 @@ def test_candidate_card_preserves_adapter_cause_without_provider_text_or_authori
     card = bridge.serialize_ckr6_result_comment(
         result, request_comment_id=4324001, presentation_card=True,
     )
-    assert f"**Catalogue diagnostic:** {display}" in card
-    assert private not in repr(result) and private not in card
+    assert display in card
+    assert "**Duplicate review:** Catalogue incomplete." in card
+    assert "cannot establish whether the proposal is new or a duplicate" in card
+    assert "**Next step:**" in card
+    assert all(secret not in repr(result) and secret not in card
+               for secret in (private, "opaque-cursor", "offline-synthetic-token"))
     assert bridge.parse_ckr6_result_comment(card) == {
         **result, "request_comment_id": 4324001,
     }
+
+
+def test_complete_catalogue_and_unreadable_selected_detail_are_distinct(monkeypatch):
+    from agent_os_execution_service.lesson_reader_composition import (
+        LessonReadUnavailableError, bind_selected_lesson_row_reader, build_lesson_read_executor,
+    )
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    rows = [lesson(n) for n in range(1, 138)]
+    provider = PagedNotion(rows)
+
+    def http(request, *, timeout):
+        query = json.loads(request.data)
+        if "filter" in query:
+            raise HTTPError(request.full_url, 404, "private-detail", {}, None)
+        return io.BytesIO(json.dumps(provider(query)).encode())
+
+    monkeypatch.setattr("urllib.request.urlopen", http)
+    reader = build_lesson_read_executor(
+        data_source_id="canonical-source", adapter=NotionReadOnlyAdapter(token="offline"),
+    )
+    result = simulate(monkeypatch, reader)
+    assert [q.get("start_cursor") for q in provider.queries] == [None, "100"]
+    assert decision(result)["verdict"] == "no-lexical-match"
+    assert not any(code.startswith(("catalogue-", "notion-")) for code in result["reason_codes"])
+    nonauthorizing(result)
+
+    with pytest.raises(LessonReadUnavailableError, match=r"^notion-http-404$"):
+        bind_selected_lesson_row_reader(reader)("LL-1")
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("unusable", "catalogue-row-unusable"),
+    ("duplicate", "catalogue-duplicate-identity"),
+    ("trashed", "catalogue-row-trashed"),
+    ("bounded", "catalogue-pagination-incomplete"),
+])
+def test_candidate_holds_when_real_adapter_cannot_establish_completeness(monkeypatch, case, expected):
+    from agent_os_execution_service.lesson_reader_composition import build_lesson_read_executor
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    row = lesson(1)
+    rows = [row]
+    if case == "unusable":
+        row["properties"] = {}
+    elif case == "duplicate":
+        rows.append(lesson(1))
+    elif case == "trashed":
+        row["in_trash"] = True
+    elif case == "bounded":
+        rows = [lesson(n) for n in range(1, 2002)]
+    provider = PagedNotion(rows)
+    adapter = NotionReadOnlyAdapter(
+        token="offline", http_post_query_data_source=lambda _url, _headers, body, _timeout: provider(body),
+    )
+    result = simulate(monkeypatch, build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter))
+    assert expected in result["reason_codes"]
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    nonauthorizing(result)
 
 
 def test_candidate_card_never_echoes_unknown_provider_reason(monkeypatch):
@@ -297,3 +376,4 @@ def test_candidate_card_never_echoes_unknown_provider_reason(monkeypatch):
     assert "**Catalogue diagnostic:** The catalogue scan did not reach its final page." in card
     assert injected not in card and "onerror" not in card
     assert "private-cursor" not in card
+
