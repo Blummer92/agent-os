@@ -357,6 +357,13 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
                        or type(reason) is not str or reason not in _SOURCE_STATUS
                        for lesson, reason in states.items())):
             raise ValueError("CKR6 source diagnostics are invalid")
+        for lesson, reason in states.items():
+            has_link = any(
+                _PUBLIC_NOTION.fullmatch(url) is not None
+                for url in value["sources"].get(lesson, ())
+            )
+            if (reason == "verified") != has_link:
+                raise ValueError("CKR6 source diagnostics disagree with verified link")
     if "match_basis" in value:
         evidence = value["match_basis"]
         if type(evidence) is not dict or len(evidence) > _MAX_SOURCE_LESSONS:
@@ -393,8 +400,9 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             or not _issue_required_files(paths)
         ):
             raise ValueError("CKR6 issue scope evidence is invalid")
-    if (value["anchors"] or value["sources"]) and payload.get("status") != "sufficient":
-        raise ValueError("CKR6 card anchors require a selection")
+    if (value["anchors"] or value["sources"] or value.get("match_basis")
+            or value.get("review_targets") or value.get("source_status")) and payload.get("status") != "sufficient":
+        raise ValueError("CKR6 card evidence requires a selection")
     return value
 
 
