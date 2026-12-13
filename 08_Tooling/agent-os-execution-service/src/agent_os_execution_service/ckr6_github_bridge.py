@@ -1149,6 +1149,14 @@ def _admission_card(
             f"**Why selected:** {why}.", "",
             f"**Review focus:** {next_step}", "",
         ])
+        basis = (projection or {}).get("match_basis", {}).get(lesson_id)
+        if basis is not None:
+            lesson_lines.extend([
+                f"**Evidence for this text match:** Task capability `{basis['hint']}`"
+                f" shares `{', '.join(basis['tokens'])}` with reviewed applicability"
+                f" case {basis['case']}. This is a lexical relevance hypothesis,"
+                " not proof that this specific code change satisfies the lesson.", "",
+            ])
         if matches:
             first = matches[0]
             kind = "function" if first["kind"] == "function_definition" else "class"
@@ -1209,6 +1217,9 @@ def _admission_card(
         *context[:4], *([""] + locations if locations else []),
         *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
+        "**Private guidance delivery:** Not verified by this public card; require an authenticated, exact-selection launch receipt from the protected host.",
+        "**Lesson application:** Not verified by this public card; require an independent exact-head fulfillment decision.",
+        "",
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
         f"**Next step:** {qa_action}", "",
         *proposal, "", "</details>",
