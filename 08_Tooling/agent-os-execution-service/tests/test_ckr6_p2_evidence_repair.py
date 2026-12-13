@@ -1,9 +1,6 @@
 """CKR6 P2 source and review-context regression: no authority or external writes."""
 from __future__ import annotations
 
-from copy import deepcopy
-from types import SimpleNamespace
-
 import pytest
 
 from agent_memory_context_manager.coding_knowledge_selection import (
