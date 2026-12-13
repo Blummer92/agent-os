@@ -1528,20 +1528,148 @@ def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
 
 
 def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
-    """Issue #4190 authorizes only the existing postback step in workflow YAML."""
+    """Baseline invariant: opt-in card wiring leaves the default execution path intact.
+
+    #4310 deliberately changes the opt-in read phase, superseding #4190's
+    former postback-only restriction. Default-off and zero-read are unchanged.
+    """
+    import yaml
+
     root = Path(__file__).resolve().parents[3]
-    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
-    install = workflow.split("      - name: Install existing Agent OS runtime", 1)[1].split(
-        "      - name: Execute zero-read CKR6 request", 1
+    workflow_text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(workflow_text)
+    steps = workflow["jobs"]["execute"]["steps"]
+    install = workflow_text.split("      - name: Install existing Agent OS runtime", 1)[1].split(
+        "      - name: Prepare optional code anchors without lesson credentials", 1
     )[0]
-    execute_read = workflow.split("      - name: Execute read-only Lessons Learned CKR6 request", 1)[1].split(
-        "      - name: Publish bounded CKR6 summary", 1
-    )[0]
+    zero_read = next(step for step in steps if step["name"] == "Execute zero-read CKR6 request")
+    read = next(step for step in steps if step["name"] == "Execute read-only Lessons Learned CKR6 request")
+
     assert "AGENT_OS_CKR6_RESULT_CARD" not in install
     assert "requirements-ast-grep-advisory" not in install
-    assert "AGENT_OS_CKR6_RESULT_CARD" not in execute_read
-    assert "--card-evidence" not in execute_read
-    assert "GITHUB_TOKEN: ${{ github.token }}" in execute_read  # pre-existing CKR7 reader
+    assert "--card-evidence" not in zero_read["run"]
+    assert not zero_read.get("env", {}).get("AGENT_OS_CKR6_RESULT_CARD")
+    assert "evidence=()" in read["run"]
+    assert 'if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then' in read["run"]
+    assert ' "${evidence[@]}"' in read["run"]
+
+def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret_free():
+    """#4310: validate native installer isolation and opted-in read-only evidence."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow_text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(workflow_text)
+    steps = workflow["jobs"]["execute"]["steps"]
+    install = workflow_text.split("      - name: Install existing Agent OS runtime", 1)[1].split(
+        "      - name: Prepare optional code anchors without lesson credentials", 1
+    )[0]
+    native = next(step for step in steps if step["name"] == "Prepare optional code anchors without lesson credentials")
+    zero_read = next(step for step in steps if step["name"] == "Execute zero-read CKR6 request")
+    read = next(step for step in steps if step["name"] == "Execute read-only Lessons Learned CKR6 request")
+    postback = next(step for step in steps if step["name"] == "Post bounded CKR6 result to issue")
+
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in install
+    assert "requirements-ast-grep-advisory" not in install
+    assert native["if"] == "${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_RESULT_CARD == 'enabled' }}"
+    assert not native.get("env")  # no Notion or GitHub credentials forwarded to installer
+    assert "NOTION_TOKEN" not in native["run"] and "GITHUB_TOKEN" not in native["run"]
+    assert "python -m pip install --no-deps --only-binary=:all: --require-hashes" in native["run"]
+    assert "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt" in native["run"]
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in zero_read.get("env", {})
+    assert "--card-evidence" not in zero_read["run"]
+    assert read["if"] == "${{ needs.classify.outputs.retrieval_required == 'true' }}"
+    assert read["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    assert read["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+    assert read["run"].count('evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")') == 1
+    assert read["run"].count(' "${evidence[@]}"') == 1
+    assert postback["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+    assert '--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json"' in postback["run"]
+
+
+@pytest.mark.parametrize("switch", [None, "", "true", "enabled"])
+def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, switch):
+    """Execute the actual YAML Bash step with an inert Python argv recorder."""
+    import os
+    import subprocess
+    import sys
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github/workflows/agent-os-ckr6.yml").read_text())
+    step = next(
+        step for step in workflow["jobs"]["execute"]["steps"]
+        if step["name"] == "Execute read-only Lessons Learned CKR6 request"
+    )
+    shim = tmp_path / "python"
+    shim.write_text(
+        f"#!{sys.executable}\nimport json, sys, os\nprint(json.dumps(sys.argv[1:]))\nif sys.argv[1:3] == ['-m', 'pip'] and os.getenv('NATIVE_SHIM_FAIL') == '1': sys.exit(9)\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    event_path = tmp_path / "event.json"
+    env = {
+        **os.environ,
+        "PATH": str(tmp_path) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
+        "RUNNER_TEMP": str(tmp_path),
+        "AGENT_OS_EVENT": str(event_path),
+        "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
+        "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID": "test-data-source",
+        "NOTION_TOKEN": "test-notion-token",
+    }
+    env.pop("AGENT_OS_CKR6_RESULT_CARD", None)
+    if switch is not None:
+        env["AGENT_OS_CKR6_RESULT_CARD"] = switch
+    process = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", step["run"]],
+        env=env, cwd=tmp_path, capture_output=True, text=True, check=True, timeout=10,
+    )
+    expected = [
+        "-m", "agent_os_execution_service.ckr6_github_bridge",
+        "--phase", "execute", "--event", str(event_path),
+        "--repository", "Blummer92/agent-os", "--allowed-actor", "Blummer92",
+        "--retrieval-required", "true",
+        "--output", str(tmp_path / "agent-os-ckr6/result.json"),
+    ]
+    if switch == "enabled":
+        expected.extend(["--card-evidence", str(tmp_path / "agent-os-ckr6/card-evidence.json")])
+    calls = [json.loads(line) for line in process.stdout.splitlines()]
+    assert calls == [expected]  # the secret-bearing step performs no installs
+    assert "optional native code anchors unavailable" not in process.stderr
+
+
+@pytest.mark.parametrize("native_fails", [False, True])
+def test_4310_optional_native_install_fails_open_only_for_card_anchors(tmp_path, native_fails):
+    """Native install runs in a separate, secret-free step and never blocks CKR6."""
+    import os
+    import subprocess
+    import sys
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github/workflows/agent-os-ckr6.yml").read_text())
+    step = next(s for s in workflow["jobs"]["execute"]["steps"]
+                if s["name"] == "Prepare optional code anchors without lesson credentials")
+    shim = tmp_path / "python"
+    shim.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        "print(json.dumps(sys.argv[1:]))\n"
+        f"sys.exit({9 if native_fails else 0})\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")}
+    env.pop("NOTION_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
+    process = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", step["run"]],
+        env=env, cwd=tmp_path, capture_output=True, text=True, check=True, timeout=10,
+    )
+    assert [json.loads(line) for line in process.stdout.splitlines()] == [
+        ["-m", "pip", "install", "--no-deps", "--only-binary=:all:",
+         "--require-hashes", "-r", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]
+    ]
+    assert ("optional native code anchors unavailable" in process.stderr) is native_fails
 
 
 # P2 readability mutation controls: display-only, never admission or QA authority.
@@ -1637,11 +1765,22 @@ def test_card_exact_changed_line_provenance_and_limitation_are_clear():
     assert text.count("<details>") == text.count("</details>") == 3
 
 
+def test_public_card_requires_private_reader_without_exposing_unverified_guidance():
+    """A selected lesson is not a private delivery receipt or proof of use."""
+    result = _readable_result()
+    result["selected_lessons"][0]["what_to_do_next_time"] = "PRIVATE_TEST_GUIDANCE"
+    card = _readable_text(result)
+    assert "**Before coding:** Review the selected guidance; selection alone does not prove use." in card
+    assert "PRIVATE_TEST_GUIDANCE" not in card
+    assert "**Independent QA:** Not verified in this result." in card
+
+
 def test_card_missing_provenance_or_code_line_is_honest():
     prj = _readable_projection(anchors=False)
     prj["sources"] = {}
     text = _readable_text(_readable_result(), prj)
     assert "Original lesson link was not verified" in text
+    assert "[Code line 44]" not in text
     assert "Lesson LL-53 · Notion" not in text
     assert "No changed code line has been verified" in text
     assert "Review the changed code links" not in text
