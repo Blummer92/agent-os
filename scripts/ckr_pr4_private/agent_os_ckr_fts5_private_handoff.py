@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 PINNED_MERGE = "4685bd5e72bad5f33b025f9600e9354bedab93b5"
-# Canonical compact JSON envelope of the verified #4318 comment (7674974450).
+# Exact compact JSON bytes of #4318 comment 7674974450, including one trailing LF.
 REQUEST_SHA256 = "4958d0fa8abc243a95bf06a7dca415a0d8bcb9c964009867c8c8099e80b82502"
 MAX_REQUEST_BYTES = 16 * 1024
 MAX_PAGE_BYTES = 2 * 1024 * 1024
@@ -98,9 +98,39 @@ def _load_exact_request(path: Path, checkout: Path):
     return request
 
 
+def _provider_complete_adapter(adapter_type, error_type):
+    """Use the existing Notion adapter while retaining pre-projection status.
+
+    The read composition drops provider ``request_status`` when it projects
+    a page. Check it at the HTTP response boundary, before it is discarded,
+    as the established #4026 capture guard does. Ordinary Notion responses
+    without this optional field still use CKR11's canonical pagination proof.
+    """
+    class CompleteSnapshotAdapter(adapter_type):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.provider_status_evidence: list[str] = []
+
+        def _post_query_data_source(self, *args, **kwargs):
+            page = super()._post_query_data_source(*args, **kwargs)
+            if type(page) is not dict:
+                raise error_type("Notion API snapshot response is malformed")
+            status = page.get("request_status")
+            if "request_status" in page and (
+                type(status) is not dict or status.get("type") != "complete"
+            ):
+                raise error_type("Notion API snapshot response is incomplete")
+            self.provider_status_evidence.append(
+                "complete" if "request_status" in page else "not-reported"
+            )
+            return page
+
+    return CompleteSnapshotAdapter()
+
+
 def _capture_with_canonical_retrieval(
     output: Path, request: object, query: dict, execute_read, orchestrate,
-    *, max_pages: int,
+    *, max_pages: int, provider_evidence: list[str] | None = None,
 ) -> dict:
     """Record the existing CKR6 snapshot read; never own its cursor or bounds.
 
@@ -140,7 +170,11 @@ def _capture_with_canonical_retrieval(
             or type(diagnostics) is not dict
             or diagnostics.get("read_count") != len(captured)
             or diagnostics.get("incomplete_reason_code") is not None
-            or captured[-1][0].get("has_more") is not False):
+            or captured[-1][0].get("has_more") is not False
+            or (provider_evidence is not None and (
+                len(provider_evidence) != len(captured)
+                or any(status not in {"complete", "not-reported"}
+                       for status in provider_evidence)))):
         raise Refusal("canonical-snapshot-incomplete")
 
     pages = []
@@ -158,6 +192,12 @@ def _capture_with_canonical_retrieval(
                "selector_commit": PINNED_MERGE, "query": query,
                "complete": True, "total_rows": total_rows, "pages": pages,
                "source_revision_watermark": latest_revision}
+    if provider_evidence is not None:
+        receipt["provider_completion_evidence"] = {
+            "pages_checked": len(provider_evidence),
+            "reported_complete": provider_evidence.count("complete"),
+            "not_reported": provider_evidence.count("not-reported"),
+        }
     raw_receipt = json.dumps(receipt, sort_keys=True, indent=1).encode("utf-8")
     if len(raw_receipt) > MAX_RECEIPT_BYTES:
         raise Refusal("capture-receipt-overbound")
@@ -186,17 +226,47 @@ def capture(args, checkout: Path, request: object) -> int:
     # No dependency on the disposable one-time #4026 harness or its limits.
     from agent_os_execution_service import lesson_reader_composition as composition
     _require_pinned_module(composition, checkout)
-    route = composition.resolve_lesson_read_route()
+    from workflow_scheduler.adapters import notion_readonly_adapter as notion
+    _require_pinned_module(notion, checkout)
+    # The adapter alone sees the provider's optional request_status before
+    # resolve_lesson_read_route() projects it away. Refuse any non-complete
+    # status at this boundary; never treat a terminal cursor as an override.
+    adapter = _provider_complete_adapter(notion.NotionReadOnlyAdapter,
+                                          notion.NotionReadOnlyAdapterError)
+    route = composition.resolve_lesson_read_route(adapter=adapter)
     if route.execute_read is None:
         raise Refusal("canonical-reader-unavailable")
     _capture_with_canonical_retrieval(
         args.output, request, query, route.execute_read,
         orchestrator.orchestrate_lesson_retrieval,
         max_pages=orchestrator.SNAPSHOT_MAX_PAGES,
+        provider_evidence=adapter.provider_status_evidence,
     )
     # Avoid exposing counts or source metadata in potentially public runner logs.
     print(json.dumps({"status": "capture-complete-private"}, sort_keys=True))
     return 0
+
+
+def _evaluate_pinned(args, checkout: Path) -> int:
+    """Inside EACH evaluator process, verify the exact checkout and imports.
+
+    This is an internal CLI branch; the parent comparison invokes it twice.
+    A successful parent-side check is not evidence of what a child executed.
+    """
+    from agent_memory_context_manager import (
+        lesson_fts5_replay as replay,
+        lesson_fts5_shadow as shadow,
+        lesson_retrieval_orchestrator as orchestrator,
+        lesson_activation_bridge as activation,
+        coding_knowledge_selection as selection,
+        lesson_preflight as preflight,
+    )
+    for module in (replay, shadow, orchestrator, activation, selection, preflight):
+        _require_pinned_module(module, checkout)
+    return replay.main([
+        "--request", str(args.request), "--snapshot", str(args.snapshot),
+        "--approved-receipt-sha256", args.approved_receipt_sha256,
+    ])
 
 
 def compare(args, checkout: Path) -> int:
@@ -211,11 +281,13 @@ def compare(args, checkout: Path) -> int:
     _private_new_directory(args.output)
     reports = []
     for number in (1, 2):
-        cmd = [sys.executable, "-m", "agent_memory_context_manager.lesson_fts5_replay",
-               "--request", str(args.request), "--snapshot", str(args.snapshot),
+        cmd = [sys.executable, str(Path(__file__).resolve()),
+               "--checkout", str(checkout), "--request", str(args.request),
+               "_evaluate-pinned", "--snapshot", str(args.snapshot),
                "--approved-receipt-sha256", digest]
         try:
-            run = subprocess.run(cmd, capture_output=True, timeout=120, check=False)
+            run = subprocess.run(cmd, cwd=checkout, capture_output=True,
+                                 timeout=120, check=False)
         except (OSError, subprocess.SubprocessError) as exc:
             raise Refusal("offline-evaluator-invocation-failed") from exc
         _write_private(args.output / f"run{number}.json", run.stdout)
@@ -253,12 +325,19 @@ def main(argv: list[str] | None = None) -> int:
     compare_parser.add_argument("--snapshot", required=True, type=Path)
     compare_parser.add_argument("--approved-receipt-sha256", required=True)
     compare_parser.add_argument("--output", required=True, type=Path)
+    worker = sub.add_parser("_evaluate-pinned", help=argparse.SUPPRESS)
+    worker.add_argument("--snapshot", required=True, type=Path)
+    worker.add_argument("--approved-receipt-sha256", required=True)
     args = parser.parse_args(argv)
     old_umask = os.umask(0o077)
     try:
         checkout = _check_checkout(args.checkout)
         request = _load_exact_request(args.request, checkout)
-        return capture(args, checkout, request) if args.operation == "capture" else compare(args, checkout)
+        if args.operation == "capture":
+            return capture(args, checkout, request)
+        if args.operation == "compare":
+            return compare(args, checkout)
+        return _evaluate_pinned(args, checkout)
     except (Refusal, OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
         reason = str(exc) if type(exc) is Refusal else "private-handoff-invalid-or-unavailable"
         print(json.dumps({"status": "blocked", "reason": reason}, sort_keys=True))
