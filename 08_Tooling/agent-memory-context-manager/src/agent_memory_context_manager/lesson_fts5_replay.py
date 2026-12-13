@@ -141,13 +141,15 @@ def compare_frozen_snapshot(
 
 
 def main(argv: list[str] | None = None) -> int:
-    from agent_os_execution_service.ckr6_github_bridge import _request, parse_envelope
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--request", type=Path, required=True, help="Private CKR6 issue-start envelope")
     parser.add_argument("--snapshot", type=Path, required=True)
     parser.add_argument("--approved-receipt-sha256", required=True)
     args = parser.parse_args(argv)
+
+    # Usage errors and --help do not require the execution-service package.
+    from agent_os_execution_service.ckr6_github_bridge import _request, parse_envelope
+
     try:
         envelope = parse_envelope(_read_pinned(args.request, None, _MAX_REQUEST_BYTES))
         if envelope.operation != "issue-start":
