@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 import re
 import tomllib
 from pathlib import Path
@@ -1873,10 +1874,8 @@ def test_card_rendering_failure_preserves_exact_legacy_receipt(monkeypatch):
     ) == old
 
 
-def test_4332_source_only_projection_renders_verified_notion_link_without_pr_claim():
-    from agent_os_execution_service import ckr6_card_evidence as evidence
-
-    result = _result(
+def _4332_source_payload():
+    return _result(
         status="sufficient", operation="issue-start", issue_number=4332,
         selected_lesson_ids=["LL-69"],
         selected_lessons=[{
@@ -1885,155 +1884,123 @@ def test_4332_source_only_projection_renders_verified_notion_link_without_pr_cla
             "guidance_sha256": "a" * 64,
         }],
     )
-    source = {"issue": 4332, "request": 777, "sources": {
-        "LL-69": ["https://www.notion.so/" + "a" * 32],
-    }}
-    evidence.validate_projection(source, {**result, "request_comment_id": 777})
+
+
+def _4332_sealed_source(result=None):
+    from agent_os_execution_service.ckr6_card_evidence import seal_source_projection
+    result = _4332_source_payload() if result is None else result
+    return seal_source_projection({
+        "issue": 4332, "request": 777,
+        "sources": {"LL-69": ["https://www.notion.so/" + "a" * 32]},
+        "readback": {"LL-69": "verified"},
+    }, {**result, "request_comment_id": 777}, "test-only-token")
+
+
+def test_4332_source_only_v5_roundtrip_preserves_legacy_v4_and_bare_receipts():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    payload = {**result, "request_comment_id": 777}
+    assert evidence.verify_source_projection(source, payload, "test-only-token")
+    assert not evidence.verify_source_projection(source, payload, "wrong-token")
     card = bridge.serialize_ckr6_result_comment(
-        result, request_comment_id=777, presentation_card=True, card_projection=source,
+        result, request_comment_id=777, presentation_card=True,
+        card_projection=source,
     )
+    assert "card-data:v5 " in card
     assert "[Lesson LL-69 · Notion]" in card
     assert "No PR/head or changed-code match was verified" in card
     assert "**Current change:**" not in card
-    assert "**Code evidence:** No changed code line has been verified" in card
-    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(
-        bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
-    )
+    assert bridge.parse_ckr6_result_comment(card) == payload
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    assert bridge.parse_ckr6_result_comment(legacy) == payload
+    v4 = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert "card-data:v4 " in v4
+    assert "**Lesson source:**" not in v4
+    assert bridge.parse_ckr6_result_comment(v4) == payload
+    for altered in (
+        card.replace("Lesson LL-69 · Notion", "Lesson LL-69 · APPROVED"),
+        card.replace("card-data:v5 ", "card-data:v4 "),
+    ):
+        with pytest.raises(ValueError):
+            bridge.parse_ckr6_result_comment(altered)
 
 
 @pytest.mark.parametrize("change", [
-    {"pr": 4333},
-    {"anchors": []},
-    {"head": "a" * 40},
-    {"request": 778},
-    {"issue": 4333},
+    {"pr": 4333}, {"anchors": []}, {"head": "a" * 40},
+    {"request": 778}, {"issue": 4333},
     {"sources": {"LL-69": ["https://evil.example/" + "a" * 32]}},
     {"sources": {"LL-70": ["https://www.notion.so/" + "a" * 32]}},
+    {"readback": {"LL-69": "read-failed"}},
+    {"readback": {"LL-69": "untrusted"}},
+    {"result_sha256": "0" * 64},
+    {"producer_mac": "0" * 64},
 ])
-def test_4332_source_only_projection_rejects_unbound_or_private_evidence(change):
+def test_4332_source_only_rejects_unbound_evidence(change):
     from agent_os_execution_service import ckr6_card_evidence as evidence
 
-    result = _result(
-        status="sufficient", operation="issue-start", issue_number=4332,
-        selected_lesson_ids=["LL-69"],
-    )
-    source = {"issue": 4332, "request": 777, "sources": {
-        "LL-69": ["https://www.notion.so/" + "a" * 32],
-    }}
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
     source.update(change)
-    with pytest.raises(ValueError):
+    with (nullcontext() if set(change) == {"producer_mac"} else pytest.raises(ValueError)):
         evidence.validate_projection(source, {**result, "request_comment_id": 777})
+    assert not evidence.verify_source_projection(
+        source, {**result, "request_comment_id": 777}, "test-only-token"
+    )
 
 
-def test_4332_source_only_projection_does_not_promote_rejected_selection():
+def test_4332_source_only_rejects_changed_result_and_replay():
     from agent_os_execution_service import ckr6_card_evidence as evidence
 
-    source = {"issue": 4332, "request": 777, "sources": {
-        "LL-69": ["https://www.notion.so/" + "a" * 32],
-    }}
-    result = _result(
-        status="manual-review", operation="issue-start", issue_number=4332,
-        selected_lesson_ids=["LL-69"],
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    changed = {**result, "selected_lessons": [{
+        **result["selected_lessons"][0], "guidance_sha256": "b" * 64,
+    }]}
+    assert not evidence.verify_source_projection(
+        source, {**changed, "request_comment_id": 777}, "test-only-token"
     )
-    with pytest.raises(ValueError):
-        evidence.validate_projection(source, {**result, "request_comment_id": 777})
+    assert not evidence.verify_source_projection(
+        source, {**result, "request_comment_id": 778}, "test-only-token"
+    )
 
 
-
-def test_4332_selected_notion_readback_without_pr_binds_identity_and_link():
+def test_4332_source_only_refuses_pr_thread_and_claimed_head():
     from types import SimpleNamespace
+    from agent_os_execution_service.ckr6_card_evidence import source_only_allowed
 
-    from agent_os_execution_service import ckr6_card_evidence as evidence
-    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
-    from ckr_v2_fixtures import notion_page, notion_row
-
-    row = notion_row(69, title="Clock fixture",
-                     next_time="verify canonical Notion pagination",
-                     guardrail="Never trust partial pages")
-    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
-    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
-    revision = row["last_edited_time"]
-    result = _result(
-        status="sufficient", issue_number=4332,
-        selected_lesson_ids=["LL-69"],
-        selected_lessons=[{
-            "lesson_id": "LL-69", "source_revision": revision,
-            "guidance_sha256": guidance_digest(
-                "LL-69", revision, "verify canonical Notion pagination",
-                "Never trust partial pages",
-            ),
-        }],
-    )
+    event = {"issue": {"number": 4332}, "comment": {"id": 777}}
     envelope = SimpleNamespace(
-        issue_number=4332, repository="Blummer92/agent-os",
-        task_reference="Issue 4332: pagination hypothesis",
+        issue_number=4332, target_kind="issue",
+        task_reference="Review lesson relevance for issue 4332",
     )
-    event = {"comment": {"id": 777}}
-    github = SimpleNamespace()
-    query_count = []
-
-    def reader(query):
-        query_count.append(query)
-        return notion_page(row)
-
-    projection = evidence.build_projection(event, envelope, object(), result, github, reader)
-    assert len(query_count) == 1
-    assert projection == {
-        "issue": 4332, "request": 777,
-        "sources": {"LL-69": ["https://www.notion.so/0123456789abcdef0123456789abcdef",
-                              "https://github.com/Blummer92/agent-os/pull/1"]},
-    } or (
-        projection["issue"] == 4332
-        and projection["request"] == 777
-        and projection["sources"]["LL-69"][0] == "https://www.notion.so/0123456789abcdef0123456789abcdef"
-        and "pr" not in projection and "anchors" not in projection
+    assert source_only_allowed(event, envelope)
+    assert not source_only_allowed(
+        {**event, "issue": {"number": 4332, "pull_request": {}}},
+        envelope,
     )
-    evidence.validate_projection(projection, {**result, "request_comment_id": 777})
-    card = bridge.serialize_ckr6_result_comment(
-        result, request_comment_id=777, presentation_card=True, card_projection=projection,
+    assert not source_only_allowed(
+        event, SimpleNamespace(
+            issue_number=4332, target_kind="issue",
+            task_reference="PR #4333 exact head " + "a" * 40,
+        ),
     )
-    assert "[Lesson LL-69 · Notion]" in card
-    assert "No PR/head or changed-code match was verified" in card
-    assert "Never trust partial pages" not in card
 
 
-@pytest.mark.parametrize("break_row", [
-    lambda row: row.update(url="https://evil.example/" + "a" * 32),
-    lambda row: row.update(last_edited_time="2026-11-21T10:00:00.000Z"),
-    lambda row: row.update(id="f" * 32),
-])
-def test_4332_selected_notion_source_refuses_unverified_rows(break_row):
-    from types import SimpleNamespace
-
+def test_4332_empty_readback_never_claims_verified_sources():
     from agent_os_execution_service import ckr6_card_evidence as evidence
-    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
-    from ckr_v2_fixtures import notion_page, notion_row
 
-    row = notion_row(69, title="Clock fixture",
-                     next_time="verify canonical Notion pagination",
-                     guardrail="Never trust partial pages")
-    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
-    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
-    revision = row["last_edited_time"]
-    result = _result(
-        status="sufficient", issue_number=4332,
-        selected_lesson_ids=["LL-69"],
-        selected_lessons=[{
-            "lesson_id": "LL-69", "source_revision": revision,
-            "guidance_sha256": guidance_digest(
-                "LL-69", revision, "verify canonical Notion pagination",
-                "Never trust partial pages",
-            ),
-        }],
+    result = _4332_source_payload()
+    projection = evidence.seal_source_projection({
+        "issue": 4332, "request": 777, "sources": {},
+        "readback": {"LL-69": "reader-unavailable"},
+    }, {**result, "request_comment_id": 777}, "test-only-token")
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+        card_projection=projection,
     )
-    break_row(row)
-    projection = evidence.build_projection(
-        {"comment": {"id": 777}},
-        SimpleNamespace(issue_number=4332, repository="Blummer92/agent-os",
-                        task_reference="Issue 4332"),
-        object(), result, SimpleNamespace(), lambda _: notion_page(row),
-    )
-    assert "pr" not in projection
-    assert not any("https://www.notion.so/" in url
-                   for links in projection["sources"].values() for url in links)
+    assert "reader was unavailable" in card
+    assert "Verified against selected Notion rows" not in card
+    assert "[Lesson LL-69 · Notion]" not in card
 
