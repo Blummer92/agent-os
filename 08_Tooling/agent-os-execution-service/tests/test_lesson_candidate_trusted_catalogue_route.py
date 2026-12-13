@@ -457,3 +457,78 @@ def test_incomplete_legacy_catalogue_cannot_claim_novelty(monkeypatch):
     assert "catalogue-pagination-incomplete" in result["reason_codes"]
     assert "private-cursor" not in repr(result)
     nonauthorizing(result)
+
+
+@pytest.mark.parametrize("source_link", [
+    None,
+    "",
+    "https://example.com/not-a-github-reference",
+    "https://github.com/Blummer92/agent-os/pull/1#fragment",
+    "00_Governance/review.md",
+])
+def test_legacy_exact_guidance_match_with_unverified_source_requires_human_review(
+    monkeypatch, source_link,
+):
+    """Unverified historical provenance cannot be interpreted as new evidence."""
+    from ckr_v2_fixtures import notion_row
+
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    legacy = notion_row(
+        993, title=draft["Lesson Learned"],
+        next_time=draft["What To Do Next Time"],
+        guardrail=draft["Guardrail"],
+        source_link=source_link,
+    )
+    for field in ("Area", "Learning Type", "Applies To", "Surface Before Work?"):
+        legacy["properties"].pop(field)
+
+    result = simulate(monkeypatch, lambda _: {
+        "results": [legacy], "has_more": False, "next_cursor": None,
+    })
+    assert result["notion_read_performed"] is True
+    assert decision(result)["verdict"] == "human-review"
+    assert "existing-provenance-unverifiable" in decision(result)["reason_codes"]
+    assert decision(result)["matched_lesson_id"] == "LL-993"
+    nonauthorizing(result)
+
+
+def test_existing_valid_provenance_still_allows_update_existing(monkeypatch):
+    """New canonical case evidence is still distinguished from a duplicate."""
+    from ckr_v2_fixtures import notion_row
+
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    legacy = notion_row(
+        994, title=draft["Lesson Learned"],
+        next_time=draft["What To Do Next Time"],
+        guardrail=draft["Guardrail"],
+        source_link="https://github.com/Blummer92/agent-os/pull/1",
+    )
+    legacy["properties"].pop("Area")
+
+    result = simulate(monkeypatch, lambda _: {
+        "results": [legacy], "has_more": False, "next_cursor": None,
+    })
+    assert decision(result)["verdict"] == "update-existing"
+    assert "same-guidance-new-evidence" in decision(result)["reason_codes"]
+    nonauthorizing(result)
+
+
+def test_existing_valid_same_provenance_remains_duplicate(monkeypatch):
+    from ckr_v2_fixtures import notion_row
+
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    legacy = notion_row(
+        995, title=draft["Lesson Learned"],
+        next_time=draft["What To Do Next Time"],
+        guardrail=draft["Guardrail"],
+        source_link=draft["Source Link"],
+    )
+    legacy["properties"].pop("Area")
+    result = simulate(monkeypatch, lambda _: {
+        "results": [legacy], "has_more": False, "next_cursor": None,
+    })
+    assert decision(result)["verdict"] == "duplicate"
+    nonauthorizing(result)
