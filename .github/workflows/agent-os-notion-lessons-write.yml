@@ -23,19 +23,20 @@ jobs:
     concurrency:
       group: agent-os-lessons-write-${{ github.repository_id }}
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       PYTHONPATH: src:08_Tooling/workflow-scheduler/src:.
     steps:
       - name: Check out canonical source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
 
@@ -60,6 +61,22 @@ jobs:
             --phase execute --event "$GITHUB_EVENT_PATH" \
             --output "$RUNNER_TEMP/agent-os-lessons-write/result.json"
 
+      # Sanitized diagnostics are evidence, not authorization to retry a mutation.
+      - name: Build sanitized lesson-write diagnostic
+        if: ${{ always() }}
+        run: |
+          python -m scripts.agent_os_notion_lessons_write.sanitize_receipt \
+            --root "$RUNNER_TEMP/agent-os-lessons-write" \
+            --output "$RUNNER_TEMP/agent-os-lessons-write/public-diagnostic.json"
+      - name: Upload sanitized lesson-write diagnostic
+        if: ${{ always() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: notion-lessons-write-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-lessons-write/public-diagnostic.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish sanitized result summary
         if: ${{ always() }}
         run: |
@@ -67,50 +84,64 @@ jobs:
           import json
           import os
           from pathlib import Path
+
           root = Path(os.environ['RUNNER_TEMP']) / 'agent-os-lessons-write'
-          target = root / 'result.json'
-          if not target.exists():
-              target = root / 'admission.json'
-          try:
-              result = json.loads(target.read_text()) if target.exists() else {}
-          except (OSError, ValueError):
-              result = {}
-          if (root / 'execution-started').exists() and (
-              target.name != 'result.json' or not isinstance(result, dict)
-              or result.get('status') == 'admitted' or not result
-          ):
-              result = {'status': 'uncertain', 'reason_code': 'execution-incomplete',
-                        'write_attempts': 1, 'readback_verified': False}
-          verification_path = root / 'verification.json'
-          try:
-              verification = json.loads(verification_path.read_text()) if verification_path.exists() else {}
-          except (OSError, ValueError):
-              verification = {}
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
-              summary.write('Agent OS Lessons Learned: ' + result.get('status', 'unavailable') + '\n\n')
-              for key in ('reason_code', 'recovery_reason', 'write_attempts',
-                          'readback_verified', 'page_id', 'lesson_id', 'revision',
-                          'create_reservation_acquired', 'create_receipt_recovered',
-                          'update_receipt_recovered'):
-                  summary.write(f'{key}: `{result.get(key)}`\n\n')
-              summary.write('independent_state_verification: `' + verification.get('status', 'not-run') + '`\n\n')
-              summary.write('persisted_state_verified: `' + str(verification.get('persisted_state_verified') is True) + '`\n\n')
-              summary.write('independent_reason_code: `' + verification.get('reason_code', 'not-run') + '`\n\n')
-              summary.write('write_causality_established: `' + str(
-                  verification.get('write_causality_established') is True
-              ) + '`\n\n')
-              if result.get('status') == 'uncertain' and result.get('write_attempts') == 1:
-                  summary.write('Operator action: inspect the canonical Notion destination '
-                                'before submitting any new create request. '
-                                'Never treat this outcome as authorization to retry.\n\n')
-              prerequisites = result.get('activation_prerequisites')
-              if isinstance(prerequisites, dict):
-                  known = ('Area', 'Learning Type', 'Source Link', 'Status', 'Surface Before Work?')
-                  summary.write(f"required_fields_present: `{prerequisites.get('required_fields_present') is True}`\n\n")
+          def read(path):
+              try:
+                  data = json.loads(path.read_text(encoding='utf-8'))
+              except (OSError, ValueError):
+                  return {}
+              return data if type(data) is dict else {}
+
+          diagnostic = read(root / 'public-diagnostic.json')
+          # Never use an unverified raw writer receipt to report persistence.
+          if diagnostic.get('schema_version') != 1 or diagnostic.get('safe_to_retry') is not False:
+              diagnostic = {
+                  'status': 'unavailable', 'reason_code': 'unavailable',
+                  'write_attempts': None, 'readback_verified': False,
+                  'independent_state': 'not-run', 'persisted_state_verified': False,
+                  'execution_receipt_present': False,
+              }
+          status = diagnostic.get('status')
+          if status not in ('blocked', 'admitted', 'persisted', 'unchanged',
+                            'uncertain', 'conflict', 'unverified', 'unavailable'):
+              status = 'unavailable'
+
+          def bounded(value):
+              return type(value) in (bool, int) or (
+                  type(value) is str and len(value) <= 80 and all(
+                      c.islower() or c.isdigit() or c == '-' for c in value
+                  )
+              )
+
+          result = read(root / 'result.json')
+          known = ('Area', 'Learning Type', 'Source Link', 'Status', 'Surface Before Work?')
+          prerequisites = result.get('activation_prerequisites')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+              out.write('Agent OS Lessons Learned: ' + status + '\n\n')
+              for key in ('reason_code', 'write_attempts', 'readback_verified',
+                          'independent_state', 'independent_reason_code',
+                          'persisted_state_verified', 'write_causality_established',
+                          'execution_receipt_present'):
+                  value = diagnostic.get(key)
+                  if bounded(value):
+                      out.write(f'{key}: `{value}`\n\n')
+              if type(prerequisites) is dict:
+                  out.write(f"required_fields_present: `{prerequisites.get('required_fields_present') is True}`\n\n")
                   for key in ('missing_owner_activation', 'missing_reviewed_metadata'):
                       value = prerequisites.get(key)
-                      names = [name for name in value if name in known][:5] if isinstance(value, list) else []
-                      summary.write(f'{key}: `{names}`\n\n')
+                      if type(value) is list:
+                          found = []
+                          for name in value:
+                              if type(name) is str and name in known and name not in found:
+                                  found.append(name)
+                              if len(found) >= 5:
+                                  break
+                      else:
+                          found = []
+                      out.write(f'{key}: `{found}`\n\n')
+              out.write('safe_to_retry: `False`\n\n')
+              out.write('Uncertain or missing evidence requires canonical readback. Never auto-retry a write.\n')
           PY
 
   qa_draft_readiness:
@@ -125,13 +156,13 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Check out only the trusted workflow revision
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
 
@@ -147,6 +178,7 @@ jobs:
     concurrency:
       group: agent-os-lessons-write-${{ github.repository_id }}
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
@@ -154,13 +186,13 @@ jobs:
       AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH: ${{ vars.AGENT_OS_REVIEWED_LESSON_AUTO_PUBLISH }}
     steps:
       - name: Check out only the exact protected main revision
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
       - name: Verify the reviewed enrollment without credentials

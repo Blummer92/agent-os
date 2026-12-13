@@ -337,7 +337,7 @@ def test_workflow_handles_diagnostic_without_gce_fallback() -> None:
     assert "steps.codespaces_diagnostic.outputs.handled != 'true'" in workflow
     assert "codespaces-diagnostic-route.json" in workflow
     assert "Diagnostic status:" in workflow
-    assert "actions/upload-artifact@v7" in workflow
+    assert "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" in workflow
 
 
 def test_invocation_metadata_binds_result_to_workflow_artifact(monkeypatch) -> None:

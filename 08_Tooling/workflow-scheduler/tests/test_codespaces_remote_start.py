@@ -439,6 +439,7 @@ def test_lifecycle_job_least_privilege_and_credential_separation():
     assert job["concurrency"] == {
         "group": "agent-os-codespace-lifecycle-${{ github.repository_id }}",
         "cancel-in-progress": False,
+        "queue": "max",
     }
     steps = job["steps"]
     checkout = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
