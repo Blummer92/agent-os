@@ -555,7 +555,7 @@ def test_catalogue_rejects_unrecognized_error_string_without_echo():
 
 
 @pytest.mark.parametrize("removed", [
-    "Area", "Learning Type", "Applies To", "Surface Before Work?", "Supporting Cases",
+    "Area", "Learning Type", "Applies To", "Surface Before Work?",
 ])
 def test_duplicate_catalogue_uses_review_fields_not_activation_only_metadata(removed):
     """A legacy lesson remains a duplicate candidate without activation metadata."""
@@ -566,10 +566,8 @@ def test_duplicate_catalogue_uses_review_fields_not_activation_only_metadata(rem
     from ckr_v2_fixtures import lesson
 
     row = lesson(1)
-    row["properties"].pop(removed, None)
-    assert isinstance(normalize_lesson_row(row), LessonActivationSkip) if removed in (
-        "Area", "Learning Type", "Applies To", "Surface Before Work?",
-    ) else True
+    row["properties"].pop(removed)
+    assert isinstance(normalize_lesson_row(row), LessonActivationSkip)
 
     rows, complete, reason = bind_existing_lesson_catalogue(lambda _: {
         "results": [row], "has_more": False, "next_cursor": None,
@@ -578,6 +576,26 @@ def test_duplicate_catalogue_uses_review_fields_not_activation_only_metadata(rem
     assert rows[0]["lesson_id"] == "LL-1"
     assert rows[0]["what_to_do_next_time"]
     assert rows[0]["guardrail"]
+
+
+def test_duplicate_catalogue_ignores_malformed_activation_only_supporting_cases():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from agent_memory_context_manager.lesson_activation_bridge import (
+        LessonActivationSkip, normalize_lesson_row,
+    )
+    from ckr_v2_fixtures import lesson
+
+    row = lesson(1)
+    row["properties"]["Supporting Cases"] = {"type": "checkbox", "checkbox": True}
+    activation = normalize_lesson_row(row)
+    assert isinstance(activation, LessonActivationSkip)
+    assert activation.reason == "invalid-supporting-cases"
+
+    rows, complete, reason = bind_existing_lesson_catalogue(lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    }).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert [item["lesson_id"] for item in rows] == ["LL-1"]
 
 
 @pytest.mark.parametrize("case", [
