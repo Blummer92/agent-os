@@ -400,6 +400,7 @@ def test_catalogue_diagnostic_card_requires_real_incomplete_duplicate_review(mon
     card = bridge._result_card({**incomplete, "request_comment_id": 4324004})
     assert "**Catalogue diagnostic:** The catalogue scan did not reach its final page." in card
     assert "**Duplicate review:** Catalogue incomplete." in card
+    assert card.index("**Catalogue diagnostic:**") < card.index("<details>")
     assert "private-cursor" not in card
 
 
