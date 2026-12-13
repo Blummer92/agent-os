@@ -454,7 +454,7 @@ def _report_only_parent_context(pr_link, issue: int | None) -> int | None:
 
     canonical = report_only_issue_number(pr_link)
     if canonical is not None:
-        return canonical
+        return canonical if canonical == issue else None
     if issue is None:
         return None
     bare = pr_link.bare_references
