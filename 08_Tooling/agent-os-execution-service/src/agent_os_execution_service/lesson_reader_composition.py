@@ -405,6 +405,26 @@ def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLesso
 
 
 
+def _duplicate_review_status(prop: Any) -> tuple[bool, str | None]:
+    """Return ``(usable, name)`` for the Status of an existing lesson.
+
+    A known Status option is usable. So is a well-formed *unset* select
+    (``{"type": "select", "select": null}``): the canonical writer treats an
+    existing page with no Status as a valid dormant state, and activation
+    already skips it. Duplicate screening must still compare against it, or a
+    copy of a dormant lesson could never be detected. Anything else (a missing
+    property, another type, an unknown option or a malformed value) stays
+    unusable so it can never become catalogue evidence.
+    """
+    from agent_memory_context_manager.lesson_activation_bridge import _STATUS_VOCABULARY
+
+    if (isinstance(prop, Mapping) and prop.get("type") == "select"
+            and "select" in prop and prop["select"] is None):
+        return True, None
+    name = _select_name(prop)
+    return name in _STATUS_VOCABULARY, name
+
+
 def _duplicate_review_summary(row: Mapping[str, Any]) -> dict[str, Any] | None:
     """Parse only the evidence needed to compare an existing lesson for duplication.
 
@@ -413,13 +433,13 @@ def _duplicate_review_summary(row: Mapping[str, Any]) -> dict[str, Any] | None:
     Work or Supporting Cases field may still be a prior duplicate. Reuse the
     canonical Notion field parsers instead of demanding activation eligibility.
 
-    Identity, revision, status (including archived status), title and BOTH
-    guidance fields remain mandatory. A malformed comparison field must never
+    Identity, revision, status, title and BOTH guidance fields remain
+    mandatory. Status may be a known option or a well-formed unset select (a
+    dormant lesson, never archived). A malformed comparison field must never
     be treated as an absent lesson or as proof of novelty.
     """
     from agent_memory_context_manager.lesson_activation_bridge import (
-        _STATUS_VOCABULARY, _guidance_text, _github_source_link,
-        _supporting_source_links,
+        _guidance_text, _github_source_link, _supporting_source_links,
     )
     from .lesson_publication_review import LESSON_ID, REVISION, MAX_FIELD_CHARS
 
@@ -429,14 +449,14 @@ def _duplicate_review_summary(row: Mapping[str, Any]) -> dict[str, Any] | None:
     identity = _rich_text_or_unique_id(props.get(_LESSON_ID_PROPERTY))
     revision = row.get("last_edited_time")
     title = _title_text(props.get(_TITLE_PROPERTY))
-    status = _select_name(props.get("Status"))
+    status_usable, status = _duplicate_review_status(props.get("Status"))
     next_time, next_state = _guidance_text(props.get("What To Do Next Time"))
     guardrail, guardrail_state = _guidance_text(props.get("Guardrail"))
     if (
         type(identity) is not str or LESSON_ID.fullmatch(identity) is None
         or type(revision) is not str or REVISION.fullmatch(revision) is None
         or type(title) is not str or not title.strip()
-        or status not in _STATUS_VOCABULARY
+        or not status_usable
         or next_state != "ok" or guardrail_state != "ok"
         or type(next_time) is not str or type(guardrail) is not str
         or any(len(value) > MAX_FIELD_CHARS for value in (title, next_time, guardrail))

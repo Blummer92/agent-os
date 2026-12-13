@@ -532,3 +532,43 @@ def test_existing_valid_same_provenance_remains_duplicate(monkeypatch):
     })
     assert decision(result)["verdict"] == "duplicate"
     nonauthorizing(result)
+
+
+def test_dormant_unset_status_lesson_remains_a_blocking_duplicate(monkeypatch):
+    """#4323: an exact copy of a dormant (Status unset) lesson is a duplicate, never novel."""
+    from ckr_v2_fixtures import notion_row
+
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    dormant = notion_row(
+        993, title=draft["Lesson Learned"], status=None,
+        next_time=draft["What To Do Next Time"], guardrail=draft["Guardrail"],
+        source_link=draft["Source Link"],
+    )
+    result = simulate(monkeypatch, lambda _: {
+        "results": [dormant], "has_more": False, "next_cursor": None,
+    })
+    assert decision(result)["verdict"] == "duplicate"
+    assert decision(result)["matched_lesson_id"] == "LL-993"
+    assert not any(code.startswith("catalogue-") for code in result["reason_codes"])
+    assert result["notion_read_performed"] is True
+    nonauthorizing(result)
+
+
+def test_archived_dormant_match_still_routes_to_human_review(monkeypatch):
+    """An archived page with no Status is a visible archived match, never a false novelty claim."""
+    from ckr_v2_fixtures import notion_row
+
+    draft = simulate(monkeypatch)["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    row = notion_row(
+        994, title=draft["Lesson Learned"], status=None,
+        next_time=draft["What To Do Next Time"], guardrail=draft["Guardrail"],
+        source_link=draft["Source Link"],
+    )
+    row["archived"] = True
+    result = simulate(monkeypatch, lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    })
+    assert decision(result)["verdict"] == "human-review"
+    assert "matches-archived-lesson" in decision(result)["reason_codes"]
+    nonauthorizing(result)
