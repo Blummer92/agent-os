@@ -417,3 +417,43 @@ def test_unknown_catalogue_error_cannot_make_complete_review_look_incomplete(mon
     assert "**Catalogue diagnostic:**" not in card
     assert "private-provider-text" not in card
     assert "Catalogue incomplete." not in card
+
+
+def test_legacy_activation_metadata_does_not_prevent_trusted_duplicate_review(monkeypatch):
+    """End-to-end CKR5 comparison must see an inactive/legacy row as a duplicate."""
+    from ckr_v2_fixtures import notion_row
+
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    legacy = notion_row(
+        991, title=draft["Lesson Learned"],
+        next_time=draft["What To Do Next Time"], guardrail=draft["Guardrail"],
+        source_link=draft["Source Link"],
+    )
+    legacy["properties"].pop("Area")
+    legacy["properties"].pop("Learning Type")
+    legacy["properties"].pop("Applies To")
+    legacy["properties"].pop("Surface Before Work?")
+    result = simulate(monkeypatch, lambda _: {
+        "results": [legacy], "has_more": False, "next_cursor": None,
+    })
+    assert decision(result)["verdict"] == "duplicate"
+    assert decision(result)["matched_lesson_id"] == "LL-991"
+    assert result["notion_read_performed"] is True
+    nonauthorizing(result)
+
+
+def test_incomplete_legacy_catalogue_cannot_claim_novelty(monkeypatch):
+    """Even when activation-only metadata is optional, pagination stays fail-closed."""
+    from ckr_v2_fixtures import notion_row
+
+    legacy = notion_row(992, title="Legacy lesson")
+    legacy["properties"].pop("Area")
+    result = simulate(monkeypatch, lambda _: {
+        "results": [legacy], "has_more": True, "next_cursor": "private-cursor",
+    })
+    assert decision(result)["verdict"] == "human-review"
+    assert "existing-set-incomplete" in decision(result)["reason_codes"]
+    assert "catalogue-pagination-incomplete" in result["reason_codes"]
+    assert "private-cursor" not in repr(result)
+    nonauthorizing(result)
