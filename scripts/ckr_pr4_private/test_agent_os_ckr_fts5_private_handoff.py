@@ -309,6 +309,117 @@ class ProviderCompletionTests(unittest.TestCase):
         self.assertEqual(self.adapter.provider_status_evidence, [])
 
 
+class DefaultTransportCaptureTests(unittest.TestCase):
+    """Exercise the actual HTTP decoder, adapter, read composition, and CKR11."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.root.chmod(0o700)
+
+    def _run(self, response):
+        import io
+        import urllib.request
+        from agent_memory_context_manager.coding_knowledge_selection import (
+            CodingKnowledgeRequest, RetrievalEscalation,
+        )
+        from agent_memory_context_manager import lesson_retrieval_orchestrator as orchestrator
+        from agent_os_execution_service import lesson_reader_composition as composition
+
+        request = CodingKnowledgeRequest(
+            task_reference="issue:#4318",
+            ecosystem_hints=("python",),
+            capability_keywords=("testing",),
+            target_path_hints=(),
+            canonical_rule_refs=(),
+            known_knowledge_refs=(),
+            specialized_knowledge_required=True,
+        )
+        query = orchestrator.build_escalation_query(
+            request, RetrievalEscalation.WORKSPACE_SEARCH,
+        )
+        calls = []
+
+        def synthetic_http(request_object, *, timeout):
+            self.assertEqual(request_object.get_method(), "POST")
+            self.assertIn("/data_sources/synthetic-source/query", request_object.full_url)
+            self.assertEqual(json.loads(request_object.data)["page_size"], 100)
+            calls.append(request_object.full_url)
+            return io.BytesIO(json.dumps(response).encode("utf-8"))
+
+        adapter = subject._provider_complete_adapter(
+            composition.NotionReadOnlyAdapter, composition.NotionReadOnlyAdapterError,
+        )
+        # The actual adapter's *default* HTTP transport is exercised; only
+        # urllib's final network boundary is replaced by an offline response.
+        with patch("urllib.request.urlopen", synthetic_http):
+            route = composition.resolve_lesson_read_route(
+                data_source_id="synthetic-source", adapter=adapter,
+            )
+            self.assertIsNotNone(route.execute_read)
+            try:
+                outcome = subject._capture_with_canonical_retrieval(
+                    self.root / "snapshot", request, query, route.execute_read,
+                    orchestrator.orchestrate_lesson_retrieval,
+                    max_pages=orchestrator.SNAPSHOT_MAX_PAGES,
+                    provider_evidence=adapter.provider_status_evidence,
+                )
+            except subject.Refusal as error:
+                return None, str(error), calls, adapter.provider_status_evidence
+            return outcome, None, calls, adapter.provider_status_evidence
+
+    def test_default_http_terminal_partial_provider_status_cannot_write_receipt(self):
+        secret = "synthetic-private-notion-provider-text"
+        for status in ({"type": "partial"}, {"type": "processing"}, None):
+            with self.subTest(status=status):
+                # Each case gets a fresh output path because incomplete
+                # captures deliberately leave their private directory behind.
+                with tempfile.TemporaryDirectory() as temp:
+                    self.root = Path(temp)
+                    self.root.chmod(0o700)
+                    outcome, reason, calls, evidence = self._run({
+                        "results": [], "has_more": False, "next_cursor": None,
+                        "request_status": status, "request_id": secret,
+                    })
+                    self.assertIsNone(outcome)
+                    self.assertEqual(reason, "canonical-snapshot-incomplete")
+                    self.assertEqual(len(calls), 1)
+                    self.assertEqual(evidence, [])
+                    self.assertFalse((self.root / "snapshot/receipt.json").exists())
+                    self.assertFalse((self.root / "snapshot/page_000.json").exists())
+                    self.assertNotIn(secret, reason)
+
+    def test_default_http_complete_provider_status_creates_bounded_private_receipt(self):
+        outcome, reason, calls, evidence = self._run({
+            "results": [], "has_more": False, "next_cursor": None,
+            "request_status": {"type": "complete"},
+        })
+        self.assertIsNone(reason)
+        self.assertEqual((outcome["pages"], outcome["rows"]), (1, 0))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(evidence, ["complete"])
+        receipt = json.loads((self.root / "snapshot/receipt.json").read_text())
+        self.assertEqual(receipt["provider_completion_evidence"], {
+            "pages_checked": 1, "reported_complete": 1, "not_reported": 0,
+        })
+        self.assertEqual(receipt["complete"], True)
+        self.assertEqual(os.stat(self.root / "snapshot/receipt.json").st_mode & 0o777, 0o600)
+
+    def test_default_http_absent_optional_status_is_not_positive_provider_evidence(self):
+        outcome, reason, calls, evidence = self._run({
+            "results": [], "has_more": False, "next_cursor": None,
+        })
+        self.assertIsNone(reason)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(outcome["pages"], 1)
+        self.assertEqual(evidence, ["not-reported"])
+        receipt = json.loads((self.root / "snapshot/receipt.json").read_text())
+        self.assertEqual(receipt["provider_completion_evidence"], {
+            "pages_checked": 1, "reported_complete": 0, "not_reported": 1,
+        })
+
+
 class PinnedWorkerTests(unittest.TestCase):
     def test_internal_worker_checks_checkout_before_imports(self):
         with tempfile.TemporaryDirectory() as temp:
