@@ -1,11 +1,8 @@
-"""Synthetic, isolated checks for the operator-only private FTS5 handoff.
-
-These tests never use a Notion credential or claim approved capture/relevance.
-"""
+"""Synthetic controls: the CKR11 orchestrator, not this script, owns cursors."""
 import importlib.util
-from hashlib import sha256
 import json
 import os
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 import tempfile
@@ -22,13 +19,12 @@ spec.loader.exec_module(subject)
 
 
 class CaptureTests(unittest.TestCase):
-    """The canonical adapter owns the cursor; this utility observes pages."""
-
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.root.chmod(0o700)
+        self.request = object()
         self.query = {"page_size": 100, "filter": {"and": [{"property": "Status"}]}}
         self.calls = []
 
@@ -41,114 +37,107 @@ class CaptureTests(unittest.TestCase):
              "has_more": False, "next_cursor": None},
         ]
 
-    def invoke(self, pages=None, *, output=None, max_pages=20, page_size=100,
-               max_results=2000, response_more=None):
+    def invoke(self, *, pages=None, queries=None, output=None, max_pages=32,
+               state="sufficient", count=None, incomplete=None):
         pages = self.pages() if pages is None else pages
-        output = output or self.root / "snapshot"
-        calls = self.calls
+        queries = ([self.query, {**self.query, "start_cursor": "opaque-token"}]
+                   if queries is None else queries)
+        output = self.root / "snapshot" if output is None else output
+        self.assertEqual(len(pages), len(queries))
 
-        class FakeOriginalAdapter:
-            def __init__(self):
-                self.index = 0
+        def reader(query):
+            self.calls.append(("provider", query))
+            return pages[len([x for x in self.calls if x[0] == "provider"]) - 1]
 
-            def _post_query_data_source(self, *args, **kwargs):
-                value = pages[self.index]
-                self.index += 1
-                return value
+        def canonical_orchestrator(request, *, execute_read):
+            self.assertIs(request, self.request)
+            self.calls.append(("orchestrator", None))
+            for query in queries:
+                execute_read(query)
+            diagnostics = {"read_count": len(queries) if count is None else count}
+            if incomplete is not None:
+                diagnostics["incomplete_reason_code"] = incomplete
+            return SimpleNamespace(lesson_retrieval_status=SimpleNamespace(value=state),
+                                   retrieval_diagnostics=diagnostics)
 
-        def canonical_route(*, adapter):
-            calls.append(("bound-original-adapter", adapter))
+        return subject._capture_with_canonical_retrieval(
+            output, self.request, self.query, reader,
+            canonical_orchestrator, max_pages=max_pages)
 
-            def execute_read(query):
-                calls.append(("read", query))
-                rows = []
-                last = None
-                for _ in range(min(max_pages, len(pages))):
-                    last = adapter._post_query_data_source()
-                    rows.extend(last.get("results", []))
-                    if not last.get("has_more"):
-                        break
-                return {"results": rows, "has_more": (
-                    last.get("has_more") if response_more is None else response_more),
-                    "next_cursor": last.get("next_cursor")}
-
-            return SimpleNamespace(execute_read=execute_read)
-
-        return subject._capture_with_existing_adapter(
-            output, self.query, FakeOriginalAdapter, canonical_route,
-            max_pages=max_pages, page_size=page_size, max_results=max_results)
-
-    def test_existing_adapter_object_owns_pagination(self):
+    def test_canonical_orchestrator_owns_cursor_and_original_pages_persist(self):
         info = self.invoke()
         self.assertEqual((info["rows"], info["pages"]), (2, 2))
         self.assertEqual(info["source_revision_watermark"], "2026-12-12T00:00:00Z")
-        self.assertEqual(len([x for x in self.calls if x[0] == "read"]), 1)
-        self.assertEqual(self.calls[1][1]["max_pages"], 20)
-        self.assertEqual(self.calls[1][1]["max_results"], 2000)
-        self.assertEqual(self.calls[1][1]["filter"], self.query["filter"])
-        output = self.root / "snapshot"
-        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual([entry[0] for entry in self.calls],
+                         ["orchestrator", "provider", "provider"])
+        self.assertEqual(self.calls[2][1]["start_cursor"], "opaque-token")
+        receipt = json.loads((self.root / "snapshot/receipt.json").read_text())
         self.assertEqual(receipt["selector_commit"], subject.PINNED_MERGE)
         self.assertEqual(receipt["query"], self.query)
-        self.assertEqual([x["file"] for x in receipt["pages"]], ["page_000.json", "page_001.json"])
+        self.assertEqual([x["file"] for x in receipt["pages"]],
+                         ["page_000.json", "page_001.json"])
         self.assertTrue(receipt["complete"])
-        self.assertEqual(receipt["total_rows"], 2)
         for entry in receipt["pages"]:
-            self.assertEqual(sha256((output / entry["file"]).read_bytes()).hexdigest(), entry["sha256"])
-        self.assertEqual(os.stat(output).st_mode & 0o777, 0o700)
+            raw = (self.root / "snapshot" / entry["file"]).read_bytes()
+            self.assertEqual(sha256(raw).hexdigest(), entry["sha256"])
+        self.assertEqual(os.stat(self.root / "snapshot").st_mode & 0o777, 0o700)
         for name in ("receipt.json", "page_000.json", "page_001.json"):
-            self.assertEqual(os.stat(output / name).st_mode & 0o777, 0o600)
+            self.assertEqual(os.stat(self.root / "snapshot" / name).st_mode & 0o777, 0o600)
 
-    def test_incomplete_original_adapter_result_refused_without_receipt(self):
-        with self.assertRaisesRegex(subject.Refusal, "capture-incomplete"):
-            self.invoke(response_more=True)
+    def test_more_than_twenty_pages_uses_ckr11_budget_not_adapter_aggregate_bound(self):
+        pages = [{"results": [{"last_edited_time": "2026-12-10T00:00:00Z"}],
+                  "has_more": i < 21, "next_cursor": f"next-{i}" if i < 21 else None}
+                 for i in range(22)]
+        queries = [self.query] + [{**self.query, "start_cursor": f"next-{i}"}
+                                  for i in range(21)]
+        info = self.invoke(pages=pages, queries=queries)
+        self.assertEqual(info["pages"], 22)
+        self.assertEqual(info["rows"], 22)
+
+    def test_over_orchestrator_page_bound_refused_before_receipt(self):
+        pages = [{"results": [{}], "has_more": True, "next_cursor": f"next-{i}"}
+                 for i in range(33)]
+        queries = [self.query] + [{**self.query, "start_cursor": f"next-{i}"}
+                                  for i in range(32)]
+        with self.assertRaisesRegex(subject.Refusal, "capture-page-or-count-overbound"):
+            self.invoke(pages=pages, queries=queries)
         self.assertFalse((self.root / "snapshot/receipt.json").exists())
 
-    def test_pagination_ceiling_refuses_instead_of_adding_second_cursor(self):
-        with self.assertRaisesRegex(subject.Refusal, "capture-incomplete"):
-            self.invoke(max_pages=1)
+    def test_canonical_fallback_cannot_publish_receipt(self):
+        with self.assertRaisesRegex(subject.Refusal, "canonical-snapshot-incomplete"):
+            self.invoke(state="unavailable-safe-fallback")
         self.assertFalse((self.root / "snapshot/receipt.json").exists())
 
-    def test_over_adapter_budget_refused(self):
-        with self.assertRaisesRegex(subject.Refusal, "canonical-adapter-bounds-invalid"):
-            self.invoke(max_pages=21)
-        self.assertFalse((self.root / "snapshot").exists())
+    def test_no_page_cannot_publish_receipt(self):
+        with self.assertRaisesRegex(subject.Refusal, "canonical-snapshot-incomplete"):
+            self.invoke(pages=[], queries=[])
 
-    def test_terminal_page_with_cursor_refused(self):
+    def test_missing_completed_provider_page_cannot_publish_receipt(self):
         pages = self.pages()
-        pages[1]["next_cursor"] = "dangling"
-        with self.assertRaisesRegex(subject.Refusal, "capture-terminal-page-invalid"):
-            self.invoke(pages)
-        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+        pages[-1]["has_more"] = True
+        with self.assertRaisesRegex(subject.Refusal, "canonical-snapshot-incomplete"):
+            self.invoke(pages=pages)
 
-    def test_malformed_has_more_refused(self):
-        pages = self.pages()
-        pages[1]["has_more"] = "false"
-        with self.assertRaisesRegex(subject.Refusal, "capture-provider-page-invalid-or-overbound"):
-            self.invoke(pages)
-        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+    def test_orchestrator_reports_incomplete_cannot_publish_receipt(self):
+        with self.assertRaisesRegex(subject.Refusal, "canonical-snapshot-incomplete"):
+            self.invoke(incomplete="repeated-cursor")
 
-    def test_oversized_page_refused(self):
-        pages = [{"results": [{}] * 101, "has_more": False, "next_cursor": None}]
-        with self.assertRaisesRegex(subject.Refusal, "capture-provider-page-invalid-or-overbound"):
-            self.invoke(pages)
+    def test_dispatch_count_mismatch_refused(self):
+        with self.assertRaisesRegex(subject.Refusal, "canonical-snapshot-incomplete"):
+            self.invoke(count=1)
 
-    def test_non_mapping_row_refused(self):
-        pages = [{"results": [1], "has_more": False, "next_cursor": None}]
-        with self.assertRaisesRegex(subject.Refusal, "capture-provider-page-invalid-or-overbound"):
-            self.invoke(pages)
+    def test_noncanonical_query_never_dispatches_provider(self):
+        query = {**self.query, "filter": {"and": []}}
+        with self.assertRaisesRegex(subject.Refusal, "capture-noncanonical-query"):
+            self.invoke(queries=[query], pages=[self.pages()[0]])
+        self.assertEqual([x[0] for x in self.calls], ["orchestrator"])
 
-    def test_absent_canonical_route_refused(self):
-        class NoopAdapter:
-            pass
-        def missing(*, adapter):
-            return SimpleNamespace(execute_read=None)
-        with self.assertRaisesRegex(subject.Refusal, "canonical-reader-unavailable"):
-            subject._capture_with_existing_adapter(
-                self.root / "snapshot", self.query, NoopAdapter, missing,
-                max_pages=20, page_size=100, max_results=2000)
+    def test_malformed_page_refused_before_receipt(self):
+        pages = [None]
+        with self.assertRaisesRegex(subject.Refusal, "capture-page-invalid"):
+            self.invoke(queries=[self.query], pages=pages)
 
-    def test_private_parent_required_before_original_execution(self):
+    def test_private_parent_must_be_owner_only(self):
         public = self.root / "world"
         public.mkdir(mode=0o755)
         public.chmod(0o755)
@@ -156,18 +145,22 @@ class CaptureTests(unittest.TestCase):
             self.invoke(output=public / "snapshot")
 
     def test_existing_or_symlink_destination_refused(self):
-        target = self.root / "snapshot"
-        target.mkdir()
+        path = self.root / "snapshot"
+        path.mkdir()
         with self.assertRaises(FileExistsError):
-            self.invoke(output=target)
-        target.rmdir()
-        target.symlink_to(self.root, target_is_directory=True)
+            self.invoke(output=path)
+        path.rmdir()
+        path.symlink_to(self.root, target_is_directory=True)
         with self.assertRaisesRegex(subject.Refusal, "private-path-symlink"):
-            self.invoke(output=target)
+            self.invoke(output=path)
 
-    def test_no_self_issued_approval_digest(self):
+    def test_no_self_issued_digest(self):
         self.invoke()
         self.assertFalse((self.root / "snapshot/approved_receipt_sha256").exists())
+
+    def test_completed_unmatched_request_may_be_insufficient(self):
+        info = self.invoke(state="insufficient")
+        self.assertEqual(info["pages"], 2)
 
 class ComparisonTests(unittest.TestCase):
     def setUp(self):
