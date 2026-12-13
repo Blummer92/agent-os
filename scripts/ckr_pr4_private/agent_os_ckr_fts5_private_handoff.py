@@ -98,79 +98,71 @@ def _load_exact_request(path: Path, checkout: Path):
     return request
 
 
-def _capture_with_existing_adapter(
-    output: Path, query: dict, adapter_base: type, resolve_read_route,
-    *, max_pages: int, page_size: int, max_results: int,
+def _capture_with_canonical_retrieval(
+    output: Path, request: object, query: dict, execute_read, orchestrate,
+    *, max_pages: int,
 ) -> dict:
-    """Observe the original Notion adapter's pagination; never advance cursors here.
+    """Record the existing CKR6 snapshot read; never own its cursor or bounds.
 
-    The adapter's _collect_post_pages is the *only* pager and owns the exact
-    opaque start_cursor, repeated-cursor refusal, and completeness signal.
-    Its provider page hook is observed only to preserve the original pages
-    needed by the frozen FTS5 evaluator. This is not a new paging algorithm.
+    CKR11's orchestrator dispatches, paginates and verifies completion. We
+    preserve exactly the pages it requested for the pinned offline evaluator.
+    Incomplete reads never produce a receipt or a scorable snapshot.
     """
-    if not 0 < max_pages <= 20 or not 0 < page_size <= 100 or not 0 < max_results <= 2000:
-        raise Refusal("canonical-adapter-bounds-invalid")
     _private_new_directory(output)
-    pages: list[dict] = []
+    captured: list[tuple[dict, bytes]] = []
     latest_revision: str | None = None
-    total = 0
 
-    def observe(page: object) -> None:
-        nonlocal total, latest_revision
+    def recording_read(page_query):
+        nonlocal latest_revision
+        actual_query = dict(page_query)
+        actual_query.pop("start_cursor", None)
+        if actual_query != query:
+            raise Refusal("capture-noncanonical-query")
+        page = execute_read(page_query)
         if type(page) is not dict or type(page.get("results")) is not list:
-            raise Refusal("capture-provider-page-invalid")
-        rows = page["results"]
-        has_more = page.get("has_more")
-        if (len(rows) > page_size or any(type(row) is not dict for row in rows)
-                or type(has_more) is not bool or total + len(rows) > max_results
-                or len(pages) >= max_pages):
-            raise Refusal("capture-provider-page-invalid-or-overbound")
-        next_cursor = page.get("next_cursor")
-        # The adapter owns continuation validation; this local check only
-        # prevents a terminal page from being certified with a dangling token.
-        if has_more is False and next_cursor is not None:
-            raise Refusal("capture-terminal-page-invalid")
-        raw = json.dumps(page, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        if len(raw) > MAX_PAGE_BYTES:
-            raise Refusal("capture-page-overbound")
-        name = f"page_{len(pages):03d}.json"
+            raise Refusal("capture-page-invalid")
+        # This is only a byte bound and evidence recording, not pagination.
+        raw = json.dumps(page, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False).encode("utf-8")
+        if len(raw) > MAX_PAGE_BYTES or len(captured) >= max_pages:
+            raise Refusal("capture-page-or-count-overbound")
+        captured.append((page, raw))
+        for row in page["results"]:
+            revision = row.get("last_edited_time") if type(row) is dict else None
+            if type(revision) is str and (latest_revision is None or revision > latest_revision):
+                latest_revision = revision
+        return page
+
+    result = orchestrate(request, execute_read=recording_read)
+    status = getattr(getattr(result, "lesson_retrieval_status", None), "value", None)
+    diagnostics = getattr(result, "retrieval_diagnostics", {})
+    if (not captured or status not in {"sufficient", "insufficient", "manual-review"}
+            or type(diagnostics) is not dict
+            or diagnostics.get("read_count") != len(captured)
+            or diagnostics.get("incomplete_reason_code") is not None
+            or captured[-1][0].get("has_more") is not False):
+        raise Refusal("canonical-snapshot-incomplete")
+
+    pages = []
+    total_rows = 0
+    for index, (page, raw) in enumerate(captured):
+        name = f"page_{index:03d}.json"
         _write_private(output / name, raw)
+        count = len(page["results"])
+        total_rows += count
         pages.append({"file": name, "sha256": sha256(raw).hexdigest(),
-                      "rows": len(rows), "has_more": has_more,
-                      "next_cursor_present": bool(next_cursor)})
-        total += len(rows)
-        for row in rows:
-            rev = row.get("last_edited_time")
-            if type(rev) is str and (latest_revision is None or rev > latest_revision):
-                latest_revision = rev
-
-    class RecordingAdapter(adapter_base):
-        def _post_query_data_source(self, *args, **kwargs):
-            page = super()._post_query_data_source(*args, **kwargs)
-            observe(page)
-            return page
-
-    route = resolve_read_route(adapter=RecordingAdapter())
-    if route.execute_read is None:
-        raise Refusal("canonical-reader-unavailable")
-    aggregated = route.execute_read({**query, "max_pages": max_pages,
-                                     "max_results": max_results})
-    if (type(aggregated) is not dict or type(aggregated.get("results")) is not list
-            or not pages or pages[-1]["has_more"] is not False
-            or aggregated.get("has_more") is not False
-            or len(aggregated["results"]) != total):
-        raise Refusal("capture-incomplete")
+                      "rows": count, "has_more": page["has_more"],
+                      "next_cursor_present": bool(page.get("next_cursor"))})
     receipt = {"schema": "ckr500-canonical-snapshot/v1",
                "captured_utc": datetime.now(timezone.utc).isoformat(),
                "selector_commit": PINNED_MERGE, "query": query,
-               "complete": True, "total_rows": total, "pages": pages,
+               "complete": True, "total_rows": total_rows, "pages": pages,
                "source_revision_watermark": latest_revision}
-    raw = json.dumps(receipt, sort_keys=True, indent=1).encode("utf-8")
-    if len(raw) > MAX_RECEIPT_BYTES:
+    raw_receipt = json.dumps(receipt, sort_keys=True, indent=1).encode("utf-8")
+    if len(raw_receipt) > MAX_RECEIPT_BYTES:
         raise Refusal("capture-receipt-overbound")
-    _write_private(output / "receipt.json", raw)
-    return {"pages": len(pages), "rows": total,
+    _write_private(output / "receipt.json", raw_receipt)
+    return {"pages": len(pages), "rows": total_rows,
             "captured_utc": receipt["captured_utc"],
             "source_revision_watermark": latest_revision}
 
@@ -189,29 +181,18 @@ def capture(args, checkout: Path, request: object) -> int:
         raise Refusal("request-not-full-snapshot-route")
     query = orchestrator.build_escalation_query(request, RetrievalEscalation.WORKSPACE_SEARCH)
 
-    # Reuse the pinned canonical NotionReadOnlyAdapter object and its existing
-    # _collect_post_pages cursor handling, without any new cursor loop.
+    # The production CKR6 reader returns one page per call; the existing
+    # orchestrator owns the 32-page cursor loop and completeness validation.
+    # No dependency on the disposable one-time #4026 harness or its limits.
     from agent_os_execution_service import lesson_reader_composition as composition
-    from workflow_scheduler.adapters import notion_readonly_adapter as notion
-    for module in (composition, notion):
-        _require_pinned_module(module, checkout)
-    import importlib.util
-    source = checkout / "08_Tooling/ckr6-4026-one-time/capture_snapshot.py"
-    if source.is_symlink() or not source.is_file():
-        raise Refusal("frozen-adapter-unavailable")
-    spec = importlib.util.spec_from_file_location("ckr4026_readonly_capture", source)
-    if spec is None or spec.loader is None:
-        raise Refusal("frozen-adapter-unavailable")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    # The adapter is bounded to 20 pages / 2,000 rows, less than the CKR11
-    # snapshot ceiling. Refuse an overbound corpus rather than add a pager.
-    _capture_with_existing_adapter(
-        args.output, query, module._CompleteSnapshotAdapter,
-        composition.resolve_lesson_read_route,
-        max_pages=min(orchestrator.SNAPSHOT_MAX_PAGES, notion._MAX_PAGES),
-        page_size=orchestrator.SNAPSHOT_PAGE_SIZE,
-        max_results=min(orchestrator.SNAPSHOT_MAX_ROWS, notion._MAX_RESULTS),
+    _require_pinned_module(composition, checkout)
+    route = composition.resolve_lesson_read_route()
+    if route.execute_read is None:
+        raise Refusal("canonical-reader-unavailable")
+    _capture_with_canonical_retrieval(
+        args.output, request, query, route.execute_read,
+        orchestrator.orchestrate_lesson_retrieval,
+        max_pages=orchestrator.SNAPSHOT_MAX_PAGES,
     )
     # Avoid exposing counts or source metadata in potentially public runner logs.
     print(json.dumps({"status": "capture-complete-private"}, sort_keys=True))
@@ -276,12 +257,7 @@ def main(argv: list[str] | None = None) -> int:
     old_umask = os.umask(0o077)
     try:
         checkout = _check_checkout(args.checkout)
-        _load_exact_request(args.request, checkout)
-        # Re-import only after pinning and verifying the exact public envelope.
-        from agent_os_execution_service import ckr6_github_bridge as bridge
-        from agent_memory_context_manager import lesson_fts5_replay as replay
-        request = bridge._request(bridge.parse_envelope(
-            replay._read_pinned(args.request, REQUEST_SHA256, MAX_REQUEST_BYTES)))
+        request = _load_exact_request(args.request, checkout)
         return capture(args, checkout, request) if args.operation == "capture" else compare(args, checkout)
     except (Refusal, OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
         reason = str(exc) if type(exc) is Refusal else "private-handoff-invalid-or-unavailable"
