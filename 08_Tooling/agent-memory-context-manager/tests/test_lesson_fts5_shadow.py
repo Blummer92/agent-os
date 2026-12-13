@@ -746,3 +746,30 @@ def test_exact_maximum_normalized_row_bound_is_inclusive(monkeypatch):
         "unscorable", "record-bound-or-type-invalid",
     )
     assert not refused.shadow_ids
+
+
+def test_canonical_preflight_receives_the_actual_bounded_ranking(monkeypatch):
+    """A shadow scorer must not silently recompute the canonical order.
+
+    Mutmut removed _ranked_order from the preflight call without causing the
+    prior fixtures' selected IDs to change. This regression checks the
+    interface contract across the existing rank/preflight boundary.
+    """
+    real_consume = shadow.consume_lesson_preflight
+    seen = []
+
+    def audited(request, lessons, *, _ranked_order=None):
+        identities = tuple(row.lesson_id for row in lessons)
+        assert _ranked_order is not None, "canonical full-pool order was discarded"
+        assert len(_ranked_order) == len(set(identities))
+        assert set(_ranked_order) == set(identities)
+        seen.append(_ranked_order)
+        return real_consume(request, lessons, _ranked_order=_ranked_order)
+
+    monkeypatch.setattr(shadow, "consume_lesson_preflight", audited)
+    result = shadow.compare_fts5_shadow(
+        _request(), _input(), snapshot_complete=True,
+    )
+    assert result.state == "scored"
+    assert len(seen) == 1
+    assert seen[0] == result.baseline_shortlist_ids
