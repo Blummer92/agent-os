@@ -65,7 +65,10 @@ jobs:
           python -m pytest -q tests/test_workflow_hardening_contract.py tests/agent_os_notion_lessons_write/test_summary_step.py tests/test_agent_os_command_journal.py tests/test_agent_os_command_reconciliation.py tests/test_agent_os_command_reconciliation_live.py
       - name: Trusted pilot provider-boundary regression tests
         run: |
-          python -m pytest -q tests/test_agent_os_trusted_status_publisher.py tests/test_agent_os_trusted_status_publisher_negative_controls.py
+          # The full import-closure test needs the execution-service dev
+          # environment installed by canonical aggregate validation. Keep
+          # this cheap runner limited to the provider-boundary tests.
+          python -m pytest -q tests/test_agent_os_trusted_status_publisher_negative_controls.py tests/test_agent_os_trusted_status_publisher.py -k 'not test_ckr6_gate_import_closure_is_authority_covered'
       - name: Adversarial evidence-parser regression tests
         run: |
           python -m pytest -q tests/test_agent_os_actions_qa_evidence.py
