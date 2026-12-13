@@ -1930,6 +1930,15 @@ def test_4332_source_only_v5_roundtrip_preserves_legacy_v4_and_bare_receipts():
     version_changed = card.replace("card-data:v5 ", "card-data:v4 ")
     with pytest.raises(ValueError):
         bridge.parse_ckr6_result_comment(version_changed)
+    # Swapping evidence between versions must not reinterpret its authority.
+    v4_projection = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+    )
+    assert "card-data:v4 " in v4_projection
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(
+            v4_projection.replace("card-data:v4 ", "card-data:v5 ")
+        )
 
 
 @pytest.mark.parametrize("change", [
