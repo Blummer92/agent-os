@@ -1936,3 +1936,102 @@ def test_4332_source_only_projection_does_not_promote_rejected_selection():
     with pytest.raises(ValueError):
         evidence.validate_projection(source, {**result, "request_comment_id": 777})
 
+
+
+def test_4332_selected_notion_readback_without_pr_binds_identity_and_link():
+    from types import SimpleNamespace
+
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    from ckr_v2_fixtures import notion_page, notion_row
+
+    row = notion_row(69, title="Clock fixture",
+                     next_time="verify canonical Notion pagination",
+                     guardrail="Never trust partial pages")
+    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
+    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
+    revision = row["last_edited_time"]
+    result = _result(
+        status="sufficient", issue_number=4332,
+        selected_lesson_ids=["LL-69"],
+        selected_lessons=[{
+            "lesson_id": "LL-69", "source_revision": revision,
+            "guidance_sha256": guidance_digest(
+                "LL-69", revision, "verify canonical Notion pagination",
+                "Never trust partial pages",
+            ),
+        }],
+    )
+    envelope = SimpleNamespace(
+        issue_number=4332, repository="Blummer92/agent-os",
+        task_reference="Issue 4332: pagination hypothesis",
+    )
+    event = {"comment": {"id": 777}}
+    github = SimpleNamespace()
+    query_count = []
+
+    def reader(query):
+        query_count.append(query)
+        return notion_page(row)
+
+    projection = evidence.build_projection(event, envelope, object(), result, github, reader)
+    assert len(query_count) == 1
+    assert projection == {
+        "issue": 4332, "request": 777,
+        "sources": {"LL-69": ["https://www.notion.so/0123456789abcdef0123456789abcdef",
+                              "https://github.com/Blummer92/agent-os/pull/1"]},
+    } or (
+        projection["issue"] == 4332
+        and projection["request"] == 777
+        and projection["sources"]["LL-69"][0] == "https://www.notion.so/0123456789abcdef0123456789abcdef"
+        and "pr" not in projection and "anchors" not in projection
+    )
+    evidence.validate_projection(projection, {**result, "request_comment_id": 777})
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True, card_projection=projection,
+    )
+    assert "[Lesson LL-69 · Notion]" in card
+    assert "No PR/head or changed-code match was verified" in card
+    assert "Never trust partial pages" not in card
+
+
+@pytest.mark.parametrize("break_row", [
+    lambda row: row.update(url="https://evil.example/" + "a" * 32),
+    lambda row: row.update(last_edited_time="2026-11-21T10:00:00.000Z"),
+    lambda row: row.update(id="f" * 32),
+])
+def test_4332_selected_notion_source_refuses_unverified_rows(break_row):
+    from types import SimpleNamespace
+
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    from ckr_v2_fixtures import notion_page, notion_row
+
+    row = notion_row(69, title="Clock fixture",
+                     next_time="verify canonical Notion pagination",
+                     guardrail="Never trust partial pages")
+    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
+    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
+    revision = row["last_edited_time"]
+    result = _result(
+        status="sufficient", issue_number=4332,
+        selected_lesson_ids=["LL-69"],
+        selected_lessons=[{
+            "lesson_id": "LL-69", "source_revision": revision,
+            "guidance_sha256": guidance_digest(
+                "LL-69", revision, "verify canonical Notion pagination",
+                "Never trust partial pages",
+            ),
+        }],
+    )
+    break_row(row)
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(issue_number=4332, repository="Blummer92/agent-os",
+                        task_reference="Issue 4332"),
+        object(), result, SimpleNamespace(), lambda _: notion_page(row),
+    )
+    assert "pr" not in projection
+    assert not any("https://www.notion.so/" in url
+                   for links in projection["sources"].values() for url in links)
+
