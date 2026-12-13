@@ -615,8 +615,12 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
     }), changed_by_path
 
 
-def build_projection(event, envelope, request, result, github, reader):
-    """Read selected rows and exact code through the existing trusted routes."""
+def build_projection(event, envelope, request, result, github, reader, *, allow_unverified_rows=False):
+    """Read selected rows and exact code through the existing trusted routes.
+
+    Legacy v4 retains strict selected-row revision/digest refusal. A qualified
+    opt-in v5 presentation may abstain on optional source evidence instead.
+    """
     subject = build_issue_scope_projection(event, envelope, github)
     if subject is None:
         return None
@@ -636,12 +640,16 @@ def build_projection(event, envelope, request, result, github, reader):
         try:
             rows = fetch(item.lesson_id)
         except (LessonReadUnavailableError, OSError):
+            if not allow_unverified_rows:
+                raise
             rows = ()
         original, source_status = _original_notion_link_status(rows)
         try:
             resolve_guidance((item,), lambda _: rows)
             lesson = validate_selected_lesson_rows(item.lesson_id, rows)
         except (DeliveryRefused, LessonReadUnavailableError):
+            if not allow_unverified_rows:
+                raise
             if len(projection["source_status"]) < _MAX_SOURCE_LESSONS:
                 projection["source_status"][item.lesson_id] = (
                     source_status if source_status in {"row-unavailable", "row-nonunique"}
