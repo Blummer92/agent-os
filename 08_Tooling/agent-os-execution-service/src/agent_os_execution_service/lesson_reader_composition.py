@@ -404,6 +404,60 @@ def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLesso
 
 
 
+
+def _duplicate_review_summary(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Parse only the evidence needed to compare an existing lesson for duplication.
+
+    Activation eligibility and duplicate screening are different contracts:
+    an old lesson with a missing Area, Learning Type, Applies To, Surface Before
+    Work or Supporting Cases field may still be a prior duplicate. Reuse the
+    canonical Notion field parsers instead of demanding activation eligibility.
+
+    Identity, revision, status (including archived status), title and BOTH
+    guidance fields remain mandatory. A malformed comparison field must never
+    be treated as an absent lesson or as proof of novelty.
+    """
+    from agent_memory_context_manager.lesson_activation_bridge import (
+        _STATUS_VOCABULARY, _guidance_text, _github_source_link,
+        _supporting_source_links,
+    )
+    from .lesson_publication_review import LESSON_ID, REVISION, MAX_FIELD_CHARS
+
+    props = row.get("properties")
+    if not isinstance(props, Mapping):
+        return None
+    identity = _rich_text_or_unique_id(props.get(_LESSON_ID_PROPERTY))
+    revision = row.get("last_edited_time")
+    title = _title_text(props.get(_TITLE_PROPERTY))
+    status = _select_name(props.get("Status"))
+    next_time, next_state = _guidance_text(props.get("What To Do Next Time"))
+    guardrail, guardrail_state = _guidance_text(props.get("Guardrail"))
+    if (
+        type(identity) is not str or LESSON_ID.fullmatch(identity) is None
+        or type(revision) is not str or REVISION.fullmatch(revision) is None
+        or type(title) is not str or not title.strip()
+        or status not in _STATUS_VOCABULARY
+        or next_state != "ok" or guardrail_state != "ok"
+        or type(next_time) is not str or type(guardrail) is not str
+        or any(len(value) > MAX_FIELD_CHARS for value in (title, next_time, guardrail))
+    ):
+        return None
+
+    primary = _github_source_link(props.get("Source Link"))
+    supporting, _dropped = _supporting_source_links(
+        props.get("Supporting Source Links"), primary,
+    )
+    return {
+        "lesson_id": identity,
+        "source_revision": revision,
+        "title": title,
+        "what_to_do_next_time": next_time,
+        "guardrail": guardrail,
+        "canonical_github_refs": list((primary,) + supporting) if primary else [],
+        "archived": status == "Archived note",
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class BoundedExistingLessonCatalogue:
     """Host-only, read-only catalogue evidence for CKR5 duplicate review.
@@ -429,8 +483,7 @@ class BoundedExistingLessonCatalogue:
         Never expose provider messages, row contents, cursors, IDs or offsets.
         A diagnostic must never turn an incomplete scan into a complete one.
         """
-        from agent_memory_context_manager.lesson_activation_bridge import _plain_text, normalize_lesson_row
-        from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
+        from agent_memory_context_manager.lesson_activation_bridge import _plain_text
         from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS
 
         try:
@@ -459,12 +512,12 @@ class BoundedExistingLessonCatalogue:
                     return [], False, "catalogue-row-malformed"
                 if row.get("in_trash", False) is not False:
                     return [], False, "catalogue-row-trashed"
-                lesson = normalize_lesson_row(row)
-                if type(lesson) is not LessonRecordEvidence:
+                lesson = _duplicate_review_summary(row)
+                if lesson is None:
                     return [], False, "catalogue-row-unusable"
-                if lesson.lesson_id in seen:
+                if lesson["lesson_id"] in seen:
                     return [], False, "catalogue-duplicate-identity"
-                seen.add(lesson.lesson_id)
+                seen.add(lesson["lesson_id"])
                 props = row.get("properties", {})
                 cause = None
                 if "Root Cause" in props:
@@ -475,15 +528,10 @@ class BoundedExistingLessonCatalogue:
                     if cause is None:
                         return [], False, "catalogue-root-cause-malformed"
                 output.append({
+                    **lesson,
                     "root_cause": cause,
-                    "archived": (lesson.archived or row.get("archived", False)
+                    "archived": (lesson["archived"] or row.get("archived", False)
                                  or row.get("is_archived", False)),
-                    "lesson_id": lesson.lesson_id,
-                    "source_revision": lesson.source_revision,
-                    "title": lesson.title,
-                    "what_to_do_next_time": lesson.what_to_do_next_time,
-                    "guardrail": lesson.guardrail,
-                    "canonical_github_refs": list(lesson.canonical_github_refs),
                 })
             return output, True, "catalogue-complete"
         except TimeoutError:
