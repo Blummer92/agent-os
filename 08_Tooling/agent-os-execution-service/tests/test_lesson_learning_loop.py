@@ -171,7 +171,10 @@ def _learning_envelope(operation, key, detail):
 
 def _no_route(monkeypatch):
     monkeypatch.setattr(bridge, "resolve_lesson_read_route",
-                        lambda: (_ for _ in ()).throw(AssertionError("capture must not read")))
+                        lambda: type("NoRoute", (), {
+                            "execute_read": None,
+                            "reason_code": "connector-surface-unavailable",
+                        })())
 
 
 def test_capture_runs_producer_ckr5_and_projection_through_the_ingress(monkeypatch):
@@ -181,7 +184,7 @@ def test_capture_runs_producer_ckr5_and_projection_through_the_ingress(monkeypat
         original = getattr(loop, name)
         monkeypatch.setattr(loop, name, lambda *a, _o=original, _n=name, **k: (calls.append(_n), _o(*a, **k))[1])
     envelope = _learning_envelope("lesson-candidate", "candidate", candidate())
-    assert bridge.classify_envelope(envelope)["retrieval_required"] is False
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
     result = bridge.execute_envelope(envelope, retrieval_required=False)
     assert calls == ["normalize_learning_outcome", "evaluate_coding_failure", "project_lesson_to_notion"]
     assert result["status"] == "reusable-new"

@@ -53,7 +53,10 @@ def capture(monkeypatch, **changes):
     monkeypatch.setattr(
         bridge,
         "resolve_lesson_read_route",
-        lambda: (_ for _ in ()).throw(AssertionError("capture must not read")),
+        lambda: type("NoRoute", (), {
+            "execute_read": None,
+            "reason_code": "connector-surface-unavailable",
+        })(),
     )
     envelope = bridge.parse_envelope({
         "operation": "lesson-candidate",
@@ -62,7 +65,7 @@ def capture(monkeypatch, **changes):
         "task_reference": "issue:#3418",
         "candidate": candidate(**changes),
     })
-    assert bridge.classify_envelope(envelope)["retrieval_required"] is False
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
     return bridge.execute_envelope(envelope, retrieval_required=False)
 
 

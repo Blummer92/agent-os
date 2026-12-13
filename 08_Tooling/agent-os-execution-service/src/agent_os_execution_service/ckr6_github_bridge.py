@@ -32,7 +32,9 @@ from .issue_start_lesson_preflight import (
     resolve_issue_start_materiality,
 )
 from .lesson_learning_loop import capture_lesson_candidate, propose_lesson_refinement
-from .lesson_reader_composition import LessonReadRouteResolution, resolve_lesson_read_route
+from .lesson_reader_composition import (
+    LessonReadRouteResolution, bind_existing_lesson_catalogue, resolve_lesson_read_route,
+)
 from .mcp_facade import activate_agent_os_failed_repair
 
 COMMAND_PREFIX = "/agent-os ckr6 "
@@ -401,7 +403,7 @@ def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
             "operation": envelope.operation,
             "repository": envelope.repository,
             "issue_number": envelope.issue_number,
-            "retrieval_required": envelope.operation == "lesson-refinement",
+            "retrieval_required": envelope.operation in ("lesson-candidate", "lesson-refinement"),
             "reason_codes": ["learning-operation:" + envelope.operation],
             "recommended_escalation": "known-reference" if envelope.operation == "lesson-refinement" else "none",
             "notion_read_performed": False,
@@ -731,6 +733,9 @@ def _execute_with_read_route(
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
+        if envelope.operation == "lesson-candidate":
+            # Keep an explicit incomplete-catalogue hold without trusting caller rows.
+            return _execute_learning(envelope, None)
         route_reason = route.reason_code if route is not None else "lesson-read-route-unavailable"
         unbound = {
             "operation": envelope.operation,
@@ -912,13 +917,23 @@ def _receipt_comment_fetch():
 
 def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
     key = "lesson_proposal" if envelope.operation == "lesson-candidate" else "revision_proposal"
+    read_performed = False
     try:
         detail = envelope.detail
         if detail is None:
             # Same rejection the candidate/refinement parsers raise first.
             raise ValueError(f"{LEARNING_OPERATIONS[envelope.operation]} must be a mapping")
         if envelope.operation == "lesson-candidate":
-            outcome = capture_lesson_candidate(detail)
+            catalogue = bind_existing_lesson_catalogue(reader) if reader is not None else None
+
+            def trusted_existing() -> tuple[list[dict], bool]:
+                nonlocal read_performed
+                if catalogue is None:
+                    return [], False
+                read_performed = True
+                return catalogue()
+
+            outcome = capture_lesson_candidate(detail, read_trusted_existing=trusted_existing)
         else:
             outcome = propose_lesson_refinement(detail, reader, fetch_comment=_receipt_comment_fetch())
     except (TypeError, ValueError) as exc:
@@ -930,7 +945,8 @@ def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
     else:
         # Truthful reporting: the receipt barrier can stop a refinement
         # before the known-ID lesson read happens.
-        read = bool(outcome.get("notion_read_performed", False))
+        read = (read_performed if envelope.operation == "lesson-candidate"
+                else bool(outcome.get("notion_read_performed", False)))
     extra = {key: outcome[key]}
     return {
         "operation": envelope.operation,

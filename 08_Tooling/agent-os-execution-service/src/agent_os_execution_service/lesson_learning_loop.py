@@ -218,6 +218,9 @@ def capture_lesson_candidate(
 ) -> dict[str, object]:
     """CKR5 projection and review. Only the protected host supplies a catalogue reader."""
     outcome = parse_candidate(payload)
+    if read_trusted_existing is not None:
+        # Validate caller row size and types, never caller-asserted completeness.
+        parse_existing_lessons(payload)
     existing, existing_complete = (parse_existing_lessons(payload)
                                    if read_trusted_existing is None else ((), False))
     diagnosis = _optional_text(payload.get("root_cause_or_diagnosis"), "root_cause_or_diagnosis")
