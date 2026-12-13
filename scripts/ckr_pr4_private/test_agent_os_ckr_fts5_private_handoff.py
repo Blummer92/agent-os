@@ -340,13 +340,23 @@ class DefaultTransportCaptureTests(unittest.TestCase):
             request, RetrievalEscalation.WORKSPACE_SEARCH,
         )
         calls = []
+        responses = response if isinstance(response, list) else [response]
 
         def synthetic_http(request_object, *, timeout):
             self.assertEqual(request_object.get_method(), "POST")
             self.assertIn("/data_sources/synthetic-source/query", request_object.full_url)
-            self.assertEqual(json.loads(request_object.data)["page_size"], 100)
+            payload = json.loads(request_object.data)
+            self.assertEqual(payload["page_size"], 100)
+            if calls:
+                self.assertEqual(payload.get("start_cursor"), "synthetic-cursor")
+            else:
+                self.assertNotIn("start_cursor", payload)
+            index = len(calls)
+            self.assertLess(index, len(responses), "Unexpected extra provider read")
             calls.append(request_object.full_url)
-            return io.BytesIO(json.dumps(response).encode("utf-8"))
+            page = responses[index]
+            return io.BytesIO(page if isinstance(page, bytes)
+                              else json.dumps(page).encode("utf-8"))
 
         adapter = subject._provider_complete_adapter(
             composition.NotionReadOnlyAdapter, composition.NotionReadOnlyAdapterError,
@@ -389,6 +399,45 @@ class DefaultTransportCaptureTests(unittest.TestCase):
                     self.assertFalse((self.root / "snapshot/receipt.json").exists())
                     self.assertFalse((self.root / "snapshot/page_000.json").exists())
                     self.assertNotIn(secret, reason)
+
+    def test_default_http_late_partial_status_refuses_entire_snapshot(self):
+        outcome, reason, calls, evidence = self._run([
+            {"results": [], "has_more": True, "next_cursor": "synthetic-cursor",
+             "request_status": {"type": "complete"}},
+            {"results": [], "has_more": False, "next_cursor": None,
+             "request_status": {"type": "partial"}},
+        ])
+        self.assertIsNone(outcome)
+        self.assertEqual(reason, "canonical-snapshot-incomplete")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(evidence, ["complete"])
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+        self.assertFalse((self.root / "snapshot/page_000.json").exists())
+
+    def test_default_http_malformed_pagination_fails_closed(self):
+        for bad in (
+            {"results": [], "next_cursor": None},
+            {"results": [], "has_more": "false", "next_cursor": None},
+            {"results": [], "has_more": True},
+        ):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as temp:
+                self.root = Path(temp)
+                self.root.chmod(0o700)
+                outcome, reason, calls, evidence = self._run(bad)
+                self.assertIsNone(outcome)
+                self.assertEqual(reason, "canonical-snapshot-incomplete")
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(evidence, ["not-reported"])
+                self.assertFalse((self.root / "snapshot/receipt.json").exists())
+
+    def test_default_http_invalid_json_never_writes_receipt(self):
+        outcome, reason, calls, evidence = self._run(b"not-json-private-provider-data")
+        self.assertIsNone(outcome)
+        self.assertEqual(reason, "canonical-snapshot-incomplete")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(evidence, [])
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+        self.assertNotIn("private-provider-data", reason)
 
     def test_default_http_complete_provider_status_creates_bounded_private_receipt(self):
         outcome, reason, calls, evidence = self._run({
