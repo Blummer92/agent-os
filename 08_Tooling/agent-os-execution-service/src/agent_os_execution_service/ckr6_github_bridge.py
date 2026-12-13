@@ -1125,12 +1125,6 @@ def _result_card(
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         f"> [!{alert}]", f"> {lead}", "",
-        "<details>", "<summary>📚 Lessons</summary>", "",
-        *([f"- `{item}`" for item in ids] or ["No lesson IDs in this result."]),
-        "", "Selection alone does not verify delivery or use.", "",
-        "</details>", "",
-        "<details>", "<summary>🔗 Evidence</summary>", "",
-        f"{request}. This result does not grant execution or merge permission.", "",
         *([
             f"**Catalogue diagnostic:** {catalogue_copy}",
             "**Duplicate review:** Catalogue incomplete. No lesson was selected. "
@@ -1138,6 +1132,12 @@ def _result_card(
             "**Next step:** Check the trusted read for this failure before repeating duplicate review.",
             "",
         ] if catalogue_copy else []),
+        "<details>", "<summary>📚 Lessons</summary>", "",
+        *([f"- `{item}`" for item in ids] or ["No lesson IDs in this result."]),
+        "", "Selection alone does not verify delivery or use.", "",
+        "</details>", "",
+        "<details>", "<summary>🔗 Evidence</summary>", "",
+        f"{request}. This result does not grant execution or merge permission.", "",
         "</details>",
     ])
 
