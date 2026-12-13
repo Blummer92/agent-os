@@ -459,6 +459,8 @@ def _report_only_parent_context(pr_link, issue: int | None) -> int | None:
         return None
     bare = pr_link.bare_references
     if (pr_link.status == LinkedIssueParseStatus.MANUAL_REVIEW
+            and len(pr_link.reasons) == 1
+            and pr_link.reasons[0].startswith("Only non-authoritative issue references were detected:")
             and not pr_link.explicit_candidates and bool(bare)
             and all(ref.issue_number == issue and ref.repository is None
                     and ref.keyword is None for ref in bare)):
