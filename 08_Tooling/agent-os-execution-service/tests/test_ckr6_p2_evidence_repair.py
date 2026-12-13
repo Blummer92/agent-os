@@ -193,3 +193,32 @@ def test_missing_projection_is_explicitly_not_delivery_or_application_proof():
     assert "No changed code line has been verified" in card
     assert "Private guidance delivery:" in card
     assert "Not verified" in card
+
+
+@pytest.mark.parametrize(("status", "sources"), [
+    ("verified", {}),
+    ("url-id-mismatch", {"LL-15": [f"https://www.notion.so/{PAGE_ID}"]}),
+])
+def test_source_diagnostic_cannot_disagree_with_public_verified_link(status, sources):
+    with pytest.raises(ValueError, match="source diagnostics"):
+        evidence.validate_projection(
+            projection(source_status={"LL-15": status}, sources=sources), payload(),
+        )
+
+
+def test_verified_original_link_and_diagnostic_agree_without_private_text():
+    value = projection(
+        source_status={"LL-15": "verified"},
+        sources={"LL-15": [f"https://www.notion.so/{PAGE_ID}"]},
+    )
+    assert evidence.validate_projection(value, payload()) is value
+    lines = evidence.render_locations("Blummer92/agent-os", value, ["LL-15"])
+    assert f"https://www.notion.so/{PAGE_ID}" in "\n".join(lines)
+
+
+def test_no_selection_cannot_claim_source_or_review_context():
+    no_match = {**payload(), "status": "not-needed", "selected_lesson_ids": []}
+    with pytest.raises(ValueError, match="requires a selection"):
+        evidence.validate_projection(
+            projection(review_targets=["pkg/parser.py"]), no_match,
+        )
