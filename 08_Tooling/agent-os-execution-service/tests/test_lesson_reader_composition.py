@@ -484,6 +484,105 @@ def test_duplicate_catalogue_inspection_returns_finite_content_free_reason(case,
     assert private not in repr(catalogue.inspect())
 
 
+
+@pytest.mark.parametrize("length", [512, 513, 1024])
+def test_trusted_catalogue_long_title_accepts_with_normal_activation_unchanged(length):
+    from ckr_v2_fixtures import notion_row
+    from agent_memory_context_manager.lesson_activation_bridge import _title_text
+
+    row = notion_row(963, title="T" * length)
+    assert _title_text(row["properties"]["Lesson Learned"]) == (
+        "T" * length if length <= 512 else None
+    )
+    results, complete, code = lesson_reader_composition.bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert results[0]["title"] == "T" * length
+
+
+@pytest.mark.parametrize("property_value,expect", [
+    (None, "catalogue-complete"),
+    ({"type": "rich_text", "rich_text": []}, "catalogue-complete"),
+    ({"type": "rich_text", "rich_text": [{"plain_text": "C" * 1024}]}, "catalogue-complete"),
+    ({"type": "rich_text", "rich_text": [{"plain_text": "C" * 1025}]}, "catalogue-root-cause-malformed"),
+    ({"type": "rich_text", "rich_text": [42]}, "catalogue-root-cause-malformed"),
+    ({"type": "checkbox", "checkbox": False}, "catalogue-root-cause-malformed"),
+])
+def test_trusted_catalogue_optional_root_cause_contract(property_value, expect):
+    from ckr_v2_fixtures import notion_row
+
+    row = notion_row(964, title="Unrelated history")
+    if property_value is not None:
+        row["properties"]["Root Cause"] = property_value
+    results, complete, code = lesson_reader_composition.bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert code == expect
+    assert complete is (expect == "catalogue-complete")
+    if complete:
+        assert len(results) == 1
+        if property_value is None or property_value["rich_text"] == []:
+            assert results[0]["root_cause"] is None
+    else:
+        assert results == []
+
+
+@pytest.mark.parametrize("status", [
+    {"type": "incomplete"}, {"type": "unknown"}, None, {}, "complete",
+])
+def test_real_adapter_rejects_explicit_noncomplete_provider_status(status):
+    from ckr_v2_fixtures import notion_row
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    calls = []
+    def provider(_url, _headers, body, _timeout):
+        calls.append(body.get("start_cursor"))
+        return {"results": [notion_row(965, title="Known history")],
+                "has_more": False, "next_cursor": None, "request_status": status}
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=provider)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    rows, complete, reason = lesson_reader_composition.bind_existing_lesson_catalogue(reader).inspect()
+    assert (rows, complete, reason) == ([], False, "notion-snapshot-incomplete")
+    assert calls == [None]
+
+
+def test_real_adapter_rejects_incomplete_earlier_page_even_with_complete_terminal_page():
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    provider = PagedNotion([lesson(n) for n in range(1, 138)])
+    calls = []
+    def read(_url, _headers, body, _timeout):
+        calls.append(body.get("start_cursor"))
+        result = provider(body)
+        result["request_status"] = {"type": "incomplete" if len(calls) == 1 else "complete"}
+        return result
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=read)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    assert lesson_reader_composition.bind_existing_lesson_catalogue(reader).inspect() == (
+        [], False, "notion-snapshot-incomplete"
+    )
+    assert calls == [None]
+
+
+@pytest.mark.parametrize("with_status", [True, False])
+def test_real_adapter_accepts_complete_or_unreported_provider_status(with_status):
+    from ckr_v2_fixtures import notion_row
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    def provider(_url, _headers, _body, _timeout):
+        page = {"results": [notion_row(966, title="Known history")],
+                "has_more": False, "next_cursor": None}
+        if with_status:
+            page["request_status"] = {"type": "complete"}
+        return page
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=provider)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    rows, complete, reason = lesson_reader_composition.bind_existing_lesson_catalogue(reader).inspect()
+    assert (len(rows), complete, reason) == (1, True, "catalogue-complete")
+
+
 def test_duplicate_catalogue_inspection_preserves_complete_multi_page_read():
     from ckr_v2_fixtures import PagedNotion, lesson
     from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
