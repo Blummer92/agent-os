@@ -533,11 +533,12 @@ def test_catalogue_preserves_finite_reader_cause_through_real_adapter(case, expe
     )
     reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
     catalogue = bind_existing_lesson_catalogue(reader)
-    assert catalogue.inspect() == ([], False, expected)
+    diagnostic = catalogue.inspect()
+    assert diagnostic == ([], False, expected)
     assert catalogue() == ([], False)
     assert len(calls) == 2
     assert all(query["page_size"] == 100 for query in calls)
-    assert private not in repr(catalogue.inspect())
+    assert private not in repr(diagnostic)
 
 
 def test_catalogue_rejects_unrecognized_error_string_without_echo():
