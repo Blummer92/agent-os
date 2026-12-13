@@ -6,6 +6,8 @@ from hashlib import sha256
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
+import types
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -38,7 +40,7 @@ class CaptureTests(unittest.TestCase):
         ]
 
     def invoke(self, *, pages=None, queries=None, output=None, max_pages=32,
-               state="sufficient", count=None, incomplete=None):
+               state="sufficient", count=None, incomplete=None, provider_evidence=None):
         pages = self.pages() if pages is None else pages
         queries = ([self.query, {**self.query, "start_cursor": "opaque-token"}]
                    if queries is None else queries)
@@ -62,7 +64,8 @@ class CaptureTests(unittest.TestCase):
 
         return subject._capture_with_canonical_retrieval(
             output, self.request, self.query, reader,
-            canonical_orchestrator, max_pages=max_pages)
+            canonical_orchestrator, max_pages=max_pages,
+            provider_evidence=provider_evidence)
 
     def test_canonical_orchestrator_owns_cursor_and_original_pages_persist(self):
         info = self.invoke()
@@ -162,6 +165,24 @@ class CaptureTests(unittest.TestCase):
         info = self.invoke(state="insufficient")
         self.assertEqual(info["pages"], 2)
 
+    def test_provider_status_evidence_recorded_in_receipt(self):
+        statuses = ["complete", "not-reported"]
+        self.invoke(provider_evidence=statuses)
+        receipt = json.loads((self.root / "snapshot/receipt.json").read_text())
+        self.assertEqual(receipt["provider_completion_evidence"], {
+            "pages_checked": 2, "reported_complete": 1, "not_reported": 1,
+        })
+
+    def test_missing_provider_check_cannot_publish_receipt(self):
+        with self.assertRaisesRegex(subject.Refusal, "canonical-snapshot-incomplete"):
+            self.invoke(provider_evidence=["complete"])
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+
+    def test_noncomplete_provider_check_cannot_publish_receipt(self):
+        with self.assertRaisesRegex(subject.Refusal, "canonical-snapshot-incomplete"):
+            self.invoke(provider_evidence=["complete", "partial"])
+        self.assertFalse((self.root / "snapshot/receipt.json").exists())
+
 class ComparisonTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -192,6 +213,12 @@ class ComparisonTests(unittest.TestCase):
         code = subject.compare(args, self.root)
         self.assertEqual(code, 0)
         self.assertEqual(run.call_count, 2)
+        for child in run.call_args_list:
+            argv = child.args[0]
+            self.assertEqual(argv[:2], [sys.executable, str(Path(subject.__file__).resolve())])
+            self.assertIn("_evaluate-pinned", argv)
+            self.assertEqual(argv[argv.index("--checkout") + 1], str(self.root))
+            self.assertEqual(child.kwargs["cwd"], self.root)
         summary = json.loads((args.output / "private-comparison.json").read_text())
         self.assertTrue(summary["deterministic"])
         self.assertEqual(summary["report"]["baseline_ids"], ["LL-1"])
@@ -219,6 +246,102 @@ class ComparisonTests(unittest.TestCase):
         run.return_value = SimpleNamespace(stdout="0" * 40)
         with self.assertRaisesRegex(subject.Refusal, "pinned-checkout-mismatch"):
             subject._check_checkout(self.root)
+
+
+class ProviderCompletionTests(unittest.TestCase):
+    """The provider status is checked before Notion's page projection drops it."""
+
+    def setUp(self):
+        class FakeNotionAdapter:
+            def __init__(self):
+                self.page = {}
+            def _post_query_data_source(self, *args, **kwargs):
+                return self.page
+
+        self.adapter = subject._provider_complete_adapter(FakeNotionAdapter, ValueError)
+
+    def test_explicit_complete_can_be_projected(self):
+        self.adapter.page = {"results": [], "has_more": False, "next_cursor": None,
+                             "request_status": {"type": "complete"}}
+        page = self.adapter._post_query_data_source("source", {})
+        # Canonical route projects request_status away. The guard already ran.
+        projected = {key: page[key] for key in ("results", "has_more", "next_cursor")}
+        self.assertNotIn("request_status", projected)
+        self.assertEqual(self.adapter.provider_status_evidence, ["complete"])
+
+    def test_non_complete_status_refuses_even_with_terminal_cursor(self):
+        for status in ({"type": "partial"}, {"type": "processing"}, None, {}, "complete"):
+            self.adapter.page = {"results": [], "has_more": False, "next_cursor": None,
+                                 "request_status": status}
+            with self.subTest(status=status), self.assertRaisesRegex(ValueError, "incomplete"):
+                self.adapter._post_query_data_source("source", {})
+        self.assertEqual(self.adapter.provider_status_evidence, [])
+
+    def test_optional_absent_status_is_recorded_honestly(self):
+        self.adapter.page = {"results": [], "has_more": False, "next_cursor": None}
+        self.adapter._post_query_data_source("source", {})
+        self.assertEqual(self.adapter.provider_status_evidence, ["not-reported"])
+
+    def test_provider_malformed_response_refused(self):
+        self.adapter.page = []
+        with self.assertRaisesRegex(ValueError, "malformed"):
+            self.adapter._post_query_data_source("source", {})
+        self.assertEqual(self.adapter.provider_status_evidence, [])
+
+
+class PinnedWorkerTests(unittest.TestCase):
+    def test_internal_worker_checks_checkout_before_imports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            checkout = Path(temp)
+            proc = subprocess.run([
+                sys.executable, str(Path(subject.__file__).resolve()),
+                "--checkout", str(checkout), "--request", str(checkout / "absent.json"),
+                "_evaluate-pinned", "--snapshot", str(checkout),
+                "--approved-receipt-sha256", "a" * 64,
+            ], capture_output=True, check=False)
+            self.assertEqual(proc.returncode, 2)
+            response = json.loads(proc.stdout)
+            self.assertEqual(response["status"], "blocked")
+            self.assertIn(response["reason"], {
+                "pinned-checkout-unverifiable", "pinned-checkout-mismatch",
+            })
+
+    def test_worker_checks_all_evaluator_module_origins(self):
+        manager = types.ModuleType("agent_memory_context_manager")
+        fake_modules = {}
+        for name in ("lesson_fts5_replay", "lesson_fts5_shadow",
+                     "lesson_retrieval_orchestrator", "lesson_activation_bridge",
+                     "coding_knowledge_selection", "lesson_preflight"):
+            module = types.ModuleType(f"agent_memory_context_manager.{name}")
+            module.__file__ = f"/tmp/not-the-pinned-checkout/{name}.py"
+            setattr(manager, name, module)
+            fake_modules[module.__name__] = module
+        fake_modules["agent_memory_context_manager"] = manager
+        args = SimpleNamespace(request=Path("request.json"), snapshot=Path("snapshot"),
+                               approved_receipt_sha256="a" * 64)
+        with patch.dict(sys.modules, fake_modules):
+            with self.assertRaisesRegex(subject.Refusal, "unpinned-runtime-import"):
+                subject._evaluate_pinned(args, Path("/tmp/expected-checkout"))
+
+
+class RequestBytesTests(unittest.TestCase):
+    def test_original_public_request_is_pinned_including_one_trailing_lf(self):
+        public_envelope = {
+            "operation": "issue-start", "repository": "Blummer92/agent-os", "issue_number": 4318,
+            "task_reference": "PR #4318 exact head ca10b3f454319104c0a85c49d263c9f623b090af; linked issue #4310. Post-#4320-merge live read-only CKR6 assessment for the existing lesson-card repair: independently assess source URL identity, applicability rationale, and changed-code anchors. No coding dispatch, merge, flag change, or Notion write.",
+            "target_path_hints": [
+                "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_card_evidence.py",
+                "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py",
+            ],
+            "capability_keywords": [
+                "Notion source URL identity validation", "CKR6 card applicability evidence",
+                "read-only PR issue linkage",
+            ],
+            "canonical_rule_refs": ["https://github.com/Blummer92/agent-os/issues/4310"],
+        }
+        compact_json = json.dumps(public_envelope, separators=(",", ":"), ensure_ascii=False)
+        self.assertNotEqual(sha256(compact_json.encode()).hexdigest(), subject.REQUEST_SHA256)
+        self.assertEqual(sha256((compact_json + "\n").encode()).hexdigest(), subject.REQUEST_SHA256)
 
 
 if __name__ == "__main__":
