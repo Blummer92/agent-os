@@ -82,6 +82,8 @@ jobs:
     steps:
       - name: Check out canonical source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -97,6 +99,16 @@ jobs:
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
+
+      - name: Prepare optional code anchors without lesson credentials
+        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_RESULT_CARD == 'enabled' }}
+        run: |
+          # This optional installer receives no lesson or GitHub API credentials.
+          # A unavailable native wheel must not block the canonical lesson read.
+          if ! python -m pip install --no-deps --only-binary=:all: --require-hashes \
+            -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt; then
+            echo "ckr6-card: optional native code anchors unavailable" >&2
+          fi
 
       - name: Execute zero-read CKR6 request
         if: ${{ needs.classify.outputs.retrieval_required == 'false' }}
@@ -128,18 +140,26 @@ jobs:
           # step. No new credential, permission, or write: the job's
           # permissions block is unchanged and the token is never logged.
           GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}
         run: |
           set -euo pipefail
           test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
           test -n "$NOTION_TOKEN"
           mkdir -p "$RUNNER_TEMP/agent-os-ckr6"
+          # Presentation-only: capture verified source/code evidence at the
+          # existing read-only execution boundary, never in write-enabled postback.
+          # Unset/other values preserve the historical zero-extra-read path.
+          evidence=()
+          if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
+            evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")
+          fi
           python -m agent_os_execution_service.ckr6_github_bridge \
             --phase execute \
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --allowed-actor Blummer92 \
             --retrieval-required true \
-            --output "$RUNNER_TEMP/agent-os-ckr6/result.json"
+            --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]}"
 
       - name: Publish bounded CKR6 summary
         if: ${{ always() }}
