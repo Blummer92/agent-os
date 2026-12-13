@@ -250,7 +250,17 @@ def review_lesson_candidate(
     if _is_exact(candidate, match):
         if match.root_cause and _jaccard(_tokens(candidate.root_cause), _tokens(match.root_cause)) < CAUSE_DISTINCT_BELOW:
             return _review(PublicationVerdict.HUMAN_REVIEW, ["same-guidance-different-cause"], **common)
-        known = {_base_ref(ref) for ref in match.canonical_github_refs if type(ref) is str}
+        # Without a verified existing GitHub source, do not infer that a
+        # candidate reference is new evidence for an old lesson. The trusted
+        # Notion projection intentionally drops supporting references when its
+        # primary Source Link is unusable; governance paths do not establish
+        # a canonical issue/PR reference for this decision.
+        known = {
+            _base_ref(ref) for ref in match.canonical_github_refs
+            if type(ref) is str and GITHUB_REF.fullmatch(ref)
+        }
+        if not known:
+            return _review(PublicationVerdict.HUMAN_REVIEW, ["existing-provenance-unverifiable"], **common)
         # Only a well-formed repository reference is evidence; junk or foreign refs are not.
         if any(
             type(ref) is str and GITHUB_REF.fullmatch(ref) and _base_ref(ref) not in known
