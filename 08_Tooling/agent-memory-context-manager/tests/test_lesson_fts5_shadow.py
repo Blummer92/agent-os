@@ -809,3 +809,139 @@ def test_only_positive_text_can_supply_a_lexical_hit():
         assert result.shadow_ids == ("LL-3", "LL-1")
         assert result.lexical_hit_ids == ("LL-3",)
         assert result.unqualified_lexical_leads == ()
+
+
+def test_frozen_snapshot_exact_page_budget_is_inclusive(tmp_path):
+    """A 32-page complete receipt is valid; a 33-page receipt is never scored.
+
+    The first hosted mutmut campaign (#4321) survived a mutation of the
+    inclusive receipt-page bound to an exclusive bound.
+    """
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request(library_hints=("sqlite",))
+
+    def pages(count):
+        return [
+            {
+                "results": [],
+                "has_more": index < count - 1,
+                "next_cursor": f"cursor-{index + 1}" if index < count - 1 else None,
+            }
+            for index in range(count)
+        ]
+
+    at_limit = tmp_path / "at-limit"
+    at_limit.mkdir()
+    pin = _capture(at_limit, req, pages(replay.SNAPSHOT_MAX_PAGES))
+    accepted = replay.compare_frozen_snapshot(
+        req, at_limit, approved_receipt_sha256=pin,
+    )
+    assert accepted.state == "scored"
+    assert accepted.reason == "no-canonical-matches"
+    assert accepted.shadow_ids == accepted.baseline_ids == ()
+
+    beyond_limit = tmp_path / "beyond-limit"
+    beyond_limit.mkdir()
+    pin = _capture(beyond_limit, req, pages(replay.SNAPSHOT_MAX_PAGES + 1))
+    rejected = replay.compare_frozen_snapshot(
+        req, beyond_limit, approved_receipt_sha256=pin,
+    )
+    assert (rejected.state, rejected.reason) == (
+        "unscorable", "snapshot-evidence-invalid-or-incomplete",
+    )
+    assert rejected.baseline_ids == rejected.shadow_ids == ()
+
+
+@pytest.mark.parametrize("count,bad_count", [(0, False), (1, True)])
+def test_frozen_snapshot_row_count_must_be_exact_int_not_equivalent_bool(
+    tmp_path, count, bad_count,
+):
+    """Matching numeric values do not make JSON booleans valid row counts.
+
+    In Python True == 1 and False == 0. The malformed receipt must be
+    rejected even if its page bytes and newly approved digest are consistent.
+    """
+    import json
+    from hashlib import sha256
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request(library_hints=("sqlite",))
+    rows = [_notion_row(1, "sqlite")] if count else []
+    pin = _capture(tmp_path, req, [{
+        "results": rows, "has_more": False, "next_cursor": None,
+    }])
+    baseline = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=pin,
+    )
+    assert baseline.state == "scored"
+
+    receipt_path = tmp_path / "receipt.json"
+    receipt = json.loads(receipt_path.read_bytes())
+    assert receipt["pages"][0]["rows"] == count
+    receipt["pages"][0]["rows"] = bad_count
+    altered_bytes = json.dumps(receipt).encode("utf-8")
+    receipt_path.write_bytes(altered_bytes)
+    rejected = replay.compare_frozen_snapshot(
+        req, tmp_path,
+        approved_receipt_sha256=sha256(altered_bytes).hexdigest(),
+    )
+    assert (rejected.state, rejected.reason) == (
+        "unscorable", "snapshot-evidence-invalid-or-incomplete",
+    )
+    assert rejected.baseline_ids == rejected.shadow_ids == ()
+
+
+def test_frozen_replay_accepts_exact_page_size_without_truncation(tmp_path):
+    """The 100-row provider page boundary is inclusive in replay, not 99."""
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request(library_hints=("sqlite",))
+    page = {
+        "results": [_notion_row(1, "sqlite") for _ in range(replay.SNAPSHOT_PAGE_SIZE)],
+        "has_more": False,
+        "next_cursor": None,
+    }
+    pin = _capture(tmp_path, req, [page])
+    accepted = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=pin,
+    )
+    assert accepted.state == "scored"
+    assert accepted.baseline_status == "sufficient"
+    assert accepted.baseline_ids == ("LL-1",)
+
+
+def test_index_join_separators_cannot_inject_query_tokens():
+    """Two approved cases/keywords must not add synthetic searchable words."""
+    req = CodingKnowledgeRequest(
+        task_reference="Opaque", capability_keywords=("xx",),
+        specialized_knowledge_required=True,
+    )
+    row = replace(
+        _row(1, "Routine configuration", cases=(
+            "Apply when alpha", "Use for beta",
+        )), keywords=("kappa", "lambda"),
+    )
+    result = shadow.compare_fts5_shadow(req, (row,), snapshot_complete=True)
+    assert result.state == "scored"
+    assert not result.lexical_hit_ids
+    assert not result.unqualified_lexical_leads
+
+
+def test_empty_corpus_uses_canonical_independent_assessment(tmp_path):
+    """The replay must preserve the canonical completed-read not-needed result."""
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = CodingKnowledgeRequest(
+        task_reference="Opaque", capability_keywords=("no-such-lesson",),
+        specialized_knowledge_required=True,
+    )
+    pin = _capture(tmp_path, req, [{
+        "results": [], "has_more": False, "next_cursor": None,
+    }])
+    report = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=pin,
+    )
+    assert report.state == "scored"
+    assert report.baseline_status == "not-needed"
+    assert report.baseline_ids == report.shadow_ids == ()
