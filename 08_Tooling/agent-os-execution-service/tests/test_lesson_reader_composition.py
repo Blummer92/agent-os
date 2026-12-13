@@ -421,3 +421,134 @@ def test_category_preview_never_returns_partial_or_off_filter_results(case):
 
     with pytest.raises(LessonReadUnavailableError, match="^category-preview-(incomplete|invalid-row)$"):
         lesson_reader_composition.preview_lessons_by_area("Testing", execute_read=lambda _: response)
+
+
+@pytest.mark.parametrize(
+    "case, expected", [
+        ("response", "catalogue-response-malformed"),
+        ("overflow", "catalogue-result-budget-exceeded"),
+        ("pagination", "catalogue-pagination-incomplete"),
+        ("cursor", "catalogue-pagination-malformed"),
+        ("row", "catalogue-row-unusable"),
+        ("duplicate", "catalogue-duplicate-identity"),
+        ("trashed", "catalogue-row-trashed"),
+        ("root", "catalogue-root-cause-malformed"),
+        ("timeout", "catalogue-provider-timeout"),
+        ("connection", "catalogue-provider-connection-error"),
+        ("provider", "catalogue-provider-unavailable"),
+        ("unexpected", "catalogue-reader-error"),
+    ],
+)
+def test_duplicate_catalogue_inspection_returns_finite_content_free_reason(case, expected):
+    from agent_os_execution_service.lesson_reader_composition import (
+        bind_existing_lesson_catalogue,
+    )
+    from ckr_v2_fixtures import lesson
+
+    private = "private-row-title-and-token-should-not-leak"
+    row = lesson(1)
+    response = {"results": [row], "has_more": False, "next_cursor": None}
+    if case == "response":
+        response = {"results": private}
+    elif case == "overflow":
+        response["results"] = [row] * 2001
+    elif case == "pagination":
+        response.update(has_more=True, next_cursor=private)
+    elif case == "cursor":
+        response.update(has_more=True, next_cursor=None)
+    elif case == "row":
+        response["results"] = [{"object": "page", "private": private}]
+    elif case == "duplicate":
+        response["results"] = [row, row]
+    elif case == "trashed":
+        row["in_trash"] = True
+    elif case == "root":
+        row["properties"]["Root Cause"] = {"type": "checkbox", "checkbox": True}
+
+    def read(_query):
+        if case == "timeout":
+            raise TimeoutError(private)
+        if case == "connection":
+            raise ConnectionError(private)
+        if case == "provider":
+            raise LessonReadUnavailableError(private)
+        if case == "unexpected":
+            raise RuntimeError(private)
+        return response
+
+    catalogue = bind_existing_lesson_catalogue(read)
+    assert catalogue.inspect() == ([], False, expected)
+    assert catalogue() == ([], False)  # Keep the original public contract.
+    assert private not in repr(catalogue.inspect())
+
+
+def test_duplicate_catalogue_inspection_preserves_complete_multi_page_read():
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    provider = PagedNotion([lesson(n) for n in range(1, 138)])
+    adapter = NotionReadOnlyAdapter(
+        token="offline",
+        http_post_query_data_source=lambda _url, _headers, body, _timeout: provider(body),
+    )
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    catalogue = lesson_reader_composition.bind_existing_lesson_catalogue(reader)
+    rows, complete, reason = catalogue.inspect()
+    assert (len(rows), complete, reason) == (137, True, "catalogue-complete")
+    assert [query.get("start_cursor") for query in provider.queries] == [None, "100"]
+
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("malformed-pagination", "notion-malformed-pagination"),
+    ("timeout", "notion-timeout"),
+    ("connection", "notion-connection-error"),
+    ("http", "notion-http-403"),
+])
+def test_catalogue_preserves_finite_reader_cause_through_real_adapter(case, expected):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from workflow_scheduler.adapters.notion_readonly_adapter import (
+        NotionReadOnlyAdapter, NotionReadOnlyAdapterError,
+    )
+
+    private = "private-provider-text-cursor-and-credential"
+    calls = []
+
+    def provider(_url, _headers, query, _timeout):
+        calls.append(dict(query))
+        if case == "malformed-pagination":
+            return {"results": [], "has_more": True, "next_cursor": None}
+        if case == "timeout":
+            raise NotionReadOnlyAdapterError(
+                f"Notion API request timed out: {private}", is_transient=True,
+            )
+        if case == "connection":
+            raise NotionReadOnlyAdapterError(
+                f"Notion API connection error: {private}", is_transient=True,
+            )
+        raise NotionReadOnlyAdapterError(f"Notion API returned HTTP 403: {private}")
+
+    adapter = NotionReadOnlyAdapter(
+        token="offline", http_post_query_data_source=provider,
+    )
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    catalogue = bind_existing_lesson_catalogue(reader)
+    diagnostic = catalogue.inspect()
+    assert diagnostic == ([], False, expected)
+    assert catalogue() == ([], False)
+    assert len(calls) == 2
+    assert all(query["page_size"] == 100 for query in calls)
+    assert private not in repr(diagnostic)
+
+
+def test_catalogue_rejects_unrecognized_error_string_without_echo():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+
+    private = "<script>notion-http-403 secret=provider-raw-message</script>"
+
+    def malicious(_query):
+        raise LessonReadUnavailableError(private)
+
+    assert bind_existing_lesson_catalogue(malicious).inspect() == (
+        [], False, "catalogue-provider-unavailable",
+    )

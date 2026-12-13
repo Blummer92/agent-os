@@ -918,6 +918,7 @@ def _receipt_comment_fetch():
 def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
     key = "lesson_proposal" if envelope.operation == "lesson-candidate" else "revision_proposal"
     read_performed = False
+    catalogue_diagnostic = None
     try:
         detail = envelope.detail
         if detail is None:
@@ -927,13 +928,21 @@ def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
             catalogue = bind_existing_lesson_catalogue(reader) if reader is not None else None
 
             def trusted_existing() -> tuple[list[dict], bool]:
-                nonlocal read_performed
+                nonlocal read_performed, catalogue_diagnostic
                 if catalogue is None:
+                    catalogue_diagnostic = "catalogue-reader-unbound"
                     return [], False
                 read_performed = True
-                return catalogue()
+                rows, complete, diagnostic = catalogue.inspect()
+                if not complete:
+                    catalogue_diagnostic = diagnostic
+                return rows, complete
 
             outcome = capture_lesson_candidate(detail, read_trusted_existing=trusted_existing)
+            if catalogue_diagnostic is not None:
+                # The only extra public evidence is a finite, content-free code.
+                # Never mistake this failed read for an accepted duplicate review.
+                outcome["reason_codes"] = [*outcome["reason_codes"], catalogue_diagnostic]
         else:
             outcome = propose_lesson_refinement(detail, reader, fetch_comment=_receipt_comment_fetch())
     except (TypeError, ValueError) as exc:
@@ -1019,6 +1028,56 @@ def _lesson_match_category(codes: object, has_anchor: bool) -> tuple[str, str, s
     return "📘", "Other selected guidance", "Read the selected lesson and confirm it applies to this task."
 
 
+_CATALOGUE_DIAGNOSTIC_COPY = {
+    # Fixed display text, not provider messages or values from a result.
+    "catalogue-reader-unbound": "The trusted catalogue reader was not bound.",
+    "catalogue-response-malformed": "The catalogue response was malformed.",
+    "catalogue-result-budget-exceeded": "The catalogue exceeded its safe row budget.",
+    "catalogue-pagination-malformed": "The catalogue pagination metadata was malformed.",
+    "catalogue-pagination-incomplete": "The catalogue scan did not reach its final page.",
+    "catalogue-row-malformed": "A catalogue page had invalid metadata.",
+    "catalogue-row-trashed": "A trashed catalogue page requires manual review.",
+    "catalogue-row-unusable": "A catalogue lesson could not be normalized.",
+    "catalogue-duplicate-identity": "The catalogue contained duplicate lesson identities.",
+    "catalogue-root-cause-malformed": "A catalogue lesson had malformed root-cause metadata.",
+    "catalogue-provider-timeout": "The trusted catalogue request timed out.",
+    "catalogue-provider-connection-error": "The trusted catalogue connection failed.",
+    "catalogue-provider-unavailable": "The catalogue provider was unavailable.",
+    "catalogue-reader-error": "The trusted catalogue reader failed.",
+    "notion-malformed-pagination": "The Notion reader rejected malformed pagination.",
+    "notion-malformed-response": "The Notion reader rejected a malformed response.",
+    "notion-malformed-output": "The Notion reader rejected malformed output.",
+    "notion-adapter-contract-error": "The Notion reader rejected its request contract.",
+    "notion-timeout": "The Notion request timed out.",
+    "notion-connection-error": "The Notion connection failed.",
+    "notion-read-failure": "The Notion read failed.",
+    "lesson-read-runtime-error": "The Notion read encountered an internal failure.",
+}
+_NOTION_HTTP_CATALOGUE_COPY = {
+    "notion-http-400": "Notion rejected the request (HTTP 400). Check the configured source and query.",
+    "notion-http-401": "Notion did not authenticate the reader (HTTP 401). Check its credential binding.",
+    "notion-http-403": "Notion refused access (HTTP 403). Check the read integration's permission.",
+    "notion-http-404": "Notion could not find or expose the source (HTTP 404). Check its binding and sharing.",
+    "notion-http-429": "Notion rate-limited the read (HTTP 429). Check the provider limit before retrying.",
+}
+
+
+def _catalogue_diagnostic_copy(codes: object) -> str | None:
+    """Only render fixed text for recognized catalogue failure codes."""
+    if type(codes) is not list:
+        return None
+    for code in codes:
+        if type(code) is not str:
+            continue
+        message = _CATALOGUE_DIAGNOSTIC_COPY.get(code)
+        if message is not None:
+            return message
+        # The canonical reader emits a bounded HTTP status code, never a body.
+        if re.fullmatch(r"notion-http-[1-5][0-9]{2}", code):
+            return _NOTION_HTTP_CATALOGUE_COPY.get(code, f"The Notion API returned HTTP {code[-3:]}.")
+    return None
+
+
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
 ) -> str:
@@ -1049,11 +1108,30 @@ def _result_card(
     if payload.get("operation") in ("issue-start", "failed-repair"):
         return _admission_card(payload, title=title, ids=ids, request=request, projection=projection)
     icon, alert, lead = _card_visual_style(status, bool(ids))
+    proposal = payload.get("lesson_proposal")
+    publication = proposal.get("publication_review") if isinstance(proposal, Mapping) else None
+    review_incomplete = (
+        isinstance(publication, Mapping)
+        and publication.get("verdict") == "human-review"
+        and isinstance(publication.get("reason_codes"), list)
+        and "existing-set-incomplete" in publication["reason_codes"]
+    )
+    catalogue_copy = (
+        _catalogue_diagnostic_copy(payload.get("reason_codes"))
+        if payload.get("operation") == "lesson-candidate" and review_incomplete else None
+    )
     if status == "sufficient" and not ids:
         title = "Lesson selection needs review"
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         f"> [!{alert}]", f"> {lead}", "",
+        *([
+            f"**Catalogue diagnostic:** {catalogue_copy}",
+            "**Duplicate review:** Catalogue incomplete. No lesson was selected. "
+            "The current evidence cannot establish whether the proposal is new or a duplicate.",
+            "**Next step:** Check the trusted read for this failure before repeating duplicate review.",
+            "",
+        ] if catalogue_copy else []),
         "<details>", "<summary>📚 Lessons</summary>", "",
         *([f"- `{item}`" for item in ids] or ["No lesson IDs in this result."]),
         "", "Selection alone does not verify delivery or use.", "",
@@ -2175,4 +2253,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 

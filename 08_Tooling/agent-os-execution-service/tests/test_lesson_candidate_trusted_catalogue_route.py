@@ -1,4 +1,10 @@
 """QA F-02/F-03/F-06: the governed CKR5 route uses only trusted catalogue evidence."""
+import io
+import json
+from urllib.error import HTTPError, URLError
+
+import pytest
+
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
 from test_lesson_learning_loop import _learning_envelope, candidate
@@ -182,3 +188,232 @@ def test_malformed_archive_marker_refuses_trusted_completeness():
     assert bind_existing_lesson_catalogue(
         lambda _query: {"results": [row], "has_more": False, "next_cursor": None}
     )() == ([], False)
+
+
+def test_candidate_exposes_safe_catalogue_failure_reason_without_grant(monkeypatch):
+    private = "secret-provider-message-opaque-cursor-and-page-id"
+
+    def unavailable(_query):
+        raise LessonReadUnavailableError(private)
+
+    from agent_os_execution_service.lesson_reader_composition import LessonReadUnavailableError
+
+    result = simulate(monkeypatch, unavailable)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is True
+    assert "catalogue-provider-unavailable" in result["reason_codes"]
+    assert decision(result)["verdict"] == "human-review"
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    assert private not in repr(result)
+    nonauthorizing(result)
+
+
+def test_candidate_reports_incomplete_catalogue_without_unsafe_cursor(monkeypatch):
+    private = "opaque-secret-cursor"
+
+    def incomplete(_query):
+        return {"results": [], "has_more": True, "next_cursor": private}
+
+    result = simulate(monkeypatch, incomplete)
+    assert result["reason_codes"][-1] == "catalogue-pagination-incomplete"
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    assert private not in repr(result)
+    nonauthorizing(result)
+
+
+def test_complete_candidate_has_no_catalogue_error_code(monkeypatch):
+    result = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": False, "next_cursor": None},
+    )
+    assert result["status"] == "reusable-new"
+    assert all(not reason.startswith("catalogue-") for reason in result["reason_codes"])
+    assert decision(result)["verdict"] == "no-lexical-match"
+    nonauthorizing(result)
+
+
+
+@pytest.mark.parametrize(("case", "expected", "display", "cursors"), [
+    ("missing-has-more", "notion-malformed-pagination",
+     "The Notion reader rejected malformed pagination.", [None]),
+    ("missing-cursor", "notion-malformed-pagination",
+     "The Notion reader rejected malformed pagination.", [None]),
+    ("repeated-cursor", "notion-malformed-pagination",
+     "The Notion reader rejected malformed pagination.", [None, "opaque-cursor"]),
+    ("invalid-json", "notion-malformed-response",
+     "The Notion reader rejected a malformed response.", [None]),
+    ("timeout", "notion-timeout", "The Notion request timed out.", [None]),
+    ("connection", "notion-connection-error", "The Notion connection failed.", [None]),
+    *((status, f"notion-http-{status}", f"HTTP {status}", [None])
+      for status in (400, 401, 403, 404, 429, 500, 503)),
+])
+def test_candidate_card_preserves_adapter_cause_without_provider_text_or_authority(
+    monkeypatch, case, expected, display, cursors,
+):
+    from agent_os_execution_service.lesson_reader_composition import build_lesson_read_executor
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    private = "private-provider-text-opaque-cursor-token"
+    calls = []
+
+    def provider(request, *, timeout):
+        calls.append(json.loads(request.data).get("start_cursor"))
+        if case == "missing-has-more":
+            return io.BytesIO(b'{"results":[]}')
+        if case == "missing-cursor":
+            return io.BytesIO(b'{"results":[],"has_more":true}')
+        if case == "repeated-cursor":
+            return io.BytesIO(b'{"results":[],"has_more":true,"next_cursor":"opaque-cursor"}')
+        if case == "invalid-json":
+            return io.BytesIO(private.encode())
+        if case == "timeout":
+            raise TimeoutError(private)
+        if case == "connection":
+            raise URLError(private)
+        raise HTTPError(
+            request.full_url, case, private, {},
+            io.BytesIO(json.dumps({"message": private, "request_id": private}).encode()),
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", provider)
+    adapter = NotionReadOnlyAdapter(token="offline-synthetic-token")
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    result = simulate(monkeypatch, reader)
+
+    assert calls == cursors
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is True
+    assert result["selected_lesson_ids"] == []
+    assert expected in result["reason_codes"]
+    assert decision(result)["verdict"] == "human-review"
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    nonauthorizing(result)
+
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=4324001, presentation_card=True,
+    )
+    assert display in card
+    assert "**Duplicate review:** Catalogue incomplete." in card
+    assert "cannot establish whether the proposal is new or a duplicate" in card
+    assert "**Next step:**" in card
+    assert all(secret not in repr(result) and secret not in card
+               for secret in (private, "opaque-cursor", "offline-synthetic-token"))
+    assert bridge.parse_ckr6_result_comment(card) == {
+        **result, "request_comment_id": 4324001,
+    }
+
+
+def test_complete_catalogue_and_unreadable_selected_detail_are_distinct(monkeypatch):
+    from agent_os_execution_service.lesson_reader_composition import (
+        LessonReadUnavailableError, bind_selected_lesson_row_reader, build_lesson_read_executor,
+    )
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    rows = [lesson(n) for n in range(1, 138)]
+    provider = PagedNotion(rows)
+
+    def http(request, *, timeout):
+        query = json.loads(request.data)
+        if "filter" in query:
+            raise HTTPError(request.full_url, 404, "private-detail", {}, None)
+        return io.BytesIO(json.dumps(provider(query)).encode())
+
+    monkeypatch.setattr("urllib.request.urlopen", http)
+    reader = build_lesson_read_executor(
+        data_source_id="canonical-source", adapter=NotionReadOnlyAdapter(token="offline"),
+    )
+    result = simulate(monkeypatch, reader)
+    assert [q.get("start_cursor") for q in provider.queries] == [None, "100"]
+    assert decision(result)["verdict"] == "no-lexical-match"
+    assert not any(code.startswith(("catalogue-", "notion-")) for code in result["reason_codes"])
+    nonauthorizing(result)
+
+    with pytest.raises(LessonReadUnavailableError, match=r"^notion-http-404$"):
+        bind_selected_lesson_row_reader(reader)("LL-1")
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("unusable", "catalogue-row-unusable"),
+    ("duplicate", "catalogue-duplicate-identity"),
+    ("trashed", "catalogue-row-trashed"),
+    ("bounded", "catalogue-pagination-incomplete"),
+])
+def test_candidate_holds_when_real_adapter_cannot_establish_completeness(monkeypatch, case, expected):
+    from agent_os_execution_service.lesson_reader_composition import build_lesson_read_executor
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    row = lesson(1)
+    rows = [row]
+    if case == "unusable":
+        row["properties"] = {}
+    elif case == "duplicate":
+        rows.append(lesson(1))
+    elif case == "trashed":
+        row["in_trash"] = True
+    elif case == "bounded":
+        rows = [lesson(n) for n in range(1, 2002)]
+    provider = PagedNotion(rows)
+    adapter = NotionReadOnlyAdapter(
+        token="offline", http_post_query_data_source=lambda _url, _headers, body, _timeout: provider(body),
+    )
+    result = simulate(monkeypatch, build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter))
+    assert expected in result["reason_codes"]
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    nonauthorizing(result)
+
+
+def test_candidate_card_never_echoes_unknown_provider_reason(monkeypatch):
+    result = simulate(
+        monkeypatch, lambda _query: {
+            "results": [], "has_more": True, "next_cursor": "private-cursor",
+        },
+    )
+    injected = "<img src=x onerror=alert(private-provider-text)>"
+    result["reason_codes"].insert(0, injected)
+    card = bridge._result_card({**result, "request_comment_id": 4324002})
+    assert "**Catalogue diagnostic:** The catalogue scan did not reach its final page." in card
+    assert injected not in card and "onerror" not in card
+    assert "private-cursor" not in card
+
+
+def test_catalogue_diagnostic_card_requires_real_incomplete_duplicate_review(monkeypatch):
+    # Presentation must not turn a complete review into an incomplete one
+    # merely because an upstream or malformed receipt contains a diagnostic.
+    complete = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": False, "next_cursor": None},
+    )
+    assert decision(complete)["verdict"] == "no-lexical-match"
+    complete["reason_codes"].append("catalogue-row-unusable")
+    card = bridge._result_card({**complete, "request_comment_id": 4324003})
+    assert "**Catalogue diagnostic:**" not in card
+    assert "**Duplicate review:** Catalogue incomplete." not in card
+
+    incomplete = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": True, "next_cursor": "private-cursor"},
+    )
+    assert decision(incomplete)["verdict"] == "human-review"
+    assert "existing-set-incomplete" in decision(incomplete)["reason_codes"]
+    card = bridge._result_card({**incomplete, "request_comment_id": 4324004})
+    assert "**Catalogue diagnostic:** The catalogue scan did not reach its final page." in card
+    assert "**Duplicate review:** Catalogue incomplete." in card
+    assert card.index("**Catalogue diagnostic:**") < card.index("<details>")
+    assert "private-cursor" not in card
+
+
+def test_unknown_catalogue_error_cannot_make_complete_review_look_incomplete(monkeypatch):
+    complete = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": False, "next_cursor": None},
+    )
+    complete["reason_codes"].extend([
+        "catalogue-provider-unavailable",
+        "<img src=x onerror=alert(private-provider-text)>",
+    ])
+    card = bridge._result_card({**complete, "request_comment_id": 4324005})
+    assert "**Catalogue diagnostic:**" not in card
+    assert "private-provider-text" not in card
+    assert "Catalogue incomplete." not in card
