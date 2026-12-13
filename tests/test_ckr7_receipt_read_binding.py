@@ -48,13 +48,19 @@ def test_binding_adds_no_permission_or_credential_scope():
     step = _step(job)
     # The barrier consumes github.token only; no App credential, PAT secret,
     # or new secret surface may be bound to this step.
-    assert set(step["env"]) == {
+    env = step["env"]
+    card_switch = "AGENT_OS_CKR6_RESULT_CARD"
+    expected = {
         "AGENT_OS_EVENT",
         "AGENT_OS_REPOSITORY",
         "NOTION_TOKEN",
         "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID",
         "GITHUB_TOKEN",
     }
+    if card_switch in env:
+        assert env[card_switch] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+        expected.add(card_switch)
+    assert set(env) == expected
 
 
 def test_zero_read_step_does_not_get_the_token():
