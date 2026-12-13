@@ -349,6 +349,7 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
         payload.get("operation") not in ("issue-start", "failed-repair")
         or payload.get("status") != "sufficient"
         or not isinstance(selected, list) or not 1 <= len(selected) <= 20
+        or any(type(lesson) is not str or _LESSON.fullmatch(lesson) is None for lesson in selected)
         or len(set(selected)) != len(selected)
         or not isinstance(rows, list)
         or tuple(x.get("lesson_id") if type(x) is dict else None for x in rows) != tuple(selected)
