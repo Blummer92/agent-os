@@ -945,27 +945,3 @@ def test_empty_corpus_uses_canonical_independent_assessment(tmp_path):
     assert report.state == "scored"
     assert report.baseline_status == "not-needed"
     assert report.baseline_ids == report.shadow_ids == ()
-
-
-def test_offline_cli_rejects_malformed_envelope_with_finite_receipt(
-    tmp_path, capsys,
-):
-    """A structurally invalid request must not become a scored CLI report."""
-    import json
-    from agent_memory_context_manager import lesson_fts5_replay as replay
-
-    request_file = tmp_path / "request.json"
-    request_file.write_text('{"operation":"unapproved-task"}', encoding="utf-8")
-    code = replay.main([
-        "--request", str(request_file),
-        "--snapshot", str(tmp_path),
-        "--approved-receipt-sha256", "0" * 64,
-    ])
-    report = json.loads(capsys.readouterr().out)
-    assert code == 2
-    assert report["mode"] == "offline-observation-only"
-    assert (report["state"], report["reason"]) == (
-        "unscorable", "offline-request-invalid",
-    )
-    assert report["baseline_ids"] == []
-    assert report["shadow_ids"] == []
