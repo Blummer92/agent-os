@@ -82,6 +82,73 @@ def test_oversized_caller_rows_rejected_before_read(monkeypatch):
     assert result["notion_read_performed"] is False
 
 
+
+@pytest.mark.parametrize("field", ["Lesson Learned", "What To Do Next Time", "Guardrail"])
+@pytest.mark.parametrize("length", [513, 1024])
+def test_trusted_catalogue_accepts_legacy_long_comparison_fields(monkeypatch, field, length):
+    """A complete protected read may contain 513-1024 chars in comparison fields."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+
+    row = notion_row(997, title="Historical lesson about independent review")
+    if field == "Lesson Learned":
+        row["properties"][field]["title"] = [{"plain_text": "T" * length}]
+    else:
+        row["properties"][field] = rich_text_property("T" * length)
+
+    result = simulate(monkeypatch, lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    })
+    assert result["notion_read_performed"] is True
+    assert result["status"] == "reusable-new"
+    assert all(not reason.startswith("catalogue-") for reason in result["reason_codes"])
+    assert decision(result)["verdict"] != "human-review" or (
+        "existing-set-incomplete" not in decision(result)["reason_codes"]
+    )
+    nonauthorizing(result)
+
+
+@pytest.mark.parametrize("field", ["title", "what_to_do_next_time", "guardrail"])
+def test_public_caller_summaries_still_reject_513_chars_before_any_notion_read(monkeypatch, field):
+    """Wider trusted comparison must not relax public caller-supplied inputs."""
+    caller_row = {
+        "lesson_id": "LL-997", "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson", "what_to_do_next_time": "Keep guardrails",
+        "guardrail": "Never bypass comparison", "canonical_github_refs": [],
+    }
+    caller_row[field] = "T" * 513
+    calls = []
+    def forbidden_read(_query):
+        calls.append("read")
+        raise AssertionError("caller evidence must be validated first")
+
+    result = simulate(monkeypatch, forbidden_read, existing_lessons=[caller_row])
+    assert result["status"] == "rejected"
+    assert result["notion_read_performed"] is False
+    assert result["lesson_proposal"] is None
+    assert not calls
+
+
+@pytest.mark.parametrize("field", ["Lesson Learned", "What To Do Next Time", "Guardrail"])
+def test_trusted_catalogue_over_1024_still_fails_closed(monkeypatch, field):
+    from ckr_v2_fixtures import notion_row, rich_text_property
+
+    row = notion_row(998, title="Historical lesson")
+    if field == "Lesson Learned":
+        row["properties"][field]["title"] = [{"plain_text": "T" * 1025}]
+    else:
+        row["properties"][field] = rich_text_property("T" * 1025)
+
+    result = simulate(monkeypatch, lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    })
+    assert result["notion_read_performed"] is True
+    assert result["status"] == "reusable-new"
+    assert "catalogue-row-unusable" in result["reason_codes"]
+    assert decision(result)["verdict"] == "human-review"
+    assert "existing-set-incomplete" in decision(result)["reason_codes"]
+    nonauthorizing(result)
+
+
 def test_archived_and_root_cause_are_preserved_for_duplicate_review():
     from ckr_v2_fixtures import lesson
     row = lesson(1)
