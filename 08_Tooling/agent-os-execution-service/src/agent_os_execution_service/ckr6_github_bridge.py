@@ -1254,7 +1254,8 @@ def _admission_card(
     why_heading = "📚 Lessons and match reasons"
     proposal = []
     locations = render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None else []
-    issue_context = render_issue_scope(GITHUB_REPOSITORY, projection) if projection is not None else []
+    issue_context = (render_issue_scope(GITHUB_REPOSITORY, projection)
+                     if projection is not None and "anchors" in projection else [])
     # A canonical selection receipt does not contain the private Notion page URL.
     # The separate verified selected-row read is optional and may fail closed.
     # Do not let a missing presentation projection masquerade as a no-match.
@@ -2180,8 +2181,9 @@ def main() -> int:
                         raise ValueError("CKR6 presentation exceeds readback budget")
                     projection = json.loads(evidence_bytes.decode("utf-8"))
                 else:
-                    # The P2 workflow is postback-only. Read public issue scope
-                    # here without altering the executed CKR6 selection result.
+                    # Postback has no lesson credential. A missing protected
+                    # producer artifact cannot be replaced with fabricated
+                    # Notion sources; retain public issue/PR context only.
                     projection = build_issue_scope_projection(event, envelope, github)
                 if projection is not None:
                     validate_projection(projection, {
