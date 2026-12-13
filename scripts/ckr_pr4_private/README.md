@@ -1,6 +1,6 @@
 # CKR6 #4318: private FTS5 capture and repeat (Draft / operator-only)
 
-This is an **opt-in private operator utility**, not an approved data collection, a Notion connection, a production integration, or a new GitHub Actions workflow. It runs **one** complete canonical read using the existing Notion reader, then offers a **separate** replay command that accepts only an independently issued SHA-256 pin. It does not modify the frozen #4026 capture/replay tooling, production CKR2/CKR6, selectors, flags, or Notion state.
+This is an **opt-in private operator utility**, not an approved data collection, a Notion connection, a production integration, or a new GitHub Actions workflow. It invokes **the original #4026 `capture_snapshot.py`** for the complete canonical read (including its sole Notion pagination/cursor loop), then offers a **separate** replay command that accepts only an independently issued SHA-256 pin. It does not modify the frozen #4026 capture/replay tooling, production CKR2/CKR6, selectors, flags, or Notion state.
 
 **Stop before any private read** unless the repository owner has appointed an authorized Notion snapshot custodian, approved one exact #4318 capture, and designated a separate independent receipt verifier/issuer. Governance issue #4054 remains a paused blinded evaluation; running this one comparison does not ratify that study or authorize PR-5.
 
@@ -28,7 +28,7 @@ python /operator/agent_os_ckr_fts5_private_handoff.py \
   --acknowledge-approved-capture
 ```
 
-The `--acknowledge-approved-capture` flag is a deliberate operator assertion, **not** a cryptographic authorization or a way to self-appoint a custodian. This step requires existing `NOTION_TOKEN` and `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID` bindings. It reuses the frozen #4026 `_CompleteSnapshotAdapter` for provider completion checks and the merged canonical query builder, read route, and page-size/page-count bounds. It does not call the scorer or generate an "approved" digest. It records a new UTC capture time and a private source-revision watermark; it is **not** a historical live-run snapshot.
+The `--acknowledge-approved-capture` flag is a deliberate operator assertion, **not** a cryptographic authorization or a way to self-appoint a custodian. This step requires existing `NOTION_TOKEN` and `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID` bindings. It calls the frozen #4026 `capture_snapshot.py` unchanged, which owns the original `_CompleteSnapshotAdapter`, read route, and cursor pagination. The wrapper verifies that the output receipt query is exactly the query derived from the authenticated #4318 request, verifies file-level bounds and integrity, and adds a separate private `capture_provenance.json` with the actual runtime SHA and source-revision watermark. No second cursor implementation exists in this utility. The original `receipt.json` is never rewritten, and no "approved" digest is generated. The original receipt retains #4026's historical `selector_commit` field; the sidecar distinguishes the pinned #4320 runtime used for this new capture. Its UTC capture date is a **new snapshot**, not the historical live run.
 
 If Notion is unavailable, pagination is incomplete, a cursor is malformed/repeated, a bound is exceeded, the request differs, or the runtime is wrong, capture fails without a complete receipt. Do not reuse a failed directory: investigate privately before obtaining any separate authorization for another capture.
 
@@ -56,7 +56,7 @@ Do not run this command with synthetic fixtures and call it a real comparison. R
 python -m unittest discover -s scripts/ckr_pr4_private -p 'test_*.py' -v
 ```
 
-These stdlib tests use synthetic in-memory pagination and stub subprocess results. A passing test never establishes live Notion access, approval, authenticated source provenance, independent digest issuance or real-data ranking.
+These stdlib tests verify the handoff and receipt integrity with synthetic pages and stub subprocess results; the existing frozen #4026 capture owns and tests cursor pagination. A passing test never establishes live Notion access, approval, authenticated source provenance, independent digest issuance or real-data ranking.
 
 ## Non-goals and boundaries
 
