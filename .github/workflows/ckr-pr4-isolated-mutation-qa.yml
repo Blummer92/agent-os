@@ -1,0 +1,227 @@
+# One-off CI qualification for PR #4320. No secrets, writes, publish or merge.
+# The QA tree is the exact merged source plus this workflow; never merge it.
+name: CKR PR4 isolated mutmut + Desloppify QA
+on:
+  pull_request:
+    branches:
+      - feat/ckr-pr4-fts5-offline-qualification
+    paths:
+      - ".github/workflows/ckr-pr4-isolated-mutation-qa.yml"
+permissions:
+  contents: read
+concurrency:
+  group: ckr-pr4-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  mutmut:
+    name: Exact-head Python mutmut 3.10 (advisory)
+    if: github.event.pull_request.number == 4321 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout QA head without write credentials
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the feature source and QA-only delta
+        env:
+          EXPECTED_BASE: 4685bd5e72bad5f33b025f9600e9354bedab93b5
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git merge-base --is-ancestor "$EXPECTED_BASE" HEAD
+          test "$(git diff --name-only "$EXPECTED_BASE" HEAD)" = ".github/workflows/ckr-pr4-isolated-mutation-qa.yml"
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install exact mutation engine and existing Agent OS dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" "mutmut==3.10.0"
+          python -m pip install --disable-pip-version-check             -e 08_Tooling/reusable-capability-registry             -e 08_Tooling/agent-memory-context-manager             -e 08_Tooling/workflow-scheduler             -e ./src -e .             -e 08_Tooling/agent-os-execution-service
+          mutmut --version
+      - name: Baseline focused module and CLI tests
+        run: |
+          set -euo pipefail
+          python -c 'import sqlite3; c=sqlite3.connect(":memory:"); c.execute("CREATE VIRTUAL TABLE verify_fts5 USING fts5(x)"); print("SQLite", sqlite3.sqlite_version, "FTS5 confirmed"); c.close()'
+          python -m pytest -q             08_Tooling/agent-memory-context-manager/tests/test_lesson_fts5_shadow.py             08_Tooling/agent-os-execution-service/tests/test_ckr6_pr4_offline_fts5_replay.py
+      - name: Prepare disposable isolated mutation workspace
+        id: prepare
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr-pr4-mutmut"
+          mkdir -p "$scratch/src" "$scratch/tests" "$RUNNER_TEMP/pr4-mutmut-evidence"
+          cp -a 08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager "$scratch/src/"
+          cp 08_Tooling/agent-memory-context-manager/tests/test_lesson_fts5_shadow.py "$scratch/tests/"
+          # Include the actual execution-service CLI regression in the isolated
+          # mutmut test selection. Rewrite only the fixture locator to point at
+          # the adjacent copy of the unchanged canonical memory-package fixture.
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("08_Tooling/agent-os-execution-service/tests/test_ckr6_pr4_offline_fts5_replay.py")
+          src = path.read_text()
+          old = ('Path(__file__).resolve().parents[2]\\n'
+                 '        / "agent-memory-context-manager/tests/test_lesson_fts5_shadow.py"')
+          if old not in src:
+              # The concrete source is multi-line; guard against accidental
+              # semantic rewrites and fail rather than silently skipping CLI.
+              old = ('Path(__file__).resolve().parents[2]\n'
+                     '        / "agent-memory-context-manager/tests/test_lesson_fts5_shadow.py"')
+          if src.count(old) != 1:
+              raise SystemExit("CLI fixture source locator changed")
+          Path(__import__("os").environ["RUNNER_TEMP"], "ckr-pr4-mutmut/tests/test_ckr6_pr4_offline_fts5_replay.py").write_text(
+              src.replace(old, 'Path(__file__).resolve().parent / "test_lesson_fts5_shadow.py"')
+          )
+          PY
+          cat > "$scratch/pyproject.toml" <<'TOML'
+          [tool.mutmut]
+          source_paths = ["src/"]
+          only_mutate = [
+            "src/agent_memory_context_manager/lesson_fts5_shadow.py",
+            "src/agent_memory_context_manager/lesson_fts5_replay.py",
+          ]
+          pytest_add_cli_args_test_selection = ["tests/test_lesson_fts5_shadow.py", "tests/test_ckr6_pr4_offline_fts5_replay.py"]
+          pytest_add_cli_args = ["-q"]
+          mutants_dir = "mutants"
+          max_stack_depth = 12
+          TOML
+          cd "$scratch"
+          PYTHONPATH="$scratch/src" python -m pytest -q tests/test_lesson_fts5_shadow.py tests/test_ckr6_pr4_offline_fts5_replay.py
+          echo "scratch=$scratch" >> "$GITHUB_OUTPUT"
+      - name: Run mutmut against only the two PR4 modules
+        id: mutate
+        env:
+          SCRATCH: ${{ steps.prepare.outputs.scratch }}
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src"
+          set +e
+          mutmut run > "$RUNNER_TEMP/pr4-mutmut-evidence/mutmut-run.log" 2>&1
+          result=$?
+          set -e
+          printf '%s\n' "$result" > "$RUNNER_TEMP/pr4-mutmut-evidence/mutmut-exit-code.txt"
+          mutmut results > "$RUNNER_TEMP/pr4-mutmut-evidence/mutmut-results.txt" 2>&1 || true
+          # Preserve concrete diffs for a bounded sample of survivors; do not
+          # publish provider data or assume a surviving mutant is defective.
+          python - <<'PY'
+          import collections, json, os
+          from pathlib import Path
+          dest = Path(os.environ["RUNNER_TEMP"]) / "pr4-mutmut-evidence"
+          groups = collections.defaultdict(lambda: collections.Counter())
+          samples = collections.defaultdict(list)
+          for line in (dest / "mutmut-results.txt").read_text().splitlines():
+              name, _, state = line.strip().partition(": ")
+              if not state or not name.startswith("agent_memory_context_manager.lesson_fts5_"):
+                  continue
+              function = name.split(".")[-1].split("__mutmut_")[0]
+              groups[function][state] += 1
+              if state in ("survived", "no tests") and len(samples[function]) < 8:
+                  samples[function].append(name)
+          (dest / "function-stats.json").write_text(json.dumps({
+              "groups": {k: dict(v) for k, v in groups.items()},
+              "samples": dict(samples),
+          }, indent=2, sort_keys=True))
+          PY
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          out = Path(os.environ["RUNNER_TEMP"]) / "pr4-mutmut-evidence"
+          # Inspect ALL surviving mutants, not only the first 8 per
+          # function, while bounding the shared artifact to 300 KiB.
+          names = [
+              line.strip().split(": ", 1)[0]
+              for line in (out / "mutmut-results.txt").read_text().splitlines()
+              if ": survived" in line and "lesson_fts5_" in line
+          ]
+          with (out / "survivor-sample-diffs.txt").open("w") as log:
+              used = 0
+              for name in names:
+                  p = subprocess.run(["mutmut", "show", name], text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     timeout=10, check=False)
+                  entry = f"=== {name} (exit={p.returncode}) ===\\n{p.stdout[:2600]}\\n"
+                  if used + len(entry.encode()) > 300000:
+                      log.write("TRUNCATED: bounded evidence budget reached\\n")
+                      break
+                  log.write(entry)
+                  used += len(entry.encode())
+          PY
+          mutmut export-cicd-stats > "$RUNNER_TEMP/pr4-mutmut-evidence/export.log" 2>&1 || true
+          if test -f mutants/mutmut-cicd-stats.json; then
+            cp mutants/mutmut-cicd-stats.json "$RUNNER_TEMP/pr4-mutmut-evidence/mutmut-cicd-stats.json"
+          fi
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "pr4-mutmut-evidence"
+          stats_file = evidence / "mutmut-cicd-stats.json"
+          if not stats_file.exists():
+              raise SystemExit("BLOCKED: real mutmut stats missing")
+          stats = json.loads(stats_file.read_text())
+          if int(stats.get("total", 0)) == 0 or int(stats.get("killed", 0)) == 0:
+              raise SystemExit("BLOCKED: no meaningful executed mutations")
+          print("REAL_MUTMUT_STATS", json.dumps(stats, sort_keys=True))
+          if any(int(stats.get(k, 0)) for k in ("survived", "no_tests", "suspicious", "segfault")):
+              print("QA_REVIEW_REQUIRED: unresolved mutants; this job is not a feature approval")
+          PY
+          test "$result" -eq 0
+      - name: Upload bounded, advisory mutation evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ckr-pr4-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/pr4-mutmut-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  desloppify:
+    name: Exact-head Desloppify Python CI scan (advisory)
+    if: github.event.pull_request.number == 4321 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify QA-only exact-source ancestry
+        env:
+          EXPECTED_BASE: 4685bd5e72bad5f33b025f9600e9354bedab93b5
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git merge-base --is-ancestor "$EXPECTED_BASE" HEAD
+          test "$(git diff --name-only "$EXPECTED_BASE" HEAD)" = ".github/workflows/ckr-pr4-isolated-mutation-qa.yml"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install scan tool
+        run: |
+          python -m pip install --disable-pip-version-check "desloppify[full]"
+      - name: Scan only the memory-context-manager Python project, without repairs
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr4-desloppify-evidence"
+          desloppify --lang python scan --path 08_Tooling/agent-memory-context-manager --profile ci --no-badge             > "$RUNNER_TEMP/pr4-desloppify-evidence/scan.log" 2>&1
+          desloppify --lang python status --json             > "$RUNNER_TEMP/pr4-desloppify-evidence/status.json"
+          python -m json.tool "$RUNNER_TEMP/pr4-desloppify-evidence/status.json" > /dev/null
+          # Source-level triage: the overall score mixes inherited package issues.
+          # Keep a bounded source-location report for the reported security item.
+          desloppify --lang python show security > "$RUNNER_TEMP/pr4-desloppify-evidence/security.txt" 2>&1 || true
+          head -n 120 "$RUNNER_TEMP/pr4-desloppify-evidence/security.txt" > "$RUNNER_TEMP/pr4-desloppify-evidence/security-bounded.txt"
+          rm "$RUNNER_TEMP/pr4-desloppify-evidence/security.txt"
+      - name: Upload advisory mechanical scan evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ckr-pr4-desloppify-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/pr4-desloppify-evidence/
+          if-no-files-found: warn
+          retention-days: 14
