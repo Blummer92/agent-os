@@ -662,3 +662,22 @@ def test_read_pinned_rejects_symlink_and_missing_files_even_if_digest_matches(tm
         _read_pinned(link, pin, len(payload))
     with pytest.raises(ValueError):
         _read_pinned(tmp_path / "missing.json", pin, len(payload))
+
+
+@pytest.mark.parametrize("args", [
+    [],
+    ["--snapshot", "/tmp/none", "--approved-receipt-sha256", "0" * 64],
+    ["--request", "/tmp/none", "--approved-receipt-sha256", "0" * 64],
+    ["--request", "/tmp/none", "--snapshot", "/tmp/none"],
+])
+def test_offline_cli_requires_every_input_before_read(args, monkeypatch):
+    # A removed required=True flag must not turn an omitted identity or pin
+    # into a normal scored or 'unscorable' invocation.
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+    monkeypatch.setattr(
+        replay, "_read_pinned",
+        lambda *_a, **_kw: pytest.fail("missing command-line input must not read a file"),
+    )
+    with pytest.raises(SystemExit) as exc:
+        replay.main(args)
+    assert exc.value.code == 2
