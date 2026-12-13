@@ -532,3 +532,24 @@ def test_existing_valid_same_provenance_remains_duplicate(monkeypatch):
     })
     assert decision(result)["verdict"] == "duplicate"
     nonauthorizing(result)
+
+
+def test_dormant_unset_status_lesson_remains_a_blocking_duplicate(monkeypatch):
+    """#4323: an exact copy of a dormant (Status unset) lesson is a duplicate, never novel."""
+    from ckr_v2_fixtures import notion_row
+
+    pending = simulate(monkeypatch)
+    draft = pending["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    dormant = notion_row(
+        993, title=draft["Lesson Learned"], status=None,
+        next_time=draft["What To Do Next Time"], guardrail=draft["Guardrail"],
+        source_link=draft["Source Link"],
+    )
+    result = simulate(monkeypatch, lambda _: {
+        "results": [dormant], "has_more": False, "next_cursor": None,
+    })
+    assert decision(result)["verdict"] == "duplicate"
+    assert decision(result)["matched_lesson_id"] == "LL-993"
+    assert not any(code.startswith("catalogue-") for code in result["reason_codes"])
+    assert result["notion_read_performed"] is True
+    nonauthorizing(result)

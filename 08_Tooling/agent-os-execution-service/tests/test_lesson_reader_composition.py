@@ -656,3 +656,51 @@ def test_duplicate_catalogue_legacy_duplicates_remain_blocking():
     assert bind_existing_lesson_catalogue(lambda _: {
         "results": [first, second], "has_more": False, "next_cursor": None,
     }).inspect() == ([], False, "catalogue-duplicate-identity")
+
+
+def test_duplicate_catalogue_keeps_dormant_lesson_with_unset_status():
+    """#4323: a well-formed empty Status select is a dormant lesson, not a bad row."""
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from agent_memory_context_manager.lesson_activation_bridge import (
+        LessonActivationSkip, normalize_lesson_row,
+    )
+    from ckr_v2_fixtures import lesson
+
+    dormant = lesson(1, status=None)
+    assert dormant["properties"]["Status"] == {"type": "select", "select": None}
+    # Activation is unchanged: a dormant lesson is still never selectable.
+    skipped = normalize_lesson_row(dormant)
+    assert isinstance(skipped, LessonActivationSkip)
+    assert skipped.reason == "ambiguous-status-vocabulary"
+
+    rows, complete, reason = bind_existing_lesson_catalogue(lambda _: {
+        "results": [lesson(2), dormant], "has_more": False, "next_cursor": None,
+    }).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert [row["lesson_id"] for row in rows] == ["LL-2", "LL-1"]
+    assert rows[1]["archived"] is False
+    assert rows[1]["what_to_do_next_time"] and rows[1]["guardrail"]
+
+
+@pytest.mark.parametrize("status", [
+    pytest.param(None, id="property-absent"),
+    pytest.param({"type": "select"}, id="select-key-absent"),
+    pytest.param({"type": "status", "status": None}, id="unset-wrong-type"),
+    pytest.param({"type": "select", "select": {"name": "Draft"}}, id="unknown-option"),
+    pytest.param({"type": "select", "select": {"name": " "}}, id="blank-option"),
+    pytest.param({"type": "select", "select": "Applied"}, id="non-mapping-value"),
+    pytest.param({"type": "rich_text", "rich_text": []}, id="wrong-type"),
+])
+def test_duplicate_catalogue_still_rejects_malformed_status(status):
+    """Only the exact unset-select shape is tolerated; other Status shapes still block."""
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    from ckr_v2_fixtures import lesson
+
+    row = lesson(1)
+    if status is None:
+        row["properties"].pop("Status")
+    else:
+        row["properties"]["Status"] = status
+    assert bind_existing_lesson_catalogue(lambda _: {
+        "results": [lesson(2), row], "has_more": False, "next_cursor": None,
+    }).inspect() == ([], False, "catalogue-row-unusable")
