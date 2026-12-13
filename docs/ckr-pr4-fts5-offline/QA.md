@@ -55,3 +55,16 @@ The standalone CI run does **not** mutate production CKR6, Notion readers, statu
 - **Desloppify**: the hosted scan was package-wide and CI-profile skipped duplicate detection; **91.0 mechanical objective**, **22.7 combined/strict due to unassessed subjective categories**. The 85 warnings include preexisting modules; no credible file/span-level disposition or safe fixture deletion exists from the downloaded summary alone. Keep the security item open for bounded source inspection.
 
 **Scope and disposition:** only the feature-owned offline scorer, its tests, and this QA ledger were changed in PR #4320. No production CKR2/CKR6 module, Notion writer, existing #4026 replay or workflow, protected state, or permissions were modified. A new independent exact-head mutation run and #4054 blinded relevance evaluation remain required before Ready.
+
+## Follow-up survivor and fail-closed repairs (2026-12-13)
+
+The next bounded inspection reviewed the source diffs in the hosted `mutmut 3.10` report `16658124440` (source SHA `d9d4ef9`). Reported survivors were not treated as production defects without reproduction. Many sampled survivors only alter exception text or argparse help labels; these do not change the supported offline-selection contract.
+
+| ID | Finding and reproduction | Repair / status |
+|---|---|---|
+| FTS-M08 | P1 defensive boundary: `compare_frozen_snapshot` checked canonical manual review and explicit incomplete diagnostics but not `UNAVAILABLE_SAFE_FALLBACK`. A canonical read failure or fallback with no explicit `incomplete_reason_code` could produce a scored shadow. | **FIXED** in offline `lesson_fts5_replay`: explicit refusal `canonical-unavailable` preserving authoritative baseline status/IDs; regression forces a true canonical fallback and asserts no SQLite use or lexical output. No production selector changes. |
+| FTS-M09 | P2 off-by-one input safety: mutations of `_read_pinned` changed bounded read `limit + 1` to `limit - 1`, removed bounds, or rejected exact-size inputs. | **TEST STRENGTHENED**: exact-size successful read, one-byte-over-budget denial, wrong digest, symlink and missing file denials. Evidence guards bounded parsing independently from receipt pagination. |
+| FTS-M10 | P2 CLI admission: mutations made `--request`, `--snapshot`, and receipt pin optional while retaining an incidental success path. | **TEST STRENGTHENED**: missing each required argument must fail via `argparse` before file access, independently of canonical operation parsing. |
+| FTS-M11 | P1 remaining mutants: 166 survivors on the **old source** include changed diagnostic/help literals and substantive logic toggles not all reviewed. | **OPEN**: obtain a new exact-source mutmut run with CLI coverage; for each source-changing survivor assess contract impact, not the cosmetic string-mutant count. Do not mark resolved from these few fixes. |
+
+**Current evidence boundary:** this entry describes source/test fixes on the PR-4 branch beyond the prior tested commit. No exact-final-head full mutmut verdict, no approved private capture, no blinded #4054 applicability labels, and no CKR6 gate authorization are claimed. Both PRs remain Draft, with QA PR #4321 marked NEVER MERGE.
