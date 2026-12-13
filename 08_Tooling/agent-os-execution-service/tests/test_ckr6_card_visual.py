@@ -234,3 +234,24 @@ def test_visual_rendering_failure_preserves_two_line_machine_receipt(monkeypatch
         source, request_comment_id=777, presentation_card=True,
     )
     assert actual == old
+
+
+def test_selected_lesson_without_verified_notion_source_explains_readback_requirement():
+    card = _card(("target-path-match",), projection=_projection(with_sources=False))
+    assert "Original lesson link was not verified" in card
+    assert "**Lesson source:** Original Notion link was not verified in this result." in card
+    assert "trusted selected-row readback is required" in card
+    assert "[Lesson LL-53 · Notion]" not in card
+
+
+def test_verified_notion_source_does_not_show_missing_source_warning():
+    card = _card(("target-path-match",), projection=_projection())
+    assert "[Lesson LL-53 · Notion]" in card
+    assert "**Lesson source:** Original Notion link was not verified" not in card
+
+
+def test_selected_lesson_without_card_projection_does_not_imply_link_is_verified():
+    card = _card(("target-path-match",))
+    assert "**Lesson source:** Original Notion link was not verified in this result." in card
+    assert "[Lesson LL-53 · Notion]" not in card
+
