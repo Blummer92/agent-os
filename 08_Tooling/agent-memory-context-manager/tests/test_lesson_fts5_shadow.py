@@ -890,3 +890,82 @@ def test_frozen_snapshot_row_count_must_be_exact_int_not_equivalent_bool(
         "unscorable", "snapshot-evidence-invalid-or-incomplete",
     )
     assert rejected.baseline_ids == rejected.shadow_ids == ()
+
+
+def test_frozen_replay_accepts_exact_page_size_without_truncation(tmp_path):
+    """The 100-row provider page boundary is inclusive in replay, not 99."""
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request(library_hints=("sqlite",))
+    page = {
+        "results": [_notion_row(1, "sqlite") for _ in range(replay.SNAPSHOT_PAGE_SIZE)],
+        "has_more": False,
+        "next_cursor": None,
+    }
+    pin = _capture(tmp_path, req, [page])
+    accepted = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=pin,
+    )
+    assert accepted.state == "scored"
+    assert accepted.baseline_status == "sufficient"
+    assert accepted.baseline_ids == ("LL-1",)
+
+
+def test_index_join_separators_cannot_inject_query_tokens():
+    """Two approved cases/keywords must not add synthetic searchable words."""
+    req = CodingKnowledgeRequest(
+        task_reference="Opaque", capability_keywords=("xx",),
+        specialized_knowledge_required=True,
+    )
+    row = replace(
+        _row(1, "Routine configuration", cases=(
+            "Apply when alpha", "Use for beta",
+        )), keywords=("kappa", "lambda"),
+    )
+    result = shadow.compare_fts5_shadow(req, (row,), snapshot_complete=True)
+    assert result.state == "scored"
+    assert not result.lexical_hit_ids
+    assert not result.unqualified_lexical_leads
+
+
+def test_empty_corpus_uses_canonical_independent_assessment(tmp_path):
+    """The replay must preserve the canonical completed-read not-needed result."""
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = CodingKnowledgeRequest(
+        task_reference="Opaque", capability_keywords=("no-such-lesson",),
+        specialized_knowledge_required=True,
+    )
+    pin = _capture(tmp_path, req, [{
+        "results": [], "has_more": False, "next_cursor": None,
+    }])
+    report = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=pin,
+    )
+    assert report.state == "scored"
+    assert report.baseline_status == "not-needed"
+    assert report.baseline_ids == report.shadow_ids == ()
+
+
+def test_offline_cli_rejects_malformed_envelope_with_finite_receipt(
+    tmp_path, capsys,
+):
+    """A structurally invalid request must not become a scored CLI report."""
+    import json
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    request_file = tmp_path / "request.json"
+    request_file.write_text('{"operation":"unapproved-task"}', encoding="utf-8")
+    code = replay.main([
+        "--request", str(request_file),
+        "--snapshot", str(tmp_path),
+        "--approved-receipt-sha256", "0" * 64,
+    ])
+    report = json.loads(capsys.readouterr().out)
+    assert code == 2
+    assert report["mode"] == "offline-observation-only"
+    assert (report["state"], report["reason"]) == (
+        "unscorable", "offline-request-invalid",
+    )
+    assert report["baseline_ids"] == []
+    assert report["shadow_ids"] == []
