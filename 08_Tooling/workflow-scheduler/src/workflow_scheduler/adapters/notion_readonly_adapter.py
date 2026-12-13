@@ -348,6 +348,18 @@ class NotionReadOnlyAdapter(TaskAdapter):
             last = self._post_query_data_source(
                 data_source_id, request_body, filter_properties
             )
+            # Explicit provider completion is authoritative when present.
+            # The aggregated response deliberately does not expose provider
+            # metadata, so reject a non-complete page before discarding it.
+            # Legacy Notion responses without this optional field retain the
+            # canonical cursor/has_more validation below.
+            if "request_status" in last:
+                request_status = last["request_status"]
+                if (type(request_status) is not dict
+                        or request_status.get("type") != "complete"):
+                    raise NotionReadOnlyAdapterError(
+                        "Notion API snapshot response is incomplete"
+                    )
             page_results = self._require_results(last)
             if len(page_results) > _MAX_RESULTS:
                 raise NotionReadOnlyAdapterError(
