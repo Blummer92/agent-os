@@ -408,7 +408,12 @@ def test_unavailable_optional_compare_does_not_invalidate_source_evidence(monkey
     def refuse(*_args):
         raise evidence.DeliveryRefused("PRIVATE_SOURCE_DETAIL")
     monkeypatch.setattr(evidence, "resolve_guidance", refuse)
-    projected = evidence.build_projection({}, None, request, result, Unavailable(), object())
+    with pytest.raises(evidence.DeliveryRefused, match="PRIVATE_SOURCE_DETAIL"):
+        evidence.build_projection({}, None, request, result, Unavailable(), object())
+    projected = evidence.build_projection(
+        {}, None, request, result, Unavailable(), object(),
+        allow_unverified_rows=True,
+    )
     assert projected["sources"] == {}
     assert projected["source_status"] == {"LL-15": "selection-row-unverified"}
     assert "PRIVATE_" not in str(projected)
