@@ -196,7 +196,7 @@ def _public_match_basis(request, candidate) -> dict | None:
         return None
     for index, shared in observation.evidence:
         tokens = tuple(sorted(set(shared)))
-        if (not 2 <= len(tokens) <= 4
+        if (len(tokens) < 2
                 or any(type(token) is not str or _PUBLIC_TOKEN.fullmatch(token) is None
                        for token in tokens)):
             continue
@@ -204,7 +204,7 @@ def _public_match_basis(request, candidate) -> dict | None:
             if (type(hint) is not str or _PUBLIC_HINT.fullmatch(hint) is None
                     or not set(tokens) <= set(re.findall(r"[a-z0-9_-]+", hint.lower()))):
                 continue
-            return {"case": index + 1, "hint": hint, "tokens": list(tokens)}
+            return {"case": index + 1, "hint": hint, "tokens": list(tokens[:4])}
     return None
 
 
@@ -418,7 +418,7 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
             lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
         else:
             reason = projection.get("source_status", {}).get(lesson, "verification-unavailable")
-            lines.append(f"- `{lesson}` · Original Notion link not verified ({reason}).")
+            lines.append(f"- `{lesson}` · Original lesson link was not verified ({reason}).")
         if github:
             links = []
             for url in github:
@@ -447,11 +447,29 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     return lines
 
 
+def _report_only_parent_context(pr_link, issue: int | None) -> int | None:
+    """Reconcile non-closing linkage for display only, never gate authority."""
+    from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
+    from scripts.agent_os_issue_acceptance.parse_pr import report_only_issue_number
+
+    canonical = report_only_issue_number(pr_link)
+    if canonical is not None:
+        return canonical
+    if issue is None:
+        return None
+    bare = pr_link.bare_references
+    if (pr_link.status == LinkedIssueParseStatus.MANUAL_REVIEW
+            and not pr_link.explicit_candidates and bool(bare)
+            and all(ref.issue_number == issue and ref.repository is None
+                    and ref.keyword is None for ref in bare)):
+        return issue
+    return None
+
+
 def build_issue_scope_projection(event, envelope, github) -> dict | None:
     """Read a verified current PR, linked issue, and optional public scope."""
     from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _pr_parent_issue, _target_pr_numbers
-    from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result, report_only_issue_number
-    from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
+    from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result
     from .ckr6_production.github_transport import bind_live_pull_request
 
     prs = _target_pr_numbers(envelope.task_reference)
@@ -467,17 +485,7 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
     # Keep the gate's parent claim and the canonical PR parser independent.
     issue = _pr_parent_issue(pull, pr)
     pr_link = parse_linked_issue_result(pull.get("body") or "", pull.get("title") or "")
-    canonical = report_only_issue_number(pr_link)
-    # Part-of is an authenticated, non-closing parent in the CKR6 gate.
-    # Its bare-reference representation in the independent parser may be
-    # used for *display context only* when every reference agrees.
-    if canonical is None and issue is not None:
-        bare = pr_link.bare_references
-        if (pr_link.status == LinkedIssueParseStatus.MANUAL_REVIEW
-                and not pr_link.explicit_candidates and bool(bare)
-                and all(ref.issue_number == issue and ref.repository is None
-                        and ref.keyword is None for ref in bare)):
-            canonical = issue
+    canonical = _report_only_parent_context(pr_link, issue)
     if (issue is None or canonical != issue
             or (not pr_thread and envelope.issue_number != issue)):
         return None
