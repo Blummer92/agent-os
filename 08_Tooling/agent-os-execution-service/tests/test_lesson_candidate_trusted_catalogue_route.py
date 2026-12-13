@@ -182,3 +182,45 @@ def test_malformed_archive_marker_refuses_trusted_completeness():
     assert bind_existing_lesson_catalogue(
         lambda _query: {"results": [row], "has_more": False, "next_cursor": None}
     )() == ([], False)
+
+
+def test_candidate_exposes_safe_catalogue_failure_reason_without_grant(monkeypatch):
+    private = "secret-provider-message-opaque-cursor-and-page-id"
+
+    def unavailable(_query):
+        raise LessonReadUnavailableError(private)
+
+    from agent_os_execution_service.lesson_reader_composition import LessonReadUnavailableError
+
+    result = simulate(monkeypatch, unavailable)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is True
+    assert "catalogue-provider-unavailable" in result["reason_codes"]
+    assert decision(result)["verdict"] == "human-review"
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    assert private not in repr(result)
+    nonauthorizing(result)
+
+
+def test_candidate_reports_incomplete_catalogue_without_unsafe_cursor(monkeypatch):
+    private = "opaque-secret-cursor"
+
+    def incomplete(_query):
+        return {"results": [], "has_more": True, "next_cursor": private}
+
+    result = simulate(monkeypatch, incomplete)
+    assert result["reason_codes"][-1] == "catalogue-pagination-incomplete"
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    assert private not in repr(result)
+    nonauthorizing(result)
+
+
+def test_complete_candidate_has_no_catalogue_error_code(monkeypatch):
+    result = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": False, "next_cursor": None},
+    )
+    assert result["status"] == "reusable-new"
+    assert all(not reason.startswith("catalogue-") for reason in result["reason_codes"])
+    assert decision(result)["verdict"] == "no-lexical-match"
+    nonauthorizing(result)
