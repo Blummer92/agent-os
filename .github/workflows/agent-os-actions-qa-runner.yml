@@ -17,6 +17,9 @@ on:
       - "tests/test_agent_os_command_reconciliation.py"
       - "scripts/agent_os_notion_lessons_write/sanitize_receipt.py"
       - "tests/test_workflow_hardening_contract.py"
+      - "scripts/agent_os_trusted_status_publisher.py"
+      - "tests/test_agent_os_trusted_status_publisher.py"
+      - "tests/test_agent_os_trusted_status_publisher_negative_controls.py"
       - "08_Tooling/workflow-scheduler/**"
       - "scripts/agent_os_actions_qa_evidence.py"
   workflow_dispatch:
@@ -60,6 +63,9 @@ jobs:
       - name: Independent workflow hardening regression checks
         run: |
           python -m pytest -q tests/test_workflow_hardening_contract.py tests/agent_os_notion_lessons_write/test_summary_step.py tests/test_agent_os_command_journal.py tests/test_agent_os_command_reconciliation.py tests/test_agent_os_command_reconciliation_live.py
+      - name: Trusted pilot provider-boundary regression tests
+        run: |
+          python -m pytest -q tests/test_agent_os_trusted_status_publisher.py tests/test_agent_os_trusted_status_publisher_negative_controls.py
       - name: Adversarial evidence-parser regression tests
         run: |
           python -m pytest -q tests/test_agent_os_actions_qa_evidence.py
