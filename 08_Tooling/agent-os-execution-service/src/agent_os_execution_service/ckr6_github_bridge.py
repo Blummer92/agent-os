@@ -1318,6 +1318,8 @@ def _card_result_body(
         from .ckr6_card_evidence import validate_projection
 
         validate_projection(projection, payload)
+        if v5 != ("readback" in projection):
+            raise ValueError("CKR6 card version does not match its evidence")
         data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     return (
@@ -1416,8 +1418,17 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
-    if is_card and _card_result_body(payload, serialized, projection=projection, v5=is_v5) != body:
-        raise ValueError("CKR6 result card does not match its canonical payload")
+    if is_card:
+        if is_v5 and (projection is None or "readback" not in projection):
+            raise ValueError("CKR6 v5 card requires source-only evidence")
+        if not is_v5 and isinstance(projection, dict) and "readback" in projection:
+            raise ValueError("CKR6 v4 card cannot carry v5 source evidence")
+        # The presentation must be the exact canonical rendering for its wire
+        # version. This rejects changed visible labels as well as tampered
+        # evidence, without changing the original v4 bytes.
+        expected = _card_result_body(payload, serialized, projection=projection, v5=is_v5)
+        if expected != body:
+            raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
 
