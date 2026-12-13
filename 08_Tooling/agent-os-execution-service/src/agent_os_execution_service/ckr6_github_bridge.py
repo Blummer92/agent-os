@@ -918,6 +918,7 @@ def _receipt_comment_fetch():
 def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
     key = "lesson_proposal" if envelope.operation == "lesson-candidate" else "revision_proposal"
     read_performed = False
+    catalogue_diagnostic = None
     try:
         detail = envelope.detail
         if detail is None:
@@ -927,13 +928,21 @@ def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
             catalogue = bind_existing_lesson_catalogue(reader) if reader is not None else None
 
             def trusted_existing() -> tuple[list[dict], bool]:
-                nonlocal read_performed
+                nonlocal read_performed, catalogue_diagnostic
                 if catalogue is None:
+                    catalogue_diagnostic = "catalogue-reader-unbound"
                     return [], False
                 read_performed = True
-                return catalogue()
+                rows, complete, diagnostic = catalogue.inspect()
+                if not complete:
+                    catalogue_diagnostic = diagnostic
+                return rows, complete
 
             outcome = capture_lesson_candidate(detail, read_trusted_existing=trusted_existing)
+            if catalogue_diagnostic is not None:
+                # The only extra public evidence is a finite, content-free code.
+                # Never mistake this failed read for an accepted duplicate review.
+                outcome["reason_codes"] = [*outcome["reason_codes"], catalogue_diagnostic]
         else:
             outcome = propose_lesson_refinement(detail, reader, fetch_comment=_receipt_comment_fetch())
     except (TypeError, ValueError) as exc:
