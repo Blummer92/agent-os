@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hmac
 import re
 from collections.abc import Mapping
 from dataclasses import replace
@@ -261,36 +262,136 @@ def _valid_anchor(anchor: object) -> bool:
     )
 
 
+_SOURCE_STATUS = frozenset({
+    "verified", "url-unavailable", "reader-unavailable", "read-failed",
+    "revision-mismatch", "digest-mismatch", "record-invalid",
+    "lesson-not-eligible",
+})
+
+
+def source_only_allowed(event, envelope) -> bool:
+    """Only a genuine issue without an asserted PR/head admits this fallback."""
+    from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _target_pr_numbers
+
+    issue = event.get("issue") if isinstance(event, Mapping) else None
+    task = getattr(envelope, "task_reference", None)
+    return (
+        isinstance(issue, Mapping)
+        and type(issue.get("number")) is int
+        and issue["number"] == getattr(envelope, "issue_number", None)
+        and "pull_request" not in issue
+        and getattr(envelope, "target_kind", None) == "issue"
+        and type(task) is str
+        and not _target_pr_numbers(task)
+        and _HEAD_REFERENCE_RE.search(task) is None
+    )
+
+
+def _result_identity_hash(payload: Mapping[str, object]) -> str:
+    from .ckr6_github_bridge import _canonical_result_json
+
+    canonical = _canonical_result_json({
+        k: v for k, v in payload.items() if k != "request_comment_id"
+    })
+    return sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _source_message(projection: dict) -> bytes:
+    from .ckr6_github_bridge import _canonical_result_json
+
+    return _canonical_result_json({
+        k: v for k, v in projection.items() if k != "producer_mac"
+    }).encode("utf-8")
+
+
+def seal_source_projection(projection: dict, payload: Mapping[str, object], token: str) -> dict:
+    """Bind the protected producer's selected-row observations to one result.
+
+    A token MAC is a same-job handoff check, not proof of Notion viewer access
+    or a substitute for a trusted GitHub producer and workflow.
+    """
+    if type(token) is not str or not token:
+        raise ValueError("CKR6 source evidence signer is unavailable")
+    if type(projection) is not dict or set(projection) != {
+        "issue", "request", "sources", "readback",
+    }:
+        raise ValueError("CKR6 source evidence cannot be sealed")
+    value = {**projection, "result_sha256": _result_identity_hash(payload)}
+    value["producer_mac"] = hmac.new(
+        token.encode("utf-8"), _source_message(value), sha256,
+    ).hexdigest()
+    validate_projection(value, payload)
+    return value
+
+
+def verify_source_projection(
+    projection: dict, payload: Mapping[str, object], token: str,
+) -> bool:
+    """Verify same-job origin and exact machine-result byte identity."""
+    if type(token) is not str or not token:
+        return False
+    try:
+        validate_projection(projection, payload)
+    except (TypeError, ValueError, KeyError):
+        return False
+    expected = hmac.new(
+        token.encode("utf-8"), _source_message(projection), sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, projection["producer_mac"])
+
+
+def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
+    selected = payload.get("selected_lesson_ids")
+    rows = payload.get("selected_lessons")
+    statuses = value["readback"]
+    sources = value["sources"]
+    if (
+        payload.get("operation") not in ("issue-start", "failed-repair")
+        or payload.get("status") != "sufficient"
+        or not isinstance(selected, list) or not 1 <= len(selected) <= 20
+        or len(set(selected)) != len(selected)
+        or not isinstance(rows, list)
+        or tuple(x.get("lesson_id") if type(x) is dict else None for x in rows) != tuple(selected)
+        or type(statuses) is not dict or set(statuses) != set(selected)
+        or type(sources) is not dict or len(sources) > _MAX_SOURCE_LESSONS
+        or not _positive(value["issue"])
+        or value["issue"] != payload.get("issue_number")
+        or not _positive(value["request"])
+        or value["request"] != payload.get("request_comment_id")
+        or type(value["result_sha256"]) is not str
+        or re.fullmatch(r"[0-9a-f]{64}", value["result_sha256"]) is None
+        or value["result_sha256"] != _result_identity_hash(payload)
+        or type(value["producer_mac"]) is not str
+        or re.fullmatch(r"[0-9a-f]{64}", value["producer_mac"]) is None
+    ):
+        raise ValueError("CKR6 source-only evidence is invalid")
+    for lesson, status in statuses.items():
+        if type(lesson) is not str or _LESSON.fullmatch(lesson) is None or status not in _SOURCE_STATUS:
+            raise ValueError("CKR6 source-only readback status is invalid")
+        urls = sources.get(lesson, [])
+        if (
+            type(urls) is not list or len(urls) > 3 or len(urls) != len(set(urls))
+            or any(
+                type(url) is not str or (
+                    _PUBLIC_NOTION.fullmatch(url) is None
+                    and _PUBLIC_SOURCE.fullmatch(url) is None
+                ) for url in urls
+            )
+        ):
+            raise ValueError("CKR6 source-only link is invalid")
+        notion_count = sum(bool(_PUBLIC_NOTION.fullmatch(url)) for url in urls)
+        if (status == "verified" and notion_count != 1) or (status != "verified" and notion_count):
+            raise ValueError("CKR6 source-only verification contradicts its links")
+    return value
+
+
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
-    # The protected producer can verify source pages even if no PR/head card
-    # projection is possible. This distinct schema cannot carry code anchors,
-    # an inferred PR identity, private text, or a current-head claim.
-    if type(value) is dict and set(value) == {"issue", "request", "sources"}:
-        if (
-            not _positive(value["issue"])
-            or value["issue"] != payload.get("issue_number")
-            or not _positive(value["request"])
-            or value["request"] != payload.get("request_comment_id")
-            or payload.get("operation") not in ("issue-start", "failed-repair")
-            or payload.get("status") != "sufficient"
-            or type(value["sources"]) is not dict
-            or len(value["sources"]) > _MAX_SOURCE_LESSONS
-            or type(payload.get("selected_lesson_ids")) is not list
-        ):
-            raise ValueError("CKR6 links-only evidence is invalid")
-        for lesson, sources in value["sources"].items():
-            if (
-                type(lesson) is not str or _LESSON.fullmatch(lesson) is None
-                or lesson not in payload["selected_lesson_ids"]
-                or type(sources) is not list or not 1 <= len(sources) <= 3
-                or len(set(sources)) != len(sources)
-                or any(type(url) is not str or
-                       (_PUBLIC_SOURCE.fullmatch(url) is None and _PUBLIC_NOTION.fullmatch(url) is None)
-                       for url in sources)
-            ):
-                raise ValueError("CKR6 links-only lesson source is invalid")
-        return value
+    # Explicit v5 source-only schema. The historical v4 schema remains exact.
+    if type(value) is dict and set(value) == {
+        "issue", "request", "sources", "readback", "result_sha256", "producer_mac",
+    }:
+        return _validate_source_only(value, payload)
     if (
         type(value) is not dict
         or set(value) not in (
@@ -353,10 +454,10 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     issue = projection["issue"]
     issue_url = f"{base}/issues/{issue}"
     if "pr" not in projection:
-        lines = ["**Lesson sources:** Verified against selected Notion rows at readback time. "
+        lines = ["**Lesson sources:** Verified links are shown only where the selected-row check succeeded. "
                  "No PR/head or changed-code match was verified by this projection."]
         rendered = {issue_url}
-        lines.append(f"[Issue or PR #{issue}]({issue_url})")
+        lines.append(f"[Issue #{issue}]({issue_url})")
     else:
         head = projection["head"]
         pr = projection["pr"]
@@ -372,7 +473,17 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
         if notion:
             lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
         else:
-            lines.append(f"- `{lesson}` · Original lesson link was not verified.")
+            status = projection.get("readback", {}).get(lesson)
+            descriptions = {
+                "url-unavailable": "The original Notion URL was not verified.",
+                "reader-unavailable": "The trusted selected-row reader was unavailable.",
+                "read-failed": "The selected-row read failed or was incomplete.",
+                "revision-mismatch": "The lesson revision changed since selection.",
+                "digest-mismatch": "The selected lesson guidance digest changed.",
+                "record-invalid": "The selected lesson record was missing or invalid.",
+                "lesson-not-eligible": "The selected lesson is no longer eligible.",
+            }
+            lines.append(f"- `{lesson}` · {descriptions.get(status, 'Original lesson link was not verified.')}")
         if github:
             links = []
             for url in github:
@@ -512,26 +623,20 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
 
 def build_projection(event, envelope, request, result, github, reader):
     """Read selected sources through CKR11; add code evidence only when verified."""
-    try:
-        subject = build_issue_scope_projection(event, envelope, github)
-    except (ValueError, TypeError, KeyError, RuntimeError) as exc:
-        # A stale or inconsistent claimed PR/head is not an ordinary
-        # no-PR request. Preserve the existing fail-closed boundary.
-        raise
+    subject = build_issue_scope_projection(event, envelope, github)
     if result.get("status") != "sufficient":
         return subject
     # Only a request with no PR/head claim may use source-only evidence.
     # A claimed PR that cannot be verified is not permission to bypass the
     # existing exact-head provenance boundary.
-    if subject is None:
-        from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _target_pr_numbers
-        if (_target_pr_numbers(envelope.task_reference)
-                or _HEAD_REFERENCE_RE.search(envelope.task_reference)):
-            return None
+    if subject is None and not source_only_allowed(event, envelope):
+        return None
     projection = subject if subject is not None else {
         "issue": envelope.issue_number,
         "request": event["comment"]["id"],
         "sources": {},
+        "readback": {item.lesson_id: "reader-unavailable"
+                     for item in selection_from_verified_result(result)},
     }
     if reader is None:
         return projection
@@ -542,23 +647,34 @@ def build_projection(event, envelope, request, result, github, reader):
     for item in selection:
         try:
             rows = fetch(item.lesson_id)
-            # Requires exact identity, revision, current status, and guidance
-            # digest from the already-selected trusted CKR6 result.
+            # Exact selection identity, source revision and guidance digest.
             resolve_guidance((item,), lambda _: rows)
             lesson = validate_selected_lesson_rows(item.lesson_id, rows)
-        except DeliveryRefused as exc:
-            # Stale guidance must never be silently converted into a usable
-            # source link. Preserve the original exact-revision refusal.
-            if str(exc) == "stale-lesson-revision" and subject is not None:
+        except (DeliveryRefused, LessonReadUnavailableError) as exc:
+            if subject is not None:
+                # The canonical full PR projection keeps its prior refusal.
                 raise
-            continue
-        except LessonReadUnavailableError:
-            # A missing or malformed row is not positive source evidence.
+            reason = str(exc)
+            projection["readback"][item.lesson_id] = {
+                "stale-lesson-revision": "revision-mismatch",
+                "guidance-digest-mismatch": "digest-mismatch",
+                "lesson-not-eligible": "lesson-not-eligible",
+                "unverifiable-lesson-source": "lesson-not-eligible",
+                "guidance-missing": "record-invalid",
+                "selected-lesson-nonunique": "record-invalid",
+                "conflicting-lesson-records": "record-invalid",
+            }.get(reason, "read-failed")
             continue
         if lesson is None:
+            if subject is None:
+                projection["readback"][item.lesson_id] = "record-invalid"
             continue
         lessons[item.lesson_id] = lesson
         original = _original_notion_link(rows)
+        if subject is None:
+            projection["readback"][item.lesson_id] = (
+                "verified" if original else "url-unavailable"
+            )
         sources = ([original] if original else []) + list(dict.fromkeys(
             url for url in lesson.canonical_github_refs if _PUBLIC_SOURCE.fullmatch(url)
         ))[:2]
@@ -624,9 +740,10 @@ def projection_is_current(event, envelope, projection, github) -> bool:
     # Source-only evidence has no PR/head claim to revalidate. Its request
     # identity is checked again after parsing the trusted owner-authored event;
     # the links themselves are selection-time observations, not live proof.
-    if type(projection) is dict and set(projection) == {"issue", "request", "sources"}:
-        return (projection["issue"] == envelope.issue_number
-                and projection["request"] == event["comment"]["id"])
+    if type(projection) is dict and "readback" in projection:
+        return (source_only_allowed(event, envelope)
+                and projection.get("issue") == envelope.issue_number
+                and projection.get("request") == event["comment"]["id"])
     # Re-check the exact head and the complete GitHub blob/compare proof just
     # before posting. The ephemeral presentation file is never an authority.
     if type(projection) is not dict or type(projection.get("anchors")) is not list:
