@@ -51,3 +51,19 @@ def test_pr4_cli_replays_canonical_snapshot_with_real_fts5(tmp_path, capsys):
     assert denied["state"] == "unscorable"
     assert denied["reason"] == "snapshot-evidence-invalid-or-incomplete"
     assert denied["baseline_ids"] == denied["shadow_ids"] == []
+
+
+def test_pr4_cli_malformed_envelope_is_bounded_not_scored(tmp_path, capsys):
+    """The real execution-service parser rejects invalid requests without scoring."""
+    request_file = tmp_path / "request.json"
+    request_file.write_text('{"operation":"unapproved-task"}', encoding="utf-8")
+    assert main([
+        "--request", str(request_file), "--snapshot", str(tmp_path),
+        "--approved-receipt-sha256", "0" * 64,
+    ]) == 2
+    report = json.loads(capsys.readouterr().out)
+    assert report["mode"] == "offline-observation-only"
+    assert (report["state"], report["reason"]) == (
+        "unscorable", "offline-request-invalid",
+    )
+    assert report["baseline_ids"] == report["shadow_ids"] == []
