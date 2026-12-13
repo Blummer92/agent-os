@@ -1255,6 +1255,16 @@ def _admission_card(
     proposal = []
     locations = render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None else []
     issue_context = render_issue_scope(GITHUB_REPOSITORY, projection) if projection is not None else []
+    # A canonical selection receipt does not contain the private Notion page URL.
+    # The separate verified selected-row read is optional and may fail closed.
+    # Do not let a missing presentation projection masquerade as a no-match.
+    source_status = (
+        "**Lesson source:** Original Notion link was not verified in this result. "
+        "The selected lesson ID is not a Notion URL; a trusted selected-row "
+        "readback is required."
+        if ids and not any("· Notion](" in line for line in locations)
+        else None
+    )
     if not ids:
         title, explanation, complete_no_match = _no_selection_display(payload)
         lesson_lines = [explanation]
@@ -1285,6 +1295,7 @@ def _admission_card(
         "<details>", "<summary>🔗 Evidence and source links</summary>", "",
         f"**CKR6 request:** {request}", "",
         *context[:4], *([""] + locations if locations else []),
+        *(["", source_status] if source_status else []),
         *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
