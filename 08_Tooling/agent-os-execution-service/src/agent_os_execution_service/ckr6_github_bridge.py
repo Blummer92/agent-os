@@ -1103,7 +1103,7 @@ def _result_card(
         request = f"[Request #{request_id}](#issuecomment-{request_id})"
         if projection is not None:
             number = payload["issue_number"]
-            kind = "pull" if number == projection["pr"] else "issues"
+            kind = "pull" if number == projection.get("pr") else "issues"
             request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
     if payload.get("operation") in ("issue-start", "failed-repair"):
         return _admission_card(payload, title=title, ids=ids, request=request, projection=projection)
