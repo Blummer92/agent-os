@@ -2196,7 +2196,8 @@ def main() -> int:
                     trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
                     validate_projection(projection, trusted_payload)
                     if "readback" in projection and not (
-                        source_only_allowed(event, envelope)
+                        os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                        and source_only_allowed(event, envelope)
                         and verify_source_projection(projection, trusted_payload, token)
                     ):
                         raise ValueError("CKR6 source-only producer proof invalid")
@@ -2262,6 +2263,8 @@ def main() -> int:
             if projection is not None:
                 trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
                 if "readback" in projection:
+                    if os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
+                        raise ValueError("CKR6 v5 source presentation is not enabled")
                     projection = seal_source_projection(projection, trusted_payload, token)
                 validate_projection(projection, trusted_payload)
                 Path(args.card_evidence).write_text(_canonical_result_json(projection), encoding="utf-8")
