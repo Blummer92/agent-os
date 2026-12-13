@@ -1,4 +1,5 @@
 """Synthetic controls: the CKR11 orchestrator, not this script, owns cursors."""
+import ast
 import importlib.util
 import json
 import os
@@ -18,6 +19,25 @@ spec = importlib.util.spec_from_file_location(
 )
 subject = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(subject)
+
+
+class ImportBoundaryTests(unittest.TestCase):
+    def test_private_script_uses_composition_not_direct_scheduler_import(self):
+        """The focused suite must catch the #4322 packaging regression."""
+        tree = ast.parse(Path(subject.__file__).read_text(encoding="utf-8"))
+        direct = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                direct.extend(
+                    alias.name for alias in node.names
+                    if alias.name == "workflow_scheduler"
+                    or alias.name.startswith("workflow_scheduler.")
+                )
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                module = node.module or ""
+                if module == "workflow_scheduler" or module.startswith("workflow_scheduler."):
+                    direct.append(module)
+        self.assertEqual(direct, [])
 
 
 class CaptureTests(unittest.TestCase):
