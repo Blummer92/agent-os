@@ -226,13 +226,16 @@ def capture(args, checkout: Path, request: object) -> int:
     # No dependency on the disposable one-time #4026 harness or its limits.
     from agent_os_execution_service import lesson_reader_composition as composition
     _require_pinned_module(composition, checkout)
-    from workflow_scheduler.adapters import notion_readonly_adapter as notion
-    _require_pinned_module(notion, checkout)
-    # The adapter alone sees the provider's optional request_status before
-    # resolve_lesson_read_route() projects it away. Refuse any non-complete
-    # status at this boundary; never treat a terminal cursor as an override.
-    adapter = _provider_complete_adapter(notion.NotionReadOnlyAdapter,
-                                          notion.NotionReadOnlyAdapterError)
+    # Reuse the adapter types already bound by the canonical composition layer.
+    # scripts/** must not import workflow_scheduler directly (#752/#912).
+    # Also pin the actual transitive adapter origins, not only composition.
+    adapter_type = composition.NotionReadOnlyAdapter
+    error_type = composition.NotionReadOnlyAdapterError
+    for exposed_type in (adapter_type, error_type):
+        _require_pinned_module(sys.modules.get(exposed_type.__module__), checkout)
+    # Guard the provider's optional request_status before the canonical route
+    # projects it away; a terminal cursor never overrides an incomplete status.
+    adapter = _provider_complete_adapter(adapter_type, error_type)
     route = composition.resolve_lesson_read_route(adapter=adapter)
     if route.execute_read is None:
         raise Refusal("canonical-reader-unavailable")
