@@ -377,3 +377,42 @@ def test_candidate_card_never_echoes_unknown_provider_reason(monkeypatch):
     assert injected not in card and "onerror" not in card
     assert "private-cursor" not in card
 
+
+def test_catalogue_diagnostic_card_requires_real_incomplete_duplicate_review(monkeypatch):
+    # Presentation must not turn a complete review into an incomplete one
+    # merely because an upstream or malformed receipt contains a diagnostic.
+    complete = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": False, "next_cursor": None},
+    )
+    assert decision(complete)["verdict"] == "no-lexical-match"
+    complete["reason_codes"].append("catalogue-row-unusable")
+    card = bridge._result_card({**complete, "request_comment_id": 4324003})
+    assert "**Catalogue diagnostic:**" not in card
+    assert "**Duplicate review:** Catalogue incomplete." not in card
+
+    incomplete = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": True, "next_cursor": "private-cursor"},
+    )
+    assert decision(incomplete)["verdict"] == "human-review"
+    assert "existing-set-incomplete" in decision(incomplete)["reason_codes"]
+    card = bridge._result_card({**incomplete, "request_comment_id": 4324004})
+    assert "**Catalogue diagnostic:** The catalogue scan did not reach its final page." in card
+    assert "**Duplicate review:** Catalogue incomplete." in card
+    assert "private-cursor" not in card
+
+
+def test_unknown_catalogue_error_cannot_make_complete_review_look_incomplete(monkeypatch):
+    complete = simulate(
+        monkeypatch,
+        lambda _query: {"results": [], "has_more": False, "next_cursor": None},
+    )
+    complete["reason_codes"].extend([
+        "catalogue-provider-unavailable",
+        "<img src=x onerror=alert(private-provider-text)>",
+    ])
+    card = bridge._result_card({**complete, "request_comment_id": 4324005})
+    assert "**Catalogue diagnostic:**" not in card
+    assert "private-provider-text" not in card
+    assert "Catalogue incomplete." not in card
