@@ -23,6 +23,7 @@ from .lesson_reader_composition import bind_selected_lesson_row_reader, validate
 
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
+_SOURCE_STATUS = frozenset({"verified", "row-unavailable", "row-nonunique", "page-id-unavailable", "url-unavailable", "url-shape-unsupported", "url-id-mismatch"})
 _PUBLIC_PATH = re.compile(r"[A-Za-z0-9_./-]{1,240}\.py")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _LESSON = re.compile(r"LL-[1-9][0-9]{0,9}")
@@ -31,8 +32,8 @@ _KINDS = {"function_definition": "Function", "class_definition": "Class"}
 _PUBLIC_SOURCE = re.compile(r"https://github\.com/Blummer92/agent-os/(?:issues|pull)/[1-9][0-9]{0,9}")
 _PUBLIC_NOTION = re.compile(r"https://www\.notion\.so/[0-9a-f]{32}")
 _NOTION_PAGE_URL = re.compile(
-    r"https://(?:www\.)?notion\.so/(?:[A-Za-z0-9_-]{1,100}/)?"
-    r"(?:[A-Za-z0-9_-]{1,100}-)?([0-9a-fA-F]{32})"
+    r"https://(?:www\.)?notion\.(?:so|com)/(?:[A-Za-z0-9_-]{1,100}/)?"
+    r"(?:[A-Za-z0-9_-]{1,100}-)?([0-9a-fA-F]{32})(?:\?pvs=[1-9][0-9]?)?"
 )
 _NOTION_PAGE_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32}")
 _ISSUE_TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
@@ -160,24 +161,29 @@ def render_issue_scope(repository: str, projection: dict) -> list[str]:
     return lines
 
 
-def _original_notion_link(rows: object) -> str | None:
-    """Link only a canonical Notion page URL whose ID matches the selected row.
-
-    The public card never includes the page's private title or guidance.
-    Access to the source page still requires the viewer's Notion permission.
-    """
-    if type(rows) not in (list, tuple) or len(rows) != 1:
-        return None
+def _original_notion_link_status(rows: object) -> tuple[str | None, str]:
+    """Explain link abstention with a bounded, content-free reason code."""
+    if type(rows) not in (list, tuple) or not rows:
+        return None, "row-unavailable"
+    if len(rows) != 1 or not isinstance(rows[0], Mapping) or rows[0].get("object") != "page":
+        return None, "row-nonunique"
     row = rows[0]
-    if not isinstance(row, Mapping) or row.get("object") != "page":
-        return None
     page_id, url = row.get("id"), row.get("url")
-    if type(page_id) is not str or _NOTION_PAGE_ID.fullmatch(page_id) is None or type(url) is not str:
-        return None
+    if type(page_id) is not str or _NOTION_PAGE_ID.fullmatch(page_id) is None:
+        return None, "page-id-unavailable"
+    if type(url) is not str or not url:
+        return None, "url-unavailable"
     match = _NOTION_PAGE_URL.fullmatch(url)
-    if match is None or match.group(1).lower() != page_id.replace("-", "").lower():
-        return None
-    return f"https://www.notion.so/{match.group(1).lower()}"
+    if match is None:
+        return None, "url-shape-unsupported"
+    if match.group(1).lower() != page_id.replace("-", "").lower():
+        return None, "url-id-mismatch"
+    return f"https://www.notion.so/{match.group(1).lower()}", "verified"
+
+
+def _original_notion_link(rows: object) -> str | None:
+    """Keep the historical link-only contract for existing callers."""
+    return _original_notion_link_status(rows)[0]
 
 
 def _added_lines(patch: object) -> frozenset[int]:
@@ -263,10 +269,8 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
     if (
         type(value) is not dict
-        or set(value) not in (
-            {"pr", "issue", "head", "base", "request", "anchors", "sources"},
-            {"pr", "issue", "head", "base", "request", "anchors", "sources", "issue_scope"},
-        )
+        or not ({"pr", "issue", "head", "base", "request", "anchors", "sources"} <= set(value)
+                <= {"pr", "issue", "head", "base", "request", "anchors", "sources", "issue_scope", "source_status"})
         or any(not _positive(value[key]) for key in ("pr", "issue", "request"))
         or value["request"] != payload.get("request_comment_id")
         or payload.get("issue_number") not in (value["pr"], value["issue"])
@@ -299,6 +303,13 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         if key in seen:
             raise ValueError("CKR6 card anchor is duplicated")
         seen.add(key)
+    if "source_status" in value:
+        states = value["source_status"]
+        if (type(states) is not dict or len(states) > _MAX_SOURCE_LESSONS
+                or any(type(lesson) is not str or lesson not in selected
+                       or type(reason) is not str or reason not in _SOURCE_STATUS
+                       for lesson, reason in states.items())):
+            raise ValueError("CKR6 source diagnostics are invalid")
     if "issue_scope" in value:
         scope = value["issue_scope"]
         paths = scope.get("required_files") if type(scope) is dict else None
@@ -336,7 +347,8 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
         if notion:
             lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
         else:
-            lines.append(f"- `{lesson}` · Original lesson link was not verified.")
+            reason = projection.get("source_status", {}).get(lesson, "verification-unavailable")
+            lines.append(f"- `{lesson}` · Original Notion link not verified ({reason}).")
         if github:
             links = []
             for url in github:
@@ -365,6 +377,7 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
     """Read a verified current PR, linked issue, and optional public scope."""
     from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _pr_parent_issue, _target_pr_numbers
     from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result, report_only_issue_number
+    from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
     from .ckr6_production.github_transport import bind_live_pull_request
 
     prs = _target_pr_numbers(envelope.task_reference)
@@ -380,7 +393,18 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
     # Keep the gate's parent claim and the canonical PR parser independent.
     issue = _pr_parent_issue(pull, pr)
     pr_link = parse_linked_issue_result(pull.get("body") or "", pull.get("title") or "")
-    if (issue is None or report_only_issue_number(pr_link) != issue
+    canonical = report_only_issue_number(pr_link)
+    # Part-of is an authenticated, non-closing parent in the CKR6 gate.
+    # Its bare-reference representation in the independent parser may be
+    # used for *display context only* when every reference agrees.
+    if canonical is None and issue is not None:
+        bare = pr_link.bare_references
+        if (pr_link.status == LinkedIssueParseStatus.MANUAL_REVIEW
+                and not pr_link.explicit_candidates and bool(bare)
+                and all(ref.issue_number == issue and ref.repository is None
+                        and ref.keyword is None for ref in bare)):
+            canonical = issue
+    if (issue is None or canonical != issue
             or (not pr_thread and envelope.issue_number != issue)):
         return None
     # The existing transport verifies repository, refs, issue and exact SHA.
@@ -483,6 +507,7 @@ def build_projection(event, envelope, request, result, github, reader):
     if result.get("status") != "sufficient" or reader is None:
         return projection
 
+    projection["source_status"] = {}
     fetch = bind_selected_lesson_row_reader(reader)
     lessons = {}
     selection = selection_from_verified_result(result)
@@ -491,7 +516,8 @@ def build_projection(event, envelope, request, result, github, reader):
         resolve_guidance((item,), lambda _: rows)
         lesson = validate_selected_lesson_rows(item.lesson_id, rows)
         lessons[item.lesson_id] = lesson
-        original = _original_notion_link(rows)
+        original, source_status = _original_notion_link_status(rows)
+        projection["source_status"][item.lesson_id] = source_status
         sources = ([original] if original else []) + list(dict.fromkeys(
             url for url in lesson.canonical_github_refs if _PUBLIC_SOURCE.fullmatch(url)
         ))[:2]
