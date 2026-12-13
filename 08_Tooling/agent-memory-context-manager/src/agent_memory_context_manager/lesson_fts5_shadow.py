@@ -66,9 +66,9 @@ def _query(request: CodingKnowledgeRequest) -> str | None:
     }
     if not terms or len(terms) > _MAX_QUERY_TERMS:
         return None
-    # Every term is a quoted FTS literal (never an operator). All SQL
-    # values are bound parameters; no task text is inserted into SQL syntax.
-    return " OR ".join('"' + term.replace('"', '""') + '"' for term in sorted(terms))
+    # _WORDS excludes quotation marks; escaping them again is unreachable.
+    # Every term is a quoted FTS literal and MATCH uses a bound parameter.
+    return " OR ".join(f'"{term}"' for term in sorted(terms))
 
 
 def _indexable(row: LessonRecordEvidence) -> bool:
