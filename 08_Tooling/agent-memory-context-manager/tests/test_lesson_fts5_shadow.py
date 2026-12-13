@@ -542,3 +542,50 @@ def test_snapshot_rejects_canonical_reader_that_did_not_consume_all_pages(tmp_pa
     monkeypatch.setattr(shadow.sqlite3, "connect", lambda *_: pytest.fail("partial canonical replay must not score"))
     result = replay.compare_frozen_snapshot(req, tmp_path, approved_receipt_sha256=digest)
     assert result.state == "unscorable" and result.reason == "canonical-replay-incomplete"
+
+
+def test_short_lexical_tokens_and_exact_query_budget_are_preserved():
+    # The lower bound and inclusive 64-token limit are part of the offline
+    # query contract; both boundary shifts survived the first hosted campaign.
+    two = CodingKnowledgeRequest(task_reference="Opaque", capability_keywords=("db",))
+    assert shadow._query(two) == '"db"'
+    exact = CodingKnowledgeRequest(
+        task_reference="Opaque",
+        capability_keywords=(" ".join(f"term{i:02d}" for i in range(64)),),
+    )
+    query = shadow._query(exact)
+    assert query is not None
+    assert len(query.split(" OR ")) == 64
+    beyond = CodingKnowledgeRequest(
+        task_reference="Opaque",
+        capability_keywords=(" ".join(f"term{i:02d}" for i in range(65)),),
+    )
+    assert shadow._query(beyond) is None
+
+
+def test_offline_replay_rejects_each_non_full_snapshot_route_independently(tmp_path, monkeypatch):
+    # Neither a known-reference request nor a previously attempted retrieval
+    # can be mislabeled as a complete workspace snapshot. An OR->AND mutmut
+    # survivor in compare_frozen_snapshot used to escape these cases.
+    from agent_memory_context_manager.coding_knowledge_selection import RetrievalEscalation
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request(library_hints=("sqlite",))
+    pin = _capture(tmp_path, req, [{
+        "results": [_notion_row(1, "sqlite")], "has_more": False, "next_cursor": None,
+    }])
+    monkeypatch.setattr(
+        replay, "_read_pinned",
+        lambda *_args, **_kwargs: pytest.fail("route must refuse before reading any snapshot"),
+    )
+    for changed in (
+        replace(req, known_knowledge_refs=("LL-1",)),
+        replace(req, attempted_retrieval=(RetrievalEscalation.FILTERED_DATA_SOURCE_QUERY,)),
+        CodingKnowledgeRequest(task_reference="Opaque", specialized_knowledge_required=False),
+    ):
+        result = replay.compare_frozen_snapshot(
+            changed, tmp_path, approved_receipt_sha256=pin,
+        )
+        assert (result.state, result.reason, result.baseline_ids, result.shadow_ids) == (
+            "unscorable", "request-not-full-snapshot-route", (), (),
+        )
