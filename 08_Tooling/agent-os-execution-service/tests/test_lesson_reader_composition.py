@@ -886,3 +886,83 @@ def test_4334_duplicate_review_preserves_valid_supporting_source_links():
     assert (complete, code) == (True, "catalogue-complete")
     assert len(summaries) == 1
     assert summaries[0]["canonical_github_refs"] == [primary, support]
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("Notion API response exceeded byte budget", "notion-response-byte-budget-exceeded"),
+    ("Notion API snapshot response is incomplete", "notion-snapshot-incomplete"),
+    ("Notion API returned invalid JSON:", "notion-malformed-response"),
+    ("Notion API returned a non-object JSON payload", "notion-malformed-response"),
+    ("Notion API returned a malformed response: invalid", "notion-malformed-response"),
+    ("Notion API response is missing required field 'results'", "notion-malformed-response"),
+    ("Notion API response 'results' contains a malformed row", "notion-malformed-response"),
+    ("Missing required payload field: data_source_id", "notion-adapter-contract-error"),
+    ("Unsupported action: write", "notion-adapter-contract-error"),
+    ("max_results must be between 1 and 2000", "notion-adapter-contract-error"),
+    ("page_size must be an integer", "notion-adapter-contract-error"),
+])
+def test_4334_adapter_failures_keep_distinct_finite_codes(message, expected):
+    """A finite cause must remain specific; no provider message crosses the boundary."""
+    from agent_os_execution_service.lesson_reader_composition import _notion_failure_code
+    assert _notion_failure_code(message, "notion-read-failure") == expected
+    assert _notion_failure_code("arbitrary private provider text", "notion-read-failure") == "notion-read-failure"
+
+
+@pytest.mark.parametrize("invalid", [False, None, 0, "false", [], {}, True])
+def test_4334_catalogue_rejects_non_boolean_archive_metadata(invalid):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(975, title="Archived metadata must be typed")
+    row["archived"] = invalid
+    results, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if type(invalid) is bool:
+        assert (complete, code) == (True, "catalogue-complete")
+        assert results[0]["archived"] is invalid
+    else:
+        assert (results, complete, code) == ([], False, "catalogue-row-malformed")
+
+
+@pytest.mark.parametrize("invalid", [None, 0, "false", {}, []])
+def test_4334_catalogue_refuses_non_boolean_secondary_archive_metadata(invalid):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(976, title="Legacy archive marker must be typed")
+    row["is_archived"] = invalid
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-row-malformed")
+
+
+@pytest.mark.parametrize("bad", [None, [], "not-a-page", {"object": "page"}])
+def test_4334_catalogue_refuses_malformed_rows_without_claiming_completeness(bad):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [bad], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert rows == [] and complete is False
+    assert reason in {"catalogue-row-malformed", "catalogue-row-unusable"}
+
+
+@pytest.mark.parametrize("cursor", [42, True, {"opaque": "x"}, ["x"]])
+def test_4334_catalogue_rejects_truthy_invalid_continuation_cursor(cursor):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [], "has_more": True, "next_cursor": cursor}
+    ).inspect() == ([], False, "catalogue-pagination-malformed")
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_4334_duplicate_title_trusted_boundary_is_inclusive(length):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(977, title="T" * length)
+    records, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if length == 1024:
+        assert (complete, code) == (True, "catalogue-complete")
+        assert records[0]["title"] == "T" * length
+    else:
+        assert (records, complete, code) == ([], False, "catalogue-row-unusable")
