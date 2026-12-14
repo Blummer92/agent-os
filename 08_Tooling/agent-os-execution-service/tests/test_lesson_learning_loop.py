@@ -663,3 +663,59 @@ def test_4334_capture_uses_diagnosis_in_reviewable_what_happened():
         detail["what_happened"] + " Diagnosis: Missing independent readback"
     )
     assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_4334_unspecified_existing_archived_defaults_to_false():
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Unarchived lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No implicit archive status"}
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.archived is False
+
+
+@pytest.mark.parametrize("field,name", [
+    ("lesson_id", "existing lesson_id"),
+    ("source_revision", "existing source_revision"),
+    ("title", "existing title"),
+    ("what_to_do_next_time", "existing what_to_do_next_time"),
+    ("guardrail", "existing guardrail"),
+    ("root_cause", "existing root_cause"),
+])
+def test_4334_existing_parser_field_diagnostics_remain_specific(field, name):
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Known lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No unchecked source"}
+    entry[field] = 1
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([entry], 1)
+    assert str(exc.value) == name + " must be bounded non-empty text"
+
+
+def test_4334_existing_parser_refusal_diagnostics_remain_content_free():
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows((), 25)
+    assert str(exc.value) == "candidate existing_lessons must be a bounded list"
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([{"private": "sensitive"}], 25)
+    assert str(exc.value) == "candidate existing_lessons entries must use supported fields"
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Known lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No unchecked source", "archived": "false"}
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([entry], 1)
+    assert str(exc.value) == "candidate existing_lessons archived must be bool"
+
+
+def test_4334_existing_refs_have_distinct_bounded_list_failure():
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Known lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No unchecked source", "canonical_github_refs": ("bad",)}
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([entry], 1)
+    assert str(exc.value) == "existing canonical_github_refs must be a bounded list"
+
+
+def test_4334_invalid_optional_diagnosis_has_finite_field_diagnostic():
+    with pytest.raises(ValueError) as exc:
+        loop.capture_lesson_candidate(candidate(root_cause_or_diagnosis=1))
+    assert str(exc.value) == "root_cause_or_diagnosis must be bounded non-empty text"
