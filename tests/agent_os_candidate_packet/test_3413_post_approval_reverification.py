@@ -626,3 +626,34 @@ def test_timestamp_refresh_projection_rejects_missing_approved_candidate() -> No
         observed_at=when,
     )
     assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+def test_timestamp_refresh_cannot_reconstruct_pending_identity_from_owner_decision() -> None:
+    """A decided approval record does not retain the original proposer identity.
+
+    Production handoff/state sources currently derive candidate context from
+    the human decision. Replaying that as the pending candidate must refuse
+    until an authenticated approval-time candidate context is available.
+    """
+    from dataclasses import replace
+
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    current = dict(rebuilt.packet.stage_identities)
+    current.pop("approval-candidate")
+    owner_decision = _decision()
+    owner_context = replace(
+        _candidate_context(),
+        authorizer_id=owner_decision.authorizer_id,
+        decision_id=owner_decision.decision_id,
+        decision_at=owner_decision.decision_at,
+    )
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=owner_context,
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
