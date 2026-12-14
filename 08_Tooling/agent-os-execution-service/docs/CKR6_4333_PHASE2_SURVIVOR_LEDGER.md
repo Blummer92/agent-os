@@ -162,3 +162,27 @@ The individual 104 survivor diffs include four equivalent Python UTF-8 encoding 
 - Protected CKR6 ownership gate remains `ckr6-request-missing` without an authenticated owner-authored exact-head request and admitting result. Do not bypass it.
 
 **Status:** PR #4333 remains Draft. These additions improve coverage and robustness, but do not establish zero meaningful remaining P1 survivors. Wait for exact-head verification before Ready.
+
+## 2026-12-14 — Complete 4e9e6680 survivor inventory and targeted follow-up
+
+**Archived exact-head evidence:** [Linux mutation QA run 49188069927](https://github.com/Blummer92/agent-os/actions/runs/49188069927) at commit 4e9e66808d7cd8aef2c862538fdde57c0da2339c, artifact `ckr6-phase2-mutmut-4e9e66808d7cd8aef2c862538fdde57c0da2339c`. 1,237 scoped mutants: **1,206 killed, 31 survived, 0 no-tests** (97.49% kill rate). Full canonical and isolated Linux baselines, mutant pilot, expanded campaign and artifact upload passed. A separate protected gate remains nonadmitting (`ckr6-request-missing`); no authority has been granted by this mutation score.
+
+### Every remaining survivor group at the 4e9e head
+
+| Group | Count | Disposition |
+| --- | ---: | --- |
+| UTF-8 case alias in hash/MAC computation | 4 | Equivalent: codec lookup is case-insensitive; bytes and digests do not change |
+| URL `rsplit`/`quote` default and safe-slash variants | 6 | Candidate equivalent on validated GitHub URL / public path alphabet; requires proof before acceptance |
+| Dominated v5 selected-lesson recheck or verified-source-missing branch | 7 | Candidate unreachable under validated selection/status/source invariants; do not remove safety checks for score |
+| Changed-code matching continue/line-bound/anchor cap | 7 | Material P1 behavior: direct discriminating tests added in `43e4e26b` |
+| Public presentation code-match and missing-link text | 7 | Material rendering behavior: exact safe advisory copy tests added in `2aaa58d2` |
+
+### New regression proof
+
+- `43e4e26b`: a mismatched candidate cannot prevent checking the next selected lesson; a nonmatching or untouched definition cannot stop later code matches; a missing touched-path map must safely produce no anchor for that finding; first-line change evidence is included; a fifth anchor must not be emitted when four are already present.
+- `2aaa58d2`: the code-match link must preserve the exact changed-line link, definition range, lower-case function kind, clear advisory-only language and review action; missing or unknown source status must keep the safe fixed fallback.
+- These regression changes are not marked fixed until the **new exact-head** Linux campaign proves their mutants killed. The 31-survivor counts refer only to 4e9e6680.
+
+### Governance and compatibility
+
+Do not mark PR Ready until the newest exact head has green canonical/isolated baselines, independent QA, per-mutant survivor proof and a safe versioned v4/v5 compatibility readback. The source v5 feature remains default off. Do not post or modify live Notion lessons, bypass owner-authored CKR6 request admission, adjust repository protections or merge this Draft.
