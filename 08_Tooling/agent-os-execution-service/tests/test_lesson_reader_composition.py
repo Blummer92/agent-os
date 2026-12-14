@@ -1176,3 +1176,59 @@ def test_negative_valid_explicit_complete_request_status_not_false_rejected():
     records, complete, reason = bind_existing_lesson_catalogue(reader).inspect()
     assert (complete, reason) == (True, "catalogue-complete")
     assert [record["lesson_id"] for record in records] == ["LL-989"]
+
+
+@pytest.mark.parametrize("status,physical,legacy,expected", [
+    ("Archived note", False, False, True),
+    ("Applied", True, False, True),
+    ("Applied", False, True, True),
+    ("Applied", False, False, False),
+    (None, False, False, False),
+])
+def test_negative_duplicate_catalogue_preserves_archived_status_and_physical_markers(status, physical, legacy, expected):
+    """An archived prior lesson cannot silently be represented as a live one."""
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    entry = notion_row(990, title="Archived source is still an existing lesson", status=status)
+    entry["archived"] = physical
+    entry["is_archived"] = legacy
+    records, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [entry], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert len(records) == 1
+    assert records[0]["archived"] is expected
+
+
+def test_negative_duplicate_review_removes_primary_ref_from_supporting_sources():
+    """Primary GitHub evidence must not be counted a second time as supporting evidence."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    other = "https://github.com/Blummer92/agent-os/issues/4323"
+    entry = notion_row(991, title="Duplicate sources must stay unique", source_link=primary)
+    entry["properties"]["Supporting Source Links"] = rich_text_property(primary + ", " + other)
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [entry], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert rows[0]["canonical_github_refs"] == [primary, other]
+
+
+@pytest.mark.parametrize("chars,complete_expected", [(1024, True), (1025, False)])
+def test_negative_root_cause_maximum_trusted_field_boundary(chars, complete_expected):
+    """At the exact field bound the diagnosis must remain available to duplicate review."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    entry = notion_row(992, title="Retain complete historical diagnosis")
+    entry["properties"]["Root Cause"] = rich_text_property("R" * chars)
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [entry], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert complete is complete_expected
+    if complete_expected:
+        assert reason == "catalogue-complete"
+        assert rows[0]["root_cause"] == "R" * chars
+    else:
+        assert rows == []
+        assert reason == "catalogue-root-cause-malformed"
