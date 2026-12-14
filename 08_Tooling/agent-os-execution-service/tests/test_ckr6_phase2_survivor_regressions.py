@@ -886,3 +886,129 @@ def test_unhashable_source_evidence_fails_closed_without_typeerror(field, bad_va
     with pytest.raises(ValueError):
         evidence.validate_projection(changed, payload)
     assert not evidence.verify_source_projection(changed, payload, "bounded-test-token")
+
+
+def test_source_only_producer_continues_after_one_revision_failure(monkeypatch):
+    """One stale selected lesson cannot suppress the next verified source."""
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: None)
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *args: True)
+    monkeypatch.setattr(
+        evidence, "selection_from_verified_result",
+        lambda result: (
+            SimpleNamespace(lesson_id="LL-53"),
+            SimpleNamespace(lesson_id="LL-54"),
+        ),
+    )
+    def fetch(lesson_id):
+        assert lesson_id in ("LL-53", "LL-54")
+        return [{"object": "page", "id": "c" * 32, "url": NOTION}]
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda _: fetch)
+    def compare(selection, read):
+        assert len(selection) == 1
+        rows = read(selection[0].lesson_id)
+        assert len(rows) == 1
+        if selection[0].lesson_id == "LL-53":
+            raise evidence.DeliveryRefused("stale-lesson-revision")
+        return ()
+    monkeypatch.setattr(evidence, "resolve_guidance", compare)
+    monkeypatch.setattr(
+        evidence, "validate_selected_lesson_rows",
+        lambda lesson_id, rows: SimpleNamespace(canonical_github_refs=()),
+    )
+    result = _result()
+    result["selected_lesson_ids"] = ["LL-53", "LL-54"]
+    result["selected_lessons"] = [
+        {"lesson_id": "LL-53"}, {"lesson_id": "LL-54"},
+    ]
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}}, SimpleNamespace(issue_number=4308),
+        None, result, object(), object(),
+    )
+    assert projection == {
+        "issue": 4308, "request": 777,
+        "sources": {"LL-54": [NOTION]},
+        "readback": {"LL-53": "revision-mismatch", "LL-54": "verified"},
+    }
+    sealed = evidence.seal_source_projection(projection, result, "bounded-test-token")
+    assert evidence.verify_source_projection(sealed, result, "bounded-test-token")
+
+
+def test_pr_source_read_refusal_cannot_be_downgraded_to_issue_fallback(monkeypatch):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda *args: _legacy())
+    monkeypatch.setattr(evidence, "selection_from_verified_result",
+                        lambda result: (SimpleNamespace(lesson_id="LL-53"),))
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader",
+                        lambda _: lambda lesson: [])
+    def refuse(*args):
+        raise evidence.DeliveryRefused("guidance-digest-mismatch")
+    monkeypatch.setattr(evidence, "resolve_guidance", refuse)
+    with pytest.raises(evidence.DeliveryRefused):
+        evidence.build_projection(
+            {}, SimpleNamespace(issue_number=4308), None, _result(),
+            object(), object(),
+        )
+
+
+@pytest.mark.parametrize("kind", ["anchors", "sources"])
+def test_v4_insufficient_result_cannot_display_one_evidence_type(kind):
+    """The v4 selected-evidence gate is OR, not AND."""
+    projection = _legacy()
+    if kind == "sources":
+        projection["sources"] = {
+            "LL-53": ["https://github.com/Blummer92/agent-os/issues/4190"],
+        }
+    else:
+        projection["anchors"] = [{
+            "lesson": "LL-53", "path": "pkg/bridge.py",
+            "kind": "function_definition", "name": "refresh",
+            "start": 40, "end": 61, "changed_line": 44,
+            "blob": "d" * 40,
+        }]
+    payload = {**_legacy_payload(), "status": "manual-review"}
+    with pytest.raises(ValueError, match="card anchors require a selection"):
+        evidence.validate_projection(projection, payload)
+    assert evidence.validate_projection(
+        projection, {**payload, "status": "sufficient"}
+    ) == projection
+
+
+def test_v5_allows_three_but_not_four_bounded_source_urls():
+    value = _source()
+    refs = [
+        "https://github.com/Blummer92/agent-os/issues/4190",
+        "https://github.com/Blummer92/agent-os/pull/4308",
+    ]
+    value["sources"] = {"LL-53": [NOTION, *refs]}
+    sealed = evidence.seal_source_projection(value, _result(), "bounded-test-token")
+    assert evidence.verify_source_projection(sealed, _result(), "bounded-test-token")
+    value["sources"]["LL-53"].append(
+        "https://github.com/Blummer92/agent-os/issues/4332"
+    )
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(value, _result(), "bounded-test-token")
+
+
+def test_freshness_accepts_a_verified_definition_modified_at_first_line(monkeypatch):
+    subject = _legacy()
+    anchor = {
+        "lesson": "LL-53", "path": "pkg/bridge.py",
+        "kind": "function_definition", "name": "refresh",
+        "start": 40, "end": 61, "changed_line": 40,
+        "blob": "d" * 40,
+    }
+    projection = {**subject, "anchors": [anchor]}
+    finding = SimpleNamespace(
+        source_path="pkg/bridge.py", kind="function_definition",
+        name="refresh", line_start=40, line_end=61,
+        blob_sha1="d" * 40,
+    )
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda *args: subject)
+    monkeypatch.setattr(evidence, "_changed_definitions",
+                        lambda *args: ([finding], {"pkg/bridge.py": {40}}))
+    envelope = SimpleNamespace(repository="Blummer92/agent-os")
+    assert evidence.projection_is_current({}, envelope, projection, object())
+    stale = deepcopy(projection)
+    stale["anchors"][0]["changed_line"] = 41
+    assert not evidence.projection_is_current({}, envelope, stale, object())
