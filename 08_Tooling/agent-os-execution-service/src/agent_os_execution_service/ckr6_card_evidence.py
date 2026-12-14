@@ -273,6 +273,31 @@ _SOURCE_STATUS = frozenset({
 })
 
 
+
+def source_projection_diagnostic(projection: object) -> str:
+    """A finite status-only observation; never expose rows, URLs or lesson IDs.
+
+    This is diagnostics, not evidence of Notion viewer access or a trusted
+    result. Producer and postback must still seal and validate v5 evidence.
+    """
+    if type(projection) is not dict or set(projection) != {
+        "issue", "request", "sources", "readback",
+    }:
+        return "source-diagnostic-unavailable"
+    statuses = projection["readback"]
+    if (
+        type(statuses) is not dict
+        or not 1 <= len(statuses) <= 20
+        or any(
+            type(lesson) is not str or _LESSON.fullmatch(lesson) is None
+            or type(status) is not str or status not in _SOURCE_STATUS
+            for lesson, status in statuses.items()
+        )
+    ):
+        return "source-diagnostic-unavailable"
+    return "source-readback:" + ",".join(sorted(set(statuses.values())))
+
+
 def source_only_allowed(event, envelope) -> bool:
     """Only a genuine issue without an asserted PR/head admits this fallback."""
     from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _target_pr_numbers
