@@ -1234,7 +1234,10 @@ def _admission_card(
         codes = records[0].get("selection_reason_codes") if len(records) == 1 else None
         matches = [anchor for anchor in anchors if anchor["lesson"] == lesson_id]
         icon, category, next_step = _lesson_match_category(codes, bool(matches))
-        if v6 and matches:
+        source_verified = (
+            v6 and (projection or {}).get("readback", {}).get(lesson_id) == "verified"
+        )
+        if v6 and matches and source_verified:
             first_match = matches[0]
             next_step = (
                 f"Inspect verified changed line {first_match['changed_line']} "
@@ -1243,12 +1246,11 @@ def _admission_card(
                 "A code match does not prove the guidance was followed."
             )
         elif v6:
-            verified = (projection or {}).get("readback", {}).get(lesson_id) == "verified"
             next_step = (
                 "Read the verified Notion lesson and compare its guardrail and "
                 "next-time instructions with this PR; no changed-code line has "
                 "been verified for the lesson."
-                if verified else
+                if source_verified else
                 "The Notion source has not been verified for this selection. "
                 "Resolve the source readback before comparing its private "
                 "instructions with this PR; no changed-code line is verified."
