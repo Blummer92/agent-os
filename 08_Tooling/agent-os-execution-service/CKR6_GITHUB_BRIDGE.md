@@ -483,3 +483,36 @@ a changed revision or content requires fresh approval. Remove the digest to
 stop new disclosure; previously posted public comments are not revoked. Both
 producer and postback check approval. This feature adds no authority and does
 not change the machine selection payload or the bytes of historical v4–v6 cards.
+
+
+### Coder lesson-application evidence (read-only)
+
+The v9 card now includes a **Coder handoff** and a bounded explanation of the
+proof needed before a selected lesson may be called applied. Reuse the already
+protected `ckr6_scheduler_dispatch.run_verified_head_coding_stage` (or the
+admitted manual route) to resolve selected revisions and bind their exact
+recommendation and guardrail to the coding launch. A verified prompt is
+**launch-bound**, not proof of provider receipt. Do not supply private guidance
+to the public card unless the separately approved digest allowlist permits it.
+
+The new `ckr6_application_review.review_lesson_application` is a **pure,
+non-authorizing join** for independently acquired inputs, not a runner, producer
+reader, scheduler callback or GitHub publisher. It compares the canonical CKR6
+selection hash, selected lesson revisions/digests, durable launch binding,
+provider-received context (when independently observed), exact coding-worker
+request/result and changed-file scope, existing `agent-os-lesson-receipt:v1`
+contents, and a `LessonCheck` from the existing protected fulfillment policy.
+Only explicit, exact-head evidence is accepted. A use receipt is **a claim**;
+its mere body is not trusted GitHub author/location proof. The existing
+`lesson_learning_loop.verify_receipt_evidence` is responsible for independent
+record readback where a trusted host has that port.
+
+An application review does not prove that the lesson **caused** a change, and
+its dataclass inputs are not authenticated by construction. Trusted callers
+must use their existing protected readers, never PR-provided payloads. In
+particular, the current `ckr6_fulfillment_ci` has no authenticated
+job-to-artifact producer reader, so it fails closed on selected-lesson proof;
+no successful synthetic test or ordinary passing CI may be promoted into an
+actual independent guardrail QA verdict. The card says `Application status:
+Not verified` until real delivery and proof are available. This change makes
+no public disclosure, provider invocation, policy change or authorization.
