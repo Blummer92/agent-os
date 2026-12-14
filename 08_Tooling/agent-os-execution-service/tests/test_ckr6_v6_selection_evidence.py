@@ -667,7 +667,9 @@ def test_mutmut_card_presentation_contract_and_legacy_boundary(monkeypatch):
     ) in lines
     assert lines.count("</details>") == lines.count("<details>") == 3
     # No phantom Evidence subsections when locations and issue context are empty.
-    assert standard.split("**CKR6 request:** #777", 1)[1].split("</details>", 1)[0] == "\n\n\n"
+    monkeypatch.setattr(evidence, "render_locations", lambda *_: [])
+    no_locations = bridge._admission_card(result, **kwargs, v5=True, v6=True)
+    assert no_locations.split("**CKR6 request:** #777", 1)[1].split("</details>", 1)[0] == "\n\n\n"
 
     historical = bridge._admission_card(result, **kwargs, v5=False, v6=False)
     assert "**Matched case:**" not in historical
