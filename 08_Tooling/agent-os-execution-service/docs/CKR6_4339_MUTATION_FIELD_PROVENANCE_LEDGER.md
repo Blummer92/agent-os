@@ -68,3 +68,43 @@ The existing `lesson_fts5_shadow.compare_fts5_shadow` uses in-memory SQLite FTS5
 - **P1:** Real protected lesson-source and exact-head code/issue canary. For guidance delivery and QA, follow #4340/#4341 rather than emitting positive claims now.
 - **P2:** Only delete fixtures with positive dependency proof, no missing regression coverage, and intact v4/v5 compatibility.
 - No live Notion write, no feature activation, no permission changes, no production FTS5 selector switch, and **do not merge**.
+
+
+## Evidence-to-natural-language comment-card design (2026-12-14 clarification)
+
+**User requirement:** The comment card should synthesize *actual observed, source-linked structured data* into useful natural language, not substitute static boilerplate for unknown values. Keep evidence acquisition, verification, and narration separately testable. The card is a projection, not the evidence store or source of truth.
+
+### Existing producers — connect before adding another library
+
+| Card output | Existing structured producer | What the card may say |
+|---|---|---|
+| Why LL-x was selected | `selected_lessons[].selection_reason_codes`, canonical CKR2 result and `_selection_explanation` | Name the recognized match reason and selection basis in ordinary language; link to canonical request/result. No new model-derived reason can override this. |
+| Search/relevance diagnostics | `retrieval_diagnostics_projection` has finite reason/bucket/counter fields; canonical selection remains separate | Describe why retrieval did/did not complete, with finite reason and bounded counts; distinguish a complete no-match from an unavailable read. |
+| Original lesson source | protected selected-row read; verified Notion page ID, source revision, guidance digest, signed `readback` | Link the verified original page, or explicitly name the bounded failure; never expose private raw guidance/title. |
+| Why the PR code is relevant | `ckr6_card_evidence.build_projection` + `evaluate_applicability`, verified AST definitions, changed lines, PR/head proof | State the particular matched code location and structural condition separately from the CKR2 selection reason. |
+| CI status (technical) | GitHub Actions API read of **actual run/job/conclusion/attempt, exact PR SHA**, trusted repository and workflow identifier | “For commit X, test job Y passed/failed/incomplete,” with run link and observed counts where independently validated. **Do not label this Independent QA.** PR-authored step summary is not trusted attestation. |
+| Guidance delivered to coder | existing protected `resolve_guidance`, `verify_guidance_delivery`, `verify_launch_guidance` and trusted receiving-boundary receipt; scope [#4340](https://github.com/Blummer92/agent-os/issues/4340) | Report a finite observed delivery state bound to lesson/revision/PR/head/attempt; never infer from Notion readback or successful CI. |
+| Independent QA of lesson application | protected `AuthenticatedQAOutcomeReader` and signed result via `sign_independent_qa_result`; scope [#4341](https://github.com/Blummer92/agent-os/issues/4341) | Only show independent verified pass/fail after authenticated separate-producer signature, exact-head and job/run re-read, criteria and selected lesson binding. |
+| Next action | derive deterministic state transitions from **missing or failed** evidence above | Say *what is missing* and link to its existing proof when available; never invent delivery, QA, approval, compliance, or merge authority. |
+
+### Composition contract
+
+`canonical producers -> typed finite evidence objects -> trust/provenance validator -> public-safe evidence projection -> bounded narrative renderer -> card`.
+
+Use an internal object per field containing `value`, `state`, `source_kind`, `source_id`, `source_sha` / `revision`, and `checked_at` **only where that information was actually observed and schema-validated**. A real query result is required to mark a field verified. Do not insert empty or fabricated evidence IDs. Rendering should be deterministic for equal validated inputs; formatting cannot alter the signed machine receipt, field truth, or admission decision.
+
+A later optional LLM can rewrite **only approved public-safe text** for readability, with strict source-attribution and fail-closed validation. Do not use an LLM to infer why a selector selected a lesson, reconstruct missing Notion guidance, or infer QA from green CI. Prefer concise human-readable copy derived from exact finite reason codes and links.
+
+**The library boundary matters:** Hypothesis generates property-based test cases and shrinks counterexamples; it does not hold lesson-selection history. SQLite FTS5 currently provides offline lexical **shadow comparison**, not authority to choose lessons or populate the real “Why selected” field. A temporary SQLite database can organize reason codes, test/CI runs, or mutation-survivor reports for deterministic analysis, but the source of truth remains the authenticated CKR2, protected Notion, GitHub, and protected QA records.
+
+### Implementation phases and acceptance
+
+**Phase A — within #4339:** preserve real `selected_lessons` reason codes, verified Notion links, code anchors, and issue scope; remove Markdown-text inference and redundant validators; check outputs using pinned Hypothesis. Do not change the protected selection or FTS5 ranking. This PR can truthfully show CI *only as clearly separate technical validation* after a read of exact-head GitHub run metadata; this is not evidence of lesson compliance. Tests must prove old or foreign SHA, cancelled/skipped jobs, wrong workflow/attempt, forged raw comments, and unavailable API are never reported as successful validation.
+
+**Phase B — #4340:** after protected invocation, attach signed delivery receipt and evidence locator. Public card updates from `not-observed` to a verified delivery state only with receiving-boundary proof.
+
+**Phase C — #4341:** after separate protected independent assessment, attach authenticated QA verdict, specific finding/action and run/job link. Do not promote an ordinary CI pass into independent QA.
+
+**Negative controls:** When any source is missing, stale, malformed, contradictory, or wrong-head, the affected field becomes “not verified” and the remaining independently verified fields stay intact. All public text is derived from allowlisted data. Verify v4/v5 bytes, Notion privacy, exact identity and no auto-merge/flag activation.
+
+The current code does **not** yet query GitHub CI into the v6 card or attach post-invocation delivery/QA receipts. This section is a concrete wiring specification, not a claim that those fields are operational.
