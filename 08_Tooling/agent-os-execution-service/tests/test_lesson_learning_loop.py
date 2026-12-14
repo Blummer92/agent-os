@@ -866,3 +866,140 @@ def test_negative_review_only_candidate_must_not_lose_canonical_proposal_fields(
     assert proposal["notion_write_performed"] is False
     assert proposal["publication_authorized"] is False
     assert proposal["owner_activation_required"] == ["Status", "Surface Before Work?"]
+
+
+# Negative-only mutation selection: ensure a rejection-focused suite cannot
+# silently accept corrupted historical comparison fields or proposed metadata.
+def _negative_known_lesson(**changes):
+    entry = {
+        "lesson_id": "LL-987", "source_revision": REVISION,
+        "title": "Previously reviewed lesson",
+        "what_to_do_next_time": "Verify the existing evidence",
+        "guardrail": "Fail closed until the readback matches",
+        "root_cause": "The original call lacked a verified readback",
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/issues/3092"],
+        "archived": False,
+    }
+    entry.update(changes)
+    return entry
+
+
+@pytest.mark.parametrize(("field", "expected"), [
+    ("lesson_id", "existing lesson_id"),
+    ("source_revision", "existing source_revision"),
+    ("title", "existing title"),
+    ("what_to_do_next_time", "existing what_to_do_next_time"),
+    ("guardrail", "existing guardrail"),
+    ("root_cause", "existing root_cause"),
+])
+def test_negative_corrupt_existing_lesson_field_fails_with_exact_safe_reason(field, expected):
+    entry = _negative_known_lesson(**{field: 33})
+    with pytest.raises(ValueError) as caught:
+        loop._parse_existing_rows([entry], 1)
+    assert str(caught.value) == f"{expected} must be bounded non-empty text"
+
+
+@pytest.mark.parametrize("field", ["title", "what_to_do_next_time", "guardrail"])
+def test_negative_public_summary_cannot_elevate_513_char_guidance_to_trusted(field):
+    entry = _negative_known_lesson(**{field: "X" * 513})
+    with pytest.raises(ValueError, match=f"^existing {field} must be bounded non-empty text$"):
+        loop._parse_existing_rows([entry], 1)
+    trusted, = loop._parse_existing_rows([entry], 1, field_limit=1024)
+    assert getattr(trusted, field) == "X" * 513
+
+
+@pytest.mark.parametrize("invalid", [7, None, [], {"private": "opaque"}])
+def test_negative_corrupt_existing_root_cause_fails_without_returning_private_value(invalid):
+    with pytest.raises(ValueError) as caught:
+        loop._parse_existing_rows([_negative_known_lesson(root_cause=invalid)], 1)
+    assert str(caught.value) == "existing root_cause must be bounded non-empty text"
+
+
+def test_negative_existing_diagnosis_evidence_is_not_dropped_from_duplicate_review():
+    entry = _negative_known_lesson()
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.root_cause == entry["root_cause"]
+    assert parsed.canonical_github_refs == tuple(entry["canonical_github_refs"])
+    assert parsed.archived is False
+
+
+@pytest.mark.parametrize("value", ["X" * 1024, "X" * 1025])
+def test_negative_existing_diagnosis_limit_is_exact_and_bounded(value):
+    entry = _negative_known_lesson(root_cause=value)
+    if len(value) == 1024:
+        parsed, = loop._parse_existing_rows([entry], 1)
+        assert parsed.root_cause == value
+    else:
+        with pytest.raises(ValueError, match="^existing root_cause must be bounded non-empty text$"):
+            loop._parse_existing_rows([entry], 1)
+
+
+def test_negative_public_candidate_schema_and_values_remain_review_only():
+    result = loop.capture_lesson_candidate(candidate())
+    proposal = result["lesson_proposal"]
+    draft = proposal["catalog_entry_draft"]
+    assert set(draft) == {"target_lesson_id", "properties"}
+    assert draft["target_lesson_id"] is None
+    properties = draft["properties"]
+    assert set(properties) == {
+        "Lesson Learned", "What Happened", "What To Do Next Time",
+        "Guardrail", "Learning Type", "Source Link",
+    }
+    assert properties["Lesson Learned"]
+    assert properties["What To Do Next Time"] == candidate()["what_to_do_next_time"]
+    assert properties["Guardrail"] == candidate()["guardrail"]
+    assert properties["Learning Type"] == "Mistake"
+    assert properties["Source Link"] == "https://github.com/Blummer92/agent-os/issues/3092"
+    assert proposal["catalog_ready"] is True
+    assert proposal["publication_authorized"] is False
+    assert proposal["notion_write_performed"] is False
+    assert proposal["authority_created"] is False
+
+
+@pytest.mark.parametrize("missing", [
+    {"guardrail": None}, {"what_to_do_next_time": None}, {"evidence_refs": []},
+])
+def test_negative_insufficient_candidate_does_not_become_reusable(missing):
+    result = loop.capture_lesson_candidate(candidate(**missing))
+    assert result["status"] == "insufficient-evidence"
+    assert result["lesson_proposal"] is None
+
+
+def test_negative_complete_trusted_snapshot_uses_1024_char_review_not_public_limit():
+    existing = _negative_known_lesson(
+        title="T" * 700,
+        what_to_do_next_time="N" * 700,
+        guardrail="G" * 700,
+    )
+    read_calls = []
+    def protected_read():
+        read_calls.append(True)
+        return [existing], True
+    result = loop.capture_lesson_candidate(candidate(), read_trusted_existing=protected_read)
+    assert read_calls == [True]
+    review = result["lesson_proposal"]["publication_review"]
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_caller_catalogue_without_trusted_reader_remains_advisory():
+    known = _negative_known_lesson()
+    result = loop.capture_lesson_candidate(candidate(
+        existing_lessons=[known], existing_set_complete=True,
+    ))
+    proposal = result["lesson_proposal"]
+    assert proposal is not None
+    assert proposal["publication_review"]["publication_authorized"] is False
+    assert proposal["authority_created"] is False
+
+
+def test_negative_trusted_reader_cannot_invert_review_trust_argument():
+    no_trusted = loop.capture_lesson_candidate(candidate())
+    trusted = loop.capture_lesson_candidate(
+        candidate(), read_trusted_existing=lambda: ([], True),
+    )
+    assert no_trusted["lesson_proposal"]["publication_review"]["verdict"] == "human-review"
+    assert "existing-set-incomplete" in no_trusted["lesson_proposal"]["publication_review"]["reason_codes"]
+    assert trusted["lesson_proposal"]["publication_review"]["verdict"] == "no-lexical-match"
+    assert "existing-set-incomplete" not in trusted["lesson_proposal"]["publication_review"]["reason_codes"]
+    assert trusted["lesson_proposal"]["publication_authorized"] is False
