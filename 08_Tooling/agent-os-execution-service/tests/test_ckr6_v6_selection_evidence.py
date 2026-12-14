@@ -128,7 +128,7 @@ def test_ckr2_actual_trace_yields_bounded_task_terms_and_one_case():
 def test_verified_case_adds_evidence_and_actionable_review():
     source = sealed({"case": 1, "tokens": ["existing", "validator"]})
     card = serialize(source)
-    assert "agent-os-ckr6-card-data:v7 " in card
+    assert "agent-os-ckr6-card-data:v8 " in card
     assert "**Matched case:** 1" in card
     assert "**Matched task terms:** `existing`, `validator`" in card
     assert "The lesson's documented applicability evidence matched this task" in card
