@@ -80,3 +80,24 @@
 | `_selection_explanation` | 17 | 0 | 0 |
 
 **Remaining acceptance:** replay all post-archive survivor changes at the final SHA, classify residual meaningful mutants individually, verify no regression in v4/v5 card parsing, complete a trusted protected producer-to-postback canary, secure approval of public Notion URL disclosure, and satisfy the owner-request CKR6 gate. Leave PR Draft; no merge or Notion write.
+
+## 2026-12-14 — Further code repair and verification handoff
+
+This is **an in-progress repair ledger**, not a new acceptance verdict. The last independently downloadable **full scoped** report remains the 1,211-mutant run at e5ad1b24 (936 killed, 275 survived, no untested). Run 49186914712 at 1c9d6206 successfully killed the 48 scoped pilot Notion URL mutants but was superseded by a newer head, and does not replace the full survivor report.
+
+### Changes since that evidence
+
+- Commit 8ff714ce added a two-lesson partial-readback regression, a separate test that a v4 card with either verified anchors or source links is rejected when the result is not sufficient, a 3-vs-4 source-link bound, and a changed-first-line freshness boundary. At that head, the normal and isolated Linux baselines succeeded; run 49187022139 generated mutations and reached report generation, but its new aggregate must be independently retrieved before claiming counts.
+- Code fix 8744263c: _original_notion_link now rejects rows explicitly archived or in the trash, and rejects malformed archived/in_trash flags, as a fail-closed defense in depth even if called outside the canonical row validator. Test commit e3f52358 covers inactive and active flags. This does not claim that upstream validate_selected_lesson_rows failed; the upstream validator already rejects inactive rows.
+- Existing code fixes remain 94f2582f (unselected lesson source URLs rejected) and d0dc66be (unhashable source statuses and URL items fail with controlled ValueError).
+- The exact-head Linux mutation workflow includes all test_ckr6_phase2_survivor_regressions.py tests, emits scoped summary totals in the GitHub Actions job summary, and retries a failed artifact upload once while keeping failure visible.
+- **No production feature flag, permission, Notion content, or protected mutation-gate setting was changed.** PR #4333 remains Draft.
+
+### Still unresolved
+
+1. Generate and retain a **full exact-head** mutant report with all survivor diffs, the producer/consumer import-provenance guard, passing Linux baseline inventories, and specific classifications for each material survivor. Previous full report's 275 survivors are not closed by adding tests alone.
+2. Independent test/review of the new inactive-Notion-page guard, v4/v5 historical reading, and protected synthetic producer-to-postback canary.
+3. Resolve the authorized CKR6 request chain currently reporting ckr6-request-missing, without bypassing owner or governance requirements.
+4. Obtain explicit public Notion URL disclosure approval before enabling v5, and keep merge/Notion publication disabled until acceptance.
+
+**Next acceptance evidence must use the actual head SHA; do not copy prior counts into a newer commit's score.**
