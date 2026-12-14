@@ -177,7 +177,7 @@ def test_v9_parser_rejects_malformed_hidden_receipts_instead_of_trusting_display
     {"what_to_do_next_time": 2, "guardrail": "G"},
     {"what_to_do_next_time": "W", "guardrail": "G" * 513},
     {"what_to_do_next_time": "W", "guardrail": "é" * 300},
-    {"what_to_do_next_time": "W", "guardrail": "nul\\x00"},
+    {"what_to_do_next_time": "W", "guardrail": "nul\x00"},
 ])
 def test_public_guidance_fields_strictly_bounded_and_both_nonempty(bad_fields):
     assert evidence._guidance_fields(bad_fields) is False
