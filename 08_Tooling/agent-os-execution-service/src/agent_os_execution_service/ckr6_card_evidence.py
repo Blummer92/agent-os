@@ -1201,9 +1201,9 @@ def projection_is_current(event, envelope, projection, github) -> bool:
         # An explicitly claimed review-target field is not an optional hint:
         # fail closed on missing/empty evidence instead of treating it as absent.
         targets = projection["review_targets"]
-        if type(targets) is not list or not targets:
-            return False
         try:
+            # Reuse the same validator used before sealing: nonempty list,
+            # valid paths and exact uniqueness are all checked here.
             _validate_review_targets(targets)
             owner_hints = envelope.target_path_hints
         except (AttributeError, ValueError):
