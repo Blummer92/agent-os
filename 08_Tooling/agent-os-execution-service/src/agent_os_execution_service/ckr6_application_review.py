@@ -192,8 +192,10 @@ def review_lesson_application(
             and all(type(proof) is CriterionProof
                     and type(proof.lookup) is LookupEvidence
                     and proof.lookup == lookup and proof.lesson in selected
-                    and proof.workflow_run_id > 0 and proof.run_attempt > 0
-                    and proof.job_id > 0 and proof.artifact_id > 0
+                    and all(type(number) is int and number > 0 for number in (
+                        proof.workflow_run_id, proof.run_attempt,
+                        proof.job_id, proof.artifact_id,
+                    ))
                     for proof in independent_qa.proofs)
             and {proof.lesson.lesson_id for proof in independent_qa.proofs} == set(ids)):
         flags["guardrail_qa_verified"] = True
