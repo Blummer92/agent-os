@@ -69,7 +69,11 @@ def test_scheduler_metadata_does_not_require_reusable_capability_registry(tmp_pa
             "--no-build-isolation",
             "--wheel-dir",
             str(wheel_dir),
-            str(ROOT / "08_Tooling/workflow-scheduler"),
+            str(
+                _packaging_helpers().stage_project(
+                    ROOT / "08_Tooling/workflow-scheduler", tmp_path / "sources"
+                )
+            ),
         ],
         cwd=wheel_dir,
     )
@@ -94,7 +98,10 @@ def test_clean_three_wheel_runtime_imports_without_registry(tmp_path: Path) -> N
             "--no-build-isolation",
             "--wheel-dir",
             str(wheel_dir),
-            *(str(project) for project in PROJECTS),
+            *(
+                str(_packaging_helpers().stage_project(project, tmp_path / "sources"))
+                for project in PROJECTS
+            ),
         ],
         cwd=wheel_dir,
     )

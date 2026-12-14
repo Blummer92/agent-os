@@ -258,15 +258,6 @@ def test_operator_delegates_exactly_once_to_production_caller(monkeypatch):
 
     fake_client = FakeGitHubClient()
     monkeypatch.setattr(operator, "build_branch_refresh_github_client", lambda environment: fake_client)
-    monkeypatch.setattr(
-        operator, "preflight_production_branch_refresh",
-        lambda **kwargs: operator.BranchRefreshOperatorPreflight(
-            repository=request.repository, pr_number=request.pr_number,
-            expected_head_sha=request.expected_head_sha,
-            current_main_sha=request.current_main_sha,
-            authorization_id=request.authorization_id, ready=True, reason_codes=(),
-        ),
-    )
     calls = []
     monkeypatch.setattr(provider, "run_production_pull_request_branch_refresh", lambda **kwargs: calls.append(kwargs) or "result")
     result = operator.run_branch_refresh_operator(
@@ -278,32 +269,6 @@ def test_operator_delegates_exactly_once_to_production_caller(monkeypatch):
     assert calls[0]["request"] is request
     assert calls[0]["github_client"] is fake_client
     assert calls[0]["invocation_id"] == "invocation:1363"
-
-
-def test_preflight_is_non_mutating_and_reports_moved_head(monkeypatch):
-    from scripts.agent_os_issue_labels.pr_branch_refresh import PullRequestBranchSnapshot
-    import scripts.agent_os_issue_labels.pr_branch_refresh_operator as operator
-    import scripts.agent_os_issue_labels.pr_branch_refresh_provider as provider
-    request = _request()
-
-    class FakeBacking:
-        def __init__(self, **kwargs):
-            pass
-
-        def read_branch(self, repository, pr_number):
-            return PullRequestBranchSnapshot(
-                repository=repository, pr_number=pr_number, base_branch="main",
-                base_sha="b" * 40, head_branch="agent/x", head_sha="c" * 40,
-                current_main_sha="b" * 40, branch_state="behind",
-                mergeability="mergeable", changed_paths=("x.py",),
-            )
-
-    monkeypatch.setattr(provider, "GitHubPullRequestBranchRefreshBackingProvider", FakeBacking)
-    result = operator.preflight_production_branch_refresh(
-        github_client=object(), request=request, repository_root="/repo"
-    )
-    assert result.ready is False
-    assert result.reason_codes == ("head.moved",)
 
 
 # #1402 canonical facade regressions.
@@ -398,16 +363,23 @@ def test_refresh_pr_rejects_missing_or_stale_authority_before_operator(monkeypat
 
 @pytest.mark.parametrize(
     "reason",
-    ["head.moved", "base.moved", "branch.mergeability-blocked", "scope.forbidden-path", "scope.expanded"],
+    [
+        "head.moved-before-refresh", "base.moved-before-refresh",
+        "branch.refresh-not-eligible", "scope.forbidden-path",
+        "scope.expanded-after-refresh",
+    ],
 )
-def test_refresh_pr_projects_existing_preflight_blockers_without_retry(monkeypatch, reason):
+def test_refresh_pr_projects_canonical_admission_blockers_without_retry(monkeypatch, reason):
     import scripts.agent_os_issue_labels.pr_branch_refresh_operator as operator
     calls = 0
 
     def fake_run(**kwargs):
         nonlocal calls
         calls += 1
-        raise RuntimeError("branch refresh preflight blocked: " + reason)
+        return _result(
+            status="blocked", side_effects=False,
+            reasons=(reason,), validation_status=None,
+        )
 
     monkeypatch.setattr(operator, "run_branch_refresh_operator", fake_run)
     receipt = operator.refresh_pr(**_facade_kwargs())

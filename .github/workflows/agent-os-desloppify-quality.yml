@@ -1,0 +1,76 @@
+# One full mechanical scan per coherent project, not a diff-only scan of the monorepo.
+name: Agent OS Desloppify Quality Slices
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-desloppify-${{ github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  mechanical:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    name: Desloppify ${{ matrix.project.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - name: execution-service
+            path: 08_Tooling/agent-os-execution-service
+          - name: workflow-scheduler
+            path: 08_Tooling/workflow-scheduler
+          - name: memory-context-manager
+            path: 08_Tooling/agent-memory-context-manager
+          - name: reusable-capability-registry
+            path: 08_Tooling/reusable-capability-registry
+    env:
+      PROJECT_NAME: ${{ matrix.project.name }}
+      PROJECT_PATH: ${{ matrix.project.path }}
+      EXPECTED_HEAD: ${{ github.sha }}
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Install Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned Desloppify CI scanner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'desloppify[full]==1.0'
+          desloppify --help > /dev/null
+      - name: Scan complete selected project and export objective status
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/desloppify-$PROJECT_NAME-evidence"
+          mkdir -p "$evidence"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          python -m pip show desloppify > "$evidence/scanner-version.txt"
+          (
+            cd "$PROJECT_PATH"
+            desloppify scan --path . --profile ci --no-badge \
+              > "$evidence/scan.log" 2>&1
+            desloppify status --json > "$evidence/status.json"
+          ) || {
+            echo 'Desloppify scan or status export failed.'; exit 1;
+          }
+          python -m json.tool "$evidence/status.json" > "$evidence/status-readable.json"
+          {
+            echo "### Desloppify: $PROJECT_NAME"
+            echo ""
+            echo "Head: \`$EXPECTED_HEAD\`"
+            echo ""
+            echo "Coherent-project mechanical scan; dead code, duplication, complexity, and test health are advisory candidates."
+            echo "Raw scanner findings stay on the runner and are not uploaded."
+            echo "No direct deletion or permission/merging authority is granted."
+          } >> "$GITHUB_STEP_SUMMARY"

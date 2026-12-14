@@ -21,7 +21,10 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"AKIA[0-9A-Z]{16}"),
     re.compile(r"(?i)https?://\S*[?&](?:sig|signature|token|x-goog-signature)=\S+"),
-    re.compile(r"(?i)\S*(?:\.ssh|\.aws|\.gnupg|\.pem|\.env|id_rsa|credentials)\S*"),
+    # Whole whitespace-delimited tokens containing a credential-path marker. Anchoring
+    # at token starts gives the same matches as ``\S*(?:...)\S*`` in linear time; the
+    # unanchored form re-scanned each long token from every offset (quadratic).
+    re.compile(r"(?i)(?<!\S)(?=\S*(?:\.ssh|\.aws|\.gnupg|\.pem|\.env|id_rsa|credentials))\S+"),
 )
 _CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 

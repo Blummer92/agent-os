@@ -38,6 +38,8 @@ from agent_memory_context_manager import (  # noqa: E402
     summary_cache_writer as writer_module,
 )
 
+from test_summary_cache_lookup import symlink_or_skip
+
 
 def sample_packet():
     return build_handoff_packet(
@@ -496,13 +498,6 @@ def test_a_successful_rewrite_replaces_the_entry_atomically(tmp_path):
 # --- Symlink and path boundary ----------------------------------------------
 
 
-def symlink_or_skip(link, target):
-    try:
-        os.symlink(os.fspath(target), os.fspath(link))
-    except (OSError, NotImplementedError, AttributeError):
-        pytest.skip("this platform does not support creating symlinks in this test")
-
-
 def test_write_rejects_a_symlinked_namespace(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
@@ -623,7 +618,9 @@ def test_package_version_matches_the_documented_cutover_version():
     match = re.search(r'^version\s*=\s*"([^"]+)"', text, flags=re.MULTILINE)
 
     assert match is not None
-    assert match.group(1) == "0.2.0"
+    # #1729 retires public CKR12 exports in the 0.3.0 breaking release.
+    # The summary-cache v2 contract remains independently versioned.
+    assert match.group(1) == "0.3.0"
 
 
 def test_no_dependency_was_added():

@@ -68,6 +68,7 @@ def reacquire_human_approval_decision(
         snapshot.repository.casefold() != repository.casefold()
         or snapshot.issue_number != issue_number
         or snapshot.owner_type != "User"
+        or snapshot.owner_account_id is None
         or not snapshot.comments_complete
     ):
         raise HumanApprovalCustodyError("approval-source-not-complete")
@@ -80,6 +81,12 @@ def reacquire_human_approval_decision(
     ]
     if not matches:
         raise HumanApprovalCustodyError("human-approval-missing")
+    if any(
+        item.author_account_id != snapshot.owner_account_id
+        or item.updated_at != item.created_at
+        for item in matches
+    ):
+        raise HumanApprovalCustodyError("human-approval-provenance-unverified")
     comment_ids = [item.comment_id for item in matches]
     if len(comment_ids) != len(set(comment_ids)):
         raise HumanApprovalCustodyError("human-approval-source-ambiguous")

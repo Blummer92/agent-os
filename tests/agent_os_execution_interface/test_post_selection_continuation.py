@@ -77,6 +77,7 @@ def local_cli_route():
         required_capabilities=(ExecutorCapability.MULTI_FILE_IMPLEMENTATION,),
         governed_runner_capabilities=(),
         governed_runner_available=False,
+        external_fallback_capabilities=(ExecutorCapability.MULTI_FILE_IMPLEMENTATION,),
         external_fallback_available=True,
         external_fallback_explicitly_permitted=True,
         created_at="2026-08-20T00:00:00Z",

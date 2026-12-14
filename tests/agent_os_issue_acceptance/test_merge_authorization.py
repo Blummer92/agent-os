@@ -263,6 +263,7 @@ def _pr(bundle=None, **changes):
         pr_title="", pr_body="",
         pr_metadata_sha256="",
         closure_admissions=(),
+        commit_messages=(), linked_closing_issues=(),
     )
     values.update(changes)
     return PullRequestMergeEvidence(**values)
@@ -616,6 +617,75 @@ def test_lifecycle_states_carry_only_their_required_reason(state, at, required):
     assert record.state.value == state
     assert required in record.reason_codes
     assert record.merge_authorized is False
+
+
+
+@pytest.mark.parametrize("terminal_state", ["rejected", "invalidated", "superseded"])
+def test_nov4_auth_66_terminal_predecessor_produces_content_bound_successor(terminal_state):
+    """The real supersedes path must verify and preserve terminal prior identity.
+
+    Mutmut survivor __mutmut_66 replaced _verified(prior) with None; that
+    mutant fails these positive tests while current validated code succeeds.
+    This pure constructor is not itself permission to merge.
+    """
+    prior = record_merge_authorization_decision(
+        _candidate(), state=terminal_state,
+        decision_id="terminal-prior", authorizer_id="repository-owner",
+        decision_at=AUTHORIZED,
+        reason_codes=("checks.failed",) if terminal_state == "rejected" else (),
+    )
+    successor = _candidate(
+        decision_at="2026-07-26T14:35:00Z", supersedes=prior,
+    )
+    assert successor.state is MergeAuthorizationState.PENDING
+    assert successor.merge_authorized is False
+    assert successor.supersedes_authorization_id == prior.authorization_id
+    assert successor.revision_number == 1
+    assert successor.previous_revision is None
+
+    successor_authorized = record_merge_authorization_decision(
+        successor, state="authorized", decision_id="successor-authorized",
+        authorizer_id="repository-owner", decision_at="2026-07-26T14:40:00Z",
+    )
+    assert successor_authorized.supersedes_authorization_id == prior.authorization_id
+    assert successor_authorized.authorization_id == successor.authorization_id
+    assert successor_authorized.authorization_revision != successor.authorization_revision
+
+
+@pytest.mark.parametrize("prior_state", ["pending", "authorized"])
+def test_nov4_auth_66_rejects_nonterminal_predecessor(prior_state):
+    prior = _candidate() if prior_state == "pending" else _authorized()[0]
+    with pytest.raises(ValueError, match="replacement requires terminal prior authorization"):
+        _candidate(decision_at="2026-07-26T14:35:00Z", supersedes=prior)
+
+
+def test_nov4_auth_66_rejects_unverified_predecessor_revision():
+    prior = record_merge_authorization_decision(
+        _candidate(), state="invalidated", decision_id="revoke",
+        authorizer_id="repository-owner", decision_at=AUTHORIZED,
+    )
+    # Model corrupted provider evidence without adding a production entrypoint.
+    object.__setattr__(
+        prior, "authorization_revision",
+        "merge-authorization-revision:" + "0" * 64,
+    )
+    with pytest.raises(ValueError, match="authorization_revision does not match"):
+        _candidate(decision_at="2026-07-26T14:35:00Z", supersedes=prior)
+
+
+def test_nov4_auth_66_rejects_replacement_predating_terminal_predecessor():
+    prior = record_merge_authorization_decision(
+        _candidate(), state="invalidated", decision_id="revoke",
+        authorizer_id="repository-owner", decision_at=AUTHORIZED,
+    )
+    with pytest.raises(ValueError, match="replacement cannot predate prior authorization"):
+        _candidate(supersedes=prior, decision_at=CANDIDATE)
+
+
+def test_nov4_auth_66_rejects_nonrecord_predecessor():
+    with pytest.raises(TypeError, match="expected MergeAuthorizationRecord"):
+        _candidate(decision_at="2026-07-26T14:35:00Z", supersedes={"state": "invalidated"})
+
 
 
 def test_invalidated_preserves_revocation_and_consumed_preserves_observation():
@@ -1302,3 +1372,71 @@ def test_v11_historical_records_remain_readable_not_native_authority():
     assert result.status == "invalid"
     assert result.merge_authorized is False
     assert "version.unsupported" in result.reason_codes
+
+
+# ---------------------------------------------------------------------------
+# 2026-10-29 finish campaign (Workstream D): Draft/Ready isolation.
+#
+# Pre-existing coverage: draft=True/ready=False is rejected by eligibility
+# ("pull-request.draft") and draft=False/ready=True is the eligible shape
+# (positive applicable cases). The two contradictory shapes had NO test:
+# PullRequestMergeEvidence construction requires exactly one of draft /
+# ready_for_review to be true, so both are rejected at construction, not
+# by eligibility. This test pins that construction guard, so removing it
+# is detected even though eligibility would still reject both shapes for
+# a different reason. Blocking-review and unresolved-thread isolation are
+# already covered (review.blocked / review.unresolved and the
+# applicability blocking-review / unresolved-thread tests) and are not
+# duplicated here.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"draft": True, "ready_for_review": True},
+        {"draft": False, "ready_for_review": False},
+    ],
+)
+def test_contradictory_draft_ready_states_are_rejected_at_construction(change):
+    with pytest.raises(ValueError, match="exactly one Draft/Ready state must be true"):
+        _pr(**change)
+
+
+# --- GitHub commit-message and manually linked closing channels ---------------
+
+def test_commit_message_closing_reference_blocks_unless_admitted():
+    authorized, bundle = _authorized()
+    pr = _pr(bundle, commit_messages=("Implement\n\nCloses #2772",))
+    result = _evaluate(authorized, bundle, pr=pr)
+    assert result.status == "blocked" and not result.merge_authorized
+    assert "pull-request.unauthorized-closing-reference" in result.reason_codes
+
+
+def test_manually_linked_closing_issue_blocks():
+    authorized, bundle = _authorized()
+    pr = _pr(bundle, linked_closing_issues=("Blummer92/agent-os#2772",))
+    result = _evaluate(authorized, bundle, pr=pr)
+    assert result.status == "blocked"
+    assert "pull-request.unauthorized-closing-reference" in result.reason_codes
+
+
+@pytest.mark.parametrize("missing", ["commit_messages", "linked_closing_issues"])
+def test_uncollected_closing_channel_blocks(missing):
+    authorized, bundle = _authorized()
+    result = _evaluate(authorized, bundle, pr=_pr(bundle, **{missing: None}))
+    assert result.status == "blocked" and not result.merge_authorized
+    assert "pull-request.closing-channels-unverified" in result.reason_codes
+
+
+def test_admitted_target_in_commit_and_link_channels_passes():
+    admission = _closure_admission(2772)
+    pr = _pr(None, closure_admissions=(admission,),
+             commit_messages=("Fixes #2772",),
+             linked_closing_issues=("Blummer92/agent-os#2772",))
+    _candidate(None, pr=pr)
+
+
+def test_commit_channel_count_is_bounded():
+    with pytest.raises(ValueError, match="bounded commit count"):
+        _pr(None, commit_messages=("x",) * 251)

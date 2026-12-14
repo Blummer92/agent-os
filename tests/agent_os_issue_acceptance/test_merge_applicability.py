@@ -16,6 +16,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
@@ -191,6 +192,28 @@ class _PR:
     def get_labels(self):
         return list(self._labels)
 
+    @property
+    def commits(self):
+        """GitHub's true PR commit count (not capped like the listing)."""
+        return self.__dict__.get("_true_commits", len(self._messages()))
+
+    def _messages(self):
+        return getattr(self, "_commit_messages", ("Implement the change",))
+
+    def get_commits(self):
+        return _Commits(self._messages(), head=self.head.sha)
+
+
+class _Commits(list):
+    """PyGithub PaginatedList shape: iterable plus ``totalCount``."""
+
+    def __init__(self, messages, total=None, head=HEAD):
+        super().__init__(
+            SimpleNamespace(sha=head if index == len(messages) - 1 else f"{index + 1:040x}",
+                            commit=SimpleNamespace(message=m))
+            for index, m in enumerate(messages))
+        self.totalCount = len(messages) if total is None else total
+
 
 class _Issue:
     def __init__(self, comments):
@@ -236,7 +259,14 @@ class _Requester:
         self.pages = pages if pages is not None else [[{"isResolved": True}]]
         self.calls = []
 
+    linked = ()
+
     def graphql_query(self, query, variables):
+        if "closingIssuesReferences" in query:
+            nodes = [{"number": n, "repository": {"nameWithOwner": r}} for r, n in self.linked]
+            return {}, {"data": {"repository": {"pullRequest": {
+                "closingIssuesReferences": {"totalCount": len(nodes), "nodes": nodes},
+            }}}}
         self.calls.append(variables)
         index = 0 if variables["cursor"] is None else int(variables["cursor"])
         if index >= len(self.pages):
@@ -322,7 +352,7 @@ def test_all_verifiable_checks_pass_authorizes_via_canonical_applicability():
     assert receipt["reason_codes"] == ["human-origin-attestation-required"]
     assert receipt["verified"] == [
         "transport-and-record", "native-merge-record", "file-scope",
-        "checks", "reviews", "review-threads", "lifecycle-admission",
+        "checks", "reviews", "review-threads", "closing-channels", "lifecycle-admission",
         "canonical-applicability",
     ]
     assert receipt["missing_interfaces"] == []
@@ -341,6 +371,189 @@ def test_all_verifiable_checks_pass_authorizes_via_canonical_applicability():
     assert lifecycle["expected_source_head"] == HEAD
     assert lifecycle["authorized_mutations"] == ["merge"]
     assert lifecycle["state"] == "authorized"
+
+
+def test_merge_receipt_binds_exact_nonclosing_message_and_rejects_custom_text():
+    from scripts.agent_os_issue_acceptance.merge_applicability import (
+        require_bound_merge_message,
+    )
+
+    receipt = _run()
+    bound = receipt["human_origin_attestation"]["binding"]
+    expected = bound["merge_message"]
+    assert expected == {
+        "commit_title": f"Agent OS governed merge PR {PR_NUMBER}",
+        "commit_message": f"Approved source head: {HEAD}",
+    }
+    require_bound_merge_message(receipt, **expected)
+    for title, message in (
+        (None, None),
+        ("Fixes #999", expected["commit_message"]),
+        (expected["commit_title"], "Closes #999"),
+        (expected["commit_title"], None),
+    ):
+        with pytest.raises(ValueError, match="merge-message-not-admitted"):
+            require_bound_merge_message(
+                receipt, commit_title=title, commit_message=message,
+            )
+    with pytest.raises(ValueError, match="merge-message-admission-unverified"):
+        require_bound_merge_message({**receipt, "status": "blocked"}, **expected)
+
+
+def test_governed_native_executor_uses_only_exact_bound_message_after_human_card():
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import execute_governed_merge
+
+    receipt = _run()
+    merged, approval, refreshes = [], [], []
+    def fresh():
+        refreshes.append(True)
+        return _run()
+    def approve(bound):
+        approval.append(bound)
+        return True
+    def merge(**kwargs):
+        merged.append(kwargs)
+        return {"merged": True, "sha": "d" * 40}
+
+    result = execute_governed_merge(
+        receipt, evaluate_current=fresh, request_human_approval=approve,
+        native_merge=merge,
+    )
+    assert result["status"] == "merge-api-reported-success"
+    assert result["merge_commit_sha"] == "d" * 40
+    assert len(refreshes) == 2 and len(approval) == 1 and len(merged) == 1
+    assert approval[0] == receipt["human_origin_attestation"]["binding"]
+    assert merged[0] == {
+        "repository_full_name": REPO, "pr_number": PR_NUMBER,
+        "merge_method": "squash", "expected_head_sha": HEAD,
+        "commit_title": f"Agent OS governed merge PR {PR_NUMBER}",
+        "commit_message": f"Approved source head: {HEAD}",
+    }
+
+
+@pytest.mark.parametrize("approval", [False, None, "true", 1])
+def test_governed_executor_refuses_missing_or_untrusted_human_card(approval):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    original = _run()
+    merges = []
+    with pytest.raises(GovernedMergeBlocked, match="human-approval-required"):
+        execute_governed_merge(
+            original, evaluate_current=lambda: _run(),
+            request_human_approval=lambda _binding: approval,
+            native_merge=lambda **kw: merges.append(kw),
+        )
+    assert merges == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("status", "blocked"),
+    ("expected_head_sha", "f" * 40),
+    ("authorization_id", "merge-authorization:" + "f" * 64),
+    ("merge_authorized", True),
+])
+def test_governed_executor_refuses_mutated_receipt_before_human_card(field, value):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    old = {**_run(), field: value}
+    calls = []
+    with pytest.raises(GovernedMergeBlocked):
+        execute_governed_merge(
+            old, evaluate_current=lambda: _run(),
+            request_human_approval=lambda binding: calls.append(binding) or True,
+            native_merge=lambda **kw: calls.append(kw),
+        )
+    assert calls == []
+
+
+def test_governed_executor_rechecks_head_and_scope_after_human_approval():
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    original = _run()
+    reads, merges = [], []
+    def live():
+        reads.append(True)
+        if len(reads) == 1:
+            return _run()
+        changed = _run()
+        return {**changed, "observed_head_sha": "f" * 40}
+    with pytest.raises(GovernedMergeBlocked):
+        execute_governed_merge(
+            original, evaluate_current=live,
+            request_human_approval=lambda _binding: True,
+            native_merge=lambda **kw: merges.append(kw),
+        )
+    assert len(reads) == 2 and merges == []
+
+
+def test_governed_executor_rejects_unbound_custom_message_and_rebase():
+    from copy import deepcopy
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    original = _run()
+    for kind in ("closing-title", "closing-message", "rebase"):
+        changed = deepcopy(original)
+        bound = changed["human_origin_attestation"]["binding"]
+        if kind == "closing-title":
+            bound["merge_message"]["commit_title"] = "Fixes #9999"
+        elif kind == "closing-message":
+            bound["merge_message"]["commit_message"] = "Closes #9999"
+        else:
+            changed["expected_method"] = "rebase"
+            bound["merge_method"] = "rebase"
+        calls = []
+        with pytest.raises(GovernedMergeBlocked):
+            execute_governed_merge(
+                changed, evaluate_current=lambda: _run(),
+                request_human_approval=lambda binding: calls.append(binding) or True,
+                native_merge=lambda **kw: calls.append(kw),
+            )
+        assert calls == []
+
+
+@pytest.mark.parametrize("reported_sha", [
+    "z" * 40, "A" * 40, "short", None, True, "d" * 39 + "g",
+])
+def test_governed_executor_rejects_malformed_native_merge_sha(reported_sha):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeUnconfirmed, execute_governed_merge,
+    )
+    invocations = []
+    def merge(**kwargs):
+        invocations.append(kwargs)
+        return {"merged": True, "sha": reported_sha}
+    with pytest.raises(GovernedMergeUnconfirmed, match="merge-executor-native-unconfirmed"):
+        execute_governed_merge(
+            _run(), evaluate_current=lambda: _run(),
+            request_human_approval=lambda _binding: True,
+            native_merge=merge,
+        )
+    assert len(invocations) == 1
+    assert invocations[0]["commit_message"] == f"Approved source head: {HEAD}"
+
+
+@pytest.mark.parametrize("outcome", ["timeout", "rejected"])
+def test_governed_executor_never_retries_ambiguous_merge(outcome):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeUnconfirmed, execute_governed_merge,
+    )
+    calls = []
+    def native(**kwargs):
+        calls.append(kwargs)
+        if outcome == "timeout":
+            raise TimeoutError("response may have been lost")
+        return {"merged": False}
+    with pytest.raises(GovernedMergeUnconfirmed):
+        execute_governed_merge(
+            _run(), evaluate_current=lambda: _run(),
+            request_human_approval=lambda _binding: True,
+            native_merge=native,
+        )
+    assert len(calls) == 1
 
 
 def test_wrong_merge_method_blocked():
@@ -639,6 +852,40 @@ def test_malformed_review_thread_page_fails_closed(invalid_page):
         _unresolved_review_threads(client, REPO, PR_NUMBER)
 
 
+@pytest.mark.parametrize(
+    "malformed_second_page",
+    [
+        [{"isResolved": "false"}],
+        [None],
+        [{"unexpected": True}],
+    ],
+)
+def test_deep_d04_malformed_second_review_thread_page_blocks_dispatch(malformed_second_page):
+    """Ledger DEEP-D04: later-page corruption is not zero unresolved threads.
+
+    The first page is well formed and contains only resolved threads; a
+    malformed second page must fail closed at the real dispatch consumer,
+    not merely raise when the pagination helper is called independently.
+    """
+    record = _authorized_record(None)
+    requester = _Requester([
+        [{"isResolved": True}],
+        malformed_second_page,
+    ])
+    client = _Client(
+        _Repo(_PR(), _comments_for(None, record)),
+        requester=requester,
+    )
+    receipt = evaluate_merge_dispatch_applicability(
+        _transport(), repository=REPO,
+        github_client=client, evaluated_at=NOW,
+    )
+    assert [call["cursor"] for call in requester.calls] == [None, "1"]
+    assert receipt["dispatch_checks_passed"] is False
+    assert receipt["merge_authorized"] is False
+    assert receipt["reason_codes"] == ["review.threads-unverifiable"]
+
+
 def test_forbidden_path_rechecked_even_when_authorized_fingerprint_matches():
     bundle = None
     original = _authorized_record(bundle)
@@ -766,3 +1013,181 @@ def test_missing_publisher_fails_closed():
         runs=[_CheckRun("CI", "success", app_slug=None)]))
     assert receipt["merge_authorized"] is False
     assert "checks.publisher-unverifiable" in receipt["reason_codes"]
+
+
+# ---------------------------------------------------------------------------
+# 2026-10-29 finish campaign (Workstream B2): duplicate check-run ordering.
+#
+# The pre-existing file tested latest *commit-status* ordering and single
+# check-run vs status combinations, but never multiple check runs sharing
+# one context. _latest_evidence selects by check-run ID (max wins, ties or
+# missing IDs collapse to "unknown"), never by list position. Each case
+# below is run in both API iteration orders where order could matter, so a
+# last-element-wins mutant is detected by the reversed-order case.
+# ---------------------------------------------------------------------------
+
+
+def _duplicate_check_runs(runs):
+    from scripts.agent_os_issue_acceptance.merge_applicability import (
+        _latest_evidence,
+    )
+
+    return _latest_evidence(_Commit(runs=runs))
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        [_CheckRun("CI", "failure", run_id=10), _CheckRun("CI", "success", run_id=20)],
+        [_CheckRun("CI", "success", run_id=20), _CheckRun("CI", "failure", run_id=10)],
+    ],
+)
+def test_duplicate_check_runs_newer_success_wins_regardless_of_order(runs):
+    assert _duplicate_check_runs(runs)["CI"] == ("success", "github-actions", False)
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        [_CheckRun("CI", "success", run_id=10), _CheckRun("CI", "failure", run_id=20)],
+        [_CheckRun("CI", "failure", run_id=20), _CheckRun("CI", "success", run_id=10)],
+    ],
+)
+def test_duplicate_check_runs_newer_failure_wins_regardless_of_order(runs):
+    assert _duplicate_check_runs(runs)["CI"] == ("failure", "github-actions", False)
+
+
+def test_duplicate_check_runs_skipped_and_pending_do_not_mask_latest():
+    assert _duplicate_check_runs(
+        [_CheckRun("CI", "skipped", run_id=10), _CheckRun("CI", "success", run_id=20)]
+    )["CI"][0] == "success"
+    assert _duplicate_check_runs(
+        [_CheckRun("CI", "success", run_id=10), _CheckRun("CI", "skipped", run_id=20)]
+    )["CI"][0] == "skipped"
+    assert _duplicate_check_runs(
+        [_CheckRun("CI", "success", run_id=10), _CheckRun("CI", None, run_id=20)]
+    )["CI"][0] == "pending"
+
+
+def test_duplicate_check_runs_missing_or_equal_ids_are_unknown_not_success():
+    assert _duplicate_check_runs(
+        [_CheckRun("CI", "success", run_id=None), _CheckRun("CI", "failure", run_id=None)]
+    )["CI"][0] == "unknown"
+    assert _duplicate_check_runs(
+        [_CheckRun("CI", "success", run_id=20), _CheckRun("CI", "failure", run_id=20)]
+    )["CI"][0] == "unknown"
+    assert _duplicate_check_runs(
+        [_CheckRun("CI", "success", run_id=None), _CheckRun("CI", "failure", run_id=20)]
+    )["CI"][0] == "unknown"
+
+
+def test_duplicate_check_runs_newer_success_from_other_publisher_is_recorded():
+    result = _duplicate_check_runs(
+        [
+            _CheckRun("CI", "failure", run_id=10),
+            _CheckRun("CI", "success", app_slug="other-app", app_id=999, run_id=20),
+        ]
+    )["CI"]
+    assert result == ("success", "other-app", False)
+
+
+def test_duplicate_check_runs_run_status_publisher_disagreement_is_unknown():
+    from scripts.agent_os_issue_acceptance.merge_applicability import (
+        _latest_evidence,
+    )
+
+    commit = _Commit(
+        runs=[_CheckRun("CI", "success", run_id=20)],
+        statuses=[_Status("CI", "success", creator="other[bot]", creator_id=1)],
+    )
+    assert _latest_evidence(commit)["CI"][0] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        [_CheckRun("CI", "failure", run_id=10), _CheckRun("CI", "success", run_id=20)],
+        [_CheckRun("CI", "success", run_id=20), _CheckRun("CI", "failure", run_id=10)],
+    ],
+)
+def test_duplicate_check_runs_downstream_dispatch_uses_latest_success(runs):
+    receipt = _run(commit=_Commit(runs=runs))
+    assert receipt["dispatch_checks_passed"] is True
+    assert receipt["status"] == "awaiting-human-attestation"
+    assert receipt["merge_authorized"] is False
+    assert receipt["reason_codes"] == ["human-origin-attestation-required"]
+
+
+def test_duplicate_check_runs_downstream_dispatch_blocks_latest_failure():
+    receipt = _run(
+        commit=_Commit(
+            runs=[
+                _CheckRun("CI", "success", run_id=10),
+                _CheckRun("CI", "failure", run_id=20),
+            ]
+        )
+    )
+    assert receipt["dispatch_checks_passed"] is False
+    assert receipt["merge_authorized"] is False
+    assert "checks.changed" in receipt["reason_codes"]
+
+
+# ------------------------------------------- commit / linked closing channels
+@pytest.mark.parametrize("message", [
+    "Fix parser\n\nCloses #2772",
+    "fixes Blummer92/agent-os#2772",
+    "Resolve https://github.com/Blummer92/agent-os/issues/2772 here",
+])
+def test_commit_message_closing_keyword_blocks_dispatch(message):
+    """Squash/merge/rebase all land commit text on main; GitHub closes from it."""
+    receipt = _run(pr=_PR(_commit_messages=("Prepare", message)))
+    assert receipt["merge_authorized"] is False
+    assert "pull-request.unauthorized-closing-reference" in receipt["reason_codes"]
+
+
+def test_manually_linked_issue_blocks_dispatch():
+    record = _authorized_record(None)
+    requester = _Requester()
+    requester.linked = (("Blummer92/agent-os", 2772),)
+    client = _Client(_Repo(_PR(), _comments_for(None, record)), requester=requester)
+    receipt = evaluate_merge_dispatch_applicability(
+        _transport(), repository=REPO, github_client=client, evaluated_at=NOW,
+    )
+    assert receipt["merge_authorized"] is False
+    assert "pull-request.unauthorized-closing-reference" in receipt["reason_codes"]
+
+
+@pytest.mark.parametrize("total", [251, 3])
+def test_unbounded_or_partial_commit_listing_never_proves_no_closing_keyword(total):
+    class _Partial(_PR):
+        def get_commits(self):
+            return _Commits(("one", "two"), total=total)
+    receipt = _run(pr=_Partial())
+    assert receipt["merge_authorized"] is False
+    assert receipt["reason_codes"] == ["pull-request.closing-channels-unverified"]
+
+
+@pytest.mark.parametrize("case", ["capped-listing", "true-count-over-bound", "stale-head",
+                                  "missing-true-count"])
+def test_capped_or_stale_commit_listing_never_proves_no_closing_keyword(case):
+    # GitHub lists at most 250 PR commits and reports that capped count.
+    listed = tuple(f"commit {n}" for n in range(250))
+    if case == "capped-listing":
+        pr = _PR(_commit_messages=listed, _true_commits=300)
+    elif case == "true-count-over-bound":
+        pr = _PR(_commit_messages=listed + ("one more",), _true_commits=251)
+    elif case == "stale-head":
+        class _Stale(_PR):
+            def get_commits(self):
+                return _Commits(self._messages(), head="f" * 40)
+        pr = _Stale()
+    else:
+        pr = _PR(_true_commits=None)
+    receipt = _run(pr=pr)
+    assert receipt["merge_authorized"] is False
+    assert receipt["reason_codes"] == ["pull-request.closing-channels-unverified"]
+
+
+def test_non_closing_commit_messages_keep_dispatch_admissible():
+    receipt = _run(pr=_PR(_commit_messages=("Part of #2772", "Refs #2772")))
+    assert receipt["status"] == "awaiting-human-attestation"

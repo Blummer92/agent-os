@@ -98,12 +98,19 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     return AdmittedRequest(comment["id"], lesson_id, revision, request_id, issue["number"])
 
 
-def _get(path: str) -> dict:
+def _get(path: str, *, qa_read_token: str | None = None) -> dict:
     # Fixed internal paths only, never a user-provided URL. Refuse redirects.
     from .live import _NoRedirect
-    request = urllib.request.Request("https://api.github.com/repos/" + REPOSITORY + path,
-                                     headers={"Accept": "application/vnd.github+json",
-                                              "User-Agent": "agent-os-lessons-write"})
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "agent-os-lessons-write"}
+    if qa_read_token is not None:
+        # Only the read-only readiness probe uses authentication. The owner
+        # admission path remains credential-free even with a token in env.
+        if not qa_read_token or re.fullmatch(r"/(?:actions/runs|pulls)/[1-9][0-9]*", path) is None:
+            raise WriteBlocked("qa-github-read-unavailable")
+        headers["Authorization"] = f"Bearer {qa_read_token}"
+    request = urllib.request.Request(
+        "https://api.github.com/repos/" + REPOSITORY + path, headers=headers, method="GET"
+    )
     with urllib.request.build_opener(_NoRedirect()).open(request, timeout=15) as response:
         raw = response.read(64 * 1024 + 1)
     if len(raw) > 64 * 1024:

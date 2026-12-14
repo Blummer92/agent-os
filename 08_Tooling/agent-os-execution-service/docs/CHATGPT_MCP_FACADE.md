@@ -26,6 +26,8 @@ Canonical continuation payload (#3485): every continuation-named tool on this fa
 
 `admit_agent_os_failed_repair_tool(...)` gates the next repair mutation on the retry-specific CKR6 activation result plus separated diagnostics. It also accepts three optional keyword-only recovery-progress inputs — `current`, `prior` (`RecoverySemanticEvidence`), and `prior_transition_fingerprint` — which compose the existing `classify_recovery_progress` projection (#2281): an `EQUIVALENT` observation (no semantic progress vs `prior`) makes the mutation inadmissible, and a `RECOVERY_STALLED` observation (the same equivalent transition seen again) additionally sets `agent_os_continuation["stalled"]` to `True` on the non-authorizing host payload. Omitted params behave exactly as before; the params are additive so #3280's later optional params land cleanly.
 
+`admit_agent_os_failed_repair_tool(...)` requires `failed_repair_attempt_id`: the exact failed attempt the next mutation is for. The activation result must have been produced for that same attempt, so a `consumed` or `not-material` outcome recorded for an earlier attempt is refused with `retry-outcome-bound-to-different-attempt` (next action `reenter-ckr6-for-exact-failed-attempt`); a missing or blank identity fails closed (schema validation at the registered tool, `ValueError` at the facade). A `not-material` outcome that the activation boundary marked admissible is admitted exactly like `consumed`; `unavailable-or-failed`, an unknown outcome, or an outcome whose boundary refused mutation stays blocked with `retry-specific-lessons-not-consumed`. The identity convention matches `failed_repair_attempt_id` in the bulk repair continuation evidence. No authority is granted.
+
 `admit_agent_os_failed_repair_tool(...)` also accepts one optional keyword-only `zero_job` input (`ZeroJobAdmissionEvidence`: `workflow_runs`, `pull_request_number`, `expected_head_sha`, `current_head_sha`, `recovery_attempts_used`, optional `expected_main_sha`) that makes it the first live consumer of the surface-neutral zero-job classifier in `scripts/agent_os_issue_acceptance/zero_job_validation_recovery.py` (#3277, successor to #2731). A workflow run with zero jobs is never read as a red code-test failure and never enters speculative CKR6 code repair: `action_required` + 0 jobs is stale non-executed evidence and projects the existing bounded `reinvoke-governed-exact-head-validation` action (at most two attempts, counted by the caller in `recovery_attempts_used`; the third is refused with `zero-job-recovery.attempts-exhausted`); a completed `failure` + 0 jobs is a pre-job / workflow-definition failure (`diagnose-pre-job-workflow-definition-failure`); no conclusion + 0 jobs requires a currentness cross-check (`cross-check-run-currentness-against-exact-head`). Any non-executed shape fails closed with `zero-job-evidence.head-moved` when `current_head_sha` differs from `expected_head_sha`, and an executed failure dominates and adds no gating. The bounded re-dispatch is not a repository mutation, so `mutation_admissible` stays `False` while `bounded_continuation_admitted` is `True` and `agent_os_continuation` carries the action unblocked. No tree-identical commit is a recovery path, and fresh exact-head `passed` evidence is still required before any Ready or merge. Whether a given session can actually dispatch the workflow remains #2410's capability question and is not decided here. BM2 (`batch_merge_execution.py`) was retired under #3085 (Wave 4); the failed-repair admission path is the canonical live owner of zero-job recovery, and the legacy BM2 mixed-shape skip behavior is intentionally retired.
 
 `admit_agent_os_failed_repair_tool(...)` also accepts one optional keyword-only `diagnostics` input (`DiagnosticSurfaceEvidence`: `diagnostics_actionable`, `authorized_surfaces`, `attempted_surfaces`) that executes the orchestrator overlay's bounded alternate-diagnosis rule on the live path (#3280, migrated from the unconsumed #1251 red-CI planner). While diagnostics are not actionable, an unused already-authorized surface is admitted as one bounded alternative (`next_action` `diagnose-via-authorized-alternate-surface`, `next_diagnostic_surface` set, `agent_os_continuation` unblocked, `mutation_admissible` still `False`). Once every distinct authorized surface has been attempted, the record returns exactly one terminal `diagnostic_blocker` of kind `BLOCKED_DIAGNOSTIC_SURFACE` with `missing_evidence`, `attempted_surfaces`, and a `clearing_condition`, `next_action` `blocked-diagnostic-surface`, and `agent_os_continuation` blocked. Surfaces are compared as distinct identities: a surface reported more than once counts once, and an attempted surface that is not in `authorized_surfaces` neither counts nor creates a continuation, so the bound is exhaustion of a finite authorized set rather than a retry counter. This is separate from the #2281 semantic recovery-progress inputs above and from the zero-job projection, which takes precedence when both are supplied. Increasing diagnostic resolution is selected before the CKR6 re-entry action, matching the failed-repair lesson re-entry standard. The overlay rule text is unchanged. The legacy #1251 red-CI planner, with its dedicated test and doc, was retired in the #3280 deletion step once every replacement path was re-proven production-reachable on `main`; this live path is now the only executable owner of the exhaustion bound.
@@ -36,11 +38,19 @@ Canonical continuation payload (#3485): every continuation-named tool on this fa
 
 ## Mission completion tools
 
-`classify_agent_os_mission_completion_tool(repository, issue_number, branch_exists, implementation_commit_count, draft_pr_exists, canonical_pr_readback_verified, capable_route_available, subordinate_writes_only, implementation_pr_required=False, ...)` accepts the same ten live-consumer/successor inputs as `classify_agent_os_mission_completion` in the facade: `live_consumer_required`, `live_consumer_requirement_source`, `live_consumer_reachability_proven`, `live_consumer_identity`, `live_consumer_evidence_source`, `live_consumer_evidence_current`, `live_consumer_evidence_kind`, `successor_issue_number`, `successor_current`, `successor_owns_residual_live_acceptance`. All default to `False`/`None`, so repository-only callers that pass only the original nine parameters are unaffected: a mission whose issue contract does not require a live consumer keeps the repository-only completion semantics.
+`classify_agent_os_mission_completion_tool` defaults to `assignment_goal="engineering-verified"`. The server reads the canonical issue body through the host GitHub transport; caller prose cannot establish the assignment. Engineering completion requires a matching issue-body digest, a complete satisfaction snapshot covering the canonical criteria, current PR-head binding, passing validation at that head, and passing independent QA at that head when the issue requires it. A caller cannot waive the issue's QA requirement.
 
-When `live_consumer_required` is true, completion through the tool is refused unless either (a) current source-specific live observation is proven against the exact consumer identity (`required-live-consumer-current-observation-proven`) or (b) a current successor issue provably owns the residual live-acceptance obligation (`residual-live-acceptance-owned-by-current-successor`). Packaging, registration, fixtures, contracts, and unit tests are repository evidence only; they never satisfy the live-consumer requirement.
+**Public MCP evidence boundary:** The single and batch tools discard caller-supplied validation and QA verdicts. In engineering mode they can read authoritative observations from separately pinned, host-managed GitHub App checks. The single tool takes an optional `pr_number` selector; batch uses its existing per-lane `pr_number`. The host verifies the current same-repository PR, head and base, and reads the issue and PR again after the check read. A passing check or QA claim in the request is not a substitute for a trusted observation. Draft delivery still requires a canonical `assignment_goal: draft-pr-delivery` and its existing implementation and readback evidence; it is not engineering completion.
 
-`classify_agent_os_issue_batch_completion_tool(repository, issue_number, lane_evidence)` reads the same ten keys as optional per-lane fields from each `lane_evidence` entry and forwards them to the single-issue admission gate for PR-required lanes. Per-lane is deliberate: heterogeneous lanes must not homogenize (one lane's live-consumer requirement never blocks or blesses another lane). No-PR lanes never call admission, so per-lane live-consumer keys are naturally a no-op there.
+**Deployment is off unless explicitly governed.** The trusted host may configure `AGENT_OS_ENGINEERING_EVIDENCE_REPOSITORY` and the two pinned IDs `AGENT_OS_ENGINEERING_VALIDATION_APP_ID` and `AGENT_OS_ENGINEERING_QA_APP_ID` only for separate, dedicated evidence-producing applications approved for the repository. Neither may be the shared GitHub Actions app. The pinned producers, not a PR workflow or the MCP caller, must independently establish validated CI and substantive QA before publishing `agent-os/engineering-validation-v1` and `agent-os/engineering-independent-qa-v1` respectively. A normal GitHub review, workflow badge, or app with no independently verified behavior is not a substitute. This change does not authorize or provision those producers.
+
+Producers use `engineering_completion_subject` to set `external_id` from the exact issue revision, PR, head and base, and the independently observed satisfaction record and completion claims. Do not hash caller claims without verifying each claim. The route reads one complete bounded check list and refuses conflict rather than picking an older green. If QA is canonically optional, missing QA can be accepted but an observed contradictory QA result cannot be ignored. With no trusted producer observation engineering completion remains nonterminal.
+
+**No-PR batch lanes (#2607):** `canonical_no_pr_evidence_verified`, a finite `no_pr_reason`, and `remaining_owner` are necessary but no longer sufficient. The lane must also carry `current_issue_body_digest` and a `satisfaction` snapshot that the shared completion reconciliation (`evaluate_canonical_criterion_evidence`) binds to the host-read issue body: same repository and issue, current revision, and the complete canonical criterion population by index and identity. An unavailable, edited, criterion-less, or cross-issue readback keeps the lane nonterminal (`reacquire-current-acceptance-evidence`). `current-main-satisfies` additionally requires every canonical criterion to be satisfied. The other reasons may leave criteria unsatisfied: the lane is terminal for itself, but it reports the residual `unresolved_criteria` and `no-pr-residual-criteria-owned-by-remaining-owner`, and the batch adds `no-pr-residual-criteria-remain` with `residual_criteria_issue_numbers` so a terminal batch is never read as fully delivered. A snapshot cannot tell an external step from an engineering one, and `current-main-satisfies` is not bound to a main SHA; both remain caller-attested evidence about canonically bound criteria.
+
+When `live_consumer_required` is true, the gate also requires a current observation bound to the issue and exact consumer, or a current, different successor issue that owns the residual live-acceptance obligation. The readback and live-observation bindings use `readback-digest:canonical-pr:<issue>` and `observation-digest:live-consumer:<consumer>:<issue>` respectively. Packaging, registration, fixtures, and narration never supply either observation.
+
+`classify_agent_os_issue_batch_completion_tool(repository, issue_number, lane_evidence)` evaluates each lane separately against its canonical issue. A PR-required lane uses the same admission gate as the single tool. A lane declaring a required live consumer cannot use the no-PR terminal path; proof in one lane cannot satisfy a sibling.
 
 Tool registration is not evidence of live consumption. The fact that these tools are registered on the MCP surface proves only that the contract inputs exist; nothing about registration, packaging, or a passing tool call observes the live host/runtime/connector. A completion claim backed only by tool availability is a false completion.
 
@@ -56,7 +66,7 @@ Both tools are pure admission/readback composition in `governed_mutation_seams_f
 
 #1284 remains unchanged: MCP never reads `<checkpoint_store>/invocations/*.json` directly. The app requests the existing server-side discovery operation through the governed GitHub/GCE path. Zero matches remain `not-found`; multiple/corrupt/unavailable evidence remains `needs-decision`; no newest/latest heuristic is added.
 
-The MCP server has no GitHub repository-write credential in this phase. GitHub mutations remain GitHub Service Agent-owned and use the existing connected GitHub surface. The MCP facade does not invoke GitHub, Scheduler, shell, provider, cloud, VM, publication, authorized validation, activation, resume, or replay itself.
+The MCP server has no GitHub repository-write credential in this phase. GitHub mutations remain GitHub Service Agent-owned and use the existing connected GitHub surface. The MCP facade does not invoke GitHub, Scheduler, shell, provider, cloud, VM, publication, authorized validation, activation, resume, or replay itself — with one read-only exception, the CKR6 opt-in profile below: `consume_agent_os_ckr6_result_tool` reads issue comments through the server-installed read-only GitHub App installation-token reader (`ckr6_github_reader.py`, scoped to `Blummer92/agent-os`, `GET` only). That reader performs no GitHub write and grants none.
 
 ## Protocol binding
 
@@ -91,7 +101,7 @@ Remove `mcp_facade.py`, `mcp_server.py`, their focused tests/docs, and the `mcp`
 ## #3372 bounded ChatGPT publication profile
 
 The installed `agent-os-mcp` launcher remains the existing stdio MCP server.
-Its full 19-tool registration is preserved for the default local profile.
+Its full 20-tool registration is preserved for the default local profile (19 tools before #2425 PR-1 added `consume_agent_os_ckr6_result_tool`).
 To publish only the five owner-approved tools, start the **same launcher**
 with `AGENT_OS_MCP_TOOL_PROFILE=chatgpt-governance` in the approved private
 host's Secure MCP Tunnel stdio command environment. Do not use an unfiltered
@@ -124,7 +134,85 @@ and #3446; repository tests alone cannot satisfy #3372.
 **Disconnect / rollback:** disable or remove the custom ChatGPT connection,
 stop the bounded tunnel process, and verify the five tools are absent from a
 new ChatGPT session. Remove the environment variable to restore the existing
-local 19-tool behavior. Do not remove the canonical MCP server or its guards.
+local 20-tool behavior. Do not remove the canonical MCP server or its guards.
+
+## #2425 opt-in CKR6 publication profile (`chatgpt-ckr6-opt-in`)
+
+A second, opt-in publication profile on the same launcher and stdio
+transport, created under the owner's disposition-B authorization for #2425.
+It exposes exactly four tools — no more, no fewer:
+- `activate_agent_os_issue_start_lessons_tool` (CKR6 issue-start activation)
+- `activate_agent_os_failed_repair_tool` (CKR6 failed-repair re-entry)
+- `admit_agent_os_failed_repair_tool` (retry admission gate)
+- `consume_agent_os_ckr6_result_tool` (thin R07 trusted-result consumption adapter)
+
+Start the same launcher with `AGENT_OS_MCP_TOOL_PROFILE=chatgpt-ckr6-opt-in`.
+The five-tool `chatgpt-governance` profile above is unchanged by this profile;
+the two profiles are disjoint, and neither widens the other. The opt-in
+profile uses the same MCP SDK `list_tools` / `remove_tool` containment as the
+governance profile and fails closed on a missing tool, a differing catalog,
+or an unknown profile value.
+
+`consume_agent_os_ckr6_result_tool` binds a pending CKR6 request to the
+GitHub Actions result comment answering it (`select_ckr6_result_comment` +
+`ckr6_result_admits_boundary` in `ckr6_github_bridge.py`) and returns a
+single admit/STOP decision. It accepts no comment body, record, or
+caller-asserted producer identity: comment records come only from the
+server-installed read-only GitHub issue-comment reader
+(`ckr6_github_reader.py`), fed by an injectable GitHub App
+installation-token provider scoped to `Blummer92/agent-os` with read-only
+issue permissions. The reader's production repository and API endpoint are
+fixed, not configurable; test injection is limited to the HTTP transport.
+The pending request comment itself is independently
+re-read from the same authenticated fetch: its GitHub `created_at` is the
+timing bound, and the caller-supplied timestamp is only cross-checked
+against it. The request must also be an unedited, correctly located CKR6
+command whose canonical envelope matches the repository, issue, operation,
+and failed-repair attempt. An unrelated comment ID never establishes request
+identity. The host operator installs that reader at server startup
+(`set_github_issue_comment_reader`); minting, scoping, and rotating the
+installation token remain host-operator work, and no credential is created,
+stored, or deployed by this repository change. Until a reader is installed —
+or when the GitHub API read fails — the wrapper returns STOP with
+`host_read_path_available: False` and reason code
+`HOST_READ_PATH_UNAVAILABLE` (or `github-api-failure`); it never admits on
+caller-pasted JSON, and it never performs a GitHub write. The reader fetches
+one page of at most 100 comments with a 30-second timeout and an 8 MiB
+response bound enforced during the HTTP read; a result past page 1 is missed and fails closed as
+`ckr6-result-not-returned`.
+
+For an admitted, trusted result, the tool now preserves the existing CKR2
+`handoff_projection` (only `known_facts`, `prior_decisions`,
+`allowed_inspect_first`, `stop_conditions`) and the existing #3418
+`selected_lessons` identity/source-revision/selection-reason records alongside
+`selected_lesson_ids`. The projection is advisory-only, not new authority or
+raw Notion content. A `sufficient` result whose selected IDs/revisions or
+handoff projection are missing or inconsistent now returns
+`ckr6-lesson-handoff-invalid` STOP rather than success without usable context.
+Blocked/untrusted results project empty lesson context. The downstream host must
+put the verified projection into the existing governed context packet BEFORE
+forming a substantial repair hypothesis; retaining it in the MCP tool result
+alone does not prove that the native ChatGPT host consumed it. Lesson-use receipts
+remain separately required as evidence of applied/skipped decisions; a
+passing CKR6 gate does not prove lesson application.
+
+The wrapper's decision is execution-order only: `ckr6_admits_boundary: True`
+means the consumed result admits its own CKR6 boundary. All five authority
+flags in every return are literal `False`; admission grants no execution,
+GitHub write, merge, closure, or side-effect authority.
+
+Publication is layer 1 only. Actual host invocation, trusted result
+consumption on a live host, and mandatory CKR6 enforcement before
+substantial work remain separately unproven and require separate host
+attachment (Secure MCP Tunnel + custom ChatGPT app, host-operator owned
+under #3559) and live acceptance. Do not claim that publishing these tools
+makes ChatGPT invoke CKR6 automatically.
+
+**Disconnect / rollback:** remove the `AGENT_OS_MCP_TOOL_PROFILE` value (or
+set it to `chatgpt-governance`) and verify the four tools are absent from a
+new ChatGPT session; clear the installed reader to restore
+`HOST_READ_PATH_UNAVAILABLE` behavior. The canonical MCP server, the
+governance profile, and the R07 bridge remain unchanged.
 
 ## Governed issue-closure admission (#3489)
 

@@ -36,8 +36,6 @@ from scripts.agent_os_candidate_packet_live_input.repository_reader import (
     LiveRepositoryEvidenceReader,
 )
 from scripts.agent_os_execution_capabilities.approved_projection import (
-    GOVERNED_PROJECTION_EVIDENCE_SCHEMA_VERSION,
-    GovernedProjectionEvidenceResult,
     consume_approved_projection_evidence,
 )
 from scripts.agent_os_execution_checkpoint.dependency_readiness_store import (
@@ -52,11 +50,11 @@ from scripts.agent_os_issue_acceptance.approved_execution_projection import (
     build_approved_execution_projection,
 )
 from scripts.agent_os_remote_validation import (
-    build_validation_evidence_bundle,
     evaluate_advisory_pre_pr_evidence,
     render_advisory_evidence,
     validation_plan_id,
 )
+from scripts.agent_os_remote_validation.evidence_bundle import reconstruct_validation_evidence_bundle
 from workflow_scheduler.execution.single_issue_pilot import SingleIssuePilotInput
 
 from .authorized_validation import (
@@ -72,18 +70,20 @@ from .executor_routing import ExecutorHandoff, ExecutorRoute
 from .host_github_read_transport import build_host_github_read_transport_from_environment
 from .pre_publication_evidence_store import load_pre_publication_evidence
 from .production_governed_resume_factory import (
-    _repository_evidence_type,
+    _evaluate_stored_advisory,
     _repository_identity,
-    _required_text,
     _supplied_command_results,
+    _validation_expectations,
     _validation_plan,
 )
+from .models import parse_canonical_utc
 from .production_host_bootstrap import (
     PRODUCER_ADAPTER_VERSION,
     ProductionHostConfiguration,
     VerifierInvocation,
     build_subprocess_verifier_runner,
     canonical_evaluated_at,
+    assemble_host_repository_observation,
     load_production_host_configuration,
 )
 from .post_approval_dependency_identities import (
@@ -93,7 +93,6 @@ from scripts.agent_os_candidate_packet_live_input.repository_observation import 
     build_repository_observation_from_verifier_stdout,
 )
 from .route_decision_store import load_route_decision
-from .models import parse_canonical_utc
 
 PRE_PR_DEVELOPER_LOOP_OPERATION = "pre-pr-developer-loop"
 REQUIRED_RETURN_EVIDENCE = ("exact-head-sha", "test-results")
@@ -210,32 +209,10 @@ def publish_production_handoff(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = prepare_candidate_packet(
-            repository=packet.repository,
-            issue_number=packet.issue_number,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observed_at=now,
-            base_branch=packet.base_branch,
-            evaluated_repository_sha=observation.base_sha,
-            invocation_id=packet.invocation_id,
-            evaluator_sha=packet.evaluator_sha,
-            # #3413 point 3: canonical dependency identities from the structured
-            # IssuePlan depends_on governed field; None keeps the fail-closed
-            # dependency-identity.not-supplied path.
-            dependency_identity_evidence=post_approval_dependency_identity_evidence(
-                issue_reader=issue_reader,
-                repository=packet.repository,
-                issue_number=packet.issue_number,
-                observed_at=now,
-            ),
-            repository_observation=observation,
-            requested_phase=CandidatePacketPhase.APPROVAL_READY,
-            external_build_sha=packet.external_build_sha,
-            compiler_evaluated_at=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, capsule, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=capsule, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
 
         preauth_inputs = _runtime_inputs(
@@ -248,12 +225,7 @@ def publish_production_handoff(
             authorization_present=False,
         )
         preauth_stage = prepare_execution_packet(approval_stage, preauth_inputs)
-        if (
-            not preauth_stage.packet_complete
-            or preauth_stage.request_fingerprint is None
-            or preauth_stage.command_plan_id is None
-        ):
-            raise ProductionHandoffPublicationError("execution-packet-incomplete")
+        require_complete_preauthorization(preauth_stage, ProductionHandoffPublicationError)
 
         authorization = reacquire_execution_authorization(
             transport=github,
@@ -331,6 +303,16 @@ def publish_production_handoff(
         raise ProductionHandoffPublicationError("production-publication-failed-closed") from exc
 
 
+def require_complete_preauthorization(stage: object, error_type: type[RuntimeError]) -> None:
+    """Reject incomplete preauthorization without granting execution authority."""
+    if (
+        not stage.packet_complete
+        or stage.request_fingerprint is None
+        or stage.command_plan_id is None
+    ):
+        raise error_type("execution-packet-incomplete")
+
+
 def _bundle_payload(serialized: str) -> dict[str, object]:
     try:
         payload = json.loads(serialized)
@@ -353,39 +335,14 @@ def _rebuild_advisory(packet, capsule, payload):
         or payload.get("invocation_id") != packet.invocation_id
     ):
         raise ProductionHandoffPublicationError("validation-bundle-subject-mismatch")
-    evidence_type = _repository_evidence_type(payload.get("repository_evidence_type"))
-    governed = GovernedProjectionEvidenceResult(
-        status="accepted",
-        schema_version=GOVERNED_PROJECTION_EVIDENCE_SCHEMA_VERSION,
-        projection_id=_required_text(payload, "projection_id"),
-        proposal_id=_required_text(payload, "proposal_id"),
-        approval_id=_required_text(payload, "approval_id"),
-        repository_identity=identity,
-        base_branch=_required_text(payload, "base_branch"),
-        base_sha=_required_text(payload, "base_sha"),
-        head_sha=_required_text(payload, "source_head_sha"),
-        evaluated_sha=_required_text(payload, "base_sha"),
-        tested_sha=_required_text(payload, "tested_sha"),
-        repository_evidence_type=evidence_type,
-        repository_state_evidence_id=_required_text(payload, "repository_state_evidence_id"),
-        implementation_contract_fingerprint=_required_text(
-            payload, "implementation_contract_fingerprint"
-        ),
-        reason_codes=(),
-        details=(),
-    )
-    command_results = _supplied_command_results(payload)
-    expectations = _validation_expectations(
-        payload, plan, identity, evidence_type, packet.invocation_id, capsule.validation_plan_id
-    )
-    advisory = evaluate_advisory_pre_pr_evidence(
-        governed,
+    advisory = _evaluate_stored_advisory(
+        payload,
         plan,
-        command_results,
-        current_base_sha=payload.get("base_sha"),
-        current_source_head_sha=packet.candidate_sha,
-        expected_bundle_id=capsule.validation_bundle_id,
-        **expectations,
+        identity,
+        invocation_id=packet.invocation_id,
+        source_sha=packet.candidate_sha,
+        plan_id=capsule.validation_plan_id,
+        bundle_id=capsule.validation_bundle_id,
     )
     if advisory.result_id != capsule.advisory_result_id:
         raise ProductionHandoffPublicationError("advisory-identity-mismatch")
@@ -405,26 +362,66 @@ def _repository_observation(*, config, packet, capsule, payload, evaluated_at, r
     identity = _repository_identity(payload.get("repository_identity"))
     if identity.host != config.repository_host:
         raise ProductionHandoffPublicationError("repository-host-mismatch")
-    from scripts.agent_os_execution_capabilities.models import RepositoryEvidenceType
-
-    return build_repository_observation_from_verifier_stdout(
-        stdout,
+    return assemble_host_repository_observation(
+        stdout=stdout,
         producer_adapter=PRODUCER_ADAPTER,
-        producer_adapter_version=PRODUCER_ADAPTER_VERSION,
         correlation_id=packet.invocation_id,
         repository_identity=identity,
-        contract_fingerprint=capsule.approval_record.binding.implementation_contract_fingerprint,
-        observed_at=evaluated_at,
-        freshness_boundary=packet.freshness_boundary,
-        evidence_type=RepositoryEvidenceType.BRANCH_HEAD,
-        requested_ref=packet.base_branch,
-        requested_sha=packet.base_sha,
-        tested_sha=None,
-        pushed_sha=None,
-        proposed_pr_sha=None,
-        synthetic_merge_sha=None,
-        external_build_sha=packet.external_build_sha,
+        packet=packet,
+        capsule=capsule,
+        evaluated_at=evaluated_at,
     )
+
+
+def prepare_current_candidate_packet(*, packet, issue_reader, repository_reader, observation, now):
+    """Reuse the exact current-issue candidate rebuild for each trusted host path.
+
+    Issue/dependency reads and packet construction remain with their existing
+    canonical owners. This wrapper grants no execution or publication authority.
+    """
+    return prepare_candidate_packet(
+        repository=packet.repository,
+        issue_number=packet.issue_number,
+        issue_reader=issue_reader,
+        repository_reader=repository_reader,
+        observed_at=now,
+        base_branch=packet.base_branch,
+        evaluated_repository_sha=observation.base_sha,
+        invocation_id=packet.invocation_id,
+        evaluator_sha=packet.evaluator_sha,
+        # #3413 point 3: canonical dependency identities from the structured
+        # IssuePlan depends_on governed field; None keeps the fail-closed
+        # dependency-identity.not-supplied path.
+        dependency_identity_evidence=post_approval_dependency_identity_evidence(
+            issue_reader=issue_reader,
+            repository=packet.repository,
+            issue_number=packet.issue_number,
+            observed_at=now,
+        ),
+        repository_observation=observation,
+        requested_phase=CandidatePacketPhase.APPROVAL_READY,
+        external_build_sha=packet.external_build_sha,
+        compiler_evaluated_at=now,
+    )
+
+
+def prepare_current_candidate_approval(
+    *, packet, capsule, issue_reader, repository_reader, observation, now,
+    approval_rebuilder,
+):
+    """Rebuild one current approval using the existing canonical owners.
+
+    The caller retains its own authorization and downstream execution boundary.
+    """
+    prepared = prepare_current_candidate_packet(
+        packet=packet, issue_reader=issue_reader,
+        repository_reader=repository_reader, observation=observation, now=now,
+    )
+    return approval_rebuilder(prepared, packet, capsule, now, observation)
+
+
+# Preserve the original callable identity for existing imports and test consumers.
+_prepare_current_candidate_packet = prepare_current_candidate_packet
 
 
 def _rebuild_approval(prepared, packet, capsule, evaluated_at, repository_observation):
@@ -550,33 +547,6 @@ def _runtime_inputs(
     )
 
 
-def _validation_expectations(payload, plan, identity, evidence_type, invocation_id, plan_id):
-    return dict(
-        expected_repository=identity,
-        expected_pull_request=payload.get("pull_request"),
-        expected_base_branch=payload.get("base_branch"),
-        expected_base_sha=payload.get("base_sha"),
-        expected_source_head_sha=payload.get("source_head_sha"),
-        expected_tested_sha=payload.get("tested_sha"),
-        expected_repository_evidence_type=evidence_type,
-        expected_projection_id=payload.get("projection_id"),
-        expected_proposal_id=payload.get("proposal_id"),
-        expected_approval_id=payload.get("approval_id"),
-        expected_repository_state_evidence_id=payload.get("repository_state_evidence_id"),
-        expected_implementation_contract_fingerprint=payload.get(
-            "implementation_contract_fingerprint"
-        ),
-        expected_selector_version=plan.selector_version,
-        expected_profile=plan.profile,
-        expected_command_set_digest=plan.command_set_digest,
-        expected_plan_id=plan_id,
-        runner_id=payload.get("runner_id"),
-        invocation_id=invocation_id,
-        started_at=payload.get("started_at"),
-        completed_at=payload.get("completed_at"),
-    )
-
-
 def _pilot_input(
     *, packet, capsule, payload, issueplan, proposal, repository_state, approval_stage,
     runtime_configuration, evaluated_at
@@ -613,9 +583,17 @@ def _pilot_input(
         packet.invocation_id,
         capsule.validation_plan_id,
     )
-    bundle = build_validation_evidence_bundle(governed, plan, command_results, **expectations)
-    if bundle.bundle_id != capsule.validation_bundle_id:
-        raise ProductionHandoffPublicationError("validation-bundle-identity-mismatch")
+    try:
+        bundle = reconstruct_validation_evidence_bundle(
+            payload,
+            expected_projection=governed,
+            expected_plan_id=capsule.validation_plan_id,
+            expected_bundle_id=capsule.validation_bundle_id,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ProductionHandoffPublicationError(f"validation-bundle-invalid:{exc}") from exc
+    if bundle.invocation_id != packet.invocation_id:
+        raise ProductionHandoffPublicationError("validation-bundle-invocation-mismatch")
     advisory = evaluate_advisory_pre_pr_evidence(
         governed,
         plan,

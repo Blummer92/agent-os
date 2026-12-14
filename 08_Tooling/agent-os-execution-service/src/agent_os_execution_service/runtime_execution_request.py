@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from scripts.agent_os_execution_checkpoint import identity
 from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
 from scripts.agent_os_execution_checkpoint.invocation_descriptor import (
     GovernedInvocationDescriptor,
@@ -35,10 +36,8 @@ from scripts.agent_os_execution_checkpoint.store import (
     CheckpointStoreCapacityExceeded,
     CheckpointStoreIntegrityConflict,
     CheckpointStoreUnavailable,
-    _atomic_write,
-    _ensure_dir,
-    _existing_records_footprint,
-    _reject_symlink,
+    _append_bounded_record,
+    _read_persisted_record_bytes,
 )
 from scripts.agent_os_issue_acceptance.compute_control_projection import (
     ComputeControlProjection,
@@ -69,7 +68,6 @@ MAX_RUNTIME_EXECUTION_REQUEST_BYTES = 3 * 1024 * 1024
 MAX_RUNTIME_EXECUTION_REQUESTS = 4096
 MAX_RUNTIME_EXECUTION_REQUEST_STORE_BYTES = 512 * 1024 * 1024
 
-_HANDOFF_ID_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 _REQUEST_ID_RE = re.compile(r"^runtime-execution-request:[0-9a-f]{64}$", re.ASCII)
 
 
@@ -500,13 +498,10 @@ def _directory(store_root: Path | str) -> Path:
 
 
 def _handoff_id(value: object) -> str:
-    if type(value) is not str or not _HANDOFF_ID_RE.fullmatch(value):
-        raise TypeError("handoff_id must be executor-handoff:<64-lowercase-hex>")
-    return value
-
-
-def _filename(handoff_id: str) -> str:
-    return f"{_handoff_id(handoff_id).rsplit(':', 1)[-1]}.json"
+    try:
+        return identity.canonical_handoff_id(value)
+    except (TypeError, ValueError):
+        raise TypeError("handoff_id must be executor-handoff:<64-lowercase-hex>") from None
 
 
 def append_runtime_execution_request(
@@ -516,20 +511,16 @@ def append_runtime_execution_request(
     if type(request) is not RuntimeExecutionRequest:
         raise TypeError("request must be an exact RuntimeExecutionRequest")
     directory = _directory(store_root)
-    _reject_symlink(directory)
-    _ensure_dir(directory)
     payload = serialize_runtime_execution_request(request)
-    destination = directory / _filename(request.handoff_id)
-    if not destination.exists():
-        count, total_bytes = _existing_records_footprint(directory)
-        if (
-            count + 1 > MAX_RUNTIME_EXECUTION_REQUESTS
-            or total_bytes + len(payload) > MAX_RUNTIME_EXECUTION_REQUEST_STORE_BYTES
-        ):
-            raise CheckpointStoreCapacityExceeded(
-                "runtime execution request store is at capacity"
-            )
-    path, already_present = _atomic_write(directory, destination.name, payload)
+    filename = identity.handoff_filename(_handoff_id(request.handoff_id))
+    path, already_present = _append_bounded_record(
+        directory, filename, payload,
+        max_record_bytes=MAX_RUNTIME_EXECUTION_REQUEST_BYTES,
+        max_records=MAX_RUNTIME_EXECUTION_REQUESTS,
+        max_store_bytes=MAX_RUNTIME_EXECUTION_REQUEST_STORE_BYTES,
+        oversized_message="runtime execution request exceeds the serialized size bound",
+        capacity_message="runtime execution request store is at capacity",
+    )
     return AppendRuntimeExecutionRequestOutcome(
         request_id=request.request_id,
         handoff_id=request.handoff_id,
@@ -544,15 +535,11 @@ def load_runtime_execution_request(
 ) -> RuntimeExecutionRequest:
     canonical = _handoff_id(handoff_id)
     directory = _directory(store_root)
-    _reject_symlink(directory)
-    path = directory / _filename(canonical)
-    _reject_symlink(path)
-    try:
-        payload = path.read_bytes()
-    except FileNotFoundError as exc:
-        raise RuntimeExecutionRequestNotFound(canonical) from exc
-    except OSError as exc:
-        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
+    filename = identity.handoff_filename(canonical)
+    payload = _read_persisted_record_bytes(
+        directory, filename, canonical,
+        not_found_type=RuntimeExecutionRequestNotFound,
+    )
     if len(payload) > MAX_RUNTIME_EXECUTION_REQUEST_BYTES:
         raise RuntimeExecutionRequestIntegrityError(
             "runtime execution request exceeds the bounded size"
@@ -564,10 +551,6 @@ def load_runtime_execution_request(
     if request.handoff_id != canonical:
         raise RuntimeExecutionRequestIntegrityError(
             "persisted runtime request does not match requested handoff identity"
-        )
-    if path.name != _filename(request.handoff_id):
-        raise CheckpointStoreIntegrityConflict(
-            "runtime request filename does not match handoff identity"
         )
     return request
 

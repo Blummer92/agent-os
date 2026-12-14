@@ -6,6 +6,11 @@ import re
 from pathlib import Path
 from typing import Any
 
+from scripts.agent_os_execution_checkpoint.identity import (
+    canonical_json_bytes as _canonical_bytes,
+    domain_digest,
+)
+
 from .models import (
     MAX_PLAN_COMMANDS,
     MAX_PLAN_REASON_CODES,
@@ -58,6 +63,54 @@ _PROFILE_REASONS = {
         }
     ),
 }
+
+
+#: Node projects whose focused commands run on the CI runner, as
+#: ``(project directory, installs its own dependencies, has a lockfile)``.
+#: This table must cover every focused rule whose commands invoke npm/npx;
+#: the rule-coverage test fails if a rule adds an npm project not listed here.
+#: The lockfile of each selected project feeds ``actions/setup-node`` caching.
+#: Teacher OS and capture run ``npm ci`` as registered plan commands; Picture
+#: Perfect Coach needs the workflow's dedicated install step because its plan
+#: command is ``npm test``. The UI cross-platform reference has no lockfile, so
+#: it must never contribute a cache path: it gets explicit no-cache Node setup
+#: instead of silently relying on the runner's default Node.
+_NODE_PROJECTS: tuple[tuple[str, bool, bool], ...] = (
+    ("08_Tooling/instructional-materials-coach/picture-perfect-coach", False, True),
+    ("08_Tooling/teacher-os-web", True, True),
+    ("08_Tooling/instructional-materials-coach/capture", True, True),
+    ("05_Examples/ui-cross-platform-reference", True, False),
+)
+
+
+def node_setup_requirements(commands: tuple[str, ...]) -> dict[str, Any]:
+    """Return the Node setup a selected command set needs; pure and typed.
+
+    ``needs_node`` is derived from actual Node-project commands, not from
+    lockfile existence, so a lockfile-less npm project still gets Node setup.
+    ``lock_paths`` feeds the setup-node npm cache and contains only projects
+    that really have a lockfile. ``install_dirs`` lists projects needing the
+    workflow's separate ``npm ci`` step; projects whose own plan commands
+    install are deliberately excluded so a Teacher OS-only plan never runs the
+    Picture Perfect install. ``no_cache`` is true exactly when Node is needed
+    but no selected project has a lockfile to cache from.
+    """
+    selected = [
+        (directory, self_installs, has_lock)
+        for directory, self_installs, has_lock in _NODE_PROJECTS
+        if any(command.startswith(f"cd {directory} && ") for command in commands)
+    ]
+    lock_paths = tuple(
+        f"{directory}/package-lock.json" for directory, _, has_lock in selected if has_lock
+    )
+    return {
+        "needs_node": bool(selected),
+        "lock_paths": lock_paths,
+        "install_dirs": tuple(
+            directory for directory, self_installs, _ in selected if not self_installs
+        ),
+        "no_cache": bool(selected) and not lock_paths,
+    }
 
 
 def load_rule_map(path: Path | None = None) -> dict[str, Any]:
@@ -178,9 +231,7 @@ def serialize_validation_plan(plan: ValidationPlan) -> dict[str, object]:
         "execution_authorized": False,
         "side_effects_performed": False,
     }
-    encoded = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    encoded = _canonical_bytes(payload)
     if len(encoded) > MAX_PLAN_SERIALIZED_BYTES:
         raise ValueError("validation plan exceeds canonical size limit")
     return payload
@@ -188,12 +239,9 @@ def serialize_validation_plan(plan: ValidationPlan) -> dict[str, object]:
 
 def validation_plan_id(plan: ValidationPlan) -> str:
     """Return a domain-separated semantic identity for one valid plan."""
-    payload = serialize_validation_plan(plan)
-    canonical = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
-    digest = hashlib.sha256(b"agent-os-validation-plan:v1\0" + canonical).hexdigest()
-    return f"validation-plan:{digest}"
+    return domain_digest(
+        "agent-os-validation-plan", serialize_validation_plan(plan), prefix="validation-plan"
+    )
 
 
 def _safe_text(value: object) -> str:
@@ -706,11 +754,11 @@ def deserialize_pre_pr_validation_subject(payload: object) -> PrePrValidationSub
 
 def pre_pr_validation_subject_id(subject: object) -> str:
     """Return a domain-separated semantic identity for one valid pre-PR subject."""
-    canonical = _canonical_bytes(serialize_pre_pr_validation_subject(subject))
-    digest = hashlib.sha256(
-        b"agent-os-pre-pr-validation-subject:v1\0" + canonical
-    ).hexdigest()
-    return f"pre-pr-validation-subject:{digest}"
+    return domain_digest(
+        "agent-os-pre-pr-validation-subject",
+        serialize_pre_pr_validation_subject(subject),
+        prefix="pre-pr-validation-subject",
+    )
 
 
 def serialize_pre_pr_validation_plan(plan: object) -> dict[str, object]:
@@ -831,12 +879,8 @@ def deserialize_pre_pr_validation_plan(payload: object) -> PrePrValidationPlan:
 
 def pre_pr_validation_plan_id(plan: object) -> str:
     """Return a domain-separated semantic identity for one valid pre-PR plan."""
-    canonical = _canonical_bytes(serialize_pre_pr_validation_plan(plan))
-    digest = hashlib.sha256(b"agent-os-pre-pr-validation-plan:v1\0" + canonical).hexdigest()
-    return f"pre-pr-validation-plan:{digest}"
-
-
-def _canonical_bytes(payload: dict[str, object]) -> bytes:
-    return json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    return domain_digest(
+        "agent-os-pre-pr-validation-plan",
+        serialize_pre_pr_validation_plan(plan),
+        prefix="pre-pr-validation-plan",
+    )

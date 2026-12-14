@@ -13,8 +13,8 @@ is compiled into this module.
 A missing credential, unresolvable Codespace, missing repository checkout,
 missing discovery implementation, missing checkpoint store, or malformed
 evidence fails closed. A Codespace without the host-local checkpoint store
-reports codespaces_capable=False so the workflow falls back through the
-existing governed GCE path instead of returning a misleading not-found.
+reports codespaces_capable=False with an explicit blocker instead of returning
+a misleading not-found or entering the retired GCE discovery path.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from ._stdout_frame import extract_framed_payload
 from .dev_validation_codespaces import (
     APPROVED_CODESPACE_PROFILE_ID,
     _CODESPACE_NAME_RE,
@@ -127,22 +128,6 @@ def main():
     _emit(payload)
 main()
 '''
-
-
-def _extract_framed_payload(stdout: object) -> str | None:
-    if (
-        type(stdout) is not str
-        or stdout.count(_FRAME_START) != 1
-        or stdout.count(_FRAME_END) != 1
-    ):
-        return None
-    start = stdout.find(_FRAME_START)
-    end = stdout.find(_FRAME_END)
-    return (
-        stdout[start + len(_FRAME_START) : end].strip()
-        if start >= 0 and end > start
-        else None
-    )
 
 
 @dataclass(frozen=True)
@@ -288,7 +273,9 @@ def run_discovery_over_codespaces(
             }
         )
         return {"discovery": evidence, "codespaces_capable": False}
-    framed = _extract_framed_payload(completed.stdout)
+    framed = extract_framed_payload(
+        completed.stdout, frame_start=_FRAME_START, frame_end=_FRAME_END
+    )
     if framed is None:
         return {"discovery": _failure(request, "discovery-codespaces-frame-invalid", codespace_name), "codespaces_capable": False}
     try:
@@ -304,8 +291,7 @@ def run_discovery_over_codespaces(
         ["codespaces-discovery-import-failed"],
         ["codespaces-discovery-store-unavailable"],
     ):
-        # No discovery capability on this surface: not capable, so the
-        # workflow falls back through the existing GCE path.
+        # No discovery capability on this surface: preserve its blocker.
         return {"discovery": payload, "codespaces_capable": False}
     return {"discovery": payload, "codespaces_capable": True}
 
@@ -355,6 +341,11 @@ def main(argv: list[str] | None = None) -> int:
         result = run_discovery_over_codespaces(
             request, codespace_name=str(route.get("codespace_name"))
         )
+    elif request is not None:
+        result = {
+            "discovery": _failure(request, str(route["reason_codes"][0]), route.get("codespace_name")),
+            "codespaces_capable": False,
+        }
     else:
         result = {"discovery": None, "codespaces_capable": False}
     args.result_output.write_text(

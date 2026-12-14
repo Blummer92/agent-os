@@ -18,6 +18,10 @@ from typing import Any, Literal
 from scripts.agent_os_github_git_objects.models import require_branch
 
 from .approval_records import ApprovalApplicabilityResult
+from .state_identity_validation import (
+    require_repository as _state_repository,
+    require_sha40 as _state_sha40,
+)
 from .lifecycle_mutation_guard import AdmissionStatus, LifecycleMutationAdmissionResult
 from .merge_authorization import MergeAuthorizationApplicabilityResult
 
@@ -202,18 +206,10 @@ def _exact_text(value: object, name: str, maximum: int = 4096) -> str:
 
 
 def _repository(value: object) -> str:
-    text = _exact_text(value, "repository", 255)
-    if not _REPOSITORY_RE.fullmatch(text):
-        raise ValueError("repository is malformed")
-    return text
-
+    return _state_repository(value, _exact_text, _REPOSITORY_RE)
 
 def _sha40(value: object, name: str) -> str:
-    text = _exact_text(value, name, 40)
-    if not _SHA40_RE.fullmatch(text):
-        raise ValueError(f"{name} must be a lowercase 40-character SHA")
-    return text
-
+    return _state_sha40(value, name, _exact_text, _SHA40_RE)
 
 def _optional_sha40(value: object, name: str) -> str | None:
     return None if value is None else _sha40(value, name)

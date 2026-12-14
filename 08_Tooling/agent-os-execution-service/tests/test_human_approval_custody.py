@@ -24,6 +24,7 @@ class Transport:
             repository=REPOSITORY,
             issue_number=ISSUE,
             owner_login=owner,
+            owner_account_id=32861845,
             owner_type="User",
             comments_complete=complete,
             comments=tuple(comments),
@@ -38,7 +39,9 @@ def comment(comment_id, body, *, author=OWNER, created_at="2026-09-11T21:40:00Z"
     return ExecutionAuthorizationCommentSnapshot(
         comment_id=comment_id,
         author_login=author,
+        author_account_id=32861845 if author == OWNER else 101,
         created_at=created_at,
+        updated_at=created_at,
         body=body,
     )
 

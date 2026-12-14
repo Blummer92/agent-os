@@ -43,6 +43,7 @@ ORIGINAL_JOBS = ["ingress", "refresh_pr", "ready_admission", "merge_admission"]
 # job; it is recognized here by exact name, never by a broad allowance.
 DRAFT_VALIDATION_JOBS = ["draft_validation_dispatch", "draft_validation_receipt"]
 READY_RECOVERY_JOBS = ["ready_recovery_dispatch"]
+CODESPACES_START_JOBS = ["codespace_start"]
 
 
 def test_existing_jobs_unchanged_in_shape():
@@ -50,7 +51,7 @@ def test_existing_jobs_unchanged_in_shape():
     # The original four jobs are preserved, in order and first.
     assert jobs[: len(ORIGINAL_JOBS)] == ORIGINAL_JOBS
     # Exactly the authorized #2410 jobs follow, in order; any other job fails closed.
-    assert jobs[len(ORIGINAL_JOBS):] == DRAFT_VALIDATION_JOBS + READY_RECOVERY_JOBS
+    assert jobs[len(ORIGINAL_JOBS):] == (DRAFT_VALIDATION_JOBS + READY_RECOVERY_JOBS + CODESPACES_START_JOBS)
 
 
 def test_draft_validation_dispatch_job_has_only_the_bounded_permissions():
@@ -134,6 +135,21 @@ def test_ready_recovery_dispatch_job_has_only_the_bounded_permissions():
     job = _workflow()["jobs"]["ready_recovery_dispatch"]
     assert job["permissions"] == {
         "actions": "write", "contents": "read", "pull-requests": "read"}
+
+
+def test_ready_recovery_dispatch_job_is_issue_only_and_invokes_governed_ingress():
+    # Moved from tests/test_2410_ready_recovery_ingress_workflow.py
+    # (test_ready_recovery_job_is_confined_to_one_actions_write_job) when
+    # that file's overlapping governed-workflow checks were consolidated:
+    # these are the step/condition checks the strong file did not already
+    # cover. Permissions, main-only/fixed-form, service-actor scoping and
+    # checkout-credential checks remain in the neighbouring tests above.
+    job = _workflow()["jobs"]["ready_recovery_dispatch"]
+    assert "github.event.issue.pull_request == null" in job["if"]
+    step_text = "\n".join(str(step) for step in job["steps"])
+    assert "github_issue_comment_ingress" in step_text
+    assert "ready_recovery_dispatch" in step_text
+    assert "agent-os-ready-recovery-" in step_text
 
 
 def test_ready_recovery_dispatch_job_is_main_only_and_fixed_form():
