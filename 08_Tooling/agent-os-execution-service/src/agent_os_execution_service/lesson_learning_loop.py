@@ -51,6 +51,7 @@ from .ckr6_github_reader import (
 from .lesson_publication_review import (
     MAX_EXISTING_LESSONS,
     MAX_TRUSTED_EXISTING_LESSONS,
+    MAX_FIELD_CHARS,
     CandidateLesson,
     ExistingLessonSummary,
     review_lesson_candidate,
@@ -188,7 +189,14 @@ def parse_existing_lessons(payload: Mapping[str, Any]) -> tuple[tuple[ExistingLe
     return _parse_existing_rows(raw, MAX_EXISTING_LESSONS), complete
 
 
-def _parse_existing_rows(raw: object, limit: int) -> tuple[ExistingLessonSummary, ...]:
+def _parse_existing_rows(
+    raw: object, limit: int, *, field_limit: int = MAX_TEXT,
+) -> tuple[ExistingLessonSummary, ...]:
+    """Parse caller evidence at 512 chars, or trusted legacy catalogue text at 1024.
+
+    Only the protected, complete catalogue path may pass MAX_FIELD_CHARS;
+    caller-supplied summaries retain their original tighter input budget.
+    """
     if type(raw) is not list or len(raw) > limit:
         raise ValueError("candidate existing_lessons must be a bounded list")
     parsed = []
@@ -201,9 +209,9 @@ def _parse_existing_rows(raw: object, limit: int) -> tuple[ExistingLessonSummary
         parsed.append(ExistingLessonSummary(
             lesson_id=_text(item.get("lesson_id"), "existing lesson_id", 16),
             source_revision=_text(item.get("source_revision"), "existing source_revision", 40),
-            title=_text(item.get("title"), "existing title"),
-            what_to_do_next_time=_text(item.get("what_to_do_next_time"), "existing what_to_do_next_time"),
-            guardrail=_text(item.get("guardrail"), "existing guardrail"),
+            title=_text(item.get("title"), "existing title", field_limit),
+            what_to_do_next_time=_text(item.get("what_to_do_next_time"), "existing what_to_do_next_time", field_limit),
+            guardrail=_text(item.get("guardrail"), "existing guardrail", field_limit),
             root_cause=_optional_text(item.get("root_cause"), "existing root_cause", MAX_DETAIL),
             canonical_github_refs=_refs(item.get("canonical_github_refs"), "existing canonical_github_refs"),
             archived=archived,
@@ -263,7 +271,9 @@ def capture_lesson_candidate(
     if read_trusted_existing is not None and not over:
         rows, complete = read_trusted_existing()
         if complete is True:
-            existing = _parse_existing_rows(rows, MAX_TRUSTED_EXISTING_LESSONS)
+            existing = _parse_existing_rows(
+                rows, MAX_TRUSTED_EXISTING_LESSONS, field_limit=MAX_FIELD_CHARS,
+            )
             existing_complete = True
     review = review_lesson_candidate(
         CandidateLesson(

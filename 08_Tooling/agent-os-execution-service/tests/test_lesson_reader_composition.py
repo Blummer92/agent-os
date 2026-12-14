@@ -484,6 +484,105 @@ def test_duplicate_catalogue_inspection_returns_finite_content_free_reason(case,
     assert private not in repr(catalogue.inspect())
 
 
+
+@pytest.mark.parametrize("length", [512, 513, 1024])
+def test_trusted_catalogue_long_title_accepts_with_normal_activation_unchanged(length):
+    from ckr_v2_fixtures import notion_row
+    from agent_memory_context_manager.lesson_activation_bridge import _title_text
+
+    row = notion_row(963, title="T" * length)
+    assert _title_text(row["properties"]["Lesson Learned"]) == (
+        "T" * length if length <= 512 else None
+    )
+    results, complete, code = lesson_reader_composition.bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert results[0]["title"] == "T" * length
+
+
+@pytest.mark.parametrize("property_value,expect", [
+    (None, "catalogue-complete"),
+    ({"type": "rich_text", "rich_text": []}, "catalogue-complete"),
+    ({"type": "rich_text", "rich_text": [{"plain_text": "C" * 1024}]}, "catalogue-complete"),
+    ({"type": "rich_text", "rich_text": [{"plain_text": "C" * 1025}]}, "catalogue-root-cause-malformed"),
+    ({"type": "rich_text", "rich_text": [42]}, "catalogue-root-cause-malformed"),
+    ({"type": "checkbox", "checkbox": False}, "catalogue-root-cause-malformed"),
+])
+def test_trusted_catalogue_optional_root_cause_contract(property_value, expect):
+    from ckr_v2_fixtures import notion_row
+
+    row = notion_row(964, title="Unrelated history")
+    if property_value is not None:
+        row["properties"]["Root Cause"] = property_value
+    results, complete, code = lesson_reader_composition.bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert code == expect
+    assert complete is (expect == "catalogue-complete")
+    if complete:
+        assert len(results) == 1
+        if property_value is None or property_value["rich_text"] == []:
+            assert results[0]["root_cause"] is None
+    else:
+        assert results == []
+
+
+@pytest.mark.parametrize("status", [
+    {"type": "incomplete"}, {"type": "unknown"}, None, {}, "complete",
+])
+def test_real_adapter_rejects_explicit_noncomplete_provider_status(status):
+    from ckr_v2_fixtures import notion_row
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    calls = []
+    def provider(_url, _headers, body, _timeout):
+        calls.append(body.get("start_cursor"))
+        return {"results": [notion_row(965, title="Known history")],
+                "has_more": False, "next_cursor": None, "request_status": status}
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=provider)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    rows, complete, reason = lesson_reader_composition.bind_existing_lesson_catalogue(reader).inspect()
+    assert (rows, complete, reason) == ([], False, "notion-snapshot-incomplete")
+    assert calls == [None]
+
+
+def test_real_adapter_rejects_incomplete_earlier_page_even_with_complete_terminal_page():
+    from ckr_v2_fixtures import PagedNotion, lesson
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    provider = PagedNotion([lesson(n) for n in range(1, 138)])
+    calls = []
+    def read(_url, _headers, body, _timeout):
+        calls.append(body.get("start_cursor"))
+        result = provider(body)
+        result["request_status"] = {"type": "incomplete" if len(calls) == 1 else "complete"}
+        return result
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=read)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    assert lesson_reader_composition.bind_existing_lesson_catalogue(reader).inspect() == (
+        [], False, "notion-snapshot-incomplete"
+    )
+    assert calls == [None]
+
+
+@pytest.mark.parametrize("with_status", [True, False])
+def test_real_adapter_accepts_complete_or_unreported_provider_status(with_status):
+    from ckr_v2_fixtures import notion_row
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    def provider(_url, _headers, _body, _timeout):
+        page = {"results": [notion_row(966, title="Known history")],
+                "has_more": False, "next_cursor": None}
+        if with_status:
+            page["request_status"] = {"type": "complete"}
+        return page
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=provider)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    rows, complete, reason = lesson_reader_composition.bind_existing_lesson_catalogue(reader).inspect()
+    assert (len(rows), complete, reason) == (1, True, "catalogue-complete")
+
+
 def test_duplicate_catalogue_inspection_preserves_complete_multi_page_read():
     from ckr_v2_fixtures import PagedNotion, lesson
     from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
@@ -755,3 +854,423 @@ def test_dormant_lesson_cannot_mask_an_invalid_required_field_in_any_order(order
     assert bind_existing_lesson_catalogue(lambda _: {
         "results": [rows[i] for i in order], "has_more": False, "next_cursor": None,
     }).inspect() == ([], False, "catalogue-row-unusable")
+
+
+def test_4334_response_byte_budget_keeps_specific_safe_error_code():
+    """Mutmut _notion_failure_code #7: real reader must preserve finite cause."""
+    adapter = SpyNotionAdapter(result={
+        "status": "failure",
+        "message": "Notion API response exceeded byte budget",
+    })
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    assert reader is not None
+    with pytest.raises(LessonReadUnavailableError) as err:
+        reader({"page_size": 1})
+    assert str(err.value) == "notion-response-byte-budget-exceeded"
+    assert len(adapter.tasks) == 1
+
+
+def test_4334_duplicate_review_preserves_valid_supporting_source_links():
+    """Mutmut _duplicate_review_summary #76: references are evidence, not decoration."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(966, title="Duplicate screening must retain source evidence",
+                     source_link=primary)
+    row["properties"]["Supporting Source Links"] = rich_text_property(support)
+    summaries, complete, code = bind_existing_lesson_catalogue(
+        lambda _query: {"results": [row], "has_more": False, "next_cursor": None},
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert len(summaries) == 1
+    assert summaries[0]["canonical_github_refs"] == [primary, support]
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("Notion API response exceeded byte budget", "notion-response-byte-budget-exceeded"),
+    ("Notion API snapshot response is incomplete", "notion-snapshot-incomplete"),
+    ("Notion API returned invalid JSON:", "notion-malformed-response"),
+    ("Notion API returned a non-object JSON payload", "notion-malformed-response"),
+    ("Notion API returned a malformed response: invalid", "notion-malformed-response"),
+    ("Notion API response is missing required field 'results'", "notion-malformed-response"),
+    ("Notion API response 'results' contains a malformed row", "notion-malformed-response"),
+    ("Missing required payload field: data_source_id", "notion-adapter-contract-error"),
+    ("Unsupported action: write", "notion-adapter-contract-error"),
+    ("max_results must be between 1 and 2000", "notion-adapter-contract-error"),
+    ("page_size must be an integer", "notion-adapter-contract-error"),
+])
+def test_4334_adapter_failures_keep_distinct_finite_codes(message, expected):
+    """A finite cause must remain specific; no provider message crosses the boundary."""
+    from agent_os_execution_service.lesson_reader_composition import _notion_failure_code
+    assert _notion_failure_code(message, "notion-read-failure") == expected
+    assert _notion_failure_code("arbitrary private provider text", "notion-read-failure") == "notion-read-failure"
+
+
+@pytest.mark.parametrize("invalid", [False, None, 0, "false", [], {}, True])
+def test_4334_catalogue_rejects_non_boolean_archive_metadata(invalid):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(975, title="Archived metadata must be typed")
+    row["archived"] = invalid
+    results, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if type(invalid) is bool:
+        assert (complete, code) == (True, "catalogue-complete")
+        assert results[0]["archived"] is invalid
+    else:
+        assert (results, complete, code) == ([], False, "catalogue-row-malformed")
+
+
+@pytest.mark.parametrize("invalid", [None, 0, "false", {}, []])
+def test_4334_catalogue_refuses_non_boolean_secondary_archive_metadata(invalid):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(976, title="Legacy archive marker must be typed")
+    row["is_archived"] = invalid
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-row-malformed")
+
+
+@pytest.mark.parametrize("bad", [None, [], "not-a-page", {"object": "page"}])
+def test_4334_catalogue_refuses_malformed_rows_without_claiming_completeness(bad):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [bad], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert rows == [] and complete is False
+    assert reason in {"catalogue-row-malformed", "catalogue-row-unusable"}
+
+
+@pytest.mark.parametrize("cursor", [42, True, {"opaque": "x"}, ["x"]])
+def test_4334_catalogue_rejects_truthy_invalid_continuation_cursor(cursor):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [], "has_more": True, "next_cursor": cursor}
+    ).inspect() == ([], False, "catalogue-pagination-malformed")
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_4334_duplicate_title_trusted_boundary_is_inclusive(length):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(977, title="T" * length)
+    records, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if length == 1024:
+        assert (complete, code) == (True, "catalogue-complete")
+        assert records[0]["title"] == "T" * length
+    else:
+        assert (records, complete, code) == ([], False, "catalogue-row-unusable")
+
+
+@pytest.mark.parametrize("malformed", ["unchecked", [], 9, False])
+def test_4334_catalogue_nonmapping_root_cause_has_specific_safe_diagnostic(malformed):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(978, title="Untrusted Root Cause must not certify catalogue")
+    row["properties"]["Root Cause"] = malformed
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-root-cause-malformed")
+
+
+def test_4334_multiargument_provider_exception_never_treats_first_as_verified_code():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    def read(_query):
+        raise LessonReadUnavailableError("notion-timeout", "provider-private-message")
+    assert bind_existing_lesson_catalogue(read).inspect() == (
+        [], False, "catalogue-provider-unavailable"
+    )
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_4334_duplicate_title_private_parser_must_enforce_exact_boundary(length):
+    from agent_os_execution_service.lesson_reader_composition import _duplicate_review_title
+    prop = {"type": "title", "title": [{"plain_text": "T" * length}]}
+    result = _duplicate_review_title(prop)
+    assert result == ("T" * 1024 if length == 1024 else None)
+
+
+def test_4334_supporting_source_cannot_duplicate_its_primary_reference():
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(979, title="Source list must be canonical", source_link=primary)
+    row["properties"]["Supporting Source Links"] = rich_text_property(primary + ", " + support)
+    summaries, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert summaries[0]["canonical_github_refs"] == [primary, support]
+
+
+@pytest.mark.parametrize("response", [
+    {"results": [], "has_more": False, "next_cursor": "unexpected-cursor"},
+    {"results": [], "has_more": False, "next_cursor": 1},
+    {"results": [], "has_more": 0, "next_cursor": None},
+    {"results": [], "has_more": None, "next_cursor": None},
+    {"results": [], "next_cursor": None},
+])
+def test_4334_invalid_terminal_page_never_certifies_complete_catalogue(response):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    assert bind_existing_lesson_catalogue(lambda _: dict(response)).inspect() == (
+        [], False, "catalogue-pagination-malformed"
+    )
+
+
+@pytest.mark.parametrize("failure,expected", [
+    (TimeoutError, "catalogue-provider-timeout"),
+    (ConnectionError, "catalogue-provider-connection-error"),
+    (RuntimeError, "catalogue-reader-error"),
+])
+def test_negative_trusted_catalogue_provider_failure_never_certifies_completeness(failure, expected):
+    """Mutants changing incomplete to True would otherwise turn outages into novelty."""
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    def read(_query):
+        raise failure("private provider detail must not be echoed")
+    rows, complete, reason = bind_existing_lesson_catalogue(read).inspect()
+    assert rows == [] and complete is False
+    assert reason == expected
+    assert "private" not in repr((rows, complete, reason))
+
+
+@pytest.mark.parametrize("root", [
+    {"type": "checkbox", "checkbox": False},
+    {"type": "rich_text", "rich_text": [42]},
+    {"type": "rich_text", "rich_text": [{"plain_text": "X" * 1025}]},
+    "secret-root-cause",
+])
+def test_negative_malformed_existing_root_cause_cannot_certify_duplicate_catalogue(root):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(981, title="Previously learned lesson")
+    row["properties"]["Root Cause"] = root
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert records == []
+    assert complete is False
+    assert reason == "catalogue-root-cause-malformed"
+
+
+@pytest.mark.parametrize("root", [None, "", "Diagnosis: duplicate rule overlooked"])
+def test_negative_existing_root_cause_not_silently_lost_or_fabricated(root):
+    """Valid root cause is needed for disambiguating apparently duplicate lessons."""
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(982, title="Preserve reviewed root cause evidence")
+    if root is not None:
+        row["properties"]["Root Cause"] = {
+            "type": "rich_text",
+            "rich_text": [] if root == "" else [{"plain_text": root}],
+        }
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert records[0]["root_cause"] == (root or None)
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_negative_trusted_title_exact_boundary_must_not_create_false_novelty(length):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(983, title="H" * length)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if length == 1024:
+        assert (complete, reason) == (True, "catalogue-complete")
+        assert records[0]["title"] == "H" * 1024
+    else:
+        assert (records, complete, reason) == ([], False, "catalogue-row-unusable")
+
+
+def test_negative_duplicate_review_does_not_promote_supporting_only_links_to_primary():
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(984, title="Source evidence must stay bound", source_link=None)
+    row["properties"]["Supporting Source Links"] = rich_text_property(support)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert records[0]["canonical_github_refs"] == []
+
+
+def test_negative_duplicate_review_keeps_canonical_fields_and_source_pair():
+    """Source identity must not be silently replaced by wrong case field names."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(985, title="Keep historical lesson provenance", source_link=primary)
+    row["properties"]["Supporting Source Links"] = rich_text_property(support)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert set(records[0]) == {
+        "lesson_id", "source_revision", "title", "what_to_do_next_time", "guardrail",
+        "canonical_github_refs", "archived", "root_cause",
+    }
+    assert records[0]["canonical_github_refs"] == [primary, support]
+
+
+@pytest.mark.parametrize("field", ["What To Do Next Time", "Guardrail"])
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_negative_trusted_guidance_must_respect_exact_1024_char_limit(field, length):
+    """Off-by-one validation must not conceal a real historical duplicate."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(986, title="Guidance boundary history")
+    row["properties"][field] = rich_text_property("G" * length)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if length == 1024:
+        assert (complete, reason) == (True, "catalogue-complete")
+        assert len(records[0]["what_to_do_next_time" if field == "What To Do Next Time" else "guardrail"]) == 1024
+    else:
+        assert (records, complete, reason) == ([], False, "catalogue-row-unusable")
+
+
+def test_negative_trusted_trashed_row_has_finite_reason_not_complete():
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(987, title="Trashed prior lesson")
+    row["in_trash"] = True
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-row-trashed")
+
+
+def test_negative_trusted_duplicate_identity_has_finite_reason_not_complete():
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(988, title="Duplicate identity must be treated as uncertain")
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row, row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-duplicate-identity")
+
+
+def test_negative_valid_explicit_complete_request_status_not_false_rejected():
+    """Deny incomplete snapshots without incorrectly denying an explicit complete page."""
+    from ckr_v2_fixtures import notion_row
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    post = lambda _url, _headers, _body, _timeout: {
+        "results": [notion_row(989, title="Complete provider history")],
+        "has_more": False, "next_cursor": None,
+        "request_status": {"type": "complete"},
+    }
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=post)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    records, complete, reason = bind_existing_lesson_catalogue(reader).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert [record["lesson_id"] for record in records] == ["LL-989"]
+
+
+@pytest.mark.parametrize("status,physical,legacy,expected", [
+    ("Archived note", False, False, True),
+    ("Applied", True, False, True),
+    ("Applied", False, True, True),
+    ("Applied", False, False, False),
+    (None, False, False, False),
+])
+def test_negative_duplicate_catalogue_preserves_archived_status_and_physical_markers(status, physical, legacy, expected):
+    """An archived prior lesson cannot silently be represented as a live one."""
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    entry = notion_row(990, title="Archived source is still an existing lesson", status=status)
+    entry["archived"] = physical
+    entry["is_archived"] = legacy
+    records, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [entry], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert len(records) == 1
+    assert records[0]["archived"] is expected
+
+
+def test_negative_duplicate_review_removes_primary_ref_from_supporting_sources():
+    """Primary GitHub evidence must not be counted a second time as supporting evidence."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    other = "https://github.com/Blummer92/agent-os/issues/4323"
+    entry = notion_row(991, title="Duplicate sources must stay unique", source_link=primary)
+    entry["properties"]["Supporting Source Links"] = rich_text_property(primary + ", " + other)
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [entry], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert rows[0]["canonical_github_refs"] == [primary, other]
+
+
+@pytest.mark.parametrize("chars,complete_expected", [(1024, True), (1025, False)])
+def test_negative_root_cause_maximum_trusted_field_boundary(chars, complete_expected):
+    """At the exact field bound the diagnosis must remain available to duplicate review."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    entry = notion_row(992, title="Retain complete historical diagnosis")
+    entry["properties"]["Root Cause"] = rich_text_property("R" * chars)
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [entry], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert complete is complete_expected
+    if complete_expected:
+        assert reason == "catalogue-complete"
+        assert rows[0]["root_cause"] == "R" * chars
+    else:
+        assert rows == []
+        assert reason == "catalogue-root-cause-malformed"
+
+
+def test_negative_absent_physical_archive_flags_remain_explicitly_unarchived():
+    """Full-suite survivor inspect #167: missing physical archive metadata is False."""
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    item = notion_row(993, title="Active historical lesson", status="Applied")
+    assert "archived" not in item and "is_archived" not in item
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [item], "has_more": False, "next_cursor": None},
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert len(rows) == 1
+    assert rows[0]["archived"] is False
+
+
+@pytest.mark.parametrize(("field", "bad_value", "bad_state"), [
+    ("What To Do Next Time", "Text looks legitimate but parser reports missing", "missing"),
+    ("Guardrail", "Text looks legitimate but parser reports missing", "missing"),
+    ("What To Do Next Time", None, "ok"),
+    ("Guardrail", None, "ok"),
+])
+def test_negative_catalogue_rejects_inconsistent_guidance_parser_contract(
+    monkeypatch, field, bad_value, bad_state,
+):
+    """Boundary fault injection: never certify a row when guidance text and
+    parser status disagree, even if an upstream parser regresses.
+    """
+    from ckr_v2_fixtures import notion_row
+    from agent_memory_context_manager import lesson_activation_bridge as activation
+    from agent_os_execution_service.lesson_reader_composition import _duplicate_review_summary
+    row = notion_row(994, title="Misleading guidance parser must fail closed")
+    target = row["properties"][field]
+    original = activation._guidance_text
+
+    def broken_guidance(prop):
+        if prop is target:
+            return bad_value, bad_state
+        return original(prop)
+
+    monkeypatch.setattr(activation, "_guidance_text", broken_guidance)
+    assert _duplicate_review_summary(row) is None

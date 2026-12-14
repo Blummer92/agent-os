@@ -949,13 +949,20 @@ def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
         # Detail validation precedes any read. A malformed candidate or
         # refinement returns a bounded finite-code rejection, never a crash
         # into the generic ckr6-result-unavailable fallback.
-        outcome = {"status": "rejected", "reason_codes": [rejection_reason(exc)], key: None}
-        read = False
+        # A trusted catalogue parse can fail *after* the provider was called.
+        # Such a failure must not masquerade as a pre-read envelope rejection.
+        # Only expose a finite, content-free diagnostic; never echo exception
+        # text, catalogue contents, or infer completeness from the attempt.
+        reason = ("catalogue-post-read-invalid" if envelope.operation == "lesson-candidate"
+                  and read_performed else rejection_reason(exc))
+        outcome = {"status": "rejected", "reason_codes": [reason], key: None}
+        # Only lesson-candidate's protected callback can set read_performed.
+        read = read_performed
     else:
         # Truthful reporting: the receipt barrier can stop a refinement
         # before the known-ID lesson read happens.
         read = (read_performed if envelope.operation == "lesson-candidate"
-                else bool(outcome.get("notion_read_performed", False)))
+                else bool(outcome["notion_read_performed"]))
     extra = {key: outcome[key]}
     return {
         "operation": envelope.operation,

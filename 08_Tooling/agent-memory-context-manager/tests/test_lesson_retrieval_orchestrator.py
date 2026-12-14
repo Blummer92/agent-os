@@ -1195,7 +1195,8 @@ def test_ckr11_adapter_contradictory_terminal_page_fails_closed():
     assert result.selected_lesson_ids == ()
     assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "malformed-pagination"
-    assert "lesson-read-incomplete" in result.selection_reason_codes
+    # This path is rejected by the real adapter, not by CKR11's raw-page guard.
+    assert "notion-malformed-pagination" in result.selection_reason_codes
 
 
 def test_ckr11_adapter_valid_terminal_page_still_selects_lesson():

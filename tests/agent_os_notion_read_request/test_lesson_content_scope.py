@@ -548,8 +548,24 @@ def test_page_larger_than_remaining_capacity_rejects_read(shipped_catalog) -> No
 
 def test_terminal_page_with_continuation_cursor_rejects_read(shipped_catalog) -> None:
     http = FakeNotionHttp([_page([_lesson(1)], has_more=False, next_cursor="dangling")])
-    with pytest.raises(NotionReadRequestError, match="inconsistent"):
+    # The real adapter rejects contradictory pagination before returning rows.
+    with pytest.raises(NotionReadRequestError, match="lesson content read was not successful"):
         _execute(shipped_catalog, http)
+    assert len(http.requests) == 1
+
+
+def test_contradictory_terminal_metadata_from_executor_rejects_read(shipped_catalog) -> None:
+    # Keep the consumer guard covered even if an executor returns invalid output.
+    def factory():
+        return lambda payload: {
+            "status": "success",
+            "output": {"results": [_lesson(1)], "has_more": False, "next_cursor": "dangling"},
+        }
+
+    with pytest.raises(NotionReadRequestError, match="termination metadata is inconsistent"):
+        execute_lesson_content(
+            _admit(shipped_catalog), catalog=shipped_catalog, scheduler_task_executor_factory=factory
+        )
 
 
 @pytest.mark.parametrize("has_more", [None, "false", 0], ids=["missing", "string", "int"])

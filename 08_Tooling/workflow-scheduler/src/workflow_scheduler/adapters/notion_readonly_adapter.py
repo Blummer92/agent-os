@@ -340,7 +340,9 @@ class NotionReadOnlyAdapter(TaskAdapter):
         results: List[Dict[str, Any]] = []
         cursor: Optional[str] = None
         seen_cursors = {body.get("start_cursor")}
-        last: Dict[str, Any] = {}
+        # Bounds validated by the public query action require at least one page.
+        # Every successful path assigns last in this loop.
+        last: Dict[str, Any]
         for _ in range(max_pages):
             request_body = dict(body)
             if cursor is not None:
@@ -348,6 +350,18 @@ class NotionReadOnlyAdapter(TaskAdapter):
             last = self._post_query_data_source(
                 data_source_id, request_body, filter_properties
             )
+            # Explicit provider completion is authoritative when present.
+            # The aggregated response deliberately does not expose provider
+            # metadata, so reject a non-complete page before discarding it.
+            # Legacy Notion responses without this optional field retain the
+            # canonical cursor/has_more validation below.
+            if "request_status" in last:
+                request_status = last["request_status"]
+                if (type(request_status) is not dict
+                        or request_status.get("type") != "complete"):
+                    raise NotionReadOnlyAdapterError(
+                        "Notion API snapshot response is incomplete"
+                    )
             page_results = self._require_results(last)
             if len(page_results) > _MAX_RESULTS:
                 raise NotionReadOnlyAdapterError(
@@ -366,10 +380,19 @@ class NotionReadOnlyAdapter(TaskAdapter):
                     "'has_more' must be a boolean"
                 )
             results.extend(page_results)
-            if len(results) >= max_results:
-                break
             if not has_more:
+                # A terminal response with a continuation cursor is not a
+                # complete provider snapshot, even when the caller is at
+                # its local page/result budget.
+                if last.get("next_cursor") is not None:
+                    raise NotionReadOnlyAdapterError(
+                        "Notion API pagination metadata is malformed: "
+                        "terminal page has unexpected next_cursor"
+                    )
                 break
+            # Validate provider continuation evidence even when the result
+            # budget or page limit stops this scan. An invalid or repeated
+            # cursor must not be returned as a successful partial snapshot.
             next_cursor = last.get("next_cursor")
             if not isinstance(next_cursor, str) or not next_cursor:
                 raise NotionReadOnlyAdapterError(
@@ -379,11 +402,13 @@ class NotionReadOnlyAdapter(TaskAdapter):
                 raise NotionReadOnlyAdapterError(
                     "Notion API pagination metadata is malformed: repeated cursor"
                 )
+            if len(results) >= max_results:
+                break
             seen_cursors.add(next_cursor)
             cursor = next_cursor
         return {
             "results": results,
-            "has_more": last.get("has_more", False),
+            "has_more": last["has_more"],
             "next_cursor": last.get("next_cursor"),
             "request_id": last.get("request_id"),
         }
@@ -482,8 +507,16 @@ class NotionReadOnlyAdapter(TaskAdapter):
         data_source_id = self._require(payload, "data_source_id")
         page_size, max_pages, max_results = data_source_query_bounds(payload)
         body = self._query_body(payload, page_size)
-        if payload.get("start_cursor") is not None:
-            body["start_cursor"] = str(payload["start_cursor"])
+        start_cursor = payload.get("start_cursor")
+        if start_cursor is not None:
+            # Opaque provider cursors must not be coerced from caller input.
+            # A list/bool/int cursor is malformed evidence, not a string
+            # representation that the provider should be asked to interpret.
+            if type(start_cursor) is not str or not start_cursor.strip():
+                raise NotionReadOnlyAdapterError(
+                    "'start_cursor' must be a non-empty opaque string"
+                )
+            body["start_cursor"] = start_cursor
         return self._collect_post_pages(
             data_source_id,
             body,

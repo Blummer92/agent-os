@@ -29,6 +29,7 @@ from agent_memory_context_manager.lesson_activation_bridge import (
     _LESSON_ID_PROPERTY,
     _TITLE_PROPERTY,
     _rich_text_or_unique_id,
+    _read_text_segments,
     _select_name,
     _title_text,
     build_known_reference_query,
@@ -59,7 +60,8 @@ _NOTION_READER_FAILURE_CODES = frozenset({
     "notion-malformed-pagination", "notion-malformed-response",
     "notion-malformed-output", "notion-adapter-contract-error",
     "notion-timeout", "notion-connection-error", "notion-read-failure",
-    "lesson-read-runtime-error",
+    "lesson-read-runtime-error", "notion-response-byte-budget-exceeded",
+    "notion-snapshot-incomplete",
 })
 
 class LessonReadUnavailableError(RuntimeError):
@@ -77,6 +79,10 @@ def _notion_failure_code(message: object, fallback: str) -> str:
     match = _HTTP_FAILURE_RE.match(message)
     if match:
         return f"notion-http-{match.group(1)}"
+    if message == "Notion API response exceeded byte budget":
+        return "notion-response-byte-budget-exceeded"
+    if message == "Notion API snapshot response is incomplete":
+        return "notion-snapshot-incomplete"
     if message.startswith("Notion API connection error:"):
         return "notion-connection-error"
     if message.startswith("Notion API request timed out:"):
@@ -425,6 +431,20 @@ def _duplicate_review_status(prop: Any) -> tuple[bool, str | None]:
     return name in _STATUS_VOCABULARY, name
 
 
+def _duplicate_review_title(prop: Any) -> str | None:
+    """Read a historical title at the trusted comparison bound, not the 512-char activation bound.
+
+    Reuse the canonical bounded rich-text segment parser; never truncate a
+    title or widen selected-lesson activation and caller-supplied input limits.
+    """
+    from .lesson_publication_review import MAX_FIELD_CHARS
+
+    if not isinstance(prop, Mapping) or prop.get("type") != "title":
+        return None
+    title = _read_text_segments(prop.get("title"))
+    return title if title is not None and len(title) <= MAX_FIELD_CHARS else None
+
+
 def _duplicate_review_summary(row: Mapping[str, Any]) -> dict[str, Any] | None:
     """Parse only the evidence needed to compare an existing lesson for duplication.
 
@@ -448,7 +468,7 @@ def _duplicate_review_summary(row: Mapping[str, Any]) -> dict[str, Any] | None:
         return None
     identity = _rich_text_or_unique_id(props.get(_LESSON_ID_PROPERTY))
     revision = row.get("last_edited_time")
-    title = _title_text(props.get(_TITLE_PROPERTY))
+    title = _duplicate_review_title(props.get(_TITLE_PROPERTY))
     status_usable, status = _duplicate_review_status(props.get("Status"))
     next_time, next_state = _guidance_text(props.get("What To Do Next Time"))
     guardrail, guardrail_state = _guidance_text(props.get("Guardrail"))
@@ -503,8 +523,7 @@ class BoundedExistingLessonCatalogue:
         Never expose provider messages, row contents, cursors, IDs or offsets.
         A diagnostic must never turn an incomplete scan into a complete one.
         """
-        from agent_memory_context_manager.lesson_activation_bridge import _plain_text
-        from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS
+        from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS, MAX_FIELD_CHARS
 
         try:
             # Keep the single canonical paginated CKR11 read and its safety bounds.
@@ -527,8 +546,8 @@ class BoundedExistingLessonCatalogue:
             for row in raw["results"]:
                 # Physically archived records still enter the duplicate scan.
                 if (not isinstance(row, Mapping) or row.get("object") != "page"
-                        or type(row.get("archived", False)) is not bool
-                        or type(row.get("is_archived", False)) is not bool):
+                        or ("archived" in row and type(row["archived"]) is not bool)
+                        or ("is_archived" in row and type(row["is_archived"]) is not bool)):
                     return [], False, "catalogue-row-malformed"
                 if row.get("in_trash", False) is not False:
                     return [], False, "catalogue-row-trashed"
@@ -538,20 +557,28 @@ class BoundedExistingLessonCatalogue:
                 if lesson["lesson_id"] in seen:
                     return [], False, "catalogue-duplicate-identity"
                 seen.add(lesson["lesson_id"])
-                props = row.get("properties", {})
+                # _duplicate_review_summary already required the properties mapping.
+                props = row["properties"]
                 cause = None
                 if "Root Cause" in props:
                     root = props["Root Cause"]
                     if not isinstance(root, Mapping) or root.get("type") != "rich_text":
                         return [], False, "catalogue-root-cause-malformed"
-                    cause = _plain_text(root.get("rich_text"))
-                    if cause is None:
-                        return [], False, "catalogue-root-cause-malformed"
+                    rich_text = root.get("rich_text")
+                    if rich_text == []:
+                        # Notion represents an intentionally unset optional
+                        # rich-text property with a well-formed empty array.
+                        cause = None
+                    else:
+                        cause = _read_text_segments(rich_text)
+                        if cause is None or len(cause) > MAX_FIELD_CHARS:
+                            return [], False, "catalogue-root-cause-malformed"
                 output.append({
                     **lesson,
                     "root_cause": cause,
-                    "archived": (lesson["archived"] or row.get("archived", False)
-                                 or row.get("is_archived", False)),
+                    # Both provider flags, if present, were type-checked above.
+                    "archived": bool(lesson["archived"] or row.get("archived") is True
+                                     or row.get("is_archived") is True),
                 })
             return output, True, "catalogue-complete"
         except TimeoutError:

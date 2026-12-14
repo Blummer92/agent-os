@@ -82,6 +82,125 @@ def test_oversized_caller_rows_rejected_before_read(monkeypatch):
     assert result["notion_read_performed"] is False
 
 
+
+@pytest.mark.parametrize("field", ["Lesson Learned", "What To Do Next Time", "Guardrail"])
+@pytest.mark.parametrize("length", [513, 1024])
+def test_trusted_catalogue_accepts_legacy_long_comparison_fields(monkeypatch, field, length):
+    """A complete protected read may contain 513-1024 chars in comparison fields."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+
+    row = notion_row(997, title="Historical lesson about independent review")
+    if field == "Lesson Learned":
+        row["properties"][field]["title"] = [{"plain_text": "T" * length}]
+    else:
+        row["properties"][field] = rich_text_property("T" * length)
+
+    result = simulate(monkeypatch, lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    })
+    assert result["notion_read_performed"] is True
+    assert result["status"] == "reusable-new"
+    assert all(not reason.startswith("catalogue-") for reason in result["reason_codes"])
+    assert decision(result)["verdict"] != "human-review" or (
+        "existing-set-incomplete" not in decision(result)["reason_codes"]
+    )
+    nonauthorizing(result)
+
+
+@pytest.mark.parametrize("field", ["title", "what_to_do_next_time", "guardrail"])
+def test_public_caller_summaries_still_reject_513_chars_before_any_notion_read(monkeypatch, field):
+    """Wider trusted comparison must not relax public caller-supplied inputs."""
+    caller_row = {
+        "lesson_id": "LL-997", "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson", "what_to_do_next_time": "Keep guardrails",
+        "guardrail": "Never bypass comparison", "canonical_github_refs": [],
+    }
+    caller_row[field] = "T" * 513
+    calls = []
+    def forbidden_read(_query):
+        calls.append("read")
+        raise AssertionError("caller evidence must be validated first")
+
+    result = simulate(monkeypatch, forbidden_read, existing_lessons=[caller_row])
+    assert result["status"] == "rejected"
+    assert result["notion_read_performed"] is False
+    assert result["lesson_proposal"] is None
+    assert not calls
+
+
+@pytest.mark.parametrize("field", ["Lesson Learned", "What To Do Next Time", "Guardrail"])
+def test_trusted_catalogue_over_1024_still_fails_closed(monkeypatch, field):
+    from ckr_v2_fixtures import notion_row, rich_text_property
+
+    row = notion_row(998, title="Historical lesson")
+    if field == "Lesson Learned":
+        row["properties"][field]["title"] = [{"plain_text": "T" * 1025}]
+    else:
+        row["properties"][field] = rich_text_property("T" * 1025)
+
+    result = simulate(monkeypatch, lambda _: {
+        "results": [row], "has_more": False, "next_cursor": None,
+    })
+    assert result["notion_read_performed"] is True
+    assert result["status"] == "reusable-new"
+    assert "catalogue-row-unusable" in result["reason_codes"]
+    assert decision(result)["verdict"] == "human-review"
+    assert "existing-set-incomplete" in decision(result)["reason_codes"]
+    nonauthorizing(result)
+
+
+
+def test_post_read_trusted_conversion_failure_reports_attempt_without_leaking(monkeypatch):
+    """An unexpected conversion failure after a complete trusted read stays distinguishable."""
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service import lesson_learning_loop
+
+    private = "private-page-title-token"
+    row = notion_row(999, title="Safe comparison")
+    calls = []
+    def read(_query):
+        calls.append(private)
+        return {"results": [row], "has_more": False, "next_cursor": None}
+
+    def invalid_trusted_conversion(raw, limit, *, field_limit=512):
+        if limit == 2000:
+            raise ValueError("existing trusted guidance must be " + private)
+        return lesson_learning_loop._parse_existing_rows_original(
+            raw, limit, field_limit=field_limit,
+        )
+
+    monkeypatch.setattr(
+        lesson_learning_loop, "_parse_existing_rows_original",
+        lesson_learning_loop._parse_existing_rows, raising=False,
+    )
+    monkeypatch.setattr(
+        lesson_learning_loop, "_parse_existing_rows", invalid_trusted_conversion,
+    )
+    result = simulate(monkeypatch, read)
+    assert calls == [private]
+    assert result["status"] == "rejected"
+    assert result["lesson_proposal"] is None
+    assert result["notion_read_performed"] is True
+    assert result["reason_codes"] == ["catalogue-post-read-invalid"]
+    assert private not in repr(result)
+    assert all(result[key] is False for key in (
+        "execution_authorized", "github_writes_authorized", "merge_authorized",
+        "closure_authorized", "side_effects_performed",
+    ))
+
+
+def test_rejected_caller_detail_does_not_report_trusted_read(monkeypatch):
+    calls = []
+    def forbidden(_query):
+        calls.append("unexpected")
+        raise AssertionError("must validate before read")
+
+    result = simulate(monkeypatch, forbidden, source_reference="")
+    assert result["status"] == "rejected"
+    assert result["notion_read_performed"] is False
+    assert calls == []
+
+
 def test_archived_and_root_cause_are_preserved_for_duplicate_review():
     from ckr_v2_fixtures import lesson
     row = lesson(1)
@@ -571,4 +690,98 @@ def test_archived_dormant_match_still_routes_to_human_review(monkeypatch):
     })
     assert decision(result)["verdict"] == "human-review"
     assert "matches-archived-lesson" in decision(result)["reason_codes"]
+    nonauthorizing(result)
+
+
+def test_4334_learning_route_never_grants_hypothesis_admission_for_review(monkeypatch):
+    """Mutmut _execute_learning #114: a lesson proposal is not a CKR6 grant."""
+    for read in (None, lambda _query: {
+        "results": [], "has_more": False, "next_cursor": None,
+    }):
+        result = simulate(monkeypatch, read)
+        assert result["status"] == "reusable-new"
+        assert result["substantial_hypothesis_admissible"] is False
+        assert result["mutation_admissible"] is False
+        assert result["execution_authorized"] is False
+        assert result["merge_authorized"] is False
+        nonauthorizing(result)
+
+
+def test_4334_rejected_learning_route_never_grants_hypothesis_admission(monkeypatch):
+    """The same no-grant invariant holds after pre-read caller rejection."""
+    result = simulate(monkeypatch, source_reference="")
+    assert result["status"] == "rejected"
+    assert result["notion_read_performed"] is False
+    assert result["substantial_hypothesis_admissible"] is False
+    assert result["mutation_admissible"] is False
+
+
+def test_4334_oversized_review_draft_must_not_read_trusted_notion(monkeypatch):
+    """A complete provider read must never be attempted for an unpublishable draft."""
+    provider_calls = []
+    def forbidden(_query):
+        provider_calls.append("unexpected")
+        raise AssertionError("oversized review draft must not read Notion")
+    result = simulate(monkeypatch, forbidden, what_happened="B" * 650)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is False
+    assert not provider_calls
+    assert result["lesson_proposal"]["catalog_ready"] is False
+    assert "What Happened" in result["lesson_proposal"]["catalog_fields_over_limit"]
+    assert result["lesson_proposal"]["publication_review"]["publication_authorized"] is False
+    nonauthorizing(result)
+
+
+def test_4334_nonreusable_candidate_never_reads_trusted_notion(monkeypatch):
+    """No duplicate-review read or publication gate for a non-reusable signal."""
+    calls = []
+    def forbidden(_query):
+        calls.append("unexpected")
+        raise AssertionError("irrelevant candidate may not read catalogue")
+    result = simulate(monkeypatch, forbidden, signal="ordinary-pass")
+    assert result["status"] == "non-reusable"
+    assert result["lesson_proposal"] is None
+    assert result["notion_read_performed"] is False
+    assert result["substantial_hypothesis_admissible"] is False
+    assert not calls
+
+
+def test_4334_missing_trusted_reader_emits_exact_content_free_diagnostic(monkeypatch):
+    result = simulate(monkeypatch)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is False
+    assert result["reason_codes"].count("catalogue-reader-unbound") == 1
+    assert "" not in result["reason_codes"]
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    nonauthorizing(result)
+
+
+def test_4334_complete_trusted_reader_adds_no_spurious_diagnostic(monkeypatch):
+    calls = []
+    def read(_query):
+        calls.append(True)
+        return {"results": [], "has_more": False, "next_cursor": None}
+    result = simulate(monkeypatch, read)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is True
+    assert "" not in result["reason_codes"]
+    assert all(not code.startswith("catalogue-") for code in result["reason_codes"])
+    assert calls == [True]
+    assert decision(result)["verdict"] == "no-lexical-match"
+    nonauthorizing(result)
+
+
+def test_negative_successful_trusted_catalogue_does_not_emit_empty_diagnostic(monkeypatch):
+    """Negative-only bridge mutant #13: never append an empty provider reason code."""
+    seen = []
+    def read(_query):
+        seen.append(True)
+        return {"results": [], "has_more": False, "next_cursor": None}
+    result = simulate(monkeypatch, read)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is True
+    assert "" not in result["reason_codes"]
+    assert all(not x.startswith("catalogue-") for x in result["reason_codes"])
+    assert decision(result)["verdict"] == "no-lexical-match"
+    assert seen == [True]
     nonauthorizing(result)
