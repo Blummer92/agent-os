@@ -294,16 +294,16 @@ jobs:
           checkout_originals = {p: target.read_bytes() for p, target in checkout_paths.items()}
           probe = Path("src/ckr6_4347_replay_import_probe.py")
           probe.write_text(
-              "import os\\n"
-              "from pathlib import Path\\n"
-              "from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge\\n"
-              "def pytest_sessionstart(session):\\n"
-              "    for module in (ckr6_card_evidence, ckr6_github_bridge):\\n"
-              "        f = Path(module.__file__).resolve()\\n"
-              "        print('CKR6_4347_REPLAY_IMPORT', module.__name__, f, flush=True)\\n"
-              "        expected = [Path(p).resolve() for p in os.environ['CKR6_REPLAY_IMPORT_ROOTS'].split(os.pathsep)]\\n"
-              "        if f not in [root / (module.__name__.split('.')[-1] + '.py') for root in expected]:\\n"
-              "            raise RuntimeError('Unexpected source imported by replay: ' + str(f))\\n"
+              "import os\n"
+              "from pathlib import Path\n"
+              "from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge\n"
+              "def pytest_sessionstart(session):\n"
+              "    for module in (ckr6_card_evidence, ckr6_github_bridge):\n"
+              "        f = Path(module.__file__).resolve()\n"
+              "        print('CKR6_4347_REPLAY_IMPORT', module.__name__, f, flush=True)\n"
+              "        expected = [Path(p).resolve() for p in os.environ['CKR6_REPLAY_IMPORT_ROOTS'].split(os.pathsep)]\n"
+              "        if f not in [root / (module.__name__.split('.')[-1] + '.py') for root in expected]:\n"
+              "            raise RuntimeError('Unexpected source imported by replay: ' + str(f))\n"
           )
           test = (
               os.environ["SERVICE"] + "/tests/test_ckr6_v6_selection_evidence.py"
