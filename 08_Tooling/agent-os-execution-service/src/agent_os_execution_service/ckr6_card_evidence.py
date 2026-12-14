@@ -383,7 +383,9 @@ def verify_source_projection(
     return hmac.compare_digest(expected, projection["producer_mac"])
 
 
-def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
+def _validate_source_only(
+    value: dict, payload: Mapping[str, object], *, expected_issue: int | None = None,
+) -> dict:
     selected = payload.get("selected_lesson_ids")
     rows = payload.get("selected_lessons")
     statuses = value["readback"]
@@ -400,7 +402,7 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
         or type(sources) is not dict or len(sources) > _MAX_SOURCE_LESSONS
         or not set(sources).issubset(set(selected))
         or not _positive(value["issue"])
-        or value["issue"] != payload.get("issue_number")
+        or value["issue"] != (payload.get("issue_number") if expected_issue is None else expected_issue)
         or not _positive(value["request"])
         or value["request"] != payload.get("request_comment_id")
         or type(value["result_sha256"]) is not str
@@ -455,7 +457,7 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         source = {key: value[key] for key in (
             "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
         )}
-        _validate_source_only(source, {**payload, "issue_number": value["issue"]})
+        _validate_source_only(source, payload, expected_issue=value["issue"])
         return value
     if (
         type(value) is not dict
