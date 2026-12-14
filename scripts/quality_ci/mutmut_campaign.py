@@ -120,18 +120,11 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
                 "tests/test_ckr7_receipt_read_binding.py",
             ],
-            # A legacy workflow-installation test asserts sys.path from a
-            # normal GitHub checkout; the disposable direct-replay loader
-            # necessarily prepends mutants/src. Keep that original suite in
-            # the canonical + isolated mutation baseline, while replaying
-            # using only behavior-sensitive v9 parser and evidence tests.
-            "replay_tests": [
-                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
-                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
-                SERVICE + "/tests/test_ckr6_application_review.py",
-                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
-                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
-                "tests/test_ckr7_receipt_read_binding.py",
+            # The historical GitHub-workflow installation check expects a
+            # regular sys.path. Mutmut replay intentionally loads mutants/src.
+            # Exclude that ONE layout-only case, not the entire bridge suite.
+            "replay_pytest_args": [
+                "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6",
             ],
             "intent": "unapproved/stale/tampered guidance and unverified application or QA remain blocked",
         },
@@ -349,6 +342,10 @@ def replay(directory: Path, scratch: Path) -> None:
     summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
     targets = campaign_targets(config)
     tests = config.get("replay_tests", config["tests"])
+    replay_pytest_args = config.get("replay_pytest_args", ())
+    if (type(replay_pytest_args) not in (list, tuple)
+            or any(type(item) is not str for item in replay_pytest_args)):
+        raise ValueError("Invalid replay pytest selection arguments")
     scratch = scratch.resolve()
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
@@ -367,7 +364,7 @@ def replay(directory: Path, scratch: Path) -> None:
         str(scratch / "src"), str(scratch / SERVICE / "src"),
     ))
     command = ["python", "-B", "-m", "pytest", "-q", "-x",
-               "-p", "qa_mutation_replay_guard", *tests]
+               "-p", "qa_mutation_replay_guard", *replay_pytest_args, *tests]
     baseline = subprocess.run(command, cwd=scratch, env=env, capture_output=True,
                               text=True, timeout=180, check=False)
     if baseline.returncode != 0:
