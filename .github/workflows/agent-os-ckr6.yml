@@ -167,7 +167,7 @@ jobs:
             --repository "$AGENT_OS_REPOSITORY" \
             --allowed-actor Blummer92 \
             --retrieval-required true \
-            --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]}"
+            --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]+"${evidence[@]}"}"
 
       - name: Publish bounded CKR6 summary
         if: ${{ always() }}
@@ -223,7 +223,7 @@ jobs:
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
-            --api-url "$GITHUB_API_URL" "${presentation[@]}" > "$RUNNER_TEMP/agent-os-ckr6/postback.json"
+            --api-url "$GITHUB_API_URL" "${presentation[@]+"${presentation[@]}"}" > "$RUNNER_TEMP/agent-os-ckr6/postback.json"
 
       - name: Bind CKR6 result to exact producer and posted comment
         if: ${{ success() }}

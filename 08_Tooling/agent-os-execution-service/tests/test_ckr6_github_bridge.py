@@ -1558,7 +1558,7 @@ def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
     assert not zero_read.get("env", {}).get("AGENT_OS_CKR6_RESULT_CARD")
     assert "evidence=()" in read["run"]
     assert 'if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then' in read["run"]
-    assert ' "${evidence[@]}"' in read["run"]
+    assert ' "${evidence[@]+"${evidence[@]}"}"' in read["run"]
 
 def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret_free():
     """#4310: validate native installer isolation and opted-in read-only evidence."""
@@ -1589,7 +1589,7 @@ def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret
     assert read["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
     assert read["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
     assert read["run"].count('evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")') == 1
-    assert read["run"].count(' "${evidence[@]}"') == 1
+    assert read["run"].count(' "${evidence[@]+"${evidence[@]}"}"') == 1
     assert postback["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
     assert '--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json"' in postback["run"]
 
