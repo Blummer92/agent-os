@@ -1453,6 +1453,26 @@ def _admission_card(
             "Review the verified Notion source against the exact PR/head; "
             "obtain changed-code evidence and independent QA before claiming compliance."
         )
+    # The v9 card is an actionable review handoff, not a Coder provider receipt.
+    # Keep the use/QA obligation once per card; the original selected source
+    # and its guardrail remain displayed per lesson above.
+    application_steps = []
+    if projection is not None and "public_guidance" in projection and ids:
+        application_steps = [
+            "**Coder handoff:** Read the approved next-time instructions and guardrails "
+            "before changing code. Source verification and prompt construction "
+            "do not prove the coding provider received or applied them.", "",
+            "**Implementation evidence:** Explain how each selected lesson changed "
+            "the approach or why it was skipped. Link the code and behavioral tests. "
+            "Record the existing `agent-os-lesson-receipt:v1` with the exact CKR6 "
+            "result comment ID, lesson ID, source revision, applied/skipped decision, "
+            "and GitHub outcome reference. A receipt is a claim, not proof.", "",
+            "**Guardrail QA:** Independent QA must evaluate the guardrail against "
+            "the exact PR head and relevant tests. Only independently verified "
+            "approved CKR6 fulfillment criteria establish that check; "
+            "passing CI or Coder self-report does not prove application.", "",
+            "**Application status:** Not verified by this selection card.", "",
+        ]
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         *([] if compact_header and ids else [f"> [!{alert}]", f"> {lead}", ""]),
@@ -1475,6 +1495,7 @@ def _admission_card(
             "does not establish provider receipt or application.", "",
         ] if v6 and ids else []),
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
+        *application_steps,
         f"**Next step:** {qa_action}", "",
         *proposal, "", "</details>",
     ])
