@@ -199,7 +199,7 @@ def test_enabled_postback_shows_only_authenticated_case_evidence(monkeypatch, tm
     assert "**Matched case:**" not in legacy
     rich = evidence.seal_source_projection({**view, "match_basis": {"LL-53": case}}, payload, token)
     explanation = post(rich)
-    assert "ckr6-card-data:v7 " in explanation
+    assert "ckr6-card-data:v8 " in explanation
     assert "**Matched case:** 1" in explanation
     assert "**Matched task terms:** " + ", ".join(chr(96) + term + chr(96) for term in ("cursor", "pagination")) in explanation
     for field in ("matched_cases", "matched_terms", "revision", "source"):
