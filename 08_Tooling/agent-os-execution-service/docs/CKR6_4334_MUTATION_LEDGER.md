@@ -1,6 +1,6 @@
 # PR #4334 — trusted catalogue mutation and negative-path QA ledger
 
-**Recorded:** 2026-12-14 UTC. **Scope:** PR [#4334](https://github.com/Blummer92/agent-os/pull/4334) at exact source head `43b42dde703abd7f57beac387d0f0954b1863436`. **Disposition:** PR #4334 negative-path code repair and scoped mutation QA VERIFIED at exact code head `ce7139447005b02cbbb63d65a581449923ef08d1`; full and negative-only campaigns completed successfully. Protected CKR6 admission and independent live integration acceptance remain HOLD; keep Draft. **PR state:** Draft; do not merge or publish from this ledger.
+**Recorded:** 2026-12-14 UTC. **Scope:** PR [#4334](https://github.com/Blummer92/agent-os/pull/4334), nine targeted CKR6/Notion functions. **Latest verified source:** `75fd2dd5e195c348f035c5402c6697da889426ae`. **Disposition:** Full and negative-only scoped mutation QA PASS, **1,004/1,004 killed (100%) in both campaigns**, no surviving or no-tests mutants. Protected CKR6 owner-request gate and live integration acceptance remain HOLD; keep Draft. The earlier revisions and their historical counts remain below. **PR state:** Draft; do not merge or publish from this ledger.
 
 ## Completed mutation campaign (verified, bounded scope)
 
@@ -131,3 +131,37 @@ These are **documented exceptions, not killed mutants**. Any future weakening of
 **Code changes verified by final tests:** strict non-string `start_cursor` rejection before Notion I/O; provider cursor validation at a bounded early stop; rejection of `has_more=False` with a non-null `next_cursor`. The adapter preserves honest valid partial-read pagination and complete terminal readback.
 
 **Independent acceptance remains separate:** the protected CKR6 mutation boundary failed with explicit `ckr6-request-missing` at [exact-head run #49196722661](https://github.com/Blummer92/agent-os/actions/runs/49196722661). Do not bypass or reclassify this as a test failure. Independently governed live read-only catalogue/Notion canary and reviewed activation/owner permissions remain outstanding. **Keep PR #4334 Draft; no merge or Notion write.**
+
+
+## Survivor eradication: final nine-function proof — 2026-12-14 UTC
+
+**Frozen runtime and regression-test source:** `75fd2dd5e195c348f035c5402c6697da889426ae`. The final ledger update is documentation-only and does **not** change that tested runtime.
+
+| Evidence | Full test selection | Negative-path-only selection |
+|---|---|---|
+| GitHub Actions run | [#49199389141](https://github.com/Blummer92/agent-os/actions/runs/49199389141) | [#49199382776](https://github.com/Blummer92/agent-os/actions/runs/49199382776) |
+| Evidence artifact | [#16712166537](https://github.com/Blummer92/agent-os/actions/runs/49199389141/artifacts/16712166537) | [#16712141816](https://github.com/Blummer92/agent-os/actions/runs/49199382776/artifacts/16712141816) |
+| Unfiltered source baseline | **717/717 passed** | **717/717 passed** |
+| Isolated source baseline | **717/717 passed** | **717/717 passed** |
+| Negative-only baseline | Not applicable | **472/472 passed** |
+| Isolated negative-only baseline | Not applicable | **472/472 passed** |
+| Evaluated mutants | **1,004** | **1,004** |
+| Killed | **1,004** | **1,004** |
+| Survived | **0** | **0** |
+| No tests | **0** | **0** |
+| Raw scoped kill rate | **100%** | **100%** |
+| Generated but outside campaign scope | **6,565 not checked** | **6,565 not checked** |
+
+The downloaded `results.txt` from both campaigns was compared by exact mutant ID. The **same 1,004 scoped mutant IDs** were evaluated and killed in each. Both `survivor-diffs.txt` files are empty. Do not report the 6,565 unselected generated mutants as evaluated, killed, survived, or repository-wide mutation coverage.
+
+### How the original survivors were closed
+
+1. The earlier **58 negative-only test-selection survivors** were addressed with targeted negative assertions for strict existing-lesson parsing, absent and archived history, source evidence, review-only draft fields, diagnosis, 25-row caller versus 2,000-row trusted catalogue budgets, and trusted-catalogue authority. Tests detect inappropriate acceptance, incorrect verdicts, and misreported evidence, not just source syntax.
+2. The last negative-only behavioral survivor `capture_lesson_candidate #7` was a meaningful **fail-open scenario** if untested: a caller asserts `existing_set_complete=True` and supplies a duplicate, while the protected host reports an incomplete scan. The production implementation already ignores caller evidence on this path; the new `test_negative_incomplete_trusted_catalogue_overrides_caller_asserted_complete_match` proves `human-review / existing-set-incomplete` with no matched lesson and no authorization.
+3. The final **three guidance guardrail survivors** were tested with adversarial parser fault injection: a parser says `ok` but returns non-text, or reports `missing` together with plausible text. The duplicate-review boundary must still reject these internally inconsistent states rather than certifying a historical match.
+4. Previously contract-equivalent default/branch mutations were eliminated by simplifying implementation **without weakening checks**: the adapter indexes required, already validated `has_more`; catalogue properties are indexed after validation; archive flags are checked when present and projected as explicit booleans; the bridge reads required refinement fields rather than silently defaulting and uses the candidate-only `read_performed` flag directly in exception handling. These source changes reduced the scoped generated-mutant denominator from 1,030 to **1,004**; **removed equivalent mutations are not counted as killed**.
+5. All earlier P1/P2 highlighted mutations remain killed, as do bounded cursor, contradictory terminal pagination, response-byte-budget classification, duplicate-source, archive-projection and trusted-read failures. No live Notion read/write, flag activation, permissions change or GitHub merge occurred.
+
+### Scope limitation and separate admission hold
+
+This is **complete scoped mutation-quality closure** for the nine declared functions and their associated test selection; it is not a whole-repository mutation result or end-to-end production integration acceptance. The ordinary repository checks and mutation-gate admission may still be pending or blocked. In particular, the protected CKR6 request gate has previously returned `ckr6-request-missing`. Do not bypass it: exact-head owner authorization, a separately governed read-only live catalogue canary, and required independent hosted acceptance remain prerequisites. **Keep PR #4334 Draft and unmerged.**
