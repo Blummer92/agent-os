@@ -247,7 +247,7 @@ def test_manual_stage_rejects_admission_revoked_after_external_work(
             transport=object(), reader=object(),
             provider_invoke=provider, verify_result=verify,
         )
-        assert outcome.status != "pass"
+        assert outcome.status == "blocked"
         assert seen[0] == request.request_id
         if mutation == "provider":
             assert seen == [request.request_id]
@@ -351,7 +351,7 @@ def test_manual_reconciliation_refuses_revocation_during_readback(tmp_path, monk
                 worker_request=request, repository=repo,
                 transport=object(), reader=object(),
                 provider_invoke=lambda _: pytest.fail("unexpected relaunch"),
-                verify_result=lambda *_: True,
+                verify_result=lambda *_: pytest.fail("revoked readback reached the verifier"),
                 read_result=read_and_revoke,
             )
         assert repo.get_task(request.task_id).status is TaskStatus.RUNNING

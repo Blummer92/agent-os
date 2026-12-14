@@ -67,7 +67,9 @@ def test_binding_adds_no_permission_or_credential_scope():
     assert env[source_switch] == "${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}"
     combined_switch = "AGENT_OS_CKR6_COMBINED_V6"
     assert env[combined_switch] == "${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}"
-    assert set(env) == expected | {source_switch, combined_switch}
+    match_switch = "AGENT_OS_CKR6_SELECTION_MATCH_V7"
+    assert env[match_switch] == "${{ vars.AGENT_OS_CKR6_SELECTION_MATCH_V7 }}"
+    assert set(env) == expected | {source_switch, combined_switch, match_switch}
 
 
 def test_approved_v5_link_switch_is_identical_in_execute_and_postback():
@@ -83,6 +85,9 @@ def test_approved_v5_link_switch_is_identical_in_execute_and_postback():
     v6 = "AGENT_OS_CKR6_COMBINED_V6"
     assert execute["env"][v6] == "${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}"
     assert postbacks[0]["env"][v6] == execute["env"][v6]
+    v7 = "AGENT_OS_CKR6_SELECTION_MATCH_V7"
+    assert execute["env"][v7] == "${{ vars.AGENT_OS_CKR6_SELECTION_MATCH_V7 }}"
+    assert postbacks[0]["env"][v7] == execute["env"][v7]
     assert execute["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
     assert postbacks[0]["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
 

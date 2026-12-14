@@ -12,6 +12,8 @@ from hashlib import sha1, sha256
 from urllib.parse import quote
 
 from agent_memory_context_manager.coding_knowledge_selection import (
+    _APPLICABILITY_REASON,
+    _applicability_tokens,
     _definition_case_satisfied,
     _parse_definition_case,
     _APPLICABILITY_MAX_CASES,
@@ -26,6 +28,14 @@ from .lesson_reader_composition import (
     LessonReadUnavailableError, bind_selected_lesson_row_reader, validate_selected_lesson_rows,
 )
 
+# Only public diagnostic vocabulary can cross from the selection trace.
+# A match is the intersection with the public request, not copied lesson text.
+_PUBLIC_MATCH_TERMS = frozenset({
+    "artifact", "authenticity", "baseline", "bounded", "catalogue", "completeness",
+    "cursor", "digest", "evidence", "github", "identity", "notion", "pagination",
+    "provenance", "receipt", "retry", "revision", "timeout", "validation",
+})
+_MAX_MATCH_TERMS = 6
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
 _MAX_REVIEW_TARGETS = 6
@@ -33,6 +43,7 @@ _MAX_REVIEW_TARGETS = 6
 # Private Notion prose is never part of this representation.
 _MATCH_TOKEN = re.compile(r"[a-z0-9_-]{3,40}")
 _MAX_MATCH_TERMS = 5
+_MAX_V7_MATCH_TERMS = 6
 _MAX_MATCH_CASES = 3
 _PUBLIC_PATH = re.compile(r"[A-Za-z0-9_./-]{1,240}\.py")
 _SHA = re.compile(r"[0-9a-f]{40}")
@@ -451,7 +462,9 @@ def source_projection_diagnostic(projection: object) -> str:
     pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
     if type(projection) is not dict or not (
         set(projection) == {"issue", "request", "sources", "readback"}
-        or pr_keys <= set(projection) <= (pr_keys | {"issue_scope", "match_basis", "review_targets"})
+        or pr_keys <= (set(projection) - {"matches"}) <= (
+            pr_keys | {"issue_scope", "match_basis", "review_targets"}
+        )
     ):
         return "source-diagnostic-unavailable"
     statuses = projection["readback"]
@@ -515,7 +528,9 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
     pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
     if type(projection) is not dict or not (
         set(projection) == source_keys
-        or pr_keys <= set(projection) <= (pr_keys | {"issue_scope", "match_basis", "review_targets"})
+        or pr_keys <= (set(projection) - {"matches"}) <= (
+            pr_keys | {"issue_scope", "match_basis", "review_targets"}
+        )
     ):
         raise ValueError("CKR6 source evidence cannot be sealed")
     # Reject non-JSON and mixed-type match evidence before signing/serialization.
@@ -600,6 +615,47 @@ def _validate_source_only(
     return value
 
 
+def public_selection_matches(
+    request, evaluated: Mapping[str, tuple[tuple[str, ...], ...]], payload: Mapping[str, object],
+) -> dict[str, list[str]]:
+    """Project only safe terms the original selection matched in public hints."""
+    public_terms = _PUBLIC_MATCH_TERMS.intersection(
+        token for hint in request.capability_keywords for token in _applicability_tokens(hint)
+    )
+    matches = {}
+    for row in payload.get("selected_lessons", ()):
+        if _APPLICABILITY_REASON not in row["selection_reason_codes"]:
+            continue
+        lesson = row["lesson_id"]
+        # A pair must come from one original case/hint match, not two
+        # independently insufficient fragments after public filtering.
+        strongest = max(
+            (sorted(public_terms.intersection(case)) for case in evaluated.get(lesson, ())),
+            key=lambda terms: (len(terms), terms),
+            default=[],
+        )
+        terms = strongest[:_MAX_V7_MATCH_TERMS]
+        if len(terms) >= 2:
+            matches[lesson] = terms
+    return matches
+
+
+def _validate_selection_matches(value: dict, payload: Mapping[str, object]) -> None:
+    matches = value["matches"]
+    eligible = {
+        row["lesson_id"] for row in payload["selected_lessons"]
+        if isinstance(row.get("selection_reason_codes"), list)
+        and _APPLICABILITY_REASON in row["selection_reason_codes"]
+    }
+    if type(matches) is not dict or not set(matches).issubset(eligible):
+        raise ValueError("CKR6 match evidence lacks a selected applicability reason")
+    for terms in matches.values():
+        if (type(terms) is not list or not 2 <= len(terms) <= _MAX_V7_MATCH_TERMS
+                or any(type(term) is not str or term not in _PUBLIC_MATCH_TERMS for term in terms)
+                or sorted(set(terms)) != terms):
+            raise ValueError("CKR6 match evidence terms are invalid")
+
+
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
     # v5 source-only and v6 exact-PR + source evidence are separately
@@ -611,14 +667,14 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     }:
         return _validate_source_only(value, payload)
     if type(value) is dict and (
-        (pr_keys | proof) <= set(value)
-        and set(value) <= (pr_keys | proof | {"issue_scope", "match_basis", "review_targets"})
+        (pr_keys | proof) <= (set(value) - {"matches"})
+        and set(value) <= (pr_keys | proof | {"issue_scope", "match_basis", "review_targets", "matches"})
     ):
         # Both contracts must pass independently. The PR scope is bound to
         # the exact head and issue by the v4 validator; the v5 source contract
         # binds every selected lesson to one status and a signed result.
         legacy = {key: item for key, item in value.items()
-                  if key not in proof and key not in {"match_basis", "review_targets"}}
+                  if key not in proof and key not in {"match_basis", "review_targets", "matches"}}
         validate_projection(legacy, payload)
         source = {key: value[key] for key in (
             "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
@@ -630,6 +686,8 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             _validate_match_basis(value["match_basis"], payload, value["readback"])
         if "review_targets" in value:
             _validate_review_targets(value["review_targets"])
+        if "matches" in value:
+            _validate_selection_matches(value, payload)
         return value
     if (
         type(value) is not dict

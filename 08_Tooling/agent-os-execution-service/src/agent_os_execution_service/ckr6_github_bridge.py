@@ -693,6 +693,7 @@ def execute_envelope(
     retrieval_required: bool,
     diagnostics_sink: list[dict[str, object]] | None = None,
     match_evidence_sink: dict[str, dict] | None = None,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
@@ -709,6 +710,7 @@ def execute_envelope(
     return _execute_with_read_route(
         envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
         match_evidence_sink=match_evidence_sink,
+        **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
     )
 
 
@@ -733,6 +735,7 @@ def _execute_with_read_route(
     route: LessonReadRouteResolution | None,
     diagnostics_sink: list[dict[str, object]] | None = None,
     match_evidence_sink: dict[str, dict] | None = None,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
@@ -789,6 +792,7 @@ def _execute_with_read_route(
         raw = activate_issue_start_lesson_preflight(
             **common, execute_read=reader, include_guidance_digest=True,
             **({"match_evidence_sink": match_evidence_sink} if match_evidence_sink is not None else {}),
+            **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
         )
         _record_diagnostics(diagnostics_sink, raw)
         # The handoff_projection is the host-consumable unit: the overlay
@@ -1003,6 +1007,7 @@ _CARD_V5_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
 _CARD_V6_PREFIX = "<!-- agent-os-ckr6-card-data:v6 "
 _CARD_V7_PREFIX = "<!-- agent-os-ckr6-card-data:v7 "
 _CARD_V8_PREFIX = "<!-- agent-os-ckr6-card-data:v8 "
+_MATCH_V7_FLAG = "AGENT_OS_CKR6_SELECTION_MATCH_V7"
 _CARD_PAYLOAD_SUFFIX = " -->"
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 _CARD_TECHNICAL_CI_PREFIX = "<!-- agent-os-ckr6-card-technical-ci:v1 "
@@ -1327,6 +1332,14 @@ def _admission_card(
                     "instructions with this PR; no changed-code line is verified."
                 )
         why = _selection_explanation(codes)
+        if v6 and projection is not None and "matches" in projection and "match_basis" not in projection:
+            terms = projection["matches"].get(lesson_id)
+            if terms:
+                why = "The lesson's reviewed applicability matched public task signals: " + ", ".join(
+                    f"`{term}`" for term in terms
+                )
+            elif isinstance(codes, list) and "applicability-evidence-text-match" in codes:
+                why += "; specific public match details were not verified"
         match_evidence = []
         # The optional signed projection adds evidence, not a new reason.
         basis = ((projection or {}).get("match_basis", {}).get(lesson_id)
@@ -1498,7 +1511,9 @@ def _card_result_body(
         compact_header = bool(v6 and projection and "match_basis" in projection)
     marker = (
         _CARD_V8_PREFIX if compact_header else
-        _CARD_V7_PREFIX if v6 and projection and "match_basis" in projection else
+        _CARD_V7_PREFIX if v6 and projection and (
+            "match_basis" in projection or "matches" in projection
+        ) else
         _CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX
     )
     return (
@@ -2423,6 +2438,8 @@ def main() -> int:
                 if projection is not None:
                     trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
                     validate_projection(projection, trusted_payload)
+                    if "matches" in projection and os.environ.get(_MATCH_V7_FLAG) != "enabled":
+                        raise ValueError("CKR6 selection match presentation is not enabled")
                     if "readback" in projection:
                         if not (
                             os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
@@ -2466,6 +2483,10 @@ def main() -> int:
 
     if not args.allowed_actor or not args.output:
         raise ValueError("--allowed-actor and --output are required for classify/execute")
+    card_match_sink = (
+        {} if args.phase == "execute" and args.card_evidence
+        and os.environ.get(_MATCH_V7_FLAG) == "enabled" else None
+    )
     try:
         envelope = envelope_from_event(
             event,
@@ -2493,6 +2514,7 @@ def main() -> int:
                     and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
                     and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
                 ) else {}),
+                **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
             )
     Path(args.output).write_text(
         json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n",
@@ -2500,7 +2522,7 @@ def main() -> int:
     )
     if args.phase == "execute" and args.card_evidence and result.get("operation") in ("issue-start", "failed-repair"):
         from .ckr6_card_evidence import (
-            build_projection, github_reader, seal_source_projection,
+            build_projection, github_reader, public_selection_matches, seal_source_projection,
             source_only_allowed, source_projection_diagnostic, validate_projection,
         )
 
@@ -2522,8 +2544,9 @@ def main() -> int:
                     and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
                     and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
                 )
+                card_request = _request(envelope)
                 projection = build_projection(
-                    event, envelope, _request(envelope), result,
+                    event, envelope, card_request, result,
                     github_reader(args.repository, token), route.execute_read if route else None,
                     **({"combined_sources": True} if combined else {}),
                     **({"selection_matches": match_evidence} if combined and match_evidence else {}),
@@ -2538,6 +2561,10 @@ def main() -> int:
                         print("ckr6-card: " + source_projection_diagnostic(projection), file=sys.stderr)
                         if os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
                             raise ValueError("CKR6 v5 source presentation is not enabled")
+                        if combined and envelope.operation == "issue-start" and card_match_sink is not None:
+                            projection["matches"] = public_selection_matches(
+                                card_request, card_match_sink, trusted_payload,
+                            )
                         projection = seal_source_projection(projection, trusted_payload, token)
                     validate_projection(projection, trusted_payload)
                     Path(args.card_evidence).write_text(

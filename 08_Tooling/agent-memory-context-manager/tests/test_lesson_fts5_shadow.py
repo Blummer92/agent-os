@@ -945,3 +945,113 @@ def test_empty_corpus_uses_canonical_independent_assessment(tmp_path):
     assert report.state == "scored"
     assert report.baseline_status == "not-needed"
     assert report.baseline_ids == report.shadow_ids == ()
+
+
+def test_postmerge_bad_page_shapes_refuse_before_canonical_replay(tmp_path, monkeypatch):
+    """Surviving mutmut 110/111: no malformed signed page may reach CKR11."""
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request()
+    monkeypatch.setattr(
+        replay, "orchestrate_lesson_retrieval",
+        lambda *_args, **_kwargs: pytest.fail("invalid page reached canonical retrieval"),
+    )
+    malformed = (
+        {"results": [_notion_row(1, "sqlite")] * (replay.SNAPSHOT_PAGE_SIZE + 1),
+         "has_more": False, "next_cursor": None},
+        {"results": ["not a Notion page"], "has_more": False, "next_cursor": None},
+        {"results": {}, "has_more": False, "next_cursor": None},
+    )
+    for index, page in enumerate(malformed):
+        directory = tmp_path / f"invalid-{index}"
+        directory.mkdir()
+        pin = _capture(directory, req, [page])
+        result = replay.compare_frozen_snapshot(
+            req, directory, approved_receipt_sha256=pin,
+        )
+        assert (result.state, result.reason) == (
+            "unscorable", "snapshot-evidence-invalid-or-incomplete",
+        )
+        assert result.baseline_status is None
+        assert result.shadow_ids == ()
+
+
+def test_postmerge_canonical_incomplete_diagnostic_cannot_be_ignored(
+    tmp_path, monkeypatch,
+):
+    """Surviving mutmut 204-206: verified pages do not override CKR11 refusal."""
+    from dataclasses import replace as dataclass_replace
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request()
+    pin = _capture(tmp_path, req, [{
+        "results": [], "has_more": False, "next_cursor": None,
+    }])
+    canonical = replay.orchestrate_lesson_retrieval
+
+    def incomplete_result(*args, **kwargs):
+        original = canonical(*args, **kwargs)
+        return dataclass_replace(
+            original,
+            retrieval_diagnostics={
+                **original.retrieval_diagnostics,
+                "incomplete_reason_code": "synthetic-provider-incomplete",
+            },
+        )
+
+    monkeypatch.setattr(replay, "orchestrate_lesson_retrieval", incomplete_result)
+    monkeypatch.setattr(
+        shadow.sqlite3, "connect",
+        lambda *_a, **_kw: pytest.fail("incomplete canonical result opened FTS5"),
+    )
+    result = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=pin,
+    )
+    assert (result.state, result.reason) == (
+        "unscorable", "canonical-replay-incomplete",
+    )
+    assert result.shadow_ids == ()
+
+
+def test_postmerge_normalization_count_mismatch_has_closed_machine_code(
+    tmp_path, monkeypatch,
+):
+    """Surviving mutmut 253-261: normalized corpus mismatch is not scorable."""
+    from agent_memory_context_manager import lesson_fts5_replay as replay
+
+    req = _request(library_hints=("sqlite",))
+    pin = _capture(tmp_path, req, [{
+        "results": [_notion_row(1, "sqlite")],
+        "has_more": False, "next_cursor": None,
+    }])
+
+    def refuse_normalization(_row):
+        raise ValueError("synthetic private normalization detail")
+
+    monkeypatch.setattr(replay, "normalize_lesson_row", refuse_normalization)
+    monkeypatch.setattr(
+        shadow.sqlite3, "connect",
+        lambda *_a, **_kw: pytest.fail("mismatched normalized rows opened FTS5"),
+    )
+    result = replay.compare_frozen_snapshot(
+        req, tmp_path, approved_receipt_sha256=pin,
+    )
+    assert (result.state, result.reason) == (
+        "unscorable", "normalized-corpus-mismatch",
+    )
+    assert "synthetic private" not in str(result)
+    assert result.shadow_ids == ()
+
+
+def test_postmerge_invalid_canonical_data_has_closed_machine_code(monkeypatch):
+    """Surviving mutmut 279-286: preserve finite failure state and reason."""
+    def invalid_canonical(*_args, **_kwargs):
+        raise ValueError("synthetic private canonical error")
+
+    monkeypatch.setattr(shadow, "_bound_relevant_lessons_with_order", invalid_canonical)
+    result = shadow.compare_fts5_shadow(_request(), _input(), snapshot_complete=True)
+    assert (result.state, result.reason) == (
+        "unscorable", "canonical-data-invalid",
+    )
+    assert "synthetic private" not in str(result)
+    assert result.baseline_ids == result.shadow_ids == ()
