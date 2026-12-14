@@ -837,9 +837,10 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
             projection["sources"][item.lesson_id] = sources
         if (subject is not None and combined_sources and original
                 and source_slot_available and item.lesson_id in {
-                    row.get("lesson_id") for row in result.get("selected_lessons", ())
+                    row["lesson_id"] for row in result["selected_lessons"]
                     if type(row) is dict
-                    and "applicability-evidence-text-match" in row.get("selection_reason_codes", ())
+                    and type(row.get("selection_reason_codes")) is list
+                    and "applicability-evidence-text-match" in row["selection_reason_codes"]
                 }):
             basis = _public_selection_match(request, _as_selection_candidate(lesson))
             if basis is not None:
