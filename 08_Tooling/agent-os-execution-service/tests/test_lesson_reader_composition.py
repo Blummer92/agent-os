@@ -966,3 +966,23 @@ def test_4334_duplicate_title_trusted_boundary_is_inclusive(length):
         assert records[0]["title"] == "T" * length
     else:
         assert (records, complete, code) == ([], False, "catalogue-row-unusable")
+
+
+@pytest.mark.parametrize("malformed", ["unchecked", [], 9, False])
+def test_4334_catalogue_nonmapping_root_cause_has_specific_safe_diagnostic(malformed):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(978, title="Untrusted Root Cause must not certify catalogue")
+    row["properties"]["Root Cause"] = malformed
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-root-cause-malformed")
+
+
+def test_4334_multiargument_provider_exception_never_treats_first_as_verified_code():
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    def read(_query):
+        raise LessonReadUnavailableError("notion-timeout", "provider-private-message")
+    assert bind_existing_lesson_catalogue(read).inspect() == (
+        [], False, "catalogue-provider-unavailable"
+    )
