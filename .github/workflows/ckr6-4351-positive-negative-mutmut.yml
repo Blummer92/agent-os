@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   mutation:
-    name: CKR6 4351 ${{ matrix.lane }} mutmut
+    name: CKR6 4351 ${{ matrix.campaign }} ${{ matrix.lane }} mutmut
     if: ${{ github.event.pull_request.number == 4351 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -19,9 +19,11 @@ jobs:
       fail-fast: false
       matrix:
         lane: [positive, negative]
+        campaign: [ckr6-4351, ckr6-4351-extended]
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       LANE: ${{ matrix.lane }}
+      CAMPAIGN: ${{ matrix.campaign }}
       SERVICE: 08_Tooling/agent-os-execution-service
     steps:
       - name: Checkout exact head without persisted credentials
@@ -47,25 +49,25 @@ jobs:
       - name: Create isolated exact-head campaign and compare baselines
         run: |
           set -euo pipefail
-          echo "SCRATCH=$RUNNER_TEMP/ckr6-4351-$LANE" >> "$GITHUB_ENV"
-          echo "EVIDENCE=$RUNNER_TEMP/ckr6-4351-$LANE-evidence" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/ckr6-4351-$LANE" "$RUNNER_TEMP/ckr6-4351-$LANE-evidence"
-          git archive "$EXPECTED_HEAD" | tar -x -C "$RUNNER_TEMP/ckr6-4351-$LANE"
-          cp -a "$RUNNER_TEMP/ckr6-4351-$LANE/$SERVICE/src/agent_os_execution_service" "$RUNNER_TEMP/ckr6-4351-$LANE/src/"
+          echo "SCRATCH=$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE" "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE"
+          cp -a "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE/$SERVICE/src/agent_os_execution_service" "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE/src/"
           python scripts/quality_ci/mutmut_campaign.py prepare \
-            --campaign ckr6-4351 --lane "$LANE" \
-            --scratch "$RUNNER_TEMP/ckr6-4351-$LANE" \
-            --evidence "$RUNNER_TEMP/ckr6-4351-$LANE-evidence"
-          mapfile -t tests < "$RUNNER_TEMP/ckr6-4351-$LANE-evidence/tests.txt"
-          python -m pytest -q -rs --junitxml="$RUNNER_TEMP/ckr6-4351-$LANE-evidence/canonical.xml" \
-            "${tests[@]}" > "$RUNNER_TEMP/ckr6-4351-$LANE-evidence/canonical.log" 2>&1
+            --campaign "$CAMPAIGN" --lane "$LANE" \
+            --scratch "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE" \
+            --evidence "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence"
+          mapfile -t tests < "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence/tests.txt"
+          python -m pytest -q -rs --junitxml="$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence/canonical.xml" \
+            "${tests[@]}" > "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence/canonical.log" 2>&1
           (
-            cd "$RUNNER_TEMP/ckr6-4351-$LANE"
+            cd "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE"
             PYTHONPATH="$PWD/src:$PWD" python -m pytest -q -rs \
-              --junitxml="$RUNNER_TEMP/ckr6-4351-$LANE-evidence/isolated.xml" "${tests[@]}"
-          ) > "$RUNNER_TEMP/ckr6-4351-$LANE-evidence/isolated.log" 2>&1
+              --junitxml="$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence/isolated.xml" "${tests[@]}"
+          ) > "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence/isolated.log" 2>&1
           python scripts/quality_ci/mutmut_campaign.py verify-baselines \
-            --evidence "$RUNNER_TEMP/ckr6-4351-$LANE-evidence"
+            --evidence "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence"
       - name: Mutate real behavior with isolated instrumented imports
         run: |
           set -euo pipefail
@@ -79,13 +81,13 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          test -d "$RUNNER_TEMP/ckr6-4351-$LANE/mutants" || {
+          test -d "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE/mutants" || {
             echo 'Mutation instrumentation never ran; no valid result.'
             exit 1
           }
-          cd "$RUNNER_TEMP/ckr6-4351-$LANE"
+          cd "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE"
           python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
-            --evidence "$RUNNER_TEMP/ckr6-4351-$LANE-evidence"
+            --evidence "$RUNNER_TEMP/ckr6-4351-$CAMPAIGN-$LANE-evidence"
       - name: Independently replay surviving mutants from disposable checkout
         if: ${{ always() && hashFiles('scripts/quality_ci/mutmut_campaign.py') != '' }}
         run: |
@@ -102,7 +104,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: ckr6-4351-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
-          path: ${{ runner.temp }}/ckr6-4351-${{ matrix.lane }}-evidence/
+          name: ckr6-4351-${{ matrix.campaign }}-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4351-${{ matrix.campaign }}-${{ matrix.lane }}-evidence/
           if-no-files-found: warn
           retention-days: 14
