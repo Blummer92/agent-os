@@ -512,7 +512,7 @@ def test_4334_public_candidate_does_not_call_absent_trusted_reader():
     result = loop.capture_lesson_candidate(candidate(), read_trusted_existing=None)
     assert result["status"] == "reusable-new"
     assert result["lesson_proposal"] is not None
-    assert result["lesson_proposal"]["publication_review"]["verdict"] == "human-review"
+    assert result["lesson_proposal"]["publication_review"]["verdict"] == "insufficient-evidence"
     assert result["lesson_proposal"]["publication_review"]["publication_authorized"] is False
 
 
