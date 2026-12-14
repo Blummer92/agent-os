@@ -592,3 +592,27 @@ def test_v6_readback_and_qa_text_are_complete_not_just_status_prefix():
     assert "<details>\n<summary>🧪 QA and next steps</summary>" in body
     assert "<details>\n<summary>🔗 Evidence and source links</summary>" in body
     assert body.endswith("</details>")
+
+
+def test_public_match_skips_bad_token_shape_and_uses_later_satisfied_case(monkeypatch):
+    """A poisoned first trace case must not eclipse a later valid match."""
+    from types import SimpleNamespace
+
+    trace = SimpleNamespace(
+        matched=True,
+        reason_codes=("applicability-evidence-text-match",),
+        satisfied=(0, 1, 2),
+        evidence=(
+            (0, ("existing",)),
+            (1, (123, "validator")),
+            (2, ("existing", "validator")),
+        ),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *_: trace)
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 3, "tokens": ["existing", "validator"],
+    }
+    trace.evidence = ((0, ("abc", "def")), (1, ("existing", "validator")))
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 2, "tokens": ["existing", "validator"],
+    }
