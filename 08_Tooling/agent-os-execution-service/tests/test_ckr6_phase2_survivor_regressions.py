@@ -565,3 +565,250 @@ def test_synthetic_github_post_and_readback_preserve_source_and_reasons(monkeypa
     assert second["deduplicated"] is True
     assert state["get_count"] == 2
     assert len(state["posted"]) == 1
+
+
+# Remaining Phase 2 semantic survivor families, replayed against their precise
+# boundaries. Positive exact-limit cases distinguish > from >= mutations;
+# invalid states must fail closed without leaking a TypeError to the caller.
+
+def test_source_selection_exact_upper_bound_and_failed_repair_are_allowed():
+    lessons = [f"LL-{n}" for n in range(1, 21)]
+    result = _result()
+    result["operation"] = "failed-repair"
+    result["selected_lesson_ids"] = lessons
+    result["selected_lessons"] = [{"lesson_id": item} for item in lessons]
+    raw = {
+        "issue": 4308, "request": 777, "sources": {},
+        "readback": {item: "reader-unavailable" for item in lessons},
+    }
+    verified = evidence.seal_source_projection(raw, result, "bounded-test-token")
+    assert evidence.verify_source_projection(verified, result, "bounded-test-token")
+    extra = "LL-21"
+    too_many = deepcopy(result)
+    too_many["selected_lesson_ids"].append(extra)
+    too_many["selected_lessons"].append({"lesson_id": extra})
+    bad_raw = deepcopy(raw)
+    bad_raw["readback"][extra] = "reader-unavailable"
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(bad_raw, too_many, "bounded-test-token")
+
+
+def test_source_selection_exact_four_source_limit_is_allowed():
+    lessons = [f"LL-{n}" for n in range(1, 5)]
+    result = _result()
+    result["selected_lesson_ids"] = lessons
+    result["selected_lessons"] = [{"lesson_id": item} for item in lessons]
+    raw = {
+        "issue": 4308, "request": 777,
+        "sources": {item: [f"https://www.notion.so/{n:032x}"]
+                    for n, item in enumerate(lessons, 1)},
+        "readback": {item: "verified" for item in lessons},
+    }
+    sealed = evidence.seal_source_projection(raw, result, "bounded-test-token")
+    assert evidence.verify_source_projection(sealed, result, "bounded-test-token")
+    five = deepcopy(result)
+    five["selected_lesson_ids"].append("LL-5")
+    five["selected_lessons"].append({"lesson_id": "LL-5"})
+    invalid = deepcopy(raw)
+    invalid["sources"]["LL-5"] = ["https://www.notion.so/" + "f" * 32]
+    invalid["readback"]["LL-5"] = "verified"
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(invalid, five, "bounded-test-token")
+
+
+@pytest.mark.parametrize("selection", [("LL-53",), "LL-53", ["LL-53", "LL-53"]])
+def test_source_selection_rejects_noncanonical_selected_list(selection):
+    result = _result()
+    result["selected_lesson_ids"] = selection
+    result["selected_lessons"] = [
+        {"lesson_id": "LL-53"} for _ in range(len(selection))
+    ] if not isinstance(selection, str) else [{"lesson_id": "LL-53"}]
+    with pytest.raises((TypeError, ValueError)):
+        evidence.seal_source_projection(_source(), result, "bounded-test-token")
+
+
+def test_source_schema_requires_exact_dicts_and_raises_value_error_for_bad_hash_types():
+    from collections import UserDict
+    result = _result()
+    source = evidence.seal_source_projection(_source(), result, "bounded-test-token")
+    for value in (
+        {**source, "readback": UserDict(source["readback"])},
+        {**source, "sources": UserDict(source["sources"])},
+        {**source, "result_sha256": 7},
+        {**source, "producer_mac": 7},
+    ):
+        with pytest.raises(ValueError):
+            evidence.validate_projection(value, result)
+
+
+def test_source_seal_has_stable_diagnostic_codes_for_bad_signer_and_schema():
+    with pytest.raises(ValueError, match="^CKR6 source evidence signer is unavailable$"):
+        evidence.seal_source_projection(_source(), _result(), "")
+    with pytest.raises(ValueError, match="^CKR6 source evidence cannot be sealed$"):
+        evidence.seal_source_projection({"issue": 4308}, _result(), "bounded-test-token")
+
+
+def test_valid_v4_projection_supports_complete_issue_scope():
+    scope = {
+        "issue": 4190,
+        "updated_at": "2026-12-13T00:00:00Z",
+        "body_sha256": "a" * 64,
+        "required_files": ["pkg/bridge.py"],
+    }
+    projection = {**_legacy(), "issue_scope": scope}
+    assert evidence.validate_projection(projection, _legacy_payload()) == projection
+    for bad in (
+        {**scope, "issue": 4200},
+        {**scope, "body_sha256": "invalid"},
+        {**scope, "required_files": []},
+        {**scope, "updated_at": "not-a-date"},
+    ):
+        stale = {**projection, "issue_scope": bad}
+        with pytest.raises(ValueError):
+            evidence.validate_projection(stale, _legacy_payload())
+
+
+def _four_anchors():
+    return [{
+        "lesson": "LL-53", "path": f"pkg/file{n}.py",
+        "kind": "function_definition", "name": f"func{n}",
+        "start": 1, "end": 1, "changed_line": 1,
+        "blob": "d" * 40,
+    } for n in range(4)]
+
+
+def test_legacy_projection_accepts_exact_anchor_limit_not_five():
+    projection = {**_legacy(), "anchors": _four_anchors()}
+    assert evidence.validate_projection(projection, _legacy_payload()) == projection
+    bad = deepcopy(projection)
+    bad["anchors"].append({**_four_anchors()[0], "name": "fifth"})
+    with pytest.raises(ValueError):
+        evidence.validate_projection(bad, _legacy_payload())
+
+
+def test_legacy_projection_accepts_exact_four_source_limit():
+    lessons = [f"LL-{n}" for n in range(1, 5)]
+    payload = {**_legacy_payload(), "selected_lesson_ids": lessons}
+    sources = {item: [f"https://github.com/Blummer92/agent-os/issues/{n}"]
+               for n, item in enumerate(lessons, 1)}
+    projection = {**_legacy(), "sources": sources}
+    assert evidence.validate_projection(projection, payload) == projection
+    bad = {**projection, "sources": {**sources, "LL-5":
+           ["https://github.com/Blummer92/agent-os/issues/5"]}}
+    with pytest.raises(ValueError):
+        evidence.validate_projection(bad, {**payload,
+            "selected_lesson_ids": lessons + ["LL-5"]})
+
+
+@pytest.mark.parametrize(("cause", "status"), [
+    ("stale-lesson-revision", "revision-mismatch"),
+    ("guidance-digest-mismatch", "digest-mismatch"),
+    ("lesson-not-eligible", "lesson-not-eligible"),
+    ("unverifiable-lesson-source", "lesson-not-eligible"),
+    ("guidance-missing", "record-invalid"),
+    ("selected-lesson-nonunique", "record-invalid"),
+    ("conflicting-lesson-records", "record-invalid"),
+    ("selected-lesson-output-invalid", "read-failed"),
+])
+def test_build_projection_preserves_each_safe_readback_cause(monkeypatch, cause, status):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *a: None)
+    event = {"comment": {"id": 777}}
+    envelope = SimpleNamespace(issue_number=4308)
+    def allow(observed_event, observed_envelope):
+        assert observed_event is event
+        assert observed_envelope is envelope
+        return True
+    monkeypatch.setattr(evidence, "source_only_allowed", allow)
+    monkeypatch.setattr(evidence, "selection_from_verified_result",
+                        lambda _: (SimpleNamespace(lesson_id="LL-53"),))
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader",
+                        lambda _: lambda lesson: ())
+    def refuse(*args):
+        raise evidence.DeliveryRefused(cause)
+    monkeypatch.setattr(evidence, "resolve_guidance", refuse)
+    projection = evidence.build_projection(
+        event, envelope, None, _result(), object(), object(),
+    )
+    assert projection["readback"] == {"LL-53": status}
+    assert projection["sources"] == {}
+
+
+@pytest.mark.parametrize(("status", "sentence"), [
+    ("url-unavailable", "The original Notion URL was not verified."),
+    ("reader-unavailable", "The trusted selected-row reader was unavailable."),
+    ("read-failed", "The selected-row read failed or was incomplete."),
+    ("revision-mismatch", "The lesson revision changed since selection."),
+    ("digest-mismatch", "The selected lesson guidance digest changed."),
+    ("record-invalid", "The selected lesson record was missing or invalid."),
+    ("lesson-not-eligible", "The selected lesson is no longer eligible."),
+])
+def test_render_status_uses_exact_nonmisleading_fixed_copy(status, sentence):
+    projection = {
+        "issue": 4308, "request": 777,
+        "sources": {}, "readback": {"LL-53": status},
+    }
+    lines = evidence.render_locations("Blummer92/agent-os", projection, ["LL-53"])
+    assert lines == [
+        "**Lesson sources:** Verified links are shown only where the selected-row check succeeded. "
+        "No PR/head or changed-code match was verified by this projection.",
+        "[Issue #4308](https://github.com/Blummer92/agent-os/issues/4308)",
+        "- " + chr(96) + "LL-53" + chr(96) + " · " + sentence,
+    ]
+
+
+def test_freshness_rejects_invalid_projections_and_missing_issue_snapshot(monkeypatch):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *a: None)
+    envelope = SimpleNamespace(repository="Blummer92/agent-os")
+    assert not evidence.projection_is_current({}, envelope, [], object())
+    assert not evidence.projection_is_current({}, envelope, _legacy(), object())
+
+
+def test_freshness_requires_matching_issue_scope_and_complete_anchor_proof(monkeypatch):
+    scope = {
+        "issue": 4190,
+        "updated_at": "2026-12-13T00:00:00Z",
+        "body_sha256": "a" * 64,
+        "required_files": ["pkg/bridge.py"],
+    }
+    subject = {**_legacy(), "issue_scope": scope}
+    envelope = SimpleNamespace(repository="Blummer92/agent-os")
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *a: subject)
+    assert evidence.projection_is_current({}, envelope, deepcopy(subject), object())
+    stale = deepcopy(subject)
+    stale["issue_scope"] = {**scope, "body_sha256": "b" * 64}
+    assert not evidence.projection_is_current({}, envelope, stale, object())
+    stale.pop("issue_scope")
+    assert not evidence.projection_is_current({}, envelope, stale, object())
+
+    anchors = _four_anchors()
+    projection = {**subject, "anchors": anchors}
+    findings = [SimpleNamespace(
+        source_path=anchor["path"], kind=anchor["kind"], name=anchor["name"],
+        line_start=anchor["start"], line_end=anchor["end"],
+        blob_sha1=anchor["blob"],
+    ) for anchor in anchors]
+    touched = {anchor["path"]: frozenset({anchor["changed_line"]})
+               for anchor in anchors}
+    monkeypatch.setattr(evidence, "_changed_definitions",
+                        lambda *a: (findings, touched))
+    assert evidence.projection_is_current({}, envelope, projection, object())
+    missing = {**projection, "anchors": anchors + [{
+        **anchors[0], "path": "pkg/file5.py",
+    }]}
+    assert not evidence.projection_is_current({}, envelope, missing, object())
+    monkeypatch.setattr(evidence, "_changed_definitions",
+                        lambda *a: (findings, {}))
+    assert not evidence.projection_is_current({}, envelope, projection, object())
+
+
+def test_freshness_source_only_does_not_assume_nonmapping_events_are_authorized():
+    event = None
+    envelope = SimpleNamespace(
+        issue_number=4308, target_kind="issue",
+        task_reference="review the readback",
+    )
+    assert not evidence.source_only_allowed(event, envelope)
+    assert not evidence.source_only_allowed(
+        {"issue": {"number": 4308}},
+        SimpleNamespace(issue_number=4308, task_reference="review the readback"),
+    )
