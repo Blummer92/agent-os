@@ -127,10 +127,12 @@ jobs:
           timeout --signal=INT --kill-after=20s 6m mutmut run --max-children 2 \
             'agent_os_execution_service.ckr6_card_evidence.x__original_notion_link__mutmut_*' \
             > "$EVIDENCE/pilot.log" 2>&1
-          mutmut results --all > "$EVIDENCE/pilot-results.txt"
+          mutmut results --all true > "$EVIDENCE/pilot-results.txt"
           grep -Eq 'ckr6_card_evidence\.x__original_notion_link__mutmut_[0-9]+: killed$' \
             "$EVIDENCE/pilot-results.txt"
           echo "Pilot killed a real URL mutant with both import guards active."
+          grep "ckr6_card_evidence\.x__original_notion_link__mutmut_" "$EVIDENCE/pilot-results.txt" \
+            | sed 's/^.*: //' | sort | uniq -c
       - name: Expand to source, identity and selection explanation mutants
         run: |
           set -euo pipefail
@@ -156,7 +158,7 @@ jobs:
           set -euo pipefail
           test -d "$SCRATCH/mutants" || exit 0
           cd "$SCRATCH"
-          mutmut results --all > "$EVIDENCE/results.txt"
+          mutmut results --all true > "$EVIDENCE/results.txt"
           mutmut export-cicd-stats
           if test -f mutants/mutmut-cicd-stats.json; then
             cp mutants/mutmut-cicd-stats.json "$EVIDENCE/all-generated-stats.json"
