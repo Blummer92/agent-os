@@ -1648,8 +1648,8 @@ def test_v6_issue_scope_is_sealed_validated_and_rendered_at_exact_head():
     modified = deepcopy(signed)
     modified["issue_scope"]["body_sha256"] = "b" * 64
     assert not evidence.verify_source_projection(modified, _result(), "bounded-test-token")
-    with pytest.raises(ValueError):
-        evidence.validate_projection(modified, _result())
+    # Shape validation deliberately does not verify the producer MAC.
+    assert evidence.validate_projection(modified, _result()) == modified
 
 
 def test_v6_issue_scope_schema_rejects_unrecognized_or_partial_scopes():
