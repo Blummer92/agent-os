@@ -101,3 +101,43 @@ This is **an in-progress repair ledger**, not a new acceptance verdict. The last
 4. Obtain explicit public Notion URL disclosure approval before enabling v5, and keep merge/Notion publication disabled until acceptance.
 
 **Next acceptance evidence must use the actual head SHA; do not copy prior counts into a newer commit's score.**
+
+## 2026-12-14 — Archived 8ff714ce mutation results and bounded-source repair
+
+The final, downloadable Phase 2 artifact for exact head 8ff714cef8320a1a7889d4f802e16315deb08a98 was uploaded by [run 49187022139](https://github.com/Blummer92/agent-os/actions/runs/49187022139), even though the overall run later recorded cancellation after a newer commit. The recorded baseline, isolated baseline, URL mutation pilot, target mutation step, survivor reporting, and artifact upload all completed successfully. The artifact is named ckr6-phase2-mutmut-8ff714cef8320a1a7889d4f802e16315deb08a98.
+
+**Exact evidence:** 1,215 scoped mutants; **1,111 killed; 104 survived; 0 no-tests** (91.44% killed among all evaluated). These values supersede the e5ad1b24 936/275 result but apply **only** to 8ff714ce, not to later code/test commits.
+
+| Function | Killed | Survived |
+| --- | ---: | ---: |
+| _original_notion_link | 48 | 0 |
+| _result_identity_hash | 8 | 1 |
+| _source_message | 6 | 1 |
+| _validate_source_only | 182 | 26 |
+| build_projection | 206 | 17 |
+| projection_is_current | 132 | 1 |
+| render_locations | 147 | 22 |
+| seal_source_projection | 45 | 1 |
+| source_only_allowed | 55 | 0 |
+| validate_projection | 224 | 34 |
+| verify_source_projection | 26 | 1 |
+| _lesson_match_category | 15 | 0 |
+| _selection_explanation | 17 | 0 |
+
+The individual 104 survivor diffs include four equivalent Python UTF-8 encoding alias mutations, presentation text and bounded diagnostic wording mutations, and meaningful control-flow mutations. None is automatically accepted as harmless solely because the total kill rate improved.
+
+### Confirmed bounded-source correctness defect
+
+- The v5 producer can verify five selected source rows but is limited to four source-bearing lessons. Before repair, its fifth status remained `verified` with no fifth URL. `seal_source_projection` then rejected the **entire** projection because the fifth claim contradicted its links, losing the other four valid links. This is a genuine bounded-output bug, not an equivalent mutant.
+- Production fix 93a79176 records `verified` only if the original Notion link can actually fit into the bounded public `sources` mapping. An omitted fifth link is reported conservatively as `url-unavailable`, without suggesting Notion access was denied or that it can be used as a GitHub authorization. No new v5 wire-status value is introduced.
+- Regression 698c6215 verifies five selected Notion rows preserve the first four links, give the fifth a safe status, produce a valid sealed v5 card, and parse to the original result. Additional regressions independently reject stale v4 request/issue IDs, five otherwise-valid code anchors, and continuation after a missing normalized lesson row.
+- Inactive-page guard 8744263c with test e3f52358 remains in this branch. The canonical CKR11 reader already rejects inactive rows; this additional helper boundary is defense in depth.
+
+### Still required before acceptance
+
+- Run **all scoped mutants** against the newer exact head including the source-slot fix; classify every remaining meaningful P1 survivor individually, with no unknown no-tests statuses.
+- Confirm full baseline, isolated import provenance, legacy v4/v5 parsing, and synthetic postback on that same exact head.
+- The separate CKR6 owner-request gate continues to require an authenticated exact-head request and valid producer result. Do not bypass a `ckr6-request-missing` rejection.
+- Obtain public Notion URL disclosure approval prior to enabling the v5 feature. No live Notion write, merge, permission or production flag changes were made.
+
+**Verdict:** Draft / DO NOT MERGE. The 104 survivors are evidence at 8ff714ce only and cannot be represented as closed at newer commits without a full rerun.
