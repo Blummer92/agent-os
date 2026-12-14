@@ -1352,3 +1352,36 @@ def test_code_matcher_verifies_changed_first_line_and_exact_four_anchor_cap(monk
         ("refresh3", 30), ("refresh4", 40),
     ]
     assert evidence.validate_projection(projection, _legacy_payload()) == projection
+
+
+def test_legacy_changed_definition_renders_exact_safe_advisory_wording():
+    projection = _legacy()
+    projection["anchors"] = [{
+        "lesson": "LL-53", "path": "pkg/bridge.py",
+        "kind": "function_definition", "name": "refresh",
+        "start": 40, "end": 61, "changed_line": 44,
+        "blob": "d" * 40,
+    }]
+    base = "https://github.com/Blummer92/agent-os/blob/" + "a" * 40
+    code_line = f"{base}/pkg/bridge.py#L44"
+    definition = f"{base}/pkg/bridge.py#L40-L61"
+    expected = (
+        "- " + chr(96) + "LL-53" + chr(96) +
+        " · **Possible code match:** The PR changes"
+        f" [Code line 44]({code_line}) inside the function " + chr(96) + "refresh" + chr(96) +
+        f" ([Code definition · 40–61]({definition}))."
+        " That matches a reviewed code-structure condition."
+        " **Review:** Compare this change with the lesson's guidance."
+    )
+    lines = evidence.render_locations("Blummer92/agent-os", projection, ["LL-53"])
+    assert lines[-1] == expected
+    assert "Verified compliance" not in "\n".join(lines)
+
+
+def test_legacy_unknown_source_status_uses_exact_nonmisleading_fallback():
+    projection = _legacy()
+    lines = evidence.render_locations("Blummer92/agent-os", projection, ["LL-53"])
+    assert lines[-1] == (
+        "- " + chr(96) + "LL-53" + chr(96) +
+        " · Original lesson link was not verified."
+    )
