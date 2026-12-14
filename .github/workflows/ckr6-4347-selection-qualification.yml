@@ -254,6 +254,70 @@ jobs:
           if survivors:
               raise SystemExit(f"Outstanding scoped surviving mutants: {len(survivors)}")
           PY
+      - name: Independently replay surviving mutants against uninstrumented pytest
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ ! -f "$EVIDENCE/summary.json" ]; then exit 0; fi
+          cd "$SCRATCH"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          evidence = Path(os.environ["EVIDENCE"])
+          report = json.loads((evidence / "summary.json").read_text())
+          survivors = report.get("uncategorized_survivors", [])
+          output = []
+          paths = [
+              Path("src/agent_os_execution_service/ckr6_card_evidence.py"),
+              Path("src/agent_os_execution_service/ckr6_github_bridge.py"),
+          ]
+          originals = {p: p.read_bytes() for p in paths}
+          test = (
+              os.environ["SERVICE"] + "/tests/test_ckr6_v6_selection_evidence.py"
+          )
+          env = dict(os.environ)
+          env["PYTHONPATH"] = str(Path.cwd() / "src")
+          for name in survivors:
+              try:
+                  applied = subprocess.run(
+                      ["mutmut", "apply", name], text=True,
+                      capture_output=True, timeout=20, check=False,
+                  )
+                  changed = [str(p) for p in paths if p.read_bytes() != originals[p]]
+                  if applied.returncode != 0 or not changed:
+                      output.append({
+                          "name": name, "status": "APPLY_NOT_VERIFIED",
+                          "apply_stderr": applied.stderr[:300],
+                      })
+                      continue
+                  test_result = subprocess.run(
+                      ["python", "-m", "pytest", "-q", "-x", test],
+                      capture_output=True, text=True, env=env,
+                      timeout=100, check=False,
+                  )
+                  output.append({
+                      "name": name, "status": "DIRECT_KILLED" if test_result.returncode else "DIRECT_SURVIVED",
+                      "changed": changed,
+                      "returncode": test_result.returncode,
+                      "stdout_tail": test_result.stdout[-900:],
+                      "stderr_tail": test_result.stderr[-300:],
+                  })
+              except subprocess.TimeoutExpired:
+                  output.append({"name": name, "status": "DIRECT_TIMEOUT"})
+              finally:
+                  for p, data in originals.items():
+                      p.write_bytes(data)
+          (evidence / "direct-survivor-replay.json").write_text(
+              json.dumps({"head": os.environ["EXPECTED_HEAD"], "results": output},
+                         indent=2, sort_keys=True)
+          )
+          from collections import Counter
+          totals = dict(Counter(x["status"] for x in output))
+          print("CKR6_4347_DIRECT_REPLAY", json.dumps(totals, sort_keys=True))
+          PY
       - name: Upload exact-head mutation report
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
