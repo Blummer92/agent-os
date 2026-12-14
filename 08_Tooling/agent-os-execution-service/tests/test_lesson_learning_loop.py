@@ -530,3 +530,97 @@ def test_4334_existing_row_parser_accepts_exact_row_count_boundary():
     assert loop._parse_existing_rows([], 0) == ()
     with pytest.raises(ValueError, match="bounded list"):
         loop._parse_existing_rows([{}], 0)
+
+
+def test_4334_existing_summary_parser_preserves_every_review_field():
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson",
+        "what_to_do_next_time": "Do the careful thing",
+        "guardrail": "Require readback",
+        "root_cause": "Forgot the independent comparison",
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/pull/4323"],
+        "archived": True,
+    }
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.lesson_id == entry["lesson_id"]
+    assert parsed.source_revision == entry["source_revision"]
+    assert parsed.title == entry["title"]
+    assert parsed.what_to_do_next_time == entry["what_to_do_next_time"]
+    assert parsed.guardrail == entry["guardrail"]
+    assert parsed.root_cause == entry["root_cause"]
+    assert parsed.canonical_github_refs == tuple(entry["canonical_github_refs"])
+    assert parsed.archived is True
+
+
+@pytest.mark.parametrize("invalid", [
+    {}, {"unexpected": "value"}, [], "string", 1, None,
+])
+def test_4334_existing_summary_parser_refuses_malformed_entries(invalid):
+    with pytest.raises((TypeError, ValueError), match="supported fields|existing lesson"):
+        loop._parse_existing_rows([invalid], 1)
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, "false", [], {}])
+def test_4334_existing_summary_parser_rejects_nonstrict_archived_flag(value):
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson",
+        "what_to_do_next_time": "Do the careful thing",
+        "guardrail": "Require readback",
+        "archived": value,
+    }
+    with pytest.raises(ValueError, match="archived must be bool"):
+        loop._parse_existing_rows([entry], 1)
+
+
+@pytest.mark.parametrize("field,limit", [
+    ("lesson_id", 16),
+    ("source_revision", 40),
+    ("title", 512),
+    ("what_to_do_next_time", 512),
+    ("guardrail", 512),
+])
+def test_4334_public_summary_fields_reject_over_limit_values(field, limit):
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson",
+        "what_to_do_next_time": "Do the careful thing",
+        "guardrail": "Require readback",
+    }
+    entry[field] = "X" * (limit + 1)
+    with pytest.raises(ValueError, match="bounded non-empty text"):
+        loop._parse_existing_rows([entry], 1)
+
+
+def test_4334_trusted_only_1024_boundary_and_root_cause_are_preserved():
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "T" * 1024,
+        "what_to_do_next_time": "N" * 1024,
+        "guardrail": "G" * 1024,
+        "root_cause": "R" * 1024,
+    }
+    parsed, = loop._parse_existing_rows([entry], 1, field_limit=1024)
+    assert (parsed.title,parsed.what_to_do_next_time,parsed.guardrail,parsed.root_cause) == (
+        "T" * 1024,"N" * 1024,"G" * 1024,"R" * 1024,
+    )
+    with pytest.raises(ValueError, match="bounded non-empty text"):
+        loop._parse_existing_rows([entry], 1)
+
+
+def test_4334_capture_preserves_reviewer_required_fields_and_never_grants_publication():
+    proposal = loop.capture_lesson_candidate(candidate())["lesson_proposal"]
+    assert proposal["operation"] in ("create", "new", "capture", "create-candidate")
+    assert proposal["canonical_github_refs"] == candidate()["canonical_github_refs"]
+    assert proposal["evidence_refs"] == candidate()["evidence_refs"]
+    assert proposal["owner_activation_required"] == ["Status", "Surface Before Work?"]
+    assert proposal["activation_gaps"] == ["Area"]
+    assert proposal["catalog_fields_over_limit"] == []
+    assert proposal["publication_review"]["publication_authorized"] is False
+    assert proposal["authority_created"] is False
+    assert proposal["notion_write_performed"] is False
