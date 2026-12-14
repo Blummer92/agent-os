@@ -114,6 +114,27 @@ jobs:
             --repository "${{ github.repository }}" \
             "${issue_opt[@]}"
 
+      - name: Observe CKR6 lesson lifecycle (read-only, non-blocking)
+        # Observation only (#4310), never a gate: reuses run_gate and the
+        # existing application review over the same read-only token and
+        # permissions, prints a bounded JSON record and a step-summary table
+        # (no lesson text), always exits 0 and cannot change the job result.
+        if: ${{ always() && steps.exact_file.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
+          ROUTE_PR: ${{ github.event.pull_request.number }}
+        run: |
+          issue_opt=()
+          if [ "$EXACT_FILE_ROUTE" = "exact-file" ]; then
+            issue_opt=(--issue-number "$ROUTE_PR")
+          fi
+          python -m agent_os_execution_service.ckr6_application_observation \
+            --event "$GITHUB_EVENT_PATH" \
+            --repository "${{ github.repository }}" \
+            "${issue_opt[@]}"
+
 
   execution-service-baseline-diff:
     name: CKR6 exact-ID full-suite baseline comparison
