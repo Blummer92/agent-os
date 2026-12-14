@@ -172,7 +172,11 @@ def _original_notion_link(rows: object) -> str | None:
     if type(rows) not in (list, tuple) or len(rows) != 1:
         return None
     row = rows[0]
-    if not isinstance(row, Mapping) or row.get("object") != "page":
+    if (
+        not isinstance(row, Mapping) or row.get("object") != "page"
+        or row.get("archived", False) is not False
+        or row.get("in_trash", False) is not False
+    ):
         return None
     page_id, url = row.get("id"), row.get("url")
     if type(page_id) is not str or _NOTION_PAGE_ID.fullmatch(page_id) is None or type(url) is not str:
