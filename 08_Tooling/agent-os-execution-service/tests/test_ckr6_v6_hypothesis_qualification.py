@@ -92,7 +92,8 @@ def test_v6_independent_field_provenance_and_roundtrip(s53, s54, anchor):
             assert "Inspect verified changed line 1" in body
         else:
             assert "Changed code line 1 in `pkg/bridge.py` is verified" in body
-            assert "Read the verified Notion lesson" not in body
+            assert ("The Notion source has not been verified for this selection. "
+                    "Changed code line 1") in body
 
 
 @settings(max_examples=96, deadline=None, database=None, derandomize=True)
