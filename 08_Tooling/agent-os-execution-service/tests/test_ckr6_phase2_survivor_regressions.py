@@ -1405,6 +1405,7 @@ def _ast_finding(name, line, *, path="pkg/bridge.py"):
 def _run_projection_ast_probe(
     monkeypatch, *, lessons=("LL-53",), findings=(),
     touched=None, matched=None, allowed=None, combined_sources=False,
+    selection_reason_codes=(),
 ):
     subject = _legacy()
     monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: subject)
@@ -1454,7 +1455,10 @@ def _run_projection_ast_probe(
     )
     result = _result()
     result["selected_lesson_ids"] = list(lessons)
-    result["selected_lessons"] = [{"lesson_id": item} for item in lessons]
+    result["selected_lessons"] = [
+        {"lesson_id": item, "selection_reason_codes": list(selection_reason_codes)}
+        for item in lessons
+    ]
     return evidence.build_projection(
         {"comment": {"id": 777}} if combined_sources else {},
         SimpleNamespace(repository="Blummer92/agent-os", issue_number=4308),
@@ -2016,3 +2020,47 @@ def test_v5_source_banner_follows_signed_readback_not_rendered_markdown(verified
     for lesson in payload["selected_lesson_ids"]:
         assert ("[Lesson " + lesson + " · Notion](" in body) == (lesson in verified_lessons)
     assert bridge.parse_ckr6_result_comment(body) == payload
+
+
+def test_v6_projection_binds_verified_ckr2_match_to_source_with_existing_probe(monkeypatch):
+    """Reuse phase2 CKR11, PR scope, AST and selection composition."""
+    monkeypatch.setattr(
+        evidence, "_public_selection_match",
+        lambda request, candidate: {"case": 1, "tokens": ["existing", "validator"]},
+    )
+    matched = _run_projection_ast_probe(
+        monkeypatch, combined_sources=True,
+        selection_reason_codes=("applicability-evidence-text-match",),
+    )
+    assert matched["sources"]["LL-53"] == [NOTION]
+    assert matched["readback"]["LL-53"] == "verified"
+    assert matched["match_basis"] == {
+        "LL-53": {"case": 1, "tokens": ["existing", "validator"]},
+    }
+    assert matched["head"] == "a" * 40
+    assert matched["pr"] == 4308
+
+
+def test_v6_projection_does_not_add_match_without_canonical_reason(monkeypatch):
+    monkeypatch.setattr(
+        evidence, "_public_selection_match",
+        lambda request, candidate: {"case": 1, "tokens": ["existing", "validator"]},
+    )
+    result = _run_projection_ast_probe(
+        monkeypatch, combined_sources=True,
+        selection_reason_codes=("target-path-match",),
+    )
+    assert result["readback"]["LL-53"] == "verified"
+    assert "match_basis" not in result
+
+
+def test_v6_match_projection_never_leaks_into_legacy_v4_path(monkeypatch):
+    monkeypatch.setattr(
+        evidence, "_public_selection_match",
+        lambda request, candidate: {"case": 1, "tokens": ["existing", "validator"]},
+    )
+    result = _run_projection_ast_probe(
+        monkeypatch, combined_sources=False,
+        selection_reason_codes=("applicability-evidence-text-match",),
+    )
+    assert "match_basis" not in result
