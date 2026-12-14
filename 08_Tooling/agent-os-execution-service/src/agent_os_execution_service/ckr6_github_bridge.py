@@ -1367,7 +1367,8 @@ def _admission_card(
     if projection is None and isinstance(refs, list):
         for ref in refs[:MAX_HINTS]:
             if isinstance(ref, str) and _PUBLIC_SOURCE.fullmatch(ref):
-                kind, number = ref.rsplit("/", 2)[-2:]
+                # The public-ref regex already guarantees a final kind/number pair.
+                kind, number = ref.rsplit("/")[-2:]
                 label = "Issue" if kind == "issues" else "PR"
                 line = f"- [{label} #{number}]({ref})"
                 if line not in context:
