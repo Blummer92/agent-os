@@ -337,9 +337,9 @@ def _validate_match_basis(basis: object, payload: Mapping[str, object], readback
                 or type(item["case"]) is not int or not 1 <= item["case"] <= 8
                 or type(item["tokens"]) is not list
                 or not 2 <= len(item["tokens"]) <= _MAX_MATCH_TERMS
-                or item["tokens"] != sorted(set(item["tokens"]))
                 or any(type(t) is not str or _MATCH_TOKEN.fullmatch(t) is None
-                       for t in item["tokens"])):
+                       for t in item["tokens"])
+                or item["tokens"] != sorted(set(item["tokens"]))):
             raise ValueError("CKR6 selection match evidence invalid")
 
 
