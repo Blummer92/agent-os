@@ -365,6 +365,9 @@ def test_held_out_lesson_without_cases_keeps_legacy_generic_path():
     )
     assert evaluate_applicability(request, candidate).matched is False
     assert _match_candidate(request, candidate) == (2, ("ecosystem-capability-match",))
+    selection = select_coding_knowledge(request, (candidate,))
+    assert len(selection.selected) == 1
+    assert selection.selected[0].matched_task_tokens == ()
 
 
 def test_supporting_links_split_is_separately_tested():
