@@ -11,12 +11,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   campaign:
-    if: github.event.pull_request.number == 4333 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event.pull_request.number == 4333 || github.event.pull_request.number == 4346) && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 46
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
       SERVICE: 08_Tooling/agent-os-execution-service
+      MEMORY: 08_Tooling/agent-memory-context-manager
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,6 +52,12 @@ jobs:
             "$SERVICE/tests/test_ckr6_phase2_survivor_regressions.py" \
             "$SERVICE/tests/test_ckr6_phase2_diagnostic_contracts.py" \
             "$SERVICE/tests/test_lesson_reader_composition.py" > "$EVIDENCE/tests.txt"
+          if [ "$PR_NUMBER" = 4346 ]; then
+            printf '%s\n' "$SERVICE/tests/test_ckr6_v7_selection_match.py" \
+              "$SERVICE/tests/test_ckr6_v6_field_provenance.py" \
+              "$SERVICE/tests/test_ckr6_v6_technical_ci.py" \
+              "$MEMORY/tests/test_ckr2_applicability_evidence.py" >> "$EVIDENCE/tests.txt"
+          fi
           mapfile -t tests < "$EVIDENCE/tests.txt"
           python -m pytest -q -rs --junitxml="$EVIDENCE/baseline.xml" \
             "${tests[@]}" | tee "$EVIDENCE/baseline.log"
@@ -60,6 +68,9 @@ jobs:
           git archive "$EXPECTED_HEAD" | tar -x -C "$SCRATCH"
           cd "$SCRATCH"
           cp -a "$SERVICE/src/agent_os_execution_service" src/
+          if [ "$PR_NUMBER" = 4346 ]; then
+            cp -a "$MEMORY/src/agent_memory_context_manager" src/
+          fi
           python - <<'PY'
           import json
           import os
@@ -67,36 +78,45 @@ jobs:
 
           evidence = Path(os.environ["EVIDENCE"])
           tests = (evidence / "tests.txt").read_text().splitlines()
-          package = "src/agent_os_execution_service"
+          modules = {
+              "agent_os_execution_service.ckr6_card_evidence": "_original_notion_link",
+              "agent_os_execution_service.ckr6_github_bridge": "_selection_explanation",
+          }
+          if os.environ["PR_NUMBER"] == "4346":
+              modules.update({
+                  "agent_memory_context_manager.coding_knowledge_selection": "_match_candidate",
+                  "agent_os_execution_service.issue_start_lesson_preflight": "activate_issue_start_lesson_preflight",
+              })
+          (evidence / "instrumented-modules.json").write_text(json.dumps(modules, sort_keys=True))
           # Preserve the canonical conftest, metadata, scripts and fixture layout.
           extra = sorted(p.name for p in Path(".").iterdir() if p.name != "src")
           with Path("pyproject.toml").open("a") as conf:
               conf.write(
                   '\n[tool.mutmut]\nsource_paths = ["src/"]\n'
                   f"also_copy = {json.dumps(extra)}\n"
-                  f"only_mutate = {json.dumps([package + '/ckr6_card_evidence.py', package + '/ckr6_github_bridge.py'])}\n"
+                  f"only_mutate = {json.dumps(['src/' + name.replace('.', '/') + '.py' for name in modules])}\n"
                   f"pytest_add_cli_args_test_selection = {json.dumps(tests)}\n"
                   'pytest_add_cli_args = ["-q", "-p", "ckr6_phase2_import_guard"]\n'
                   'mutants_dir = "mutants"\n'
               )
           Path("src/ckr6_phase2_import_guard.py").write_text(
-              """import os
+              """import importlib
+          import json
+          import os
           from pathlib import Path
 
           import pytest
 
 
           def pytest_sessionstart(session):
-              from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge
-
-              root = Path(os.environ['SCRATCH']) / 'mutants/src/agent_os_execution_service'
-              for module, trampoline in (
-                  (ckr6_card_evidence, 'x__original_notion_link__mutmut_orig'),
-                  (ckr6_github_bridge, 'x__selection_explanation__mutmut_orig'),
-              ):
-                  expected = root / (module.__name__.split('.')[-1] + '.py')
+              root = Path(os.environ['SCRATCH']) / 'mutants/src'
+              config = Path(os.environ['EVIDENCE']) / 'instrumented-modules.json'
+              for name, function in json.loads(config.read_text()).items():
+                  module = importlib.import_module(name)
+                  expected = root / (name.replace('.', '/') + '.py')
+                  trampoline = 'x_' + function + '__mutmut_orig'
                   if Path(module.__file__).resolve() != expected or not hasattr(module, trampoline):
-                      raise pytest.UsageError(f'Not running instrumented module: {module.__name__}')
+                      raise pytest.UsageError(f'Not running instrumented module: {name}')
           """
           )
           PY
@@ -122,36 +142,48 @@ jobs:
               raise SystemExit("Isolated test identities or skips differ from baseline")
           print(f"Baseline and isolated test inventory match: {len(baseline)} cases.")
           PY
-      - name: Pilot verified Notion URL mutants
+      - name: Pilot one presentation function with import guards active
         run: |
           set -euo pipefail
           cd "$SCRATCH"
+          pilot=agent_os_execution_service.ckr6_card_evidence.x__original_notion_link
+          if [ "$PR_NUMBER" = 4346 ]; then
+            pilot=agent_os_execution_service.ckr6_card_evidence.x_public_selection_matches
+          fi
+          printf '%s\n' "$pilot"'__mutmut_*' > "$EVIDENCE/pilot-target.txt"
           timeout --signal=INT --kill-after=20s 6m mutmut run --max-children 2 \
-            'agent_os_execution_service.ckr6_card_evidence.x__original_notion_link__mutmut_*' \
-            > "$EVIDENCE/pilot.log" 2>&1
+            "$pilot"'__mutmut_*' > "$EVIDENCE/pilot.log" 2>&1
           mutmut results --all true > "$EVIDENCE/pilot-results.txt"
-          grep -Eq 'ckr6_card_evidence\.x__original_notion_link__mutmut_[0-9]+: killed$' \
-            "$EVIDENCE/pilot-results.txt"
-          echo "Pilot killed a real URL mutant with both import guards active."
-          grep "ckr6_card_evidence\.x__original_notion_link__mutmut_" "$EVIDENCE/pilot-results.txt" \
-            | sed 's/^.*: //' | sort | uniq -c
-      - name: Expand to source, identity and selection explanation mutants
+          grep -F "$pilot"'__mutmut_' "$EVIDENCE/pilot-results.txt" > "$EVIDENCE/pilot-scoped.txt"
+          grep -Eq ': killed$' "$EVIDENCE/pilot-scoped.txt"
+          echo "Pilot killed a real mutant with exact module import guards active."
+          sed 's/^.*: //' "$EVIDENCE/pilot-scoped.txt" | sort | uniq -c
+      - name: Expand to the bounded PR-specific functions
         run: |
           set -euo pipefail
           cd "$SCRATCH"
           evidence=agent_os_execution_service.ckr6_card_evidence
           bridge=agent_os_execution_service.ckr6_github_bridge
           targets=()
-          for function in source_only_allowed _result_identity_hash _source_message \
-            seal_source_projection verify_source_projection _validate_source_only \
-            validate_projection build_projection projection_is_current render_locations; do
-            targets+=("$evidence.x_${function}__mutmut_*")
-          done
-          for function in _selection_explanation _lesson_match_category; do
-            targets+=("$bridge.x_${function}__mutmut_*")
-          done
-          printf '%s\n' "${targets[@]}" \
-            "$evidence.x__original_notion_link__mutmut_*" > "$EVIDENCE/targets.txt"
+          if [ "$PR_NUMBER" = 4346 ]; then
+            selector=agent_memory_context_manager.coding_knowledge_selection
+            preflight=agent_os_execution_service.issue_start_lesson_preflight
+            targets+=("$selector.x__match_candidate__mutmut_*"
+              "$selector.x__select_coding_knowledge__mutmut_*"
+              "$preflight.x_activate_issue_start_lesson_preflight__mutmut_*"
+              "$bridge.x__admission_card__mutmut_*"
+              "$bridge.x__selection_explanation__mutmut_*")
+          else
+            for function in source_only_allowed _result_identity_hash _source_message \
+              seal_source_projection verify_source_projection _validate_source_only \
+              validate_projection build_projection projection_is_current render_locations; do
+              targets+=("$evidence.x_$function"'__mutmut_*')
+            done
+            for function in _selection_explanation _lesson_match_category; do
+              targets+=("$bridge.x_$function"'__mutmut_*')
+            done
+          fi
+          printf '%s\n' "$(cat "$EVIDENCE/pilot-target.txt")" "${targets[@]}" > "$EVIDENCE/targets.txt"
           timeout --signal=INT --kill-after=20s 27m mutmut run --max-children 2 \
             "${targets[@]}" > "$EVIDENCE/campaign.log" 2>&1
       - name: Report scoped counts and bounded survivor diffs
@@ -175,7 +207,7 @@ jobs:
 
           out = Path(os.environ["EVIDENCE"])
           targets = out / "targets.txt"
-          pilot = "agent_os_execution_service.ckr6_card_evidence.x__original_notion_link__mutmut_*"
+          pilot = (out / "pilot-target.txt").read_text().strip()
           patterns = targets.read_text().splitlines() if targets.exists() else [pilot]
           groups = defaultdict(Counter)
           survivors = defaultdict(list)
@@ -192,7 +224,8 @@ jobs:
               if status in ("survived", "no tests"):
                   survivors[function].append(name)
           counts = sum(groups.values(), Counter())
-          report = {"generated_in_scope": sum(counts.values()), "states": dict(counts),
+          report = {"head": os.environ["EXPECTED_HEAD"], "pr": int(os.environ["PR_NUMBER"]),
+                    "generated_in_scope": sum(counts.values()), "states": dict(counts),
                     "generated_outside_scope": outside, "by_function": groups}
           (out / "summary.json").write_text(json.dumps(report, indent=2, sort_keys=True))
           print("CKR6_PHASE2_STATS", json.dumps(report, sort_keys=True))
