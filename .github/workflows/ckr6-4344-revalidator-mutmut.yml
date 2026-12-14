@@ -222,7 +222,7 @@ jobs:
           (evidence/"summary.json").write_text(json.dumps(report,indent=2,sort_keys=True))
           (evidence/"survivors.txt").write_text("\n".join(survivor_names)+"\n")
           with (evidence/"survivor-diffs.txt").open("w") as out:
-              for name in survivor_names[:100]:
+              for name in survivor_names:
                   result=subprocess.run(["mutmut","show",name],capture_output=True,text=True,timeout=15,check=False)
                   out.write("=== "+name+" ===\n"+result.stdout[:2400]+"\n")
           print("CKR6_4344_MUTMUT",json.dumps(report,sort_keys=True))
