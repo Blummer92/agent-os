@@ -868,6 +868,8 @@ def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str)
                 )
             ):
                 continue
+            if type(listing.get("workflow_runs")) is not list or len(listing["workflow_runs"]) > 10:
+                continue
             jobs = github.list_run_jobs(str(run["id"]))
             if type(jobs) is not list or not 1 <= len(jobs) <= 100:
                 continue
