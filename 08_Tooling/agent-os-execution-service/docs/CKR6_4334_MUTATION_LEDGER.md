@@ -1,6 +1,6 @@
 # PR #4334 — trusted catalogue mutation and negative-path QA ledger
 
-**Recorded:** 2026-12-14 UTC. **Scope:** PR [#4334](https://github.com/Blummer92/agent-os/pull/4334) at exact source head `43b42dde703abd7f57beac387d0f0954b1863436`. **Disposition:** Scoped positive mutation QA PASS; negative-path campaign COMPLETE (five hard fail-open controls killed, 178 negative-only survivors requiring discrimination). **PR state:** Draft; do not merge or publish from this ledger.
+**Recorded:** 2026-12-14 UTC. **Scope:** PR [#4334](https://github.com/Blummer92/agent-os/pull/4334) at exact source head `43b42dde703abd7f57beac387d0f0954b1863436`. **Disposition:** Historical positive and negative campaign evidence VERIFIED at pinned pre-repair heads; subsequent negative-path code repairs committed, with fresh exact-head verification required before closure. **PR state:** Draft; do not merge or publish from this ledger.
 
 ## Completed mutation campaign (verified, bounded scope)
 
@@ -41,3 +41,27 @@
 ## Separate PR acceptance blockers (not resolved by mutation score)
 
 The CKR6 owner request gate (`ckr6-request-missing` when applicable), independently governed read-only Notion/catalogue canary, exact-head hosted acceptance/reviewer evidence and any required publication/source-disclosure approval remain separate. **Keep #4334 Draft.**
+
+
+## Negative-path code repair follow-up (2026-12-14 UTC)
+
+**Evidence basis:** the completed [negative-only campaign #49194690101](https://github.com/Blummer92/agent-os/actions/runs/49194690101) evaluated 980 mutants with 802 killed and 178 surviving. The 158 negative-only survivors that are killed by the full suite are *test-selection gaps until independently reproduced*, not 158 production defects. Their prior raw counts remain immutable in this ledger.
+
+### Confirmed code defects and regression changes
+
+| ID | Severity / proof | Production repair | Behavioral regression |
+|---|---|---|---|
+| NEG-4334-01 | P1 safety: `NotionReadOnlyAdapter._collect_post_pages` previously broke on `len(results) >= max_results` before checking `has_more=True` continuation metadata. A malformed, repeated or non-string provider cursor could therefore be returned in a nominally successful partial response at an exact row or page limit. | Validate the provider cursor and repetition before stopping on the result budget; preserve the original `has_more=True` and opaque cursor for valid incomplete scans. | `test_negative_cursor_malformed_at_result_or_page_budget_fails_closed`; `test_negative_cursor_repetition_at_result_or_page_budget_fails_closed`; `test_negative_cursor_valid_at_exact_budget_preserves_incomplete_evidence`. |
+| NEG-4334-02 | P1 input contract: `_action_query_data_source` previously used `str(payload["start_cursor"])`, silently converting booleans, integers, lists, dictionaries and empty values into seemingly valid provider cursors before network I/O. | Strictly require a nonblank string for caller-supplied `start_cursor` before any Notion request; preserve valid opaque cursor bytes unchanged. | `test_negative_invalid_caller_start_cursor_rejected_before_notion_io`; `test_negative_valid_caller_opaque_start_cursor_preserved_without_coercion`. |
+| NEG-4334-03 | P2 negative-test coverage gap: historical negative selection missed legitimate fail-closed expectations for provider timeout/connection/reader error, malformed Root Cause, source provenance, and trusted title bounds. These behaviors were correctly protected by the complete test suite. | **No unnecessary production change** to correct implementation. Add explicit negative-path tests covering these invariants, including the exact finite reason codes and original source links. | `test_negative_trusted_catalogue_provider_failure_never_certifies_completeness`, malformed-root-cause, provenance and boundary tests. |
+
+**Critical detail:** mutations are identified by `function + exact source revision + mutant ID`; after production code changes, old mutmut numeric IDs (especially adapter `_collect_post_pages`) must not be treated as the same mutant without comparing the new diff. The historical `960/20` full-suite and `802/178` negative-only counts apply only to their original pinned revisions.
+
+### Verification to complete before declaring repair closure
+
+1. Check the new exact-head original and isolated full baselines, and selected negative-path baseline. Both full and negative baselines must contain real executed tests and match their isolated inventories.
+2. Run mutation testing against the updated exact source, with the negative-only selection **explicitly including `negative` test names**. Do not silently omit newly added tests.
+3. Export exact mutant IDs and diffs, classify remaining survivors as true negative-path gaps, equivalent mutants, or unreachable under proven input contracts. In particular verify continuation validation at cap and strict caller cursor handling through tests, rather than relying on historical mutation numbers.
+4. Keep the protected owner admission, live Notion canary and independent acceptance as separate HOLD conditions. Do not mark Ready, merge or publish.
+
+**State of these new code repairs as of this ledger entry:** committed; hosted exact-head validation and the new negative campaign are pending. The historical campaign result remains valid evidence only for its pinned pre-repair source.
