@@ -1947,3 +1947,17 @@ def test_signed_v6_card_suppresses_result_only_unverified_github_refs():
     assert unverified not in body
     assert "[PR #4308]" in body
     assert bridge.parse_ckr6_result_comment(body) == result
+
+
+def test_v6_verified_code_anchor_does_not_disappear_when_source_unavailable():
+    """Code provenance and source-guidance verification are independent facts."""
+    signed = _v6_signed(source_verified=False, with_anchor=True)
+    card = _v6_body(signed)
+    assert "ckr6-card-data:v6" in card
+    assert "The Notion source has not been verified for this selection." in card
+    assert "Changed code line 1 in `pkg/file0.py` is verified" in card
+    assert "compliance with the private lesson guidance cannot be assessed" in card
+    assert "no changed-code line is verified" not in card
+    assert "Read the verified Notion lesson" not in card
+    assert "Resolve unverified selected-lesson source readbacks" in card
+    assert bridge.parse_ckr6_result_comment(card) == _result()
