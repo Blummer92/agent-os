@@ -137,10 +137,23 @@ def test_missing_proof_or_self_report_never_verifies_use(mutation, reason):
     assert evaluate(**mutation).reason == reason
 
 
-def test_worker_completed_without_tests_is_not_a_behavioral_change():
+def test_claude_worker_without_tests_preserves_change_report_and_requires_independent_qa():
     data = context()
     result = replace(data["worker_result"], tests_run=(), test_result_ids=(), result_id="")
     report = review_lesson_application(**{**data, "worker_result": result})
+    assert report.reason == "application-evidence-complete-causality-unproven"
+    assert dict(report.steps)["coder_change_reported"] is True
+    no_qa = review_lesson_application(**{**data,
+        "worker_result": result, "independent_qa": None,
+    })
+    assert no_qa.reason == "guardrail-qa-unverified"
+    assert dict(no_qa.steps)["coder_change_reported"] is True
+
+
+def test_worker_missing_patch_reference_cannot_claim_a_change():
+    data = context()
+    worker = replace(data["worker_result"], patch_identity_or_none=None, result_id="")
+    report = review_lesson_application(**{**data, "worker_result": worker})
     assert report.reason == "coder-change-unverified"
     assert dict(report.steps)["coder_change_reported"] is False
 
