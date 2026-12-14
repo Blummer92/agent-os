@@ -68,6 +68,11 @@ def test_public_card_renders_only_approved_verified_notion_fields(monkeypatch, p
         result, request_comment_id=777, presentation_card=True, card_projection=signed,
     )
     assert "agent-os-ckr6-card-data:v9" in body
+    assert "**Coder handoff:** Read the approved next-time instructions" in body
+    assert "**Implementation evidence:** Explain how each selected lesson changed" in body
+    assert "agent-os-lesson-receipt:v1" in body
+    assert "**Guardrail QA:** Independent QA must evaluate the guardrail" in body
+    assert "**Application status:** Not verified by this selection card." in body
     assert "> [!TIP]" not in body and "**Before coding:**" not in body
     assert body.count("<details>") == 3
     legacy = bridge.serialize_ckr6_result_comment(
@@ -75,6 +80,8 @@ def test_public_card_renders_only_approved_verified_notion_fields(monkeypatch, p
         card_projection=evidence.seal_source_projection(ordinary, payload, "card-test-token"),
     )
     assert f"agent-os-ckr6-card-data:v{6 if pr_scope else 5}" in legacy
+    assert "**Coder handoff:**" not in legacy
+    assert "**Application status:**" not in legacy
     assert "> [!TIP]" in legacy and "**Before coding:**" in legacy
     assert bridge.parse_ckr6_result_comment(legacy) == payload
     lesson_53, lesson_54 = body.split("#### ", 2)[1:]
