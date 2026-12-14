@@ -16,6 +16,8 @@ from agent_memory_context_manager.coding_knowledge_selection import (
     _applicability_tokens,
     _definition_case_satisfied,
     _parse_definition_case,
+    _APPLICABILITY_MAX_CASES,
+    _CONTEXT_TOKEN,
     evaluate_applicability,
 )
 from agent_memory_context_manager.lesson_preflight import _as_selection_candidate
@@ -36,6 +38,13 @@ _PUBLIC_MATCH_TERMS = frozenset({
 _MAX_MATCH_TERMS = 6
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
+_MAX_REVIEW_TARGETS = 6
+# Presentation-only, typed task-signal evidence for the signed v6 PR card.
+# Private Notion prose is never part of this representation.
+_MATCH_TOKEN = re.compile(r"[a-z0-9_-]{3,40}")
+_MAX_MATCH_TERMS = 5
+_MAX_V7_MATCH_TERMS = 6
+_MAX_MATCH_CASES = 3
 _PUBLIC_PATH = re.compile(r"[A-Za-z0-9_./-]{1,240}\.py")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _LESSON = re.compile(r"LL-[1-9][0-9]{0,9}")
@@ -292,17 +301,169 @@ _SOURCE_STATUS = frozenset({
 
 
 
+def _task_match_terms(hints) -> set[str]:
+    return {term for hint in hints for term in _CONTEXT_TOKEN.findall(hint.casefold())}
+
+
+def selection_match_provenance(request, item) -> dict:
+    """Copy the original selection's bounded positive-case trace, never re-evaluate."""
+    candidate = item.candidate
+    public_terms = _task_match_terms(request.capability_keywords)
+    cases, terms = [], set()
+    for index, shared in sorted(item.applicability_trace):
+        words = {term for term in shared if term in public_terms and _MATCH_TOKEN.fullmatch(term)}
+        if 0 <= index < len(candidate.applicability_cases) and len(words) >= 2:
+            cases.append({"case_index": index, "source_revision": candidate.source_revision})
+            terms.update(words)
+        if len(cases) == _MAX_MATCH_CASES:
+            break
+    return {"matched_cases": cases, "matched_terms": sorted(terms)[:_MAX_MATCH_TERMS]} if cases else {}
+
+
+def _public_selection_match(request, record, case_count) -> dict | None:
+    """Project the captured fields only against the verified source revision."""
+    if not isinstance(record, Mapping):
+        return None
+    info = {
+        "matched_cases": record.get("matched_cases"),
+        "matched_terms": record.get("matched_terms"),
+        "case_count": case_count,
+    }
+    if not _valid_match_fields(info, record):
+        return None
+    if not set(info["matched_terms"]) <= _task_match_terms(request.capability_keywords):
+        return None
+    return info
+
+
+def _valid_match_fields(info: object, record: Mapping) -> bool:
+    if type(info) is not dict or set(info) != {"matched_cases", "matched_terms", "case_count"}:
+        return False
+    cases, count, terms = info["matched_cases"], info["case_count"], info["matched_terms"]
+    revision = record.get("source_revision")
+    if (
+        type(revision) is not str or not revision or len(revision) > 128
+        or type(count) is not int or not 1 <= count <= _APPLICABILITY_MAX_CASES
+        or type(cases) is not list or not 1 <= len(cases) <= _MAX_MATCH_CASES
+        or type(terms) is not list or not 2 <= len(terms) <= _MAX_MATCH_TERMS
+        or any(type(term) is not str or _MATCH_TOKEN.fullmatch(term) is None for term in terms)
+        or terms != sorted(set(terms))
+    ):
+        return False
+    indexes = []
+    for case in cases:
+        if (
+            type(case) is not dict or set(case) != {"case_index", "source_revision"}
+            or case["source_revision"] != revision
+            or type(case["case_index"]) is not int
+            or not 0 <= case["case_index"] < count
+        ):
+            return False
+        indexes.append(case["case_index"])
+    return indexes == sorted(set(indexes))
+
+
+def _validate_match_basis(basis: object, payload: Mapping[str, object], readback: dict) -> None:
+    """Validate the receipt fields and the signed source-side bounds."""
+    selected = payload.get("selected_lessons")
+    records = {
+        row["lesson_id"]: row for row in selected
+        if type(row) is dict and type(row.get("lesson_id")) is str
+        and type(row.get("selection_reason_codes")) is list
+        and "applicability-evidence-text-match" in row["selection_reason_codes"]
+    } if type(selected) is list else {}
+    if type(basis) is not dict or not 1 <= len(basis) <= _MAX_SOURCE_LESSONS:
+        raise ValueError("CKR6 selection match evidence invalid")
+    if any(
+        lesson not in records or readback.get(lesson) != "verified"
+        or not _valid_match_fields(item, records[lesson])
+        for lesson, item in basis.items()
+    ):
+        raise ValueError("CKR6 selection match evidence invalid")
+
+
+def _is_review_path(path: object) -> bool:
+    return (
+        type(path) is str and len(path) <= 240
+        and _ISSUE_FILE.fullmatch(path) is not None
+        and all(part not in {".", ".."} for part in path.split("/"))
+    )
+
+
+def _validate_review_targets(targets: object) -> None:
+    if (
+        type(targets) is not list or not 1 <= len(targets) <= _MAX_REVIEW_TARGETS
+        or any(not _is_review_path(path) for path in targets)
+        or targets != sorted(set(targets))
+    ):
+        raise ValueError("CKR6 review targets are invalid")
+
+
+def _changed_review_targets(github, base: str, head: str, hints) -> list[str]:
+    """Only complete exact-head comparisons yield advisory changed-file links."""
+    wanted = {path for path in hints if _is_review_path(path)}
+    if not wanted:
+        return []
+    try:
+        comparison = github.read_base_comparison(base, head)
+    except (RuntimeError, OSError):
+        return []
+    if (
+        not isinstance(comparison, Mapping)
+        or comparison.get("truncated", False) is not False
+        or type(comparison.get("files")) is not list
+        or len(comparison["files"]) >= 300
+    ):
+        return []
+    changed, seen = set(), set()
+    for file in comparison["files"]:
+        if not isinstance(file, Mapping):
+            return []
+        name, status = file.get("filename"), file.get("status")
+        if type(name) is not str or not name or name in seen or type(status) is not str:
+            return []
+        seen.add(name)
+        if name in wanted and status in {"added", "modified", "renamed", "copied"}:
+            changed.add(name)
+    return sorted(changed)[:_MAX_REVIEW_TARGETS]
+
+
+def _report_only_parent_context(pr_link, issue: int | None) -> int | None:
+    """Non-closing references support display, never closure or gate authority."""
+    from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
+    from scripts.agent_os_issue_acceptance.parse_pr import report_only_issue_number
+
+    canonical = report_only_issue_number(pr_link)
+    if canonical is not None:
+        return canonical if canonical == issue else None
+    if issue is None:
+        return None
+    bare = pr_link.bare_references
+    if (
+        pr_link.status == LinkedIssueParseStatus.MANUAL_REVIEW
+        and len(pr_link.reasons) == 1
+        and pr_link.reasons[0].startswith("Only non-authoritative issue references were detected:")
+        and not pr_link.explicit_candidates and bool(bare)
+        and all(
+            ref.issue_number == issue and ref.repository is None and ref.keyword is None
+            for ref in bare
+        )
+    ):
+        return issue
+    return None
+
+
 def source_projection_diagnostic(projection: object) -> str:
     """A finite status-only observation; never expose rows, URLs or lesson IDs.
 
     This is diagnostics, not evidence of Notion viewer access or a trusted
     result. Producer and postback must still seal and validate v5 evidence.
     """
+    pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
     if type(projection) is not dict or not (
         set(projection) == {"issue", "request", "sources", "readback"}
-        or set(projection) in (
-            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"},
-            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "issue_scope"},
+        or pr_keys <= (set(projection) - {"matches"}) <= (
+            pr_keys | {"issue_scope", "match_basis", "review_targets"}
         )
     ):
         return "source-diagnostic-unavailable"
@@ -365,10 +526,19 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
         raise ValueError("CKR6 source evidence signer is unavailable")
     source_keys = {"issue", "request", "sources", "readback"}
     pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
-    if type(projection) is not dict or set(projection) - {"matches"} not in (
-        source_keys, pr_keys, pr_keys | {"issue_scope"},
+    if type(projection) is not dict or not (
+        set(projection) == source_keys
+        or pr_keys <= (set(projection) - {"matches"}) <= (
+            pr_keys | {"issue_scope", "match_basis", "review_targets"}
+        )
     ):
         raise ValueError("CKR6 source evidence cannot be sealed")
+    # Reject non-JSON and mixed-type match evidence before signing/serialization.
+    # Otherwise an untrusted bytes/object token escapes as TypeError from json.dumps.
+    if "match_basis" in projection:
+        _validate_match_basis(projection["match_basis"], payload, projection["readback"])
+    if "review_targets" in projection:
+        _validate_review_targets(projection["review_targets"])
     value = {**projection, "result_sha256": _result_identity_hash(payload)}
     value["producer_mac"] = hmac.new(
         token.encode("utf-8"), _source_message(value), sha256,
@@ -464,7 +634,7 @@ def public_selection_matches(
             key=lambda terms: (len(terms), terms),
             default=[],
         )
-        terms = strongest[:_MAX_MATCH_TERMS]
+        terms = strongest[:_MAX_V7_MATCH_TERMS]
         if len(terms) >= 2:
             matches[lesson] = terms
     return matches
@@ -480,7 +650,7 @@ def _validate_selection_matches(value: dict, payload: Mapping[str, object]) -> N
     if type(matches) is not dict or not set(matches).issubset(eligible):
         raise ValueError("CKR6 match evidence lacks a selected applicability reason")
     for terms in matches.values():
-        if (type(terms) is not list or not 2 <= len(terms) <= _MAX_MATCH_TERMS
+        if (type(terms) is not list or not 2 <= len(terms) <= _MAX_V7_MATCH_TERMS
                 or any(type(term) is not str or term not in _PUBLIC_MATCH_TERMS for term in terms)
                 or sorted(set(terms)) != terms):
             raise ValueError("CKR6 match evidence terms are invalid")
@@ -496,18 +666,26 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         "issue", "request", "sources", "readback", "result_sha256", "producer_mac",
     }:
         return _validate_source_only(value, payload)
-    if type(value) is dict and set(value) - {"matches"} in (
-        pr_keys | proof, pr_keys | proof | {"issue_scope"},
+    if type(value) is dict and (
+        (pr_keys | proof) <= (set(value) - {"matches"})
+        and set(value) <= (pr_keys | proof | {"issue_scope", "match_basis", "review_targets", "matches"})
     ):
         # Both contracts must pass independently. The PR scope is bound to
         # the exact head and issue by the v4 validator; the v5 source contract
         # binds every selected lesson to one status and a signed result.
-        legacy = {key: item for key, item in value.items() if key not in proof and key != "matches"}
+        legacy = {key: item for key, item in value.items()
+                  if key not in proof and key not in {"match_basis", "review_targets", "matches"}}
         validate_projection(legacy, payload)
         source = {key: value[key] for key in (
             "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
         )}
         _validate_source_only(source, payload, expected_issue=value["issue"])
+        if "match_basis" in value:
+            if payload.get("status") != "sufficient":
+                raise ValueError("CKR6 selection match evidence requires a selection")
+            _validate_match_basis(value["match_basis"], payload, value["readback"])
+        if "review_targets" in value:
+            _validate_review_targets(value["review_targets"])
         if "matches" in value:
             _validate_selection_matches(value, payload)
         return value
@@ -624,13 +802,17 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
                 " That matches a reviewed code-structure condition."
                 " **Review:** Compare this change with the lesson's guidance."
             )
+    if "pr" in projection and projection.get("review_targets"):
+        lines.append("**Exact-head changed-file review targets (not proven lesson matches):**")
+        for path in projection["review_targets"]:
+            lines.append(f"- [{path}]({base}/blob/{projection['head']}/{quote(path, safe='/')})")
     return lines
 
 
 def build_issue_scope_projection(event, envelope, github) -> dict | None:
     """Read a verified current PR, linked issue, and optional public scope."""
     from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _pr_parent_issue, _target_pr_numbers
-    from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result, report_only_issue_number
+    from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result
     from .ckr6_production.github_transport import bind_live_pull_request
 
     prs = _target_pr_numbers(envelope.task_reference)
@@ -646,7 +828,7 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
     # Keep the gate's parent claim and the canonical PR parser independent.
     issue = _pr_parent_issue(pull, pr)
     pr_link = parse_linked_issue_result(pull.get("body") or "", pull.get("title") or "")
-    if (issue is None or report_only_issue_number(pr_link) != issue
+    if (issue is None or _report_only_parent_context(pr_link, issue) != issue
             or (not pr_thread and envelope.issue_number != issue)):
         return None
     # The existing transport verifies repository, refs, issue and exact SHA.
@@ -740,7 +922,9 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
     }), changed_by_path
 
 
-def build_projection(event, envelope, request, result, github, reader, *, combined_sources=False):
+def build_projection(
+    event, envelope, request, result, github, reader, *, combined_sources=False, selection_matches=None,
+):
     """Read selected sources through CKR11; add code evidence only when verified.
 
     The opt-in v6 PR projection binds verified source status to an exact PR
@@ -766,6 +950,12 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
             item.lesson_id: "reader-unavailable"
             for item in selection_from_verified_result(result)
         }
+        targets = _changed_review_targets(
+            github, projection["base"], projection["head"],
+            getattr(request, "target_path_hints", ()),
+        )
+        if targets:
+            projection["review_targets"] = targets
     if reader is None:
         return projection
 
@@ -813,6 +1003,24 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
         ))[:2]
         if sources and source_slot_available:
             projection["sources"][item.lesson_id] = sources
+        if subject is not None and combined_sources and original and source_slot_available and selection_matches:
+            record = next((
+                row for row in result["selected_lessons"]
+                if type(row) is dict and row.get("lesson_id") == item.lesson_id
+                and type(row.get("selection_reason_codes")) is list
+                and "applicability-evidence-text-match" in row["selection_reason_codes"]
+            ), None)
+            if record is None:
+                continue
+            captured = selection_matches.get(item.lesson_id)
+            if not isinstance(captured, Mapping):
+                continue
+            basis = _public_selection_match(
+                request, {**captured, "source_revision": record.get("source_revision")},
+                len(lesson.applicability_cases),
+            )
+            if basis is not None:
+                projection.setdefault("match_basis", {})[item.lesson_id] = basis
 
     # A source-only projection cannot claim code overlap or PR currentness.
     if subject is None:
@@ -831,6 +1039,7 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
     findings, touched = _changed_definitions(
         github, envelope.repository, projection, projection["base"], paths
     )
+    # Structural anchor checks are separate from selection explanation.
     observed = replace(request, structural_findings=findings)
     for candidate in candidates:
         evaluation = evaluate_applicability(observed, candidate)
@@ -988,6 +1197,31 @@ def projection_is_current(event, envelope, projection, github) -> bool:
         return False
     if projection.get("issue_scope") != subject.get("issue_scope"):
         return False
+    if "review_targets" in projection:
+        # An explicitly claimed review-target field is not an optional hint:
+        # fail closed on missing/empty evidence instead of treating it as absent.
+        targets = projection["review_targets"]
+        try:
+            # Reuse the same validator used before sealing: nonempty list,
+            # valid paths and exact uniqueness are all checked here.
+            _validate_review_targets(targets)
+            owner_hints = envelope.target_path_hints
+        except (AttributeError, ValueError):
+            return False
+        if type(owner_hints) not in (tuple, list) or any(type(path) is not str for path in owner_hints):
+            return False
+        if not set(targets).issubset(owner_hints):
+            return False
+        if _changed_review_targets(github, subject["base"], subject["head"], targets) != targets:
+            return False
+    # Postback has no private lesson access: recheck task ownership of the
+    # signed public terms against the original owner-authored request.
+    if "match_basis" in projection:
+        public_terms = _task_match_terms(envelope.capability_keywords)
+        for info in projection["match_basis"].values():
+            if (type(info) is not dict or type(info.get("matched_terms")) is not list
+                    or not all(type(term) is str and term in public_terms for term in info["matched_terms"])):
+                return False
     # Source links are observed at selection time, not proof of freshness.
     # Postback intentionally has no separate lesson credential or read route.
     if not anchors:

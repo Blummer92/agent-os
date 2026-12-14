@@ -60,14 +60,21 @@ def test_original_selection_drives_distinct_public_v7_explanations(monkeypatch):
     assert bridge.parse_ckr6_result_comment(original) == bridge.parse_ckr6_result_comment(card) == bound
     lessons = {section.split("Lesson ", 1)[1][:5]: section.split("**Why selected:** ", 1)[1].splitlines()[0]
                for section in card.split("#### ")[1:]}
-    assert "`cursor`, `pagination`" in lessons["LL-53"]
-    assert "`authenticity`, `receipt`" in lessons["LL-54"]
+    assert lessons["LL-53"] == (
+        "The lesson's reviewed applicability matched public task signals: `cursor`, `pagination`."
+    )
+    assert lessons["LL-54"] == (
+        "The lesson's reviewed applicability matched public task signals: `authenticity`, `receipt`."
+    )
     assert "privateword" not in card and "internalword" not in card
 
     no_match_detail = evidence.seal_source_projection({**old_projection, "matches": {}}, bound, "test-signer")
     fallback = bridge.serialize_ckr6_result_comment(receipt, request_comment_id=777, presentation_card=True,
                                                    card_projection=no_match_detail)
-    assert fallback.count("specific public match details were not verified") == 2
+    assert fallback.count(
+        "**Why selected:** The lesson's documented applicability evidence matched this task; "
+        "specific public match details were not verified."
+    ) == 2
     assert bridge.parse_ckr6_result_comment(fallback) == bound
     assert not evidence.verify_source_projection(
         sealed, {**bound, "request_comment_id": 778}, "test-signer",

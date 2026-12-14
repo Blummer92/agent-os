@@ -235,8 +235,10 @@ class SelectedKnowledge:
 
     candidate: CodingKnowledgeCandidate
     reason_codes: tuple[str, ...]
-    # Presentation only, kept out of the stable selection serialization.
     matched_task_cases: tuple[tuple[str, ...], ...] = field(default=(), compare=False, repr=False)
+    applicability_trace: tuple[tuple[int, tuple[str, ...]], ...] = field(
+        default=(), compare=False, repr=False,
+    )
 
     def to_dict(self) -> dict[str, Any]:
         candidate = self.candidate
@@ -487,10 +489,17 @@ def _select_coding_knowledge(
         )
 
     ranked = []
+    traces = {}
     match_tokens = {}
     for candidate in deduped:
+        trace: list[tuple[int, tuple[str, ...]]] = []
         evidence: list[tuple[str, ...]] = []
-        bucket, reasons = _match_candidate(request, candidate, matched_task_cases=evidence)
+        bucket, reasons = _match_candidate(
+            request, candidate, applicability_trace=trace, matched_task_cases=evidence,
+        )
+        if _APPLICABILITY_REASON in reasons:
+            traces[candidate.knowledge_id] = tuple(trace)
+            match_tokens[candidate.knowledge_id] = tuple(dict.fromkeys(evidence))
         if bucket:
             ranked.append((bucket, candidate, reasons))
             if _APPLICABILITY_REASON in reasons:
@@ -563,7 +572,11 @@ def _select_coding_knowledge(
         )
 
     selected = tuple(
-        SelectedKnowledge(item[1], item[2], match_tokens.get(item[1].knowledge_id, ()))
+        SelectedKnowledge(
+            candidate=item[1], reason_codes=item[2],
+            matched_task_cases=match_tokens.get(item[1].knowledge_id, ()),
+            applicability_trace=traces.get(item[1].knowledge_id, ()),
+        )
         for item in best[:MAX_SELECTED]
     )
 
@@ -1225,6 +1238,7 @@ def _match_candidate(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
     *,
+    applicability_trace: list[tuple[int, tuple[str, ...]]] | None = None,
     matched_task_cases: list[tuple[str, ...]] | None = None,
 ) -> tuple[int, tuple[str, ...]]:
     # Structured applicability is authoritative for its own lesson: a fired
@@ -1237,12 +1251,13 @@ def _match_candidate(
         applicability = evaluate_applicability(request, candidate)
         if not applicability.matched:
             return 0, applicability.reason_codes
-        if matched_task_cases is not None:
+        if applicability_trace is not None or matched_task_cases is not None:
             for index, tokens in applicability.evidence:
-                if _applicability_case_kind(candidate.applicability_cases[index]) == "positive":
-                    # Positive evidence contains only task/lesson token intersections;
-                    # definition and path cases can carry private original strings.
-                    # Keep cases separate so publication cannot pool partial matches.
+                if _applicability_case_kind(candidate.applicability_cases[index]) != "positive":
+                    continue
+                if applicability_trace is not None:
+                    applicability_trace.append((index, tokens))
+                if matched_task_cases is not None:
                     matched_task_cases.append(tokens)
         fallback = (2, (_APPLICABILITY_REASON,))
         if any(
