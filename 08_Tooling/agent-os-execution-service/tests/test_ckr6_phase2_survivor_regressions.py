@@ -353,3 +353,139 @@ def test_selection_reason_preserves_reviewed_order_and_unknown_fallback():
     assert "did not include a displayable reason" in bridge._selection_explanation([
         "<script>unreviewed</script>",
     ])
+
+
+@pytest.mark.parametrize(("field", "changed"), [
+    ("operation", "lesson-candidate"),
+    ("status", "manual-review"),
+    ("issue_number", 4309),
+    ("request_comment_id", False),
+    ("selected_lesson_ids", []),
+    ("selected_lesson_ids", ["LL-53", "LL-53"]),
+    ("selected_lesson_ids", ["not-a-lesson-id"]),
+    ("selected_lesson_ids", list(range(21))),
+    ("selected_lessons", []),
+    ("selected_lessons", [{"lesson_id": "LL-54"}]),
+    ("selected_lessons", [{"lesson_id": "LL-53"}, {"lesson_id": "LL-53"}]),
+])
+def test_source_only_refuses_inconsistent_selected_result(field, changed):
+    payload = _result()
+    signed = evidence.seal_source_projection(_source(), payload, "bounded-test-token")
+    modified = deepcopy(payload)
+    modified[field] = changed
+    # Recalculate the hash to exercise the semantic schema guard itself,
+    # independently of the digest mismatch normally caught first.
+    signed["result_sha256"] = evidence._result_identity_hash(modified)
+    with pytest.raises((TypeError, ValueError)):
+        evidence.validate_projection(signed, modified)
+
+
+@pytest.mark.parametrize("changed", [
+    {"sources": {"LL-53": [NOTION, NOTION]}},
+    {"sources": {"LL-53": [NOTION, "https://www.notion.so/" + "d" * 32]}},
+    {"sources": {"LL-53": ["https://notion.so/invalid"]}},
+    {"sources": {"LL-53": ["https://github.com/Blummer92/agent-os/issues/4190"]}},
+    {"sources": {"LL-53": [NOTION, 7]}},
+    {"sources": {"LL-53": "not-a-list"}},
+    {"sources": {"LL-53": []}},
+    {"sources": {"LL-54": [NOTION]}},
+    {"sources": {"LL-53": [NOTION], "LL-54": [NOTION]}},
+    {"readback": {"LL-53": "read-failed"}},
+    {"readback": {"LL-53": "digest-mismatch"}},
+    {"readback": {"LL-53": "revision-mismatch"}},
+])
+def test_source_only_refuses_contradictory_verification_or_sources(changed):
+    source = {**_source(), **changed}
+    with pytest.raises((TypeError, ValueError)):
+        evidence.seal_source_projection(source, _result(), "bounded-test-token")
+
+
+@pytest.mark.parametrize("value", [None, 0, 123, {}, [], True])
+def test_source_sealing_requires_nonempty_string_token(value):
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(_source(), _result(), value)
+
+
+@pytest.mark.parametrize("value", [None, False, [], {}, 23])
+def test_verification_fails_closed_without_valid_token(value):
+    signed = evidence.seal_source_projection(_source(), _result(), "bounded-test-token")
+    assert not evidence.verify_source_projection(signed, _result(), value)
+
+
+def test_render_source_only_keeps_notion_link_and_correct_issue():
+    signed = evidence.seal_source_projection(_source(), _result(), "bounded-test-token")
+    lines = evidence.render_locations("Blummer92/agent-os", signed, ["LL-53"])
+    body = "\n".join(lines)
+    assert "[Issue #4308](https://github.com/Blummer92/agent-os/issues/4308)" in body
+    assert "[Lesson LL-53 · Notion](" + NOTION + ")" in body
+    assert "No PR/head or changed-code match was verified" in body
+    assert "Verified compliance" not in body
+
+
+@pytest.mark.parametrize(("status", "message"), [
+    ("reader-unavailable", "trusted selected-row reader was unavailable"),
+    ("revision-mismatch", "lesson revision changed"),
+    ("digest-mismatch", "guidance digest changed"),
+    ("read-failed", "read failed or was incomplete"),
+    ("url-unavailable", "Notion URL was not verified"),
+])
+def test_render_missing_source_never_invents_notion_link(status, message):
+    projection = {**_source(), "sources": {}, "readback": {"LL-53": status}}
+    body = "\n".join(evidence.render_locations(
+        "Blummer92/agent-os", projection, ["LL-53"],
+    ))
+    assert message in body
+    assert "[Lesson LL-53 · Notion]" not in body
+
+
+def test_render_legacy_code_anchor_uses_exact_changed_line():
+    projection = _legacy()
+    projection["anchors"] = [{
+        "lesson": "LL-53", "path": "pkg/bridge.py",
+        "kind": "function_definition", "name": "refresh",
+        "start": 40, "end": 61, "changed_line": 44, "blob": "d" * 40,
+    }]
+    body = "\n".join(evidence.render_locations(
+        "Blummer92/agent-os", projection, ["LL-53"],
+    ))
+    assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in body
+    assert "[Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in body
+    assert "/blob/" + "a" * 40 + "/pkg/bridge.py#L44" in body
+    assert "A code match does not prove" in body
+
+
+@pytest.mark.parametrize(("event_issue", "envelope"), [
+    ({"number": "4308"}, SimpleNamespace(issue_number=4308, target_kind="issue",
+                                         task_reference="review this issue")),
+    ({"number": 4308, "pull_request": {}},
+     SimpleNamespace(issue_number=4308, target_kind="issue",
+                     task_reference="review this issue")),
+    ({"number": 4308}, SimpleNamespace(issue_number=4309, target_kind="issue",
+                                       task_reference="review this issue")),
+    ({"number": 4308}, SimpleNamespace(issue_number=4308, target_kind="pr",
+                                       task_reference="review this issue")),
+    ({"number": 4308}, SimpleNamespace()),
+])
+def test_source_only_admission_refuses_invalid_issue_or_claim(event_issue, envelope):
+    assert not evidence.source_only_allowed({"issue": event_issue}, envelope)
+
+
+def test_source_only_admission_allows_genuine_unclaimed_issue():
+    event = {"issue": {"number": 4308}}
+    envelope = SimpleNamespace(
+        issue_number=4308, target_kind="issue",
+        task_reference="review the source attribution behavior",
+    )
+    assert evidence.source_only_allowed(event, envelope)
+
+
+def test_selection_explanation_and_category_unknown_code_copy_is_fixed():
+    expected = "CKR6 selected this lesson, but did not include a displayable reason"
+    for codes in (None, {}, "target-path-match", ["unknown-provider-code"], []):
+        assert bridge._selection_explanation(codes) == expected
+    icon, category, instruction = bridge._lesson_match_category(
+        ["unknown-provider-code"], False,
+    )
+    assert icon == "📘"
+    assert category == "Other selected guidance"
+    assert instruction == "Read the selected lesson and confirm it applies to this task."
