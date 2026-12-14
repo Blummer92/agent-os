@@ -1204,6 +1204,52 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when verifying a CKR result read from the selected repository conversation for a request; Do not apply to satisfying a PR thread result with a result found only on the linked issue",
         }),
     }),
+    # PR #4347 drafts for independent review; no automatic enrollment.
+    # CKR6 candidate receipt: https://github.com/Blummer92/agent-os/pull/4347#issuecomment-7712978010.
+    "ckr-4347-original-selection-trace": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Do not rerun selection in a renderer or publish private supporting-case text. Test different traces under the same reason code and the missing-trace fallback.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Preserve the original selection trace for explanations",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4332",
+            "What Happened": "The v6 card gave two different lessons the same generic explanation even though the selection evaluator had already computed a case and shared terms. Diagnosis: The selection result discarded the original applicability trace before presentation.",
+            "What To Do Next Time": "Carry the original, bounded case and public task terms through provenance. Bind them to the selected lesson and verified revision; if evidence is absent, say so.",
+            "Area": "Governance",
+            "Supporting Cases": "Apply when two selected lessons share a reason code but the selector recorded different applicability cases for them; Do not apply when the selected lesson has no verified case trace for its current revision",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/pull/4347",),
+        }),
+    }),
+    # CKR6 candidate receipt: https://github.com/Blummer92/agent-os/pull/4347#issuecomment-7713020980.
+    "ckr-4347-version-canonical-receipts": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Keep saved-byte fixtures for earlier cards and a tamper rejection test. A new layout must not silently replace the renderer for an existing marker.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Version a deterministic receipt when displayed bytes change",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4332",
+            "What Happened": "The compact card changed its visible layout. Older consumers verify saved comments by reproducing the exact renderer output. Diagnosis: A deterministic renderer is part of the versioned wire format, not just presentation.",
+            "What To Do Next Time": "Use a distinct card marker for changed canonical output and keep explicit historical renderers so existing receipts still round-trip.",
+            "Area": "Testing",
+            "Supporting Cases": "Apply when changing visible output that consumers re-render to verify persisted receipt bytes; Do not apply to display changes outside the signed or canonical receipt",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/pull/4347",),
+        }),
+    }),
+    # CKR6 candidate receipt: https://github.com/Blummer92/agent-os/pull/4347#issuecomment-7713061706.
+    "ckr-4347-distinguish-file-review-targets": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Do not promote a changed filename to a lesson code match. Abstain on stale, truncated, conflicting, or duplicate comparison data.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Keep exact-head review targets distinct from verified code matches",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4332",
+            "What Happened": "A changed file can be relevant to review without proving a matching definition or an added line; incomplete comparison data cannot support a verified target. Diagnosis: File-level PR comparison evidence and lesson-specific changed-line evidence have different guarantees.",
+            "What To Do Next Time": "Render verified changed files as review targets only, using the existing exact-head comparison and checking freshness at postback.",
+            "Area": "Governance",
+            "Supporting Cases": "Apply when an exact-head comparison identifies changed files but no lesson-specific added-line match has been verified; Do not apply when deciding whether a lesson was followed",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/pull/4347",),
+        }),
+    }),
 })
 
 
