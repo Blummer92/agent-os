@@ -918,6 +918,7 @@ def _receipt_comment_fetch():
 def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
     key = "lesson_proposal" if envelope.operation == "lesson-candidate" else "revision_proposal"
     read_performed = False
+    catalogue_diagnostic = None
     try:
         detail = envelope.detail
         if detail is None:
@@ -927,26 +928,41 @@ def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
             catalogue = bind_existing_lesson_catalogue(reader) if reader is not None else None
 
             def trusted_existing() -> tuple[list[dict], bool]:
-                nonlocal read_performed
+                nonlocal read_performed, catalogue_diagnostic
                 if catalogue is None:
+                    catalogue_diagnostic = "catalogue-reader-unbound"
                     return [], False
                 read_performed = True
-                return catalogue()
+                rows, complete, diagnostic = catalogue.inspect()
+                if not complete:
+                    catalogue_diagnostic = diagnostic
+                return rows, complete
 
             outcome = capture_lesson_candidate(detail, read_trusted_existing=trusted_existing)
+            if catalogue_diagnostic is not None:
+                # The only extra public evidence is a finite, content-free code.
+                # Never mistake this failed read for an accepted duplicate review.
+                outcome["reason_codes"] = [*outcome["reason_codes"], catalogue_diagnostic]
         else:
             outcome = propose_lesson_refinement(detail, reader, fetch_comment=_receipt_comment_fetch())
     except (TypeError, ValueError) as exc:
         # Detail validation precedes any read. A malformed candidate or
         # refinement returns a bounded finite-code rejection, never a crash
         # into the generic ckr6-result-unavailable fallback.
-        outcome = {"status": "rejected", "reason_codes": [rejection_reason(exc)], key: None}
-        read = False
+        # A trusted catalogue parse can fail *after* the provider was called.
+        # Such a failure must not masquerade as a pre-read envelope rejection.
+        # Only expose a finite, content-free diagnostic; never echo exception
+        # text, catalogue contents, or infer completeness from the attempt.
+        reason = ("catalogue-post-read-invalid" if envelope.operation == "lesson-candidate"
+                  and read_performed else rejection_reason(exc))
+        outcome = {"status": "rejected", "reason_codes": [reason], key: None}
+        # Only lesson-candidate's protected callback can set read_performed.
+        read = read_performed
     else:
         # Truthful reporting: the receipt barrier can stop a refinement
         # before the known-ID lesson read happens.
         read = (read_performed if envelope.operation == "lesson-candidate"
-                else bool(outcome.get("notion_read_performed", False)))
+                else bool(outcome["notion_read_performed"]))
     extra = {key: outcome[key]}
     return {
         "operation": envelope.operation,
@@ -979,9 +995,11 @@ class _ResultCommentTooLarge(ValueError):
 
 
 _CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
+_CARD_V5_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
+_CARD_V6_PREFIX = "<!-- agent-os-ckr6-card-data:v6 "
 _CARD_PAYLOAD_SUFFIX = " -->"
-_EXTENDED_CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
+_CARD_TECHNICAL_CI_PREFIX = "<!-- agent-os-ckr6-card-technical-ci:v1 "
 
 
 def _card_visual_style(status: object, has_lessons: bool) -> tuple[str, str, str]:
@@ -1020,9 +1038,59 @@ def _lesson_match_category(codes: object, has_anchor: bool) -> tuple[str, str, s
     return "📘", "Other selected guidance", "Read the selected lesson and confirm it applies to this task."
 
 
+_CATALOGUE_DIAGNOSTIC_COPY = {
+    # Fixed display text, not provider messages or values from a result.
+    "catalogue-reader-unbound": "The trusted catalogue reader was not bound.",
+    "catalogue-response-malformed": "The catalogue response was malformed.",
+    "catalogue-result-budget-exceeded": "The catalogue exceeded its safe row budget.",
+    "catalogue-pagination-malformed": "The catalogue pagination metadata was malformed.",
+    "catalogue-pagination-incomplete": "The catalogue scan did not reach its final page.",
+    "catalogue-row-malformed": "A catalogue page had invalid metadata.",
+    "catalogue-row-trashed": "A trashed catalogue page requires manual review.",
+    "catalogue-row-unusable": "A catalogue lesson could not be normalized.",
+    "catalogue-duplicate-identity": "The catalogue contained duplicate lesson identities.",
+    "catalogue-root-cause-malformed": "A catalogue lesson had malformed root-cause metadata.",
+    "catalogue-provider-timeout": "The trusted catalogue request timed out.",
+    "catalogue-provider-connection-error": "The trusted catalogue connection failed.",
+    "catalogue-provider-unavailable": "The catalogue provider was unavailable.",
+    "catalogue-reader-error": "The trusted catalogue reader failed.",
+    "notion-malformed-pagination": "The Notion reader rejected malformed pagination.",
+    "notion-malformed-response": "The Notion reader rejected a malformed response.",
+    "notion-malformed-output": "The Notion reader rejected malformed output.",
+    "notion-adapter-contract-error": "The Notion reader rejected its request contract.",
+    "notion-timeout": "The Notion request timed out.",
+    "notion-connection-error": "The Notion connection failed.",
+    "notion-read-failure": "The Notion read failed.",
+    "lesson-read-runtime-error": "The Notion read encountered an internal failure.",
+}
+_NOTION_HTTP_CATALOGUE_COPY = {
+    "notion-http-400": "Notion rejected the request (HTTP 400). Check the configured source and query.",
+    "notion-http-401": "Notion did not authenticate the reader (HTTP 401). Check its credential binding.",
+    "notion-http-403": "Notion refused access (HTTP 403). Check the read integration's permission.",
+    "notion-http-404": "Notion could not find or expose the source (HTTP 404). Check its binding and sharing.",
+    "notion-http-429": "Notion rate-limited the read (HTTP 429). Check the provider limit before retrying.",
+}
+
+
+def _catalogue_diagnostic_copy(codes: object) -> str | None:
+    """Only render fixed text for recognized catalogue failure codes."""
+    if type(codes) is not list:
+        return None
+    for code in codes:
+        if type(code) is not str:
+            continue
+        message = _CATALOGUE_DIAGNOSTIC_COPY.get(code)
+        if message is not None:
+            return message
+        # The canonical reader emits a bounded HTTP status code, never a body.
+        if re.fullmatch(r"notion-http-[1-5][0-9]{2}", code):
+            return _NOTION_HTTP_CATALOGUE_COPY.get(code, f"The Notion API returned HTTP {code[-3:]}.")
+    return None
+
+
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
-    extended: bool = False,
+    v5: bool = False, v6: bool = False, technical_ci: dict | None = None,
 ) -> str:
     """One compact, native GitHub Markdown card with only public-safe evidence."""
     labels = {
@@ -1046,18 +1114,38 @@ def _result_card(
         request = f"[Request #{request_id}](#issuecomment-{request_id})"
         if projection is not None:
             number = payload["issue_number"]
-            kind = "pull" if number == projection["pr"] else "issues"
+            kind = "pull" if number == projection.get("pr") else "issues"
             request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
     if payload.get("operation") in ("issue-start", "failed-repair"):
         return _admission_card(
-            payload, title=title, ids=ids, request=request, projection=projection, extended=extended,
+            payload, title=title, ids=ids, request=request,
+            projection=projection, v5=v5, v6=v6, technical_ci=technical_ci,
         )
     icon, alert, lead = _card_visual_style(status, bool(ids))
+    proposal = payload.get("lesson_proposal")
+    publication = proposal.get("publication_review") if isinstance(proposal, Mapping) else None
+    review_incomplete = (
+        isinstance(publication, Mapping)
+        and publication.get("verdict") == "human-review"
+        and isinstance(publication.get("reason_codes"), list)
+        and "existing-set-incomplete" in publication["reason_codes"]
+    )
+    catalogue_copy = (
+        _catalogue_diagnostic_copy(payload.get("reason_codes"))
+        if payload.get("operation") == "lesson-candidate" and review_incomplete else None
+    )
     if status == "sufficient" and not ids:
         title = "Lesson selection needs review"
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         f"> [!{alert}]", f"> {lead}", "",
+        *([
+            f"**Catalogue diagnostic:** {catalogue_copy}",
+            "**Duplicate review:** Catalogue incomplete. No lesson was selected. "
+            "The current evidence cannot establish whether the proposal is new or a duplicate.",
+            "**Next step:** Check the trusted read for this failure before repeating duplicate review.",
+            "",
+        ] if catalogue_copy else []),
         "<details>", "<summary>📚 Lessons</summary>", "",
         *([f"- `{item}`" for item in ids] or ["No lesson IDs in this result."]),
         "", "Selection alone does not verify delivery or use.", "",
@@ -1131,9 +1219,58 @@ def _selection_explanation(codes: object) -> str:
     )
 
 
+
+def _technical_ci_lines(snapshot: object, *, expected_head: str, expected_pr: int) -> list[str]:
+    """Bounded GitHub CI evidence; never claim independent lesson QA."""
+    missing = ["**Technical CI:** Exact-head workflow/job evidence not verified."]
+    if (type(snapshot) is not dict or set(snapshot) != {"head", "pr", "runs"}
+            or snapshot.get("head") != expected_head
+            or snapshot.get("pr") != expected_pr or type(snapshot.get("runs")) is not list
+            or len(snapshot["runs"]) > 2):
+        return missing
+    lines = ["**Technical CI (not independent QA):**"]
+    allowed = {"Agent OS validation", "CKR6 mutation gate"}
+    for run in snapshot["runs"]:
+        if (type(run) is not dict or set(run) != {"workflow", "run_id", "attempt",
+                "status", "conclusion", "job_count", "skipped_jobs", "problems"}
+                or run.get("workflow") not in allowed
+                or type(run.get("run_id")) is not int or run["run_id"] < 1
+                or type(run.get("attempt")) is not int or run["attempt"] < 1
+                or run.get("status") not in {"completed", "queued", "in_progress", "waiting", "pending", "requested"}
+                or run.get("conclusion") not in {None, "success", "failure", "cancelled",
+                    "skipped", "neutral", "timed_out", "action_required", "startup_failure", "stale"}
+                or (run["status"] == "completed") == (run["conclusion"] is None)
+                or type(run.get("job_count")) is not int or not 1 <= run["job_count"] <= 100
+                or type(run.get("skipped_jobs")) is not int or not 0 <= run["skipped_jobs"] <= run["job_count"]
+                or type(run.get("problems")) is not list or len(run["problems"]) > 3):
+            return missing
+        for job in run["problems"]:
+            if (type(job) is not dict or set(job) != {"id", "name", "conclusion"}
+                    or type(job.get("id")) is not int or job["id"] < 1
+                    or type(job.get("name")) is not str
+                    or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _./():+-]{0,95}", job["name"]) is None
+                    or job.get("conclusion") not in {"failure", "cancelled", "timed_out",
+                        "action_required", "startup_failure"}):
+                return missing
+    if not snapshot["runs"]:
+        return missing
+    for run in snapshot["runs"]:
+        url = f"https://github.com/{GITHUB_REPOSITORY}/actions/runs/{run['run_id']}"
+        outcome = run["conclusion"] if run["status"] == "completed" else run["status"]
+        lines.append(f"- [{run['workflow']}]({url}): {outcome}; attempt {run['attempt']}; "
+                     f"{run['job_count']} jobs, {run['skipped_jobs']} skipped.")
+        for job in run["problems"]:
+            lines.append(f"  - [{job['name']}]({url}/job/{job['id']}): {job['conclusion']}.")
+        if run["conclusion"] != "success" or run["skipped_jobs"]:
+            lines.append("  - **CI action:** Inspect the linked run and address failures, "
+                         "skips or incomplete checks before rechecking this exact head.")
+    lines.append("Technical CI is not evidence of guidance delivery or independent QA.")
+    return lines
+
+
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
-    projection: dict | None = None, extended: bool = False,
+    projection: dict | None, v5: bool, v6: bool, technical_ci: dict | None = None,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
     from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
@@ -1147,6 +1284,39 @@ def _admission_card(
         codes = records[0].get("selection_reason_codes") if len(records) == 1 else None
         matches = [anchor for anchor in anchors if anchor["lesson"] == lesson_id]
         icon, category, next_step = _lesson_match_category(codes, bool(matches))
+        source_verified = (
+            v6 and (projection or {}).get("readback", {}).get(lesson_id) == "verified"
+        )
+        if v6 and matches and source_verified:
+            first_match = matches[0]
+            next_step = (
+                f"Inspect verified changed line {first_match['changed_line']} "
+                f"in `{first_match['path']}`; compare it with this lesson's "
+                "Guardrail and What To Do Next Time in the private Notion source. "
+                "A code match does not prove the guidance was followed."
+            )
+        elif v6:
+            if source_verified:
+                next_step = (
+                    "Read the verified Notion lesson and compare its guardrail and "
+                    "next-time instructions with this PR; no changed-code line has "
+                    "been verified for the lesson."
+                )
+            elif matches:
+                first_match = matches[0]
+                next_step = (
+                    "The Notion source has not been verified for this selection. "
+                    f"Changed code line {first_match['changed_line']} in "
+                    f"`{first_match['path']}` is verified, but its compliance with "
+                    "the private lesson guidance cannot be assessed until the "
+                    "source readback succeeds."
+                )
+            else:
+                next_step = (
+                    "The Notion source has not been verified for this selection. "
+                    "Resolve the source readback before comparing its private "
+                    "instructions with this PR; no changed-code line is verified."
+                )
         why = _selection_explanation(codes)
         lesson_lines.extend([
             f"#### {icon} Lesson {lesson_id} · {category}", "",
@@ -1154,12 +1324,12 @@ def _admission_card(
             f"**Review focus:** {next_step}", "",
         ])
         basis = (projection or {}).get("match_basis", {}).get(lesson_id)
-        if extended and basis is not None:
+        if v6 and basis is not None:
             lesson_lines.extend([
                 f"**Evidence for this text match:** Task capability tokens"
                 f" `{', '.join(basis['tokens'])}` also appear in reviewed applicability"
                 f" case {basis['case']}. This is a lexical relevance hypothesis,"
-                " not proof that this specific code change satisfies the lesson.", "",
+                " not proof that this change follows the lesson.", "",
             ])
         if matches:
             first = matches[0]
@@ -1187,9 +1357,24 @@ def _admission_card(
 
     why_heading = "📚 Lessons and match reasons"
     proposal = []
-    locations = (render_locations(GITHUB_REPOSITORY, projection, ids, extended=extended)
-                 if projection is not None else [])
-    issue_context = render_issue_scope(GITHUB_REPOSITORY, projection) if projection is not None else []
+    locations = render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None else []
+    issue_context = (render_issue_scope(GITHUB_REPOSITORY, projection)
+                     if projection is not None and "anchors" in projection else [])
+    # A canonical selection receipt does not contain the private Notion page URL.
+    # The separate verified selected-row read is optional and may fail closed.
+    # Do not let a missing presentation projection masquerade as a no-match.
+    # Derive source presence from authenticated typed readback, not Markdown.
+    source_readback = (projection or {}).get("readback", {})
+    has_verified_source = any(
+        source_readback.get(lesson_id) == "verified" for lesson_id in ids
+    )
+    source_status = (
+        "**Lesson source:** Original Notion link was not verified in this result. "
+        "The selected lesson ID is not a Notion URL; a trusted selected-row "
+        "readback is required."
+        if v5 and ids and not has_verified_source
+        else None
+    )
     if not ids:
         title, explanation, complete_no_match = _no_selection_display(payload)
         lesson_lines = [explanation]
@@ -1210,6 +1395,23 @@ def _admission_card(
         else "Read the selected lessons and review the PR changes manually; no changed-line link was verified."
         if ids else "No lesson-specific code link is available for this result."
     )
+    if v6 and ids:
+        has_code_anchor = any(anchor["lesson"] in ids for anchor in anchors)
+        all_sources_verified = all(
+            (projection or {}).get("readback", {}).get(lesson_id) == "verified"
+            for lesson_id in ids
+        )
+        qa_action = (
+            "Resolve unverified selected-lesson source readbacks before "
+            "reviewing private guidance or claiming lesson compliance."
+            if not all_sources_verified else
+            "Review the linked changed-code line against the verified lesson "
+            "instructions in protected context; obtain independent exact-head "
+            "QA before claiming compliance."
+            if has_code_anchor else
+            "Review the verified Notion source against the exact PR/head; "
+            "obtain changed-code evidence and independent QA before claiming compliance."
+        )
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         f"> [!{alert}]", f"> {lead}", "",
@@ -1220,13 +1422,15 @@ def _admission_card(
         "<details>", "<summary>🔗 Evidence and source links</summary>", "",
         f"**CKR6 request:** {request}", "",
         *context[:4], *([""] + locations if locations else []),
+        *(["", source_status] if source_status else []),
         *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
+        *(_technical_ci_lines(technical_ci, expected_head=projection["head"], expected_pr=projection["pr"])
+          + [""] if v6 and projection is not None else []),
         *([
-            "**Private guidance delivery:** Not verified by this public card; require an authenticated, exact-selection launch receipt from the protected host.",
-            "**Lesson application:** Not verified by this public card; require an independent exact-head fulfillment decision.",
-            "",
-        ] if extended else []),
+            "**Guidance delivery:** Not verified in this card. A source readback "
+            "does not establish provider receipt or application.", "",
+        ] if v6 and ids else []),
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
         f"**Next step:** {qa_action}", "",
         *proposal, "", "</details>",
@@ -1235,30 +1439,52 @@ def _admission_card(
 
 def _card_result_body(
     payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
-    extended: bool = False,
+    v5: bool = False, v6: bool = False, technical_ci: dict | None = None,
 ) -> str:
-    card_prefix = _EXTENDED_CARD_PAYLOAD_PREFIX if extended else _CARD_PAYLOAD_PREFIX
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
     evidence = ""
     if projection is not None:
-        from .ckr6_card_evidence import EXTENDED_PROJECTION_FIELDS, validate_projection
+        from .ckr6_card_evidence import validate_projection
 
-        if not extended and EXTENDED_PROJECTION_FIELDS.intersection(projection):
-            raise ValueError("CKR6 v4 cannot carry extended card evidence")
         validate_projection(projection, payload)
+        if (v5 and v6) or (v5 or v6) != ("readback" in projection):
+            raise ValueError("CKR6 card version does not match its evidence")
+        if v5 and "pr" in projection or v6 and "pr" not in projection:
+            raise ValueError("CKR6 card evidence scope does not match its version")
         data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
+    # v6 postback technical CI is a separately encoded presentation-only
+    # observation. It is never part of the selected-source MAC or result.
+    if technical_ci is not None:
+        if not v6 or projection is None:
+            raise ValueError("CKR6 technical CI requires v6 evidence")
+        if _technical_ci_lines(
+            technical_ci, expected_head=projection["head"], expected_pr=projection["pr"],
+        ) == ["**Technical CI:** Exact-head workflow/job evidence not verified."]:
+            # An empty valid observation is allowed and explicitly unavailable.
+            if not (
+                type(technical_ci) is dict and set(technical_ci) == {"head", "pr", "runs"}
+                and technical_ci["head"] == projection["head"]
+                and technical_ci["pr"] == projection["pr"]
+                and technical_ci["runs"] == []
+            ):
+                raise ValueError("CKR6 technical CI observation is invalid")
+        ci_json = _canonical_result_json(technical_ci)
+        if len(ci_json.encode("utf-8")) > 8192:
+            raise ValueError("CKR6 technical CI observation exceeds budget")
+        encoded_ci = base64.b64encode(ci_json.encode("utf-8")).decode("ascii")
+        evidence += "\n" + _CARD_TECHNICAL_CI_PREFIX + encoded_ci + _CARD_PAYLOAD_SUFFIX
     return (
-        CKR6_RESULT_MARKER + "\n" + card_prefix + encoded
+        CKR6_RESULT_MARKER + "\n" + (_CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX) + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + _result_card(payload, projection=projection, extended=extended)
+        + _result_card(payload, projection=projection, v5=v5 or v6, v6=v6, technical_ci=technical_ci)
     )
 
 
 def serialize_ckr6_result_comment(
     result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False,
-    card_projection: dict | None = None, extended_card: bool = False,
+    card_projection: dict | None = None, technical_ci: dict | None = None,
 ) -> str:
     """Serialize one bounded CKR6 result as a host-consumable issue comment.
 
@@ -1284,16 +1510,10 @@ def serialize_ckr6_result_comment(
     if not presentation_card:
         return body
     try:
-        if not extended_card and card_projection is not None:
-            from .ckr6_card_evidence import EXTENDED_PROJECTION_FIELDS
-
-            card_projection = {
-                key: value for key, value in card_projection.items()
-                if key not in EXTENDED_PROJECTION_FIELDS
-            }
-        card = _card_result_body(
-            payload, serialized, projection=card_projection, extended=extended_card,
-        )
+        source_proof = isinstance(card_projection, dict) and "readback" in card_projection
+        v6 = source_proof and "pr" in card_projection
+        v5 = source_proof and not v6
+        card = _card_result_body(payload, serialized, projection=card_projection, v5=v5, v6=v6, technical_ci=technical_ci)
         if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             print("ckr6-card: render-too-large", file=sys.stderr)
             return body
@@ -1318,15 +1538,17 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if not body.startswith(prefix):
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
-    card_prefix = next((marker for marker in (_CARD_PAYLOAD_PREFIX, _EXTENDED_CARD_PAYLOAD_PREFIX)
-                        if serialized.startswith(marker)), None)
-    if card_prefix is not None:
+    is_v5 = serialized.startswith(_CARD_V5_PREFIX)
+    is_v6 = serialized.startswith(_CARD_V6_PREFIX)
+    is_card = is_v5 or is_v6 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
+    if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        encoded = data_line[len(card_prefix):-len(_CARD_PAYLOAD_SUFFIX)]
+        marker = _CARD_V6_PREFIX if is_v6 else _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
+        encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
         except ValueError as exc:
@@ -1342,7 +1564,8 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     except RecursionError:
         raise ValueError("CKR6 result payload nesting exceeds parser limits") from None
     projection = None
-    if card_prefix is not None:
+    technical_ci = None
+    if is_card:
         _, _, after_payload = body.partition("\n")[2].partition("\n")
         evidence_line = after_payload.partition("\n")[0]
         if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
@@ -1351,14 +1574,42 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
-        try:
-            canonical_card = _card_result_body(
-                payload, serialized, projection=projection,
-                extended=card_prefix == _EXTENDED_CARD_PAYLOAD_PREFIX,
-            )
-        except (KeyError, TypeError, RecursionError) as exc:
-            raise ValueError("CKR6 result card is malformed") from exc
-        if canonical_card != body:
+        if evidence_line.startswith(_CARD_PROJECTION_PREFIX):
+            next_line = after_payload.partition("\n")[2].partition("\n")[0]
+            if next_line.startswith(_CARD_TECHNICAL_CI_PREFIX):
+                if not is_v6 or not next_line.endswith(_CARD_PAYLOAD_SUFFIX):
+                    raise ValueError("CKR6 technical CI data is malformed")
+                encoded_ci = next_line[
+                    len(_CARD_TECHNICAL_CI_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)
+                ]
+                if not 0 < len(encoded_ci) <= 11000:
+                    raise ValueError("CKR6 technical CI data exceeds budget")
+                try:
+                    decoded = base64.b64decode(encoded_ci, validate=True).decode("utf-8")
+                    if len(decoded.encode("utf-8")) > 8192:
+                        raise ValueError("CKR6 technical CI data exceeds budget")
+                    technical_ci = json.loads(decoded)
+                    if _canonical_result_json(technical_ci) != decoded:
+                        raise ValueError("CKR6 technical CI data is not canonical")
+                except (ValueError, RecursionError, TypeError) as exc:
+                    raise ValueError("CKR6 technical CI data is malformed") from exc
+    if is_card:
+        if (is_v5 or is_v6) and (projection is None or "readback" not in projection):
+            raise ValueError("CKR6 source card requires authenticated source evidence")
+        if is_v5 and isinstance(projection, dict) and "pr" in projection:
+            raise ValueError("CKR6 v5 card cannot claim exact PR scope")
+        if is_v6 and isinstance(projection, dict) and "pr" not in projection:
+            raise ValueError("CKR6 v6 card requires exact PR scope")
+        if not (is_v5 or is_v6) and isinstance(projection, dict) and "readback" in projection:
+            raise ValueError("CKR6 v4 card cannot carry source evidence")
+        # The presentation must be the exact canonical rendering for its wire
+        # version. This rejects changed visible labels as well as tampered
+        # evidence, without changing the original v4 bytes.
+        expected = _card_result_body(
+            payload, serialized, projection=projection, v5=is_v5, v6=is_v6,
+            technical_ci=technical_ci,
+        )
+        if expected != body:
             raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
@@ -1978,7 +2229,7 @@ def postback_result_comment(
     api_url: str,
     token: str,
     presentation_card: bool = False,
-    card_projection: dict | None = None, extended_card: bool = False,
+    card_projection: dict | None = None, technical_ci: dict | None = None,
 ) -> dict[str, object]:
     """Post the bounded CKR6 result comment to the originating issue.
 
@@ -2008,7 +2259,7 @@ def postback_result_comment(
     try:
         body = serialize_ckr6_result_comment(
             payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_projection=card_projection, extended_card=extended_card,
+            card_projection=card_projection, technical_ci=technical_ci,
         )
     except _ResultCommentTooLarge:
         proposal = payload.get("lesson_proposal")
@@ -2036,7 +2287,7 @@ def postback_result_comment(
         }
         body = serialize_ckr6_result_comment(
             comment_payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_projection=card_projection, extended_card=extended_card,
+            card_projection=card_projection, technical_ci=technical_ci,
         )
 
     import urllib.request
@@ -2100,8 +2351,6 @@ def main() -> int:
     parser.add_argument("--result", required=False)
     parser.add_argument("--result-card", action="store_true",
                         help="Render postback after all CKR6 consumers support hidden receipts")
-    parser.add_argument("--extended-result-card", action="store_true",
-                        help="Explicit v5 opt-in; requires a qualified consumer")
     parser.add_argument("--card-evidence", help="Ephemeral public-safe presentation data for postback")
     parser.add_argument("--api-url", required=False, default="https://api.github.com")
     args = parser.parse_args()
@@ -2115,11 +2364,12 @@ def main() -> int:
         result = _load_result(args.result) if args.result and Path(args.result).exists() else None
         token = os.environ.get("GITHUB_TOKEN", "")
         card_projection = None
+        technical_ci = None
         if args.result_card and result is not None:
             try:
                 from .ckr6_card_evidence import (
                     build_issue_scope_projection, github_reader, projection_is_current,
-                    validate_projection,
+                    source_only_allowed, validate_projection, verify_source_projection,
                 )
 
                 envelope = envelope_from_event(
@@ -2132,15 +2382,38 @@ def main() -> int:
                         raise ValueError("CKR6 presentation exceeds readback budget")
                     projection = json.loads(evidence_bytes.decode("utf-8"))
                 else:
-                    # The P2 workflow is postback-only. Read public issue scope
-                    # here without altering the executed CKR6 selection result.
+                    # Postback has no lesson credential. A missing protected
+                    # producer artifact cannot be replaced with fabricated
+                    # Notion sources; retain public issue/PR context only.
                     projection = build_issue_scope_projection(event, envelope, github)
                 if projection is not None:
-                    validate_projection(projection, {
-                        **result, "request_comment_id": event["comment"]["id"],
-                    })
+                    trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
+                    validate_projection(projection, trusted_payload)
+                    if "readback" in projection:
+                        if not (
+                            os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                            and verify_source_projection(projection, trusted_payload, token)
+                            and (
+                                (os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
+                                 and "pr" in projection)
+                                or ("pr" not in projection
+                                    and source_only_allowed(event, envelope))
+                            )
+                        ):
+                            raise ValueError("CKR6 selected-source producer proof invalid")
                     if projection_is_current(event, envelope, projection, github):
                         card_projection = projection
+                        if ("readback" in projection and "pr" in projection
+                                and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"):
+                            from .ckr6_card_evidence import observe_exact_head_technical_ci
+                            try:
+                                technical_ci = observe_exact_head_technical_ci(
+                                    github, args.repository, projection["pr"], projection["head"],
+                                )
+                            except Exception:
+                                # Technical CI is optional; never discard independently
+                                # verified lesson/source/code evidence if GitHub is down.
+                                print("ckr6-card: technical-ci-unavailable", file=sys.stderr)
                     else:
                         print("ckr6-card: projection-stale", file=sys.stderr)
             except Exception:
@@ -2152,7 +2425,7 @@ def main() -> int:
             api_url=args.api_url,
             token=token,
             presentation_card=args.result_card,
-            card_projection=card_projection, extended_card=args.extended_result_card,
+            card_projection=card_projection, technical_ci=technical_ci,
         )
         print(json.dumps(posted, sort_keys=True))
         return 0
@@ -2187,21 +2460,52 @@ def main() -> int:
         encoding="utf-8",
     )
     if args.phase == "execute" and args.card_evidence and result.get("operation") in ("issue-start", "failed-repair"):
-        from .ckr6_card_evidence import build_projection, github_reader, validate_projection
+        from .ckr6_card_evidence import (
+            build_projection, github_reader, seal_source_projection,
+            source_only_allowed, source_projection_diagnostic, validate_projection,
+        )
 
         try:
             token = os.environ.get("GITHUB_TOKEN", "")
-            route = resolve_lesson_read_route() if result.get("status") == "sufficient" else None
-            projection = build_projection(
-                event, envelope, _request(envelope), result,
-                github_reader(args.repository, token), route.execute_read if route else None,
-            )
-            if projection is not None:
-                validate_projection(projection, {**result, "request_comment_id": event["comment"]["id"]})
-                Path(args.card_evidence).write_text(_canonical_result_json(projection), encoding="utf-8")
+            source_only = result.get("status") == "sufficient" and source_only_allowed(event, envelope)
+            # Do not make an extra selected-row read when the source-only
+            # presentation is disabled. Historical v4 PR/head evidence remains
+            # on its existing path.
+            if source_only and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
+                print("ckr6-card: v5-disabled", file=sys.stderr)
+            else:
+                route = resolve_lesson_read_route() if result.get("status") == "sufficient" else None
+                # Preserve the historical build_projection call signature for
+                # default-off v6. Old v4/v5 integrations and existing test
+                # injection seams continue to receive exactly six arguments.
+                combined = (
+                    not source_only
+                    and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                    and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
+                )
+                projection = build_projection(
+                    event, envelope, _request(envelope), result,
+                    github_reader(args.repository, token), route.execute_read if route else None,
+                    **({"combined_sources": True} if combined else {}),
+                )
+                if projection is None:
+                    print("ckr6-card: projection-no-verified-scope", file=sys.stderr)
+                else:
+                    trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
+                    if "readback" in projection:
+                        # This finite status observation is safe for the Actions
+                        # log: it cannot include provider text, URLs or IDs.
+                        print("ckr6-card: " + source_projection_diagnostic(projection), file=sys.stderr)
+                        if os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
+                            raise ValueError("CKR6 v5 source presentation is not enabled")
+                        projection = seal_source_projection(projection, trusted_payload, token)
+                    validate_projection(projection, trusted_payload)
+                    Path(args.card_evidence).write_text(
+                        _canonical_result_json(projection), encoding="utf-8"
+                    )
         except Exception:
-            # Presentation failure is non-authorizing. Emit a finite status only;
-            # never expose Notion fields or mutate the canonical result.
+            # Keep unknown errors opaque and non-authorizing. Distinct known
+            # statuses above are finite and never reveal provider details.
             print("ckr6-card: projection-collection-unavailable", file=sys.stderr)
     # Written after the result so diagnostics can never block or alter it.
     for item in diagnostics:
@@ -2216,4 +2520,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 

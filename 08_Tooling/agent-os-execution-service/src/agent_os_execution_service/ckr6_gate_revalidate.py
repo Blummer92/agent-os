@@ -35,11 +35,19 @@ from .ckr6_mutation_gate import (
     _HEAD_REFERENCE_RE as SHA_REFERENCE,
     _PR_TARGET_RE as PR_REFERENCE,
     _linked_issue_from_pr_body,
+    _pr_parent_issue,
+    _trusted_boundary_requests,
+    _request_applies_to_pr,
 )
 
 REPO = "Blummer92/agent-os"
 WORKFLOW = "agent-os-ckr6-mutation-gate.yml"
 ISSUE_URL = "https://api.github.com/repos/" + REPO + "/issues/"
+# The exact-head gate runs an independent baseline comparison with a 30-minute
+# job ceiling plus setup. The postback revalidator must outlive that bounded
+# job without polling indefinitely or issuing premature reruns (#4343).
+GATE_POLL_INTERVAL_SECONDS = 20
+MAX_GATE_POLL_READS = 110  # at most 109 sleeps: 36 minutes 20 seconds
 
 
 class RevalidationBlocked(ValueError):
@@ -297,6 +305,83 @@ def _completed_result_for_owner(event, token):
     return matching[0]
 
 
+def _request_is_still_latest(event, token, pr):
+    """Mirror the gate's newest trusted applicable request across both threads.
+
+    A request on the linked issue and a request on the PR conversation have
+    equal precedence in the landing gate. Missing or incomplete bounded reads
+    cannot license a rerun. This does not accept a request or admit mutation.
+    """
+    number = pr["number"]
+    request_thread = event["issue"]["number"]
+    try:
+        parent = _pr_parent_issue(pr, number)
+    except (TypeError, ValueError):
+        raise RevalidationBlocked("pr-linkage-unverified") from None
+
+    if parent is not None and request_thread not in (parent, number):
+        raise RevalidationBlocked("pr-linkage-unverified")
+    threads = [(number, "pr")]
+    if parent is not None:
+        threads.append((parent, "issue"))
+    elif request_thread != number:
+        raise RevalidationBlocked("pr-linkage-unverified")
+
+    candidates = []
+    try:
+        for thread_number, target_kind in threads:
+            def fetch_page(page):
+                return api(
+                    "GET",
+                    f"/issues/{thread_number}/comments?per_page={COMMENT_PAGE_SIZE}&page={page}",
+                    token,
+                )
+
+            comments = read_bounded_comment_pages(fetch_page, require_unique_ids=True)
+            candidates.extend(
+                candidate for candidate in _trusted_boundary_requests(
+                    comments,
+                    repository=REPO,
+                    thread_number=thread_number,
+                    target_kind=target_kind,
+                    allowed_actor="Blummer92",
+                    allowed_actor_id=OWNER_ID,
+                ) if _request_applies_to_pr(candidate, number)
+            )
+    except (TypeError, ValueError):
+        raise RevalidationBlocked("request-provenance-unverified") from None
+    if not candidates:
+        raise RevalidationBlocked("request-provenance-unverified")
+    newest = max(candidates, key=lambda item: (item.created_at, item.comment_id))
+    return newest.comment_id == event["comment"]["id"]
+
+
+def _verify_current_target(pr, token, *, number, sha, issue):
+    """Reacquire mutable PR identity after polling; never use old head state."""
+    current = api("GET", f"/pulls/{number}", token)
+    if not isinstance(current, dict) or current.get("number") != number:
+        raise RevalidationBlocked("pr-state-unavailable")
+    if current.get("state") != "open":
+        raise RevalidationBlocked("pr-state-unavailable")
+    current_head = current.get("head")
+    previous_head = pr.get("head")
+    if not isinstance(current_head, dict) or not isinstance(previous_head, dict):
+        raise RevalidationBlocked("pr-head-unavailable")
+    repo = current_head.get("repo")
+    if not isinstance(repo, dict) or repo.get("full_name") != REPO:
+        raise RevalidationBlocked("pr-head-unavailable")
+    if current_head.get("sha") != sha or current_head.get("ref") != previous_head.get("ref"):
+        raise RevalidationBlocked("target-head-mismatch")
+    try:
+        previous_parent = _pr_parent_issue(pr, number)
+        current_parent = _pr_parent_issue(current, number)
+    except (TypeError, ValueError):
+        raise RevalidationBlocked("pr-linkage-unverified") from None
+    if previous_parent != current_parent or (issue != number and current_parent != issue):
+        raise RevalidationBlocked("pr-linkage-unverified")
+    return current
+
+
 def _parse_time(value):
     if not isinstance(value, str) or not value.endswith("Z"):
         return None
@@ -343,11 +428,12 @@ def evaluate(event, token, *, postback_complete=False):
     if run_id is None:
         raise RevalidationBlocked("gate-run-missing")
     if postback_complete:
-        # Wait only for the already verified exact-head gate run. The first
-        # read is immediate; at most twelve further reads are allowed.
+        # Wait only for this verified exact-head run. Its full-suite job can
+        # validly take 30 minutes plus setup; the finite window below covers
+        # that bound, rather than mistaking an in-flight suite for failure.
         # No rerun is posted while the gate remains active.
         first_attempt = None
-        for poll_index in range(13):
+        for poll_index in range(MAX_GATE_POLL_READS):
             run = api("GET", f"/actions/runs/{run_id}", token)
             if (not isinstance(run, dict) or type(run.get("id")) is not int
                     or run["id"] != run_id
@@ -368,9 +454,9 @@ def evaluate(event, token, *, postback_complete=False):
                 break
             if state not in {"queued", "in_progress", "waiting", "pending", "requested"}:
                 raise RevalidationBlocked("gate-run-invalid")
-            if poll_index == 12:
+            if poll_index == MAX_GATE_POLL_READS - 1:
                 raise RevalidationBlocked("gate-run-in-progress")
-            time.sleep(5)
+            time.sleep(GATE_POLL_INTERVAL_SECONDS)
         else:
             raise RevalidationBlocked("gate-run-in-progress")
         # Receipt-correlated idempotency on the START of the latest gate
@@ -388,6 +474,11 @@ def evaluate(event, token, *, postback_complete=False):
             raise RevalidationBlocked("gate-run-invalid")
         if started_at > receipt_at:
             return {"disposition": "not-applicable", "reason_code": "already-rerun", "run_ids": []}
+        # Polling may span another owner request, a PR edit or a new head.
+        # Reacquire those mutable facts immediately before the one POST.
+        current = _verify_current_target(pr, token, number=number, sha=sha, issue=event["issue"]["number"])
+        if not _request_is_still_latest(event, token, current):
+            return {"disposition": "not-applicable", "reason_code": "request-superseded", "run_ids": []}
     api("POST", f"/actions/runs/{run_id}/rerun", token)
     return {"disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [run_id]}
 

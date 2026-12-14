@@ -300,16 +300,79 @@ def test_B07_unverifiable_later_attempt_publishes_nothing(tmp_path):
     assert posts == []
 
 
-def test_B08_no_revalidation_between_decision_and_publication(tmp_path):
-    """LIMITATION (TOCTOU): main() publishes from the decide-time snapshot;
-    it performs no second provider read between decide() and the POST, so a
-    PR/attempt change inside that window is not re-checked before minting."""
+def test_B08_rechecks_pr_and_attempt_before_publication(tmp_path):
+    """A pilot status is not minted solely from the decide-time snapshot."""
     fake = FakeApi()
     code, out, posts, log = run_main(tmp_path, fake)
     assert code == 0 and out["state"] == "success" and len(posts) == 1
     post_index = next(i for i, e in enumerate(log) if e[0] == "post")
+    pr_reads = [i for i, e in enumerate(log)
+                if e == ("api", f"repos/{REPO}/pulls/42")]
+    attempt_reads = [i for i, e in enumerate(log)
+                     if e[0] == "api" and "/actions/workflows/" in e[1]]
+    assert len(pr_reads) == len(attempt_reads) == 2
+    assert pr_reads[0] < attempt_reads[0] < pr_reads[1] < attempt_reads[1] < post_index
     assert all(e[0] == "api" for e in log[:post_index])
     assert not any(e[0] == "api" for e in log[post_index + 1:])
+
+
+def test_B10_pr_head_moves_after_decision_no_status_is_published(tmp_path):
+    """A real head movement on the final provider read must abstain."""
+    class HeadMoves(FakeApi):
+        pr_reads = 0
+
+        def __call__(self, endpoint):
+            if endpoint == f"repos/{REPO}/pulls/42":
+                self.pr_reads += 1
+                if self.pr_reads == 2:
+                    self.current = pr(head={
+                        "sha": SHA2, "ref": "fix/ci",
+                        "repo": {"full_name": REPO},
+                    })
+            return super().__call__(endpoint)
+
+    fake = HeadMoves()
+    code, out, posts, _ = run_main(tmp_path, fake)
+    assert fake.pr_reads == 2
+    assert code == 0 and out["state"] is None and posts == []
+
+
+def test_B11_new_source_attempt_after_decision_no_status_is_published(tmp_path):
+    """The exact run attempt can be superseded after initial verification."""
+    class AttemptMoves(FakeApi):
+        run_reads = 0
+
+        def __call__(self, endpoint):
+            if "/actions/workflows/" in endpoint:
+                self.run_reads += 1
+                if self.run_reads == 2:
+                    self.runs_pages = [[run_record(
+                        run_id=RUN_ID + 1, attempt=1,
+                        created_at="2026-11-08T20:10:00Z")]]
+            return super().__call__(endpoint)
+
+    fake = AttemptMoves()
+    code, out, posts, _ = run_main(tmp_path, fake)
+    assert fake.run_reads == 2
+    assert code == 0 and out["state"] is None and posts == []
+
+
+def test_B12_provider_failure_during_final_recheck_abstains(tmp_path):
+    """A broken final provider read is never permission to mint a green status."""
+    class FinalReadFails(FakeApi):
+        run_reads = 0
+
+        def __call__(self, endpoint):
+            if "/actions/workflows/" in endpoint:
+                self.run_reads += 1
+                if self.run_reads == 2:
+                    raise RuntimeError("provider down")
+            return super().__call__(endpoint)
+
+    fake = FinalReadFails()
+    code, out, posts, _ = run_main(tmp_path, fake)
+    assert fake.run_reads == 2
+    assert code == 0 and out["state"] is None and posts == []
 
 
 # ---------------------------------------------------------------------------

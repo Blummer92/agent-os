@@ -153,7 +153,7 @@ def plan_refresh(event, *, default_branch, transport):
 def main() -> int:
     if sys.argv[1:]:
         return 2
-    if os.getenv("GITHUB_EVENT_NAME") != "pull_request_target" or os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
+    if os.getenv("GITHUB_EVENT_NAME") != "pull_request" or os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
         print(json.dumps(RefreshPlan("event-not-applicable").summary()))
         return 0
     try:

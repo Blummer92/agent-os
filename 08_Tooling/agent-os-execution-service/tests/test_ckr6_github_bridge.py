@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 import re
 import tomllib
 from pathlib import Path
@@ -1418,10 +1419,16 @@ def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, sc
     )
     legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
     assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
-    assert '"request_comment_id"' not in card and "PRIVATE_TEST_GUIDANCE" not in card
+    assert "PRIVATE_TEST_GUIDANCE" not in card
+    if scenario != "no-pr":
+        assert '"request_comment_id"' not in card
     assert "**Independent QA:** Not verified" in card
     if scenario == "match":
         assert native_calls == [(text.decode(), path, blob)]
+        assert evidence.projection_is_current(request, envelope, projection, github)
+        assert not evidence.projection_is_current(
+            request, envelope, {**projection, "head": "c" * 40}, github,
+        )
         assert f"/blob/{head}/{path}#L1-L2" in card
         assert f"/blob/{head}/{path}#L2" in card
         assert "[Code line 2]" in card
@@ -1551,7 +1558,7 @@ def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
     assert not zero_read.get("env", {}).get("AGENT_OS_CKR6_RESULT_CARD")
     assert "evidence=()" in read["run"]
     assert 'if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then' in read["run"]
-    assert ' "${evidence[@]}"' in read["run"]
+    assert ' "${evidence[@]+"${evidence[@]}"}"' in read["run"]
 
 def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret_free():
     """#4310: validate native installer isolation and opted-in read-only evidence."""
@@ -1582,7 +1589,7 @@ def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret
     assert read["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
     assert read["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
     assert read["run"].count('evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")') == 1
-    assert read["run"].count(' "${evidence[@]}"') == 1
+    assert read["run"].count(' "${evidence[@]+"${evidence[@]}"}"') == 1
     assert postback["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
     assert '--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json"' in postback["run"]
 
@@ -1869,3 +1876,246 @@ def test_card_rendering_failure_preserves_exact_legacy_receipt(monkeypatch):
     assert bridge.serialize_ckr6_result_comment(
         value, request_comment_id=777, presentation_card=True,
     ) == old
+
+
+def _4332_source_payload():
+    return _result(
+        status="sufficient", operation="issue-start", issue_number=4332,
+        selected_lesson_ids=["LL-69"],
+        selected_lessons=[{
+            "lesson_id": "LL-69",
+            "source_revision": "2026-11-20T10:00:00.000Z",
+            "guidance_sha256": "a" * 64,
+        }],
+    )
+
+
+def _4332_sealed_source(result=None):
+    from agent_os_execution_service.ckr6_card_evidence import seal_source_projection
+    result = _4332_source_payload() if result is None else result
+    return seal_source_projection({
+        "issue": 4332, "request": 777,
+        "sources": {"LL-69": ["https://www.notion.so/" + "a" * 32]},
+        "readback": {"LL-69": "verified"},
+    }, {**result, "request_comment_id": 777}, "test-only-token")
+
+
+def test_4332_source_only_v5_roundtrip_preserves_legacy_v4_and_bare_receipts():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    payload = {**result, "request_comment_id": 777}
+    assert evidence.verify_source_projection(source, payload, "test-only-token")
+    assert not evidence.verify_source_projection(source, payload, "wrong-token")
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+        card_projection=source,
+    )
+    assert "card-data:v5 " in card
+    assert "[Lesson LL-69 · Notion]" in card
+    assert "No PR/head or changed-code match was verified" in card
+    assert "**Current change:**" not in card
+    assert bridge.parse_ckr6_result_comment(card) == payload
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    assert bridge.parse_ckr6_result_comment(legacy) == payload
+    v4 = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert "card-data:v4 " in v4
+    assert "**Lesson source:**" not in v4
+    assert bridge.parse_ckr6_result_comment(v4) == payload
+    # A changed visible label must fail canonical rendering verification.
+    label_changed = card.replace("Lesson LL-69 · Notion", "Lesson LL-69 · APPROVED")
+    assert label_changed != card
+    with pytest.raises(ValueError, match="does not match its canonical payload"):
+        bridge.parse_ckr6_result_comment(label_changed)
+
+    # Changing the presentation schema version must not silently reinterpret
+    # a v5 source-only projection as the historical v4 schema.
+    version_changed = card.replace("card-data:v5 ", "card-data:v4 ")
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(version_changed)
+    # Swapping evidence between versions must not reinterpret its authority.
+    v4_projection = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+    )
+    assert "card-data:v4 " in v4_projection
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(
+            v4_projection.replace("card-data:v4 ", "card-data:v5 ")
+        )
+
+
+@pytest.mark.parametrize("change", [
+    {"pr": 4333}, {"anchors": []}, {"head": "a" * 40},
+    {"request": 778}, {"issue": 4333},
+    {"sources": {"LL-69": ["https://evil.example/" + "a" * 32]}},
+    {"sources": {"LL-70": ["https://www.notion.so/" + "a" * 32]}},
+    {"readback": {"LL-69": "read-failed"}},
+    {"readback": {"LL-69": "untrusted"}},
+    {"result_sha256": "0" * 64},
+    {"producer_mac": "0" * 64},
+])
+def test_4332_source_only_rejects_unbound_evidence(change):
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    source.update(change)
+    with (nullcontext() if set(change) == {"producer_mac"} else pytest.raises(ValueError)):
+        evidence.validate_projection(source, {**result, "request_comment_id": 777})
+    assert not evidence.verify_source_projection(
+        source, {**result, "request_comment_id": 777}, "test-only-token"
+    )
+
+
+def test_4332_source_only_rejects_changed_result_and_replay():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    changed = {**result, "selected_lessons": [{
+        **result["selected_lessons"][0], "guidance_sha256": "b" * 64,
+    }]}
+    assert not evidence.verify_source_projection(
+        source, {**changed, "request_comment_id": 777}, "test-only-token"
+    )
+    assert not evidence.verify_source_projection(
+        source, {**result, "request_comment_id": 778}, "test-only-token"
+    )
+
+
+def test_4332_source_only_refuses_pr_thread_and_claimed_head():
+    from types import SimpleNamespace
+    from agent_os_execution_service.ckr6_card_evidence import source_only_allowed
+
+    event = {"issue": {"number": 4332}, "comment": {"id": 777}}
+    envelope = SimpleNamespace(
+        issue_number=4332, target_kind="issue",
+        task_reference="Review lesson relevance for issue 4332",
+    )
+    assert source_only_allowed(event, envelope)
+    assert not source_only_allowed(
+        {**event, "issue": {"number": 4332, "pull_request": {}}},
+        envelope,
+    )
+    assert not source_only_allowed(
+        event, SimpleNamespace(
+            issue_number=4332, target_kind="issue",
+            task_reference="PR #4333 exact head " + "a" * 40,
+        ),
+    )
+
+
+def test_4332_empty_readback_never_claims_verified_sources():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    projection = evidence.seal_source_projection({
+        "issue": 4332, "request": 777, "sources": {},
+        "readback": {"LL-69": "reader-unavailable"},
+    }, {**result, "request_comment_id": 777}, "test-only-token")
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+        card_projection=projection,
+    )
+    assert "reader was unavailable" in card
+    assert "Verified against selected Notion rows" not in card
+    assert "[Lesson LL-69 · Notion]" not in card
+
+
+def test_4332_original_source_requires_one_page_and_a_well_formed_identity():
+    from agent_os_execution_service.ckr6_card_evidence import _original_notion_link
+
+    page = {"object": "page", "id": "01234567-89ab-cdef-0123-456789abcdef",
+            "url": "https://www.notion.so/Clock-fixture-0123456789ABCDEF0123456789ABCDEF"}
+    assert _original_notion_link((page,)) == "https://www.notion.so/0123456789abcdef0123456789abcdef"
+    for rows in (None, [], [page, page], [{**page, "object": "database"}],
+                 [{**page, "id": "0123456789abcdef-0123456789abcdef"}]):
+        assert _original_notion_link(rows) is None
+
+
+@pytest.mark.parametrize(("observed", "expected"), [
+    ("matches", "verified"),
+    ("changed-revision", "revision-mismatch"),
+    ("no-url", "url-unavailable"),
+])
+def test_4332_issue_source_is_read_built_and_bound_to_one_request(observed, expected):
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    from ckr_v2_fixtures import notion_page, notion_row
+
+    repo = "Blummer92/agent-os"
+    request = event(payload(issue_number=4332, task_reference="Review the clock fixture."),
+                    issue={"number": 4332})
+    request["comment"]["id"] = 777
+    envelope = bridge.envelope_from_event(request, expected_repository=repo, allowed_actor="Blummer92")
+    next_time, guardrail = "Check the fixture clock", "Keep request identity intact"
+    row = notion_row(69, title="Clock fixture", next_time=next_time, guardrail=guardrail)
+    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
+    link = "https://www.notion.so/0123456789abcdef0123456789abcdef"
+    if observed != "no-url":
+        row["url"] = link
+    else:
+        row.pop("url", None)
+    revision = row["last_edited_time"]
+    result = _4332_source_payload()
+    result["selected_lessons"][0].update(
+        source_revision=revision,
+        guidance_sha256=guidance_digest("LL-69", revision, next_time, guardrail),
+    )
+    if observed == "changed-revision":
+        row["last_edited_time"] = "2026-11-21T10:00:00.000Z"
+        assert row["last_edited_time"] != revision
+    projection = evidence.build_projection(
+        request, envelope, bridge._request(envelope), result, None, lambda _: notion_page(row),
+    )
+    assert projection["readback"] == {"LL-69": expected}
+    assert set(projection) == {"issue", "request", "sources", "readback"}
+    payload_with_request = {**result, "request_comment_id": 777}
+    sealed = evidence.seal_source_projection(projection, payload_with_request, "test-only-token")
+    assert evidence.verify_source_projection(sealed, payload_with_request, "test-only-token")
+    assert not evidence.verify_source_projection(sealed, payload_with_request, "")
+    assert evidence.projection_is_current(request, envelope, sealed, None)
+    next_request = {**request, "comment": {**request["comment"], "id": 778}}
+    assert not evidence.projection_is_current(next_request, envelope, sealed, None)
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True, card_projection=sealed,
+    )
+    assert "[Issue #4332](https://github.com/Blummer92/agent-os/issues/4332)" in card
+    assert (link in card) is (expected == "verified")
+    assert bridge.parse_ckr6_result_comment(card) == payload_with_request
+
+
+def test_4332_signer_distinguishes_two_valid_source_observations():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    payload_with_request = {**result, "request_comment_id": 777}
+    verified = _4332_sealed_source(result)
+    unavailable = evidence.seal_source_projection({
+        "issue": 4332, "request": 777, "sources": {},
+        "readback": {"LL-69": "reader-unavailable"},
+    }, payload_with_request, "test-only-token")
+    assert verified["result_sha256"] == unavailable["result_sha256"]
+    assert verified["producer_mac"] != unavailable["producer_mac"]
+    assert evidence.verify_source_projection(verified, payload_with_request, "test-only-token")
+    assert evidence.verify_source_projection(unavailable, payload_with_request, "test-only-token")
+
+
+@pytest.mark.parametrize("codes", [None, ["not-a-reviewed-reason"]])
+def test_4332_card_has_a_truthful_fallback_for_unknown_selection_reasons(codes):
+    result = _4332_source_payload()
+    result["selected_lessons"][0]["selection_reason_codes"] = codes
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert "**Why selected:** CKR6 selected this lesson, but did not include a displayable reason." in card
+
+
+def test_4332_card_keeps_distinct_reviewed_explanations_in_order():
+    result = _4332_source_payload()
+    result["selected_lessons"][0]["selection_reason_codes"] = [
+        "target-path-match", "not-a-reviewed-reason", "exact-library-match", "target-path-match",
+    ]
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert ("**Why selected:** A task file path matched the lesson's documented area; "
+            "The requested library matched this lesson.") in card
+    assert "not-a-reviewed-reason" not in card

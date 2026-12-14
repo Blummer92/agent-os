@@ -509,6 +509,20 @@ def main(argv: list[str] | None = None) -> int:
         event, args.repository,
         protected_completion=read_protected_completion if args.protected_ckr6_shadow else None,
     )
+    if args.publish and outcome["state"] in ("success", "pending", "failure", "error"):
+        # Provider records are not transactional. Narrow the time-of-check gap
+        # by reacquiring the exact Ready PR and latest run attempt immediately
+        # before the status write. Never publish even a red/pending verdict from
+        # an attempt that is no longer authoritative for this PR head.
+        source = event["workflow_run"]
+        try:
+            current_pr = lookup_pr(args.repository, source["head_sha"], source["head_branch"])
+            current_attempt = latest_attempt(args.repository, source["workflow_id"], source["head_sha"])
+            if current_pr is None or current_attempt != (source["id"], source["run_attempt"]):
+                outcome = result(None, "Head or source attempt changed before status publication")
+        except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError,
+                TypeError, KeyError, OSError):
+            outcome = result(None, "Provider recheck unavailable: no status published")
     safe = {"state": outcome["state"], "context": outcome["context"], "description": outcome["description"]}
     print(json.dumps(safe, sort_keys=True))
     if args.publish and outcome["state"] in ("success", "pending", "failure", "error"):

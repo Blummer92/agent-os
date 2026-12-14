@@ -29,6 +29,7 @@ from agent_memory_context_manager.lesson_activation_bridge import (
     _LESSON_ID_PROPERTY,
     _TITLE_PROPERTY,
     _rich_text_or_unique_id,
+    _read_text_segments,
     _select_name,
     _title_text,
     build_known_reference_query,
@@ -53,6 +54,16 @@ _UTC_REVISION = re.compile(
 _HTTP_FAILURE_RE = re.compile(r"^Notion API returned HTTP ([1-5][0-9]{2}):")
 
 
+_NOTION_READER_FAILURE_CODES = frozenset({
+    # Codes already issued by _read_notion_output; never trust arbitrary
+    # LessonReadUnavailableError arguments as public diagnostic data.
+    "notion-malformed-pagination", "notion-malformed-response",
+    "notion-malformed-output", "notion-adapter-contract-error",
+    "notion-timeout", "notion-connection-error", "notion-read-failure",
+    "lesson-read-runtime-error", "notion-response-byte-budget-exceeded",
+    "notion-snapshot-incomplete",
+})
+
 class LessonReadUnavailableError(RuntimeError):
     """The existing read-only Notion surface could not return lesson rows.
 
@@ -68,6 +79,10 @@ def _notion_failure_code(message: object, fallback: str) -> str:
     match = _HTTP_FAILURE_RE.match(message)
     if match:
         return f"notion-http-{match.group(1)}"
+    if message == "Notion API response exceeded byte budget":
+        return "notion-response-byte-budget-exceeded"
+    if message == "Notion API snapshot response is incomplete":
+        return "notion-snapshot-incomplete"
     if message.startswith("Notion API connection error:"):
         return "notion-connection-error"
     if message.startswith("Notion API request timed out:"):
@@ -78,7 +93,8 @@ def _notion_failure_code(message: object, fallback: str) -> str:
     ):
         return "notion-malformed-pagination"
     if (
-        message.startswith("Notion API returned invalid JSON:")
+        message == "Notion API returned invalid JSON"
+        or message.startswith("Notion API returned invalid JSON:")
         or message.startswith("Notion API returned a non-object JSON payload")
         or message.startswith("Notion API returned a malformed response")
         or message.startswith("Notion API response is missing required")
@@ -394,6 +410,94 @@ def bind_selected_lesson_row_reader(execute_read: ReadExecutor) -> SelectedLesso
 
 
 
+
+def _duplicate_review_status(prop: Any) -> tuple[bool, str | None]:
+    """Return ``(usable, name)`` for the Status of an existing lesson.
+
+    A known Status option is usable. So is a well-formed *unset* select
+    (``{"type": "select", "select": null}``): the canonical writer treats an
+    existing page with no Status as a valid dormant state, and activation
+    already skips it. Duplicate screening must still compare against it, or a
+    copy of a dormant lesson could never be detected. Anything else (a missing
+    property, another type, an unknown option or a malformed value) stays
+    unusable so it can never become catalogue evidence.
+    """
+    from agent_memory_context_manager.lesson_activation_bridge import _STATUS_VOCABULARY
+
+    if (isinstance(prop, Mapping) and prop.get("type") == "select"
+            and "select" in prop and prop["select"] is None):
+        return True, None
+    name = _select_name(prop)
+    return name in _STATUS_VOCABULARY, name
+
+
+def _duplicate_review_title(prop: Any) -> str | None:
+    """Read a historical title at the trusted comparison bound, not the 512-char activation bound.
+
+    Reuse the canonical bounded rich-text segment parser; never truncate a
+    title or widen selected-lesson activation and caller-supplied input limits.
+    """
+    from .lesson_publication_review import MAX_FIELD_CHARS
+
+    if not isinstance(prop, Mapping) or prop.get("type") != "title":
+        return None
+    title = _read_text_segments(prop.get("title"))
+    return title if title is not None and len(title) <= MAX_FIELD_CHARS else None
+
+
+def _duplicate_review_summary(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Parse only the evidence needed to compare an existing lesson for duplication.
+
+    Activation eligibility and duplicate screening are different contracts:
+    an old lesson with a missing Area, Learning Type, Applies To, Surface Before
+    Work or Supporting Cases field may still be a prior duplicate. Reuse the
+    canonical Notion field parsers instead of demanding activation eligibility.
+
+    Identity, revision, status, title and BOTH guidance fields remain
+    mandatory. Status may be a known option or a well-formed unset select (a
+    dormant lesson, never archived). A malformed comparison field must never
+    be treated as an absent lesson or as proof of novelty.
+    """
+    from agent_memory_context_manager.lesson_activation_bridge import (
+        _guidance_text, _github_source_link, _supporting_source_links,
+    )
+    from .lesson_publication_review import LESSON_ID, REVISION, MAX_FIELD_CHARS
+
+    props = row.get("properties")
+    if not isinstance(props, Mapping):
+        return None
+    identity = _rich_text_or_unique_id(props.get(_LESSON_ID_PROPERTY))
+    revision = row.get("last_edited_time")
+    title = _duplicate_review_title(props.get(_TITLE_PROPERTY))
+    status_usable, status = _duplicate_review_status(props.get("Status"))
+    next_time, next_state = _guidance_text(props.get("What To Do Next Time"))
+    guardrail, guardrail_state = _guidance_text(props.get("Guardrail"))
+    if (
+        type(identity) is not str or LESSON_ID.fullmatch(identity) is None
+        or type(revision) is not str or REVISION.fullmatch(revision) is None
+        or type(title) is not str or not title.strip()
+        or not status_usable
+        or next_state != "ok" or guardrail_state != "ok"
+        or type(next_time) is not str or type(guardrail) is not str
+        or any(len(value) > MAX_FIELD_CHARS for value in (title, next_time, guardrail))
+    ):
+        return None
+
+    primary = _github_source_link(props.get("Source Link"))
+    supporting, _dropped = _supporting_source_links(
+        props.get("Supporting Source Links"), primary,
+    )
+    return {
+        "lesson_id": identity,
+        "source_revision": revision,
+        "title": title,
+        "what_to_do_next_time": next_time,
+        "guardrail": guardrail,
+        "canonical_github_refs": list((primary,) + supporting) if primary else [],
+        "archived": status == "Archived note",
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class BoundedExistingLessonCatalogue:
     """Host-only, read-only catalogue evidence for CKR5 duplicate review.
@@ -409,59 +513,90 @@ class BoundedExistingLessonCatalogue:
             raise TypeError("canonical catalogue requires bound read executor")
 
     def __call__(self) -> tuple[list[dict[str, Any]], bool]:
-        from agent_memory_context_manager.lesson_activation_bridge import _plain_text, normalize_lesson_row
-        from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
-        from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS
+        """Preserve the original two-field trusted-catalogue callback contract."""
+        rows, complete, _reason = self.inspect()
+        return rows, complete
+
+    def inspect(self) -> tuple[list[dict[str, Any]], bool, str]:
+        """Return bounded, content-free diagnostic evidence alongside the verdict.
+
+        Never expose provider messages, row contents, cursors, IDs or offsets.
+        A diagnostic must never turn an incomplete scan into a complete one.
+        """
+        from .lesson_publication_review import MAX_TRUSTED_EXISTING_LESSONS, MAX_FIELD_CHARS
 
         try:
-            # Use the canonical pagination loop; short pages can still carry a cursor.
+            # Keep the single canonical paginated CKR11 read and its safety bounds.
             raw = self._execute_read({
                 "page_size": 100, "max_pages": 20, "max_results": MAX_TRUSTED_EXISTING_LESSONS,
             })
-            rows = _complete_lesson_rows(raw, max_results=MAX_TRUSTED_EXISTING_LESSONS)
-            if rows is None:
-                return [], False
+            if not isinstance(raw, Mapping) or type(raw.get("results")) is not list:
+                return [], False, "catalogue-response-malformed"
+            if len(raw["results"]) > MAX_TRUSTED_EXISTING_LESSONS:
+                return [], False, "catalogue-result-budget-exceeded"
+            if raw.get("has_more") is True:
+                if not isinstance(raw.get("next_cursor"), str) or not raw["next_cursor"]:
+                    return [], False, "catalogue-pagination-malformed"
+                return [], False, "catalogue-pagination-incomplete"
+            if _complete_lesson_rows(raw, max_results=MAX_TRUSTED_EXISTING_LESSONS) is None:
+                return [], False, "catalogue-pagination-malformed"
+
             output = []
             seen = set()
-            for row in rows:
-                # Duplicate screening must see physically archived pages too.
-                # Otherwise an old lesson could be mistaken for a new idea.
+            for row in raw["results"]:
+                # Physically archived records still enter the duplicate scan.
                 if (not isinstance(row, Mapping) or row.get("object") != "page"
-                        or type(row.get("archived", False)) is not bool
-                        or type(row.get("is_archived", False)) is not bool
-                        or row.get("in_trash", False) is not False):
-                    return [], False
-                lesson = normalize_lesson_row(row)
-                if (type(lesson) is not LessonRecordEvidence
-                        or lesson.lesson_id in seen):
-                    return [], False
-                seen.add(lesson.lesson_id)
-                # Content status 'Archived note' is not a deleted Notion page.
-                # It must reach duplicate review rather than appearing active.
-                props = row.get("properties", {})
+                        or ("archived" in row and type(row["archived"]) is not bool)
+                        or ("is_archived" in row and type(row["is_archived"]) is not bool)):
+                    return [], False, "catalogue-row-malformed"
+                if row.get("in_trash", False) is not False:
+                    return [], False, "catalogue-row-trashed"
+                lesson = _duplicate_review_summary(row)
+                if lesson is None:
+                    return [], False, "catalogue-row-unusable"
+                if lesson["lesson_id"] in seen:
+                    return [], False, "catalogue-duplicate-identity"
+                seen.add(lesson["lesson_id"])
+                # _duplicate_review_summary already required the properties mapping.
+                props = row["properties"]
                 cause = None
                 if "Root Cause" in props:
                     root = props["Root Cause"]
                     if not isinstance(root, Mapping) or root.get("type") != "rich_text":
-                        return [], False
-                    cause = _plain_text(root.get("rich_text"))
-                    if cause is None:
-                        return [], False
+                        return [], False, "catalogue-root-cause-malformed"
+                    rich_text = root.get("rich_text")
+                    if rich_text == []:
+                        # Notion represents an intentionally unset optional
+                        # rich-text property with a well-formed empty array.
+                        cause = None
+                    else:
+                        cause = _read_text_segments(rich_text)
+                        if cause is None or len(cause) > MAX_FIELD_CHARS:
+                            return [], False, "catalogue-root-cause-malformed"
                 output.append({
+                    **lesson,
                     "root_cause": cause,
-                    "archived": (lesson.archived or row.get("archived", False)
-                                 or row.get("is_archived", False)),
-                    "lesson_id": lesson.lesson_id,
-                    "source_revision": lesson.source_revision,
-                    "title": lesson.title,
-                    "what_to_do_next_time": lesson.what_to_do_next_time,
-                    "guardrail": lesson.guardrail,
-                    "canonical_github_refs": list(lesson.canonical_github_refs),
+                    # Both provider flags, if present, were type-checked above.
+                    "archived": bool(lesson["archived"] or row.get("archived") is True
+                                     or row.get("is_archived") is True),
                 })
-            return output, True
+            return output, True, "catalogue-complete"
+        except TimeoutError:
+            return [], False, "catalogue-provider-timeout"
+        except ConnectionError:
+            return [], False, "catalogue-provider-connection-error"
+        except LessonReadUnavailableError as exc:
+            # The canonical adapter has already removed provider text. Retain
+            # only its finite known codes, never an arbitrary exception string.
+            code = exc.args[0] if len(exc.args) == 1 else None
+            if type(code) is str and (
+                code in _NOTION_READER_FAILURE_CODES
+                or re.fullmatch(r"notion-http-[1-5][0-9]{2}", code)
+            ):
+                return [], False, code
+            return [], False, "catalogue-provider-unavailable"
         except Exception:
-            # Catalogue failure is NEVER evidence of an empty catalogue.
-            return [], False
+            return [], False, "catalogue-reader-error"
 
 
 def bind_existing_lesson_catalogue(execute_read: ReadExecutor) -> BoundedExistingLessonCatalogue:
@@ -484,3 +619,4 @@ __all__ = [
     "resolve_lesson_read_route",
     "validate_selected_lesson_rows",
 ]
+
