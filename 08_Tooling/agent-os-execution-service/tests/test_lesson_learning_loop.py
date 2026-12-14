@@ -808,3 +808,61 @@ def test_4334_supplied_diagnosis_must_reach_projection_reason_contract():
     assert "root-cause-or-diagnosis-not-supplied" not in with_cause["reason_codes"]
     assert "root-cause-or-diagnosis-not-supplied" in without_cause["reason_codes"]
     assert with_cause["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_stale_refinement_read_must_not_be_reported_as_no_notion_read(monkeypatch):
+    """The receipt gate passes, then the known-ID lesson read discovers a stale revision."""
+    _verified_receipt_route(monkeypatch, [row(revision="2026-10-09T00:00:00.000Z")])
+    result = bridge.execute_envelope(
+        _learning_envelope("lesson-refinement", "refinement", refinement()),
+        retrieval_required=True,
+    )
+    assert result["status"] == "rejected"
+    assert result["reason_codes"] == ["stale-lesson-revision"]
+    assert result["revision_proposal"] is None
+    assert result["notion_read_performed"] is True
+    assert result["substantial_hypothesis_admissible"] is False
+    assert result["mutation_admissible"] is False
+
+
+def test_negative_optional_archive_default_cannot_mark_unarchived_history_archived():
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": REVISION,
+        "title": "Review historical lesson",
+        "what_to_do_next_time": "Verify provider evidence",
+        "guardrail": "Preserve exact provenance",
+    }
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.archived is False
+
+
+def test_negative_diagnosis_loss_must_be_observable_in_review_reason_and_draft():
+    detail = candidate(root_cause_or_diagnosis="An unchecked Notion response caused confusion")
+    result = loop.capture_lesson_candidate(detail)
+    assert result["status"] == "reusable-new"
+    assert "root-cause-or-diagnosis-not-supplied" not in result["reason_codes"]
+    assert result["lesson_proposal"]["catalog_entry_draft"]["properties"]["What Happened"].endswith(
+        "Diagnosis: An unchecked Notion response caused confusion"
+    )
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_review_only_candidate_must_not_lose_canonical_proposal_fields():
+    result = loop.capture_lesson_candidate(candidate())
+    assert result["status"] == "reusable-new"
+    proposal = result["lesson_proposal"]
+    assert proposal is not None
+    assert set(proposal) == {
+        "operation", "lesson_identity", "core_identity", "proposed_recurrence_count",
+        "severity", "canonical_github_refs", "evidence_refs",
+        "surface_before_work_recommendation", "proposed_applicability_hints",
+        "catalog_entry_draft", "catalog_ready", "activation_gaps",
+        "owner_activation_required", "catalog_fields_over_limit",
+        "publication_review", "authority_created", "notion_write_performed",
+        "publication_authorized",
+    }
+    assert proposal["authority_created"] is False
+    assert proposal["notion_write_performed"] is False
+    assert proposal["publication_authorized"] is False
+    assert proposal["owner_activation_required"] == ["Status", "Surface Before Work?"]
