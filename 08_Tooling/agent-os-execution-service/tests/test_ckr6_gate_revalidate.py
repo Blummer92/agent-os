@@ -1298,3 +1298,49 @@ def test_negative_duplicate_result_receipts_fail_closed(monkeypatch):
                         lambda *args, **kwargs: [receipt, second])
     with pytest.raises(r.RevalidationBlocked, match="result-provenance-unverified"):
         r._completed_result_for_owner(event, "token")
+
+
+def test_negative_latest_request_duplicate_across_pages_is_not_authoritative(monkeypatch):
+    """The latest-request guard must use verified IDs, not merely seen text."""
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    })
+    owner_id = event["comment"]["id"]
+    filler = [
+        {"id": owner_id + offset, "user": {"id": 101, "login": "outsider"},
+         "body": "untrusted", "created_at": "2026-11-14T16:00:00Z",
+         "updated_at": "2026-11-14T16:00:00Z"}
+        for offset in range(1, r.COMMENT_PAGE_SIZE)
+    ]
+    first_page = [event["comment"], *filler]
+    reads = []
+    def fake(method, path, token):
+        reads.append((method, path))
+        assert method == "GET"
+        if path == "/issues/3824/comments?per_page=100&page=1":
+            return []
+        if path == "/issues/3418/comments?per_page=100&page=1":
+            return first_page
+        if path == "/issues/3418/comments?per_page=100&page=2":
+            return [filler[-1]]
+        raise AssertionError(path)
+    monkeypatch.setattr(r, "api", fake)
+    with pytest.raises(r.RevalidationBlocked, match="request-provenance-unverified"):
+        r._request_is_still_latest(event, "token", pr(number=3824, body="Part of #3418"))
+    assert len(reads) == 3
+    assert all(method != "POST" for method, _ in reads)
+
+
+def test_negative_parentless_pr_cannot_validate_issue_thread_request(monkeypatch):
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    })
+    monkeypatch.setattr(r, "api", lambda *_: pytest.fail("No read permitted for unverified linkage"))
+    with pytest.raises(r.RevalidationBlocked, match="pr-linkage-unverified"):
+        r._request_is_still_latest(event, "token", pr(number=3824, body="Unrelated change"))
