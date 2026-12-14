@@ -379,6 +379,14 @@ class NotionReadOnlyAdapter(TaskAdapter):
                 )
             results.extend(page_results)
             if not has_more:
+                # A terminal response with a continuation cursor is not a
+                # complete provider snapshot, even when the caller is at
+                # its local page/result budget.
+                if last.get("next_cursor") is not None:
+                    raise NotionReadOnlyAdapterError(
+                        "Notion API pagination metadata is malformed: "
+                        "terminal page has unexpected next_cursor"
+                    )
                 break
             # Validate provider continuation evidence even when the result
             # budget or page limit stops this scan. An invalid or repeated
