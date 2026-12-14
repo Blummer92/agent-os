@@ -47,11 +47,11 @@ jobs:
           echo "EVIDENCE=$RUNNER_TEMP/ckr6-4344-$LANE-evidence" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/ckr6-4344-$LANE-evidence"
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          # The campaign workflow is the only additional file, so results
-          # remain comparable to the previously green behavioral source.
+          # Reuse pinned production behavior but allow regression tests to grow
+          # in response to classified mutation survivors. The test inventory
+          # and exact checkout are captured in both campaign artifacts.
           git diff --exit-code "$PINNED_BEHAVIOR_HEAD" "$EXPECTED_HEAD" -- \
-            "$SERVICE/src/agent_os_execution_service/ckr6_gate_revalidate.py" \
-            "$SERVICE/tests/test_ckr6_gate_revalidate.py"
+            "$SERVICE/src/agent_os_execution_service/ckr6_gate_revalidate.py"
           python -m pip install "pytest>=8,<10" "mutmut==3.10.0" \
             -e 08_Tooling/reusable-capability-registry \
             -e 08_Tooling/agent-memory-context-manager \
