@@ -37,6 +37,12 @@ _NOTION_PAGE_URL = re.compile(
     r"https://(?:www\.)?notion\.so/(?:[A-Za-z0-9_-]{1,100}/)?"
     r"(?:[A-Za-z0-9_-]{1,100}-)?([0-9a-fA-F]{32})"
 )
+# Notion switched its API page.url to app.notion.com/p/<id> in June 2026.
+# Do not trust the domain alone: the page ID must still match the selected row.
+_NOTION_APP_PAGE_URL = re.compile(
+    r"https://app\.notion\.com/p/(?:[A-Za-z0-9_-]{1,100}-)?"
+    r"([0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+)
 _NOTION_PAGE_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32}")
 _ISSUE_TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _ISSUE_FILE = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
@@ -181,10 +187,12 @@ def _original_notion_link(rows: object) -> str | None:
     page_id, url = row.get("id"), row.get("url")
     if type(page_id) is not str or _NOTION_PAGE_ID.fullmatch(page_id) is None or type(url) is not str:
         return None
-    match = _NOTION_PAGE_URL.fullmatch(url)
-    if match is None or match.group(1).lower() != page_id.replace("-", "").lower():
+    match = _NOTION_PAGE_URL.fullmatch(url) or _NOTION_APP_PAGE_URL.fullmatch(url)
+    if match is None or match.group(1).replace("-", "").lower() != page_id.replace("-", "").lower():
         return None
-    return f"https://www.notion.so/{match.group(1).lower()}"
+    # Retain the allowlisted historical card URL: Notion still redirects it.
+    # No unverified provider URL or extra query fragment reaches the card.
+    return f"https://www.notion.so/{page_id.replace('-', '').lower()}"
 
 
 def _added_lines(patch: object) -> frozenset[int]:
