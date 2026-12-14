@@ -733,3 +733,19 @@ def test_timestamp_verification_does_not_silently_carry_human_approval() -> None
         planning_binding=rebuilt.proposal_stage_result.planning_binding,
     )
     assert applicability.status == "stale"
+
+
+def test_timestamp_refresh_rejects_unexpected_current_identity_even_with_candidate() -> None:
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    current = dict(rebuilt.packet.stage_identities)
+    current["approval-decision"] = "unexpected-approval-decision"
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT

@@ -237,6 +237,14 @@ def _verified_timestamp_only_refresh(
         candidate_context is None
         or dict(expected_identities) != dict(approved_packet.stage_identities)
         or observed_at != repository_observation.observed_at
+        # The canonical APPROVAL_READY packet emits six stage IDs; two known
+        # production readers emit the five-field projection instead. Unknown
+        # or additional current identities cannot be silently ignored.
+        or set(current_identities)
+        not in (
+            _APPROVAL_PROJECTION_IDENTITY_NAMES,
+            _APPROVAL_PROJECTION_IDENTITY_NAMES | {"approval-candidate"},
+        )
         or any(
             expected_identities.get(name) != current_identities.get(name)
             for name in ("source", "issueplan", "planning-handoff")
