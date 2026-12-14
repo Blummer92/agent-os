@@ -1012,3 +1012,22 @@ def test_freshness_accepts_a_verified_definition_modified_at_first_line(monkeypa
     stale = deepcopy(projection)
     stale["anchors"][0]["changed_line"] = 41
     assert not evidence.projection_is_current({}, envelope, stale, object())
+
+
+@pytest.mark.parametrize("flags", [
+    {"archived": True}, {"in_trash": True},
+    {"archived": 1}, {"in_trash": 1},
+    {"archived": None}, {"in_trash": None},
+])
+def test_original_notion_link_never_links_inactive_or_malformed_page_state(flags):
+    """The source link helper fails closed even when called outside CKR11."""
+    row = {"object": "page", "id": "c" * 32, "url": NOTION, **flags}
+    assert evidence._original_notion_link((row,)) is None
+
+
+def test_original_notion_link_accepts_explicit_active_page_flags():
+    row = {
+        "object": "page", "id": "c" * 32, "url": NOTION,
+        "archived": False, "in_trash": False,
+    }
+    assert evidence._original_notion_link([row]) == NOTION
