@@ -374,10 +374,13 @@ def _verify_current_target(pr, token, *, number, sha, issue):
     if current_head.get("sha") != sha or current_head.get("ref") != previous_head.get("ref"):
         raise RevalidationBlocked("target-head-mismatch")
     try:
-        if issue != number and _linked_issue_from_pr_body(current.get("body")) != issue:
-            raise RevalidationBlocked("pr-linkage-unverified")
+        previous_parent = _linked_issue_from_pr_body(pr.get("body"))
+        current_parent = _linked_issue_from_pr_body(current.get("body"))
     except (TypeError, ValueError):
         raise RevalidationBlocked("pr-linkage-unverified") from None
+    if previous_parent != current_parent or (issue != number and current_parent != issue):
+        raise RevalidationBlocked("pr-linkage-unverified")
+    return current
 
 
 def _parse_time(value):
@@ -474,8 +477,8 @@ def evaluate(event, token, *, postback_complete=False):
             return {"disposition": "not-applicable", "reason_code": "already-rerun", "run_ids": []}
         # Polling may span another owner request, a PR edit or a new head.
         # Reacquire those mutable facts immediately before the one POST.
-        _verify_current_target(pr, token, number=number, sha=sha, issue=event["issue"]["number"])
-        if not _request_is_still_latest(event, token, pr):
+        current = _verify_current_target(pr, token, number=number, sha=sha, issue=event["issue"]["number"])
+        if not _request_is_still_latest(event, token, current):
             return {"disposition": "not-applicable", "reason_code": "request-superseded", "run_ids": []}
     api("POST", f"/actions/runs/{run_id}/rerun", token)
     return {"disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [run_id]}
