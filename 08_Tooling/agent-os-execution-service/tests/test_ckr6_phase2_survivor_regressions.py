@@ -1146,3 +1146,83 @@ def test_source_only_missing_normalized_row_continues_to_next_selection(monkeypa
         evidence.seal_source_projection(output, result, "bounded-test-token"),
         result, "bounded-test-token",
     )
+
+
+@pytest.mark.parametrize(("selected_ids", "selected_rows", "readback"), [
+    ([42], [{"lesson_id": 42}], {42: "verified"}),
+    (["LL-53"], [42], {"LL-53": "verified"}),
+])
+def test_source_only_malformed_selected_entries_raise_valueerror_not_attributeerror(
+    selected_ids, selected_rows, readback,
+):
+    """Invalid selected identities and nonmapping rows fail closed deterministically.
+
+    Distinguishes real OR short-circuit behavior from mutation allowing
+    the regular-expression parser or .get() on an invalid selected row.
+    """
+    payload = _result()
+    payload["selected_lesson_ids"] = selected_ids
+    payload["selected_lessons"] = selected_rows
+    value = {
+        "issue": 4308,
+        "request": 777,
+        "sources": {},
+        "readback": readback,
+        "result_sha256": evidence._result_identity_hash(payload),
+        "producer_mac": "0" * 64,
+    }
+    with pytest.raises(ValueError):
+        evidence.validate_projection(value, payload)
+    assert not evidence.verify_source_projection(value, payload, "bounded-test-token")
+
+
+def test_projection_freshness_rejects_invalid_anchor_within_budget(monkeypatch):
+    """An invalid single anchor must fail without reaching the compare reader."""
+    subject = _legacy()
+    monkeypatch.setattr(
+        evidence, "build_issue_scope_projection",
+        lambda event, envelope, github: subject,
+    )
+    monkeypatch.setattr(
+        evidence, "_changed_definitions",
+        lambda *args: pytest.fail("invalid anchor must not trigger GitHub compare"),
+    )
+    projection = {**subject, "anchors": [{"lesson": "LL-53"}]}
+    envelope = SimpleNamespace(repository="Blummer92/agent-os")
+    assert not evidence.projection_is_current({}, envelope, projection, object())
+
+
+def test_projection_source_refs_are_capped_to_two_related_github_links(monkeypatch):
+    """One original Notion URL plus two related refs is the public v5 maximum."""
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: None)
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *args: True)
+    monkeypatch.setattr(
+        evidence, "selection_from_verified_result",
+        lambda result: (SimpleNamespace(lesson_id="LL-53"),),
+    )
+    monkeypatch.setattr(
+        evidence, "bind_selected_lesson_row_reader",
+        lambda reader: lambda lesson_id: [{
+            "object": "page", "id": "c" * 32, "url": NOTION,
+        }],
+    )
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: ())
+    refs = tuple(
+        f"https://github.com/Blummer92/agent-os/issues/{number}"
+        for number in (4190, 4308, 4332)
+    )
+    monkeypatch.setattr(
+        evidence, "validate_selected_lesson_rows",
+        lambda lesson_id, rows: SimpleNamespace(canonical_github_refs=refs),
+    )
+    payload = _result()
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(issue_number=4308),
+        None, payload, object(), object(),
+    )
+    assert projection["readback"] == {"LL-53": "verified"}
+    assert projection["sources"] == {"LL-53": [NOTION, *refs[:2]]}
+    assert refs[2] not in str(projection)
+    sealed = evidence.seal_source_projection(projection, payload, "bounded-test-token")
+    assert evidence.verify_source_projection(sealed, payload, "bounded-test-token")
