@@ -1050,7 +1050,7 @@ def build_projection(
         try:
             rows = fetch(item.lesson_id)
             # Exact selection identity, source revision and guidance digest.
-            (resolved,) = resolve_guidance((item,), lambda _: rows)
+            resolved_rows = resolve_guidance((item,), lambda _: rows)
             lesson = validate_selected_lesson_rows(item.lesson_id, rows)
         except (DeliveryRefused, LessonReadUnavailableError) as exc:
             if subject is not None and not combined_sources:
@@ -1088,8 +1088,9 @@ def build_projection(
         if sources and source_slot_available:
             projection["sources"][item.lesson_id] = sources
         if (original and source_slot_available and "readback" in projection
-                and item.guidance_sha256 in approved_public_guidance):
-            fields = {key: getattr(resolved, key) for key in PUBLIC_GUIDANCE_FIELDS}
+                and item.guidance_sha256 in approved_public_guidance
+                and type(resolved_rows) is tuple and len(resolved_rows) == 1):
+            fields = {key: getattr(resolved_rows[0], key, None) for key in PUBLIC_GUIDANCE_FIELDS}
             if _guidance_fields(fields):
                 projection.setdefault("public_guidance", {})[item.lesson_id] = fields
         if subject is not None and combined_sources and original and source_slot_available and selection_matches:
