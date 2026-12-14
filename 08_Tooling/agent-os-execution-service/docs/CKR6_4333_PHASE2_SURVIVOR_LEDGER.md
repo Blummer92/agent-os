@@ -141,3 +141,24 @@ The individual 104 survivor diffs include four equivalent Python UTF-8 encoding 
 - Obtain public Notion URL disclosure approval prior to enabling the v5 feature. No live Notion write, merge, permission or production flag changes were made.
 
 **Verdict:** Draft / DO NOT MERGE. The 104 survivors are evidence at 8ff714ce only and cannot be represented as closed at newer commits without a full rerun.
+
+## 2026-12-14 — Phase 2 follow-through: source hardening and survivor regression additions
+
+**Last complete downloadable mutation evidence:** run [49187022139](https://github.com/Blummer92/agent-os/actions/runs/49187022139), exact head `8ff714cef8320a1a7889d4f802e16315deb08a98`, 1,215 scoped mutations: 1,111 killed, 104 survived, 0 without tests. The job was later marked cancelled by superseding activity; its baseline, isolated baseline, mutation evaluation, report generation, and artifact upload individually succeeded. These numbers do not describe later commits.
+
+### Subsequent code and test changes
+
+- `8744263c` plus `e3f52358`: canonical Notion source projection helper rejects archived/trashed and malformed page-state flags.
+- `93a79176` plus `698c6215`: bounded links-only producer does not advertise a verified fifth source link that it cannot include; preserve earlier valid links and render a bounded fallback.
+- `db16a57b` plus `5c9ab431`: new safe fixed-diagnostic-copy regression cases and additional v4/v5 source rendering assertions, included in both Linux mutation baselines.
+- `8b136819`: regression cases distinguish (a) invalid selected lesson identities and nonmapping selected rows from unexpected exceptions, (b) invalid anchor freshness checks from unbounded compare attempts, and (c) a Notion URL + exactly two related GitHub references from a forbidden fourth source link.
+
+### Remaining acceptance and governance
+
+- Re-run the **full** scoped campaign at the final exact head; report killed/survived/no-tests by function, and compare exact original mutants with the newer source tree (new generated counts may vary).
+- Do not classify a mutant as fixed solely because it appears in a regression filename or an earlier campaign; require exact mutation replay evidence.
+- Four surviving UTF-8/UTF-8-case mutations are equivalent codec aliases, not behavioral gaps. Other survivors require independent disposition, including exception diagnostics, malformed row/URL validation, source-link rendering, and freshness logic.
+- Preserve legacy v4 card schema and v5 optional source behavior; no Notion publication, feature activation, source credential changes, or merger privileges.
+- Protected CKR6 ownership gate remains `ckr6-request-missing` without an authenticated owner-authored exact-head request and admitting result. Do not bypass it.
+
+**Status:** PR #4333 remains Draft. These additions improve coverage and robustness, but do not establish zero meaningful remaining P1 survivors. Wait for exact-head verification before Ready.
