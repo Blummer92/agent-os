@@ -1823,3 +1823,29 @@ def test_v6_result_card_refuses_ignored_base64_junk_before_canonical_comparison(
         assert malformed != body
         with pytest.raises(ValueError, match=reason):
             bridge.parse_ckr6_result_comment(malformed)
+
+
+
+def test_v6_unavailable_reader_derives_readback_from_exact_selected_result(monkeypatch):
+    """A missing reader cannot substitute a stale or missing selection payload."""
+    result = _result()
+    requested = []
+    monkeypatch.setattr(
+        evidence, "build_issue_scope_projection",
+        lambda *args: deepcopy(_legacy()),
+    )
+
+    def select_exact_result(value):
+        assert value is result
+        requested.append(value)
+        return (SimpleNamespace(lesson_id="LL-53"),)
+
+    monkeypatch.setattr(evidence, "selection_from_verified_result", select_exact_result)
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}}, SimpleNamespace(issue_number=4308),
+        None, result, object(), None, combined_sources=True,
+    )
+    assert requested == [result]
+    assert projection["readback"] == {"LL-53": "reader-unavailable"}
+    assert projection["sources"] == {}
+    assert projection["pr"] == 4308
