@@ -414,8 +414,37 @@ def test_postback_waits_for_existing_gate_to_complete_then_reruns_once(monkeypat
     result = r.evaluate(event, "unused", postback_complete=True)
     assert result["disposition"] == "rerun-requested"
     assert count["n"] == 3
-    assert sleeps == [5, 5]
+    assert sleeps == [r.GATE_POLL_INTERVAL_SECONDS] * 2
     assert [x for x in calls if x[0] == "POST"] == [
+        ("POST", "/actions/runs/88/rerun")
+    ]
+
+
+def test_long_gate_finishes_after_old_sixty_second_window_and_reruns(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    initial = r.api
+    polls = {"count": 0}
+    sleeps = []
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/actions/runs/88"):
+            polls["count"] += 1
+            if polls["count"] <= 7:
+                calls.append((method, path))
+                return {"id": 88, "status": "in_progress", "run_attempt": 1}
+        return initial(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    monkeypatch.setattr(r.time, "sleep", lambda seconds: sleeps.append(seconds))
+    assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
+    assert polls["count"] == 8
+    assert len(sleeps) == 7
+    assert all(seconds == r.GATE_POLL_INTERVAL_SECONDS for seconds in sleeps)
+    assert sum(sleeps) > 60
+    assert [entry for entry in calls if entry[0] == "POST"] == [
         ("POST", "/actions/runs/88/rerun")
     ]
 
@@ -428,8 +457,8 @@ def test_postback_wait_timeout_is_finite_and_posts_nothing(monkeypatch):
     monkeypatch.setattr(r.time, "sleep", lambda seconds: sleeps.append(seconds))
     with pytest.raises(r.RevalidationBlocked, match="gate-run-in-progress"):
         r.evaluate(event, "unused", postback_complete=True)
-    assert len([x for x in calls if x == ("GET", "/actions/runs/88")]) == 13
-    assert sleeps == [5] * 12
+    assert len([x for x in calls if x == ("GET", "/actions/runs/88")]) == r.MAX_GATE_POLL_READS
+    assert sleeps == [r.GATE_POLL_INTERVAL_SECONDS] * (r.MAX_GATE_POLL_READS - 1)
     assert not any(x[0] == "POST" for x in calls)
 
 
@@ -681,11 +710,102 @@ def _postback_fixture(monkeypatch, run_payload, receipt=None):
             return listing
         if path == "/actions/runs/88":
             return run_payload
+        if path == "/issues/3418/comments?per_page=100&page=1" and method == "GET":
+            return [event["comment"]]
         if path == "/actions/runs/88/rerun" and method == "POST":
             return None
         raise AssertionError(path)
     monkeypatch.setattr(r, "api", fake)
     return event, calls
+
+
+def test_old_postback_cannot_rerun_after_new_owner_request(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    from copy import deepcopy
+    newer = deepcopy(event["comment"])
+    newer["id"] = event["comment"]["id"] + 1
+    newer["created_at"] = newer["updated_at"] = "2026-11-14T16:00:01Z"
+    original = r.api
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/issues/3418/comments?per_page=100&page=1"):
+            calls.append((method, path))
+            return [event["comment"], newer]
+        return original(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    assert r.evaluate(event, "unused", postback_complete=True) == {
+        "disposition": "not-applicable", "reason_code": "request-superseded", "run_ids": [],
+    }
+    assert not any(method == "POST" for method, _ in calls)
+
+
+def test_new_request_for_another_pr_does_not_supersede_target(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    from copy import deepcopy
+    newer = deepcopy(event["comment"])
+    newer["id"] = event["comment"]["id"] + 1
+    newer["created_at"] = newer["updated_at"] = "2026-11-14T16:00:01Z"
+    newer["body"] = newer["body"].replace("PR #3824", "PR #3825")
+    original = r.api
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/issues/3418/comments?per_page=100&page=1"):
+            calls.append((method, path))
+            return [event["comment"], newer]
+        return original(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
+    assert [entry for entry in calls if entry[0] == "POST"] == [
+        ("POST", "/actions/runs/88/rerun")
+    ]
+
+
+def test_postback_refuses_pr_head_drift_after_gate_completes(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    original = r.api
+    pr_reads = {"n": 0}
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/pulls/3824"):
+            pr_reads["n"] += 1
+            if pr_reads["n"] == 2:
+                return pr(3824, sha="b" * 40, body="Part of #3418")
+        return original(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    with pytest.raises(r.RevalidationBlocked, match="target-head-mismatch"):
+        r.evaluate(event, "unused", postback_complete=True)
+    assert pr_reads["n"] == 2
+    assert not any(method == "POST" for method, _ in calls)
+
+
+def test_postback_missing_latest_request_population_fails_closed(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    original = r.api
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/issues/3418/comments?per_page=100&page=1"):
+            return []
+        return original(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    with pytest.raises(r.RevalidationBlocked, match="request-provenance-unverified"):
+        r.evaluate(event, "unused", postback_complete=True)
+    assert not any(method == "POST" for method, _ in calls)
 
 
 def test_second_request_same_head_reruns_attempt_two_finished_before_receipt(monkeypatch):
