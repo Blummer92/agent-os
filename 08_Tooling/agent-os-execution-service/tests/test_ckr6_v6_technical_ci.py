@@ -131,3 +131,40 @@ def test_ci_keeps_original_signed_result_receipt():
     assert "agent-os-ckr6-card-data:v6" in body
     assert "/actions/runs/81234" in body
     assert bridge.parse_ckr6_result_comment(body) == {**payload, "request_comment_id": 777}
+
+
+def test_ci_marker_tampering_is_rejected_without_affecting_machine_receipt():
+    payload = {
+        "operation": "issue-start", "repository": REPO, "issue_number": 4339,
+        "status": "sufficient", "selected_lesson_ids": ["LL-53"],
+        "selected_lessons": [
+            {"lesson_id": "LL-53", "selection_reason_codes": ["target-path-match"]},
+        ],
+    }
+    projection = {
+        "pr": 4339, "issue": 4190, "head": HEAD, "base": "b" * 40,
+        "request": 777, "anchors": [],
+        "sources": {"LL-53": ["https://www.notion.so/" + "c" * 32]},
+        "readback": {"LL-53": "verified"},
+    }
+    sealed = evidence.seal_source_projection(
+        projection, {**payload, "request_comment_id": 777}, "test-signer",
+    )
+    body = bridge.serialize_ckr6_result_comment(
+        payload, request_comment_id=777, presentation_card=True,
+        card_projection=sealed, technical_ci=observe(),
+    )
+    assert "agent-os-ckr6-card-technical-ci:v1" in body
+    assert bridge.parse_ckr6_result_comment(body) == {
+        **payload, "request_comment_id": 777,
+    }
+    import pytest
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(body.replace(
+            "agent-os-ckr6-card-technical-ci:v1",
+            "agent-os-ckr6-card-technical-ci:v2",
+        ))
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(body.replace(
+            "/actions/runs/81234", "/actions/runs/81235",
+        ))
