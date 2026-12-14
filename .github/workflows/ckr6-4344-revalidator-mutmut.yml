@@ -78,7 +78,7 @@ jobs:
           )
           if lane == "negative":
               selection = ("(" +
-                  "untrusted or wrong or missing or bad or incomplete or never or "
+                  "negative or untrusted or wrong or missing or bad or incomplete or never or "
                   "refuse or reject or invalid or drift or supersed or nonrunnable or "
                   "timeout or boundary or blocked or closed or denied or denial or "
                   "no_matching or population or attempt or permission or over_size or "
