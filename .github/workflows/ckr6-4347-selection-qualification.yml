@@ -275,6 +275,15 @@ jobs:
               Path("src/agent_os_execution_service/ckr6_github_bridge.py"),
           ]
           originals = {p: p.read_bytes() for p in paths}
+          # The existing canonical tests/conftest.py prepends the service
+          # checkout package to sys.path. Mirror each applied mutant into the
+          # same source path the tests actually import, rather than falsely
+          # calling an unmutated editable install a surviving mutant.
+          service_paths = {
+              p: Path(os.environ["SERVICE"]) / "src" / p.relative_to("src")
+              for p in paths
+          }
+          service_originals = {p: target.read_bytes() for p, target in service_paths.items()}
           test = (
               os.environ["SERVICE"] + "/tests/test_ckr6_v6_selection_evidence.py"
           )
@@ -293,6 +302,9 @@ jobs:
                           "apply_stderr": applied.stderr[:300],
                       })
                       continue
+                  for p in paths:
+                      if str(p) in changed:
+                          service_paths[p].write_bytes(p.read_bytes())
                   test_result = subprocess.run(
                       ["python", "-m", "pytest", "-q", "-x", test],
                       capture_output=True, text=True, env=env,
@@ -310,6 +322,8 @@ jobs:
               finally:
                   for p, data in originals.items():
                       p.write_bytes(data)
+                  for p, target in service_paths.items():
+                      target.write_bytes(service_originals[p])
           (evidence / "direct-survivor-replay.json").write_text(
               json.dumps({"head": os.environ["EXPECTED_HEAD"], "results": output},
                          indent=2, sort_keys=True)
