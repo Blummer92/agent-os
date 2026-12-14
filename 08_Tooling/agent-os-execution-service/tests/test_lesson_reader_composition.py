@@ -1232,3 +1232,17 @@ def test_negative_root_cause_maximum_trusted_field_boundary(chars, complete_expe
     else:
         assert rows == []
         assert reason == "catalogue-root-cause-malformed"
+
+
+def test_negative_absent_physical_archive_flags_remain_explicitly_unarchived():
+    """Full-suite survivor inspect #167: missing physical archive metadata is False."""
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    item = notion_row(993, title="Active historical lesson", status="Applied")
+    assert "archived" not in item and "is_archived" not in item
+    rows, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [item], "has_more": False, "next_cursor": None},
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert len(rows) == 1
+    assert rows[0]["archived"] is False
