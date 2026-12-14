@@ -1,0 +1,242 @@
+# Isolated advisory qualification for Draft PR #4347; never authorizes merge/activation.
+name: CKR6 4347 selection evidence qualification
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ckr6-4347-qualification-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  hypothesis:
+    name: CKR6 4347 Hypothesis qualification
+    if: ${{ github.event.pull_request.number == 4347 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Verify checkout and install pinned qualification runtime
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install "pytest>=8,<10" "hypothesis==6.165.9" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+      - name: Execute deterministic positive and negative properties
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ckr6-4347-hypothesis"
+          python -m pytest -q -rs -x \
+            "$SERVICE/tests/test_ckr6_v6_selection_hypothesis.py" \
+            "$SERVICE/tests/test_ckr6_v6_selection_evidence.py" \
+            "$SERVICE/tests/test_ckr6_v6_technical_ci.py" \
+            --junitxml="$RUNNER_TEMP/ckr6-4347-hypothesis/qualification.xml" \
+            | tee "$RUNNER_TEMP/ckr6-4347-hypothesis/qualification.log"
+      - name: Upload immutable Hypothesis evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ckr6-4347-hypothesis-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4347-hypothesis/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mutation:
+    name: CKR6 4347 ${{ matrix.lane }} mutmut
+    if: ${{ github.event.pull_request.number == 4347 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 52
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+      LANE: ${{ matrix.lane }}
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned mutation runtime
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          echo "SCRATCH=$RUNNER_TEMP/ckr6-4347-$LANE" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/ckr6-4347-$LANE-evidence" >> "$GITHUB_ENV"
+          python -m pip install "pytest>=8,<10" "mutmut==3.10.0" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          mutmut --version
+      - name: Establish clean and isolated identical baseline inventories
+        run: |
+          set -euo pipefail
+          mkdir -p "$SCRATCH" "$EVIDENCE"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$SCRATCH"
+          cp -a "$SCRATCH/$SERVICE/src/agent_os_execution_service" "$SCRATCH/src/"
+          cat > "$EVIDENCE/tests.txt" <<EOF
+          $SERVICE/tests/test_ckr6_v6_selection_evidence.py
+          $SERVICE/tests/test_ckr6_card_visual.py
+          $SERVICE/tests/test_ckr6_phase2_survivor_regressions.py
+          $SERVICE/tests/test_ckr6_github_bridge.py
+          $SERVICE/tests/test_ckr6_v6_technical_ci.py
+          EOF
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          python -m pytest -q -rs --junitxml="$EVIDENCE/baseline.xml" "${tests[@]}" > "$EVIDENCE/baseline.log" 2>&1
+          cd "$SCRATCH"
+          PYTHONPATH="$SCRATCH/src" python -m pytest -q -rs \
+            --junitxml="$EVIDENCE/isolated-baseline.xml" "${tests[@]}" > "$EVIDENCE/isolated-baseline.log" 2>&1
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = Path(os.environ["EVIDENCE"])
+          def inventory(file):
+              return sorted(
+                  (t.get("classname"), t.get("name"), t.find("skipped") is not None)
+                  for t in ET.parse(root / file).iter("testcase")
+              )
+          clean, isolated = inventory("baseline.xml"), inventory("isolated-baseline.xml")
+          if not clean or not any(not t[2] for t in clean) or clean != isolated:
+              raise SystemExit("Untrusted, empty, or unequal clean/isolated test inventories")
+          print(f"Verified identical clean/isolated baseline: {len(clean)} tests")
+          PY
+      - name: Generate targeted mutmut 3.10 mutations in disposable workspace
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import os
+          service = os.environ["SERVICE"]
+          test_paths = (Path(os.environ["EVIDENCE"]) / "tests.txt").read_text().splitlines()
+          root = Path(".")
+          extra = sorted(p.name for p in root.iterdir() if p.name != "src")
+          pkg = "src/agent_os_execution_service/"
+          with Path("pyproject.toml").open("a") as config:
+              config.write(
+                  '\n[tool.mutmut]\nsource_paths = ["src/"]\n'
+                  + "also_copy = " + json.dumps(extra) + "\n"
+                  + "only_mutate = " + json.dumps([
+                      pkg + "ckr6_card_evidence.py",
+                      pkg + "ckr6_github_bridge.py",
+                  ]) + "\n"
+                  + "pytest_add_cli_args_test_selection = " + json.dumps(test_paths) + "\n"
+                  + 'pytest_add_cli_args = ["-q", "-p", "ckr6_4347_import_guard"]\n'
+                  + 'mutants_dir = "mutants"\n'
+              )
+          Path("src/ckr6_4347_import_guard.py").write_text(
+              "from pathlib import Path\nimport os\nimport pytest\n\n"
+              "def pytest_sessionstart(session):\n"
+              "    from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge\n"
+              "    root = Path(os.environ['SCRATCH']) / 'mutants/src/agent_os_execution_service'\n"
+              "    for module, trampoline in ((ckr6_card_evidence, 'x__public_selection_match__mutmut_orig'),"
+              " (ckr6_github_bridge, 'x__admission_card__mutmut_orig')):\n"
+              "        expected = root / (module.__name__.split('.')[-1] + '.py')\n"
+              "        if Path(module.__file__).resolve() != expected or not hasattr(module, trampoline):\n"
+              "            raise pytest.UsageError('Non-instrumented import: ' + module.__name__)\n"
+          )
+          PY
+          if [ "$LANE" = "positive" ]; then
+            functions=( _public_selection_match build_projection )
+          else
+            functions=( _validate_match_basis projection_is_current )
+          fi
+          targets=()
+          for f in "${functions[@]}"; do
+            targets+=("agent_os_execution_service.ckr6_card_evidence.x_${f}__mutmut_*")
+          done
+          if [ "$LANE" = "positive" ]; then
+            targets+=("agent_os_execution_service.ckr6_github_bridge.x__admission_card__mutmut_*")
+          else
+            targets+=("agent_os_execution_service.ckr6_github_bridge.x__selection_explanation__mutmut_*")
+          fi
+          printf '%s\n' "${targets[@]}" > "$EVIDENCE/targets.txt"
+          set +e
+          timeout --signal=INT --kill-after=25s 32m mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutmut.log" 2>&1
+          result=$?
+          set -e
+          echo "$result" > "$EVIDENCE/mutmut-exit.txt"
+          if [ "$result" -ne 0 ]; then
+            echo "mutmut incomplete or errored ($result), no pass may be reported" >&2
+            exit 1
+          fi
+      - name: Extract exact-target mutation findings and survivor diffs
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ ! -d "$SCRATCH/mutants" ]; then exit 0; fi
+          cd "$SCRATCH"
+          mutmut results --all true > "$EVIDENCE/results.txt"
+          python - <<'PY'
+          from collections import Counter, defaultdict
+          from fnmatch import fnmatchcase
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          root = Path(os.environ["EVIDENCE"])
+          patterns = (root / "targets.txt").read_text().splitlines() if (root / "targets.txt").exists() else []
+          counts, by_function, survivors = Counter(), defaultdict(Counter), []
+          outside = 0
+          for line in (root / "results.txt").read_text().splitlines():
+              name, sep, state = line.strip().partition(": ")
+              if not sep or "__mutmut_" not in name:
+                  continue
+              if not any(fnmatchcase(name, p) for p in patterns):
+                  outside += 1
+                  continue
+              counts[state] += 1
+              by_function[name.split("__mutmut_")[0]][state] += 1
+              if state in ("survived", "no tests", "suspicious"):
+                  survivors.append(name)
+          report = {
+              "expected_head": os.environ["EXPECTED_HEAD"],
+              "lane": os.environ["LANE"],
+              "generated_in_scope": sum(counts.values()),
+              "generated_out_of_scope": outside,
+              "states": dict(counts),
+              "by_function": {k: dict(v) for k, v in by_function.items()},
+              "uncategorized_survivors": survivors,
+          }
+          (root / "summary.json").write_text(json.dumps(report, indent=2, sort_keys=True))
+          with (root / "survivor-diffs.txt").open("w") as out:
+              for name in survivors[:100]:
+                  proc = subprocess.run(["mutmut", "show", name],
+                      capture_output=True, text=True, timeout=12, check=False)
+                  out.write(f"=== {name} ===\n{proc.stdout[:3000]}\n")
+          if not patterns or not counts:
+              raise SystemExit("No scoped mutants executed")
+          print("CKR6_4347_MUTATION", json.dumps(report, sort_keys=True))
+          PY
+      - name: Upload exact-head mutation report
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ckr6-4347-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4347-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14
