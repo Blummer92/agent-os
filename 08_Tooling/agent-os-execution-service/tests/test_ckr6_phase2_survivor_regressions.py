@@ -1849,3 +1849,73 @@ def test_v6_unavailable_reader_derives_readback_from_exact_selected_result(monke
     assert projection["readback"] == {"LL-53": "reader-unavailable"}
     assert projection["sources"] == {}
     assert projection["pr"] == 4308
+
+
+def test_v5_missing_original_notion_link_keeps_explicit_fallback():
+    """v5 must not silently drop the missing selected-row readback warning."""
+    projection = {
+        "issue": 4308, "request": 777, "sources": {},
+        "readback": {"LL-53": "reader-unavailable"},
+    }
+    body = _v6_body(evidence.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    ))
+    assert "ckr6-card-data:v5" in body
+    assert "**Lesson source:** Original Notion link was not verified in this result." in body
+    assert "a trusted selected-row readback is required" in body
+    assert "[Lesson LL-53 · Notion](" not in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_v4_result_keeps_no_v6_guidance_delivery_claims():
+    """v6 wording and the v5 source status must not leak into v4 bytes."""
+    bare = {key: val for key, val in _result().items() if key != "request_comment_id"}
+    body = bridge.serialize_ckr6_result_comment(
+        bare, request_comment_id=777, presentation_card=True,
+    )
+    assert "ckr6-card-data:v4" in body
+    assert "**Guidance delivery:**" not in body
+    assert "**Lesson source:** Original Notion link was not verified" not in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_v6_class_definition_anchor_uses_correct_review_language():
+    """A class definition cannot be rendered as a verified function match."""
+    projection = _combined_source()
+    projection["anchors"] = [{
+        **_four_anchors()[0], "kind": "class_definition", "name": "Updater",
+    }]
+    body = _v6_body(evidence.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    ))
+    assert "changes the class `Updater`" in body
+    assert "changes the function `Updater`" not in body
+    assert "Inspect verified changed line 1" in body
+    assert "**Independent QA:** Not verified" in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+@pytest.mark.parametrize("version", ("v5", "v6"))
+def test_source_version_cannot_be_parsed_without_evidence(version):
+    """Versioned source claims require their own canonical evidence comment."""
+    payload = _result()
+    card = bridge._card_result_body(
+        payload, bridge._canonical_result_json(payload),
+        projection=None, v5=version == "v5", v6=version == "v6",
+    )
+    with pytest.raises(ValueError, match="source card requires authenticated source evidence"):
+        bridge.parse_ckr6_result_comment(card)
+
+
+def test_default_direct_card_renderer_stays_v4():
+    payload = _result()
+    body = bridge._card_result_body(payload, bridge._canonical_result_json(payload))
+    assert body.startswith(bridge.CKR6_RESULT_MARKER + "\n" + bridge._CARD_PAYLOAD_PREFIX)
+    assert bridge.parse_ckr6_result_comment(body) == payload
+
+
+def test_bare_result_receipt_rejects_noncanonical_json_ordering():
+    """An object of valid shape is rejected if it isn't canonical compact JSON."""
+    bad = bridge.CKR6_RESULT_MARKER + "\n" + '{"z":1,"a":2}'
+    with pytest.raises(ValueError, match="canonical compact JSON"):
+        bridge.parse_ckr6_result_comment(bad)
