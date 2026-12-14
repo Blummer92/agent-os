@@ -35,6 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from enum import Enum
 
 from scripts.agent_os_issue_acceptance.batch_graph import build_issue_batch_graph
@@ -150,9 +151,10 @@ def verify_post_approval_stage_identities(
 ) -> PostApprovalIdentityVerdict:
     """Verify rebuilt stage identities against an approved packet.
 
-    Composition-independent identities (``source``, ``issueplan``,
-    ``repository-evidence``) always compare strictly: any difference is
-    ``DRIFT`` and fails closed. Composition-affected identities
+    Source and IssuePlan identities compare strictly. Repository evidence also
+    compares strictly unless a canonical replay proves the observation time
+    alone changed while preserving every approval-bound semantic identity;
+    incomplete proof remains ``DRIFT``. Composition-affected identities
     (``planning-handoff``, ``proposal``, ``approval-candidate``) compare
     strictly first; on mismatch the explicit legacy compatibility path is
     attempted exactly once. A proven legacy composition yields
@@ -162,6 +164,19 @@ def verify_post_approval_stage_identities(
     """
     for name in _STRICT_IDENTITY_NAMES:
         if expected_identities.get(name) != current_identities.get(name):
+            if name == "repository-evidence" and _verified_timestamp_only_refresh(
+                expected_identities=expected_identities,
+                current_identities=current_identities,
+                planning_stage_result=planning_stage_result,
+                approved_packet=approved_packet,
+                repository_observation=repository_observation,
+                candidate_context=candidate_context,
+                observed_at=observed_at,
+            ):
+                return PostApprovalIdentityVerdict(
+                    outcome=PostApprovalIdentityOutcome.VERIFIED,
+                    reason_codes=("candidate-repository-timestamp-refresh-proven",),
+                )
             return PostApprovalIdentityVerdict(
                 outcome=PostApprovalIdentityOutcome.DRIFT,
                 reason_codes=(_DRIFT_REASON,),
@@ -191,6 +206,83 @@ def verify_post_approval_stage_identities(
         outcome=PostApprovalIdentityOutcome.LEGACY_UNPROVABLE,
         reason_codes=(_UNPROVABLE_REASON,),
     )
+
+
+def _verified_timestamp_only_refresh(
+    *,
+    expected_identities: Mapping[str, str],
+    current_identities: Mapping[str, str],
+    planning_stage_result: PlanningHandoffStageResult,
+    approved_packet: CandidatePacket,
+    repository_observation: RepositoryObservation,
+    candidate_context: ApprovalCandidateContext | None,
+    observed_at: str,
+) -> bool:
+    """Prove observation-only drift by replaying existing canonical builders.
+
+    The original packet's evaluated_at is only a candidate historical time,
+    not an independent authority. Replaying the *whole* original evidence
+    must reproduce its immutable repository, proposal and approval IDs;
+    separate historical timestamps that cannot be proven stay blocked.
+    """
+    if (
+        candidate_context is None
+        or dict(expected_identities) != dict(approved_packet.stage_identities)
+        or observed_at != repository_observation.observed_at
+        or any(
+            expected_identities.get(name) != current_identities.get(name)
+            for name in ("source", "issueplan", "planning-handoff")
+        )
+    ):
+        return False
+    old_time = approved_packet.evaluated_at
+    try:
+        old_date = datetime.fromisoformat(old_time.replace("Z", "+00:00"))
+        new_date = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+        if old_date.tzinfo is None or new_date.tzinfo is None or new_date <= old_date:
+            return False
+        old_stage = prepare_repository_and_proposal(
+            planning_stage_result,
+            replace(repository_observation, observed_at=old_time),
+            created_at=old_time,
+        )
+        new_stage = prepare_repository_and_proposal(
+            planning_stage_result, repository_observation, created_at=observed_at
+        )
+        if (
+            old_stage.status is not RepositoryProposalStageStatus.ELIGIBLE
+            or new_stage.status is not RepositoryProposalStageStatus.ELIGIBLE
+            or old_stage.repository_state_evidence is None
+            or new_stage.repository_state_evidence is None
+            or old_stage.proposal is None
+            or new_stage.proposal is None
+            or old_stage.repository_state_evidence.evidence_id
+            != expected_identities.get("repository-evidence")
+            or new_stage.repository_state_evidence.evidence_id
+            != current_identities.get("repository-evidence")
+            or old_stage.proposal.proposal_id != expected_identities.get("proposal")
+            or new_stage.proposal.proposal_id != current_identities.get("proposal")
+        ):
+            return False
+        original = prepare_approval_projection(
+            old_stage, candidate_context=candidate_context,
+            evaluated_at=old_time, projected_at=old_time,
+        ).pending_candidate
+        refreshed = prepare_approval_projection(
+            new_stage, candidate_context=candidate_context,
+            evaluated_at=observed_at, projected_at=observed_at,
+        ).pending_candidate
+        if original is None or refreshed is None:
+            return False
+        original_id = f"{original.approval_id}@{original.approval_revision}"
+        refreshed_id = f"{refreshed.approval_id}@{refreshed.approval_revision}"
+        current_candidate = current_identities.get("approval-candidate")
+        return (
+            expected_identities.get("approval-candidate") == original_id
+            and (current_candidate is None or current_candidate == refreshed_id)
+        )
+    except (TypeError, ValueError, AttributeError):
+        return False
 
 
 def legacy_handoff_digest_for_codes(

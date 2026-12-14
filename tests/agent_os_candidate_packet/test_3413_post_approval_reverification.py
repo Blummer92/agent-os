@@ -414,3 +414,95 @@ def test_post_approval_evidence_owners_stay_mandatory() -> None:
     )
     assert rebuild.disposition in ("blocked", "needs-decision")
     assert rebuild.packet is None
+
+
+# #3690: timestamp-only refresh proves identities without rewriting evidence.
+def _timestamp_refresh_case():
+    from dataclasses import replace
+
+    first = _approval_ready()
+    when = "2026-10-08T00:05:01Z"
+    observation = replace(
+        _observation(first.implementation_contract_fingerprint), observed_at=when
+    )
+    rebuilt = _post_approval_rebuild(
+        first, repository_observation=observation, observed_at=when
+    )
+    assert first.packet is not None
+    assert rebuilt.packet is not None
+    assert rebuilt.disposition == "approval-ready"
+    return first, rebuilt, observation, when
+
+
+def test_timestamp_only_refresh_reuses_proven_original_identity() -> None:
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    expected = dict(first.packet.stage_identities)
+    current = dict(rebuilt.packet.stage_identities)
+    assert expected["repository-evidence"] != current["repository-evidence"]
+    assert expected["planning-handoff"] == current["planning-handoff"]
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=expected,
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.VERIFIED
+    assert verdict.reason_codes == ("candidate-repository-timestamp-refresh-proven",)
+    assert first.packet.packet_id != rebuilt.packet.packet_id
+
+
+@pytest.mark.parametrize("field,wrong", [
+    ("base_sha", "e" * 40),
+    ("head_sha", "e" * 40),
+    ("contract_fingerprint", "e" * 64),
+    ("correlation_id", "different-correlation"),
+    ("freshness_boundary", "different-freshness"),
+])
+def test_timestamp_refresh_rejects_other_repository_drift(field, wrong) -> None:
+    from dataclasses import replace
+
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    changed = replace(observation, **{field: wrong})
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=dict(rebuilt.packet.stage_identities),
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=changed,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+def test_timestamp_refresh_rejects_changed_repository_or_stages() -> None:
+    from dataclasses import replace
+
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    expected = dict(first.packet.stage_identities)
+    current = dict(rebuilt.packet.stage_identities)
+    foreign = replace(
+        observation,
+        repository_identity=replace(observation.repository_identity, owner="OtherOwner"),
+    )
+    for actual_observation, ids in (
+        (foreign, current),
+        (observation, {**current, "planning-handoff": "changed"}),
+        (observation, {**current, "source": "changed"}),
+        (observation, {**current, "issueplan": "changed"}),
+        (observation, {**current, "proposal": "changed"}),
+        (observation, {**current, "approval-candidate": "changed"}),
+    ):
+        verdict = verify_post_approval_stage_identities(
+            expected_identities=expected,
+            current_identities=ids,
+            planning_stage_result=rebuilt.planning_stage_result,
+            approved_packet=first.packet,
+            repository_observation=actual_observation,
+            candidate_context=_candidate_context(),
+            observed_at=when,
+        )
+        assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
