@@ -453,3 +453,76 @@ def test_match_basis_both_error_branches_return_exact_finite_code():
                 {LESSON: "verified"},
             )
         assert str(error.value) == "CKR6 selection match evidence invalid"
+
+
+def test_ckr2_match_trace_rejects_noninteger_case_and_invalid_token_types(monkeypatch):
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace(
+        matched=True, reason_codes=("applicability-evidence-text-match",),
+        satisfied=("0",), evidence=(("0", ("existing", "validator")),),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *_: fake)
+    assert evidence._public_selection_match(request(), candidate()) is None
+    fake.satisfied = (0,)
+    fake.evidence = ((0, (123, 456)),)
+    assert evidence._public_selection_match(request(), candidate()) is None
+
+
+def test_ckr2_match_trace_shared_token_cap_is_exactly_32(monkeypatch):
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace(
+        matched=True, reason_codes=("applicability-evidence-text-match",),
+        satisfied=(0,), evidence=((0, ("existing", "validator") * 16),),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *_: fake)
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 1, "tokens": ["existing", "validator"],
+    }
+    fake.evidence = ((0, ("existing", "validator") * 16 + ("existing",)),)
+    assert evidence._public_selection_match(request(), candidate()) is None
+
+
+def test_ckr2_match_trace_rejects_repeated_single_distinct_term(monkeypatch):
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace(
+        matched=True, reason_codes=("applicability-evidence-text-match",),
+        satisfied=(0,), evidence=((0, ("existing", "existing")),),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *_: fake)
+    assert evidence._public_selection_match(request(), candidate()) is None
+
+
+def test_ckr2_match_trace_continues_after_unsatisfied_prior_cases(monkeypatch):
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace(
+        matched=True, reason_codes=("applicability-evidence-text-match",),
+        satisfied=(0, 1),
+        evidence=((0, ("existing",)), (1, ("existing", "validator"))),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *_: fake)
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 2, "tokens": ["existing", "validator"],
+    }
+    fake.evidence = (
+        (0, ("blue", "yellow")), (1, ("existing", "validator")),
+    )
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 2, "tokens": ["existing", "validator"],
+    }
+
+
+def test_legacy_v4_presentation_ignores_v6_specific_match_basis(monkeypatch):
+    # Direct presentation contract: historical v4 must not read any v6-only
+    # per-case projection that a future caller accidentally supplies.
+    legacy = projection({"case": 1, "tokens": ["existing", "validator"]})
+    body = bridge._admission_card(
+        {**payload(), "request_comment_id": 777},
+        title="Lesson selected", ids=[LESSON], request="#777",
+        projection=legacy, v5=False, v6=False,
+    )
+    assert "CKR2 matched applicability case" not in body
+    assert "The lesson's documented applicability evidence matched this task" in body
