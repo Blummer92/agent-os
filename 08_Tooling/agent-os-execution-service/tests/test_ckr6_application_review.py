@@ -511,3 +511,42 @@ def test_valid_provider_observation_for_other_guidance_cannot_replace_selected_g
     report = review_lesson_application(**{**data, **altered})
     assert report.reason == "provider-receipt-unverified"
     assert report.as_dict()["steps"]["provider_received"] is False
+
+
+@pytest.mark.parametrize("identity", [
+    str(PR), f"issue:{PR}", "4332", "issue:4332",
+])
+def test_canonical_numeric_and_prefixed_issue_handoff_identities(identity):
+    """A genuine worker request may name the PR or approved parent issue."""
+    data = context()
+    request = replace(
+        data["worker_request"], issue_or_handoff_identity=identity,
+        request_id="",
+    )
+    result = replace(
+        data["worker_result"], request_id=request.request_id, result_id="",
+    )
+    review = review_lesson_application(**{
+        **data, "worker_request": request, "worker_result": result,
+    })
+    assert review.as_dict()["steps"]["coder_change_reported"] is True
+    assert review.reason == "application-evidence-complete-causality-unproven"
+
+
+@pytest.mark.parametrize("identity", [
+    "None", "issue:None", "99999", "issue:99999", "no-issue",
+])
+def test_forged_worker_handoff_reference_not_accepted(identity):
+    data = context()
+    request = replace(
+        data["worker_request"], issue_or_handoff_identity=identity,
+        request_id="",
+    )
+    result = replace(
+        data["worker_result"], request_id=request.request_id, result_id="",
+    )
+    review = review_lesson_application(**{
+        **data, "worker_request": request, "worker_result": result,
+    })
+    assert review.reason == "coder-change-unverified"
+    assert review.as_dict()["steps"]["coder_change_reported"] is False
