@@ -1,0 +1,152 @@
+name: CKR6 4334 trusted-catalogue mutmut
+on:
+  push:
+    branches: [qa/4334-mutmut-c7aa1bb]
+permissions:
+  contents: read
+jobs:
+  campaign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 44
+    env:
+      PIN: c7aa1bb8faf66610f2e3a4597a5ee0d0e49f92c4
+      SVC: 08_Tooling/agent-os-execution-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c7aa1bb8faf66610f2e3a4597a5ee0d0e49f92c4
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.11'
+      - name: Install canonical tests and mutmut
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PIN"
+          python -m pip install "mutmut==3.10.0" "pytest>=8,<10" -e 08_Tooling/reusable-capability-registry -e 08_Tooling/agent-memory-context-manager -e 08_Tooling/workflow-scheduler -e src -e . -e "$SVC"
+          python -m pip install --no-deps --only-binary=:all: --require-hashes -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt
+      - name: Execute exact-source baseline and campaign
+        shell: bash
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/ckr6-4334-evidence"
+          W="$RUNNER_TEMP/ckr6-4334-work"
+          mkdir -p "$E" "$W"
+          echo "$PIN" > "$E/source-sha.txt"
+          cat > "$E/tests.txt" <<'EOF'
+          08_Tooling/agent-os-execution-service/tests/test_lesson_candidate_trusted_catalogue_route.py
+          08_Tooling/agent-os-execution-service/tests/test_lesson_reader_composition.py
+          08_Tooling/agent-os-execution-service/tests/test_lesson_learning_loop.py
+          08_Tooling/agent-os-execution-service/tests/test_ckr6_github_bridge.py
+          08_Tooling/workflow-scheduler/tests/test_notion_readonly_adapter.py
+          08_Tooling/workflow-scheduler/tests/test_notion_readonly_adapter_data_source_api.py
+          EOF
+          mapfile -t tests < "$E/tests.txt"
+          python -m pytest -q -rs --junitxml="$E/baseline.xml" "${tests[@]}" | tee "$E/baseline.log"
+          git archive "$PIN" | tar -x -C "$W"
+          cd "$W"
+          cp -a 08_Tooling/agent-os-execution-service/src/agent_os_execution_service src/
+          cp -a 08_Tooling/workflow-scheduler/src/workflow_scheduler src/
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          extras=sorted(p.name for p in Path('.').iterdir() if p.name!='src')
+          targets=['src/agent_os_execution_service/ckr6_github_bridge.py',
+                   'src/agent_os_execution_service/lesson_learning_loop.py',
+                   'src/agent_os_execution_service/lesson_reader_composition.py',
+                   'src/workflow_scheduler/adapters/notion_readonly_adapter.py']
+          tests=Path('08_Tooling/agent-os-execution-service/tests/test_lesson_candidate_trusted_catalogue_route.py')
+          selected=['08_Tooling/agent-os-execution-service/tests/'+x for x in (
+            'test_lesson_candidate_trusted_catalogue_route.py','test_lesson_reader_composition.py',
+            'test_lesson_learning_loop.py','test_ckr6_github_bridge.py')]
+          selected.extend('08_Tooling/workflow-scheduler/tests/'+x for x in (
+            'test_notion_readonly_adapter.py','test_notion_readonly_adapter_data_source_api.py'))
+          with Path('pyproject.toml').open('a') as f:
+            f.write('\n[tool.mutmut]\nsource_paths = ["src/"]\n')
+            f.write('only_mutate = '+json.dumps(targets)+'\n')
+            f.write('also_copy = '+json.dumps(extras)+'\n')
+            f.write('pytest_add_cli_args_test_selection = '+json.dumps(selected)+'\n')
+            f.write('pytest_add_cli_args = ["-q", "-p", "ckr6_4334_import_guard"]\nmutants_dir = "mutants"\n')
+          Path('src/ckr6_4334_import_guard.py').write_text(
+            'import os\nfrom pathlib import Path\nimport pytest\n'
+            'def pytest_sessionstart(session):\n'
+            '    from agent_os_execution_service import lesson_learning_loop,lesson_reader_composition\n'
+            '    from workflow_scheduler.adapters import notion_readonly_adapter\n'
+            '    root=Path(os.environ["RUNNER_TEMP"])/"ckr6-4334-work"/"mutants"/"src"\n'
+            '    for m,s in ((lesson_learning_loop,"x__parse_existing_rows__mutmut_orig"),'
+            '(lesson_reader_composition,"x__duplicate_review_title__mutmut_orig")):\n'
+            '        expected=root.joinpath(*m.__name__.split(".")).with_suffix(".py")\n'
+            '        if Path(m.__file__).resolve()!=expected or not hasattr(m,s):\n'
+            '            raise pytest.UsageError("Uninstrumented CKR6 module")\n'
+            '    m=notion_readonly_adapter\n'
+            '    if Path(m.__file__).resolve()!=root.joinpath(*m.__name__.split(".")).with_suffix(".py"):\n'
+            '        raise pytest.UsageError("Uninstrumented Notion adapter")\n')
+          PY
+          cp pyproject.toml "$E/mutmut-config.toml"
+          PYTHONPATH="$W/src" python -m pytest -q -rs --junitxml="$E/isolated.xml" "${tests[@]}" | tee "$E/isolated.log"
+          python - <<'PY'
+          import os,xml.etree.ElementTree as ET
+          from pathlib import Path
+          e=Path(os.environ['RUNNER_TEMP'])/'ckr6-4334-evidence'
+          def inventory(n):
+            return sorted((x.get('classname'),x.get('name'),x.find('skipped') is not None)
+                          for x in ET.parse(e/n).iter('testcase'))
+          a,b=inventory('baseline.xml'),inventory('isolated.xml')
+          if not a or all(x[2] for x in a) or a!=b: raise SystemExit('Baseline identity mismatch')
+          print('Matching baseline cases:',len(a))
+          PY
+          cat > "$E/targets.txt" <<'EOF'
+          agent_os_execution_service.lesson_reader_composition.x__duplicate_review_title__mutmut_*
+          agent_os_execution_service.lesson_reader_composition.x__duplicate_review_summary__mutmut_*
+          agent_os_execution_service.lesson_reader_composition.*inspect*__mutmut_*
+          agent_os_execution_service.lesson_reader_composition.x__notion_failure_code__mutmut_*
+          agent_os_execution_service.lesson_learning_loop.x__parse_existing_rows__mutmut_*
+          agent_os_execution_service.lesson_learning_loop.x_capture_lesson_candidate__mutmut_*
+          agent_os_execution_service.ckr6_github_bridge.x__execute_learning__mutmut_*
+          workflow_scheduler.adapters.notion_readonly_adapter.*collect_post_pages*__mutmut_*
+          EOF
+          mapfile -t targets < "$E/targets.txt"
+          timeout --signal=INT --kill-after=20s 31m mutmut run --max-children 2 "${targets[@]}" > "$E/campaign.log" 2>&1
+      - name: Export all scoped mutant states and survivor diffs
+        if: always()
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/ckr6-4334-evidence"
+          W="$RUNNER_TEMP/ckr6-4334-work"
+          test -d "$W/mutants" || exit 0
+          cd "$W"
+          mutmut results --all true > "$E/results.txt"
+          mutmut export-cicd-stats
+          if test -f mutants/mutmut-cicd-stats.json; then cp mutants/mutmut-cicd-stats.json "$E/all-stats.json"; fi
+          python - <<'PY'
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          from fnmatch import fnmatchcase
+          import json,os,subprocess
+          e=Path(os.environ['RUNNER_TEMP'])/'ckr6-4334-evidence'
+          patterns=(e/'targets.txt').read_text().splitlines() if (e/'targets.txt').exists() else []
+          groups=defaultdict(Counter)
+          survivors=[]
+          for line in (e/'results.txt').read_text().splitlines():
+            name,sep,state=line.strip().partition(': ')
+            if not sep or not any(fnmatchcase(name,p) for p in patterns): continue
+            groups[name.split('__mutmut_')[0]][state]+=1
+            if state in ('survived','no tests'): survivors.append(name)
+          stats=sum(groups.values(),Counter())
+          report={'pr':4334,'source_head':'c7aa1bb8faf66610f2e3a4597a5ee0d0e49f92c4','scoped':sum(stats.values()),
+                  'states':dict(stats),'by_function':{k:dict(v) for k,v in groups.items()}}
+          (e/'summary.json').write_text(json.dumps(report,indent=2,sort_keys=True))
+          print('CKR6_4334_MUTMUT',json.dumps(report,sort_keys=True))
+          with (e/'survivor-diffs.txt').open('w') as f:
+            for name in survivors:
+              result=subprocess.run(['mutmut','show',name],capture_output=True,text=True,timeout=15)
+              f.write('=== '+name+' ===\n'+result.stdout[:3500]+'\n')
+          PY
+      - name: Upload exact-source evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: ckr6-4334-mutmut-c7aa1bb
+          path: ${{ runner.temp }}/ckr6-4334-evidence/
+          if-no-files-found: error
+          retention-days: 14
