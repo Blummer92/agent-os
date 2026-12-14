@@ -1,0 +1,118 @@
+# Exact-head advisory mutation campaign, independent from existing PR-specific campaigns.
+name: Agent OS Scoped Mutmut QA
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-mutmut-${{ github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    name: Mutmut ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      LANE: ${{ matrix.lane }}
+      EXPECTED_HEAD: ${{ github.sha }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout candidate at exact SHA, no persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install canonical runtime graph and pinned mutmut
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$SERVICE"
+          mutmut --version
+      - name: Run source and scratch baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/qa-mutmut-$LANE"
+          evidence="$RUNNER_TEMP/qa-mutmut-$LANE-evidence"
+          mkdir -p "$scratch" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py \
+            > "$evidence/harness-tests.log" 2>&1 || {
+              echo 'Campaign harness tests failed.'; exit 1;
+            }
+          mapfile -t tests < "$evidence/tests.txt"
+          python -m pytest -q -rs "${tests[@]}" \
+            --junitxml="$evidence/canonical.xml" > "$evidence/canonical.log" 2>&1 || {
+              echo 'Canonical baseline failed.'; exit 1;
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            QA_MUTMUT_MODULE="$(jq -r '.module' "$evidence/selection.json")" \
+              QA_MUTMUT_EXPECTED_SOURCE="$scratch/$(jq -r '.source' "$evidence/selection.json")" \
+              python - <<'PYCODE'
+          import importlib
+          import os
+          from pathlib import Path
+
+          module = importlib.import_module(os.environ["QA_MUTMUT_MODULE"])
+          if Path(module.__file__).resolve() != Path(os.environ["QA_MUTMUT_EXPECTED_SOURCE"]).resolve():
+              raise SystemExit("Isolated baseline did not import the scratch module")
+          PYCODE
+            python -m pytest -q -rs "${tests[@]}" \
+              --junitxml="$evidence/isolated.xml" > "$evidence/isolated.log" 2>&1
+          ) || {
+            echo 'Isolated baseline failed.'; exit 1;
+          }
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$evidence"
+      - name: Mutate scoped functions against the actual tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          export QA_MUTMUT_MODULE="$(jq -r '.module' "$EVIDENCE/selection.json")"
+          export QA_MUTMUT_SOURCE="$(jq -r '.source' "$EVIDENCE/selection.json")"
+          export QA_MUTMUT_FUNCTIONS="$(jq -r '.functions | join(",")' "$EVIDENCE/selection.json")"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=20s 27m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo 'Scoped mutation run failed or timed out.'; exit 1;
+            }
+      - name: Independently report exact-head target results
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/qa-mutmut-$LANE"
+          evidence="$RUNNER_TEMP/qa-mutmut-$LANE-evidence"
+          test -d "$scratch/mutants" || {
+            echo 'No instrumented mutmut run was generated; cannot assert mutation results.'
+            exit 1
+          }
+          cd "$scratch"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
+            --evidence "$evidence"
