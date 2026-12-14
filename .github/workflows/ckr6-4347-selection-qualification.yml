@@ -147,6 +147,10 @@ jobs:
                   + 'pytest_add_cli_args = ["-q", "-p", "ckr6_4347_import_guard"]\n'
                   + 'mutants_dir = "mutants"\n'
                   + 'max_stack_depth = 20\n'
+                  # Fresh mutmut child test state: avoid polluted inherited
+                  # pytest/monkeypatch globals from stats and clean runs.
+                  + 'process_isolation = "forkserver"\n'
+                  + 'forkserver_warmup = "none"\n'
               )
           Path("src/ckr6_4347_import_guard.py").write_text(
               "from pathlib import Path\nimport os\nimport pytest\n\n"
