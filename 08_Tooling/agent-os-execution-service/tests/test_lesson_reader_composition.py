@@ -854,3 +854,35 @@ def test_dormant_lesson_cannot_mask_an_invalid_required_field_in_any_order(order
     assert bind_existing_lesson_catalogue(lambda _: {
         "results": [rows[i] for i in order], "has_more": False, "next_cursor": None,
     }).inspect() == ([], False, "catalogue-row-unusable")
+
+
+def test_4334_response_byte_budget_keeps_specific_safe_error_code():
+    """Mutmut _notion_failure_code #7: real reader must preserve finite cause."""
+    adapter = SpyNotionAdapter(result={
+        "status": "failure",
+        "message": "Notion API response exceeded byte budget",
+    })
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    assert reader is not None
+    with pytest.raises(LessonReadUnavailableError) as err:
+        reader({"page_size": 1})
+    assert str(err.value) == "notion-response-byte-budget-exceeded"
+    assert len(adapter.tasks) == 1
+
+
+def test_4334_duplicate_review_preserves_valid_supporting_source_links():
+    """Mutmut _duplicate_review_summary #76: references are evidence, not decoration."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(966, title="Duplicate screening must retain source evidence",
+                     source_link=primary)
+    row["properties"]["Supporting Source Links"] = rich_text_property(support)
+    summaries, complete, code = bind_existing_lesson_catalogue(
+        lambda _query: {"results": [row], "has_more": False, "next_cursor": None},
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert len(summaries) == 1
+    assert summaries[0]["canonical_github_refs"] == [primary, support]
