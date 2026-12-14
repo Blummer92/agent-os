@@ -265,6 +265,11 @@ jobs:
 
   revalidate-after-postback:
     name: Revalidate exact-head CKR6 gate after trusted result postback
+    # The exact-head gate runs a full-suite comparison with a 30-minute job
+    # ceiling. The revalidator's finite 36m20s polling window plus runtime
+    # installation needs a matching job ceiling; do not fail an active suite
+    # after the former 60-second wait (#4343).
+    timeout-minutes: 50
     needs: [classify, execute]
     if: ${{ needs.classify.result == 'success' && needs.execute.result == 'success' }}
     runs-on: ubuntu-latest
