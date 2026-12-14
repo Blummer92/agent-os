@@ -305,9 +305,17 @@ jobs:
               "        if f not in [root / (module.__name__.split('.')[-1] + '.py') for root in expected]:\n"
               "            raise RuntimeError('Unexpected source imported by replay: ' + str(f))\n"
           )
-          tests = (evidence / "tests.txt").read_text().splitlines()
-          if not tests:
-              raise SystemExit("Direct replay has no canonical regression tests")
+          all_tests = (evidence / "tests.txt").read_text().splitlines()
+          # Do not include the bridge package-inventory test: its assertion
+          # rejects the disposable mutants/ directory on every replay even
+          # when the mutant has no behavioral effect. Use the already-proven
+          # Phase 2 and selection evidence regressions for direct replay.
+          tests = [path for path in all_tests if path.endswith((
+              "/test_ckr6_v6_selection_evidence.py",
+              "/test_ckr6_phase2_survivor_regressions.py",
+          ))]
+          if len(tests) != 2:
+              raise SystemExit("Direct replay requires both CKR6 behavioral suites")
           env = dict(os.environ)
           env["PYTHONPATH"] = str(Path.cwd() / "src")
           env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -316,6 +324,16 @@ jobs:
               str((Path.cwd() / os.environ["SERVICE"] / "src/agent_os_execution_service").resolve()),
               str((Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["SERVICE"] / "src/agent_os_execution_service").resolve()),
           ])
+          # The focused clean baseline must pass in the exact same disposable
+          # environment before any mutation can count as a kill.
+          baseline = subprocess.run(
+              ["python", "-B", "-m", "pytest", "-q", "-x",
+               "-p", "ckr6_4347_replay_import_probe", *tests],
+              capture_output=True, text=True, env=env, timeout=100, check=False,
+          )
+          if baseline.returncode != 0:
+              raise SystemExit("Direct replay baseline is not green: "
+                               + baseline.stdout[-800:] + baseline.stderr[-300:])
           for name in survivors:
               try:
                   applied = subprocess.run(
