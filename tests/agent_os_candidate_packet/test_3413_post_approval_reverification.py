@@ -689,3 +689,47 @@ def test_unpinned_planning_timestamp_does_not_bypass_identity_drift() -> None:
         observed_at=when,
     )
     assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+def test_timestamp_verification_does_not_silently_carry_human_approval() -> None:
+    """Approval binding remains independently authoritative after stage proof.
+
+    The existing schema-1.0 approval binds the original proposal/evidence.
+    Even a proven timestamp-only stage refresh does not authorize rewriting
+    that human decision, so the separate applicability gate remains stale.
+    This is the bounded scope's outstanding end-to-end continuation gap.
+    """
+    from scripts.agent_os_candidate_packet.approval_stage import (
+        prepare_approval_projection,
+    )
+    from scripts.agent_os_issue_acceptance import evaluate_approval_applicability
+
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=dict(rebuilt.packet.stage_identities),
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.VERIFIED
+
+    approved = prepare_approval_projection(
+        first.proposal_stage_result,
+        candidate_context=_candidate_context(),
+        approval_decision=_decision(),
+        evaluated_at="2026-10-08T00:07:30Z",
+        projected_at="2026-10-08T00:07:30Z",
+    )
+    assert approved.decision_revision is not None
+    applicability = evaluate_approval_applicability(
+        approved.decision_revision,
+        rebuilt.proposal_stage_result.proposal,
+        rebuilt.readiness_stage_result.issueplan_current_state_evidence,
+        rebuilt.proposal_stage_result.repository_state_evidence,
+        evaluated_at="2026-10-08T00:07:30Z",
+        planning_binding=rebuilt.proposal_stage_result.planning_binding,
+    )
+    assert applicability.status == "stale"
