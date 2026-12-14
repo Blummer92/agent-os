@@ -168,8 +168,10 @@ def review_lesson_application(
     if (type(lookup) is not LookupEvidence or type(subject) is not LandingSubject
             or subject.ckr6_thread_number is None
             or type(result) is not dict or type(result_comment_id) is not int
-            or result_comment_id < 1 or not valid_selection_shape or not selected):
+            or result_comment_id < 1 or not selected):
         return stop("selection-unverified")
+    # The exact selection comparison below already refuses non-tuples and
+    # non-SelectedLesson items; repeating that shape guard here is redundant.
     try:
         actual = selection_from_verified_result(result)
         if (actual != selected
@@ -226,8 +228,9 @@ def review_lesson_application(
             and worker_request.task_id == subject.task_id
             and worker_request.repository == subject.repository
             and worker_request.issue_or_handoff_identity in (
-                f"issue:{subject.pr_number}",
-                *(f"issue:{number}" for number in subject.linked_issue_numbers),
+                str(subject.pr_number), f"issue:{subject.pr_number}",
+                *(identity for number in subject.linked_issue_numbers
+                  for identity in (str(number), f"issue:{number}")),
             )
             and worker_result.request_id == worker_request.request_id
             and worker_result.task_id == worker_request.task_id

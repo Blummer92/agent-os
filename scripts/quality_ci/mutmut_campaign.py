@@ -129,6 +129,54 @@ CAMPAIGNS = {
             "intent": "unapproved/stale/tampered guidance and unverified application or QA remain blocked",
         },
     },
+
+    "ckr6-4351-extended": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": [
+                    "_notion_source_link", "render_public_verification",
+                    "render_locations", "build_projection",
+                ],
+                PACKAGE + ".ckr6_github_bridge": [
+                    "_admission_card", "_card_result_body",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
+                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
+                SERVICE + "/tests/test_ckr6_card_visual.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
+                SERVICE + "/tests/test_ckr6_v7_selection_match.py",
+            ],
+            "replay_pytest_args": [
+                "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6",
+            ],
+            "intent": "source reads, exact-head selection projection and v9 card presentation preserve positive behaviors",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": [
+                    "_guidance_fields", "seal_source_projection", "validate_projection",
+                ],
+                PACKAGE + ".ckr6_github_bridge": ["main"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
+                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
+                SERVICE + "/tests/test_ckr6_card_visual.py",
+                "tests/test_ckr7_receipt_read_binding.py",
+            ],
+            "replay_pytest_args": [
+                "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6",
+            ],
+            "intent": "field and selection validation, same-job MAC, and postback disclosure stay fail closed",
+        },
+    },
 }
 
 
@@ -257,7 +305,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"ckr6-selection", "ckr6-4351"}:
+    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended"}:
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
@@ -295,11 +343,14 @@ def report(directory: Path) -> None:
     }
     (directory / "summary.json").write_text(json.dumps(result, sort_keys=True, indent=2))
     with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
-        for name in findings[:100]:
+        # A first-100 truncation silently hid v9 guardrail mutations when
+        # legacy parser wording mutants dominated the ordered result list.
+        # Export every scoped survivor, with a bounded per-diff excerpt.
+        for name in findings:
             try:
                 delta = subprocess.run(["mutmut", "show", name], capture_output=True,
                                        text=True, check=True, timeout=10)
-                stream.write("=== " + name + " ===\n" + delta.stdout[:2500] + "\n")
+                stream.write("=== " + name + " ===\n" + delta.stdout[:1600] + "\n")
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 stream.write("=== " + name + " ===\nDiff unavailable\n")
     location = os.environ.get("GITHUB_STEP_SUMMARY")

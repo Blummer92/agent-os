@@ -132,3 +132,109 @@ def test_public_guidance_approval_allowlist_fails_closed_at_boundaries():
                     digest + "\n!" + digest, "a" * 4097):
         assert evidence.public_guidance_approvals(invalid) == frozenset()
     assert evidence.public_guidance_approvals(" " + digest + " " + digest + " ") == frozenset({digest})
+
+
+def test_v9_parser_rejects_malformed_hidden_receipts_instead_of_trusting_display():
+    import base64
+    import json
+
+    _, _, card = _approved_v9_card()
+    lines = card.split("\n")
+    assert lines[1].startswith("<!-- agent-os-ckr6-card-data:v9 ")
+    prefix = "<!-- agent-os-ckr6-card-data:v9 "
+    suffix = " -->"
+    encoded = lines[1][len(prefix):-len(suffix)]
+    original_json = base64.b64decode(encoded, validate=True).decode("utf-8")
+
+    def with_hidden(encoded_bytes):
+        altered = list(lines)
+        altered[1] = prefix + encoded_bytes + suffix
+        return "\n".join(altered)
+
+    for bad in ("!", encoded + "!", encoded[:-1], ""):
+        with pytest.raises((ValueError, TypeError)):
+            bridge.parse_ckr6_result_comment(with_hidden(bad))
+    payload = json.loads(original_json)
+    for replacement in (
+        json.dumps(payload, indent=2),
+        original_json + " ",
+        original_json.replace('"status":"sufficient"', '"status":"not-needed"'),
+    ):
+        tampered = base64.b64encode(replacement.encode("utf-8")).decode("ascii")
+        with pytest.raises((ValueError, TypeError)):
+            bridge.parse_ckr6_result_comment(with_hidden(tampered))
+
+
+@pytest.mark.parametrize("bad_fields", [
+    None, [], {}, {"guardrail": "G"},
+    {"what_to_do_next_time": "W"},
+    {"what_to_do_next_time": "W", "guardrail": "G", "extra": "X"},
+    {"what_to_do_next_time": "", "guardrail": "G"},
+    {"what_to_do_next_time": " ", "guardrail": "G"},
+    {"what_to_do_next_time": "W", "guardrail": ""},
+    {"what_to_do_next_time": "W", "guardrail": " "},
+    {"what_to_do_next_time": False, "guardrail": "G"},
+    {"what_to_do_next_time": 2, "guardrail": "G"},
+    {"what_to_do_next_time": "W", "guardrail": "G" * 513},
+    {"what_to_do_next_time": "W", "guardrail": "é" * 300},
+    {"what_to_do_next_time": "W", "guardrail": "nul\x00"},
+])
+def test_public_guidance_fields_strictly_bounded_and_both_nonempty(bad_fields):
+    assert evidence._guidance_fields(bad_fields) is False
+
+
+@pytest.mark.parametrize("bad_guidance", [
+    {}, [], (), "invalid", None,
+    {"LL-99": {"what_to_do_next_time": "W", "guardrail": "G"}},
+    {"LL-15": {"what_to_do_next_time": "W"}},
+    {"LL-15": {"what_to_do_next_time": "W", "guardrail": "G" * 513}},
+])
+def test_public_guidance_validator_rejects_nonselected_and_malformed_content(bad_guidance):
+    result, signed, _ = _approved_v9_card()
+    forged = deepcopy(signed)
+    forged["public_guidance"] = bad_guidance
+    with pytest.raises((ValueError, TypeError)):
+        evidence._validate_public_guidance(forged, result)
+
+
+def test_public_guidance_verified_source_and_digest_required_independently():
+    result, signed, _ = _approved_v9_card()
+    good = deepcopy(signed)
+    evidence._validate_public_guidance(good, result)
+    for status in ("read-failed", "revision-mismatch", "digest-mismatch"):
+        forged = deepcopy(signed)
+        forged["readback"][LESSON] = status
+        with pytest.raises(ValueError):
+            evidence._validate_public_guidance(forged, result)
+    changed = deepcopy(signed)
+    changed["public_guidance"][LESSON]["guardrail"] = "A different guardrail"
+    with pytest.raises(ValueError):
+        evidence._validate_public_guidance(changed, result)
+
+
+def test_approved_digest_must_match_selected_lesson_not_arbitrary_allowlist_entry():
+    result, signed, _ = _approved_v9_card()
+    matching = result["selected_lessons"][0]["guidance_sha256"]
+    assert evidence.public_guidance_is_approved(signed, result, frozenset({matching}))
+    assert not evidence.public_guidance_is_approved(signed, result, frozenset({"f" * 64}))
+    assert not evidence.public_guidance_is_approved(signed, result, frozenset())
+    without_public_guidance = deepcopy(signed)
+    del without_public_guidance["public_guidance"]
+    assert evidence.public_guidance_is_approved(without_public_guidance, result, frozenset())
+
+
+@pytest.mark.parametrize("tamper", [
+    lambda p: p.update(producer_mac="0" * 64),
+    lambda p: p.update(result_sha256="0" * 64),
+    lambda p: p.update(readback={LESSON: "read-failed"}),
+    lambda p: p["public_guidance"][LESSON].update(guardrail="Tampered"),
+])
+def test_v9_mac_and_selection_revision_binding_cannot_be_replayed(tamper):
+    result, sealed, _ = _approved_v9_card()
+    assert evidence.verify_source_projection(sealed, result, "test-mac-key")
+    tampered = deepcopy(sealed)
+    tamper(tampered)
+    assert not evidence.verify_source_projection(tampered, result, "test-mac-key")
+    assert not evidence.verify_source_projection(sealed, result, "wrong-signing-key")
+    assert not evidence.verify_source_projection(sealed, result, "")
+
