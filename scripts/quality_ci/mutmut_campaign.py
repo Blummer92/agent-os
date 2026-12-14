@@ -343,11 +343,14 @@ def report(directory: Path) -> None:
     }
     (directory / "summary.json").write_text(json.dumps(result, sort_keys=True, indent=2))
     with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
-        for name in findings[:100]:
+        # A first-100 truncation silently hid v9 guardrail mutations when
+        # legacy parser wording mutants dominated the ordered result list.
+        # Export every scoped survivor, with a bounded per-diff excerpt.
+        for name in findings:
             try:
                 delta = subprocess.run(["mutmut", "show", name], capture_output=True,
                                        text=True, check=True, timeout=10)
-                stream.write("=== " + name + " ===\n" + delta.stdout[:2500] + "\n")
+                stream.write("=== " + name + " ===\n" + delta.stdout[:1600] + "\n")
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 stream.write("=== " + name + " ===\nDiff unavailable\n")
     location = os.environ.get("GITHUB_STEP_SUMMARY")
