@@ -80,3 +80,14 @@ The protected [CKR6 mutation gate run #49215636995](https://github.com/Blummer92
 ### Further regression verification
 
 Following the `2cd22b1` results, added tests at `2e55023` targeting head mismatch, linkage diagnostic branches, and wrong integer poll-run ID. Their exact-head run [49217615190](https://github.com/Blummer92/agent-os/actions/runs/49217615190) must be inspected before claiming additional kills. Keep the PR Draft, unmerged and not admitted while these checks or the protected gate are incomplete.
+
+## Subsequent completed mutation evidence: 2e55023
+
+The test-focused revision `2e5502327c645fe6d9bc284bc427fe5f1c5762d2` completed both lanes in [GitHub Actions #49217615190](https://github.com/Blummer92/agent-os/actions/runs/49217615190), with independently inspected positive artifact `16720190121` and negative artifact `16719169794`.
+
+- **Positive: 775 killed, 10 survived / 785 scoped; 98.73%.**
+- **Negative: 775 killed, 10 survived / 785 scoped; 98.73%.**
+- Both baselines passed; 0 no-tests; survivor sets were exactly identical.
+- Remaining IDs: `select_run #67`; `_completed_result_for_owner #32/#35`; `_verify_current_target #72/#77`; `evaluate #19/#229/#230/#231/#252`.
+- Disposition: `select_run #67` and `evaluate #19/#229/#230/#231/#252` are equivalent or unreachable on the validated input and loop-control contract. `_completed_result_for_owner #32/#35` are equivalent on validated canonical GitHub timestamps (no characters impacted by alternative `safe` settings). `_verify_current_target #72/#77` replace the self-link guard's `number` argument with `None`; the existing guarded current-PR identity path is fail-closed for changed heads and wrong issue linkage, but these two survivors are **not proven equivalent**. Explicitly classify them as residual parent-self-link risk requiring direct distinguishing mutation replay; do not claim 100% semantic coverage.
+- The subsequent ledger-only revision did not modify production or tests. Its own exact-head host and mutation workflows must be checked separately. Protected CKR6 admission remains blocked on a previously bound owner request and requires new head-specific authenticated evidence; never waive it.
