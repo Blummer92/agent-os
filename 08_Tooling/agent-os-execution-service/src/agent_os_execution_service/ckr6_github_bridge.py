@@ -2261,27 +2261,42 @@ def main() -> int:
     )
     if args.phase == "execute" and args.card_evidence and result.get("operation") in ("issue-start", "failed-repair"):
         from .ckr6_card_evidence import (
-            build_projection, github_reader, seal_source_projection, validate_projection,
+            build_projection, github_reader, seal_source_projection,
+            source_only_allowed, source_projection_diagnostic, validate_projection,
         )
 
         try:
             token = os.environ.get("GITHUB_TOKEN", "")
-            route = resolve_lesson_read_route() if result.get("status") == "sufficient" else None
-            projection = build_projection(
-                event, envelope, _request(envelope), result,
-                github_reader(args.repository, token), route.execute_read if route else None,
-            )
-            if projection is not None:
-                trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
-                if "readback" in projection:
-                    if os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
-                        raise ValueError("CKR6 v5 source presentation is not enabled")
-                    projection = seal_source_projection(projection, trusted_payload, token)
-                validate_projection(projection, trusted_payload)
-                Path(args.card_evidence).write_text(_canonical_result_json(projection), encoding="utf-8")
+            source_only = result.get("status") == "sufficient" and source_only_allowed(event, envelope)
+            # Do not make an extra selected-row read when the source-only
+            # presentation is disabled. Historical v4 PR/head evidence remains
+            # on its existing path.
+            if source_only and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
+                print("ckr6-card: v5-disabled", file=sys.stderr)
+            else:
+                route = resolve_lesson_read_route() if result.get("status") == "sufficient" else None
+                projection = build_projection(
+                    event, envelope, _request(envelope), result,
+                    github_reader(args.repository, token), route.execute_read if route else None,
+                )
+                if projection is None:
+                    print("ckr6-card: projection-no-verified-scope", file=sys.stderr)
+                else:
+                    trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
+                    if "readback" in projection:
+                        # This finite status observation is safe for the Actions
+                        # log: it cannot include provider text, URLs or IDs.
+                        print("ckr6-card: " + source_projection_diagnostic(projection), file=sys.stderr)
+                        if os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
+                            raise ValueError("CKR6 v5 source presentation is not enabled")
+                        projection = seal_source_projection(projection, trusted_payload, token)
+                    validate_projection(projection, trusted_payload)
+                    Path(args.card_evidence).write_text(
+                        _canonical_result_json(projection), encoding="utf-8"
+                    )
         except Exception:
-            # Presentation failure is non-authorizing. Emit a finite status only;
-            # never expose Notion fields or mutate the canonical result.
+            # Keep unknown errors opaque and non-authorizing. Distinct known
+            # statuses above are finite and never reveal provider details.
             print("ckr6-card: projection-collection-unavailable", file=sys.stderr)
     # Written after the result so diagnostics can never block or alter it.
     for item in diagnostics:
