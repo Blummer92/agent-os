@@ -1,6 +1,6 @@
 # PR #4334 — trusted catalogue mutation and negative-path QA ledger
 
-**Recorded:** 2026-12-14 UTC. **Scope:** PR [#4334](https://github.com/Blummer92/agent-os/pull/4334) at exact source head `43b42dde703abd7f57beac387d0f0954b1863436`. **Disposition:** Historical positive and negative campaign evidence VERIFIED at pinned pre-repair heads; subsequent negative-path code repairs committed, with fresh exact-head verification required before closure. **PR state:** Draft; do not merge or publish from this ledger.
+**Recorded:** 2026-12-14 UTC. **Scope:** PR [#4334](https://github.com/Blummer92/agent-os/pull/4334) at exact source head `43b42dde703abd7f57beac387d0f0954b1863436`. **Disposition:** PR #4334 negative-path code repair and scoped mutation QA VERIFIED at exact code head `ce7139447005b02cbbb63d65a581449923ef08d1`; full and negative-only campaigns completed successfully. Protected CKR6 admission and independent live integration acceptance remain HOLD; keep Draft. **PR state:** Draft; do not merge or publish from this ledger.
 
 ## Completed mutation campaign (verified, bounded scope)
 
@@ -100,3 +100,34 @@ These new assertions are named `test_negative_*`. **The scoped rerun must explic
 - **Additional regressions committed after this checkpoint** specifically distinguish those four boundaries. Tests retain a genuine valid 2,000-row terminal result, an exactly 1,024-character Root Cause, archived historical rows, and duplicate supporting sources. Negative-only names are selected by the existing `-k` filter. No extra production changes were made for mutants that are only missing coverage.
 - This checkpoint is **historical**; it must not be represented as the result for the later commit that adds these final regression tests. A new exact-head run is required before claiming those survivors are killed.
 
+
+## Final exact-head repair verification (2026-12-14 UTC)
+
+**Frozen source revision:** `ce7139447005b02cbbb63d65a581449923ef08d1`. All code and regression-test changes in this repair cycle were committed before this source was frozen. Later ledger-only commits do not change the tested runtime and must not be described as retested.
+
+| Evidence | Full suite | Negative-only suite |
+|---|---|---|
+| Hosted Actions run | [49196761756](https://github.com/Blummer92/agent-os/actions/runs/49196761756) | [49196728277](https://github.com/Blummer92/agent-os/actions/runs/49196728277) |
+| Artifact | [16710069516](https://github.com/Blummer92/agent-os/actions/runs/49196761756/artifacts/16710069516) | [16710623323](https://github.com/Blummer92/agent-os/actions/runs/49196728277/artifacts/16710623323) |
+| Original + isolated test inventories | **684/684 PASS** each | **684/684 full baseline**, **439/439 negative-selected baseline**, all PASS in both environments |
+| Nine-function mutants evaluated | **1,030** | **1,030** |
+| Killed | **1,013** | **955** |
+| Survived | **17** | **75** |
+| No-tests | **0** | **0** |
+| Raw kill rate | **98.35%** | **92.72%** |
+
+Both campaigns reported **success**, and their `summary.json`, `results.txt`, and JUnit case inventories were inspected from the hosted artifacts. Exact mutant-ID sets were compared across **1,030 identically generated and evaluated mutants** at the same source SHA.
+
+**Cross-run result:** all 17 full-suite survivors also survive the negative suite; the other 58 negative-only survivors are **killed by the full suite**, not newly demonstrated production defects. This is a scoped negative-test selection gap; the extra 58 comprise `_parse_existing_rows` (33), `capture_lesson_candidate` (23), `_execute_learning` (1), and `BoundedExistingLessonCatalogue.inspect` (1). Their raw negative-only survivor status remains part of the permanent evidence.
+
+**17 remaining full-suite survivors, contract-relative equivalents / unreachable cases:**
+- `_execute_learning` IDs **72, 85, 87, 90** (4): `read_performed` is not set during refinement, and valid refinement results explicitly carry `notion_read_performed`; changing the default does not change observable accepted returns.
+- `_duplicate_review_summary` IDs **35, 36, 37** (3): the canonical guidance parser only reports state `ok` together with string guidance; alternate redundant conditions cannot pass invalid guidance.
+- `BoundedExistingLessonCatalogue.inspect` IDs **70, 79, 113, 115, 162, 164** (6): archive fallback differences retain strict Boolean type and output; the row's required `properties` mapping is validated earlier.
+- `NotionReadOnlyAdapter._collect_post_pages` IDs **7, 108, 110, 113** (4): the first validated request always overwrites `last`; each provider page's `has_more` field is required and strictly Boolean before any success return, making changed defaults unreachable.
+
+These are **documented exceptions, not killed mutants**. Any future weakening of an upstream validation predicate requires re-evaluation of their equivalence. All 6 originally highlighted meaningful survivors remain killed. The dedicated provider-boundary tests killed the previously meaningful over-limit title, exactly 1,024-character Root Cause, archived-note status, supporting-source deduplication, malformed continuation, and wrong-type caller cursor mutations.
+
+**Code changes verified by final tests:** strict non-string `start_cursor` rejection before Notion I/O; provider cursor validation at a bounded early stop; rejection of `has_more=False` with a non-null `next_cursor`. The adapter preserves honest valid partial-read pagination and complete terminal readback.
+
+**Independent acceptance remains separate:** the protected CKR6 mutation boundary failed with explicit `ckr6-request-missing` at [exact-head run #49196722661](https://github.com/Blummer92/agent-os/actions/runs/49196722661). Do not bypass or reclassify this as a test failure. Independently governed live read-only catalogue/Notion canary and reviewed activation/owner permissions remain outstanding. **Keep PR #4334 Draft; no merge or Notion write.**
