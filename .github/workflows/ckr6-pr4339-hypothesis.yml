@@ -1,0 +1,78 @@
+name: CKR6 PR4339 Hypothesis Field Qualification
+on:
+  push:
+    branches: [qa/ckr6-4339-hypothesis-251350c]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'Blummer92/agent-os' && github.ref == 'refs/heads/qa/ckr6-4339-hypothesis-251350c'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOURCE_HEAD: 251350c2989b5ffe058805fc2022a7957672062c
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Verify exact PR source files
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet "$SOURCE_HEAD" HEAD -- \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_card_evidence.py \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_phase2_survivor_regressions.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_v6_hypothesis_qualification.py \
+            08_Tooling/agent-os-execution-service/docs/CKR6_4339_MUTATION_FIELD_PROVENANCE_LEDGER.md
+      - name: Install canonical packages and qualified Hypothesis
+        run: |
+          set -euo pipefail
+          python -m pip install "pytest>=8,<10" "hypothesis==6.165.9" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python - <<'PY'
+          import importlib.metadata as m
+          import sqlite3
+          assert m.version("hypothesis") == "6.165.9"
+          with sqlite3.connect(":memory:") as con:
+              con.execute("CREATE VIRTUAL TABLE diagnostics USING fts5(value)")
+          print("Qualified Hypothesis", m.version("hypothesis"), "SQLite", sqlite3.sqlite_version)
+          PY
+      - name: Run all bounded source and v6 property tests without skips
+        run: |
+          set -euo pipefail
+          python -m pytest -q -rs --strict-markers \
+            "$SERVICE/tests/test_ckr6_phase2_survivor_regressions.py" \
+            "$SERVICE/tests/test_ckr6_v6_hypothesis_qualification.py" \
+            --junitxml="$RUNNER_TEMP/ckr6-4339-hypothesis.xml" \
+            | tee "$RUNNER_TEMP/ckr6-4339-hypothesis.log"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root=ET.parse(Path(os.environ['RUNNER_TEMP']) / 'ckr6-4339-hypothesis.xml').getroot()
+          cases=list(root.iter('testcase'))
+          selected=[case for case in cases if 'test_ckr6_v6_hypothesis_qualification' in case.get('classname','')]
+          if len(selected) < 3 or any(case.find('skipped') is not None for case in selected):
+              raise SystemExit('Hypothesis qualification missing or skipped')
+          if any(case.find('failure') is not None or case.find('error') is not None for case in cases):
+              raise SystemExit('Reported failing baseline')
+          print(f'Executed {len(selected)} non-skipped Hypothesis tests / {len(cases)} total cases.')
+          PY
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: always()
+        with:
+          name: ckr6-4339-hypothesis-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/ckr6-4339-hypothesis.xml
+            ${{ runner.temp }}/ckr6-4339-hypothesis.log
+          if-no-files-found: warn
+          retention-days: 14
