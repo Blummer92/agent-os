@@ -47,6 +47,7 @@ jobs:
           set -euo pipefail
           printf '%s\n' "$SERVICE/tests/test_ckr6_card_visual.py" \
             "$SERVICE/tests/test_ckr6_github_bridge.py" \
+            "$SERVICE/tests/test_ckr6_phase2_survivor_regressions.py" \
             "$SERVICE/tests/test_lesson_reader_composition.py" > "$EVIDENCE/tests.txt"
           mapfile -t tests < "$EVIDENCE/tests.txt"
           python -m pytest -q -rs --junitxml="$EVIDENCE/baseline.xml" \
