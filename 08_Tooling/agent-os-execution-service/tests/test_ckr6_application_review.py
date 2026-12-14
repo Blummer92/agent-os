@@ -232,3 +232,182 @@ def test_provider_received_prompt_must_match_recorded_launch():
     claim = {**data["provider_claim"], "context_sha256": "f" * 64}
     report = review_lesson_application(**{**data, "provider_claim": claim})
     assert report.reason == "provider-receipt-unverified"
+
+# Positive and negative mutation-regression matrix. Every case mutates one
+# evidence dimension; no assertions rely on total mutant percentages.
+def test_review_reports_exact_subject_identity_and_all_steps():
+    data = context(two=True)
+    report = review_lesson_application(**data)
+    assert report.pr_number == PR
+    assert report.head_sha == HEAD
+    assert report.selected_lesson_ids == ("LL-15", "LL-82")
+    assert report.as_dict()["pr_number"] == PR
+    assert report.as_dict()["head_sha"] == HEAD
+    assert report.as_dict()["selected_lesson_ids"] == ["LL-15", "LL-82"]
+    assert report.as_dict()["steps"] == {
+        "selection_verified": True,
+        "launch_bound": True,
+        "provider_received": True,
+        "coder_change_reported": True,
+        "use_receipts_correlated": True,
+        "guardrail_qa_verified": True,
+    }
+
+
+@pytest.mark.parametrize("lookup,result_comment_id", [
+    (None, RESULT_ID),
+    ({"selected": ()}, RESULT_ID),
+    (replace(context()["lookup"], selected=[]), RESULT_ID),
+    (replace(context()["lookup"], selected=("LL-15",)), RESULT_ID),
+    (replace(context()["lookup"], selected=()), RESULT_ID),
+    (replace(context()["lookup"], subject=replace(context()["lookup"].subject,
+             linked_issue_numbers=())), RESULT_ID),
+    (context()["lookup"], 0),
+    (context()["lookup"], -1),
+    (context()["lookup"], False),
+    (context()["lookup"], "12347"),
+])
+def test_selection_shape_missing_or_unbound_is_not_verified(lookup, result_comment_id):
+    data = context()
+    report = review_lesson_application(**{**data, "lookup": lookup,
+                                          "result_comment_id": result_comment_id})
+    assert report.reason == "selection-unverified"
+    assert report.as_dict()["steps"]["selection_verified"] is False
+
+
+@pytest.mark.parametrize("key,value", [
+    ("request_comment_id", 67890),
+    ("repository", "another/example"),
+    ("issue_number", 9999),
+    ("status", "not-needed"),
+    ("selected_lesson_ids", ["LL-999"]),
+])
+def test_result_changed_one_claim_at_a_time_is_rejected(key, value):
+    data = context()
+    altered = {**data["result"], key: value}
+    report = review_lesson_application(**{**data, "result": altered})
+    assert report.reason == "selection-unverified"
+
+
+def test_lookup_digest_or_selected_revision_must_match():
+    data = context()
+    modified = [
+        replace(data["lookup"], result_sha256="e" * 64),
+        replace(data["lookup"], selected=(replace(data["lookup"].selected[0], source_revision="old"),)),
+    ]
+    for lookup in modified:
+        report = review_lesson_application(**{**data, "lookup": lookup})
+        assert report.reason == "selection-unverified"
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda x: {**x, "classification": "provider-received-verified"},
+    lambda x: {**x, "guidance_identity_sha256": "a" * 64},
+    lambda x: {**x, "launch_context_sha256": "a" * 63},
+    lambda x: {**x, "launch_context_sha256": "z" * 64},
+    lambda x: {**x, "unexpected": True},
+    lambda x: {k: v for k, v in x.items() if k != "classification"},
+])
+def test_durable_launch_binding_requires_every_exact_dimension(mutate):
+    data = context()
+    report = review_lesson_application(**{**data, "launch_binding": mutate(data["launch_binding"])})
+    assert report.reason == "launch-unverified"
+    assert dict(report.steps)["launch_bound"] is False
+
+
+def test_provider_receipt_uses_same_recorded_prompt_not_unrelated_valid_context():
+    data = context()
+    altered = replace(data["resolved_guidance"][0], source_revision="2020-01-01")
+    for changed in (
+        {"resolved_guidance": (altered,)},
+        {"resolved_guidance": None},
+        {"resolved_guidance": ()},
+        {"provider_claim": None},
+        {"provider_observations": ("not the delivered prompt",)},
+    ):
+        state = review_lesson_application(**{**data, **changed})
+        assert state.reason == "provider-receipt-unverified"
+        assert dict(state.steps)["provider_received"] is False
+
+
+@pytest.mark.parametrize("change", [
+    {"repository": "other/project"},
+    {"task_id": "different-task"},
+    {"base_sha": "f" * 40},
+    {"workspace_identity": "other-workspace"},
+    {"request_id": "other-request"},
+    {"result_sha_or_none": "f" * 40},
+    {"files_changed": ()},
+    {"files_changed": ("private/secret.py",)},
+    {"patch_identity_or_none": None},
+    {"status": __import__("agent_os_execution_service.coding_worker_contract", fromlist=["CodingWorkerStatus"]).CodingWorkerStatus.NO_CHANGE_NEEDED},
+])
+def test_worker_must_prove_same_request_head_patch_and_approved_scope(change):
+    data = context()
+    worker = replace(data["worker_result"], **change, result_id="")
+    report = review_lesson_application(**{**data, "worker_result": worker})
+    assert report.reason == "coder-change-unverified"
+    assert dict(report.steps)["coder_change_reported"] is False
+
+
+def test_worker_request_cannot_widen_scope_or_switch_issues():
+    data = context()
+    for change in (
+        {"issue_or_handoff_identity": "issue:9999"},
+        {"allowed_paths": ("different",)},
+        {"task_id": "another-task"},
+    ):
+        request = replace(data["worker_request"], **change, request_id="")
+        report = review_lesson_application(**{**data, "worker_request": request})
+        assert report.reason == "coder-change-unverified"
+
+
+@pytest.mark.parametrize("change", [
+    {"ckr6_result_comment_id": 9999},
+    {"lesson_id": "LL-82"},
+    {"source_revision": "2020-01-01T00:00:00Z"},
+    {"task_ref": "https://github.com/Blummer92/agent-os/pull/9999"},
+    {"outcome_ref": None},
+    {"disposition": "skipped", "reason_code": "not-relevant-to-task"},
+])
+def test_receipt_claim_cannot_be_replayed_to_wrong_result_lesson_or_task(change):
+    from agent_os_execution_service.lesson_learning_loop import parse_receipt_comment
+    data = context()
+    receipt = parse_receipt_comment(data["receipt_comments"]["LL-15"])
+    receipt.update(change)
+    body = serialize_receipt_comment(receipt)
+    review = review_lesson_application(**{**data, "receipt_comments": {"LL-15": body}})
+    assert review.reason == "use-receipts-unverified"
+
+
+def test_corrupt_receipt_does_not_count_as_use():
+    data = context()
+    for forged in ("", "not json", "{\"applied\":true}", None):
+        report = review_lesson_application(**{**data, "receipt_comments": {"LL-15": forged}})
+        assert report.reason == "use-receipts-unverified"
+
+
+@pytest.mark.parametrize("field", ["workflow_run_id", "run_attempt", "job_id", "artifact_id"])
+@pytest.mark.parametrize("bad", [0, False])
+def test_independent_qa_rejects_zero_and_boolean_evidence_identifiers(field, bad):
+    data = context()
+    proof = replace(data["independent_qa"].proofs[0], **{field: bad})
+    qa = LessonCheck(True, "all-criteria-independently-verified", (proof,))
+    report = review_lesson_application(**{**data, "independent_qa": qa})
+    assert report.reason == "guardrail-qa-unverified"
+    assert dict(report.steps)["guardrail_qa_verified"] is False
+
+
+def test_untrusted_qa_or_missing_guardrail_proof_cannot_grant_pass():
+    data = context()
+    samples = (
+        None,
+        {"passed": True},
+        LessonCheck(True, "all-criteria-independently-verified", ()),
+        LessonCheck(True, "verified-complete-no-match", data["independent_qa"].proofs),
+        LessonCheck(False, "all-criteria-independently-verified", data["independent_qa"].proofs),
+    )
+    for qa in samples:
+        report = review_lesson_application(**{**data, "independent_qa": qa})
+        assert report.reason == "guardrail-qa-unverified"
+        assert report.as_dict()["merge_authorized"] is False
