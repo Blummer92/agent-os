@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import copy
 import json
-import sys
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -24,23 +23,19 @@ from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from scripts.agent_os_issue_acceptance import (  # noqa: E402
+from scripts.agent_os_issue_acceptance import (
     merge_admission_actions as admission,
     merge_authorization_owner_console as console,
 )
-from scripts.agent_os_issue_acceptance.merge_applicability import (  # noqa: E402
+from scripts.agent_os_issue_acceptance.merge_applicability import (
     evaluate_merge_dispatch_applicability,
 )
-from scripts.agent_os_issue_acceptance.merge_authorization import (  # noqa: E402
+from scripts.agent_os_issue_acceptance.merge_authorization import (
     MergeAuthorizationState,
     changed_scope_fingerprint,
     record_merge_authorization_decision,
 )
-from scripts.agent_os_issue_acceptance.merge_authorization_source import (  # noqa: E402
+from scripts.agent_os_issue_acceptance.merge_authorization_source import (
     serialize_merge_authorization_comment,
 )
 
