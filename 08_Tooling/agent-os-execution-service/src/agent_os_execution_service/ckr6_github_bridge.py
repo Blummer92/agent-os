@@ -2353,9 +2353,14 @@ def main() -> int:
                         if ("readback" in projection and "pr" in projection
                                 and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"):
                             from .ckr6_card_evidence import observe_exact_head_technical_ci
-                            technical_ci = observe_exact_head_technical_ci(
-                                github, args.repository, projection["pr"], projection["head"],
-                            )
+                            try:
+                                technical_ci = observe_exact_head_technical_ci(
+                                    github, args.repository, projection["pr"], projection["head"],
+                                )
+                            except Exception:
+                                # Technical CI is optional; never discard independently
+                                # verified lesson/source/code evidence if GitHub is down.
+                                print("ckr6-card: technical-ci-unavailable", file=sys.stderr)
                     else:
                         print("ckr6-card: projection-stale", file=sys.stderr)
             except Exception:
