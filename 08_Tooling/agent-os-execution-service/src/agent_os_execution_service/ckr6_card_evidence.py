@@ -1087,8 +1087,9 @@ def build_projection(
         ))[:2]
         if sources and source_slot_available:
             projection["sources"][item.lesson_id] = sources
-        if (original and source_slot_available and "readback" in projection
-                and item.guidance_sha256 in approved_public_guidance
+        if (approved_public_guidance and original and source_slot_available
+                and "readback" in projection
+                and getattr(item, "guidance_sha256", None) in approved_public_guidance
                 and type(resolved_rows) is tuple and len(resolved_rows) == 1):
             fields = {key: getattr(resolved_rows[0], key, None) for key in PUBLIC_GUIDANCE_FIELDS}
             if _guidance_fields(fields):
