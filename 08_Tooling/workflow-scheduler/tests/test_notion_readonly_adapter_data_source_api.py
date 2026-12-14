@@ -360,3 +360,60 @@ def test_4334_adapter_invalid_provider_has_more_keeps_exact_safe_message(value):
         "status": "failure",
         "message": "Notion API pagination metadata is malformed: 'has_more' must be a boolean",
     }
+
+
+@pytest.mark.parametrize("invalid_cursor", [None, "", 0, True, [], {"opaque": "x"}])
+@pytest.mark.parametrize("budget", [(1, 1), (1, 2), (2, 1)])
+def test_negative_cursor_malformed_at_result_or_page_budget_fails_closed(invalid_cursor, budget):
+    """A stopped scan must still reject malformed provider pagination metadata."""
+    max_pages, max_results = budget
+    provider = FakePost([
+        {"results": [{"id": "first"}], "has_more": True, "next_cursor": invalid_cursor},
+        {"results": [{"id": "unused"}], "has_more": False, "next_cursor": None},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=provider).execute(
+        make_task({
+            "action": "query_data_source", "data_source_id": "ds-1",
+            "page_size": 1, "max_pages": max_pages, "max_results": max_results,
+        })
+    )
+    assert result == {
+        "status": "failure",
+        "message": "Notion API set has_more without a valid opaque next_cursor",
+    }
+    assert len(provider.calls) == 1
+
+
+@pytest.mark.parametrize("budget", [(1, 1), (1, 2), (2, 1)])
+def test_negative_cursor_repetition_at_result_or_page_budget_fails_closed(budget):
+    max_pages, max_results = budget
+    provider = FakePost([
+        {"results": [{"id": "first"}], "has_more": True, "next_cursor": "original"},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=provider).execute(
+        make_task({
+            "action": "query_data_source", "data_source_id": "ds-1",
+            "start_cursor": "original", "page_size": 1,
+            "max_pages": max_pages, "max_results": max_results,
+        })
+    )
+    assert result == {
+        "status": "failure",
+        "message": "Notion API pagination metadata is malformed: repeated cursor",
+    }
+    assert len(provider.calls) == 1
+
+
+def test_negative_cursor_valid_at_exact_budget_preserves_incomplete_evidence():
+    provider = FakePost([
+        {"results": [{"id": "first"}], "has_more": True, "next_cursor": "next"},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=provider).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "max_pages": 1, "max_results": 1})
+    )
+    assert result["status"] == "success"
+    assert result["output"]["results"] == [{"id": "first"}]
+    assert result["output"]["has_more"] is True
+    assert result["output"]["next_cursor"] == "next"
+    assert len(provider.calls) == 1
