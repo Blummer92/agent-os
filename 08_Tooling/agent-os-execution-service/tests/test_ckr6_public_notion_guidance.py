@@ -116,3 +116,29 @@ def test_public_guidance_approval_defaults_off_and_rejects_malformed_hashes():
     assert evidence.public_guidance_approvals("") == frozenset()
     assert evidence.public_guidance_approvals(digest + " invalid") == frozenset()
     assert evidence.public_guidance_approvals(digest) == frozenset((digest,))
+
+
+def test_public_guidance_renderer_preserves_all_four_canonical_lines_and_no_missing_lesson():
+    projection = {"public_guidance": {"LL-53": {
+        "what_to_do_next_time": "Review preflight before coding.",
+        "guardrail": "Never bypass approval.",
+    }}}
+    assert evidence.render_public_guidance(projection, "LL-53") == [
+        "**What to check:** Review preflight before coding&#46;", "",
+        "**Guardrail:** Never bypass approval&#46;", "",
+    ]
+    assert evidence.render_public_guidance(projection, "LL-unknown") == []
+    assert evidence.render_public_guidance({}, "LL-53") == []
+
+
+def test_public_guidance_renderer_escapes_markup_mentions_and_line_breaks():
+    fields = {
+        "what_to_do_next_time": "<b>Review</b> @all",
+        "guardrail": "Never merge\nwithout a verified check.",
+    }
+    lines = evidence.render_public_guidance({"public_guidance": {"LL-53": fields}}, "LL-53")
+    assert lines == [
+        "**What to check:** &#60;b&#62;Review&#60;&#47;b&#62; &#64;all", "",
+        "**Guardrail:** Never merge&#10;without a verified check&#46;", "",
+    ]
+    assert "<b>" not in "".join(lines) and "@all" not in "".join(lines)
