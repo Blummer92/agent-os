@@ -26,6 +26,10 @@ from .lesson_reader_composition import (
 
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
+# Presentation-only, typed task-signal evidence for the signed v6 PR card.
+# Private Notion prose is never part of this representation.
+_MATCH_TOKEN = re.compile(r"[a-z0-9_-]{3,40}")
+_MAX_MATCH_TERMS = 4
 _PUBLIC_PATH = re.compile(r"[A-Za-z0-9_./-]{1,240}\.py")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _LESSON = re.compile(r"LL-[1-9][0-9]{0,9}")
@@ -282,6 +286,63 @@ _SOURCE_STATUS = frozenset({
 
 
 
+def _public_selection_match(request, candidate) -> dict | None:
+    """Reuse CKR2's actual per-case trace, emitting only request-owned tokens.
+
+    The trace is a lexical relevance hypothesis. It is not a changed-code
+    observation, delivery receipt or proof of lesson application.
+    """
+    trace = evaluate_applicability(request, candidate)
+    if not trace.matched or "applicability-evidence-text-match" not in trace.reason_codes:
+        return None
+    for case_index, shared in trace.evidence:
+        # A satisfied positive case, not an exclusion/path/definition case.
+        if type(case_index) is not int or case_index not in trace.satisfied:
+            continue
+        if not 0 <= case_index < 8 or not 2 <= len(shared) <= 32:
+            continue
+        tokens = sorted(set(shared))
+        if (len(tokens) < 2
+                or any(type(t) is not str or _MATCH_TOKEN.fullmatch(t) is None
+                       for t in tokens)):
+            continue
+        # The public words must be present together in one caller-owned hint.
+        # Never publish a token derived solely from the private lesson text.
+        if not any(
+            type(hint) is str
+            and set(tokens).issubset(set(re.findall(r"[a-z0-9_-]+", hint.casefold())))
+            for hint in request.capability_keywords
+        ):
+            continue
+        return {"case": case_index + 1, "tokens": tokens[:_MAX_MATCH_TERMS]}
+    return None
+
+
+def _validate_match_basis(basis: object, payload: Mapping[str, object], readback: dict) -> None:
+    """Validate bounded per-lesson public evidence for a signed v6 projection."""
+    selected = payload.get("selected_lessons")
+    reasons = {
+        row["lesson_id"]
+        for row in selected
+        if type(row) is dict and type(row.get("lesson_id")) is str
+        and type(row.get("selection_reason_codes")) is list
+        and "applicability-evidence-text-match" in row["selection_reason_codes"]
+    } if type(selected) is list else set()
+    if type(basis) is not dict or len(basis) > _MAX_SOURCE_LESSONS:
+        raise ValueError("CKR6 selection match evidence invalid")
+    for lesson, item in basis.items():
+        if (type(lesson) is not str or lesson not in reasons
+                or readback.get(lesson) != "verified"
+                or type(item) is not dict or set(item) != {"case", "tokens"}
+                or type(item["case"]) is not int or not 1 <= item["case"] <= 8
+                or type(item["tokens"]) is not list
+                or not 2 <= len(item["tokens"]) <= _MAX_MATCH_TERMS
+                or item["tokens"] != sorted(set(item["tokens"]))
+                or any(type(t) is not str or _MATCH_TOKEN.fullmatch(t) is None
+                       for t in item["tokens"])):
+            raise ValueError("CKR6 selection match evidence invalid")
+
+
 def source_projection_diagnostic(projection: object) -> str:
     """A finite status-only observation; never expose rows, URLs or lesson IDs.
 
@@ -293,6 +354,8 @@ def source_projection_diagnostic(projection: object) -> str:
         or set(projection) in (
             {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"},
             {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "issue_scope"},
+            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "match_basis"},
+            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "issue_scope", "match_basis"},
         )
     ):
         return "source-diagnostic-unavailable"
@@ -357,6 +420,7 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
     pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
     if type(projection) is not dict or set(projection) not in (
         source_keys, pr_keys, pr_keys | {"issue_scope"},
+        pr_keys | {"match_basis"}, pr_keys | {"issue_scope", "match_basis"},
     ):
         raise ValueError("CKR6 source evidence cannot be sealed")
     value = {**projection, "result_sha256": _result_identity_hash(payload)}
@@ -447,16 +511,23 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         return _validate_source_only(value, payload)
     if type(value) is dict and set(value) in (
         pr_keys | proof, pr_keys | proof | {"issue_scope"},
+        pr_keys | proof | {"match_basis"},
+        pr_keys | proof | {"issue_scope", "match_basis"},
     ):
         # Both contracts must pass independently. The PR scope is bound to
         # the exact head and issue by the v4 validator; the v5 source contract
         # binds every selected lesson to one status and a signed result.
-        legacy = {key: item for key, item in value.items() if key not in proof}
+        legacy = {key: item for key, item in value.items()
+                  if key not in proof and key != "match_basis"}
         validate_projection(legacy, payload)
         source = {key: value[key] for key in (
             "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
         )}
         _validate_source_only(source, payload, expected_issue=value["issue"])
+        if "match_basis" in value:
+            if payload.get("status") != "sufficient":
+                raise ValueError("CKR6 selection match evidence requires a selection")
+            _validate_match_basis(value["match_basis"], payload, value["readback"])
         return value
     if (
         type(value) is not dict
@@ -709,6 +780,7 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
                      for item in selection_from_verified_result(result)},
     }
     if subject is not None and combined_sources:
+        projection["match_basis"] = {}
         projection["readback"] = {
             item.lesson_id: "reader-unavailable"
             for item in selection_from_verified_result(result)
@@ -760,6 +832,15 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
         ))[:2]
         if sources and source_slot_available:
             projection["sources"][item.lesson_id] = sources
+        if (subject is not None and combined_sources and original
+                and source_slot_available and item.lesson_id in {
+                    row.get("lesson_id") for row in result.get("selected_lessons", ())
+                    if type(row) is dict
+                    and "applicability-evidence-text-match" in row.get("selection_reason_codes", ())
+                }):
+            basis = _public_selection_match(request, _as_selection_candidate(lesson))
+            if basis is not None:
+                projection["match_basis"][item.lesson_id] = basis
 
     # A source-only projection cannot claim code overlap or PR currentness.
     if subject is None:
@@ -935,6 +1016,18 @@ def projection_is_current(event, envelope, projection, github) -> bool:
         return False
     if projection.get("issue_scope") != subject.get("issue_scope"):
         return False
+    # Postback has no private lesson access: recheck task ownership of the
+    # signed public terms against the original owner-authored request.
+    for info in projection.get("match_basis", {}).values():
+        if (type(info) is not dict or type(info.get("tokens")) is not list
+                or not any(
+                    type(hint) is str
+                    and set(info["tokens"]).issubset(
+                        set(re.findall(r"[a-z0-9_-]+", hint.casefold()))
+                    )
+                    for hint in envelope.capability_keywords
+                )):
+            return False
     # Source links are observed at selection time, not proof of freshness.
     # Postback intentionally has no separate lesson credential or read route.
     if not anchors:
