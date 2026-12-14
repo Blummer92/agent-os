@@ -12,7 +12,7 @@ from test_ckr6_v6_selection_evidence import (
 
 
 def _result_and_guidance():
-    result = selection_payload()
+    result = {**selection_payload(), "request_comment_id": 777}
     fields = {
         "what_to_do_next_time": "Reuse the existing validator before adding code.",
         "guardrail": "Do not bypass the existing validation boundary.",
