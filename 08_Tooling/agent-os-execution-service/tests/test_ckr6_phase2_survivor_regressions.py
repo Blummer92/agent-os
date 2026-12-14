@@ -234,3 +234,122 @@ def test_pr_freshness_rechecks_changed_definition_and_line(monkeypatch):
     assert not evidence.projection_is_current({}, envelope, stale, object())
     monkeypatch.setattr(evidence, "_changed_definitions", lambda *args: ([], {}))
     assert not evidence.projection_is_current({}, envelope, projection, object())
+
+
+@pytest.mark.parametrize("change", [
+    {"producer_mac": None},
+    {"producer_mac": 123},
+    {"result_sha256": None},
+    {"result_sha256": "bad"},
+    {"sources": []},
+    {"sources": {"LL-53": [NOTION, NOTION]}},
+    {"readback": []},
+    {"readback": {"LL-54": "verified"}},
+    {"readback": {"LL-53": "not-a-safe-status"}},
+    {"issue": 0},
+    {"request": False},
+])
+def test_source_only_validator_refuses_bad_schema_and_statuses(change):
+    payload = _result()
+    sealed = evidence.seal_source_projection(_source(), payload, "bounded-test-token")
+    altered = {**sealed, **change}
+    with pytest.raises((TypeError, ValueError)):
+        evidence.validate_projection(altered, payload)
+
+
+@pytest.mark.parametrize("change", [
+    {"anchors": [{}]},
+    {"anchors": [{"lesson": "LL-53", "path": "pkg/bridge.py"}]},
+    {"sources": {"LL-54": [NOTION]}},
+    {"sources": {"LL-53": [NOTION, NOTION]}},
+    {"sources": {"LL-53": ["https://notion.so/invalid"]}},
+    {"issue_scope": {"issue": 4190}},
+])
+def test_legacy_validator_refuses_unbound_sources_and_partial_scope(change):
+    projection = {**_legacy(), **change}
+    with pytest.raises((TypeError, ValueError, KeyError)):
+        evidence.validate_projection(projection, _legacy_payload())
+
+
+def test_build_projection_rejects_unverified_pr_claim(monkeypatch):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda event, envelope, github: None)
+    monkeypatch.setattr(evidence, "source_only_allowed",
+                        lambda event, envelope: False)
+    event = {"comment": {"id": 777}}
+    envelope = SimpleNamespace(issue_number=4308)
+    assert evidence.build_projection(event, envelope, None, _result(), object(), None) is None
+
+
+def test_build_projection_no_reader_reports_safe_unavailable_status(monkeypatch):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda event, envelope, github: None)
+    monkeypatch.setattr(evidence, "source_only_allowed",
+                        lambda event, envelope: True)
+    monkeypatch.setattr(evidence, "selection_from_verified_result",
+                        lambda result: (SimpleNamespace(lesson_id="LL-53"),))
+    event = {"comment": {"id": 777}}
+    envelope = SimpleNamespace(issue_number=4308)
+    projection = evidence.build_projection(event, envelope, None, _result(), object(), None)
+    assert projection == {
+        "issue": 4308, "request": 777, "sources": {},
+        "readback": {"LL-53": "reader-unavailable"},
+    }
+    assert NOTION not in str(projection)
+
+
+def test_build_projection_preserves_verified_pr_scope_without_reader(monkeypatch):
+    scope = _legacy()
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda event, envelope, github: scope)
+    result = _result()
+    assert evidence.build_projection({}, None, None, result, object(), None) == scope
+    result["status"] = "manual-review"
+    assert evidence.build_projection({}, None, None, result, object(), None) == scope
+
+
+@pytest.mark.parametrize("row_url,valid", [
+    (NOTION, True),
+    ("https://www.notion.so/" + "d" * 32, False),
+    ("https://notion.so/invalid", False),
+])
+def test_build_projection_source_only_links_only_exact_page_readback(
+    monkeypatch, row_url, valid,
+):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda event, envelope, github: None)
+    monkeypatch.setattr(evidence, "source_only_allowed",
+                        lambda event, envelope: True)
+    monkeypatch.setattr(evidence, "selection_from_verified_result",
+                        lambda result: (SimpleNamespace(lesson_id="LL-53"),))
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader",
+                        lambda reader: lambda lesson_id: [
+                            {"object": "page", "id": "c" * 32, "url": row_url},
+                        ])
+    # The unit test isolates presentation assembly; canonical revision/digest
+    # verification is exercised separately in the guidance delivery tests.
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: None)
+    monkeypatch.setattr(evidence, "validate_selected_lesson_rows",
+                        lambda lesson_id, rows: SimpleNamespace(
+                            canonical_github_refs=(
+                                "https://github.com/Blummer92/agent-os/issues/4190",
+                            ),
+                        ))
+    envelope = SimpleNamespace(issue_number=4308)
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}}, envelope, None, _result(), object(), object(),
+    )
+    assert projection["readback"]["LL-53"] == ("verified" if valid else "url-unavailable")
+    assert (NOTION in projection["sources"]["LL-53"]) is valid
+    assert "https://github.com/Blummer92/agent-os/issues/4190" in projection["sources"]["LL-53"]
+
+
+def test_selection_reason_preserves_reviewed_order_and_unknown_fallback():
+    approved = bridge._selection_explanation([
+        "exact-library-match", "target-path-match", "exact-library-match",
+    ])
+    assert approved.index("requested library") < approved.index("task file path")
+    assert approved.count("requested library") == 1
+    assert "did not include a displayable reason" in bridge._selection_explanation([
+        "<script>unreviewed</script>",
+    ])
