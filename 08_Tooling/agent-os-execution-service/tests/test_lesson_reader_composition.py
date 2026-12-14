@@ -1074,9 +1074,7 @@ def test_negative_existing_root_cause_not_silently_lost_or_fabricated(root):
         lambda _: {"results": [row], "has_more": False, "next_cursor": None}
     ).inspect()
     assert (complete, reason) == (True, "catalogue-complete")
-    assert records[0]["root_cause"] is None\n    if root:\n        assert records[0]["root_cause"] == root
-    if root:
-        assert records[0]["root_cause"] == root
+    assert records[0]["root_cause"] == (root or None)
 
 
 @pytest.mark.parametrize("length", [1024, 1025])
