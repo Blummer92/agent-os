@@ -1961,3 +1961,26 @@ def test_v6_verified_code_anchor_does_not_disappear_when_source_unavailable():
     assert "Read the verified Notion lesson" not in card
     assert "Resolve unverified selected-lesson source readbacks" in card
     assert bridge.parse_ckr6_result_comment(card) == _result()
+
+
+@pytest.mark.parametrize("with_code_overlap", [False, True])
+def test_v6_linked_issue_scope_and_code_overlap_are_visible_without_authority(with_code_overlap):
+    """The optional exact issue snapshot cannot vanish from a signed v6 card."""
+    projection = _combined_source()
+    projection["issue_scope"] = _v6_issue_scope()
+    if with_code_overlap:
+        projection["anchors"] = [{**_four_anchors()[0], "path": "pkg/bridge.py"}]
+    signed = evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+    card = _v6_body(signed)
+    assert "ckr6-card-data:v6" in card
+    assert "**Linked issue scope (context, not a selection reason):**" in card
+    assert "[Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in card
+    assert "lists these required files: `pkg/bridge.py`." in card
+    assert "This context does not establish whether a lesson applies to the change." in card
+    if with_code_overlap:
+        assert "**Issue-to-code overlap:**" in card
+        assert "Verified changed-code evidence also touches `pkg/bridge.py`." in card
+        assert "does not mean the issue metadata caused CKR6 to select the lesson." in card
+    else:
+        assert "**Issue-to-code overlap:**" not in card
+    assert bridge.parse_ckr6_result_comment(card) == _result()
