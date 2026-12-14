@@ -994,9 +994,10 @@ def test_negative_caller_catalogue_without_trusted_reader_remains_advisory():
 
 
 def test_negative_trusted_reader_cannot_invert_review_trust_argument():
-    no_trusted = loop.capture_lesson_candidate(candidate())
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    no_trusted = loop.capture_lesson_candidate(detail)
     trusted = loop.capture_lesson_candidate(
-        candidate(), read_trusted_existing=lambda: ([], True),
+        detail, read_trusted_existing=lambda: ([], True),
     )
     assert no_trusted["lesson_proposal"]["publication_review"]["verdict"] == "human-review"
     assert "existing-set-incomplete" in no_trusted["lesson_proposal"]["publication_review"]["reason_codes"]
