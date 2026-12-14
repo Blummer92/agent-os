@@ -288,9 +288,13 @@ def source_projection_diagnostic(projection: object) -> str:
     This is diagnostics, not evidence of Notion viewer access or a trusted
     result. Producer and postback must still seal and validate v5 evidence.
     """
-    if type(projection) is not dict or set(projection) != {
-        "issue", "request", "sources", "readback",
-    }:
+    if type(projection) is not dict or not (
+        set(projection) == {"issue", "request", "sources", "readback"}
+        or set(projection) in (
+            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"},
+            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "issue_scope"},
+        )
+    ):
         return "source-diagnostic-unavailable"
     statuses = projection["readback"]
     if (
@@ -349,9 +353,11 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
     """
     if type(token) is not str or not token:
         raise ValueError("CKR6 source evidence signer is unavailable")
-    if type(projection) is not dict or set(projection) != {
-        "issue", "request", "sources", "readback",
-    }:
+    source_keys = {"issue", "request", "sources", "readback"}
+    pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
+    if type(projection) is not dict or set(projection) not in (
+        source_keys, pr_keys, pr_keys | {"issue_scope"},
+    ):
         raise ValueError("CKR6 source evidence cannot be sealed")
     value = {**projection, "result_sha256": _result_identity_hash(payload)}
     value["producer_mac"] = hmac.new(
@@ -430,11 +436,27 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
 
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
-    # Explicit v5 source-only schema. The historical v4 schema remains exact.
+    # v5 source-only and v6 exact-PR + source evidence are separately
+    # authenticated; historical v4 PR bytes and keys remain unchanged.
+    proof = {"readback", "result_sha256", "producer_mac"}
+    pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources"}
     if type(value) is dict and set(value) == {
         "issue", "request", "sources", "readback", "result_sha256", "producer_mac",
     }:
         return _validate_source_only(value, payload)
+    if type(value) is dict and set(value) in (
+        pr_keys | proof, pr_keys | proof | {"issue_scope"},
+    ):
+        # Both contracts must pass independently. The PR scope is bound to
+        # the exact head and issue by the v4 validator; the v5 source contract
+        # binds every selected lesson to one status and a signed result.
+        legacy = {key: item for key, item in value.items() if key not in proof}
+        validate_projection(legacy, payload)
+        source = {key: value[key] for key in (
+            "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
+        )}
+        _validate_source_only(source, {**payload, "issue_number": value["issue"]})
+        return value
     if (
         type(value) is not dict
         or set(value) not in (
@@ -664,8 +686,12 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
     }), changed_by_path
 
 
-def build_projection(event, envelope, request, result, github, reader):
-    """Read selected sources through CKR11; add code evidence only when verified."""
+def build_projection(event, envelope, request, result, github, reader, *, combined_sources=False):
+    """Read selected sources through CKR11; add code evidence only when verified.
+
+    The opt-in v6 PR projection binds verified source status to an exact PR
+    and head without changing canonical selection or the historical v4 path.
+    """
     subject = build_issue_scope_projection(event, envelope, github)
     if result.get("status") != "sufficient":
         return subject
@@ -681,6 +707,11 @@ def build_projection(event, envelope, request, result, github, reader):
         "readback": {item.lesson_id: "reader-unavailable"
                      for item in selection_from_verified_result(result)},
     }
+    if subject is not None and combined_sources:
+        projection["readback"] = {
+            item.lesson_id: "reader-unavailable"
+            for item in selection_from_verified_result(result)
+        }
     if reader is None:
         return projection
 
@@ -694,8 +725,8 @@ def build_projection(event, envelope, request, result, github, reader):
             resolve_guidance((item,), lambda _: rows)
             lesson = validate_selected_lesson_rows(item.lesson_id, rows)
         except (DeliveryRefused, LessonReadUnavailableError) as exc:
-            if subject is not None:
-                # The canonical full PR projection keeps its prior refusal.
+            if subject is not None and not combined_sources:
+                # Historical v4 refuses instead of making a source claim.
                 raise
             reason = str(exc)
             projection["readback"][item.lesson_id] = {
@@ -709,7 +740,7 @@ def build_projection(event, envelope, request, result, github, reader):
             }.get(reason, "read-failed")
             continue
         if lesson is None:
-            if subject is None:
+            if "readback" in projection:
                 projection["readback"][item.lesson_id] = "record-invalid"
             continue
         lessons[item.lesson_id] = lesson
@@ -719,7 +750,7 @@ def build_projection(event, envelope, request, result, github, reader):
         # cannot be included: that would contradict the sealed schema and
         # drop the entire advisory card at postback.
         source_slot_available = len(projection["sources"]) < _MAX_SOURCE_LESSONS
-        if subject is None:
+        if "readback" in projection:
             projection["readback"][item.lesson_id] = (
                 "verified" if original and source_slot_available else "url-unavailable"
             )
@@ -788,7 +819,7 @@ def projection_is_current(event, envelope, projection, github) -> bool:
     # Source-only evidence has no PR/head claim to revalidate. Its request
     # identity is checked again after parsing the trusted owner-authored event;
     # the links themselves are selection-time observations, not live proof.
-    if type(projection) is dict and "readback" in projection:
+    if type(projection) is dict and "readback" in projection and "pr" not in projection:
         return (source_only_allowed(event, envelope)
                 and projection.get("issue") == envelope.issue_number
                 and projection.get("request") == event["comment"]["id"])
