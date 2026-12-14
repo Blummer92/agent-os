@@ -1773,3 +1773,53 @@ def test_source_diagnostic_rejects_wrong_types_even_with_matching_keys():
     assert evidence.source_projection_diagnostic(source) == "source-diagnostic-unavailable"
     source["readback"] = {17: "verified"}
     assert evidence.source_projection_diagnostic(source) == "source-diagnostic-unavailable"
+
+
+def test_v6_result_card_enforces_raw_size_before_decoding(monkeypatch):
+    """Fail closed before allocating or decoding an oversized untrusted card."""
+    body = (
+        bridge.CKR6_RESULT_MARKER + "\n" + bridge._CARD_V6_PREFIX
+        + ("A" * (2 * bridge.MAX_RESULT_COMMENT_BYTES + 20))
+        + bridge._CARD_PAYLOAD_SUFFIX
+    )
+    monkeypatch.setattr(
+        bridge.base64, "b64decode",
+        lambda *args, **kwargs: pytest.fail("oversized card reached base64 decoder"),
+    )
+    with pytest.raises(ValueError, match="^CKR6 result card exceeds the bounded comment size$"):
+        bridge.parse_ckr6_result_comment(body)
+
+
+def test_v6_result_card_enforces_decoded_result_size_before_json(monkeypatch):
+    """Bounding encoded input alone cannot replace the decoded receipt bound."""
+    from base64 import b64encode
+
+    huge = b64encode(b"x" * bridge.MAX_RESULT_COMMENT_BYTES).decode("ascii")
+    body = (
+        bridge.CKR6_RESULT_MARKER + "\n" + bridge._CARD_V6_PREFIX + huge
+        + bridge._CARD_PAYLOAD_SUFFIX
+    )
+    monkeypatch.setattr(
+        bridge.json, "loads",
+        lambda *args, **kwargs: pytest.fail("oversized receipt reached JSON decoder"),
+    )
+    with pytest.raises(ValueError, match="^CKR6 result card payload exceeds the bounded comment size$"):
+        bridge.parse_ckr6_result_comment(body)
+
+
+def test_v6_result_card_refuses_ignored_base64_junk_before_canonical_comparison():
+    """Malformed transport bytes are rejected at their own trust boundary."""
+    body = _v6_body(_v6_signed())
+    for malformed, reason in (
+        (
+            body.replace("ckr6-card-data:v6 ", "ckr6-card-data:v6 !", 1),
+            "^CKR6 result card data is malformed$",
+        ),
+        (
+            body.replace("ckr6-card-evidence:v1 ", "ckr6-card-evidence:v1 !", 1),
+            "^CKR6 card evidence is malformed$",
+        ),
+    ):
+        assert malformed != body
+        with pytest.raises(ValueError, match=reason):
+            bridge.parse_ckr6_result_comment(malformed)
