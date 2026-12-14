@@ -996,6 +996,7 @@ class _ResultCommentTooLarge(ValueError):
 
 _CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
 _CARD_V5_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
+_CARD_V6_PREFIX = "<!-- agent-os-ckr6-card-data:v6 "
 _CARD_PAYLOAD_SUFFIX = " -->"
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 
@@ -1316,7 +1317,7 @@ def _admission_card(
 
 def _card_result_body(
     payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
-    v5: bool = False,
+    v5: bool = False, v6: bool = False,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
@@ -1325,15 +1326,16 @@ def _card_result_body(
         from .ckr6_card_evidence import validate_projection
 
         validate_projection(projection, payload)
-        if v5 != ("readback" in projection):
+        if (v5 and v6) or (v5 or v6) != ("readback" in projection):
             raise ValueError("CKR6 card version does not match its evidence")
+        if v5 and "pr" in projection or v6 and "pr" not in projection:
+            raise ValueError("CKR6 card evidence scope does not match its version")
         data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     return (
-        CKR6_RESULT_MARKER + "\n" + (_CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX) + encoded
+        CKR6_RESULT_MARKER + "\n" + (_CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX) + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + (_result_card(payload, projection=projection, v5=True) if v5
-           else _result_card(payload, projection=projection))
+        + _result_card(payload, projection=projection, v5=v5 or v6)
     )
 
 
@@ -1365,8 +1367,10 @@ def serialize_ckr6_result_comment(
     if not presentation_card:
         return body
     try:
-        v5 = isinstance(card_projection, dict) and "readback" in card_projection
-        card = _card_result_body(payload, serialized, projection=card_projection, v5=v5)
+        source_proof = isinstance(card_projection, dict) and "readback" in card_projection
+        v6 = source_proof and "pr" in card_projection
+        v5 = source_proof and not v6
+        card = _card_result_body(payload, serialized, projection=card_projection, v5=v5, v6=v6)
         if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             print("ckr6-card: render-too-large", file=sys.stderr)
             return body
@@ -1392,14 +1396,15 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
     is_v5 = serialized.startswith(_CARD_V5_PREFIX)
-    is_card = is_v5 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
+    is_v6 = serialized.startswith(_CARD_V6_PREFIX)
+    is_card = is_v5 or is_v6 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
     if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        marker = _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
+        marker = _CARD_V6_PREFIX if is_v6 else _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
         encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
@@ -1426,14 +1431,18 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
     if is_card:
-        if is_v5 and (projection is None or "readback" not in projection):
-            raise ValueError("CKR6 v5 card requires source-only evidence")
-        if not is_v5 and isinstance(projection, dict) and "readback" in projection:
-            raise ValueError("CKR6 v4 card cannot carry v5 source evidence")
+        if (is_v5 or is_v6) and (projection is None or "readback" not in projection):
+            raise ValueError("CKR6 source card requires authenticated source evidence")
+        if is_v5 and isinstance(projection, dict) and "pr" in projection:
+            raise ValueError("CKR6 v5 card cannot claim exact PR scope")
+        if is_v6 and isinstance(projection, dict) and "pr" not in projection:
+            raise ValueError("CKR6 v6 card requires exact PR scope")
+        if not (is_v5 or is_v6) and isinstance(projection, dict) and "readback" in projection:
+            raise ValueError("CKR6 v4 card cannot carry source evidence")
         # The presentation must be the exact canonical rendering for its wire
         # version. This rejects changed visible labels as well as tampered
         # evidence, without changing the original v4 bytes.
-        expected = _card_result_body(payload, serialized, projection=projection, v5=is_v5)
+        expected = _card_result_body(payload, serialized, projection=projection, v5=is_v5, v6=is_v6)
         if expected != body:
             raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
@@ -2213,12 +2222,13 @@ def main() -> int:
                 if projection is not None:
                     trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
                     validate_projection(projection, trusted_payload)
-                    if "readback" in projection and not (
-                        os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
-                        and source_only_allowed(event, envelope)
-                        and verify_source_projection(projection, trusted_payload, token)
-                    ):
-                        raise ValueError("CKR6 source-only producer proof invalid")
+                    if "readback" in projection:
+                        if not (
+                            os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                            and verify_source_projection(projection, trusted_payload, token)
+                            and ("pr" in projection or source_only_allowed(event, envelope))
+                        ):
+                            raise ValueError("CKR6 selected-source producer proof invalid")
                     if projection_is_current(event, envelope, projection, github):
                         card_projection = projection
                     else:
@@ -2285,6 +2295,9 @@ def main() -> int:
                 projection = build_projection(
                     event, envelope, _request(envelope), result,
                     github_reader(args.repository, token), route.execute_read if route else None,
+                    combined_sources=(
+                        not source_only and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                    ),
                 )
                 if projection is None:
                     print("ckr6-card: projection-no-verified-scope", file=sys.stderr)
