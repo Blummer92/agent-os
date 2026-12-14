@@ -60,10 +60,25 @@ def test_binding_adds_no_permission_or_credential_scope():
     if card_switch in env:
         assert env[card_switch] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
         expected.add(card_switch)
-    # The v5 flag is an ordinary repository variable, not a credential.
+    # The owner-approved v5 source-link switch remains an ordinary repository
+    # variable, not a credential. Unset means enabled; explicit non-enabled
+    # values (e.g. disabled) preserve the protected rollback path.
     source_switch = "AGENT_OS_CKR6_SOURCE_V5"
-    assert env[source_switch] == "${{ vars.AGENT_OS_CKR6_SOURCE_V5 }}"
+    assert env[source_switch] == "${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}"
     assert set(env) == expected | {source_switch}
+
+
+def test_approved_v5_link_switch_is_identical_in_execute_and_postback():
+    job = _execute_job(_workflow())
+    execute = _step(job)
+    postbacks = [s for s in job["steps"] if s.get("name") == "Post bounded CKR6 result to issue"]
+    assert len(postbacks) == 1
+    source_switch = "AGENT_OS_CKR6_SOURCE_V5"
+    configured = "${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}"
+    assert execute["env"][source_switch] == configured
+    assert postbacks[0]["env"][source_switch] == configured
+    assert execute["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+    assert postbacks[0]["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
 
 
 def test_zero_read_step_does_not_get_the_token():
