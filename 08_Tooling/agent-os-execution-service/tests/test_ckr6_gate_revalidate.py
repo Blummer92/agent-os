@@ -849,6 +849,28 @@ def test_postback_refuses_pr_head_drift_after_gate_completes(monkeypatch):
     assert not any(method == "POST" for method, _ in calls)
 
 
+def test_postback_refuses_pr_parent_drift_after_gate_completes(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    original = r.api
+    reads = {"n": 0}
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/pulls/3824"):
+            reads["n"] += 1
+            if reads["n"] == 2:
+                return pr(3824, sha=SHA, body="Part of #8888")
+        return original(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    with pytest.raises(r.RevalidationBlocked, match="pr-linkage-unverified"):
+        r.evaluate(event, "unused", postback_complete=True)
+    assert reads["n"] == 2
+    assert not any(method == "POST" for method, _ in calls)
+
+
 def test_postback_missing_latest_request_population_fails_closed(monkeypatch):
     event, calls = _postback_fixture(monkeypatch, {
         "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
