@@ -238,3 +238,22 @@ def test_v9_mac_and_selection_revision_binding_cannot_be_replayed(tamper):
     assert not evidence.verify_source_projection(sealed, result, "wrong-signing-key")
     assert not evidence.verify_source_projection(sealed, result, "")
 
+
+
+def test_v9_postback_rechecks_exact_approved_digest_after_protected_projection():
+    result, sealed, _ = _approved_v9_card()
+    digest = result["selected_lessons"][0]["guidance_sha256"]
+    bridge._require_public_guidance_postback_approval(sealed, result, digest)
+    bridge._require_public_guidance_postback_approval(sealed, result, f"  {digest}  ")
+    for invalid in ("", "f" * 64, digest.upper(), digest + " malformed"):
+        with pytest.raises(ValueError, match="not approved at postback"):
+            bridge._require_public_guidance_postback_approval(sealed, result, invalid)
+
+
+def test_postback_approval_defaults_off_but_preserves_legacy_no_guidance():
+    result, sealed, _ = _approved_v9_card()
+    legacy = deepcopy(sealed)
+    del legacy["public_guidance"]
+    bridge._require_public_guidance_postback_approval(legacy, result, "")
+    with pytest.raises(ValueError, match="not approved at postback"):
+        bridge._require_public_guidance_postback_approval(sealed, result, "")
