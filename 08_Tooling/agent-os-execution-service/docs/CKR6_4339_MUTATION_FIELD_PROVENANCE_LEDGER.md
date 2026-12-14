@@ -56,13 +56,13 @@ The existing `lesson_fts5_shadow.compare_fts5_shadow` uses in-memory SQLite FTS5
 ## Qualification added on PR #4339 after the 5c63f40 run
 
 1. **Typed source display:** `_admission_card` now checks finite `readback` proof, not displayed Markdown, for the all-missing-source fallback. Version flags are explicit. No private fields are added to a public receipt.
-2. **Hypothesis:** opt-in `test_ckr6_v6_hypothesis_qualification.py`, pinned to qualified version 6.165.9, generates two-lesson source-readback states and code-anchor combinations. Asserts link presence only for verified sources, exact card roundtrip, independent code and source status, fail-closed MAC tampering and non-promotion of QA. This test is **qualification-only**; if missing from a runner it skips. Do not claim it ran until a hosted job installs the pinned version and reports executed examples.
+2. **Finite property matrix:** `test_ckr6_v6_field_provenance.py` runs all 128 combinations of the two lessons' eight readback states with and without a code anchor. It checks source and code independence, canonical round-trip, QA wording and rejection of inconsistent signed readback. It runs in the normal aggregate without an optional dependency or skip.
 3. **SQLite triage:** the survivor ZIP was indexed in a disposable SQLite database with per-mutant ID, original/mutated expression, module, and candidate class. It is a local analysis tool; it does not modify production database state, private lessons or selector.
 4. **Precise deletion evidence:** DEL-01 and DEL-02 remove redundant validation/Markdown heuristic; DEL-03 makes versioning explicit. The remaining deletions require behavior-preserving proof.
 
 ## Acceptance backlog
 
-- **P1:** Run pinned Hypothesis qualification in a hosted isolated runner, demonstrate actual execution (no skip) and negative controls. Include the new property tests in the targeted mutation selection only after their import/test guard is independently checked.
+- **P1:** Verify the complete finite property matrix executes in hosted aggregate and replay the negative controls. Include the new property tests in the targeted mutation selection only after their import/test guard is independently checked.
 - **P1:** Re-run the targeted mutation campaign on the **new exact head** and classify the 34 heuristic-unclassified mutations by actual guard/branch/behavior before any Ready decision.
 - **P1:** Obtain trusted owner request tied to newest SHA, passing protected CKR6 gate and valid result receipt; no gate bypass.
 - **P1:** Real protected lesson-source and exact-head code/issue canary. For guidance delivery and QA, follow #4340/#4341 rather than emitting positive claims now.
@@ -99,7 +99,7 @@ A later optional LLM can rewrite **only approved public-safe text** for readabil
 
 ### Implementation phases and acceptance
 
-**Phase A — within #4339:** preserve real `selected_lessons` reason codes, verified Notion links, code anchors, and issue scope; remove Markdown-text inference and redundant validators; check outputs using pinned Hypothesis. Do not change the protected selection or FTS5 ranking. This PR can truthfully show CI *only as clearly separate technical validation* after a read of exact-head GitHub run metadata; this is not evidence of lesson compliance. Tests must prove old or foreign SHA, cancelled/skipped jobs, wrong workflow/attempt, forged raw comments, and unavailable API are never reported as successful validation.
+**Phase A — within #4339:** preserve real `selected_lessons` reason codes, verified Notion links, code anchors, and issue scope; remove Markdown-text inference and redundant validators; check outputs against the exhaustive finite state matrix. Do not change the protected selection or FTS5 ranking. This PR can truthfully show CI *only as clearly separate technical validation* after a read of exact-head GitHub run metadata; this is not evidence of lesson compliance. Tests must prove old or foreign SHA, cancelled/skipped jobs, wrong workflow/attempt, forged raw comments, and unavailable API are never reported as successful validation.
 
 **Phase B — #4340:** after protected invocation, attach signed delivery receipt and evidence locator. Public card updates from `not-observed` to a verified delivery state only with receiving-boundary proof.
 
@@ -116,4 +116,4 @@ The current code does **not** yet query GitHub CI into the v6 card or attach pos
 - `observe_exact_head_technical_ci` reuses the existing `GitHubRestTransport` readers for allowlisted validation and CKR6 mutation-gate workflow runs and jobs. It checks the exact PR, repository, SHA, run attempt, job attempt and finite outcomes. A missing or inconsistent read is not green.
 - v6 now has a separate technical CI section. It reports actual workflow/run/job links and specific follow-up on failures or incomplete checks. Technical CI does not establish lesson application, guidance delivery, independent QA or merge authority.
 - New `test_ckr6_v6_technical_ci.py` exercises successful observation of a failing job, wrong SHA/PR/repository, wrong attempt, skipped/cancelled/in-progress outcomes, unavailability, forged display text and machine receipt preservation.
-- **Verification pending:** exact-head hosted test run, negative mutation replay, Hypothesis qualification and a real authenticated canary. Historical mutation numbers are not coverage of these new commits. The protected mutation gate must remain enforced. Keep Draft and do not activate v6.
+- **Verification pending:** exact-head hosted test run, negative mutation replay and a real authenticated canary. Historical mutation numbers are not coverage of these new commits. The protected mutation gate must remain enforced. Keep Draft and do not activate v6.
