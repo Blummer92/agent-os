@@ -412,9 +412,10 @@ def _validate_source_only(
         or re.fullmatch(r"[0-9a-f]{64}", value["producer_mac"]) is None
     ):
         raise ValueError("CKR6 source-only evidence is invalid")
+    # Keys already equal the bounded, regex-validated selected ID set above.
+    # Rechecking lesson IDs here adds no defense after exact set equality.
     for lesson, status in statuses.items():
-        if (type(lesson) is not str or _LESSON.fullmatch(lesson) is None
-                or type(status) is not str or status not in _SOURCE_STATUS):
+        if type(status) is not str or status not in _SOURCE_STATUS:
             raise ValueError("CKR6 source-only readback status is invalid")
         urls = sources.get(lesson, [])
         if (
