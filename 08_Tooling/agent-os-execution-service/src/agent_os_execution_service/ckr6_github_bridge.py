@@ -692,6 +692,7 @@ def execute_envelope(
     *,
     retrieval_required: bool,
     diagnostics_sink: list[dict[str, object]] | None = None,
+    match_evidence_sink: dict[str, dict] | None = None,
 ) -> dict[str, object]:
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
@@ -707,6 +708,7 @@ def execute_envelope(
     route = resolve_lesson_read_route() if required else None
     return _execute_with_read_route(
         envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
+        match_evidence_sink=match_evidence_sink,
     )
 
 
@@ -730,6 +732,7 @@ def _execute_with_read_route(
     retrieval_required: bool,
     route: LessonReadRouteResolution | None,
     diagnostics_sink: list[dict[str, object]] | None = None,
+    match_evidence_sink: dict[str, dict] | None = None,
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
@@ -785,6 +788,7 @@ def _execute_with_read_route(
     if envelope.operation == "issue-start":
         raw = activate_issue_start_lesson_preflight(
             **common, execute_read=reader, include_guidance_digest=True,
+            **({"match_evidence_sink": match_evidence_sink} if match_evidence_sink is not None else {}),
         )
         _record_diagnostics(diagnostics_sink, raw)
         # The handoff_projection is the host-consumable unit: the overlay
@@ -997,6 +1001,7 @@ class _ResultCommentTooLarge(ValueError):
 _CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
 _CARD_V5_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
 _CARD_V6_PREFIX = "<!-- agent-os-ckr6-card-data:v6 "
+_CARD_V7_PREFIX = "<!-- agent-os-ckr6-card-data:v7 "
 _CARD_PAYLOAD_SUFFIX = " -->"
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 _CARD_TECHNICAL_CI_PREFIX = "<!-- agent-os-ckr6-card-technical-ci:v1 "
@@ -1317,36 +1322,22 @@ def _admission_card(
                     "Resolve the source readback before comparing its private "
                     "instructions with this PR; no changed-code line is verified."
                 )
-        # The signed v6 projection carries a CKR2 per-case lexical trace.
-        # Do not substitute the old generic copy for missing evidence.
+        why = _selection_explanation(codes)
+        match_evidence = []
+        # The optional signed projection adds evidence, not a new reason.
         basis = ((projection or {}).get("match_basis", {}).get(lesson_id)
                  if v6 else None)
         if basis is not None:
-            terms = ", ".join(f"`{term}`" for term in basis["tokens"])
-            case = basis["case"]
-            why = (
-                f"CKR2 matched applicability case {case} using these "
-                f"task capability terms: {terms} (lexical relevance only; "
-                "not a proven code match)"
-            )
-            if source_verified and not matches:
-                next_step = (
-                    f"Open the verified Notion lesson and review applicability "
-                    f"case {case} and its guardrail against {terms}; then "
-                    "compare with the linked exact-head PR changes. "
-                    "No changed-code line was verified for this lesson."
-                )
-        elif v6 and isinstance(codes, list) and "applicability-evidence-text-match" in codes:
-            why = (
-                "CKR2 reported an applicability-text match, but its "
-                "verified case and task terms were not available; "
-                "the selection cannot be explained more specifically here"
-            )
-        else:
-            why = _selection_explanation(codes)
+            cases = ", ".join(str(case["case_index"] + 1) for case in basis["matched_cases"])
+            terms = ", ".join(f"`{term}`" for term in basis["matched_terms"])
+            match_evidence = [
+                f"**Matched case:** {cases}", "",
+                f"**Matched task terms:** {terms}", "",
+            ]
         lesson_lines.extend([
             f"#### {icon} Lesson {lesson_id} · {category}", "",
             f"**Why selected:** {why}.", "",
+            *match_evidence,
             f"**Review focus:** {next_step}", "",
         ])
         if matches:
@@ -1494,8 +1485,14 @@ def _card_result_body(
             raise ValueError("CKR6 technical CI observation exceeds budget")
         encoded_ci = base64.b64encode(ci_json.encode("utf-8")).decode("ascii")
         evidence += "\n" + _CARD_TECHNICAL_CI_PREFIX + encoded_ci + _CARD_PAYLOAD_SUFFIX
+    # Keep historical v6 bytes unchanged. New evidence needs its own marker
+    # because readers compare the complete canonical rendering.
+    marker = (
+        _CARD_V7_PREFIX if v6 and projection and "match_basis" in projection else
+        _CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX
+    )
     return (
-        CKR6_RESULT_MARKER + "\n" + (_CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX) + encoded
+        CKR6_RESULT_MARKER + "\n" + marker + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
         + _result_card(payload, projection=projection, v5=v5 or v6, v6=v6, technical_ci=technical_ci)
     )
@@ -1558,7 +1555,8 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
     is_v5 = serialized.startswith(_CARD_V5_PREFIX)
-    is_v6 = serialized.startswith(_CARD_V6_PREFIX)
+    is_v7 = serialized.startswith(_CARD_V7_PREFIX)
+    is_v6 = is_v7 or serialized.startswith(_CARD_V6_PREFIX)
     is_card = is_v5 or is_v6 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
     if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
@@ -1566,7 +1564,10 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        marker = _CARD_V6_PREFIX if is_v6 else _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
+        marker = (
+            _CARD_V7_PREFIX if is_v7 else _CARD_V6_PREFIX if is_v6 else
+            _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
+        )
         encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
@@ -2375,6 +2376,7 @@ def main() -> int:
     args = parser.parse_args()
 
     diagnostics: list[dict[str, object]] = []
+    match_evidence: dict[str, dict] = {}
 
     event = _load_event(args.event)
     if args.phase == "postback":
@@ -2473,6 +2475,11 @@ def main() -> int:
                 envelope,
                 retrieval_required=args.retrieval_required == "true",
                 diagnostics_sink=diagnostics,
+                **({"match_evidence_sink": match_evidence} if (
+                    args.card_evidence and envelope.operation == "issue-start"
+                    and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                    and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
+                ) else {}),
             )
     Path(args.output).write_text(
         json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n",
@@ -2506,6 +2513,7 @@ def main() -> int:
                     event, envelope, _request(envelope), result,
                     github_reader(args.repository, token), route.execute_read if route else None,
                     **({"combined_sources": True} if combined else {}),
+                    **({"selection_matches": match_evidence} if combined and match_evidence else {}),
                 )
                 if projection is None:
                     print("ckr6-card: projection-no-verified-scope", file=sys.stderr)

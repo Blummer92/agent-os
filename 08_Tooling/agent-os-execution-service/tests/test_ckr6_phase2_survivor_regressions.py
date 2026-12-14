@@ -1405,7 +1405,7 @@ def _ast_finding(name, line, *, path="pkg/bridge.py"):
 def _run_projection_ast_probe(
     monkeypatch, *, lessons=("LL-53",), findings=(),
     touched=None, matched=None, allowed=None, combined_sources=False,
-    selection_reason_codes=(),
+    selection_reason_codes=(), selection_matches=None,
 ):
     subject = _legacy()
     monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: subject)
@@ -1425,6 +1425,7 @@ def _run_projection_ast_probe(
         evidence, "validate_selected_lesson_rows",
         lambda lesson_id, rows: SimpleNamespace(
             lesson_id=lesson_id, canonical_github_refs=(),
+            applicability_cases=("reviewed-definition",),
         ),
     )
     monkeypatch.setattr(
@@ -1456,14 +1457,15 @@ def _run_projection_ast_probe(
     result = _result()
     result["selected_lesson_ids"] = list(lessons)
     result["selected_lessons"] = [
-        {"lesson_id": item, "selection_reason_codes": list(selection_reason_codes)}
+        {"lesson_id": item, "selection_reason_codes": list(selection_reason_codes),
+         **({"source_revision": "fixture-revision"} if selection_matches else {})}
         for item in lessons
     ]
     return evidence.build_projection(
         {"comment": {"id": 777}} if combined_sources else {},
         SimpleNamespace(repository="Blummer92/agent-os", issue_number=4308),
         _AstProbeRequest(), result, object(), object(),
-        combined_sources=combined_sources,
+        combined_sources=combined_sources, selection_matches=selection_matches,
     )
 
 
@@ -2022,53 +2024,46 @@ def test_v5_source_banner_follows_signed_readback_not_rendered_markdown(verified
     assert bridge.parse_ckr6_result_comment(body) == payload
 
 
+def _captured_fixture():
+    return {
+        "LL-53": {
+            "matched_cases": [{"case_index": 0, "source_revision": "fixture-revision"}],
+            "matched_terms": ["existing", "validator"],
+        },
+    }
+
+
 def test_v6_projection_binds_verified_ckr2_match_to_source_with_existing_probe(monkeypatch):
-    """Reuse Phase 2 CKR11, PR scope, AST and selection composition."""
-    observed_requests = []
-
-    def inspect_public_match(request, candidate):
-        assert isinstance(request, _AstProbeRequest)
-        assert request.structural_findings == ()
-        assert candidate.knowledge_id == "LL-53"
-        observed_requests.append(candidate.knowledge_id)
-        return {"case": 1, "tokens": ["existing", "validator"]}
-
-    monkeypatch.setattr(evidence, "_public_selection_match", inspect_public_match)
+    """Keep the existing scope, Notion, and structural composition probe."""
+    monkeypatch.setattr(_AstProbeRequest, "capability_keywords", ("existing validator",), raising=False)
+    captured = _captured_fixture()
     matched = _run_projection_ast_probe(
         monkeypatch, combined_sources=True,
         selection_reason_codes=("applicability-evidence-text-match",),
+        selection_matches=captured,
     )
     assert matched["sources"]["LL-53"] == [NOTION]
     assert matched["readback"]["LL-53"] == "verified"
-    assert matched["match_basis"] == {
-        "LL-53": {"case": 1, "tokens": ["existing", "validator"]},
-    }
+    assert matched["match_basis"] == {"LL-53": {**captured["LL-53"], "case_count": 1}}
     assert matched["head"] == "a" * 40
     assert matched["pr"] == 4308
-    assert observed_requests == ["LL-53"]
 
 
 def test_v6_projection_does_not_add_match_without_canonical_reason(monkeypatch):
-    monkeypatch.setattr(
-        evidence, "_public_selection_match",
-        lambda request, candidate: {"case": 1, "tokens": ["existing", "validator"]},
-    )
     result = _run_projection_ast_probe(
         monkeypatch, combined_sources=True,
         selection_reason_codes=("target-path-match",),
+        selection_matches=_captured_fixture(),
     )
     assert result["readback"]["LL-53"] == "verified"
     assert "match_basis" not in result
 
 
 def test_v6_match_projection_never_leaks_into_legacy_v4_path(monkeypatch):
-    monkeypatch.setattr(
-        evidence, "_public_selection_match",
-        lambda request, candidate: {"case": 1, "tokens": ["existing", "validator"]},
-    )
     result = _run_projection_ast_probe(
         monkeypatch, combined_sources=False,
         selection_reason_codes=("applicability-evidence-text-match",),
+        selection_matches=_captured_fixture(),
     )
     assert "match_basis" not in result
 
@@ -2105,20 +2100,13 @@ def test_v6_renderer_signed_issue_scope_and_code_anchor_disclaimers_are_exact():
     assert bridge.parse_ckr6_result_comment(body) == _result()
 
 
-def test_phase2_public_trace_continues_after_duplicate_only_evidence(monkeypatch):
-    """Reuses current CKR2 projection function to distinguish continue from break."""
-    trace = SimpleNamespace(
-        matched=True,
-        reason_codes=("applicability-evidence-text-match",),
-        satisfied=(0, 1),
-        evidence=((0, ("existing", "existing")),
-                  (1, ("existing", "validator"))),
-    )
-    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *_: trace)
+def test_phase2_public_trace_rejects_duplicate_only_evidence():
     request = SimpleNamespace(capability_keywords=("reuse existing validator",))
-    assert evidence._public_selection_match(request, object()) == {
-        "case": 2, "tokens": ["existing", "validator"],
+    record = {
+        **_captured_fixture()["LL-53"], "source_revision": "fixture-revision",
+        "matched_terms": ["existing", "existing"],
     }
+    assert evidence._public_selection_match(request, record, 1) is None
 
 
 def test_phase2_no_match_card_reuses_safe_proposal_copy(monkeypatch):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from itertools import combinations
 import json
@@ -235,6 +235,9 @@ class SelectedKnowledge:
 
     candidate: CodingKnowledgeCandidate
     reason_codes: tuple[str, ...]
+    applicability_trace: tuple[tuple[int, tuple[str, ...]], ...] = field(
+        default=(), compare=False, repr=False,
+    )
 
     def to_dict(self) -> dict[str, Any]:
         candidate = self.candidate
@@ -485,8 +488,12 @@ def _select_coding_knowledge(
         )
 
     ranked = []
+    traces = {}
     for candidate in deduped:
-        bucket, reasons = _match_candidate(request, candidate)
+        trace: list[tuple[int, tuple[str, ...]]] = []
+        bucket, reasons = _match_candidate(request, candidate, applicability_trace=trace)
+        if _APPLICABILITY_REASON in reasons:
+            traces[candidate.knowledge_id] = tuple(trace)
         if bucket:
             ranked.append((bucket, candidate, reasons))
 
@@ -557,7 +564,10 @@ def _select_coding_knowledge(
         )
 
     selected = tuple(
-        SelectedKnowledge(candidate=item[1], reason_codes=item[2])
+        SelectedKnowledge(
+            candidate=item[1], reason_codes=item[2],
+            applicability_trace=traces.get(item[1].knowledge_id, ()),
+        )
         for item in best[:MAX_SELECTED]
     )
 
@@ -1218,6 +1228,8 @@ def evaluate_applicability(
 def _match_candidate(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
+    *,
+    applicability_trace: list[tuple[int, tuple[str, ...]]] | None = None,
 ) -> tuple[int, tuple[str, ...]]:
     # Structured applicability is authoritative for its own lesson: a fired
     # exclusion or contradicted guidance returns no match, and unsatisfied
@@ -1229,6 +1241,11 @@ def _match_candidate(
         applicability = evaluate_applicability(request, candidate)
         if not applicability.matched:
             return 0, applicability.reason_codes
+        if applicability_trace is not None:
+            applicability_trace.extend(
+                (index, terms) for index, terms in applicability.evidence
+                if _applicability_case_kind(candidate.applicability_cases[index]) == "positive"
+            )
         fallback = (2, (_APPLICABILITY_REASON,))
         if any(
             _applicability_case_kind(candidate.applicability_cases[index])
