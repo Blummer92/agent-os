@@ -62,7 +62,7 @@ _CARD_SETUP = [
     'presentation+=(--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")',
     "fi",
 ]
-_CARD_EXPANSION = ' "${presentation[@]}"'
+_CARD_EXPANSION = ' "${presentation[@]+"${presentation[@]}"}"'
 _CAPTURE = ' > "$RUNNER_TEMP/agent-os-ckr6/postback.json"'
 _FLAG_PAIR = re.compile(r'(--[\w-]+)\s+("[^"|;&\s]*"|[\w.-]+)')
 # Exact arguments of each reporter as the workflow passes them today. A flag
@@ -278,6 +278,18 @@ def test_every_reporter_invocation_is_reliably_shaped() -> None:
         for step in job.get("steps", []):
             if _names_reporter(step):
                 assert _emits(step), f"{name}:{step.get('name')} names a reporter it cannot be shown to run"
+
+
+def test_card_expansion_rejects_nounset_unsafe_empty_array_form() -> None:
+    """The receipt reachability proof must recognize only the safe command."""
+    postback = next(
+        step for step in _workflow()["jobs"]["execute"]["steps"]
+        if step.get("name") == "Post bounded CKR6 result to issue"
+    )
+    assert _emits(postback)
+    unsafe = postback["run"].replace(_CARD_EXPANSION, ' "${presentation[@]}"')
+    assert unsafe != postback["run"]
+    assert not _emits({**postback, "run": unsafe})
 
 
 def test_postback_capture_is_exact_and_cannot_be_repointed() -> None:
