@@ -61,6 +61,18 @@ jobs:
             'test_lesson_learning_loop.py','test_ckr6_github_bridge.py')]
           selected.extend('08_Tooling/workflow-scheduler/tests/'+x for x in (
             'test_notion_readonly_adapter.py','test_notion_readonly_adapter_data_source_api.py'))
+          # Mutmut 3.10 expands production source with generated trampolines.
+          # This exact-head source-inspection class asserts literal source callsite
+          # counts and thus cannot operate on instrumented code. It ran and
+          # passed in both unfiltered baselines above; exclude it ONLY from
+          # mutmut clean/stats/mutant phases, not from source validation.
+          excluded=['-k','not TestNoWriteOperationsExposed']
+          selected.extend(excluded)
+          Path('mutmut-source-introspection-exclusion.txt').write_text(
+            'Mutmut-only exclusion: TestNoWriteOperationsExposed. Both exact-head '
+            'unfiltered baselines executed this class and passed. Mutmut 3.10 '
+            'instruments the source and alters callsite counts and member names. '
+            'Do not interpret this exclusion as production QA approval.\\n')
           with Path('pyproject.toml').open('a') as f:
             f.write('\n[tool.mutmut]\nsource_paths = ["src/"]\n')
             f.write('only_mutate = '+json.dumps(targets)+'\n')
@@ -83,6 +95,7 @@ jobs:
             '        raise pytest.UsageError("Uninstrumented Notion adapter")\n')
           PY
           cp pyproject.toml "$E/mutmut-config.toml"
+          cp mutmut-source-introspection-exclusion.txt "$E/mutmut-exclusions.txt"
           PYTHONPATH="$W/src" python -m pytest -q -rs --junitxml="$E/isolated.xml" "${tests[@]}" | tee "$E/isolated.log"
           python - <<'PY'
           import os,xml.etree.ElementTree as ET
