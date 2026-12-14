@@ -986,3 +986,25 @@ def test_4334_multiargument_provider_exception_never_treats_first_as_verified_co
     assert bind_existing_lesson_catalogue(read).inspect() == (
         [], False, "catalogue-provider-unavailable"
     )
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_4334_duplicate_title_private_parser_must_enforce_exact_boundary(length):
+    from agent_os_execution_service.lesson_reader_composition import _duplicate_review_title
+    prop = {"type": "title", "title": [{"plain_text": "T" * length}]}
+    result = _duplicate_review_title(prop)
+    assert result == ("T" * 1024 if length == 1024 else None)
+
+
+def test_4334_supporting_source_cannot_duplicate_its_primary_reference():
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(979, title="Source list must be canonical", source_link=primary)
+    row["properties"]["Supporting Source Links"] = rich_text_property(primary + ", " + support)
+    summaries, complete, code = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, code) == (True, "catalogue-complete")
+    assert summaries[0]["canonical_github_refs"] == [primary, support]
