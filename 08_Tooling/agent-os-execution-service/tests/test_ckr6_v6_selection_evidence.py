@@ -177,3 +177,106 @@ def test_v4_reason_contract_stays_unchanged():
     assert bridge.parse_ckr6_result_comment(card) == {
         **payload(), "request_comment_id": 777,
     }
+
+
+def test_postback_public_terms_are_bound_to_single_original_owner_hint(monkeypatch):
+    """Mutating the postback projection verification must not bypass task binding."""
+    from types import SimpleNamespace
+
+    signed = sealed({"case": 1, "tokens": ["existing", "validator"]})
+    expected = {key: signed[key] for key in ("pr", "issue", "head", "base", "request")}
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: expected)
+    event = {"comment": {"id": 777}}
+    yes = SimpleNamespace(capability_keywords=("reuse existing validator",))
+    no = SimpleNamespace(capability_keywords=("unrelated words",))
+    split = SimpleNamespace(capability_keywords=("existing", "validator"))
+    assert evidence.projection_is_current(event, yes, signed, object())
+    assert not evidence.projection_is_current(event, no, signed, object())
+    assert not evidence.projection_is_current(event, split, signed, object())
+    missing = deepcopy(signed)
+    missing["match_basis"][LESSON]["tokens"] = ["external", "validator"]
+    assert not evidence.projection_is_current(event, yes, missing, object())
+    malformed = deepcopy(signed)
+    malformed["match_basis"][LESSON]["tokens"] = None
+    assert not evidence.projection_is_current(event, yes, malformed, object())
+
+
+def test_match_basis_validation_exact_case_and_token_count_boundaries():
+    """Case eight and four task terms are valid; case nine/five terms are not."""
+    valid = {"case": 8, "tokens": ["alpha", "bravo", "charlie", "delta"]}
+    assert evidence.seal_source_projection(
+        projection(valid), {**payload(), "request_comment_id": 777},
+        "test-mac-key",
+    )["match_basis"][LESSON] == valid
+    for bad in (
+        {"case": 9, "tokens": ["alpha", "bravo", "charlie", "delta"]},
+        {"case": 8, "tokens": ["alpha", "bravo", "charlie", "delta", "echo"]},
+        {"case": 8, "tokens": ["alpha"]},
+    ):
+        with pytest.raises(ValueError):
+            evidence.seal_source_projection(
+                projection(bad), {**payload(), "request_comment_id": 777},
+                "test-mac-key",
+            )
+
+
+def test_match_basis_rejects_nondict_and_excessive_lessons_before_signing():
+    p = projection()
+    p["match_basis"] = []
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(
+            p, {**payload(), "request_comment_id": 777}, "test-mac-key",
+        )
+    p["match_basis"] = {
+        f"LL-{i}": {"case": 1, "tokens": ["alpha", "bravo"]}
+        for i in range(1, 6)
+    }
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(
+            p, {**payload(), "request_comment_id": 777}, "test-mac-key",
+        )
+
+
+def test_public_match_trace_skips_invalid_cases_then_uses_satisfied_case(monkeypatch):
+    from types import SimpleNamespace
+
+    trace = SimpleNamespace(
+        matched=True,
+        reason_codes=("applicability-evidence-text-match",),
+        satisfied=(1,),
+        evidence=((0, ("private", "only")), (1, ("existing", "validator"))),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *args: trace)
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 2, "tokens": ["existing", "validator"],
+    }
+    trace.matched = False
+    assert evidence._public_selection_match(request(), candidate()) is None
+    trace.matched = True
+    trace.reason_codes = ()
+    assert evidence._public_selection_match(request(), candidate()) is None
+
+
+def test_public_match_trace_respects_case_and_shared_token_bounds(monkeypatch):
+    from types import SimpleNamespace
+
+    trace = SimpleNamespace(
+        matched=True, reason_codes=("applicability-evidence-text-match",),
+        satisfied=(7, 8, 1),
+        evidence=((8, ("existing", "validator")),
+                  (7, ("existing", "validator"))),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *args: trace)
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 8, "tokens": ["existing", "validator"],
+    }
+    trace.evidence = ((1, ("existing",)), (7, ("existing", "validator")))
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 8, "tokens": ["existing", "validator"],
+    }
+    trace.evidence = ((1, ("existing",) * 33), (7, ("existing", "validator")))
+    assert evidence._public_selection_match(request(), candidate()) == {
+        "case": 8, "tokens": ["existing", "validator"],
+    }
+    trace.evidence = ((7, ("private", "validator")),)
+    assert evidence._public_selection_match(request(), candidate()) is None
