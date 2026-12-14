@@ -1246,15 +1246,27 @@ def _admission_card(
                 "A code match does not prove the guidance was followed."
             )
         elif v6:
-            next_step = (
-                "Read the verified Notion lesson and compare its guardrail and "
-                "next-time instructions with this PR; no changed-code line has "
-                "been verified for the lesson."
-                if source_verified else
-                "The Notion source has not been verified for this selection. "
-                "Resolve the source readback before comparing its private "
-                "instructions with this PR; no changed-code line is verified."
-            )
+            if source_verified:
+                next_step = (
+                    "Read the verified Notion lesson and compare its guardrail and "
+                    "next-time instructions with this PR; no changed-code line has "
+                    "been verified for the lesson."
+                )
+            elif matches:
+                first_match = matches[0]
+                next_step = (
+                    "The Notion source has not been verified for this selection. "
+                    f"Changed code line {first_match['changed_line']} in "
+                    f"`{first_match['path']}` is verified, but its compliance with "
+                    "the private lesson guidance cannot be assessed until the "
+                    "source readback succeeds."
+                )
+            else:
+                next_step = (
+                    "The Notion source has not been verified for this selection. "
+                    "Resolve the source readback before comparing its private "
+                    "instructions with this PR; no changed-code line is verified."
+                )
         why = _selection_explanation(codes)
         lesson_lines.extend([
             f"#### {icon} Lesson {lesson_id} · {category}", "",
