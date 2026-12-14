@@ -812,3 +812,61 @@ def test_freshness_source_only_does_not_assume_nonmapping_events_are_authorized(
         {"issue": {"number": 4308}},
         SimpleNamespace(issue_number=4308, task_reference="review the readback"),
     )
+
+
+def test_source_renderer_does_not_mislabel_notion_or_duplicate_issue_link():
+    """A verified Notion URL is not a related GitHub PR record."""
+    projection = evidence.seal_source_projection({
+        "issue": 4308, "request": 777,
+        "sources": {"LL-53": [
+            NOTION,
+            "https://github.com/Blummer92/agent-os/issues/4308",
+            "https://github.com/Blummer92/agent-os/pull/4308",
+        ]},
+        "readback": {"LL-53": "verified"},
+    }, _result(), "bounded-test-token")
+    lines = evidence.render_locations("Blummer92/agent-os", projection, ["LL-53"])
+    assert len(lines) == 4
+    assert lines[1] == "[Issue #4308](https://github.com/Blummer92/agent-os/issues/4308)"
+    assert lines[2] == (
+        "- " + chr(96) + "LL-53" + chr(96) +
+        " · [Lesson LL-53 · Notion](" + NOTION + ") (access required)."
+    )
+    assert lines[3] == (
+        "- " + chr(96) + "LL-53" + chr(96) + " · Related GitHub records: "
+        "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)."
+    )
+
+
+@pytest.mark.parametrize("malformed", [None, (), [], 17, "bad", True])
+def test_sealing_rejects_nondictionary_projection_without_unhandled_exception(malformed):
+    with pytest.raises(ValueError, match="^CKR6 source evidence cannot be sealed$"):
+        evidence.seal_source_projection(malformed, _result(), "bounded-test-token")
+
+
+def test_signed_source_freshness_requires_readback_identity_not_just_request(monkeypatch):
+    source = evidence.seal_source_projection(_source(), _result(), "bounded-test-token")
+    envelope = SimpleNamespace(issue_number=4308)
+    event = {"comment": {"id": 777}}
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *args: False)
+    assert not evidence.projection_is_current(event, envelope, source, object())
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *args: True)
+    assert evidence.projection_is_current(event, envelope, source, object())
+    assert not evidence.projection_is_current(
+        event, SimpleNamespace(issue_number=4309), source, object(),
+    )
+    assert not evidence.projection_is_current(
+        {"comment": {"id": 778}}, envelope, source, object(),
+    )
+
+
+def test_authenticated_v5_comment_never_promotes_source_to_merge_authority():
+    payload = _result()
+    source = evidence.seal_source_projection(_source(), payload, "bounded-test-token")
+    raw = {k: v for k, v in payload.items() if k != "request_comment_id"}
+    comment = bridge.serialize_ckr6_result_comment(
+        raw, request_comment_id=777, presentation_card=True, card_projection=source,
+    )
+    assert "Not verified in this result" in comment
+    assert "does not prove use" in comment
+    assert bridge.parse_ckr6_result_comment(comment) == payload
