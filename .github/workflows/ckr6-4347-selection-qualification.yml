@@ -284,11 +284,38 @@ jobs:
               for p in paths
           }
           service_originals = {p: target.read_bytes() for p, target in service_paths.items()}
+          # Editable installs are performed from the original checkout before
+          # the disposable archive exists; capture that third possible import.
+          checkout_paths = {
+              p: Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["SERVICE"] /
+                 "src" / p.relative_to("src")
+              for p in paths
+          }
+          checkout_originals = {p: target.read_bytes() for p, target in checkout_paths.items()}
+          probe = Path("src/ckr6_4347_replay_import_probe.py")
+          probe.write_text(
+              "import os\\n"
+              "from pathlib import Path\\n"
+              "from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge\\n"
+              "def pytest_sessionstart(session):\\n"
+              "    for module in (ckr6_card_evidence, ckr6_github_bridge):\\n"
+              "        f = Path(module.__file__).resolve()\\n"
+              "        print('CKR6_4347_REPLAY_IMPORT', module.__name__, f, flush=True)\\n"
+              "        expected = [Path(p).resolve() for p in os.environ['CKR6_REPLAY_IMPORT_ROOTS'].split(os.pathsep)]\\n"
+              "        if f not in [root / (module.__name__.split('.')[-1] + '.py') for root in expected]:\\n"
+              "            raise RuntimeError('Unexpected source imported by replay: ' + str(f))\\n"
+          )
           test = (
               os.environ["SERVICE"] + "/tests/test_ckr6_v6_selection_evidence.py"
           )
           env = dict(os.environ)
           env["PYTHONPATH"] = str(Path.cwd() / "src")
+          env["PYTHONDONTWRITEBYTECODE"] = "1"
+          env["CKR6_REPLAY_IMPORT_ROOTS"] = os.pathsep.join([
+              str((Path.cwd() / "src/agent_os_execution_service").resolve()),
+              str((Path.cwd() / os.environ["SERVICE"] / "src/agent_os_execution_service").resolve()),
+              str((Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["SERVICE"] / "src/agent_os_execution_service").resolve()),
+          ])
           for name in survivors:
               try:
                   applied = subprocess.run(
@@ -305,8 +332,13 @@ jobs:
                   for p in paths:
                       if str(p) in changed:
                           service_paths[p].write_bytes(p.read_bytes())
+                          checkout_paths[p].write_bytes(p.read_bytes())
+                  for p in (*paths, *service_paths.values(), *checkout_paths.values()):
+                      for cached in p.parent.glob("__pycache__/" + p.stem + ".*.pyc"):
+                          cached.unlink(missing_ok=True)
                   test_result = subprocess.run(
-                      ["python", "-m", "pytest", "-q", "-x", test],
+                      ["python", "-B", "-m", "pytest", "-q", "-s", "-x",
+                       "-p", "ckr6_4347_replay_import_probe", test],
                       capture_output=True, text=True, env=env,
                       timeout=100, check=False,
                   )
@@ -324,6 +356,8 @@ jobs:
                       p.write_bytes(data)
                   for p, target in service_paths.items():
                       target.write_bytes(service_originals[p])
+                  for p, target in checkout_paths.items():
+                      target.write_bytes(checkout_originals[p])
           (evidence / "direct-survivor-replay.json").write_text(
               json.dumps({"head": os.environ["EXPECTED_HEAD"], "results": output},
                          indent=2, sort_keys=True)
