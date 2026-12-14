@@ -1220,7 +1220,7 @@ def _selection_explanation(codes: object) -> str:
 
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
-    projection: dict | None = None, v5: bool = False, v6: bool = False,
+    projection: dict | None, v5: bool, v6: bool,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
     from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
@@ -1305,11 +1305,16 @@ def _admission_card(
     # A canonical selection receipt does not contain the private Notion page URL.
     # The separate verified selected-row read is optional and may fail closed.
     # Do not let a missing presentation projection masquerade as a no-match.
+    # Derive source presence from authenticated typed readback, not Markdown.
+    source_readback = (projection or {}).get("readback", {})
+    has_verified_source = any(
+        source_readback.get(lesson_id) == "verified" for lesson_id in ids
+    )
     source_status = (
         "**Lesson source:** Original Notion link was not verified in this result. "
         "The selected lesson ID is not a Notion URL; a trusted selected-row "
         "readback is required."
-        if v5 and ids and not any("· Notion](" in line for line in locations)
+        if v5 and ids and not has_verified_source
         else None
     )
     if not ids:
