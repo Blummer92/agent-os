@@ -110,6 +110,12 @@ def review_lesson_application(
         return stop("launch-unverified")
     flags["launch_bound"] = True
 
+    # Provider evidence must describe the SAME prompt that the protected
+    # Scheduler recorded, not an otherwise-valid prompt for a different task.
+    if (type(provider_claim) is dict
+            and provider_claim.get("context_sha256") != launch_binding["launch_context_sha256"]):
+        return stop("provider-receipt-unverified")
+
     # This check cannot be replaced by the launch's own digest or worker prose.
     if (type(resolved_guidance) is tuple
             and len(resolved_guidance) == len(selected)
@@ -125,6 +131,7 @@ def review_lesson_application(
     if (type(worker_result) is CodingWorkerResult
             and worker_result.status is CodingWorkerStatus.COMPLETED
             and worker_result.repository == subject.repository
+            and worker_result.task_id == subject.task_id
             and worker_result.result_sha_or_none == head
             and bool(worker_result.files_changed)
             and bool(worker_result.tests_run)
@@ -159,7 +166,11 @@ def review_lesson_application(
     if (type(independent_qa) is LessonCheck and independent_qa.passed is True
             and independent_qa.reason == "all-criteria-independently-verified"
             and bool(independent_qa.proofs)
-            and all(proof.lookup == lookup and proof.lesson in selected
+            and all(type(proof) is not None.__class__
+                    and type(proof.lookup) is LookupEvidence
+                    and proof.lookup == lookup and proof.lesson in selected
+                    and proof.workflow_run_id > 0 and proof.run_attempt > 0
+                    and proof.job_id > 0 and proof.artifact_id > 0
                     for proof in independent_qa.proofs)
             and {proof.lesson.lesson_id for proof in independent_qa.proofs} == set(ids)):
         flags["guardrail_qa_verified"] = True
