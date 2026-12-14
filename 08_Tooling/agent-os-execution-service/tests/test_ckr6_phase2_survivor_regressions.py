@@ -1404,7 +1404,7 @@ def _ast_finding(name, line, *, path="pkg/bridge.py"):
 
 def _run_projection_ast_probe(
     monkeypatch, *, lessons=("LL-53",), findings=(),
-    touched=None, matched=None, allowed=None,
+    touched=None, matched=None, allowed=None, combined_sources=False,
 ):
     subject = _legacy()
     monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: subject)
@@ -1414,7 +1414,10 @@ def _run_projection_ast_probe(
     )
     monkeypatch.setattr(
         evidence, "bind_selected_lesson_row_reader",
-        lambda reader: lambda lesson_id: (),
+        lambda reader: lambda lesson_id: (
+            [{"object": "page", "id": "c" * 32, "url": NOTION}]
+            if combined_sources else ()
+        ),
     )
     monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: ())
     monkeypatch.setattr(
@@ -1453,9 +1456,66 @@ def _run_projection_ast_probe(
     result["selected_lesson_ids"] = list(lessons)
     result["selected_lessons"] = [{"lesson_id": item} for item in lessons]
     return evidence.build_projection(
-        {}, SimpleNamespace(repository="Blummer92/agent-os", issue_number=4308),
+        {"comment": {"id": 777}} if combined_sources else {},
+        SimpleNamespace(repository="Blummer92/agent-os", issue_number=4308),
         _AstProbeRequest(), result, object(), object(),
+        combined_sources=combined_sources,
     )
+
+
+
+def test_v6_composition_combines_verified_notion_source_with_changed_code(monkeypatch):
+    from agent_os_execution_service import ckr6_card_evidence as evidence_module
+
+    projection = _run_projection_ast_probe(
+        monkeypatch,
+        findings=(_ast_finding("refresh", 40),),
+        touched={"pkg/bridge.py": {40}},
+        combined_sources=True,
+    )
+    assert projection["readback"] == {"LL-53": "verified"}
+    assert projection["sources"]["LL-53"] == [NOTION]
+    assert projection["head"] == "a" * 40
+    assert projection["pr"] == 4308
+    assert [(x["lesson"], x["changed_line"]) for x in projection["anchors"]] == [
+        ("LL-53", 40),
+    ]
+    sealed = evidence_module.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    )
+    assert evidence_module.verify_source_projection(
+        sealed, _result(), "bounded-test-token",
+    )
+    receipt = bridge.serialize_ckr6_result_comment(
+        {k: v for k, v in _result().items() if k != "request_comment_id"},
+        request_comment_id=777, presentation_card=True, card_projection=sealed,
+    )
+    assert "ckr6-card-data:v6" in receipt
+    assert "Guidance delivery:** Not verified" in receipt
+    assert "Inspect verified changed line 40" in receipt
+    assert "pkg/bridge.py#L40" in receipt
+    assert "provider-received-verified" not in receipt
+    assert bridge.parse_ckr6_result_comment(receipt) == _result()
+
+
+def test_v6_composition_does_not_claim_code_match_without_verified_line(monkeypatch):
+    projection = _run_projection_ast_probe(
+        monkeypatch, combined_sources=True, findings=(), touched={},
+    )
+    assert projection["readback"] == {"LL-53": "verified"}
+    assert projection["sources"]["LL-53"] == [NOTION]
+    assert projection["anchors"] == []
+    sealed = evidence.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    )
+    card = bridge.serialize_ckr6_result_comment(
+        {k: v for k, v in _result().items() if k != "request_comment_id"},
+        request_comment_id=777, presentation_card=True, card_projection=sealed,
+    )
+    assert "card-data:v6" in card
+    assert "No changed code line has been verified" in card
+    assert "independent QA before claiming compliance" in card
+    assert "Possible code match:" not in card
 
 
 def test_code_matcher_continues_to_second_relevant_selected_lesson(monkeypatch):
