@@ -1703,3 +1703,224 @@ def test_negative_changed_gate_attempt_during_poll_is_rejected(monkeypatch):
         r.evaluate(event, "unused", postback_complete=True)
     assert polls["count"] == 2
     assert not any(method == "POST" for method, _ in calls)
+
+
+# CKR6 #4344: remaining high-risk survivor distinction tests from 37816f2.
+
+def test_negative_malformed_run_row_retains_safe_reason_code():
+    listing = runs()
+    listing["workflow_runs"] = [None]
+    with pytest.raises(r.RevalidationBlocked, match="^gate-run-invalid$"):
+        r.select_run(pr(), listing)
+
+
+def test_negative_receipt_reader_rejects_edited_owner_before_github_read(monkeypatch):
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    })
+    event["comment"]["updated_at"] = "2026-11-14T16:00:00Z"
+    monkeypatch.setattr(r, "api", lambda *a: pytest.fail("edited owner must be rejected before read"))
+    with pytest.raises(r.RevalidationBlocked, match="^request-provenance-unverified$"):
+        r._completed_result_for_owner(event, "token")
+
+
+def test_negative_receipt_reader_missing_owner_identity_has_safe_reason(monkeypatch):
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    })
+    event["comment"].pop("user")
+    monkeypatch.setattr(r, "api", lambda *a: pytest.fail("unidentified request must not read"))
+    with pytest.raises(r.RevalidationBlocked, match="^request-provenance-unverified$"):
+        r._completed_result_for_owner(event, "token")
+
+
+def test_negative_wrong_receipt_operation_has_exact_provenance_code(monkeypatch):
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    })
+    comment = {
+        "id": 700, "user": {"id": r.BOT_ID},
+        "created_at": "2026-11-14T15:56:08Z", "updated_at": "2026-11-14T15:56:08Z",
+        "body": "result",
+    }
+    monkeypatch.setattr(r, "read_bounded_comment_pages", lambda *a, **k: [comment])
+    monkeypatch.setattr(r, "parse_ckr6_result_comment", lambda *_: {
+        "operation": "issue-start", "repository": REPO,
+        "issue_number": 3418, "request_comment_id": event["comment"]["id"],
+    })
+    with pytest.raises(r.RevalidationBlocked, match="^result-provenance-unverified$"):
+        r._completed_result_for_owner(event, "token")
+
+
+def test_negative_pr_cannot_be_its_own_parent_for_latest_request(monkeypatch):
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3824,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    }, issue_number=3824)
+    monkeypatch.setattr(r, "api", lambda *a: pytest.fail("self-parent should fail before read"))
+    with pytest.raises(r.RevalidationBlocked, match="^pr-linkage-unverified$"):
+        r._request_is_still_latest(event, "token", pr(number=3824, body="Part of #3824"))
+
+
+def test_negative_outside_request_thread_fails_before_pagination(monkeypatch):
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 9999,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    }, issue_number=9999)
+    monkeypatch.setattr(r, "api", lambda *a: pytest.fail("unrelated issue should not be read"))
+    with pytest.raises(r.RevalidationBlocked, match="^pr-linkage-unverified$"):
+        r._request_is_still_latest(event, "token", pr(number=3824, body="Part of #3418"))
+
+
+def test_negative_ambiguous_parent_link_returns_exact_reason(monkeypatch):
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    })
+    monkeypatch.setattr(r, "api", lambda *a: pytest.fail("ambiguous parent must be rejected"))
+    with pytest.raises(r.RevalidationBlocked, match="^pr-linkage-unverified$"):
+        r._request_is_still_latest(event, "token", pr(number=3824, body="Part of #3418\nPart of #3419"))
+
+
+def test_negative_pr_parent_identity_is_not_its_own_number(monkeypatch):
+    original = pr(number=3824, body="Part of #3824")
+    monkeypatch.setattr(r, "api", lambda *a: original)
+    with pytest.raises(r.RevalidationBlocked, match="^pr-linkage-unverified$"):
+        r._verify_current_target(original, "token", number=3824, sha=SHA, issue=3824)
+
+
+@pytest.mark.parametrize("bad_pr", [None, [], "invalid", {"number": 3824}, {"number": 9999}])
+def test_negative_invalid_pr_read_is_a_safe_revalidation_block(monkeypatch, bad_pr):
+    event = _event_for({
+        "operation": "issue-start", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+    })
+    monkeypatch.setattr(r, "api", lambda *a: bad_pr)
+    with pytest.raises(r.RevalidationBlocked, match="^pr-state-unavailable$"):
+        r.evaluate(event, "token")
+
+
+@pytest.mark.parametrize("invalid_head", [None, [], {"repo": None, "sha": SHA}, {"repo": [], "sha": SHA}])
+def test_negative_invalid_pr_head_is_safe_revalidation_block(monkeypatch, invalid_head):
+    event = _event_for({
+        "operation": "issue-start", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+    })
+    monkeypatch.setattr(r, "api", lambda *a: {**pr(3824, body="Part of #3418"), "head": invalid_head})
+    with pytest.raises(r.RevalidationBlocked, match="^pr-head-unavailable$"):
+        r.evaluate(event, "token")
+
+
+@pytest.mark.parametrize("bad_run", [
+    {"id": 0, "run_attempt": 1, "status": "completed", "conclusion": "failure"},
+    {"id": 88, "run_attempt": 0, "status": "completed", "conclusion": "failure"},
+    {"id": 88, "run_attempt": None, "status": "completed", "conclusion": "failure"},
+    {"id": "88", "run_attempt": 1, "status": "completed", "conclusion": "failure"},
+    None,
+])
+def test_negative_malformed_poll_run_rejected_without_post(monkeypatch, bad_run):
+    event, calls = _postback_fixture(monkeypatch, bad_run)
+    with pytest.raises(r.RevalidationBlocked, match="^gate-run-invalid$"):
+        r.evaluate(event, "unused", postback_complete=True)
+    assert not any(method == "POST" for method, _ in calls)
+
+
+def test_negative_nonmapping_receipt_fails_closed_not_with_attribute_error(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    monkeypatch.setattr(r, "_completed_result_for_owner", lambda *_: "not-a-receipt")
+    with pytest.raises(r.RevalidationBlocked, match="^gate-run-invalid$"):
+        r.evaluate(event, "unused", postback_complete=True)
+    assert not any(method == "POST" for method, _ in calls)
+
+
+def test_negative_postback_all_sensitive_reads_preserve_authentication(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    source_api = r.api
+    source_completed = r._completed_result_for_owner
+    source_target = r._target
+    source_verify = r._verify_current_target
+    source_latest = r._request_is_still_latest
+    observations = []
+    def checked_api(method, path, token):
+        assert token == "distinct-authorization-token"
+        observations.append(("api", method, path))
+        return source_api(method, path, token)
+    def checked_completed(e, token):
+        assert token == "distinct-authorization-token"
+        observations.append(("receipt",))
+        return source_completed(e, token)
+    def checked_target(e, token):
+        assert token == "distinct-authorization-token"
+        observations.append(("target",))
+        return source_target(e, token)
+    def checked_verify(pr_, token, **kwargs):
+        assert token == "distinct-authorization-token"
+        observations.append(("verify",))
+        return source_verify(pr_, token, **kwargs)
+    def checked_latest(e, token, pr_):
+        assert token == "distinct-authorization-token"
+        observations.append(("latest",))
+        return source_latest(e, token, pr_)
+    monkeypatch.setattr(r, "api", checked_api)
+    monkeypatch.setattr(r, "_completed_result_for_owner", checked_completed)
+    monkeypatch.setattr(r, "_target", checked_target)
+    monkeypatch.setattr(r, "_verify_current_target", checked_verify)
+    monkeypatch.setattr(r, "_request_is_still_latest", checked_latest)
+    assert r.evaluate(event, "distinct-authorization-token", postback_complete=True) == {
+        "disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [88],
+    }
+    assert {"target", "receipt", "verify", "latest"} <= {x[0] for x in observations}
+
+
+def test_negative_postback_timeout_reports_exact_safe_reason(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "in_progress", "run_attempt": 1,
+    })
+    monkeypatch.setattr(r, "MAX_GATE_POLL_READS", 2)
+    monkeypatch.setattr(r.time, "sleep", lambda _: None)
+    with pytest.raises(r.RevalidationBlocked, match="^gate-run-in-progress$"):
+        r.evaluate(event, "unused", postback_complete=True)
+    assert not any(method == "POST" for method, _ in calls)
+
+
+def test_negative_pr_thread_event_does_not_require_issue_body_link(monkeypatch):
+    event = _event_for({
+        "operation": "issue-start", "repository": REPO, "issue_number": 3824,
+        "task_reference": "PR #3824 exact head " + SHA,
+    }, issue_number=3824, pr_thread=True)
+    calls = []
+    def fake(method, path, token):
+        calls.append((method, path))
+        if path == "/pulls/3824":
+            return pr(3824, body="Unrelated PR, no issue linkage")
+        if path.startswith("/actions/workflows/"):
+            return runs(number=3824)
+        if (method, path) == ("POST", "/actions/runs/88/rerun"):
+            return None
+        raise AssertionError(path)
+    monkeypatch.setattr(r, "api", fake)
+    assert r.evaluate(event, "token") == {
+        "disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [88],
+    }
+    assert [x for x in calls if x[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
