@@ -9,12 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 44
     env:
-      PIN: bb30a5111d91c83a57f572aaa883e8aa90666839
+      PIN: e912a8b10cee9412f80d1af30f56b3ebd11f5700
       SVC: 08_Tooling/agent-os-execution-service
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: bb30a5111d91c83a57f572aaa883e8aa90666839
+          ref: e912a8b10cee9412f80d1af30f56b3ebd11f5700
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -147,7 +147,7 @@ jobs:
             groups[name.split('__mutmut_')[0]][state]+=1
             if state in ('survived','no tests'): survivors.append(name)
           stats=sum(groups.values(),Counter())
-          report={'pr':4334,'source_head':'bb30a5111d91c83a57f572aaa883e8aa90666839','scoped':sum(stats.values()),
+          report={'pr':4334,'source_head':'e912a8b10cee9412f80d1af30f56b3ebd11f5700','scoped':sum(stats.values()),
                   'states':dict(stats),'by_function':{k:dict(v) for k,v in groups.items()}}
           (e/'summary.json').write_text(json.dumps(report,indent=2,sort_keys=True))
           print('CKR6_4334_MUTMUT',json.dumps(report,sort_keys=True))
