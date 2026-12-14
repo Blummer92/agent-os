@@ -78,6 +78,52 @@ def test_original_notion_link_accepts_only_matching_page_identity():
     assert evidence._original_notion_link((row,)) == NOTION
 
 
+@pytest.mark.parametrize("original", [
+    "https://app.notion.com/p/" + "c" * 32,
+    "https://app.notion.com/p/" + "C" * 32,
+    "https://app.notion.com/p/cccccccc-cccc-cccc-cccc-cccccccccccc",
+    "https://app.notion.com/p/Review-source-" + "c" * 32,
+])
+def test_original_notion_link_accepts_new_notion_app_page_url(original):
+    # API page.url changed domain in June 2026. The card still emits the
+    # canonical old-domain link only after verifying the exact row page ID.
+    page = {
+        "object": "page",
+        "id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+        "url": original,
+        "archived": False,
+        "in_trash": False,
+    }
+    assert evidence._original_notion_link([page]) == NOTION
+
+
+@pytest.mark.parametrize("original", [
+    "http://app.notion.com/p/" + "c" * 32,
+    "https://app.notion.com.evil.example/p/" + "c" * 32,
+    "https://evil.example/app.notion.com/p/" + "c" * 32,
+    "https://app.notion.com/p/" + "d" * 32,
+    "https://app.notion.com/p/" + "c" * 31,
+    "https://app.notion.com/p/" + "c" * 32 + "?share=1",
+    "https://app.notion.com/p/" + "c" * 32 + "#fragment",
+    "https://app.notion.com/p/" + "c" * 32 + "/extra",
+    "https://app.notion.com/p/" + "c" * 32 + "@evil.example",
+])
+def test_original_notion_link_rejects_unverified_new_app_page_urls(original):
+    assert evidence._original_notion_link([{
+        "object": "page",
+        "id": "c" * 32,
+        "url": original,
+    }]) is None
+
+
+def test_original_notion_app_link_rejects_inactive_and_conflicting_rows():
+    page = {"object": "page", "id": "c" * 32, "url": "https://app.notion.com/p/" + "c" * 32}
+    assert evidence._original_notion_link([{**page, "archived": True}]) is None
+    assert evidence._original_notion_link([{**page, "in_trash": True}]) is None
+    assert evidence._original_notion_link([page, page]) is None
+
+
+
 def test_result_identity_hash_excludes_request_comment_id_only():
     first = _result()
     later = {**first, "request_comment_id": 778}
