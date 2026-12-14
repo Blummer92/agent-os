@@ -423,6 +423,10 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
         pr_keys | {"match_basis"}, pr_keys | {"issue_scope", "match_basis"},
     ):
         raise ValueError("CKR6 source evidence cannot be sealed")
+    # Reject non-JSON and mixed-type match evidence before signing/serialization.
+    # Otherwise an untrusted bytes/object token escapes as TypeError from json.dumps.
+    if "match_basis" in projection:
+        _validate_match_basis(projection["match_basis"], payload, projection["readback"])
     value = {**projection, "result_sha256": _result_identity_hash(payload)}
     value["producer_mac"] = hmac.new(
         token.encode("utf-8"), _source_message(value), sha256,
