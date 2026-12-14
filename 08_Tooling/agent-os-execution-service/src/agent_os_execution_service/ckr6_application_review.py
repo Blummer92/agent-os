@@ -143,8 +143,9 @@ def review_lesson_application(
             and worker_request.task_id == subject.task_id
             and worker_request.repository == subject.repository
             and worker_request.issue_or_handoff_identity in (
-                f"issue:{subject.pr_number}",
-                *(f"issue:{number}" for number in subject.linked_issue_numbers),
+                str(subject.pr_number), f"issue:{subject.pr_number}",
+                *(identity for number in subject.linked_issue_numbers
+                  for identity in (str(number), f"issue:{number}")),
             )
             and worker_result.request_id == worker_request.request_id
             and worker_result.task_id == worker_request.task_id
