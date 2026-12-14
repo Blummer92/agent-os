@@ -1098,3 +1098,203 @@ def test_select_run_picks_latest_exact_match_regardless_of_list_order():
     later = {**older, "id": 89, "created_at": "2026-11-14T04:01:00Z"}
     assert r.select_run(pr(), {"total_count": 2, "workflow_runs": [later, older]}) == 89
     assert r.select_run(pr(), {"total_count": 2, "workflow_runs": [older, later]}) == 89
+
+
+# Mutation QA follow-up for #4344: exact input boundaries, source-identity
+# changes, and successful outcomes not exercised by failure-only fixtures.
+
+@pytest.mark.parametrize("status, conclusion, expected", [
+    ("completed", "success", True),
+    ("completed", "failure", True),
+    ("completed", "cancelled", False),
+    ("completed", "timed_out", False),
+    ("completed", None, False),
+    ("queued", "success", False),
+    ("in_progress", "failure", False),
+])
+def test_positive_and_negative_runnable_outcome_allowlist(status, conclusion, expected):
+    assert r.is_runnable_gate_outcome({"status": status, "conclusion": conclusion}) is expected
+
+
+@pytest.mark.parametrize("invalid", [
+    {"state": "closed"},
+    {"state": "merged"},
+    {"head": None},
+    {"head": {"sha": SHA, "ref": "agent/test", "repo": None}},
+    {"head": {"sha": SHA, "ref": "agent/test", "repo": {"full_name": "other/repo"}}},
+])
+def test_negative_invalid_pr_identity_never_selects_run(invalid):
+    assert r.select_run({**pr(), **invalid}, runs()) is None
+
+
+@pytest.mark.parametrize("invalid_head", [
+    {"sha": None},
+    {"sha": 1},
+    {"sha": "invalid"},
+    {"ref": None},
+    {"ref": 1},
+    {"ref": ""},
+])
+def test_negative_invalid_head_identity_blocks_selection(invalid_head):
+    value = pr()
+    value["head"] = {**value["head"], **invalid_head}
+    with pytest.raises(r.RevalidationBlocked, match="pr-head-unavailable"):
+        r.select_run(value, runs())
+
+
+@pytest.mark.parametrize("invalid_listing", [
+    None,
+    [],
+    {},
+    {"workflow_runs": None},
+    {"workflow_runs": "not-a-list"},
+])
+def test_negative_invalid_run_listing_fails_closed(invalid_listing):
+    with pytest.raises(r.RevalidationBlocked, match="gate-run-invalid"):
+        r.select_run(pr(), invalid_listing)
+
+
+@pytest.mark.parametrize("count", [0, 2, 99, 101])
+def test_negative_incomplete_run_total_count_mismatch_fails_closed(count):
+    rows = runs()
+    rows["total_count"] = count
+    with pytest.raises(r.RevalidationBlocked, match="gate-run-population-incomplete"):
+        r.select_run(pr(), rows)
+
+
+@pytest.mark.parametrize("invalid_id", [None, False, 0, -1, "88"])
+def test_negative_invalid_run_identifier_never_selected(invalid_id):
+    rows = runs()
+    rows["workflow_runs"][0]["id"] = invalid_id
+    with pytest.raises(r.RevalidationBlocked, match="gate-run-invalid"):
+        r.select_run(pr(), rows)
+
+
+@pytest.mark.parametrize("invalid_time", [None, False, 10])
+def test_negative_invalid_run_creation_timestamp_never_selected(invalid_time):
+    rows = runs()
+    rows["workflow_runs"][0]["created_at"] = invalid_time
+    with pytest.raises(r.RevalidationBlocked, match="gate-run-invalid"):
+        r.select_run(pr(), rows)
+
+
+@pytest.mark.parametrize("field,wrong", [
+    ("head_sha", "b" * 40),
+    ("head_branch", "different-branch"),
+    ("event", "push"),
+    ("path", ".github/workflows/unrelated.yml"),
+])
+def test_negative_wrong_run_before_valid_run_does_not_hide_match(field, wrong):
+    from copy import deepcopy
+    rows = runs()
+    unrelated = deepcopy(rows["workflow_runs"][0])
+    unrelated[field] = wrong
+    rows["workflow_runs"].insert(0, unrelated)
+    rows["total_count"] = 2
+    assert r.select_run(pr(), rows) == 88
+
+
+def test_positive_latest_exact_run_wins_over_older_valid_and_other_pr():
+    from copy import deepcopy
+    listing = runs()
+    old = deepcopy(listing["workflow_runs"][0])
+    old["created_at"] = "2026-11-14T04:00:00Z"
+    newer = deepcopy(old)
+    newer.update({"id": 91, "created_at": "2026-11-14T04:10:00Z"})
+    unrelated = deepcopy(old)
+    unrelated.update({"id": 95, "created_at": "2026-11-14T05:00:00Z",
+                      "head_sha": "b" * 40})
+    listing["workflow_runs"] = [old, unrelated, newer]
+    listing["total_count"] = 3
+    assert r.select_run(pr(), listing) == 91
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("wrong_number", "pr-state-unavailable"),
+    ("closed", "pr-state-unavailable"),
+    ("wrong_repo", "pr-head-unavailable"),
+    ("wrong_sha", "target-head-mismatch"),
+    ("wrong_ref", "target-head-mismatch"),
+    ("wrong_parent", "pr-linkage-unverified"),
+])
+def test_negative_pr_identity_drift_recheck_blocks_before_post(monkeypatch, kind, expected):
+    from copy import deepcopy
+    original = pr(number=3824, body="Part of #3418")
+    current = deepcopy(original)
+    if kind == "wrong_number":
+        current["number"] = 3825
+    elif kind == "closed":
+        current["state"] = "closed"
+    elif kind == "wrong_repo":
+        current["head"]["repo"] = {"full_name": "untrusted/fork"}
+    elif kind == "wrong_sha":
+        current["head"]["sha"] = "b" * 40
+    elif kind == "wrong_ref":
+        current["head"]["ref"] = "different-branch"
+    elif kind == "wrong_parent":
+        current["body"] = "Part of #9999"
+    reads = []
+    def fake(method, path, token):
+        reads.append((method, path))
+        assert (method, path) == ("GET", "/pulls/3824")
+        return current
+    monkeypatch.setattr(r, "api", fake)
+    with pytest.raises(r.RevalidationBlocked, match=expected):
+        r._verify_current_target(original, "token", number=3824, sha=SHA, issue=3418)
+    assert reads == [("GET", "/pulls/3824")]
+
+
+def test_positive_unchanged_pr_identity_recheck_returns_fresh_snapshot(monkeypatch):
+    from copy import deepcopy
+    original = pr(number=3824, body="Part of #3418")
+    current = deepcopy(original)
+    monkeypatch.setattr(r, "api", lambda *args: current)
+    assert r._verify_current_target(original, "token", number=3824, sha=SHA, issue=3418) is current
+
+
+def test_negative_untrusted_newer_comment_cannot_supersede_valid_owner(monkeypatch):
+    from copy import deepcopy
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    untrusted = deepcopy(event["comment"])
+    untrusted["id"] += 5
+    untrusted["user"] = {"id": 99, "login": "not-the-owner"}
+    untrusted["created_at"] = untrusted["updated_at"] = "2026-11-14T17:00:00Z"
+    original_api = r.api
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/issues/3418/comments?per_page=100&page=1"):
+            calls.append((method, path))
+            return [event["comment"], untrusted]
+        return original_api(method, path, token)
+    monkeypatch.setattr(r, "api", fake)
+    assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
+    assert [call for call in calls if call[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
+
+
+def test_negative_duplicate_result_receipts_fail_closed(monkeypatch):
+    from agent_os_execution_service.ckr6_github_bridge import serialize_ckr6_result_comment
+    event = _event_for({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+        "attempt_id": "one", "failed_hypothesis": "h",
+        "result_summary": "r", "repair_context": "ci-diagnosis",
+    })
+    payload = {
+        "operation": "failed-repair", "repository": REPO, "issue_number": 3418,
+        "status": "insufficient", "attempt_id": "one",
+        "selected_lesson_ids": [], "mutation_admissible": False,
+    }
+    receipt = {
+        "id": 400, "user": {"id": r.BOT_ID},
+        "created_at": "2026-11-14T15:56:08Z",
+        "updated_at": "2026-11-14T15:56:08Z",
+        "body": serialize_ckr6_result_comment(payload, request_comment_id=event["comment"]["id"]),
+    }
+    second = {**receipt, "id": 401, "created_at": "2026-11-14T15:56:09Z",
+              "updated_at": "2026-11-14T15:56:09Z"}
+    monkeypatch.setattr(r, "read_bounded_comment_pages",
+                        lambda *args, **kwargs: [receipt, second])
+    with pytest.raises(r.RevalidationBlocked, match="result-provenance-unverified"):
+        r._completed_result_for_owner(event, "token")
