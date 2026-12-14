@@ -546,8 +546,8 @@ class BoundedExistingLessonCatalogue:
             for row in raw["results"]:
                 # Physically archived records still enter the duplicate scan.
                 if (not isinstance(row, Mapping) or row.get("object") != "page"
-                        or type(row.get("archived", False)) is not bool
-                        or type(row.get("is_archived", False)) is not bool):
+                        or ("archived" in row and type(row["archived"]) is not bool)
+                        or ("is_archived" in row and type(row["is_archived"]) is not bool)):
                     return [], False, "catalogue-row-malformed"
                 if row.get("in_trash", False) is not False:
                     return [], False, "catalogue-row-trashed"
@@ -576,8 +576,9 @@ class BoundedExistingLessonCatalogue:
                 output.append({
                     **lesson,
                     "root_cause": cause,
-                    "archived": (lesson["archived"] or row.get("archived", False)
-                                 or row.get("is_archived", False)),
+                    # Both provider flags, if present, were type-checked above.
+                    "archived": bool(lesson["archived"] or row.get("archived") is True
+                                     or row.get("is_archived") is True),
                 })
             return output, True, "catalogue-complete"
         except TimeoutError:
