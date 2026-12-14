@@ -806,6 +806,99 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
     return projection
 
 
+
+# GitHub Actions metadata is technical CI, not a guidance or QA attestation.
+# Only the authenticated postback calls this after checking the exact PR/head.
+_CI_WORKFLOWS = (
+    ("agent-os-validation.yml", "Agent OS validation"),
+    ("agent-os-ckr6-mutation-gate.yml", "CKR6 mutation gate"),
+)
+_CI_JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _./():+-]{0,95}")
+_CI_CONCLUSIONS = frozenset({
+    "success", "failure", "cancelled", "skipped", "neutral",
+    "timed_out", "action_required", "startup_failure", "stale",
+})
+_CI_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested", "completed"})
+_CI_FAILURES = frozenset({"failure", "cancelled", "timed_out", "action_required", "startup_failure"})
+
+
+def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str) -> dict:
+    """Read allowlisted GitHub workflow and job results, never infer lesson QA.
+
+    Exact PR/head, source repository and run attempt are rechecked against live
+    GitHub metadata. A failed/malformed/unavailable read cannot count as green.
+    """
+    if (repository != "Blummer92/agent-os" or type(pr) is not int or pr < 1
+            or type(head) is not str or _SHA.fullmatch(head) is None):
+        raise ValueError("CKR6 CI identity invalid")
+    observed = []
+    for filename, label in _CI_WORKFLOWS:
+        path = ".github/workflows/" + filename
+        try:
+            listing = github.list_workflow_runs(
+                filename, {"head_sha": head, "event": "pull_request", "per_page": "10"},
+            )
+            candidates = [
+                run for run in listing["workflow_runs"]
+                if type(run) is dict and type(run.get("id")) is int
+                and run["id"] > 0 and run.get("path") == path
+                and run.get("head_sha") == head and run.get("event") == "pull_request"
+            ]
+            if not candidates:
+                continue
+            newest = max(candidates, key=lambda run: run["id"])
+            run = github.read_workflow_run(str(newest["id"]))
+            pulls = run.get("pull_requests")
+            if not (
+                type(run) is dict and run.get("id") == newest["id"]
+                and run.get("path") == path and run.get("head_sha") == head
+                and run.get("event") == "pull_request"
+                and type(run.get("repository")) is dict
+                and run["repository"].get("full_name") == repository
+                and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
+                and run.get("status") in _CI_STATUSES
+                and ((run["status"] == "completed" and run.get("conclusion") in _CI_CONCLUSIONS)
+                     or (run["status"] != "completed" and run.get("conclusion") is None))
+                and type(pulls) is list
+                and any(
+                    type(item) is dict and item.get("number") == pr
+                    and type(item.get("head")) is dict and item["head"].get("sha") == head
+                    for item in pulls
+                )
+            ):
+                continue
+            jobs = github.list_run_jobs(str(run["id"]))
+            if type(jobs) is not list or not 1 <= len(jobs) <= 100:
+                continue
+            if any(
+                type(job) is not dict or type(job.get("id")) is not int or job["id"] < 1
+                or job.get("run_id") != run["id"]
+                or job.get("run_attempt") != run["run_attempt"]
+                or job.get("head_sha") != head
+                or job.get("status") not in _CI_STATUSES
+                or (job.get("conclusion") not in _CI_CONCLUSIONS
+                    if job.get("status") == "completed"
+                    else job.get("conclusion") is not None)
+                or type(job.get("name")) is not str
+                or _CI_JOB_NAME.fullmatch(job["name"]) is None
+                for job in jobs
+            ):
+                continue
+            observed.append({
+                "workflow": label, "run_id": run["id"], "attempt": run["run_attempt"],
+                "status": run["status"], "conclusion": run.get("conclusion"),
+                "job_count": len(jobs),
+                "skipped_jobs": sum(job["conclusion"] == "skipped" for job in jobs),
+                "problems": [
+                    {"id": job["id"], "name": job["name"], "conclusion": job["conclusion"]}
+                    for job in jobs if job["conclusion"] in _CI_FAILURES
+                ][:3],
+            })
+        except (KeyError, TypeError, ValueError, RuntimeError, AttributeError):
+            continue
+    return {"head": head, "pr": pr, "runs": observed}
+
+
 def github_reader(repository: str, token: str):
     from .ckr6_production.github_transport import GitHubRestTransport
     from .ckr6_production.http import UrllibHttpClient
