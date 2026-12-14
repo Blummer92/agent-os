@@ -769,3 +769,19 @@ def test_4334_complete_trusted_reader_adds_no_spurious_diagnostic(monkeypatch):
     assert calls == [True]
     assert decision(result)["verdict"] == "no-lexical-match"
     nonauthorizing(result)
+
+
+def test_negative_successful_trusted_catalogue_does_not_emit_empty_diagnostic(monkeypatch):
+    """Negative-only bridge mutant #13: never append an empty provider reason code."""
+    seen = []
+    def read(_query):
+        seen.append(True)
+        return {"results": [], "has_more": False, "next_cursor": None}
+    result = simulate(monkeypatch, read)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is True
+    assert "" not in result["reason_codes"]
+    assert all(not x.startswith("catalogue-") for x in result["reason_codes"])
+    assert decision(result)["verdict"] == "no-lexical-match"
+    assert seen == [True]
+    nonauthorizing(result)
