@@ -142,9 +142,12 @@ def _application(
     # Invoke the protected authenticated reader here so signatures and the live
     # exact-head independent run/job are verified on *every* assessment.
     if (source is None or type(reader) is not AuthenticatedQAOutcomeReader
-            or not _event_id(assignment_id)):
+            or not _event_id(assignment_id) or assignment_id != key.attempt_id):
         return False
-    outcome = reader(assignment_id)
+    try:
+        outcome = reader(assignment_id)
+    except Exception:
+        return False
     if (type(outcome) is not VerifiedEngineeringOutcome
             or outcome.assignment_id != assignment_id
             or outcome.repository != key.repository
