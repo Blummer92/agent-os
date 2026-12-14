@@ -691,3 +691,26 @@ def test_archived_dormant_match_still_routes_to_human_review(monkeypatch):
     assert decision(result)["verdict"] == "human-review"
     assert "matches-archived-lesson" in decision(result)["reason_codes"]
     nonauthorizing(result)
+
+
+def test_4334_learning_route_never_grants_hypothesis_admission_for_review(monkeypatch):
+    """Mutmut _execute_learning #114: a lesson proposal is not a CKR6 grant."""
+    for read in (None, lambda _query: {
+        "results": [], "has_more": False, "next_cursor": None,
+    }):
+        result = simulate(monkeypatch, read)
+        assert result["status"] == "reusable-new"
+        assert result["substantial_hypothesis_admissible"] is False
+        assert result["mutation_admissible"] is False
+        assert result["execution_authorized"] is False
+        assert result["merge_authorized"] is False
+        nonauthorizing(result)
+
+
+def test_4334_rejected_learning_route_never_grants_hypothesis_admission(monkeypatch):
+    """The same no-grant invariant holds after pre-read caller rejection."""
+    result = simulate(monkeypatch, source_reference="")
+    assert result["status"] == "rejected"
+    assert result["notion_read_performed"] is False
+    assert result["substantial_hypothesis_admissible"] is False
+    assert result["mutation_admissible"] is False
