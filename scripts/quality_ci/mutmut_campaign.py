@@ -120,6 +120,19 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
                 "tests/test_ckr7_receipt_read_binding.py",
             ],
+            # A legacy workflow-installation test asserts sys.path from a
+            # normal GitHub checkout; the disposable direct-replay loader
+            # necessarily prepends mutants/src. Keep that original suite in
+            # the canonical + isolated mutation baseline, while replaying
+            # using only behavior-sensitive v9 parser and evidence tests.
+            "replay_tests": [
+                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
+                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
+                SERVICE + "/tests/test_ckr6_application_review.py",
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
+                "tests/test_ckr7_receipt_read_binding.py",
+            ],
             "intent": "unapproved/stale/tampered guidance and unverified application or QA remain blocked",
         },
     },
