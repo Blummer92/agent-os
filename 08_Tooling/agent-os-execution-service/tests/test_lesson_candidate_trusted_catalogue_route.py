@@ -744,3 +744,28 @@ def test_4334_nonreusable_candidate_never_reads_trusted_notion(monkeypatch):
     assert result["notion_read_performed"] is False
     assert result["substantial_hypothesis_admissible"] is False
     assert not calls
+
+
+def test_4334_missing_trusted_reader_emits_exact_content_free_diagnostic(monkeypatch):
+    result = simulate(monkeypatch)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is False
+    assert result["reason_codes"].count("catalogue-reader-unbound") == 1
+    assert "" not in result["reason_codes"]
+    assert decision(result)["reason_codes"] == ["existing-set-incomplete"]
+    nonauthorizing(result)
+
+
+def test_4334_complete_trusted_reader_adds_no_spurious_diagnostic(monkeypatch):
+    calls = []
+    def read(_query):
+        calls.append(True)
+        return {"results": [], "has_more": False, "next_cursor": None}
+    result = simulate(monkeypatch, read)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is True
+    assert "" not in result["reason_codes"]
+    assert all(not code.startswith("catalogue-") for code in result["reason_codes"])
+    assert calls == [True]
+    assert decision(result)["verdict"] == "no-lexical-match"
+    nonauthorizing(result)
