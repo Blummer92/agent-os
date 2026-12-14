@@ -239,8 +239,17 @@ jobs:
                       ["mutmut", "tests-for-mutant", name],
                       capture_output=True, text=True, timeout=12, check=False,
                   )
+                  selected = proc.stdout.splitlines()
+                  critical = [
+                      t for t in selected if
+                      "test_ckr6_v6_selection_evidence.py" in t
+                      or "test_ckr6_phase2_survivor_regressions.py" in t
+                  ]
                   log.write(f"=== {name} (exit {proc.returncode}) ===\n"
-                            f"{proc.stdout[:1200]}\n{proc.stderr[:500]}\n")
+                            f"total_selected={len(selected)}\n"
+                            f"critical_selected={len(critical)}\n"
+                            + "\n".join(critical[:25]) + "\n"
+                            + proc.stderr[:500] + "\n")
           print("CKR6_4347_MUTATION", json.dumps(report, sort_keys=True))
           if survivors:
               raise SystemExit(f"Outstanding scoped surviving mutants: {len(survivors)}")
