@@ -355,6 +355,7 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
         or tuple(x.get("lesson_id") if type(x) is dict else None for x in rows) != tuple(selected)
         or type(statuses) is not dict or set(statuses) != set(selected)
         or type(sources) is not dict or len(sources) > _MAX_SOURCE_LESSONS
+        or not set(sources).issubset(set(selected))
         or not _positive(value["issue"])
         or value["issue"] != payload.get("issue_number")
         or not _positive(value["request"])
