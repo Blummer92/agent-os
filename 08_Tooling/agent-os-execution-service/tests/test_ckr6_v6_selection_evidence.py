@@ -544,3 +544,46 @@ def test_forwarded_case_does_not_recompute_applicability(monkeypatch):
     assert evidence._public_selection_match(request(), record, 1) == captured_basis(
         1, ["existing", "validator"], count=1,
     )
+
+
+def test_projection_rejects_missing_or_nonmapping_captured_trace(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    item = SimpleNamespace(lesson_id=LESSON)
+    lesson = SimpleNamespace(applicability_cases=("existing validator",), canonical_github_refs=())
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: projection())
+    monkeypatch.setattr(evidence, "selection_from_verified_result", lambda *_: (item,))
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda reader: lambda lesson_id: [object()])
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: None)
+    monkeypatch.setattr(evidence, "validate_selected_lesson_rows", lambda *args: lesson)
+    monkeypatch.setattr(evidence, "_original_notion_link", lambda rows: NOTION)
+    for captured in (None, [], "malformed", 4):
+        projected = evidence.build_projection(
+            {"comment": {"id": 777}}, SimpleNamespace(repository="Blummer92/agent-os"),
+            request(), payload(), Mock(), object(), combined_sources=True,
+            selection_matches={LESSON: captured},
+        )
+        assert projected["readback"][LESSON] == "verified"
+        assert "match_basis" not in projected
+
+
+def test_projection_ignores_malformed_selection_reason_codes(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    item = SimpleNamespace(lesson_id=LESSON)
+    lesson = SimpleNamespace(applicability_cases=("existing validator",), canonical_github_refs=())
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: projection())
+    monkeypatch.setattr(evidence, "selection_from_verified_result", lambda *_: (item,))
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda reader: lambda lesson_id: [object()])
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: None)
+    monkeypatch.setattr(evidence, "validate_selected_lesson_rows", lambda *args: lesson)
+    monkeypatch.setattr(evidence, "_original_notion_link", lambda rows: NOTION)
+    result = payload()
+    result["selected_lessons"][0]["selection_reason_codes"] = None
+    projected = evidence.build_projection(
+        {"comment": {"id": 777}}, SimpleNamespace(repository="Blummer92/agent-os"),
+        request(), result, Mock(), object(), combined_sources=True,
+        selection_matches={LESSON: captured_basis(1, ["existing", "validator"])},
+    )
+    assert projected["readback"][LESSON] == "verified"
+    assert "match_basis" not in projected

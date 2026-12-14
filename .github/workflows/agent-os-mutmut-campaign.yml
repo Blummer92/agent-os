@@ -93,9 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t targets < "$EVIDENCE/targets.txt"
-          export QA_MUTMUT_MODULE="$(jq -r '.module' "$EVIDENCE/selection.json")"
-          export QA_MUTMUT_SOURCE="$(jq -r '.source' "$EVIDENCE/selection.json")"
-          export QA_MUTMUT_FUNCTIONS="$(jq -r '.functions | join(",")' "$EVIDENCE/selection.json")"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; c=json.load(open(os.environ["EVIDENCE"]+"/selection.json")); print(json.dumps(c["targets"]))')"
           cd "$SCRATCH"
           export PYTHONPATH="$SCRATCH/src:$SCRATCH"
           timeout --signal=INT --kill-after=20s 27m \

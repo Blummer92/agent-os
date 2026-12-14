@@ -868,11 +868,14 @@ def build_projection(
             record = next((
                 row for row in result["selected_lessons"]
                 if type(row) is dict and row.get("lesson_id") == item.lesson_id
-                and "applicability-evidence-text-match" in row.get("selection_reason_codes", ())
+                and type(row.get("selection_reason_codes")) is list
+                and "applicability-evidence-text-match" in row["selection_reason_codes"]
             ), None)
             if record is None:
                 continue
-            captured = selection_matches.get(item.lesson_id, {})
+            captured = selection_matches.get(item.lesson_id)
+            if not isinstance(captured, Mapping):
+                continue
             basis = _public_selection_match(
                 request, {**captured, "source_revision": record.get("source_revision")},
                 len(lesson.applicability_cases),
