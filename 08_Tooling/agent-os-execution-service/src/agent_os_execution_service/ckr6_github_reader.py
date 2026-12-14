@@ -110,7 +110,7 @@ def _parse_comment_record(status: int, body: bytes) -> dict[str, object]:
         )
     try:
         record = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise GitHubIssueCommentReadUnavailable(
             "github-api-unexpected-response", "GitHub API response is not valid JSON"
         ) from exc
@@ -120,6 +120,75 @@ def _parse_comment_record(status: int, body: bytes) -> dict[str, object]:
             "GitHub API response is not one comment record",
         )
     return dict(record)
+
+
+def _parse_comment_records(status: int, body: bytes, *, label: str = "comment records") -> list[dict[str, object]]:
+    """Decode one bounded GitHub comment-list response through a shared validator.
+
+    Pagination completeness belongs to the caller. This helper never makes a
+    network request, selects authority, or promotes an incomplete page.
+    """
+    if status != 200:
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-failure", f"GitHub API returned HTTP {status}"
+        )
+    if len(body) > _MAX_RESPONSE_BYTES:
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-unexpected-response", "GitHub API response exceeds the bounded size"
+        )
+    try:
+        records = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-unexpected-response", "GitHub API response is not valid JSON"
+        ) from exc
+    if type(records) is not list or any(not isinstance(item, Mapping) for item in records):
+        raise GitHubIssueCommentReadUnavailable(
+            "github-api-unexpected-response",
+            f"GitHub API response is not a list of {label}",
+        )
+    return [dict(item) for item in records]
+
+
+_COMMENT_PAGE_SIZE = 100
+_MAX_COMMENT_PAGES = 50
+
+
+def read_bounded_comment_pages(fetch_page, *, require_unique_ids=False):
+    """Exhaust bounded pages; fail closed on duplicate IDs or unstable reads.
+
+    GitHub issue-comment pagination uses offsets, not a snapshot. For a
+    multi-page authority read, re-read the bounded population and require
+    identical records in the same order. Any observed insert, delete, edit,
+    page shift, or inconsistent response makes the read unavailable.
+    """
+    def scan():
+        records, seen, last_id = [], set(), 0
+        for page in range(1, _MAX_COMMENT_PAGES + 1):
+            batch = fetch_page(page)
+            if (type(batch) is not list or len(batch) > _COMMENT_PAGE_SIZE
+                    or any(not isinstance(item, Mapping) for item in batch)):
+                raise ValueError("comment-population-incomplete")
+            if require_unique_ids:
+                ids = [item.get("id") for item in batch]
+                if (any(type(value) is not int or value <= 0 for value in ids)
+                        or len(set(ids)) != len(ids) or seen.intersection(ids)
+                    or (ids and (ids != sorted(ids) or ids[0] <= last_id))):
+                    raise ValueError("comment-population-incomplete")
+                seen.update(ids)
+                if ids:
+                    last_id = ids[-1]
+            records.extend(dict(item) for item in batch)
+            if len(batch) < _COMMENT_PAGE_SIZE:
+                return records, page
+        raise ValueError("comment-population-incomplete")
+
+    records, pages = scan()
+    if require_unique_ids and pages > 1:
+        confirmed, _ = scan()
+        if confirmed != records:
+            raise ValueError("comment-population-incomplete")
+    return records
 
 
 class GitHubIssueCommentReader:
@@ -154,37 +223,24 @@ class GitHubIssueCommentReader:
         if type(issue_number) is not int or isinstance(issue_number, bool) or issue_number < 1:
             raise ValueError("issue_number must be a positive integer")
         token = self._read_token()
-        url = (
-            f"{GITHUB_API_BASE_URL}/repos/{repository}/issues/{issue_number}"
-            "/comments?per_page=100"
-        )
-        status, body = self._http_get(
-            url,
-            _READ_HEADERS | {"Authorization": "Bearer " + token},
-        )
-        if status != 200:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-failure", f"GitHub API returned HTTP {status}"
+
+        def fetch_page(page: int) -> list[dict[str, object]]:
+            url = (
+                f"{GITHUB_API_BASE_URL}/repos/{repository}/issues/{issue_number}"
+                f"/comments?per_page={_COMMENT_PAGE_SIZE}"
+                + (f"&page={page}" if page > 1 else "")
             )
-        if len(body) > _MAX_RESPONSE_BYTES:
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response exceeds the bounded size",
+            status, body = self._http_get(
+                url, _READ_HEADERS | {"Authorization": "Bearer " + token},
             )
+            return _parse_comment_records(status, body)
+
         try:
-            comments = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return read_bounded_comment_pages(fetch_page, require_unique_ids=True)
+        except ValueError:
             raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response", "GitHub API response is not valid JSON"
-            ) from exc
-        if type(comments) is not list or any(
-            not isinstance(item, Mapping) for item in comments
-        ):
-            raise GitHubIssueCommentReadUnavailable(
-                "github-api-unexpected-response",
-                "GitHub API response is not a list of comment records",
-            )
-        return [dict(item) for item in comments]
+                "github-api-unexpected-response", "comment pagination population incomplete",
+            ) from None
 
     def read_issue_comment(self, repository: str, comment_id: int) -> dict[str, object]:
         """Return ONE issue-comment record fetched by its exact GitHub id.

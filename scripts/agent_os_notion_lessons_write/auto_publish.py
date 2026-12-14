@@ -64,6 +64,11 @@ def _manifest(raw: bytes) -> dict[str, str | None]:
     return digest_map
 
 
+def enrollment_request_id(event_key: str) -> str:
+    """Derive the one novel enrollment identity for a staged event."""
+    return "verified-learning-" + hashlib.sha256(event_key.encode("ascii")).hexdigest()[:32]
+
+
 def reviewed_entry_digest(entry) -> str:
     raw = json.dumps({"target_lesson_id": entry["target_lesson_id"],
                       "properties": dict(entry["properties"])}, ensure_ascii=True,
@@ -161,7 +166,8 @@ def _verify_publishable_create(key, expected_digest):
     return entry
 
 
-def publish_reviewed_create(key, *, expected_digest, head, policy, client, current_main):
+def publish_reviewed_create(key, *, expected_digest, head, policy, client, current_main,
+                            _check_staged_admission=None):
     """Use the existing duplicate scan, shared reservation, and strict draft readback."""
     from .writer import _execute_entry
     entry = _verify_publishable_create(key, expected_digest)
@@ -174,25 +180,211 @@ def publish_reviewed_create(key, *, expected_digest, head, policy, client, curre
 
     reservation_acquired = False
 
-    def reserve(source_id):
-        nonlocal reservation_acquired
+    def check_create(source_id):
         if source_id != approved_source:
             raise WriteBlocked("auto-draft-defaults-unverified")
         if current_main() != head:
             raise WriteBlocked("auto-main-moved")
         _verify_create_entry(entry_for(key), expected_digest)
+        if _check_staged_admission is not None:
+            _check_staged_admission(source_id)
+
+    def reserve(source_id):
+        nonlocal reservation_acquired
+        check_create(source_id)
         client.reserve_create(key)
         reservation_acquired = True
-        if current_main() != head:
-            raise WriteBlocked("auto-main-moved")  # permanent reservation; no post
-        _verify_create_entry(entry_for(key), expected_digest)
 
     result = _execute_entry(client, request_id=key, draft_lesson=draft, reserve_draft=reserve,
-                            require_reader_contract=True)
+                            require_reader_contract=True, before_draft_create=check_create)
     if reservation_acquired:
         # The permanent claim outlives a post-reservation refusal; report it.
         result["create_reservation_acquired"] = True
     return result
+
+
+def publish_staged_reviewed_create(
+    event_key, read_staged, *, head, source_id, policy, client, read_reviewed_manifest,
+    current_main, main_is_protected, grant_is_current, reader_factory, record_verified,
+):
+    """Consume only an exact reviewed create from the protected learning journal.
+
+    The protected publisher supplies the pinned configuration and an authenticated
+    grant reader. Journal data supplies neither credentials nor authority. The
+    manifest is read from that exact main commit, not from a PR. The grant
+    reader must also independently verify that the exact assignment and outcome
+    are still eligible; every mutation-boundary check repeats that read.
+    record_verified durably saves the private readback receipt before success.
+    """
+    from .verify_live_write import verify_persisted_write
+
+    dispatched = False
+    try:
+        if (type(event_key) is not str or re.fullmatch(r"ckr6-learning-v1:[a-f0-9]{64}", event_key) is None
+                or type(head) is not str or _SHA.fullmatch(head) is None
+                or current_main() != head):
+            return "learning-publication-blocked"
+        source_id = notion_id(source_id)
+        if source_id != notion_id(client.source_id):
+            return "learning-publication-blocked"
+        stage = read_staged(event_key)
+        if (type(stage) is not dict or stage.get("repository") != REPOSITORY
+                or type(stage.get("assignment_id")) is not str or not stage["assignment_id"]
+                or type(stage.get("issue_number")) is not int or stage["issue_number"] < 1
+                or type(stage.get("pr_number")) is not int or stage["pr_number"] < 1
+                or type(stage.get("head_sha")) is not str or _SHA.fullmatch(stage["head_sha"]) is None
+                or stage.get("publication_authorized") is not False
+                or stage.get("activation_authorized") is not False):
+            return "learning-publication-blocked"
+        outcome = stage["outcome"]
+        proposal = outcome["lesson_proposal"]
+        if (outcome.get("status") != "reusable-new" or proposal.get("operation") != "create"
+                or proposal.get("catalog_ready") is not True):
+            return "learning-publication-blocked"
+        digest = reviewed_entry_digest(proposal["catalog_entry_draft"])
+        manifest_raw = read_reviewed_manifest(head)
+        reviewed = _manifest(manifest_raw)
+        matches = [key for key, reviewed_digest in reviewed.items() if reviewed_digest == digest]
+        if len(matches) != 1:
+            return "learning-publication-blocked"
+        request_id = matches[0]
+        _verify_create_entry(entry_for(request_id), digest)
+
+        def recheck(actual_source):
+            if actual_source != source_id or current_main() != head or main_is_protected() is not True:
+                raise WriteBlocked("auto-staged-create-not-admitted")
+            latest = read_reviewed_manifest(head)
+            if (type(latest) is not bytes or latest != manifest_raw or read_staged(event_key) != stage
+                    or grant_is_current(event_key, stage, head, source_id, digest) is not True):
+                raise WriteBlocked("auto-staged-create-not-admitted")
+
+        recheck(source_id)
+        dispatched = True
+        result = publish_reviewed_create(
+            request_id, expected_digest=digest, head=head, policy=policy, client=client,
+            current_main=current_main, _check_staged_admission=recheck,
+        )
+
+        # A recovered identity is not a confirmed write response. Leave this
+        # attempt unconfirmed; a later read-only pass may settle existing state.
+        if result.get("create_receipt_recovered") is True:
+            return "learning-publication-unconfirmed"
+        check = verify_persisted_write(
+            result, reader_factory, expected_request_id=request_id, expected_source_id=source_id,
+            require_dormant=True, require_reader_compatible=True,
+        )
+        reused = check.get("independent_existing_state_verified") is True
+        if reused or check["independent_readback_verified"] is True:
+            receipt = {field: result[field] for field in ("page_id", "lesson_id", "revision")}
+            receipt.update(source_id=source_id, request_id=request_id, content_digest=digest,
+                           runtime_head=head, existing=reused,
+                           write_attempts=result["write_attempts"],
+                           recovered_identity=result.get("create_receipt_recovered") is True,
+                           write_causality_established=False)
+            if record_verified(event_key, receipt) is not True:
+                return "learning-publication-unconfirmed"
+            return "learning-existing-lesson-verified" if reused else "learning-publication-verified"
+        return ("learning-publication-blocked" if result["status"] in ("blocked", "conflict")
+                else "learning-publication-unconfirmed")
+    except Exception:
+        return "learning-publication-unconfirmed" if dispatched else "learning-publication-blocked"
+
+
+def publish_staged_novel_create(
+    event_key, read_staged, *, request_id, expected_digest, verified_draft,
+    head, source_id, policy, client, current_main, main_is_protected,
+    grant_is_current, reader_factory, record_verified,
+) -> str:
+    """Optional standing-policy create; reuse the canonical guarded writer.
+
+    This is NOT the ordinary catalog writer's authority. A separately trusted
+    caller must have independently verified CKR5, CKR11/CKR2 scenarios, no
+    semantic match, exact-head QA and standing policy. No update/activation,
+    no retries and no creation without a permanent title reservation.
+    """
+    from .writer import _execute_entry
+    from .catalog import validate_entry
+    from .verify_live_write import verify_persisted_write
+
+    dispatched = False
+    try:
+        if (type(event_key) is not str
+                or re.fullmatch(r"ckr6-learning-v1:[a-f0-9]{64}", event_key) is None
+                or type(request_id) is not str
+                or request_id != enrollment_request_id(event_key)
+                or type(expected_digest) is not str or _DIGEST.fullmatch(expected_digest) is None
+                or type(verified_draft) is not dict or type(head) is not str
+                or _SHA.fullmatch(head) is None or current_main() != head):
+            return "learning-publication-blocked"
+        canonical_source = notion_id(source_id)
+        if canonical_source != notion_id(client.source_id):
+            return "learning-publication-blocked"
+        validated = validate_entry({"target_lesson_id": None, "properties": verified_draft})
+        if reviewed_entry_digest(validated) != expected_digest:
+            return "learning-publication-blocked"
+        from .relevance_qualification import reviewed_reader_contract
+        if not reviewed_reader_contract(verified_draft):
+            return "learning-publication-blocked"
+        if policy != canonical_source + _POLICY_SUFFIX:
+            return "learning-publication-blocked"
+        staged = read_staged(event_key)
+        if (type(staged) is not dict or staged.get("repository") != REPOSITORY
+                or staged.get("publication_authorized") is not False
+                or staged.get("activation_authorized") is not False
+                or type(staged.get("assignment_id")) is not str
+                or type(staged.get("issue_number")) is not int
+                or type(staged.get("pr_number")) is not int
+                or type(staged.get("head_sha")) is not str
+                or staged.get("outcome", {}).get("status") != "reusable-new"):
+            return "learning-publication-blocked"
+
+        def recheck(source):
+            if (source != canonical_source or current_main() != head
+                    or main_is_protected() is not True
+                    or read_staged(event_key) != staged
+                    or grant_is_current(event_key, staged, head, canonical_source,
+                                        expected_digest) is not True):
+                raise WriteBlocked("auto-staged-create-not-admitted")
+
+        recheck(canonical_source)
+        dispatched = True
+        result = _execute_entry(
+            client, request_id=request_id, draft_lesson=verified_draft,
+            reserve_draft=lambda source: (recheck(source), client.reserve_create(request_id)),
+            require_reader_contract=True, before_draft_create=recheck,
+        )
+        if result.get("create_receipt_recovered") is True:
+            return "learning-publication-unconfirmed"
+        status = result.get("status")
+        if status not in ("persisted", "unchanged"):
+            return ("learning-publication-blocked"
+                    if status in ("blocked", "conflict")
+                    else "learning-publication-unconfirmed")
+        # An unchanged result can only settle a lost receipt after a separate
+        # exact-page read confirms the full original protected draft. It is not
+        # a claim that this invocation caused the original Notion write.
+        check = verify_persisted_write(
+            result, reader_factory, expected_request_id=request_id,
+            expected_source_id=canonical_source, require_dormant=True,
+            require_reader_compatible=True, verified_novel_draft=verified_draft,
+        )
+        reused = status == "unchanged"
+        if reused:
+            if check.get("independent_existing_state_verified") is not True:
+                return "learning-publication-unconfirmed"
+        elif check.get("independent_readback_verified") is not True:
+            return "learning-publication-unconfirmed"
+        receipt = {field: result[field] for field in ("page_id", "lesson_id", "revision")}
+        receipt.update(source_id=canonical_source, request_id=request_id,
+                       content_digest=expected_digest, runtime_head=head,
+                       existing=reused, write_attempts=result["write_attempts"],
+                       recovered_identity=result.get("create_receipt_recovered") is True,
+                       write_causality_established=False)
+        if record_verified(event_key, receipt) is not True:
+            return "learning-publication-unconfirmed"
+        return "learning-existing-lesson-verified" if reused else "learning-publication-verified"
+    except Exception:
+        return "learning-publication-unconfirmed" if dispatched else "learning-publication-blocked"
 
 
 def _main_sha() -> str | None:
@@ -244,10 +436,27 @@ def main(argv: list[str] | None = None) -> int:
             _verify_create_entry(entry_for(key), digest)
             verification = verify_persisted_write(
                 result, LiveLessonsClient, expected_request_id=key, require_dormant=True,
-                require_reader_compatible=True,
+                require_reader_compatible=True, include_dormant_binding=True,
             )
             receipt = {name: result.get(name) for name in ("status", "reason_code", "write_attempts", "lesson_id")}
             receipt["verification"] = verification["status"]
+            if receipt["status"] == "persisted" and receipt["verification"] == "verified-current-state":
+                try:
+                    from .activation_intent import prepare_activation_intent
+
+                    intent = prepare_activation_intent(
+                        request_id=key, reviewed_digest=digest, source_id=client.source_id,
+                        receipt=result, verification=verification,
+                    )
+                except Exception:
+                    # An advisory handoff failure cannot erase durable write evidence.
+                    intent = None
+                # The run receipt may be uploaded publicly. Only a bounded
+                # disposition leaves this process, never a targeting token.
+                receipt["activation_disposition"] = (
+                    "standing-activation-authorization-required" if intent is not None
+                    else "activation-intent-unverified"
+                )
             if receipt["status"] == "persisted" and receipt["verification"] != "verified-current-state":
                 receipt.update(status="uncertain", reason_code="independent-readback-unconfirmed")
             elif receipt["status"] == "unchanged" and receipt["verification"] != "no-new-write":

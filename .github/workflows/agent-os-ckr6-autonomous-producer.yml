@@ -28,6 +28,7 @@ permissions: {}
 concurrency:
   group: agent-os-ckr6-autonomous-producer-${{ inputs.pr_number }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   produce:
@@ -75,7 +76,7 @@ jobs:
           esac
       - name: Attach signed receipt to this run
         if: ${{ steps.evaluate.outputs.receipt_ready == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: ckr6-direct-receipt
           path: ${{ runner.temp }}/ckr6-direct-receipt/receipt.json

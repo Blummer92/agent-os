@@ -582,16 +582,23 @@ def test_diagnostic_rows_do_not_depend_on_current_surface_binding(monkeypatch) -
     assert source_unavailable is False
 
 
-def test_2781_not_needed_issue_start_does_not_resolve_lesson_route(monkeypatch) -> None:
+def test_2781_not_needed_issue_start_requires_a_completed_lesson_route(monkeypatch) -> None:
     calls = []
-    monkeypatch.setattr(
-        mcp_server,
-        "resolve_lesson_read_route",
-        lambda: calls.append("resolved") or (_ for _ in ()).throw(
-            AssertionError("not-needed CKR6 must not resolve the Notion lesson route")
-        ),
-    )
 
+    class Route:
+        status = type("Status", (), {"value": "configured-canonical-reader"})()
+        reason_code = "configured-canonical-reader"
+        canonical_source_unavailable = False
+
+        @staticmethod
+        def execute_read(query):
+            calls.append("read")
+            return {"results": [], "has_more": False}
+
+    monkeypatch.setattr(
+        mcp_server, "resolve_lesson_read_route",
+        lambda: calls.append("resolved") or Route(),
+    )
     result = mcp_server.activate_agent_os_issue_start_lessons_tool(
         repository="Blummer92/agent-os",
         issue_number=2781,
@@ -599,10 +606,11 @@ def test_2781_not_needed_issue_start_does_not_resolve_lesson_route(monkeypatch) 
         specialized_knowledge_required=False,
     )
 
-    assert calls == []
+    assert calls == ["resolved", "read"]
     assert result["lesson_retrieval_status"] == "not-needed"
-    assert result["lesson_read_route_status"] == "not-needed"
-    assert result["lesson_read_route_reason_code"] == "lesson-retrieval-not-required"
+    assert result["lesson_read_route_status"] == "configured-canonical-reader"
+    assert result["lesson_read_route_reason_code"] == "configured-canonical-reader"
+    assert result["substantial_hypothesis_admissible"] is True
 
 
 def test_2781_required_issue_start_resolves_lesson_route_once(monkeypatch) -> None:

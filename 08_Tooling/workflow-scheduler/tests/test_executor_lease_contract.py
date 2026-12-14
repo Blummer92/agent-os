@@ -591,3 +591,114 @@ def test_completed_parent_cannot_claim_a_new_task(open_repo):
     assert repo.claims[-1] == (extra.id, None)
     observed = repo.get_task(extra.id)
     assert observed.status is extra.status and observed.lease_lock is None
+
+
+def test_external_worker_uncertainty_preserves_durable_claim_for_reconciliation(open_repo):
+    from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
+
+    repo = open_repo()
+    task = task_for(repo, payload={"expected": "unchanged"})
+
+    def unresolved(_task):
+        raise ExternalExecutionOutcomeUncertain("untrusted process detail")
+
+    result, adapter = run_with(repo, task, unresolved)
+
+    assert len(adapter.calls) == 1
+    assert result.status == "blocked" and result.success is False
+    assert result.blockers == ["external_execution_outcome_uncertain"]
+    assert "untrusted process detail" not in result.error
+    current = repo.get_task(task.id)
+    assert current.status is TaskStatus.RUNNING
+    assert current.lease_lock is not None
+    assert current.payload == {
+        "expected": "unchanged", "external_execution_state": "unconfirmed",
+    }
+    assert len(repo.claims) == 1 and repo.claims[0][1]
+    # One guarded same-claim persistence of uncertainty; no terminal settlement.
+    assert len(repo.settlements) == 1
+    assert repo.settlements[0][2] is TaskStatus.RUNNING
+    assert not any(name in {"task_completed", "task_failed"} for name, _ in repo.events)
+    peer = open_repo()
+    assert peer.try_claim_execution(task.id) is None
+
+
+def test_confirmed_worker_failure_still_settles_and_releases_claim(open_repo):
+    repo = open_repo()
+    task = task_for(repo)
+    result, adapter = run_with(
+        repo, task, {"status": "failure", "message": "confirmed nonzero exit"},
+    )
+    assert result.status == "fail"
+    assert len(adapter.calls) == 1
+    assert repo.get_task(task.id).status is TaskStatus.FAILED
+    assert repo.get_task(task.id).lease_lock is None
+    assert repo.settlements[0][2] is TaskStatus.FAILED
+
+@pytest.mark.parametrize("success", [True, False], ids=["verified-success", "verified-failure"])
+def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo, success):
+    """Coverage for the real repository writer, including its terminal audit."""
+    repo = open_repo(SQLiteRepository)
+    task = task_for(repo, "worker-single-use", payload={"coding_worker_request_id": "request-1"})
+    token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
+    assert isinstance(token, str) and token
+    prearm = repo.get_task(task.id)
+    assert prearm.status is TaskStatus.RUNNING
+    assert prearm.payload["external_execution_state"] == "unconfirmed"
+    assert repo.has_unconfirmed_execution_claim(task.id, "request-1", token) is True
+    assert repo.has_unconfirmed_execution_claim(task.id, "request-1", "wrong-token") is False
+    assert repo.reserve_coding_worker_launch(task.id, "request-1", "wrong-token") is False
+    assert repo.reserve_coding_worker_launch(task.id, "wrong-request", token) is False
+    assert repo.reserve_coding_worker_launch(task.id, "request-1", token) is True
+    assert repo.reserve_coding_worker_launch(task.id, "request-1", token) is False
+    assert repo.get_task(task.id).payload["external_execution_state"] == "dispatch_reserved"
+    assert repo.has_unconfirmed_execution_claim(task.id, "request-1", token) is True
+
+    result = {"parent_acceptance_verified": False, "independent_qa_verified": False} if success else None
+    assert repo.settle_unconfirmed_execution(
+        task.id, "request-1", claim_token="wrong-token", success=success, output=result,
+    ) is False
+    assert repo.settle_unconfirmed_execution(
+        task.id, "request-1", claim_token=token, success=success, output=result,
+    ) is True
+    assert repo.settle_unconfirmed_execution(
+        task.id, "request-1", claim_token=token, success=success, output=result,
+    ) is False
+    finished = repo.get_task(task.id)
+    assert finished.status is (TaskStatus.COMPLETED if success else TaskStatus.FAILED)
+    assert finished.lease_lock is None
+    assert "external_execution_state" not in finished.payload
+    assert repo.has_unconfirmed_execution_claim(task.id, "request-1", token) is False
+    audit_events = [row["event_type"] for row in repo.get_audit_log(task_id=task.id)]
+    assert audit_events.count("task_completed" if success else "task_failed") == 1
+
+
+def test_sqlite_coding_worker_settlement_audit_failure_keeps_original_claim(open_repo, tmp_path):
+    """Injected audit failure must roll back the release and retain the permit."""
+    repo = open_repo(SQLiteRepository)
+    task = task_for(repo, "worker-audit-rollback", payload={"coding_worker_request_id": "request-2"})
+    token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
+    assert token and repo.reserve_coding_worker_launch(task.id, "request-2", token)
+    with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
+        connection.execute("""
+            CREATE TRIGGER deny_worker_audit BEFORE INSERT ON audit_log
+            WHEN NEW.task_id = 'worker-audit-rollback'
+            BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END
+        """)
+    with pytest.raises(sqlite3.IntegrityError):
+        repo.settle_unconfirmed_execution(
+            task.id, "request-2", claim_token=token, success=True,
+            output={"parent_acceptance_verified": False},
+        )
+    retained = repo.get_task(task.id)
+    assert retained.status is TaskStatus.RUNNING and retained.lease_lock is not None
+    assert retained.payload["external_execution_state"] == "dispatch_reserved"
+    assert repo.has_unconfirmed_execution_claim(task.id, "request-2", token)
+    assert repo.reserve_coding_worker_launch(task.id, "request-2", token) is False
+    with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
+        connection.execute("DROP TRIGGER deny_worker_audit")
+    assert repo.settle_unconfirmed_execution(
+        task.id, "request-2", claim_token=token, success=True,
+        output={"parent_acceptance_verified": False},
+    ) is True
+    assert repo.get_task(task.id).status is TaskStatus.COMPLETED

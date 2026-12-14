@@ -299,6 +299,83 @@ def _existing_records_footprint(checkpoints_dir: Path) -> tuple[int, int]:
     return count, total_bytes
 
 
+
+def _append_bounded_record(
+    directory: Path,
+    filename: str,
+    payload: bytes,
+    *,
+    max_record_bytes: int,
+    max_records: int,
+    max_store_bytes: int,
+    oversized_message: str,
+    capacity_message: str,
+) -> tuple[Path, bool]:
+    """Append an immutable record with serialized capacity admission.
+
+    Reuses the checkpoint store's directory-inode lock and atomic writer,
+    avoiding the count-then-write race across distinct content identities.
+    Callers retain their wire identity, namespace, and error vocabulary.
+    """
+    # Preserve the old per-record admission order: oversized payloads never
+    # create a directory. A lock is still required for the capacity decision.
+    if len(payload) > max_record_bytes:
+        raise CheckpointStoreCapacityExceeded(oversized_message)
+    with _issue_write_lock(directory):
+        destination = directory / filename
+        _reject_symlink(destination)
+        if not destination.exists():
+            count, total_bytes = _existing_records_footprint(directory)
+            if count + 1 > max_records or total_bytes + len(payload) > max_store_bytes:
+                raise CheckpointStoreCapacityExceeded(capacity_message)
+        return _atomic_write(directory, filename, payload)
+
+
+def _read_persisted_record_bytes(
+    directory: Path,
+    filename: str,
+    record_id: str,
+    *,
+    not_found_type: type[LookupError],
+) -> bytes:
+    """Read an immutable record with existing path-safety and missing semantics.
+
+    The caller owns canonical identity validation, deserialization, size
+    limits and any store-specific integrity exception.
+    """
+    _reject_symlink(directory)
+    path = directory / filename
+    _reject_symlink(path)
+    try:
+        return path.read_bytes()
+    except FileNotFoundError as exc:
+        raise not_found_type(record_id) from exc
+    except OSError as exc:
+        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
+
+
+def _load_bounded_json_record(
+    directory: Path,
+    filename: str,
+    record_id: str,
+    *,
+    not_found_type: type[LookupError],
+    max_record_bytes: int,
+    oversized_message: str,
+    malformed_message: str,
+) -> object:
+    """Read bounded JSON without changing store-specific reconstruction rules."""
+    payload = _read_persisted_record_bytes(
+        directory, filename, record_id, not_found_type=not_found_type
+    )
+    if len(payload) > max_record_bytes:
+        raise CheckpointStoreIntegrityConflict(oversized_message)
+    try:
+        return json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CheckpointStoreIntegrityConflict(malformed_message) from exc
+
+
 def append_checkpoint(store_root: Path | str, checkpoint: ExecutionCheckpoint) -> AppendOutcome:
     """Append one immutable checkpoint record, atomically and idempotently.
 

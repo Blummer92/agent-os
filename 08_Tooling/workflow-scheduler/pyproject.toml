@@ -61,6 +61,9 @@ packages = [
   "scripts.agent_os_remote_validation",
 ]
 
+[tool.setuptools.package-data]
+"scripts.agent_os_remote_validation" = ["validation_profiles.yml"]
+
 [tool.setuptools.package-dir]
 "" = "src"
 "scripts.agent_os_execution_capabilities" = "../../scripts/agent_os_execution_capabilities"

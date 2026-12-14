@@ -34,9 +34,10 @@ import zipfile
 from typing import Any, Callable, Mapping, NamedTuple
 from urllib.parse import urlencode, urlsplit
 
+from ..ckr6_github_reader import _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES, read_bounded_comment_pages
 from ..ckr6_mutation_gate import (
-    DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES,
-    PaginatedIssueCommentReader, _HEAD_SHA_RE, _linked_issue_from_pr_body, read_bounded_comment_pages,
+    DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID,
+    PaginatedIssueCommentReader, _HEAD_SHA_RE, _linked_issue_from_pr_body,
 )
 from ..ckr6_task_start import RequestWriteNotAttempted
 from .http import HttpClient, HttpTransportError

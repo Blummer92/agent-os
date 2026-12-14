@@ -120,7 +120,10 @@ def test_failed_repair_exposes_bounded_read_diagnostics_without_raw_rows():
 
 
 def test_failed_repair_empty_read_reports_zero_candidates_and_stays_blocked():
-    result = _call(execute_read=lambda _query: {"results": [], "has_more": False})
+    result = _call(
+        library_hints=("pydantic",),
+        execute_read=lambda _query: {"results": [], "has_more": False},
+    )
     assert result["candidate_count"] == 0
     assert result["retrieval_diagnostics"]["normalized_rows"] == 0
     assert result["lesson_disposition"] == "no-relevant-lesson"

@@ -47,9 +47,40 @@ from .lesson_preflight import (
     LessonRetrievalStatus,
     consume_lesson_preflight,
     plan_lesson_preflight,
+    _fallback,
 )
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
+
+# The only reason code a complete, independent CKR6 relevance assessment emits
+# when a complete canonical snapshot contains no applicable lesson (#4254).
+# Trusted consumers (bridge, model gateway) admit an assessment-required
+# ``not-needed`` only when it carries exactly this code, no selection, and no
+# explicit lesson requirement. A zero-read ``not-needed`` never carries it.
+COMPLETE_ASSESSMENT_NOT_NEEDED_REASON = "no-applicable-lesson-after-complete-snapshot"
+
+
+def lessons_explicitly_required(request: CodingKnowledgeRequest) -> bool:
+    """Whether the request names lessons/libraries a negative result cannot dismiss.
+
+    A known lesson reference or an explicitly required library is a concrete
+    requirement. An empty or non-matching snapshot leaves it unsatisfied, so
+    such a request can never resolve to an evidence-backed ``not-needed``.
+    """
+    return bool(request.known_knowledge_refs or request.library_hints)
+
+
+def is_complete_assessment_not_needed(
+    status: object, reason_codes: object, selected_lesson_ids: object,
+) -> bool:
+    """Exact shape of a completed independent assessment with no applicable lesson."""
+    return (
+        status in (LessonRetrievalStatus.NOT_NEEDED, LessonRetrievalStatus.NOT_NEEDED.value)
+        and isinstance(reason_codes, (list, tuple))
+        and tuple(reason_codes) == (COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,)
+        and isinstance(selected_lesson_ids, (list, tuple))
+        and len(selected_lesson_ids) == 0
+    )
 
 
 # A large generic-only tie is not evidence that any of the finalists are
@@ -108,7 +139,7 @@ MAX_PREFLIGHT_READS = 32
 # incomplete, or malformed fails closed with the existing reason codes and
 # admits nothing.
 SNAPSHOT_PAGE_SIZE = 100
-SNAPSHOT_MAX_PAGES = 5
+SNAPSHOT_MAX_PAGES = MAX_PREFLIGHT_READS  # One budget; no separate five-page ceiling.
 SNAPSHOT_MAX_ROWS = SNAPSHOT_PAGE_SIZE * SNAPSHOT_MAX_PAGES
 _READ_BUDGET_MESSAGE = "preflight read budget exceeded"
 _SANITIZED_PROVIDER_REASON_RE = re.compile(r"^notion-[a-z0-9-]{1,72}$")
@@ -395,8 +426,11 @@ def orchestrate_lesson_retrieval(
     request: CodingKnowledgeRequest,
     *,
     execute_read: ReadExecutor | None,
+    independent_assessment: bool = False,
 ) -> LessonPreflightResult:
-    """Walk CKR2's existing retrieval ledger within a strict finite bound."""
+    """Walk CKR2's bounded retrieval ledger with optional independent assessment."""
+    if type(independent_assessment) is not bool:
+        raise TypeError("independent_assessment must be a bool")
     plan = plan_lesson_preflight(request)
     if not plan.retrieval_required:
         return consume_lesson_preflight(request, ())
@@ -404,7 +438,7 @@ def orchestrate_lesson_retrieval(
         return consume_lesson_preflight(request, (), retrieval_available=False)
 
     current_request = request
-    accumulated: list[LessonRecordEvidence] = []
+    accumulated: dict[LessonRecordEvidence, None] = {}
     refused_applicability: set[str] = set()
     observed_rows = 0
     normalized_rows = 0
@@ -438,7 +472,7 @@ def orchestrate_lesson_retrieval(
         diagnostics["selection_basis"] = basis.basis
         diagnostics["best_bucket_tied_identities"] = basis.tied_identities
         if basis.basis == "no-relevant-signal":
-            diagnostics.update(_relevance_miss_counters(current_request, accumulated))
+            diagnostics.update(_relevance_miss_counters(current_request, tuple(accumulated)))
         if incomplete_reason_code is not None:
             diagnostics["incomplete_reason_code"] = incomplete_reason_code
             diagnostics["terminal_query_bucket"] = terminal_query_bucket
@@ -532,8 +566,8 @@ def orchestrate_lesson_retrieval(
             if isinstance(normalized, LessonRecordEvidence):
                 _require_known_identity(normalized.lesson_id, expected_numbers)
                 normalized_rows += 1
-                if normalized not in accumulated:
-                    accumulated.append(normalized)
+                # Preserve first-observed order and distinct conflicting records.
+                accumulated.setdefault(normalized, None)
             else:
                 skipped[normalized.reason] += 1
                 if (identity := _applicability_refused_identity(normalized)) is not None:
@@ -550,7 +584,7 @@ def orchestrate_lesson_retrieval(
             current_request = record_retrieval_attempt(
                 current_request, RetrievalEscalation.KNOWN_REFERENCE
             )
-            usable = _without_refused_applicability(accumulated, refused_applicability)
+            usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
             bounded, rank_order = _bound_relevant_lessons_with_order(
                 current_request, usable
             )
@@ -595,7 +629,7 @@ def orchestrate_lesson_retrieval(
         return with_diagnostics(_unavailable_result(current_request, exc), NOT_EVALUATED)
 
     accumulate(snapshot_rows)
-    usable = _without_refused_applicability(accumulated, refused_applicability)
+    usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
     bounded, rank_order = _bound_relevant_lessons_with_order(
         current_request, usable
     )
@@ -609,6 +643,32 @@ def orchestrate_lesson_retrieval(
     basis = describe_selection_basis(
         current_request, usable, identity_route=False
     )
+    trusted_signals = bool(
+        current_request.ecosystem_hints or current_request.language_hints
+        or current_request.library_hints or current_request.capability_keywords
+        or current_request.target_path_hints or current_request.structural_findings
+    )
+    if (
+        independent_assessment
+        and result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+        and result.selection_reason_codes == ("no-relevant-candidate",)
+        and basis.basis == "no-relevant-signal"
+        and not skipped and not refused_applicability
+        # A known lesson reference or explicitly required library cannot be
+        # dismissed by an empty canonical snapshot; it stays unsatisfied.
+        and not lessons_explicitly_required(current_request)
+        and (not snapshot_rows or trusted_signals)
+    ):
+        result = _fallback(
+            LessonRetrievalStatus.NOT_NEEDED,
+            COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,
+            RetrievalEscalation.NONE,
+            candidate_count=result.candidate_count,
+        )
+        refs = tuple(sorted(set(current_request.canonical_rule_refs)))
+        result = replace(result, canonical_github_refs=refs,
+                         handoff_projection={**result.handoff_projection,
+                                             "allowed_inspect_first": list(refs)})
     return with_diagnostics(
         _abstain_on_generic_tie(result, basis, current_request.canonical_rule_refs),
         basis,
@@ -616,9 +676,12 @@ def orchestrate_lesson_retrieval(
 
 
 __all__ = [
+    "COMPLETE_ASSESSMENT_NOT_NEEDED_REASON",
     "MAX_ESCALATION_STEPS",
     "MAX_PREFLIGHT_READS",
     "build_escalation_query",
+    "is_complete_assessment_not_needed",
+    "lessons_explicitly_required",
     "orchestrate_lesson_retrieval",
     "record_retrieval_attempt",
 ]

@@ -965,3 +965,82 @@ def test_reserved_probe_comment_is_not_an_execution_authorization(tmp_path, monk
     assert raised.value.args == ("execution-authorization-not-current",)
     assert case.spy.results[0].reason_codes == (ExecutionAuthorizationSourceReason.AUTHORIZATION_MISSING,)
     assert case.published == []
+
+
+# Deep QA: exercise the real shared preparation helper in each production caller.
+# Existing #3606 fixtures retain their authorized transport and durable handoff
+# contracts, while instrumenting the canonical candidate compiler rather than
+# replacing the new shared helper with a synthetic raising sentinel.
+
+@pytest.mark.parametrize("entrypoint", ("publication", "validation", "first-publication"))
+def test_current_authorized_caller_executes_shared_candidate_compiler_once(
+    tmp_path, monkeypatch, entrypoint,
+):
+    calls = []
+    compiled = object()
+
+    def compile_candidate(**kwargs):
+        calls.append(kwargs)
+        return compiled
+
+    if entrypoint == "publication":
+        case = _publisher_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
+        result = _publish(case)
+        assert type(result) is ExecutorHandoff
+        assert len(case.published) == 1
+        packet = case.fixture.packet
+    elif entrypoint == "validation":
+        case = _caller_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
+        assert _run_caller(case) is case.returned
+        assert len(case.delegated) == 1
+        packet = case.fixture.packet
+    else:
+        case = _producer_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
+        with pytest.raises(_ReachedPastAuthorization):
+            _activate(case)
+        assert len(case.spy.results) == 1
+        assert case.spy.results[0].status is ExecutionAuthorizationSourceStatus.CURRENT
+        packet = case.fixture.packet
+
+    assert len(calls) == 1
+    assert calls[0]["repository"] == packet.repository
+    assert calls[0]["issue_number"] == packet.issue_number
+    assert calls[0]["invocation_id"] == packet.invocation_id
+    assert calls[0]["observed_at"] == NOW
+    assert calls[0]["external_build_sha"] == packet.external_build_sha
+    assert calls[0]["evaluated_repository_sha"] == packet.base_sha
+
+
+@pytest.mark.parametrize("entrypoint", ("publication", "validation", "first-publication"))
+def test_candidate_compiler_rejection_blocks_authorization_and_downstream(
+    tmp_path, monkeypatch, entrypoint,
+):
+    calls = []
+
+    def reject_candidate(**kwargs):
+        calls.append(kwargs)
+        raise ValueError("stale candidate compiler evidence")
+
+    if entrypoint == "publication":
+        case = _publisher_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
+        with pytest.raises(ProductionHandoffPublicationError) as exc:
+            _publish(case)
+        assert case.published == []
+    elif entrypoint == "validation":
+        case = _caller_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
+        with pytest.raises(ProductionAuthorizedValidationCallerError) as exc:
+            _run_caller(case)
+        assert case.delegated == []
+    else:
+        case = _producer_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
+        with pytest.raises(FirstPublicationHostObservationError) as exc:
+            _activate(case)
+    assert len(calls) == 1
+    assert isinstance(exc.value.__cause__, ValueError)
+    assert case.spy.bound == []

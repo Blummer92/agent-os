@@ -278,3 +278,143 @@ def test_short_journal_writes_persist_the_complete_claim(tmp_path, monkeypatch):
         assert j.claim(4026, BODY) == 0
     assert j.state(4026, BODY) == "pending"
     assert journal(tmp_path).claim(4026, BODY) is None
+
+
+def test_learning_staging_reconciles_uncertain_local_ack(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
+
+    slot = "ckr6-learning-v1:" + "a" * 64
+    record = {"publication_authorized": False, "activation_authorized": False,
+              "outcome": {"status": "reusable-new"}}
+    writer = FileTaskRequestJournal(str(tmp_path), task_id="first")
+
+    def failed_sync():
+        raise OSError("directory sync unavailable")
+
+    monkeypatch.setattr(writer, "_sync_directory", failed_sync)
+    with pytest.raises(OSError):
+        writer.stage_learning_once(slot, record)
+    restarted = FileTaskRequestJournal(str(tmp_path), task_id="second")
+    assert restarted.stage_learning_once(slot, record) is False
+    assert restarted.read_staged_learning(slot) == record
+    with pytest.raises(JournalUnavailable, match="learning-stage-conflict"):
+        restarted.stage_learning_once(slot, {**record, "outcome": {}})
+    with pytest.raises(JournalUnavailable, match="learning-stage-payload-invalid"):
+        restarted.stage_learning_once(slot, {**record, "activation_authorized": True})
+
+
+def _stage_learning_in_process(directory: str, barrier, queue) -> None:
+    journal = FileTaskRequestJournal(directory, task_id="worker")
+    barrier.wait(timeout=30)
+    queue.put(journal.stage_learning_once(
+        "ckr6-learning-v1:" + "1" * 64,
+        {"publication_authorized": False, "activation_authorized": False},
+    ))
+
+
+def test_independent_processes_stage_the_same_event_once(tmp_path):
+    ctx = multiprocessing.get_context("spawn")
+    queue = ctx.Queue()
+    barrier = ctx.Barrier(4)
+    procs = [ctx.Process(target=_stage_learning_in_process, args=(str(tmp_path), barrier, queue))
+             for _ in range(4)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(60)
+        assert p.exitcode == 0
+    assert sorted(queue.get(timeout=10) for _ in procs) == [False, False, False, True]
+
+
+def test_learning_replay_requires_exact_json_types_and_rejects_noncanonical_disk_state(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
+
+    digest = "b" * 64
+    key = "ckr6-learning-v1:" + digest
+    journal = FileTaskRequestJournal(str(tmp_path), task_id="test")
+    payload = {"publication_authorized": False, "activation_authorized": False,
+               "outcome": {"check_passed": True}}
+    assert journal.stage_learning_once(key, payload)
+    with pytest.raises(JournalUnavailable, match="learning-stage-conflict"):
+        journal.stage_learning_once(key, {**payload, "outcome": {"check_passed": 1}})
+    file = tmp_path / ("learning-" + digest + ".json")
+    original = file.read_bytes()
+    file.write_bytes(original.replace(b'"check_passed":true', b'"check_passed":true,"check_passed":true'))
+    assert file.read_bytes() != original
+    with pytest.raises(JournalUnavailable, match="journal-entry-corrupt"):
+        journal.read_staged_learning(key)
+    with pytest.raises(JournalUnavailable, match="journal-entry-corrupt"):
+        journal.stage_learning_once(key, payload)
+
+
+def test_learning_discovery_after_restart_does_not_need_a_replayed_task(tmp_path):
+    directory = str(tmp_path / "learning")
+    journal = FileTaskRequestJournal(directory, task_id="first")
+    a, b = ("ckr6-learning-v1:" + ch * 64 for ch in ("a", "b"))
+    payload = {"publication_authorized": False, "activation_authorized": False}
+    assert journal.stage_learning_once(b, payload)
+    assert journal.stage_learning_once(a, payload)
+    (Path(directory) / (".learning-" + "c" * 64 + ".aborted.tmp")).write_text("incomplete")
+    reopened = FileTaskRequestJournal(directory, task_id="recovery")
+    assert reopened.staged_learning_keys() == (a, b)
+    assert reopened.read_staged_learning(a) == payload
+    assert reopened.read_staged_learning(b) == payload
+
+
+def test_learning_discovery_refuses_matching_symlink(tmp_path):
+    journal = FileTaskRequestJournal(str(tmp_path), task_id="recovery")
+    (tmp_path / ("learning-" + "a" * 64 + ".json")).symlink_to(tmp_path / "missing.json")
+    with pytest.raises(JournalUnavailable, match="learning-stage-corrupt"):
+        journal.staged_learning_keys()
+
+
+def test_learning_discovery_cap_ignores_non_learning_journal_entries(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import journal as journal_module
+
+    journal = FileTaskRequestJournal(str(tmp_path), task_id="recovery")
+    key = "ckr6-learning-v1:" + "a" * 64
+    payload = {"publication_authorized": False, "activation_authorized": False}
+    for i in range(3):
+        (tmp_path / f"ordinary-task-{i}.json").touch()
+    assert journal.stage_learning_once(key, payload)
+    monkeypatch.setattr(journal_module, "_MAX_LEARNING_DISCOVERY_ENTRIES", 1)
+    assert journal.staged_learning_keys() == (key,)
+    assert journal.read_staged_learning(key) == payload
+
+
+def test_learning_discovery_refuses_a_truncated_snapshot(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import journal as journal_module
+
+    journal = FileTaskRequestJournal(str(tmp_path), task_id="recovery")
+    payload = {"publication_authorized": False, "activation_authorized": False}
+    for ch in ("a", "b"):
+        journal.stage_learning_once("ckr6-learning-v1:" + ch * 64, payload)
+    assert len(journal.staged_learning_keys()) == 2
+    monkeypatch.setattr(journal_module, "_MAX_LEARNING_DISCOVERY_ENTRIES", 1)
+    with pytest.raises(JournalUnavailable, match="learning-discovery-limit-exceeded"):
+        journal.staged_learning_keys()
+
+
+def _stage_learning_and_interrupt(directory: str, key: str) -> None:
+    journal = FileTaskRequestJournal(directory, task_id="stager")
+    journal.stage_learning_once(key, {"publication_authorized": False, "activation_authorized": False})
+    os._exit(72)  # abruptly end after staging, before any dispatch
+
+
+def test_learning_discovery_after_process_exits_before_dispatch(tmp_path):
+    directory = str(tmp_path / "learning")
+    key = "ckr6-learning-v1:" + "d" * 64
+    p = multiprocessing.get_context("spawn").Process(
+        target=_stage_learning_and_interrupt, args=(directory, key),
+    )
+    p.start()
+    p.join(15)
+    try:
+        assert p.exitcode == 72
+    finally:
+        if p.is_alive():
+            p.kill()
+            p.join(5)
+    recovery = FileTaskRequestJournal(directory, task_id="publisher")
+    assert recovery.staged_learning_keys() == (key,)
+    assert recovery.read_staged_learning(key) == {"publication_authorized": False, "activation_authorized": False}

@@ -179,3 +179,25 @@ def test_readonly_reconciliation_unchanged_needs_no_second_reservation():
     assert result["status"] == "unchanged"
     assert result["write_attempts"] == 0
     assert len(store.names) == 0
+
+
+def test_exact_reservation_reply_limit_and_oversize_use_real_bounded_read():
+    from scripts.agent_os_notion_lessons_write.create_reservation import MAX_REPLY_BYTES
+
+    class SizedReply(AtomicRefs):
+        def __init__(self, size):
+            super().__init__()
+            self.size = size
+
+        def open(self, req, timeout):
+            with super().open(req, timeout) as reply:
+                body = reply.read()
+            # JSON permits trailing spaces; the byte cap still applies.
+            return _Reply(body + b" " * (self.size - len(body)))
+
+    try:
+        reserve(SizedReply(MAX_REPLY_BYTES))
+    except WriteBlocked as exc:
+        raise AssertionError("a valid reservation receipt at the limit was refused") from exc
+    with pytest.raises(WriteBlocked, match="^create-reservation-unavailable$"):
+        reserve(SizedReply(MAX_REPLY_BYTES + 1))

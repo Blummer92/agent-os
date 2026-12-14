@@ -37,7 +37,6 @@ _ADMISSIBLE = frozenset(
     {
         LessonRetrievalStatus.NOT_NEEDED,
         LessonRetrievalStatus.SUFFICIENT,
-        LessonRetrievalStatus.UNAVAILABLE_SAFE_FALLBACK,
     }
 )
 
@@ -159,13 +158,14 @@ def resolve_issue_start_materiality(
     known_knowledge_refs: tuple[str, ...],
     library_hints: tuple[str, ...],
 ) -> tuple[bool, str]:
-    """Keep #2780's issue-start policy shared by the producer and classifier."""
-    if specialized_knowledge_required is None:
-        material = bool(known_knowledge_refs or library_hints)
-        return material, "inferred-material" if material else "inferred-not-material"
-    return specialized_knowledge_required, (
-        "caller-asserted-material" if specialized_knowledge_required else "caller-asserted-not-material"
-    )
+    """Require independent assessment; missing hints are not negative proof.
+
+    Caller-supplied False is advisory. A complete canonical read may still
+    establish an evidence-backed ``not-needed`` result.
+    """
+    if specialized_knowledge_required is True:
+        return True, "caller-asserted-material"
+    return True, "independent-assessment-required"
 
 
 def activate_issue_start_lesson_preflight(
@@ -184,6 +184,7 @@ def activate_issue_start_lesson_preflight(
     structural_findings: tuple[StructuralFinding, ...] = (),
     execute_read: ReadExecutor | None = None,
     include_guidance_digest: bool = False,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     """Resolve CKR6 before the first substantial Agent OS hypothesis.
 
@@ -225,7 +226,10 @@ def activate_issue_start_lesson_preflight(
                 _requested_lesson_skips(raw, wanted, skipped, seen_ids)
             return raw
 
-    result = orchestrate_lesson_retrieval(request, execute_read=bounded_read)
+    result = orchestrate_lesson_retrieval(
+        request, execute_read=bounded_read,
+        independent_assessment=specialized_knowledge_required is not True,
+    )
     # Rejected eligible candidates take precedence. Never duplicate a selected
     # ID in the rejection list or expand the existing five-record output cap.
     rejected = [dict(item) for item in result.rejected_candidate_provenance][:MAX_LESSON_RECORDS]
@@ -240,6 +244,14 @@ def activate_issue_start_lesson_preflight(
     if result.retrieval_diagnostics.get("incomplete_reason_code") is None:
         rejected.extend(item for item in skipped if item["lesson_id"] not in excluded_ids)
     rejected = rejected[:MAX_LESSON_RECORDS]
+    if (card_match_sink is not None and result.selection is not None
+            and result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT):
+        selected_ids = set(result.selected_lesson_ids)
+        card_match_sink.update(
+            (item.candidate.knowledge_id, item.matched_task_cases)
+            for item in result.selection.selected
+            if item.candidate.knowledge_id in selected_ids and item.matched_task_cases
+        )
     admissible = result.lesson_retrieval_status in _ADMISSIBLE
     # PR-1 (observational): HOW the lessons were chosen, never whether they are
     # relevant or verified. Only a value from the closed vocabulary is ever

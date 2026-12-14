@@ -13,6 +13,7 @@ from functools import partial
 
 import pytest
 
+from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 from ckr_v2_fixtures import DIAGNOSTIC_REVISION as REVISION
@@ -215,7 +216,7 @@ def test_trusted_result_schema_and_default_behavior_unchanged(monkeypatch):
 
 @pytest.mark.parametrize(("scenario", "expected_code", "expected_reads"), [
     ("row-bound", "row-bound-exceeded", 1),
-    ("page-bound", "page-bound-exceeded", 5),
+    ("page-bound", "page-bound-exceeded", orch.SNAPSHOT_MAX_PAGES),
     ("missing-cursor", "missing-cursor", 1),
     ("repeated-cursor", "repeated-cursor", 2),
     ("malformed-page", "malformed-page", 1),
@@ -385,15 +386,41 @@ def test_main_cli_writes_sanitized_diagnostics_next_to_trusted_result(monkeypatc
 
 def test_workflow_artifact_manifest_preserves_trusted_result_and_diagnostics():
     from pathlib import Path
+    import yaml
+
     root = Path(__file__).resolve().parents[3]
-    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
-    upload = workflow.split("- name: Publish bounded CKR6 evidence", 1)[1].split(
-        "- name: Post bounded CKR6 result to issue", 1
-    )[0]
-    assert upload.count("uses: actions/upload-artifact@v7") == 1
-    assert "${{ runner.temp }}/agent-os-ckr6/result.json" in upload
-    assert "${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json" in upload
-    assert "if-no-files-found: warn" in upload
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    )
+    steps = workflow["jobs"]["execute"]["steps"]
+    by_name = {step["name"]: step for step in steps}
+    names = list(by_name)
+
+    # Exact producer proof cannot be published before the comment is posted
+    # and its server-created ID is bound to the canonical result bytes.
+    assert names.index("Post bounded CKR6 result to issue") < names.index(
+        "Bind CKR6 result to exact producer and posted comment"
+    ) < names.index("Publish exact producer attestation artifact")
+
+    result = by_name["Publish exact result artifact"]
+    proof = by_name["Publish exact producer attestation artifact"]
+    diagnostic = by_name["Publish sanitized retrieval diagnostics"]
+
+    for upload, expected_name, expected_path in (
+        (result, "agent-os-ckr6-result-", "${{ runner.temp }}/agent-os-ckr6/result.json"),
+        (proof, "agent-os-ckr6-proof-", "${{ runner.temp }}/agent-os-ckr6/producer-attestation.json"),
+        (diagnostic, "agent-os-ckr6-diagnostics-", "${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json"),
+    ):
+        assert upload["uses"] == "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f"
+        assert upload["with"]["name"].startswith(expected_name)
+        assert upload["with"]["path"] == expected_path
+        assert upload["with"]["retention-days"] == 3
+
+    assert result["with"]["if-no-files-found"] == "error"
+    assert proof["with"]["if-no-files-found"] == "error"
+    assert diagnostic["with"]["if-no-files-found"] == "ignore"
+    assert result["if"] == proof["if"] == "${{ success() }}"
+    assert diagnostic["if"] == "${{ always() }}"
 
 
 def _issue_start_envelope():
@@ -599,10 +626,8 @@ def test_terminal_query_bucket_rejects_hostile_values_and_summary_leaks(tmp_path
 def test_4011_two_terminal_page_shapes_are_finite_and_fail_closed(
     monkeypatch, tmp_path, count, has_more, row_bucket, more_bucket, cursor
 ):
-    # A constant cursor trips the repeated-cursor guard on the third snapshot
-    # page (read_snapshot refuses to re-issue a seen cursor), so the 100-row
-    # case reported 'repeated-cursor' instead of the intended
-    # 'row-bound-exceeded'. Each issued page needs its own cursor.
+    # A constant cursor trips the repeated-cursor guard. Use unique cursors
+    # to reach the full snapshot row bound and test its terminal diagnostics.
     calls = []
 
     def reader(query):
@@ -616,7 +641,7 @@ def test_4011_two_terminal_page_shapes_are_finite_and_fail_closed(
     result, sink = _run(monkeypatch, reader)
     _assert_fail_closed(result)
     assert sink[0]["incomplete_reason_code"] == "row-bound-exceeded"
-    assert len(calls) == (5 if has_more else 1)
+    assert len(calls) == (orch.SNAPSHOT_MAX_PAGES if has_more else 1)
     assert all(query["page_size"] == 100 for query in calls)
     assert sink[0]["terminal_page_row_count_bucket"] == row_bucket
     assert sink[0]["terminal_page_has_more"] == more_bucket

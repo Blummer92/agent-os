@@ -191,12 +191,12 @@ def _forced_material_request(
     failed-PR-repair/CI-diagnosis request would otherwise be sparse enough to
     report ``not-needed`` on its bare signals (#1350).
 
-    An explicit ``specialized_knowledge_required=False`` on the request is a
-    caller opt-out and is always respected unchanged.
+    A caller-provided ``specialized_knowledge_required=False`` is advisory;
+    it cannot suppress independent assessment at a failed-repair boundary.
     """
     if repair_context not in (RepairContext.FAILED_PR_REPAIR, RepairContext.CI_DIAGNOSIS):
         return request
-    if request.specialized_knowledge_required is False:
+    if request.specialized_knowledge_required is True:
         return request
     if select_coding_knowledge(request, ()).sufficiency_status is not SufficiencyStatus.NOT_NEEDED:
         return request
@@ -284,7 +284,7 @@ def consume_lesson_preflight(
         return _from_selection(selection, (), 0)
 
     if not retrieval_available:
-        if request.specialized_knowledge_required is True:
+        if effective_request.specialized_knowledge_required is True:
             return _fallback(
                 LessonRetrievalStatus.INSUFFICIENT,
                 "lesson-retrieval-unavailable-specialized-knowledge-required",

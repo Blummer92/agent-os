@@ -47,6 +47,7 @@ from .config import Ckr6Mode
 from .github_transport import GitHubTransportError, PullRequestBinding, bind_live_pull_request
 from .http import HttpTransportError
 from .journal import FileTaskRequestJournal, JournalUnavailable
+from .learning import EngineeringLearningIntake
 from .task_approval import (
     ScopedTaskApproval,
     TaskApprovalBlocked,
@@ -156,10 +157,12 @@ class TrustedCoderHost:
 
     def __init__(self, service: Any, *,
                  spawn_worker: Callable[..., Any] = spawn_isolated_worker,
-                 write_file: Callable[[str, bytes], None] | None = None) -> None:
+                 write_file: Callable[[str, bytes], None] | None = None,
+                 learning_intake: EngineeringLearningIntake | None = None) -> None:
         self._service = service
         self._spawn = spawn_worker
         self._write_file = write_file or _write_file
+        self._learning_intake = learning_intake
         self._lock = threading.Lock()
         self._sessions: dict[str, TaskSession] = {}
         self._starting: dict[str, tuple[TrustedTaskMetadata, threading.Event]] = {}
@@ -512,9 +515,66 @@ class TrustedCoderHost:
         try:
             session = self.start_task(metadata)
             self._require_preflight(session)
-            return work(self, session)
+            try:
+                return work(self, session)
+            finally:
+                # Task failure is a wake, not evidence. Only the protected
+                # outcome reader can supply a finding; never pass work output.
+                self._record_learning(session.metadata)
         finally:
             self._queue_metrics()
+
+    def _record_learning(self, metadata: TrustedTaskMetadata, *,
+                         expected_outcome=None, trusted_no_match=None,
+                         trusted_head_proof=None) -> str:
+        """Record verified learning using the one intake installed on this host."""
+        intake = self._learning_intake
+        if intake is None:
+            return "learning-intake-unavailable"
+        if self._service.mode.current() is Ckr6Mode.OFF:
+            return "learning-host-disabled"
+        # Use only the host's own consumed task-start receipt to establish
+        # a completed knowledge gap. Worker output or a guessed absence cannot
+        # turn into evidence, and no-match never authorizes coding or Notion.
+        with self._lock:
+            session = self._sessions.get(metadata.task_id)
+        no_match = (
+            session.observation
+            if session is not None and session.metadata == metadata
+            and session.observation.completed_no_match
+            else None
+        )
+        # The Scheduler route has no ``start_task`` session. Its protected launcher may supply the host-consumed
+        # task-start observation instead; the intake rebinds it to repository, issue and a complete no-match.
+        if trusted_no_match is not None:
+            no_match = trusted_no_match
+        # OFF may change during the independently authenticated evidence read.
+        # Recheck before staging and before any protected publisher wake.
+        status = intake.after_task(
+            metadata, trusted_no_match=no_match, trusted_head_proof=trusted_head_proof,
+            learning_enabled=lambda: self._service.mode.current() is not Ckr6Mode.OFF,
+            expected_outcome=expected_outcome,
+        )
+        with self._lock:
+            self.events.append((status, metadata.task_id))
+        return status
+
+    def after_verified_qa(self, metadata: TrustedTaskMetadata, *,
+                          expected_outcome=None, trusted_no_match=None,
+                          trusted_head_proof=None) -> str:
+        """Trusted-launcher QA completion, never a coding or publication grant.
+
+        The launcher supplies the authenticated QA reader when composing the
+        host. This does not run coding preflight or start a task. It stages
+        candidate evidence only; it cannot publish or activate lessons.
+        Workers have no model-gateway RPC method for this entry.
+        """
+        if type(metadata) is not TrustedTaskMetadata:
+            raise TypeError("learning-task-metadata-invalid")
+        metadata.validate()
+        return self._record_learning(
+            metadata, expected_outcome=expected_outcome, trusted_no_match=trusted_no_match,
+            trusted_head_proof=trusted_head_proof)
 
     def _queue_metrics(self) -> None:
         service = self._service

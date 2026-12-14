@@ -32,9 +32,14 @@ _RETRYABLE = frozenset({
     "ckr6-dispatch-store-unavailable",
     "ckr6-aggregate-producer-run-failed",
     "ckr6-aggregate-gate-rerun-pending",
+    "ckr6-aggregate-gate-run-not-runnable",
 })
 # The producer run completed unsuccessfully: request a NEW run, never reuse it.
 _REPRODUCE = frozenset({"ckr6-aggregate-producer-run-failed"})
+
+
+class GateRunNotRunnable(RuntimeError):
+    """The exact-head gate did not execute a runnable workflow attempt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +195,8 @@ def run_once(
             require_current_completion()
             try:
                 after_publish(claim.head_sha)
+            except GateRunNotRunnable:
+                raise AggregateBlocked("ckr6-aggregate-gate-run-not-runnable") from None
             except Exception:
                 raise AggregateBlocked("ckr6-aggregate-gate-rerun-pending") from None
         require_current_completion()
@@ -197,7 +204,8 @@ def run_once(
         return CycleOutcome("verified-current-head", claim.head_sha, claim.attempt)
     except (DirectCkr6Blocked, AggregateBlocked, DispatchBlocked) as exc:
         reason = str(exc)
-        retry = reason in _RETRYABLE
+        # Local producer errors do not independently prove termination.
+        retry = reason in _RETRYABLE and claim.stage == "publish"
         return _fail(dispatcher, claim, now, reason, retry,
                      discard=retry and claim.stage == "publish" and reason in _REPRODUCE)
     except Exception:

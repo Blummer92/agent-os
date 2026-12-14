@@ -56,6 +56,7 @@ def _diagnostic_id(invocation_id: str, terminal_status: ClaudeCodeTerminalStatus
 def _provider_payload(
     request: CodingWorkerRequest,
     implementation_packet: Mapping[str, object],
+    advisory_context: str | None = None,
 ) -> dict[str, object]:
     if type(request) is not CodingWorkerRequest:
         raise ClaudeCodingWorkerAdapterError("request must be an exact CodingWorkerRequest")
@@ -67,7 +68,10 @@ def _provider_payload(
     if not isinstance(implementation_packet, Mapping) or not implementation_packet:
         raise ClaudeCodingWorkerAdapterError("implementation_packet must be a non-empty mapping")
 
-    return {
+    if advisory_context is not None and (type(advisory_context) is not str or not advisory_context.strip()):
+        raise ClaudeCodingWorkerAdapterError("advisory_context must be a non-empty string when supplied")
+
+    payload: dict[str, object] = {
         "implementation_packet": dict(implementation_packet),
         "coding_worker_request": request.to_dict(),
         "provider_response_contract": {
@@ -87,6 +91,10 @@ def _provider_payload(
             ),
         },
     }
+    if advisory_context is not None:
+        # Untrusted advisory lessons ride in the single launch prompt, so ``launch_binding_sha256`` binds them.
+        payload["advisory_context"] = advisory_context
+    return payload
 
 
 def build_claude_coding_worker_invocation(
@@ -100,10 +108,11 @@ def build_claude_coding_worker_invocation(
     authenticated: bool,
     working_directory: str,
     max_turns: int = 16,
+    advisory_context: str | None = None,
 ) -> ClaudeCodingWorkerInvocation:
     """Translate one canonical coding-worker request to the existing Claude CLI adapter."""
 
-    payload = _provider_payload(request, implementation_packet)
+    payload = _provider_payload(request, implementation_packet, advisory_context)
     try:
         native = build_claude_code_invocation(
             implementation_packet=payload,

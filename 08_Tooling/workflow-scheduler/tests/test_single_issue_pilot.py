@@ -722,6 +722,49 @@ def test_valid_single_issue_executes_exactly_once_and_completes() -> None:
     assert result.primary_error is None
 
 
+@pytest.mark.parametrize("uncertain_kind", ["missing-termination", "partial-effects", "exception"])
+def test_claim_bound_external_reconciliation_retains_workspace_and_lease(uncertain_kind) -> None:
+    """Never clean away the original worker's independent recovery evidence."""
+
+    class ClaimBoundExecutor(FakeExecutor):
+        requires_durable_external_reconciliation = True
+
+    workspace = FakeWorkspace()
+    lease = FakeLease()
+    if uncertain_kind == "exception":
+        executor = ClaimBoundExecutor(error=RuntimeError("acknowledgment lost"))
+    else:
+        executor = ClaimBoundExecutor(
+            observation=PilotExecutionObservation(
+                outcome="failed",
+                started=True,
+                termination_confirmed=uncertain_kind == "partial-effects",
+                possible_partial_effects=uncertain_kind == "partial-effects",
+            )
+        )
+    result = _run(workspace=workspace, lease=lease, executor=executor)
+    assert result.status == "quarantined"
+    assert result.workspace_cleanup_attempts == 0
+    assert result.lease_release_attempts == 0
+    assert workspace.cleanup_calls == []
+    assert lease.release_calls == []
+    assert "workspace.reconciliation-pending" in result.reason_codes
+    assert "lease.release-withheld-unproven-termination" in result.reason_codes
+
+
+def test_claim_bound_external_success_still_finalizes_normally() -> None:
+    class ClaimBoundExecutor(FakeExecutor):
+        requires_durable_external_reconciliation = True
+
+    workspace = FakeWorkspace()
+    lease = FakeLease()
+    result = _run(workspace=workspace, lease=lease, executor=ClaimBoundExecutor())
+    assert result.status == "completed"
+    assert result.workspace_cleanup_attempts == 1
+    assert result.lease_release_attempts == 1
+    assert len(workspace.cleanup_calls) == len(lease.release_calls) == 1
+
+
 def test_completed_result_carries_every_canonical_identity() -> None:
     result = _run()
 

@@ -60,6 +60,13 @@ def new_read_adapter(adapter_factory: AdapterFactory | None = None) -> NotionRea
     return adapter
 
 
+def read_adapter_factory_for_token(token: str) -> AdapterFactory:
+    """Bind an explicit readback credential without falling back to NOTION_TOKEN."""
+    if type(token) is not str or not token.strip():
+        raise NotionBindingError("explicit Notion readback credential is unavailable")
+    return lambda: NotionReadOnlyAdapter(token=token)
+
+
 def build_read_task(
     *,
     task_id: str,
@@ -94,5 +101,6 @@ __all__ = [
     "NotionBindingError",
     "build_read_task",
     "new_read_adapter",
+    "read_adapter_factory_for_token",
     "read_notion_json_object",
 ]

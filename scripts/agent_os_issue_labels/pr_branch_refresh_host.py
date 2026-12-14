@@ -11,7 +11,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from scripts.agent_os_github_git_objects.models import require_sha40
-from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
+from scripts.agent_os_issue_acceptance.parse_pr import (
+    _mask_non_authoritative_markdown,
+    detect_github_effective_closing_references,
+)
 
 from .pr_branch_refresh_actions import _OWNER_ID, _REPOSITORY, _REPOSITORY_ID
 from .pr_branch_refresh_authorization_renderer import (
@@ -91,9 +94,17 @@ class GitHubRefreshConnector:
 
     def read_scope(self, pr_number: int) -> RefreshScope:
         pr = self.get(f"{_API}/pulls/{pr_number}")
-        body = _mask_non_authoritative_markdown(pr["body"] or "")
+        raw_body = pr.get("body")
+        title = pr.get("title")
+        body = _mask_non_authoritative_markdown(raw_body) if type(raw_body) is str else ""
         links = _ISSUE_LINK.findall(body)
-        issue_number = int(links[0]) if len(links) == len(_ISSUE_CLAIM.findall(body)) == 1 else 0
+        issue_number = 0
+        if (
+            len(links) == len(_ISSUE_CLAIM.findall(body)) == 1
+            and type(title) is str and title.strip()
+            and not detect_github_effective_closing_references(raw_body, title)
+        ):
+            issue_number = int(links[0])
         issue = self.get(f"{_API}/issues/{issue_number}") if issue_number else {}
         files = self._rows(f"pulls/{pr_number}/files", 256)
         raw_count = pr["changed_files"]

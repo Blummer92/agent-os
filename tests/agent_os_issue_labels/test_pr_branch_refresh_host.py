@@ -120,7 +120,7 @@ def test_invalid_batch_does_not_read_or_write(targets):
 def _rest_refresh_fixture(rows, *, changed_files, issue_change=None):
     root = "https://api.github.com/repos/Blummer92/agent-os"
     repo = {"id": 1289370915}
-    pr = {"number": 1, "state": "open", "body": "Part of #101",
+    pr = {"number": 1, "state": "open", "title": "Refresh candidate", "body": "Part of #101",
           "base": {"ref": "main", "repo": repo}, "head": {"repo": repo, "sha": "1" * 40},
           "changed_files": changed_files}
     payloads = {
@@ -138,6 +138,27 @@ def _rest_refresh_fixture(rows, *, changed_files, issue_change=None):
 
     return GitHubRefreshConnector(lambda url: payloads[url.removeprefix(root + "/")], post), payloads, posts
 
+
+
+@pytest.mark.parametrize(("title", "body"), [
+    ("Refresh candidate (fixes #102)", "Part of #101"),
+    ("Refresh candidate", "Part of #101\nClosed #102 originally tracked this."),
+    ("Refresh candidate", "Part of #101\nThis does not close #101."),
+])
+def test_rest_connector_refuses_closing_metadata_before_any_refresh_write(title, body):
+    connector, payloads, posts = _rest_refresh_fixture([{"filename": "1.py"}], changed_files=1)
+    payloads["pulls/1"].update(title=title, body=body)
+    result, = submit_refresh_batch(connector, pr_numbers=(1,), decision_reference=DECISION)
+    assert result.status == "scope-unverified"
+    assert posts == []
+
+@pytest.mark.parametrize("title", [None, "", [], 1])
+def test_rest_connector_refuses_missing_or_invalid_title(title):
+    connector, payloads, posts = _rest_refresh_fixture([{"filename": "1.py"}], changed_files=1)
+    payloads["pulls/1"]["title"] = title
+    result, = submit_refresh_batch(connector, pr_numbers=(1,), decision_reference=DECISION)
+    assert result.status == "scope-unverified"
+    assert posts == []
 
 def test_rest_connector_rejects_ambiguous_links_and_fetches_all_file_pages():
     connector, payloads, _ = _rest_refresh_fixture(

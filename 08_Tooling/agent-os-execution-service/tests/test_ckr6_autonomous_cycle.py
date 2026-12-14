@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import COMPLETE_ASSESSMENT_NOT_NEEDED_REASON
 from agent_os_execution_service.ckr6_production import autonomous_producer as producer
 from agent_os_execution_service.ckr6_production import autonomous_aggregate as aggregate
 from agent_os_execution_service.ckr6_production.autonomous_dispatch import (
@@ -111,11 +112,20 @@ def valid_result():
     return {
         "operation": "issue-start", "repository": REPO,
         "issue_number": ISSUE, "status": "not-needed",
+        # #4254: the canonical engine's only not-needed is a completed
+        # independent assessment that found no applicable lesson.
+        "reason_codes": [COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+        "materiality_source": "independent-assessment-required",
         "substantial_hypothesis_admissible": True,
         "mutation_admissible": False, "execution_authorized": False,
         "github_writes_authorized": False, "merge_authorized": False,
         "closure_authorized": False, "side_effects_performed": False,
         "selected_lesson_ids": [],
+        "selected_lessons": [],
+        "reason_codes": ["no-applicable-lesson-after-complete-snapshot"],
+        "materiality_source": "independent-assessment-required",
+        "retrieval_required": True,
+        "notion_read_performed": True,
     }
 
 
@@ -128,10 +138,16 @@ def env(tmp_path, monkeypatch):
     transport = Transport()
     store = Store(transport)
     monkeypatch.setattr(producer.bridge, "classify_envelope",
-                        lambda envelope: {"retrieval_required": False})
+                        lambda envelope: {"retrieval_required": True})
     monkeypatch.setattr(producer.bridge, "execute_envelope",
                         lambda *args, **kw: valid_result())
     return queue, store, transport
+
+
+def reserve_producer(queue, head, *, now=100):
+    """Model the host-owned producer intent before a worker claims a head."""
+    return queue.record_dispatch(repository=REPO, pr_number=PR, head_sha=head,
+                                 now=now, until=now + 1800, max_dispatches=6)
 
 
 def make_receipt(store, transport):
@@ -245,6 +261,7 @@ def test_dispatch_enqueue_is_idempotent(env):
         assert queue.enqueue_current(
             transport=transport, repository=REPO, pr_number=PR,
             issue_number=ISSUE, now=100) == A
+    reserve_producer(queue, A)
     assert queue.claim(repository=REPO, pr_number=PR, now=100).head_sha == A
     assert queue.claim(repository=REPO, pr_number=PR, now=100) is None
 
@@ -253,37 +270,46 @@ def test_dispatch_restart_reclaims_lease_and_fences_old_worker(env):
     queue, _, transport = env
     queue.enqueue_current(transport=transport, repository=REPO,
                           pr_number=PR, issue_number=ISSUE, now=100)
-    first = queue.claim(repository=REPO, pr_number=PR, now=100)
+    reserve_producer(queue, A)
+    producer = queue.claim(repository=REPO, pr_number=PR, now=100, stage="produce")
     reopened = DurableHeadDispatcher(queue._file)
-    assert reopened.claim(repository=REPO, pr_number=PR, now=120) is None
-    recovered = reopened.claim(repository=REPO, pr_number=PR, now=230)
+    assert reopened.claim(repository=REPO, pr_number=PR, now=120, stage="produce") is None
+    with pytest.raises(DispatchBlocked, match="producer-attempt-unconfirmed"):
+        reopened.claim(repository=REPO, pr_number=PR, now=230, stage="produce")
+    reopened.produced(producer, b"signed-record")
+    first = reopened.claim(repository=REPO, pr_number=PR, now=231, stage="publish")
+    recovered = queue.claim(repository=REPO, pr_number=PR, now=352, stage="publish")
     assert recovered.generation > first.generation
     with pytest.raises(DispatchBlocked, match="claim-stale"):
-        reopened.produced(first, b"old")
-    reopened.produced(recovered, b"signed-record")
-    assert reopened.claim(repository=REPO, pr_number=PR, now=231).stage == "publish"
+        reopened.completed(first, verify_published=lambda: True)
+    queue.completed(recovered, verify_published=lambda: True)
 
 
 def test_dispatch_failure_retries_with_bounded_backoff(env):
     queue, _, transport = env
     queue.enqueue_current(transport=transport, repository=REPO,
                           pr_number=PR, issue_number=ISSUE, now=100)
+    reserve_producer(queue, A)
     first = queue.claim(repository=REPO, pr_number=PR, now=100)
-    queue.failed(first, now=100, retryable=True)
-    assert queue.claim(repository=REPO, pr_number=PR, now=159) is None
-    assert queue.claim(repository=REPO, pr_number=PR, now=160).attempt == 2
+    queue.produced(first, b"signed-record")
+    publisher = queue.claim(repository=REPO, pr_number=PR, now=100, stage="publish")
+    queue.failed(publisher, now=100, retryable=True)
+    assert queue.claim(repository=REPO, pr_number=PR, now=219) is None
+    assert queue.claim(repository=REPO, pr_number=PR, now=220).stage == "publish"
 
 
 def test_dispatch_new_head_supersedes_stale_worker(env):
     queue, _, transport = env
     queue.enqueue_current(transport=transport, repository=REPO,
                           pr_number=PR, issue_number=ISSUE, now=100)
+    reserve_producer(queue, A)
     a = queue.claim(repository=REPO, pr_number=PR, now=100)
     transport.head = B
     queue.enqueue_current(transport=transport, repository=REPO,
                           pr_number=PR, issue_number=ISSUE, now=101)
     with pytest.raises(DispatchBlocked, match="claim-stale"):
         queue.produced(a, b"old")
+    reserve_producer(queue, B, now=101)
     b = queue.claim(repository=REPO, pr_number=PR, now=101)
     assert b.head_sha == B
 
@@ -297,6 +323,7 @@ def test_dispatch_requires_readback_before_completion(env, observations, reason)
     queue, _, transport = env
     queue.enqueue_current(transport=transport, repository=REPO,
                           pr_number=PR, issue_number=ISSUE, now=100)
+    reserve_producer(queue, A)
     a = queue.claim(repository=REPO, pr_number=PR, now=100)
     queue.produced(a, b"signed-receipt")
     b = queue.claim(repository=REPO, pr_number=PR, now=101)
@@ -361,6 +388,7 @@ def test_two_stage_runner_persists_receipt_then_confirms_success(env):
     queue, store, transport = env
     enqueue_live_pr(queue, transport=transport, repository=REPO,
                     pr_number=PR, issue_number=ISSUE, now=100)
+    reserve_producer(queue, A)
     statuses = {}
     receipt_holder = {}
 
@@ -435,6 +463,7 @@ def test_enqueue_cas_refuses_stale_b_when_c_wins(env):
     with pytest.raises(DispatchBlocked, match="state-changed"):
         queue.enqueue_current(transport=transport, repository=REPO,
                               pr_number=PR, issue_number=ISSUE, now=101)
+    reserve_producer(queue, C, now=101)
     assert queue.claim(repository=REPO, pr_number=PR, now=101).head_sha == C
 
 
@@ -443,6 +472,7 @@ def test_protected_cursor_refuses_reclaimed_publication_generation(env):
     queue.enqueue_current(transport=transport, repository=REPO, pr_number=PR,
                           issue_number=ISSUE, now=100)
     receipt = make_receipt(store, transport)
+    reserve_producer(queue, A)
     producer_claim = queue.claim(repository=REPO, pr_number=PR, now=100)
     queue.produced(producer_claim, b"record")
     stale = queue.claim(repository=REPO, pr_number=PR, now=101, lease_seconds=30)

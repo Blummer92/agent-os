@@ -589,6 +589,29 @@ def _page_state(page: Mapping) -> tuple:
     ))
 
 
+# Notion-managed properties may change as a side effect of a legitimate PATCH.
+# Compare only the non-requested, owner-controlled properties.
+_SERVER_DERIVED_TYPES = frozenset({"last_edited_time", "last_edited_by", "formula", "rollup"})
+
+
+def _routine_properties_unchanged(before: Mapping, after: Mapping, lesson: Mapping) -> bool:
+    """Allow derived-value recalculation, never a property identity/type change."""
+    old = {key: value for key, value in before["properties"].items() if key not in lesson}
+    new = {key: value for key, value in after["properties"].items() if key not in lesson}
+    if old.keys() != new.keys():
+        return False
+    for key, previous in old.items():
+        current = new[key]
+        if (isinstance(previous, Mapping) and isinstance(current, Mapping)
+                and previous.get("type") in _SERVER_DERIVED_TYPES
+                and current.get("type") == previous.get("type")
+                and current.get("id") == previous.get("id")):
+            continue
+        if current != previous:
+            return False
+    return True
+
+
 def execute(request: AdmittedRequest, client) -> dict:
     """Consume owner admission under the existing policy, never infer authority."""
     return _execute_entry(
@@ -599,7 +622,7 @@ def execute(request: AdmittedRequest, client) -> dict:
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
                    expected_revision=None, draft_lesson=None, reserve_draft=None,
-                   require_reader_contract=False) -> dict:
+                   require_reader_contract=False, before_draft_create=None) -> dict:
     """Shared guarded writer; the optional protected draft routes are create-only.
 
     ``require_reader_contract`` is the caller's policy: only a route whose
@@ -614,6 +637,8 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
     }
     try:
         if draft_lesson is None:
+            if before_draft_create is not None:
+                raise WriteBlocked("qa-draft-create-only")
             entry = entry_for(request_id)
         else:
             if expected_lesson_id is not None or expected_revision is not None or reserve_draft is None:
@@ -695,6 +720,10 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             else:
                 reserve_draft(source_id)
             result["create_reservation_acquired"] = True
+            # Keep the final protected check adjacent to the provider call,
+            # and outside the block that reports an attempted write.
+            if before_draft_create is not None:
+                before_draft_create(source_id)
         # No automatic retry, including timeout/429/provider errors. Once a
         # write is attempted, uncertainty must never be reported as zero writes.
         result.update(write_attempts=1, status="uncertain", reason_code="write-or-readback-unconfirmed")
@@ -755,9 +784,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                 result.update(reason_code="canonical-reader-contract-invalid")
                 return result
         if existing is not None:
-            before = {key: value for key, value in existing["properties"].items() if key not in lesson}
-            after = {key: value for key, value in readback["properties"].items() if key not in lesson}
-            if before != after:
+            if not _routine_properties_unchanged(existing, readback, lesson):
                 result.update(reason_code="non-routine-property-changed")
                 return result
         result.update(status="persisted", reason_code="exact-canonical-readback-confirmed",

@@ -263,6 +263,7 @@ def _pr(bundle=None, **changes):
         pr_title="", pr_body="",
         pr_metadata_sha256="",
         closure_admissions=(),
+        commit_messages=(), linked_closing_issues=(),
     )
     values.update(changes)
     return PullRequestMergeEvidence(**values)
@@ -1371,3 +1372,42 @@ def test_v11_historical_records_remain_readable_not_native_authority():
 def test_contradictory_draft_ready_states_are_rejected_at_construction(change):
     with pytest.raises(ValueError, match="exactly one Draft/Ready state must be true"):
         _pr(**change)
+
+
+# --- GitHub commit-message and manually linked closing channels ---------------
+
+def test_commit_message_closing_reference_blocks_unless_admitted():
+    authorized, bundle = _authorized()
+    pr = _pr(bundle, commit_messages=("Implement\n\nCloses #2772",))
+    result = _evaluate(authorized, bundle, pr=pr)
+    assert result.status == "blocked" and not result.merge_authorized
+    assert "pull-request.unauthorized-closing-reference" in result.reason_codes
+
+
+def test_manually_linked_closing_issue_blocks():
+    authorized, bundle = _authorized()
+    pr = _pr(bundle, linked_closing_issues=("Blummer92/agent-os#2772",))
+    result = _evaluate(authorized, bundle, pr=pr)
+    assert result.status == "blocked"
+    assert "pull-request.unauthorized-closing-reference" in result.reason_codes
+
+
+@pytest.mark.parametrize("missing", ["commit_messages", "linked_closing_issues"])
+def test_uncollected_closing_channel_blocks(missing):
+    authorized, bundle = _authorized()
+    result = _evaluate(authorized, bundle, pr=_pr(bundle, **{missing: None}))
+    assert result.status == "blocked" and not result.merge_authorized
+    assert "pull-request.closing-channels-unverified" in result.reason_codes
+
+
+def test_admitted_target_in_commit_and_link_channels_passes():
+    admission = _closure_admission(2772)
+    pr = _pr(None, closure_admissions=(admission,),
+             commit_messages=("Fixes #2772",),
+             linked_closing_issues=("Blummer92/agent-os#2772",))
+    _candidate(None, pr=pr)
+
+
+def test_commit_channel_count_is_bounded():
+    with pytest.raises(ValueError, match="bounded commit count"):
+        _pr(None, commit_messages=("x",) * 251)

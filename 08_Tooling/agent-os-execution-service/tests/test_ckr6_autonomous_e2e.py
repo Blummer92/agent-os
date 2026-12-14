@@ -82,6 +82,8 @@ class FakeGitHub:
         self.clock = clock
         self.head = A
         self.issue_body = BODY
+        self.pr_state, self.merge_commit = "open", None
+        self.issue_state, self.issue_state_reason = "open", None
         self.comments: list[dict] = []
         self.statuses: dict[str, list[dict]] = {}
         self.dispatches: list[dict] = []
@@ -144,7 +146,8 @@ class FakeGitHub:
             self.on_pull_read()
         side = {"repo": {"full_name": REPO}}
         files = self._compare(BASE, self.head)["files"]
-        return {"id": 9001, "number": PR, "state": "open", "body": f"Part of #{ISSUE}",
+        return {"id": 9001, "number": PR, "state": self.pr_state, "body": f"Part of #{ISSUE}",
+                "merged": self.merge_commit is not None, "merge_commit_sha": self.merge_commit,
                 "changed_files": len(files),
                 "head": {**side, "ref": "ckr6-work", "sha": self.head},
                 "base": {**side, "ref": "main", "sha": BASE}}
@@ -201,7 +204,9 @@ class FakeGitHub:
                 rows = [self.check(GATE_FILE, query["head_sha"])]
                 return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
             if path == f"{repo}/issues/{ISSUE}":
-                return self._json(200, {"number": ISSUE, "state": "open", "body": self.issue_body})
+                return self._json(200, {"number": ISSUE, "state": self.issue_state,
+                                        "state_reason": self.issue_state_reason,
+                                        "body": self.issue_body})
             if path == f"{repo}/issues/{ISSUE}/comments":
                 return self._json(200, list(self.comments))
             if path == f"{repo}/pulls/{PR}":
@@ -298,7 +303,20 @@ class World(SimpleNamespace):
 
 
 @pytest.fixture
-def world(tmp_path):
+def world(tmp_path, monkeypatch):
+    # The protected producer's new relevance obligation must have an honest,
+    # complete canonical read in this fake-GitHub acceptance environment.
+    # An unavailable real reader remains a blocked outcome in production.
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    monkeypatch.setattr(
+        bridge, "resolve_lesson_read_route",
+        lambda: SimpleNamespace(
+            execute_read=lambda query: {
+                "results": [], "has_more": False, "next_cursor": None,
+            },
+            reason_code="configured-canonical-reader",
+        ),
+    )
     now = [T0]
     clock = lambda: now[0]  # noqa: E731
     gh = FakeGitHub(clock)
@@ -363,6 +381,42 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     evidence = world.host.read_trusted_run(str(run))
     assert evidence["candidate_sha"] == B and evidence["receipt_digest"] == digest
     assert world.host.reconcile()[0].state == "idle"
+
+
+def test_registered_head_a_then_signed_webhook_head_b_stays_exact_and_deduplicated(world):
+    """The new trusted CLI seams reach the preexisting A/B producer lifecycle."""
+    registered(world)
+    first = world.host.reconcile_registered_pr(PR)
+    assert (first.state, first.head_sha) == ("producer-dispatched", A)
+    assert world.host.reconcile_registered_pr(PR).state == "idle"
+    assert len(world.gh.dispatches) == 1
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+    world.tick()
+    assert world.host.reconcile()[0].state == "verified-current-head"
+
+    world.gh.head = B
+    world.tick()
+    event = json.dumps({
+        "action": "synchronize",
+        "repository": {"full_name": REPO},
+        "pull_request": {"number": PR, "head": {"sha": C}},
+    }).encode()
+    signature = "sha256=" + hmac.digest(WEBHOOK_SECRET, event, "sha256").hex()
+    wake = world.host.receive_webhook(
+        body=event, signature=signature, webhook_secret=WEBHOOK_SECRET)
+    assert wake.state == "queued" and wake.head_sha == B
+    repeat = world.host.receive_webhook(
+        body=event, signature=signature, webhook_secret=WEBHOOK_SECRET)
+    assert repeat.head_sha == B
+    assert len(world.gh.dispatches) == 1
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+    world.tick()
+    published = world.host.reconcile()
+    assert published[0].state == "verified-current-head"
+    assert published[0].head_sha == B
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+    assert sorted(world.gh.success_heads()) == [A, B]
+    assert len(world.gh.comments) == 1  # owner original grant only
 
 
 def test_concurrent_duplicate_wakes_reserve_only_one_producer_dispatch(world, monkeypatch):
@@ -577,11 +631,13 @@ def test_out_of_scope_head_is_never_accepted(world):
     world.cycle()
     world.gh.head = C  # touches src/outside.py
     world.tick()
-    assert [o.state for o in world.host.reconcile()] == ["producer-dispatched"]
-    blocked = world.run_producer()
-    assert (blocked.state, blocked.reason) == ("blocked", "ckr6-direct-approval-unavailable")
-    world.tick()
-    assert world.host.reconcile()[0].state == "idle"
+    # Reject the broadened scope at the protected admission boundary, before
+    # a producer workflow is dispatched or a pending status is minted.
+    blocked = world.host.reconcile()
+    assert [o.state for o in blocked] == ["blocked"]
+    assert blocked[0].reason
+    assert world.gh.dispatches == []
+    assert C not in world.gh.statuses
     assert C not in world.gh.success_heads()
     assert world.store.snapshot(REPO, PR).latest_accepted_head == B
 
@@ -782,6 +838,36 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
     assert B not in world.gh.success_heads()
 
 
+
+@pytest.mark.parametrize("conclusion", [
+    "action_required", "startup_failure", "cancelled", "skipped", "timed_out", None,
+])
+def test_non_runnable_gate_keeps_exact_head_pending_without_touching_actions(world, conclusion):
+    registered(world)
+    run = world.gh.check(GATE_FILE, A)
+    run["conclusion"] = conclusion
+    world.host.reconcile()
+    world.run_producer()
+    producer_runs = set(world.gh.runs)
+    dispatches = list(world.gh.dispatches)
+    world.tick()
+
+    result = world.host.reconcile()[0]
+    assert (result.state, result.reason) == ("retry-pending", "ckr6-aggregate-gate-run-not-runnable")
+    assert world.gh.reruns == []
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+
+    # A later runnable exact-head failure can resume the original publication;
+    # it must not start a second producer or use a different head's run.
+    run["conclusion"] = "failure"
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.host.verify_completed(PR, A).head_sha == A
+    assert [run_id for run_id, _ in world.gh.reruns] == [run["id"]]
+    assert set(world.gh.runs) == producer_runs
+    assert world.gh.dispatches == dispatches
+
 def test_protected_reader_refuses_rewind_after_newer_completion(world):
     registered(world)
     world.cycle()
@@ -846,6 +932,7 @@ def test_protected_pilot_observes_completion_without_accepting_a_rewind(world, m
                   for step in pilot.REQUIRED_STEPS.get(name, ())],
     } for name in pilot.JOBS]
     monkeypatch.setattr(pilot, "lookup_pr", lambda *_: ready)
+    monkeypatch.setattr(pilot, "_current_pr", lambda *_: ready)
     monkeypatch.setattr(pilot, "latest_attempt", lambda *_: (12, 1))
     monkeypatch.setattr(pilot, "changed_paths", lambda *_: {"src/a.py"})
     monkeypatch.setattr(pilot, "jobs_for_attempt", lambda *_: jobs)
@@ -1123,3 +1210,1008 @@ def test_trusted_completion_cannot_override_manual_denial():
         manual, env={"AGENT_OS_CKR6_AUTONOMY": "enabled"},
         repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A,
         protected_completion=unexpected) == manual
+
+
+# ---------------------------------------------------------------------------
+# Protected CKR6 -> original Scheduler coding claim.  The FakeGitHub boundary
+# makes these source-level regressions, not an installed provider canary.
+# ---------------------------------------------------------------------------
+
+def _protected_coding_fixture(world, tmp_path, *, approved=True, head_sha=B):
+    from agent_os_execution_service.coding_worker_contract import (
+        CODING_WORKER_SCHEMA_VERSION, CodingWorkerOperation, CodingWorkerRequest,
+    )
+    from workflow_scheduler.models import (
+        ApprovalDecision, ApprovalRequest, TaskStatus, WorkflowMode, WorkflowPlan,
+    )
+    from workflow_scheduler.repository import SQLiteRepository
+    from _scheduler_coding_worker_fixtures import task_for
+
+    # The one original engineering assignment authorizes scoped child stages;
+    # the Scheduler still requires an independently approved concrete child task.
+    request = CodingWorkerRequest(
+        schema_version=CODING_WORKER_SCHEMA_VERSION,
+        task_id="stage-b-1", repository=REPO,
+        issue_or_handoff_identity=f"issue:{ISSUE}", base_sha=BASE,
+        workspace_identity="isolated-work-b",
+        operation=CodingWorkerOperation.IMPLEMENT,
+        implementation_packet_source_identity="packet-stage-b-1",
+        executor_handoff_id="handoff-stage-b-1",
+        allowed_paths=("src/b.py",), forbidden_paths=(".github",),
+    )
+    folder = tmp_path / "scheduler"
+    folder.mkdir(mode=0o700)
+    path = folder / "tasks.sqlite"
+    repository = SQLiteRepository(str(path))
+    path.chmod(0o600)
+    task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
+    plan = WorkflowPlan(
+        workflow_id=task.workflow_id, title="Governed exact-head coding stage",
+        created_by=task.owner, mode=WorkflowMode.PRODUCTION,
+    )
+    plan.add_task(task.id)
+    plan.mark_running()
+    assert repository.create_workflow_with_tasks(plan, [task])
+    if approved:
+        repository.create_approval_request(ApprovalRequest(
+            id="original-approval-for-child-stage", task_id=task.id,
+            requested_by="system", decision=ApprovalDecision.APPROVED,
+        ))
+    claim = {
+        "workflow_id": task.workflow_id, "task_id": task.id,
+        "owner": task.owner, "request_id": request.request_id,
+        "repository": REPO, "pr_number": PR, "head_sha": head_sha,
+        "issue_number": ISSUE, "assignment_id": world.proposal().task_id,
+    }
+    return repository, request, claim
+
+
+def test_protected_coding_head_rechecks_original_owner_scope(world):
+    approval = registered(world)
+    world.cycle()
+    proof, current = world.host.verify_coding_head(PR, A)
+    assert current == approval
+    assert proof.head_sha == A and proof.status in {"not-needed", "sufficient"}
+
+    world.gh.head = B  # No next-head CKR6 evaluation yet.
+    with pytest.raises(Exception):
+        world.host.verify_coding_head(PR, A)
+    with pytest.raises(Exception):
+        world.host.verify_coding_head(PR, B)
+
+    world.tick()
+    world.cycle()
+    assert world.host.verify_coding_head(PR, B)[0].head_sha == B
+    world.authorize(approval, active=False)
+    with pytest.raises(Exception):
+        world.host.verify_coding_head(PR, B)
+
+
+def test_protected_coding_continuation_uses_existing_scheduler_claim(world, tmp_path):
+    from workflow_scheduler.models import TaskStatus
+    from _scheduler_coding_worker_fixtures import verified_result
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    calls = []
+
+    def invoke(bound):
+        calls.append(bound.request_id)
+        return verified_result(
+            bound, files_inspected=("src/b.py",), files_changed=("src/b.py",),
+        )
+
+    try:
+        outcome = dispatch.run_verified_head_coding_stage(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request,
+            repository=repository, provider_invoke=invoke,
+            verify_result=lambda *_: True,
+        )
+        assert outcome.status == "pass"
+        assert calls == [request.request_id]
+        assert repository.get_task(request.task_id).status is TaskStatus.COMPLETED
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+            dispatch.run_verified_head_coding_stage(
+                service=world.host, pr_number=PR, head_sha=B,
+                scheduler_claim=claim, worker_request=request,
+                repository=repository, provider_invoke=invoke,
+                verify_result=lambda *_: True,
+            )
+        assert calls == [request.request_id]
+    finally:
+        repository.close()
+
+
+def test_protected_coding_refuses_stale_and_revoked_heads_without_claim(world, tmp_path):
+    from workflow_scheduler.models import TaskStatus
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+
+    approval = registered(world)
+    world.cycle()
+    world.gh.head = B
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    calls = []
+    try:
+        args = dict(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request,
+            repository=repository, provider_invoke=lambda bound: calls.append(bound) or None,
+            verify_result=lambda *_: True,
+        )
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="head-unverified"):
+            dispatch.run_verified_head_coding_stage(**args)
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+
+        world.tick()
+        world.cycle()
+        world.authorize(approval, active=False)
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="head-unverified"):
+            dispatch.run_verified_head_coding_stage(**args)
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+        assert calls == []
+    finally:
+        repository.close()
+
+
+def test_protected_coding_rejects_unapproved_child_even_when_head_verified(world, tmp_path):
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from workflow_scheduler.models import TaskStatus
+
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path, approved=False)
+    called = []
+    try:
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="owner-approval-missing"):
+            dispatch.run_verified_head_coding_stage(
+                service=world.host, pr_number=PR, head_sha=B,
+                scheduler_claim=claim, worker_request=request,
+                repository=repository,
+                provider_invoke=lambda bound: called.append(bound) or None,
+                verify_result=lambda *_: True,
+            )
+        assert called == []
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+    finally:
+        repository.close()
+
+
+def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world, tmp_path):
+    from agent_os_execution_service.ckr6_scheduler_dispatch import scheduler_claim_guard
+
+    registered(world)
+    repository, request, claim = _protected_coding_fixture(
+        world, tmp_path, head_sha=A,
+    )
+    received = []
+
+    def on_head(proof):
+        received.append((proof.pr_number, proof.head_sha))
+        if len(received) == 1:
+            raise RuntimeError("coding service temporarily unavailable")
+        return True
+
+    world.host.install_continuation(
+        on_verified_head=on_head,
+        scheduler_claim_ready=scheduler_claim_guard(
+            repository=repository, scheduler_claim=claim, worker_request=request,
+        ),
+        # Legacy coding-wake fixture; no task has completed here.
+        completion=SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None),
+    )
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert received == []
+    world.run_producer()
+    assert received == []
+    world.tick()
+    outcome = world.host.reconcile()[0]
+    assert outcome.state == "coding-continuation-pending"
+    assert received == [(PR, A)]
+    # Completion is still durably recorded and original worker claim has
+    # not been consumed by the event; a later host tick wakes it again.
+    resumed = world.host.reconcile()[0]
+    assert resumed.state == "coding-continuation-reconciled"
+    assert received == [(PR, A), (PR, A)]
+    repository.close()
+
+
+def test_host_never_wakes_coding_before_verified_ckr6_or_after_revocation(world, tmp_path):
+    from agent_os_execution_service.ckr6_scheduler_dispatch import scheduler_claim_guard
+
+    approval = registered(world)
+    repository, request, claim = _protected_coding_fixture(
+        world, tmp_path, head_sha=A,
+    )
+    received = []
+    def on_head(proof):
+        received.append(proof)
+        return True
+
+    world.host.install_continuation(
+        on_verified_head=on_head,
+        scheduler_claim_ready=scheduler_claim_guard(
+            repository=repository, scheduler_claim=claim, worker_request=request,
+        ),
+        # Legacy coding-wake fixture; no task has completed here.
+        completion=SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None),
+    )
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert received == []
+    world.run_producer()
+    assert received == []
+    world.tick()
+    outcome = world.host.reconcile()[0]
+    assert outcome.state == "verified-current-head"
+    assert len(received) == 1
+    world.authorize(approval, active=False)
+    world.tick()
+    world.host.reconcile()
+    assert len(received) == 1
+    repository.close()
+
+
+# Adversarial producer recovery: a lease timeout is not a failed workflow run.
+def test_unreserved_producer_refuses_queued_head(world):
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO, pr_number=PR,
+        issue_number=ISSUE, now=now)
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-not-reserved"):
+        world.producer.produce(PR, run_id=world.gh.new_run(),
+                               write_artifact=lambda _: None)
+
+
+def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    def crashed(**kwargs):
+        raise SystemExit("simulated lost worker")
+    monkeypatch.setattr(runner, "produce_direct_head", crashed)
+    with pytest.raises(SystemExit, match="simulated lost worker"):
+        world.producer.produce(PR, run_id=world.gh.new_run(),
+                               write_artifact=lambda _: None)
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "idle"
+    assert len(world.gh.dispatches) == 1
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
+        world.producer.produce(PR, run_id=world.gh.new_run(),
+                               write_artifact=lambda _: None)
+
+
+def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    def failed(**kwargs):
+        raise runner.DirectCkr6Blocked("ckr6-direct-evaluation-unavailable")
+    monkeypatch.setattr(runner, "produce_direct_head", failed)
+    out = world.producer.produce(PR, run_id=world.gh.new_run(),
+                                 write_artifact=lambda _: None)
+    assert (out.state, out.reason) == ("blocked", "ckr6-direct-evaluation-unavailable")
+    with world.host._dispatcher._connect() as con:
+        status, intent, claims = con.execute(
+            "SELECT status,dispatched_until,producer_claim_dispatch FROM head_attempts"
+        ).fetchone()
+    assert status == "blocked" and intent > 0 and claims == 1
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "idle"
+    assert len(world.gh.dispatches) == 1
+
+
+@pytest.mark.parametrize("mutation", ["new-head", "revoked-grant", "changed-criteria"])
+def test_coding_launch_rechecks_currentness_after_durable_claim(
+    world, tmp_path, monkeypatch, mutation
+):
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from workflow_scheduler.execution import Executor
+    from workflow_scheduler.models import TaskStatus
+
+    approval = registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    launches = []
+    original = Executor._execute_claimed
+    def mutate_before_adapter(self, task, token):
+        if mutation == "new-head":
+            world.gh.head = C
+        elif mutation == "revoked-grant":
+            world.authorize(approval, active=False)
+        else:
+            world.gh.issue_body += "\n- [ ] Newly added criterion.\n"
+        return original(self, task, token)
+    monkeypatch.setattr(Executor, "_execute_claimed", mutate_before_adapter)
+    try:
+        result = dispatch.run_verified_head_coding_stage(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request, repository=repository,
+            provider_invoke=lambda bound: launches.append(bound) or None,
+            verify_result=lambda *_: True,
+        )
+        assert result.status != "pass"
+        assert launches == []
+        assert repository.get_task(request.task_id).status is not TaskStatus.COMPLETED
+    finally:
+        repository.close()
+
+
+
+def test_versioned_dispatch_store_migrates_existing_legacy_rows(tmp_path):
+    """Upgrade a real prior-schema store without re-authorizing old dispatches."""
+    import sqlite3
+
+    folder = tmp_path / "protected"
+    folder.mkdir(mode=0o700)
+    file = folder / "heads.db"
+    with sqlite3.connect(file) as con:
+        con.execute("""CREATE TABLE head_attempts(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            repository TEXT NOT NULL, pr_number INTEGER NOT NULL,
+            head_sha TEXT NOT NULL, status TEXT NOT NULL,
+            generation INTEGER NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            lease_until INTEGER NOT NULL DEFAULT 0,
+            next_retry INTEGER NOT NULL DEFAULT 0,
+            dispatched_until INTEGER NOT NULL DEFAULT 0,
+            dispatches INTEGER NOT NULL DEFAULT 0,
+            receipt BLOB,
+            UNIQUE(repository, pr_number, head_sha))""")
+        con.execute(
+            """INSERT INTO head_attempts
+               (repository, pr_number, head_sha, status, dispatched_until, dispatches)
+               VALUES (?, ?, ?, 'pending', 100, 1)""",
+            (REPO, PR, A),
+        )
+    file.chmod(0o600)
+    queue = DurableHeadDispatcher(file)
+    # A legacy dispatch might have been claimed before the upgrade, so it
+    # remains an uncertain fenced intent rather than an "unclaimed" retry.
+    assert queue.due_stage(repository=REPO, pr_number=PR, now=200) is None
+    with sqlite3.connect(file) as con:
+        cols = [row[1] for row in con.execute("PRAGMA table_info(head_attempts)")]
+        assert "producer_claim_dispatch" in cols
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert con.execute(
+            "SELECT producer_claim_dispatch, dispatches, dispatched_until FROM head_attempts"
+        ).fetchone() == (1, 1, 100)
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-prior-dispatch-unconfirmed"):
+        queue.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=200, until=300, max_dispatches=10,
+        )
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-already-exists"):
+        queue.bootstrap()
+
+
+def test_unsupported_dispatch_store_schema_fails_closed(tmp_path):
+    import sqlite3
+
+    folder = tmp_path / "protected"
+    folder.mkdir(mode=0o700)
+    file = folder / "heads.db"
+    with sqlite3.connect(file) as con:
+        con.execute("CREATE TABLE head_attempts(seq INTEGER PRIMARY KEY, unknown TEXT)")
+    file.chmod(0o600)
+    queue = DurableHeadDispatcher(file)
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-schema-unsupported"):
+        queue.due_stage(repository=REPO, pr_number=PR, now=10)
+    with sqlite3.connect(file) as con:
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert [v[1] for v in con.execute("PRAGMA table_info(head_attempts)")] == ["seq", "unknown"]
+
+
+def test_expired_unclaimed_dispatch_requires_operator_recovery_or_new_head(world):
+    """Never retry a provider call of unknown acceptance on lease expiry."""
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 1
+    world.tick(3600)
+    blocked = world.host.reconcile()[0]
+    assert (blocked.state, blocked.reason) == (
+        "blocked", "ckr6-dispatch-unclaimed-reconcile-required",
+    )
+    assert len(world.gh.dispatches) == 1
+    # The authorized forward head fences the old one. Never revive head A.
+    world.gh.head = B
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 2
+    with world.host._dispatcher._connect() as con:
+        rows = con.execute(
+            "SELECT head_sha, status, dispatches FROM head_attempts ORDER BY seq"
+        ).fetchall()
+    assert rows == [(A, "superseded", 1), (B, "pending", 1)]
+
+
+def test_coding_request_using_current_head_as_base_is_rejected(world, tmp_path):
+    from dataclasses import replace
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from workflow_scheduler.models import TaskStatus
+
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    called = []
+    try:
+        wrong_base = replace(request, base_sha=B, request_id="")
+        matching_claim = {**claim, "request_id": wrong_base.request_id}
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="worker-binding-mismatch"):
+            dispatch.run_verified_head_coding_stage(
+                service=world.host, pr_number=PR, head_sha=B,
+                scheduler_claim=matching_claim, worker_request=wrong_base,
+                repository=repository,
+                provider_invoke=lambda bound: called.append(bound),
+                verify_result=lambda *_: True,
+            )
+        assert called == []
+        assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+    finally:
+        repository.close()
+
+
+@pytest.mark.parametrize("invalid_stage", ["no-guard", "missing-row", "blocked", "superseded"])
+def test_completed_ckr6_cannot_wake_without_exact_scheduler_claim(
+    world, tmp_path, invalid_stage,
+):
+    """A CKR6 receipt is evidence, never a replacement for Scheduler authority."""
+    from agent_os_execution_service.ckr6_scheduler_dispatch import scheduler_claim_guard
+    from workflow_scheduler.models import TaskStatus
+    from workflow_scheduler.repository import SQLiteRepository
+
+    registered(world)
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(
+        world, tmp_path, head_sha=A,
+    )
+    callback_calls = []
+    world.host._on_verified_head = lambda proof: callback_calls.append(proof) or True
+    try:
+        if invalid_stage == "no-guard":
+            world.host._scheduler_claim_ready = None
+        else:
+            if invalid_stage == "missing-row":
+                # The protected Scheduler volume may be replaced after a crash.
+                repository.close()
+                lost = tmp_path / "empty-scheduler"
+                lost.mkdir(mode=0o700)
+                repository = SQLiteRepository(str(lost / "tasks.sqlite"))
+                (lost / "tasks.sqlite").chmod(0o600)
+            elif invalid_stage == "blocked":
+                task = repository.get_task(request.task_id)
+                task.status = TaskStatus.CANCELLED
+                assert repository.update_task(task)
+            else:
+                claim = {**claim, "head_sha": B}
+            world.host._scheduler_claim_ready = scheduler_claim_guard(
+                repository=repository, scheduler_claim=claim, worker_request=request,
+            )
+        assert world.host.verify_coding_head(PR, A)[0].head_sha == A
+        outcome = world.host.reconcile()[0]
+        assert outcome.state == "coding-continuation-pending"
+        assert callback_calls == []
+    finally:
+        repository.close()
+
+
+@pytest.mark.parametrize("mutation", ["new-head", "revoked-grant", "changed-criteria"])
+def test_coding_result_is_not_accepted_after_provider_mutates_binding(
+    world, tmp_path, mutation,
+):
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from _scheduler_coding_worker_fixtures import verified_result
+    from workflow_scheduler.models import TaskStatus
+
+    approval = registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    launches = []
+
+    def invoke(bound):
+        launches.append(bound.request_id)
+        if mutation == "new-head":
+            world.gh.head = C
+        elif mutation == "revoked-grant":
+            world.authorize(approval, active=False)
+        else:
+            world.gh.issue_body += "\n- [ ] New scope requirement after provider launch."
+        return verified_result(
+            bound, files_inspected=("src/b.py",), files_changed=("src/b.py",),
+        )
+
+    try:
+        outcome = dispatch.run_verified_head_coding_stage(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request, repository=repository,
+            provider_invoke=invoke, verify_result=lambda *_: True,
+        )
+        assert outcome.status != "pass"
+        assert launches == [request.request_id]
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.RUNNING
+        assert task.payload["external_execution_state"] == "dispatch_reserved"
+        # No second execution can consume the same external launch permit.
+        with pytest.raises(dispatch.CodingDispatchBlocked):
+            dispatch.run_verified_head_coding_stage(
+                service=world.host, pr_number=PR, head_sha=B,
+                scheduler_claim=claim, worker_request=request, repository=repository,
+                provider_invoke=invoke, verify_result=lambda *_: True,
+            )
+        assert launches == [request.request_id]
+    finally:
+        repository.close()
+
+
+def test_interrupted_coding_stage_reconciles_original_claim_without_relaunch(
+    world, tmp_path,
+):
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+    from _scheduler_coding_worker_fixtures import verified_result
+    from workflow_scheduler.models import TaskStatus
+    from workflow_scheduler.repository import SQLiteRepository
+
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    launches = []
+
+    def lost_receipt(bound):
+        launches.append(bound.request_id)
+        raise RuntimeError("provider returned after caller lost reply")
+
+    result = dispatch.run_verified_head_coding_stage(
+        service=world.host, pr_number=PR, head_sha=B,
+        scheduler_claim=claim, worker_request=request, repository=repository,
+        provider_invoke=lost_receipt, verify_result=lambda *_: True,
+    )
+    assert result.status == "blocked"
+    assert len(launches) == 1
+    assert repository.get_task(request.task_id).status is TaskStatus.RUNNING
+    path = repository.db_path
+    repository.close()
+
+    resumed = SQLiteRepository(path)
+    try:
+        def never_launch(_):
+            pytest.fail("reconciliation must not invoke coding provider")
+        options = dict(
+            service=world.host, pr_number=PR, head_sha=B,
+            scheduler_claim=claim, worker_request=request, repository=resumed,
+            provider_invoke=never_launch, verify_result=lambda *_: True,
+        )
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="reconciliation-required"):
+            dispatch.run_verified_head_coding_stage(**options)
+        assert resumed.get_task(request.task_id).status is TaskStatus.RUNNING
+
+        reads = []
+        def read_only(bound):
+            reads.append(bound.request_id)
+            return verified_result(
+                bound, files_inspected=("src/b.py",), files_changed=("src/b.py",),
+            )
+
+        assert dispatch.run_verified_head_coding_stage(
+            **options, read_result=read_only,
+        ) is True
+        assert reads == [request.request_id]
+        assert launches == [request.request_id]
+        assert resumed.get_task(request.task_id).status is TaskStatus.COMPLETED
+        with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+            dispatch.run_verified_head_coding_stage(
+                **options, read_result=read_only,
+            )
+        assert reads == [request.request_id]
+    finally:
+        resumed.close()
+
+
+# ------------------------------------------- post-coding completion (#4254 P1)
+def _completion_world(world, tmp_path, *, result_sha=B, verdict="pass"):
+    """Public continuation path: original claim at A, worker publishes B."""
+    from agent_os_execution_service.ckr6_production.assignment_completion import AssignmentCompletion
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+    from agent_os_execution_service.ckr6_production.observability import AuditLog
+    from agent_os_execution_service.ckr6_scheduler_dispatch import (
+        run_verified_head_coding_stage, scheduler_claim_guard,
+    )
+    from _scheduler_coding_worker_fixtures import verified_result
+
+    registered(world)
+    repository, request, claim = _protected_coding_fixture(world, tmp_path, head_sha=A)
+    launches, staged, qa = [], [], {"outcome": None}
+
+    def invoke(bound):
+        launches.append(bound.request_id)
+        return verified_result(bound, files_inspected=("src/b.py",),
+                               files_changed=("src/b.py",), result_sha_or_none=result_sha)
+
+    def on_head(proof):
+        outcome = run_verified_head_coding_stage(
+            service=world.host, pr_number=PR, head_sha=proof.head_sha,
+            scheduler_claim=claim, worker_request=request, repository=repository,
+            provider_invoke=invoke, verify_result=lambda *_: True)
+        world.gh.head = B  # the worker's verified output is published on the PR
+        return outcome.status == "pass"
+
+    class Learning:
+        def after_verified_qa(self, metadata, *, expected_outcome=None, trusted_no_match=None,
+                              trusted_head_proof=None):
+            # The protected direct-producer can deliver zero-selection evidence.
+            # This fixture models a staged CKR5 outcome, not lesson publication.
+            if trusted_head_proof is not None:
+                assert trusted_head_proof.status == "not-needed"
+                assert trusted_head_proof.head_sha == expected_outcome.head_sha
+            if any(item.event_id == expected_outcome.event_id for item in staged):
+                return "learning-event-already-staged"
+            staged.append(expected_outcome)
+            return "learning-proposal-staged"
+
+    def publish_qa():
+        qa["outcome"] = VerifiedEngineeringOutcome(
+            assignment_id=claim["task_id"], repository=REPO, issue_number=ISSUE,
+            pr_number=PR, head_sha=B, event_id="independent-qa-1",
+            candidate={"evidence_refs": [f"https://github.com/{REPO}/pull/{PR}/commits/{B}"]},
+            qa_verdict=verdict, qa_evidence_id="qa-run:456.1:789")
+
+    audit_dir = tmp_path / "audit"
+    audit_dir.mkdir(mode=0o700)
+    audit_path = audit_dir / "terminal.jsonl"
+    completion = AssignmentCompletion(
+        scheduler_repository=repository, scheduler_claim=claim,
+        task_metadata=TrustedTaskMetadata(
+            task_id=claim["task_id"], repository=REPO, linked_issue_numbers=(ISSUE,),
+            task_reference="Implement the owner-approved stage"),
+        trusted_coder_host=Learning(), read_verified_qa=lambda _task: qa["outcome"],
+        transport=world.host._transport, audit_log=AuditLog(str(audit_path)))
+    def install(service):
+        service.install_continuation(
+            on_verified_head=on_head,
+            scheduler_claim_ready=scheduler_claim_guard(
+                repository=repository, scheduler_claim=claim, worker_request=request),
+            completion=completion)
+
+    install(world.host)
+    return SimpleNamespace(repository=repository, launches=launches, staged=staged,
+                           publish_qa=publish_qa, audit_path=audit_path, install=install)
+
+
+def _states(world):
+    return [outcome.state for outcome in world.host.reconcile()]
+
+
+def _drive_to_published_b(world):
+    assert _states(world) == ["producer-dispatched"]
+    world.run_producer()
+    world.tick()
+    assert _states(world) == ["verified-current-head"]  # coding ran at A, B published
+    world.tick()
+    assert _states(world) == ["producer-dispatched"]
+    world.run_producer()
+    world.tick()
+
+
+def _terminal_lines(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_completed_coding_continues_to_qa_merge_closure_and_retirement(world, tmp_path):
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    assert _states(world) == ["qa-pending"]  # COMPLETED task never re-enters coding
+    assert _states(world) == ["qa-pending"]
+    ctx.publish_qa()
+    assert _states(world) == ["awaiting-governed-merge"]
+    assert _states(world) == ["awaiting-governed-merge"]
+    assert len(ctx.staged) == 1 and ctx.launches == [ctx.launches[0]]
+    # Governed merge happens outside the host; the issue is still open.
+    world.gh.pr_state, world.gh.merge_commit = "closed", MAIN
+    assert _states(world) == ["merged-closure-pending"]
+    assert not ctx.audit_path.read_text()
+    world.gh.issue_state, world.gh.issue_state_reason = "closed", "completed"
+    assert _states(world) == ["terminal-completed"]
+    lines = _terminal_lines(ctx.audit_path)
+    assert len(lines) == 1 and lines[0]["outcome"] == "terminal-completed"
+    assert lines[0]["merged_head"] == B and lines[0]["merge_commit"] == MAIN
+    assert lines[0]["qa_evidence_id"] == "qa-run:456.1:789"
+    assert world.store.retired(REPO, PR) == (MAIN, lines[0]["terminal_id"])
+    assert world.host.reconcile() == ()  # retired: out of the sweep, still not revoked
+    assert world.store.read_active(REPO, PR) is not None
+    assert ("agent-os-ckr6-status[bot]", f"/repos/{REPO}/issues/{ISSUE}") not in world.gh.writes
+    assert len(ctx.launches) == 1
+    ctx.repository.close()
+
+
+def test_failed_independent_qa_requires_new_repair_approval(world, tmp_path):
+    ctx = _completion_world(world, tmp_path, verdict="fail")
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    assert _states(world) == ["repair-task-approval-required"]
+    assert len(ctx.staged) == 1 and len(ctx.launches) == 1  # no repair loop
+    world.gh.pr_state, world.gh.merge_commit = "closed", MAIN
+    world.gh.issue_state, world.gh.issue_state_reason = "closed", "completed"
+    assert _states(world) == ["merged-qa-not-passed"]
+    assert world.store.retired(REPO, PR) is None
+    ctx.repository.close()
+
+
+def test_unattributed_published_commit_never_reaches_qa(world, tmp_path):
+    ctx = _completion_world(world, tmp_path, result_sha=C)
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    assert _states(world) == ["coding-output-unattributed"]
+    assert ctx.staged == []
+    ctx.repository.close()
+
+
+def test_closed_unmerged_pr_is_not_retired(world, tmp_path):
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    world.gh.pr_state = "closed"
+    assert _states(world) == ["pr-closed-unmerged"]
+    assert world.store.retired(REPO, PR) is None
+    ctx.repository.close()
+
+
+def test_crash_between_terminal_audit_and_retirement_recovers_once(world, tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedApprovalState
+
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    assert _states(world) == ["awaiting-governed-merge"]
+    world.gh.pr_state, world.gh.merge_commit = "closed", MAIN
+    world.gh.issue_state, world.gh.issue_state_reason = "closed", "not_planned"
+    original = ProtectedApprovalState.retire
+
+    def crash(*_args, **_kwargs):
+        raise RuntimeError("host killed after the audit write")
+
+    monkeypatch.setattr(ProtectedApprovalState, "retire", crash)
+    assert _states(world) == ["retry-pending"]
+    assert world.store.retired(REPO, PR) is None
+    monkeypatch.setattr(ProtectedApprovalState, "retire", original)
+    assert _states(world) == ["terminal-closed-not_planned"]
+    lines = _terminal_lines(ctx.audit_path)
+    assert len(lines) == 2 and lines[0] == lines[1]  # at-least-once, same terminal id
+    assert world.store.retired(REPO, PR) == (MAIN, lines[0]["terminal_id"])
+    assert _states(world) == []
+    ctx.repository.close()
+
+
+def test_restarted_host_resumes_completion_without_recoding(world, tmp_path):
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    assert _states(world) == ["qa-pending"]
+    # Host restart: fresh service objects on the same protected volume.
+    world.host = world.producer
+    ctx.install(world.host)
+    ctx.publish_qa()
+    assert _states(world) == ["awaiting-governed-merge"]
+    assert len(ctx.launches) == 1 and len(ctx.staged) == 1
+    ctx.repository.close()
+
+
+def test_continuation_can_be_installed_only_once(world):
+    completion = SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None)
+    world.host.install_continuation(
+        on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: False,
+        completion=completion)
+    with pytest.raises(ValueError, match="already-installed"):
+        world.host.install_continuation(
+            on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True)
+    with pytest.raises(TypeError):
+        type(world.host).install_continuation(
+            world.producer, on_verified_head=None, scheduler_claim_ready=lambda _p: True)
+    with pytest.raises(TypeError, match="completion-invalid"):
+        world.producer.install_continuation(
+            on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True)
+    with pytest.raises(TypeError, match="completion-invalid"):
+        world.producer.install_continuation(
+            on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True,
+            completion=object())
+
+
+def test_sweep_pages_past_one_hundred_targets_without_global_failure(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedApprovalState
+
+    registered(world)
+    permissive = ProtectedApprovalState(world.state / "approvals.db", original_is_active=lambda _r: True)
+    for number in range(10000, 10150):
+        permissive.publish_active(REPO, number, b"unrelated-installed-record")
+    seen = []
+    monkeypatch.setattr(world.host, "_reconcile_target",
+                        lambda repository, pr, now: seen.append(pr) or service_mod.ReconcileOutcome(pr, "idle"))
+    outcomes = world.host.reconcile()
+    assert len(outcomes) == 151 and sorted(seen) == sorted({PR, *range(10000, 10150)})
+
+
+@pytest.mark.parametrize("flag, error", [
+    ("", None), ("disabled", None), ("on", "continuation-invalid"),
+])
+def test_continuation_loader_is_default_off(flag, error):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    calls = []
+    service = SimpleNamespace(_on_verified_head=None, _scheduler_claim_ready=None)
+    env = {"AGENT_OS_CKR6_CONTINUATION": flag} if flag else {}
+    if error is None:
+        autonomous_cli._install_continuation(env, service)
+        assert calls == []
+    else:
+        with pytest.raises(autonomous_cli.ConfigError, match=error):
+            autonomous_cli._install_continuation(env, service)
+
+
+@pytest.mark.parametrize("bindings, error", [
+    ("missing-installation", "continuation-unavailable"),
+    ("no-loader", "continuation-bindings-missing"),
+    ("loader-installs-nothing", "continuation-not-installed"),
+    ("installs-without-completion", "continuation-not-installed"),
+    ("installs", None),
+])
+def test_enabled_continuation_requires_owner_installed_bindings(monkeypatch, bindings, error):
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    service = SimpleNamespace(_on_verified_head=None, _scheduler_claim_ready=None,
+                              _completion=None)
+
+    def install(target):
+        target._on_verified_head = target._scheduler_claim_ready = lambda _p: True
+        if bindings == "installs":
+            target._completion = SimpleNamespace(
+                after_coding=lambda *_: None, terminal=lambda *_: None)
+
+    def load():
+        if bindings == "missing-installation":
+            raise protected.ProtectedHostBlocked("ckr6-host-installation-missing")
+        if bindings == "no-loader":
+            return SimpleNamespace()
+        if bindings == "loader-installs-nothing":
+            return SimpleNamespace(load_autonomous_continuation=lambda _s: None)
+        return SimpleNamespace(load_autonomous_continuation=install)
+
+    monkeypatch.setattr(protected, "_load_protected_host", load)
+    env = {"AGENT_OS_CKR6_CONTINUATION": "enabled"}
+    if error is None:
+        autonomous_cli._install_continuation(env, service)
+        assert callable(service._on_verified_head)
+    else:
+        with pytest.raises(autonomous_cli.ConfigError, match=error):
+            autonomous_cli._install_continuation(env, service)
+
+def test_reconcile_reports_orphaned_durable_queue_without_dispatch(world):
+    # A queue row can survive a state restore while the independent approval
+    # store no longer holds the original grant. Never silently skip that row.
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    assert world.store.active_targets() == ()
+    assert world.host._dispatcher.active_targets() == ((REPO, PR),)
+    result = world.host.reconcile()
+    assert len(result) == 1 and result[0].state == "blocked"
+    assert world.gh.dispatches == []
+
+
+def test_recovery_inventory_is_bounded_and_does_not_grant_approval(world):
+    queue = world.host._dispatcher
+    assert queue.active_targets() == ()
+    with pytest.raises(DispatchBlocked, match="limit-invalid"):
+        queue.active_targets(limit=0)
+
+def test_expired_uncertain_dispatch_reservation_is_durable_after_restart(world):
+    """Restart/lease expiry cannot authorize another producer dispatch."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    world.host._dispatcher.record_dispatch(
+        repository=REPO, pr_number=PR, head_sha=A,
+        now=now, until=now + 30, max_dispatches=10,
+    )
+    world.tick(120)
+    recovered = DurableHeadDispatcher(world.state / "heads.db")
+    later = int(world.now[0].timestamp())
+    with pytest.raises(DispatchBlocked, match="unclaimed-reconcile-required"):
+        recovered.due_stage(repository=REPO, pr_number=PR, now=later)
+    with pytest.raises(DispatchBlocked, match="prior-dispatch-unconfirmed"):
+        recovered.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=later, until=later + 30, max_dispatches=10,
+        )
+    assert world.gh.dispatches == []
+
+
+
+def test_reconcile_paginates_orphaned_queue_targets_without_global_limit(world, monkeypatch):
+    registered(world)
+    queue = world.host._dispatcher
+    entries = tuple((REPO, number) for number in range(20000, 20150))
+    pages = {None: (entries[:100], entries[99]),
+             entries[99]: (entries[100:], None)}
+    monkeypatch.setattr(queue, "active_targets_page",
+                        lambda *, after=None, limit=100: pages[after])
+    seen = []
+    monkeypatch.setattr(
+        world.host, "_reconcile_target",
+        lambda repository, pr, now: (
+            seen.append((repository, pr)) or service_mod.ReconcileOutcome(pr, "blocked")
+        ),
+    )
+    outcomes = world.host.reconcile()
+    assert len(outcomes) == 151
+    assert len(seen) == 151 and set(seen) == {(REPO, PR), *entries}
+    assert world.gh.dispatches == []
+
+
+def test_queue_recovery_cursor_validation_and_empty_page(world):
+    queue = world.host._dispatcher
+    assert queue.active_targets_page() == ((), None)
+    with pytest.raises(DispatchBlocked, match="limit-invalid"):
+        queue.active_targets_page(limit=0)
+    with pytest.raises(DispatchBlocked, match="cursor-invalid"):
+        queue.active_targets_page(after="not-a-cursor")
+
+
+@pytest.mark.parametrize("source", ["approval", "dispatch"])
+def test_reconcile_reports_prior_outcomes_when_inventory_page_fails(
+        world, monkeypatch, capsys, source):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+
+    registered(world)
+    queue = world.host._dispatcher
+    inventory = world.store if source == "approval" else queue
+    cursor = (REPO, PR)
+    error = ProtectedStateBlocked if source == "approval" else DispatchBlocked
+
+    def fail_later_page(*, after=None):
+        if after is None:
+            return (cursor,), cursor
+        assert after == cursor
+        raise error("ckr6-internal-detail-must-not-be-emitted")
+
+    monkeypatch.setattr(autonomous_cli, "build_service", lambda *_a, **_kw: world.host)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled"}
+    with monkeypatch.context() as fault:
+        fault.setattr(inventory, "active_targets_page", fail_later_page)
+        exit_code = autonomous_cli.main(["reconcile"], env=env)
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert exit_code == autonomous_cli._EXIT_BLOCKED
+    assert records == [
+        {"pr_number": PR, "state": "producer-dispatched", "head_sha": A, "reason": None},
+        {"state": "inventory-incomplete", "reason": f"ckr6-{source}-inventory-unavailable"},
+    ]
+    assert len(world.gh.dispatches) == 1
+
+    assert autonomous_cli.main(["reconcile"], env=env) == 0
+    assert len(world.gh.dispatches) == 1

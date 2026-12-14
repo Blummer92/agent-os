@@ -98,16 +98,16 @@ def test_bad_revision_does_not_leak_raw_content():
     assert result["rejected_candidate_provenance"][0]["source_revision"] == "unknown"
 
 
-def test_no_read_on_not_needed():
+def test_explicit_known_reference_cannot_be_suppressed_by_opt_out():
     execute_read = reader([row(status=None)])
     result = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os", issue_number=3418,
         task_reference="issue:#3418", specialized_knowledge_required=False,
         known_knowledge_refs=("LL-999",), execute_read=execute_read,
     )
-    assert result["lesson_retrieval_status"] == "not-needed"
-    assert result["rejected_candidate_provenance"] == []
-    assert execute_read.calls == []
+    assert result["lesson_retrieval_status"] == "insufficient"
+    assert result["substantial_hypothesis_admissible"] is False
+    assert execute_read.calls
 
 
 def test_rejected_eligible_candidate_takes_provenance_precedence():

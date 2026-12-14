@@ -10,6 +10,7 @@ permissions:
 concurrency:
   group: agent-os-ckr6-${{ github.repository_id }}-${{ github.event.issue.number }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   classify:
@@ -20,10 +21,10 @@ jobs:
       retrieval_required: ${{ steps.classify.outputs.retrieval_required }}
     steps:
       - name: Check out canonical source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
 
@@ -81,10 +82,12 @@ jobs:
       pull-requests: write
     steps:
       - name: Check out canonical source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
 
@@ -97,6 +100,16 @@ jobs:
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
+
+      - name: Prepare optional code anchors without lesson credentials
+        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_RESULT_CARD == 'enabled' }}
+        run: |
+          # This optional installer receives no lesson or GitHub API credentials.
+          # A unavailable native wheel must not block the canonical lesson read.
+          if ! python -m pip install --no-deps --only-binary=:all: --require-hashes \
+            -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt; then
+            echo "ckr6-card: optional native code anchors unavailable" >&2
+          fi
 
       - name: Execute zero-read CKR6 request
         if: ${{ needs.classify.outputs.retrieval_required == 'false' }}
@@ -128,18 +141,34 @@ jobs:
           # step. No new credential, permission, or write: the job's
           # permissions block is unchanged and the token is never logged.
           GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}
+          # Owner-approved public source links (#4332): enable v5 for card-only
+          # presentation. An explicit repository variable of disabled is a
+          # rollback switch; missing variable now defaults to enabled.
+          # Selection, authority, and readback validation are unchanged.
+          AGENT_OS_CKR6_SOURCE_V5: ${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}
+          # Combined exact-PR/head + selected-source cards remain separately default-off.
+          AGENT_OS_CKR6_COMBINED_V6: ${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}
+          AGENT_OS_CKR6_SELECTION_MATCH_V7: ${{ vars.AGENT_OS_CKR6_SELECTION_MATCH_V7 }}
         run: |
           set -euo pipefail
           test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
           test -n "$NOTION_TOKEN"
           mkdir -p "$RUNNER_TEMP/agent-os-ckr6"
+          # Presentation-only: capture verified source/code evidence at the
+          # existing read-only execution boundary, never in write-enabled postback.
+          # Unset/other values preserve the historical zero-extra-read path.
+          evidence=()
+          if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
+            evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")
+          fi
           python -m agent_os_execution_service.ckr6_github_bridge \
             --phase execute \
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --allowed-actor Blummer92 \
             --retrieval-required true \
-            --output "$RUNNER_TEMP/agent-os-ckr6/result.json"
+            --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]+"${evidence[@]}"}"
 
       - name: Publish bounded CKR6 summary
         if: ${{ always() }}
@@ -167,42 +196,86 @@ jobs:
                   )
           PY
 
-      - name: Publish bounded CKR6 evidence
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: agent-os-ckr6-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/agent-os-ckr6/result.json
-            ${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json
-          if-no-files-found: warn
-          retention-days: 3
-
-      # #2851 result-consumption seam: the step summary and artifact above are
-      # not readable through the ChatGPT host's GitHub MCP surface. Post the
-      # bounded result back to the originating issue as a machine-readable
-      # comment so the host can consume it and continue the parent mission.
-      # The comment never starts with "/agent-os ckr6", so it cannot retrigger
-      # this workflow. When result.json is absent, an explicit manual-review
-      # fallback is posted instead of silence.
+      # A proof is published only after the canonical result comment is
+      # successfully posted and its server-created ID is known.
       - name: Post bounded CKR6 result to issue
         if: ${{ always() }}
         env:
           AGENT_OS_EVENT: ${{ github.event_path }}
           AGENT_OS_REPOSITORY: ${{ github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}
+          # Owner-approved public source links (#4332): enable v5 for card-only
+          # presentation. An explicit repository variable of disabled is a
+          # rollback switch; missing variable now defaults to enabled.
+          # Selection, authority, and readback validation are unchanged.
+          AGENT_OS_CKR6_SOURCE_V5: ${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}
+          # Combined exact-PR/head + selected-source cards remain separately default-off.
+          AGENT_OS_CKR6_COMBINED_V6: ${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}
+          AGENT_OS_CKR6_SELECTION_MATCH_V7: ${{ vars.AGENT_OS_CKR6_SELECTION_MATCH_V7 }}
         run: |
           set -euo pipefail
+          # Leave unset until protected readers understand both formats.
+          presentation=()
+          if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then
+            presentation+=(--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")
+          fi
           python -m agent_os_execution_service.ckr6_github_bridge \
             --phase postback \
             --event "$AGENT_OS_EVENT" \
             --repository "$AGENT_OS_REPOSITORY" \
             --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
-            --api-url "$GITHUB_API_URL"
+            --api-url "$GITHUB_API_URL" "${presentation[@]+"${presentation[@]}"}" > "$RUNNER_TEMP/agent-os-ckr6/postback.json"
+
+      - name: Bind CKR6 result to exact producer and posted comment
+        if: ${{ success() }}
+        env:
+          AGENT_OS_EVENT: ${{ github.event_path }}
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/agent-os-ckr6/result.json"
+          test -s "$RUNNER_TEMP/agent-os-ckr6/postback.json"
+          python -m agent_os_execution_service.ckr6_producer_attestation \
+            --event "$AGENT_OS_EVENT" \
+            --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
+            --postback "$RUNNER_TEMP/agent-os-ckr6/postback.json" \
+            --output "$RUNNER_TEMP/agent-os-ckr6/producer-attestation.json"
+
+      - name: Publish exact result artifact
+        if: ${{ success() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: agent-os-ckr6-result-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-ckr6/result.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish exact producer attestation artifact
+        if: ${{ success() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: agent-os-ckr6-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-ckr6/producer-attestation.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish sanitized retrieval diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: agent-os-ckr6-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-os-ckr6/retrieval-diagnostics.json
+          if-no-files-found: ignore
+          retention-days: 3
 
 
   revalidate-after-postback:
     name: Revalidate exact-head CKR6 gate after trusted result postback
+    # The exact-head gate runs a full-suite comparison with a 30-minute job
+    # ceiling. The revalidator's finite 36m20s polling window plus runtime
+    # installation needs a matching job ceiling; do not fail an active suite
+    # after the former 60-second wait (#4343).
+    timeout-minutes: 50
     needs: [classify, execute]
     if: ${{ needs.classify.result == 'success' && needs.execute.result == 'success' }}
     runs-on: ubuntu-latest
@@ -259,10 +332,10 @@ jobs:
       pull-requests: write
     steps:
       - name: Check out canonical source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
 
