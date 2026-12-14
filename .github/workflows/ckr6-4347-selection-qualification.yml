@@ -146,6 +146,7 @@ jobs:
                   + "pytest_add_cli_args_test_selection = " + json.dumps(test_paths) + "\n"
                   + 'pytest_add_cli_args = ["-q", "-p", "ckr6_4347_import_guard"]\n'
                   + 'mutants_dir = "mutants"\n'
+                  + 'max_stack_depth = 20\n'
               )
           Path("src/ckr6_4347_import_guard.py").write_text(
               "from pathlib import Path\nimport os\nimport pytest\n\n"
@@ -230,7 +231,19 @@ jobs:
                   out.write(f"=== {name} ===\n{proc.stdout[:3000]}\n")
           if not patterns or not counts:
               raise SystemExit("No scoped mutants executed")
+          # Record the exact mutmut test-selection mapping to separate
+          # equivalent mutants from tests that never execute that branch.
+          with (root / "survivor-test-mapping.txt").open("w") as log:
+              for name in survivors[:100]:
+                  proc = subprocess.run(
+                      ["mutmut", "tests-for-mutant", name],
+                      capture_output=True, text=True, timeout=12, check=False,
+                  )
+                  log.write(f"=== {name} (exit {proc.returncode}) ===\n"
+                            f"{proc.stdout[:1200]}\n{proc.stderr[:500]}\n")
           print("CKR6_4347_MUTATION", json.dumps(report, sort_keys=True))
+          if survivors:
+              raise SystemExit(f"Outstanding scoped surviving mutants: {len(survivors)}")
           PY
       - name: Upload exact-head mutation report
         if: always()
