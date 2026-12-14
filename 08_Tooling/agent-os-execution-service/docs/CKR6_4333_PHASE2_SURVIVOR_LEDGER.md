@@ -34,7 +34,8 @@
 1. `tests/test_ckr6_phase2_survivor_regressions.py`: source URL boundary types, identity exclusion, MAC input integrity, stale projection failures, issue/head/anchor freshness, v5 Notion URL and reason roundtrip, and canonical comment tampering.
 2. `.github/workflows/ckr6-phase2-mutmut.yml`: add the new regression test file to both exact-head and isolated mutation baseline inventories. This is necessary so the mutation campaign actually exercises the added assertions.
 3. Expanded the same regression file with adversarial source-only schema/link matrices, safe failure statuses, genuine issue fallback, bounded link rendering, and synthetic GitHub POST/GET readback with revision/digest/why-selected preservation.
-4. **No production code or publication controls changed in these commits.** Baseline and mutation outcomes for the new tests must be read back from GitHub Actions.
+4. **Confirmed production defect:** the source-only v5 validator accepted an extra URL under an unselected lesson ID. The hosted regression at head `2387a86a` failed 1 of 457 tests (`changed8`). Commit `94f2582f` adds a subset check rejecting extra `sources` keys; hosted re-verification is pending.
+5. No Notion publication, permission controls or feature flags changed. Baseline and mutation outcomes for the new head must be read back from GitHub Actions.
 
 ## Survivor triage and acceptance
 
