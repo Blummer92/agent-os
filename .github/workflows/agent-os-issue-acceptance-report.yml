@@ -257,7 +257,7 @@ jobs:
             --pr-title="$pr_title" \
             --documentation-advisory \
             --merged-docs-evidence "$out/merged_docs.json" \
-            "${evidence_args[@]}" \
+            "${evidence_args[@]+"${evidence_args[@]}"}" \
             "${transport_args[@]}" \
             | tee "$out/report.txt"
           pipeline_status=("${PIPESTATUS[@]}")
