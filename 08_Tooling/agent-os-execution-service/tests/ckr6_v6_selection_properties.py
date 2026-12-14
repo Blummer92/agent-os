@@ -36,7 +36,7 @@ def test_pinned_hypothesis_version():
 def test_signed_selection_basis_round_trip_for_bounded_public_evidence(case, terms):
     signed = sealed({"case": case, "tokens": terms})
     card = serialize(signed)
-    assert "ckr6-card-data:v7" in card
+    assert "ckr6-card-data:v8" in card
     assert "The lesson's documented applicability evidence matched this task" in card
     assert f"**Matched case:** {case}" in card
     assert "**Matched task terms:**" in card
