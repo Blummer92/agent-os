@@ -1246,3 +1246,31 @@ def test_negative_absent_physical_archive_flags_remain_explicitly_unarchived():
     assert (complete, reason) == (True, "catalogue-complete")
     assert len(rows) == 1
     assert rows[0]["archived"] is False
+
+
+@pytest.mark.parametrize(("field", "bad_value", "bad_state"), [
+    ("What To Do Next Time", "Text looks legitimate but parser reports missing", "missing"),
+    ("Guardrail", "Text looks legitimate but parser reports missing", "missing"),
+    ("What To Do Next Time", None, "ok"),
+    ("Guardrail", None, "ok"),
+])
+def test_negative_catalogue_rejects_inconsistent_guidance_parser_contract(
+    monkeypatch, field, bad_value, bad_state,
+):
+    """Boundary fault injection: never certify a row when guidance text and
+    parser status disagree, even if an upstream parser regresses.
+    """
+    from ckr_v2_fixtures import notion_row
+    from agent_memory_context_manager import lesson_activation_bridge as activation
+    from agent_os_execution_service.lesson_reader_composition import _duplicate_review_summary
+    row = notion_row(994, title="Misleading guidance parser must fail closed")
+    target = row["properties"][field]
+    original = activation._guidance_text
+
+    def broken_guidance(prop):
+        if prop is target:
+            return bad_value, bad_state
+        return original(prop)
+
+    monkeypatch.setattr(activation, "_guidance_text", broken_guidance)
+    assert _duplicate_review_summary(row) is None
