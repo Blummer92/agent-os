@@ -63,7 +63,11 @@ def context(*, two=False):
         "context_sha256": sha256_text(prompt), "guidance_identity_sha256": identity,
         "selection_provenance": "verified",
     }
-    request = worker_request()
+    request = replace(
+        worker_request(), task_id=subject.task_id,
+        issue_or_handoff_identity="issue:4332", allowed_paths=("src",),
+        request_id="",
+    )
     worker = verified_result(
         request, repository=REPO,
         files_inspected=("src/example.py",), files_changed=("src/example.py",),
@@ -93,7 +97,8 @@ def context(*, two=False):
         "lookup": lookup, "result": result, "result_comment_id": RESULT_ID,
         "launch_binding": launch, "provider_claim": provider_claim,
         "provider_observations": (prompt,), "resolved_guidance": guidance,
-        "worker_result": worker, "receipt_comments": receipts,
+        "worker_request": request, "worker_result": worker,
+        "receipt_comments": receipts,
         "independent_qa": LessonCheck(True, "all-criteria-independently-verified", proof),
     }
 
@@ -192,3 +197,25 @@ def test_skipped_receipt_is_not_reported_as_applied():
         "LL-15": serialize_receipt_comment(receipt),
     }})
     assert report.reason == "use-receipts-unverified"
+
+
+def test_worker_identity_mismatch_does_not_qualify_implementation():
+    data = context()
+    other = replace(data["worker_request"], task_id="other-task", request_id="")
+    report = review_lesson_application(**{**data, "worker_request": other})
+    assert report.reason == "coder-change-unverified"
+    assert dict(report.steps)["coder_change_reported"] is False
+
+
+def test_out_of_scope_code_change_is_not_behavioral_evidence():
+    data = context()
+    result = replace(data["worker_result"], files_changed=("private/secret.py",), result_id="")
+    report = review_lesson_application(**{**data, "worker_result": result})
+    assert report.reason == "coder-change-unverified"
+
+
+def test_provider_received_prompt_must_match_recorded_launch():
+    data = context()
+    claim = {**data["provider_claim"], "context_sha256": "f" * 64}
+    report = review_lesson_application(**{**data, "provider_claim": claim})
+    assert report.reason == "provider-receipt-unverified"
