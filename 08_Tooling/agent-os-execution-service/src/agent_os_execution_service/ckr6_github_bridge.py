@@ -961,7 +961,7 @@ def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
         # Truthful reporting: the receipt barrier can stop a refinement
         # before the known-ID lesson read happens.
         read = (read_performed if envelope.operation == "lesson-candidate"
-                else bool(outcome.get("notion_read_performed", False)))
+                else bool(outcome["notion_read_performed"]))
     extra = {key: outcome[key]}
     return {
         "operation": envelope.operation,
