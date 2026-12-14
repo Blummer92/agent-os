@@ -526,3 +526,69 @@ def test_legacy_v4_presentation_ignores_v6_specific_match_basis(monkeypatch):
     )
     assert "CKR2 matched applicability case" not in body
     assert "The lesson's documented applicability evidence matched this task" in body
+
+
+def test_completed_no_selection_reuses_existing_lesson_proposal_contract(monkeypatch):
+    """No-match proposal is neither an admission nor a Notion write."""
+    monkeypatch.setattr(bridge, "result_proves_complete_assessment", lambda result: True)
+    empty = {**payload(), "request_comment_id": 777,
+             "status": "not-needed", "selected_lesson_ids": [],
+             "selected_lessons": []}
+    body = bridge._admission_card(
+        empty, title="No lesson selected", ids=[], request="#777",
+        projection=None, v5=False, v6=False,
+    )
+    assert "A new lesson requires independently reviewed reusable evidence for this task and commit." in body
+    expected = (
+        "https://github.com/Blummer92/agent-os/blob/main/"
+        "08_Tooling/agent-os-execution-service/"
+        "CKR6_GITHUB_BRIDGE.md#learning-loop-operations-3418"
+    )
+    assert expected in body
+    assert " (instructions only; this link does not create a lesson)." in body
+    assert "**Before coding:** No lesson was selected in this result." in body
+    assert body.count("<details>") == body.count("</details>") == 3
+    assert "XXXX" not in body
+
+
+def test_v4_matched_code_uses_existing_warning_not_unverified_qa_approval():
+    view = projection()
+    view["anchors"] = [{
+        "lesson": LESSON, "path": "pkg/bridge.py",
+        "kind": "function_definition", "name": "refresh",
+        "start": 40, "end": 61, "changed_line": 44,
+        "blob": "d" * 40,
+    }]
+    body = bridge._admission_card(
+        {**payload(), "request_comment_id": 777},
+        title="Lesson selected", ids=[LESSON], request="#777",
+        projection=view, v5=False, v6=False,
+    )
+    assert (
+        "**Next step:** Review the changed code links against the selected "
+        "lessons; a match does not prove compliance."
+    ) in body
+    assert "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance." in body
+    assert "**Code evidence:** The PR changes the function" in body
+    assert "#### " in body
+    assert "XXXX" not in body
+
+
+def test_v6_readback_and_qa_text_are_complete_not_just_status_prefix():
+    body = bridge._admission_card(
+        {**payload(), "request_comment_id": 777},
+        title="Lesson selected", ids=[LESSON], request="#777",
+        projection=projection({"case": 1, "tokens": ["existing", "validator"]}),
+        v5=True, v6=True,
+    )
+    assert (
+        "**Guidance delivery:** Not verified in this card. A source readback "
+        "does not establish provider receipt or application."
+    ) in body
+    assert (
+        "**Independent QA:** Not verified in this result. Passing CI alone "
+        "does not establish lesson compliance."
+    ) in body
+    assert "<details>\n<summary>🧪 QA and next steps</summary>" in body
+    assert "<details>\n<summary>🔗 Evidence and source links</summary>" in body
+    assert body.endswith("</details>")
