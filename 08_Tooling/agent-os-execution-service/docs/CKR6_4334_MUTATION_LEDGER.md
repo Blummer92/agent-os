@@ -67,3 +67,25 @@ The CKR6 owner request gate (`ckr6-request-missing` when applicable), independen
 5. Keep the protected owner admission, live Notion canary and independent acceptance as separate HOLD conditions. Do not mark Ready, merge or publish.
 
 **State of these new code repairs as of this ledger entry:** committed; hosted exact-head validation and the new negative campaign are pending. The historical campaign result remains valid evidence only for its pinned pre-repair source.
+
+
+### Targeted adverse-path regression coverage added after initial repair
+
+The expanded negative selection exercises exact public-contract evidence, not mutated internals. New tests verify:
+- A provider timeout, connection error, or runtime error cannot certify a complete trusted catalogue or expose arbitrary exception text.
+- Malformed or oversized Root Cause, an over-limit historical title, contradictory terminal pagination, and malformed or repeated continuation cursors fail closed with finite codes.
+- A legitimate 1,024-character title or guidance field is not incorrectly rejected as an absent prior lesson (false novelty).
+- Trashed or duplicate historical rows receive exact, content-free diagnostics rather than proof of completeness.
+- An authorized and complete read keeps canonical query parameters, requested filter-property names, opaque cursors and request IDs intact.
+- A stale refinement which *did* read Notion reports `notion_read_performed=True` even though the refinement is rejected, while retaining every nonauthorization flag.
+- A reusable lesson proposal cannot silently lose a supplied diagnosis or critical review-only schema fields.
+
+These new assertions are named `test_negative_*`. **The scoped rerun must explicitly include `negative` in its pytest selection**; the original negative-only selection did not match that word.
+
+**No production relaxation:** Authorization flags remain false, public evidence limits remain at 512 characters, trusted historical limits remain at 1,024, and no live Notion writes or request-gate bypass occurred.
+
+### Evidence lifecycle / pending replay
+
+- Code-boundary and test improvements are committed on the existing #4334 branch. Do not attribute the historical 802/178 or 960/20 counts to this later code.
+- The latest campaign deliberately expands mutation coverage to a **ninth function**, the adapter's `_action_query_data_source`, to test strict caller cursor validation. Its denominator and mutant IDs must be re-established from the new artifact, not assumed to be 980.
+- A new source-pinned **full, negative-only and isolated baseline** must pass before mutation results are accepted. Record the exact source SHA, job run, artifact, killed/survived/no-tests and any newly reproduced fail-open mutants in a subsequent ledger update.
