@@ -12,13 +12,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
-from .ckr6_lesson_fulfillment import LandingSubject, LookupEvidence, LessonCheck
+from .ckr6_lesson_fulfillment import CriterionProof, LandingSubject, LookupEvidence, LessonCheck
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr_guidance_delivery import (
     LAUNCH_BOUND, ResolvedGuidance, guidance_identity_sha256,
     selection_from_verified_result, verify_guidance_delivery,
 )
-from .coding_worker_contract import CodingWorkerResult, CodingWorkerStatus
+from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult, CodingWorkerStatus
 from .lesson_learning_loop import (
     parse_receipt_comment, verify_receipt_against_result,
 )
@@ -56,7 +56,8 @@ def review_lesson_application(
     *, lookup: object, result: object, result_comment_id: object,
     launch_binding: object = None, provider_claim: object = None,
     provider_observations: object = None, resolved_guidance: object = None,
-    worker_result: object = None, receipt_comments: object = None,
+    worker_request: object = None, worker_result: object = None,
+    receipt_comments: object = None,
     independent_qa: object = None,
 ) -> ApplicationReview:
     """Join protected lookup, launch, Coder output, receipts and approved QA.
@@ -128,12 +129,27 @@ def review_lesson_application(
             verify_guidance_delivery(provider_claim, provider_observations, resolved_guidance) is None
         )
 
-    if (type(worker_result) is CodingWorkerResult
+    # Coder's report must correspond to the same task, canonical request,
+    # approved scope and exact head; a successful unrelated task proves nothing.
+    if (type(worker_request) is CodingWorkerRequest
+            and type(worker_result) is CodingWorkerResult
+            and worker_request.task_id == subject.task_id
+            and worker_request.repository == subject.repository
+            and worker_request.issue_or_handoff_identity in (
+                f"issue:{subject.pr_number}",
+                *(f"issue:{number}" for number in subject.linked_issue_numbers),
+            )
+            and worker_result.request_id == worker_request.request_id
+            and worker_result.task_id == worker_request.task_id
+            and worker_result.base_sha == worker_request.base_sha
+            and worker_result.workspace_identity == worker_request.workspace_identity
             and worker_result.status is CodingWorkerStatus.COMPLETED
             and worker_result.repository == subject.repository
-            and worker_result.task_id == subject.task_id
             and worker_result.result_sha_or_none == head
             and bool(worker_result.files_changed)
+            and all(any(path == allowed or path.startswith(allowed + "/")
+                        for allowed in worker_request.allowed_paths)
+                    for path in worker_result.files_changed)
             and bool(worker_result.tests_run)
             and bool(worker_result.test_result_ids)
             and not worker_result.scope_violation_paths):
@@ -158,6 +174,7 @@ def review_lesson_application(
             except (TypeError, ValueError, KeyError):
                 valid_receipts = False
                 break
+        # Text correlation alone does not authenticate GitHub author/location.
         flags["use_receipts_correlated"] = valid_receipts
 
     # A successful job, selected lesson, receipt or prompt is NOT independent QA.
@@ -166,7 +183,7 @@ def review_lesson_application(
     if (type(independent_qa) is LessonCheck and independent_qa.passed is True
             and independent_qa.reason == "all-criteria-independently-verified"
             and bool(independent_qa.proofs)
-            and all(type(proof) is not None.__class__
+            and all(type(proof) is CriterionProof
                     and type(proof.lookup) is LookupEvidence
                     and proof.lookup == lookup and proof.lesson in selected
                     and proof.workflow_run_id > 0 and proof.run_attempt > 0
