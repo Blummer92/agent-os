@@ -280,3 +280,34 @@ def test_public_match_trace_respects_case_and_shared_token_bounds(monkeypatch):
     }
     trace.evidence = ((7, ("private", "validator")),)
     assert evidence._public_selection_match(request(), candidate()) is None
+
+
+def test_match_basis_maximum_four_selected_lessons_exact_boundary():
+    """Reject the >4 shape mutation without changing finite production limits."""
+    all_rows = [
+        {"lesson_id": f"LL-{i}",
+         "selection_reason_codes": ["applicability-evidence-text-match"]}
+        for i in range(1, 6)
+    ]
+    readbacks = {row["lesson_id"]: "verified" for row in all_rows}
+    four = {
+        row["lesson_id"]: {"case": 1, "tokens": ["existing", "validator"]}
+        for row in all_rows[:4]
+    }
+    result = {"selected_lessons": all_rows}
+    evidence._validate_match_basis(four, result, readbacks)
+    five = {
+        row["lesson_id"]: {"case": 1, "tokens": ["existing", "validator"]}
+        for row in all_rows
+    }
+    with pytest.raises(ValueError, match="selection match evidence"):
+        evidence._validate_match_basis(five, result, readbacks)
+
+
+def test_match_basis_nonlist_selection_does_not_iterate_untrusted_rows():
+    for malformed in ("a dict", {"lesson_id": LESSON}, None, 17):
+        with pytest.raises(ValueError, match="selection match evidence"):
+            evidence._validate_match_basis(
+                {LESSON: {"case": 1, "tokens": ["existing", "validator"]}},
+                {"selected_lessons": malformed}, {LESSON: "verified"},
+            )
