@@ -60,7 +60,10 @@ def test_binding_adds_no_permission_or_credential_scope():
     if card_switch in env:
         assert env[card_switch] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
         expected.add(card_switch)
-    assert set(env) == expected
+    # The v5 flag is an ordinary repository variable, not a credential.
+    source_switch = "AGENT_OS_CKR6_SOURCE_V5"
+    assert env[source_switch] == "${{ vars.AGENT_OS_CKR6_SOURCE_V5 }}"
+    assert set(env) == expected | {source_switch}
 
 
 def test_zero_read_step_does_not_get_the_token():
