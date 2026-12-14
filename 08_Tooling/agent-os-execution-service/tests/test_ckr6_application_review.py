@@ -411,3 +411,62 @@ def test_untrusted_qa_or_missing_guardrail_proof_cannot_grant_pass():
         report = review_lesson_application(**{**data, "independent_qa": qa})
         assert report.reason == "guardrail-qa-unverified"
         assert report.as_dict()["merge_authorized"] is False
+
+
+def test_smallest_valid_result_comment_id_is_admitted_as_selection_only():
+    data = context()
+    result = review_lesson_application(**{**data, "result_comment_id": 1})
+    assert result.reason == "use-receipts-unverified"
+    assert result.as_dict()["steps"]["selection_verified"] is True
+    assert result.as_dict()["steps"]["use_receipts_correlated"] is False
+
+
+@pytest.mark.parametrize("key,value", [
+    ("request_comment_id", 9001),
+    ("repository", "another/project"),
+    ("issue_number", 9001),
+])
+def test_selection_identity_rejects_single_changed_claim_even_with_consistent_hash(key, value):
+    data = context()
+    altered = {**data["result"], key: value}
+    matching_hash = replace(data["lookup"], result_sha256=sha256_text(canonical_json(altered)))
+    report = review_lesson_application(**{**data, "result": altered, "lookup": matching_hash})
+    assert report.reason == "selection-unverified"
+    assert report.as_dict()["steps"]["selection_verified"] is False
+
+
+def test_uppercase_nonhex_launch_digest_cannot_pass_launch_guard():
+    data = context()
+    launch = {**data["launch_binding"], "launch_context_sha256": "X" * 64}
+    state = review_lesson_application(**{**data, "launch_binding": launch})
+    assert state.reason == "launch-unverified"
+    assert state.as_dict()["steps"]["launch_bound"] is False
+
+
+def test_independently_valid_provider_receipt_for_different_launch_is_not_delivery():
+    data = context()
+    # The provider submission matches the original valid claim, but this
+    # scheduler launch binding points to different (syntactically valid) bytes.
+    launch = {**data["launch_binding"], "launch_context_sha256": "a" * 64}
+    report = review_lesson_application(**{**data, "launch_binding": launch})
+    assert report.reason == "provider-receipt-unverified"
+    assert report.as_dict()["steps"]["launch_bound"] is True
+    assert report.as_dict()["steps"]["provider_received"] is False
+
+
+def test_corrupt_receipt_flag_is_a_literal_false_not_none_or_truthy():
+    data = context()
+    from agent_os_execution_service.lesson_learning_loop import parse_receipt_comment
+    receipt = parse_receipt_comment(data["receipt_comments"]["LL-15"])
+    bad_revision = dict(receipt, source_revision="2020-01-01")
+    examples = (
+        {"LL-15": serialize_receipt_comment(bad_revision)},
+        {"LL-15": None},
+        {"LL-15": ""},
+        {"LL-15": "invalid"},
+        {},
+    )
+    for item in examples:
+        state = review_lesson_application(**{**data, "receipt_comments": item})
+        assert state.reason == "use-receipts-unverified"
+        assert state.as_dict()["steps"]["use_receipts_correlated"] is False
