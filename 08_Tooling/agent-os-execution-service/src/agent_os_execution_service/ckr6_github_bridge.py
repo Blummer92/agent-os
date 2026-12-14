@@ -2297,14 +2297,18 @@ def main() -> int:
                 print("ckr6-card: v5-disabled", file=sys.stderr)
             else:
                 route = resolve_lesson_read_route() if result.get("status") == "sufficient" else None
+                # Preserve the historical build_projection call signature for
+                # default-off v6. Old v4/v5 integrations and existing test
+                # injection seams continue to receive exactly six arguments.
+                combined = (
+                    not source_only
+                    and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                    and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
+                )
                 projection = build_projection(
                     event, envelope, _request(envelope), result,
                     github_reader(args.repository, token), route.execute_read if route else None,
-                    combined_sources=(
-                        not source_only
-                        and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
-                        and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
-                    ),
+                    **({"combined_sources": True} if combined else {}),
                 )
                 if projection is None:
                     print("ckr6-card: projection-no-verified-scope", file=sys.stderr)
