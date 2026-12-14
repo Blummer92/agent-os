@@ -451,7 +451,7 @@ def test_render_legacy_code_anchor_uses_exact_changed_line():
     assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in body
     assert "[Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in body
     assert "/blob/" + "a" * 40 + "/pkg/bridge.py#L44" in body
-    assert "A code match does not prove" in body
+    assert "That matches a reviewed code-structure condition." in body
 
 
 @pytest.mark.parametrize(("event_issue", "envelope"), [
