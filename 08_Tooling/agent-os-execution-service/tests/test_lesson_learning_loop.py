@@ -797,3 +797,14 @@ def test_4334_reference_union_over_budget_remains_manual_review():
         "reason_codes": ["ckr5-reference-budget-exceeded"],
         "lesson_proposal": None,
     }
+
+
+def test_4334_supplied_diagnosis_must_reach_projection_reason_contract():
+    detail = candidate(root_cause_or_diagnosis="Independent source readback was missing")
+    with_cause = loop.capture_lesson_candidate(detail)
+    without_cause = loop.capture_lesson_candidate(candidate())
+    assert with_cause["lesson_proposal"] is not None
+    assert without_cause["lesson_proposal"] is not None
+    assert "root-cause-or-diagnosis-not-supplied" not in with_cause["reason_codes"]
+    assert "root-cause-or-diagnosis-not-supplied" in without_cause["reason_codes"]
+    assert with_cause["lesson_proposal"]["publication_authorized"] is False
