@@ -108,3 +108,12 @@ A later optional LLM can rewrite **only approved public-safe text** for readabil
 **Negative controls:** When any source is missing, stale, malformed, contradictory, or wrong-head, the affected field becomes “not verified” and the remaining independently verified fields stay intact. All public text is derived from allowlisted data. Verify v4/v5 bytes, Notion privacy, exact identity and no auto-merge/flag activation.
 
 The current code does **not** yet query GitHub CI into the v6 card or attach post-invocation delivery/QA receipts. This section is a concrete wiring specification, not a claim that those fields are operational.
+
+
+## 2026-12-14: canonical renderer + exact-head technical CI wiring
+
+- The canonical `_admission_card` remains the sole active lesson-selection/source/code/QA renderer. The separate `ckr6_card_narrative.py` is unused by the production bridge and is a deletion candidate, subject to dependency and compatibility checks.
+- `observe_exact_head_technical_ci` reuses the existing `GitHubRestTransport` readers for allowlisted validation and CKR6 mutation-gate workflow runs and jobs. It checks the exact PR, repository, SHA, run attempt, job attempt and finite outcomes. A missing or inconsistent read is not green.
+- v6 now has a separate technical CI section. It reports actual workflow/run/job links and specific follow-up on failures or incomplete checks. Technical CI does not establish lesson application, guidance delivery, independent QA or merge authority.
+- New `test_ckr6_v6_technical_ci.py` exercises successful observation of a failing job, wrong SHA/PR/repository, wrong attempt, skipped/cancelled/in-progress outcomes, unavailability, forged display text and machine receipt preservation.
+- **Verification pending:** exact-head hosted test run, negative mutation replay, Hypothesis qualification and a real authenticated canary. Historical mutation numbers are not coverage of these new commits. The protected mutation gate must remain enforced. Keep Draft and do not activate v6.
