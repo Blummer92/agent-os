@@ -1,0 +1,248 @@
+# Draft-only advisory evidence. Does not authorize rollout or publication.
+name: CKR6 PR4339 v6 mutation repair QA
+on:
+  push:
+    branches: [qa/ckr6-4339-mutmut-f452950]
+permissions:
+  contents: read
+concurrency:
+  group: ckr6-4339-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  campaign:
+    if: github.repository == 'Blummer92/agent-os' && github.ref == 'refs/heads/qa/ckr6-4339-mutmut-f452950'
+    runs-on: ubuntu-latest
+    timeout-minutes: 46
+    env:
+      EXPECTED_HEAD: ${{ github.sha }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Set disposable workspace paths
+        run: |
+          printf 'SCRATCH=%s\nEVIDENCE=%s\n' "$RUNNER_TEMP/ckr6-phase2" "$RUNNER_TEMP/ckr6-phase2-evidence" >> "$GITHUB_ENV"
+      - name: Install canonical CKR6 dependencies
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --quiet f45295047f9cad539939a6d37c209d0f35782951 HEAD -- \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_card_evidence.py \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_phase2_survivor_regressions.py \
+            tests/test_ckr7_receipt_read_binding.py \
+            .github/workflows/agent-os-ckr6.yml
+          printf '%s\n' "$EXPECTED_HEAD" > "$EVIDENCE/source-sha.txt"
+          python -m pip install "pytest>=8,<10" "mutmut==3.10.0" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python -m pip install --no-deps --only-binary=:all: --require-hashes \
+            -r scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt
+          python --version
+          mutmut --version
+      - name: Run the unfiltered Phase 2 baseline
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$SERVICE/tests/test_ckr6_card_visual.py" \
+            "$SERVICE/tests/test_ckr6_github_bridge.py" \
+            "$SERVICE/tests/test_ckr6_phase2_survivor_regressions.py" \
+            "$SERVICE/tests/test_ckr6_phase2_diagnostic_contracts.py" \
+            "$SERVICE/tests/test_lesson_reader_composition.py" \
+            "tests/test_ckr7_receipt_read_binding.py" > "$EVIDENCE/tests.txt"
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          python -m pytest -q -rs --junitxml="$EVIDENCE/baseline.xml" \
+            "${tests[@]}" | tee "$EVIDENCE/baseline.log"
+      - name: Mirror the tracked tree and validate the isolated baseline
+        run: |
+          set -euo pipefail
+          mkdir -p "$SCRATCH"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$SCRATCH"
+          cd "$SCRATCH"
+          cp -a "$SERVICE/src/agent_os_execution_service" src/
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          evidence = Path(os.environ["EVIDENCE"])
+          tests = (evidence / "tests.txt").read_text().splitlines()
+          package = "src/agent_os_execution_service"
+          # Preserve the canonical conftest, metadata, scripts and fixture layout.
+          extra = sorted(p.name for p in Path(".").iterdir() if p.name != "src")
+          with Path("pyproject.toml").open("a") as conf:
+              conf.write(
+                  '\n[tool.mutmut]\nsource_paths = ["src/"]\n'
+                  f"also_copy = {json.dumps(extra)}\n"
+                  f"only_mutate = {json.dumps([package + '/ckr6_card_evidence.py', package + '/ckr6_github_bridge.py'])}\n"
+                  f"pytest_add_cli_args_test_selection = {json.dumps(tests)}\n"
+                  'pytest_add_cli_args = ["-q", "-p", "ckr6_phase2_import_guard"]\n'
+                  'mutants_dir = "mutants"\n'
+              )
+          Path("src/ckr6_phase2_import_guard.py").write_text(
+              """import os
+          from pathlib import Path
+
+          import pytest
+
+
+          def pytest_sessionstart(session):
+              from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge
+
+              root = Path(os.environ['SCRATCH']) / 'mutants/src/agent_os_execution_service'
+              for module, trampoline in (
+                  (ckr6_card_evidence, 'x__original_notion_link__mutmut_orig'),
+                  (ckr6_github_bridge, 'x__selection_explanation__mutmut_orig'),
+              ):
+                  expected = root / (module.__name__.split('.')[-1] + '.py')
+                  if Path(module.__file__).resolve() != expected or not hasattr(module, trampoline):
+                      raise pytest.UsageError(f'Not running instrumented module: {module.__name__}')
+          """
+          )
+          PY
+          cp pyproject.toml "$EVIDENCE/isolated-pyproject.toml"
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          PYTHONPATH="$SCRATCH/src" python -m pytest -q -rs \
+            --junitxml="$EVIDENCE/isolated-baseline.xml" "${tests[@]}" \
+            | tee "$EVIDENCE/isolated-baseline.log"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          def inventory(name):
+              root = ET.parse(Path(os.environ["EVIDENCE"]) / name)
+              return sorted((t.get("classname"), t.get("name"), t.find("skipped") is not None)
+                            for t in root.iter("testcase"))
+
+          baseline = inventory("baseline.xml")
+          if not any(not skipped for _, _, skipped in baseline):
+              raise SystemExit("No executing baseline tests")
+          if baseline != inventory("isolated-baseline.xml"):
+              raise SystemExit("Isolated test identities or skips differ from baseline")
+          print(f"Baseline and isolated test inventory match: {len(baseline)} cases.")
+          PY
+      - name: Pilot verified Notion URL mutants
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH"
+          timeout --signal=INT --kill-after=20s 6m mutmut run --max-children 2 \
+            'agent_os_execution_service.ckr6_card_evidence.x__original_notion_link__mutmut_*' \
+            > "$EVIDENCE/pilot.log" 2>&1
+          mutmut results --all true > "$EVIDENCE/pilot-results.txt"
+          grep -Eq 'ckr6_card_evidence\.x__original_notion_link__mutmut_[0-9]+: killed$' \
+            "$EVIDENCE/pilot-results.txt"
+          echo "Pilot killed a real URL mutant with both import guards active."
+          grep "ckr6_card_evidence\.x__original_notion_link__mutmut_" "$EVIDENCE/pilot-results.txt" \
+            | sed 's/^.*: //' | sort | uniq -c
+      - name: Expand to source, identity and selection explanation mutants
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH"
+          evidence=agent_os_execution_service.ckr6_card_evidence
+          bridge=agent_os_execution_service.ckr6_github_bridge
+          targets=()
+          for function in _original_notion_link source_projection_diagnostic \
+            seal_source_projection verify_source_projection _validate_source_only \
+            validate_projection build_projection projection_is_current; do
+            targets+=("$evidence.x_${function}__mutmut_*")
+          done
+          for function in _admission_card _card_result_body parse_ckr6_result_comment; do
+            targets+=("$bridge.x_${function}__mutmut_*")
+          done
+          printf '%s\n' "${targets[@]}" \
+            "$evidence.x__original_notion_link__mutmut_*" > "$EVIDENCE/targets.txt"
+          timeout --signal=INT --kill-after=20s 27m mutmut run --max-children 2 \
+            "${targets[@]}" > "$EVIDENCE/campaign.log" 2>&1
+      - name: Report scoped counts and bounded survivor diffs
+        if: always()
+        run: |
+          set -euo pipefail
+          test -d "$SCRATCH/mutants" || exit 0
+          cd "$SCRATCH"
+          mutmut results --all true > "$EVIDENCE/results.txt"
+          mutmut export-cicd-stats
+          if test -f mutants/mutmut-cicd-stats.json; then
+            cp mutants/mutmut-cicd-stats.json "$EVIDENCE/all-generated-stats.json"
+          fi
+          python - <<'PY'
+          from collections import Counter, defaultdict
+          from fnmatch import fnmatchcase
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          out = Path(os.environ["EVIDENCE"])
+          targets = out / "targets.txt"
+          pilot = "agent_os_execution_service.ckr6_card_evidence.x__original_notion_link__mutmut_*"
+          patterns = targets.read_text().splitlines() if targets.exists() else [pilot]
+          groups = defaultdict(Counter)
+          survivors = defaultdict(list)
+          outside = 0
+          for line in (out / "results.txt").read_text().splitlines():
+              name, sep, status = line.strip().partition(": ")
+              if not sep or "__mutmut_" not in name:
+                  continue
+              if not any(fnmatchcase(name, pattern) for pattern in patterns):
+                  outside += 1
+                  continue
+              function = name.split("__mutmut_", 1)[0]
+              groups[function][status] += 1
+              if status in ("survived", "no tests"):
+                  survivors[function].append(name)
+          counts = sum(groups.values(), Counter())
+          report = {"generated_in_scope": sum(counts.values()), "states": dict(counts),
+                    "generated_outside_scope": outside, "by_function": groups}
+          (out / "summary.json").write_text(json.dumps(report, indent=2, sort_keys=True))
+          print("CKR6_PHASE2_STATS", json.dumps(report, sort_keys=True))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+              summary.write(f"### CKR6 PR4339 v6 — {os.environ['EXPECTED_HEAD'][:12]}\n\n")
+              summary.write(
+                  f"Scoped mutants: **{sum(counts.values())}**; "
+                  f"killed: **{counts.get('killed', 0)}**; "
+                  f"survived: **{counts.get('survived', 0)}**; "
+                  f"without tests: **{counts.get('no tests', 0)}**.\n\n"
+              )
+              summary.write(
+                  "This result is advisory only; surviving meaningful mutations "
+                  "and authorization gates remain blockers.\n"
+              )
+          with (out / "survivor-diffs.txt").open("w") as log:
+              for function, names in sorted(survivors.items()):
+                  for name in names:
+                      diff = subprocess.run(["mutmut", "show", name], text=True,
+                                            capture_output=True, check=True, timeout=10)
+                      log.write(f"=== {name} ===\n{diff.stdout[:2500]}\n")
+          if targets.exists():
+              missing = [pattern for pattern in patterns
+                         if pattern.removesuffix("__mutmut_*") not in groups]
+              if missing:
+                  raise SystemExit(f"No mutants generated for: {missing}")
+          PY
+      - name: Upload exact-head advisory evidence
+        id: upload_phase2_evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ckr6-pr4339-v6-mutmut-${{ github.sha }}
+          path: ${{ runner.temp }}/ckr6-phase2-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retry advisory evidence upload on transport failure
+        if: always() && steps.upload_phase2_evidence.outcome == 'failure'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ckr6-pr4339-v6-mutmut-${{ github.sha }}
+          path: ${{ runner.temp }}/ckr6-phase2-evidence/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
