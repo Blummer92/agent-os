@@ -1122,3 +1122,57 @@ def test_negative_duplicate_review_keeps_canonical_fields_and_source_pair():
         "canonical_github_refs", "archived", "root_cause",
     }
     assert records[0]["canonical_github_refs"] == [primary, support]
+
+
+@pytest.mark.parametrize("field", ["What To Do Next Time", "Guardrail"])
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_negative_trusted_guidance_must_respect_exact_1024_char_limit(field, length):
+    """Off-by-one validation must not conceal a real historical duplicate."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(986, title="Guidance boundary history")
+    row["properties"][field] = rich_text_property("G" * length)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if length == 1024:
+        assert (complete, reason) == (True, "catalogue-complete")
+        assert len(records[0]["what_to_do_next_time" if field == "What To Do Next Time" else "guardrail"]) == 1024
+    else:
+        assert (records, complete, reason) == ([], False, "catalogue-row-unusable")
+
+
+def test_negative_trusted_trashed_row_has_finite_reason_not_complete():
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(987, title="Trashed prior lesson")
+    row["in_trash"] = True
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-row-trashed")
+
+
+def test_negative_trusted_duplicate_identity_has_finite_reason_not_complete():
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(988, title="Duplicate identity must be treated as uncertain")
+    assert bind_existing_lesson_catalogue(
+        lambda _: {"results": [row, row], "has_more": False, "next_cursor": None}
+    ).inspect() == ([], False, "catalogue-duplicate-identity")
+
+
+def test_negative_valid_explicit_complete_request_status_not_false_rejected():
+    """Deny incomplete snapshots without incorrectly denying an explicit complete page."""
+    from ckr_v2_fixtures import notion_row
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    post = lambda _url, _headers, _body, _timeout: {
+        "results": [notion_row(989, title="Complete provider history")],
+        "has_more": False, "next_cursor": None,
+        "request_status": {"type": "complete"},
+    }
+    adapter = NotionReadOnlyAdapter(token="offline", http_post_query_data_source=post)
+    reader = build_lesson_read_executor(data_source_id="canonical-source", adapter=adapter)
+    records, complete, reason = bind_existing_lesson_catalogue(reader).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert [record["lesson_id"] for record in records] == ["LL-989"]
