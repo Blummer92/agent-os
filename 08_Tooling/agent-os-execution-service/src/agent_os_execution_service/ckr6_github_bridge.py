@@ -1243,10 +1243,15 @@ def _admission_card(
                 "A code match does not prove the guidance was followed."
             )
         elif v6:
+            verified = (projection or {}).get("readback", {}).get(lesson_id) == "verified"
             next_step = (
                 "Read the verified Notion lesson and compare its guardrail and "
                 "next-time instructions with this PR; no changed-code line has "
                 "been verified for the lesson."
+                if verified else
+                "The Notion source has not been verified for this selection. "
+                "Resolve the source readback before comparing its private "
+                "instructions with this PR; no changed-code line is verified."
             )
         why = _selection_explanation(codes)
         lesson_lines.extend([
@@ -1315,7 +1320,14 @@ def _admission_card(
     )
     if v6 and ids:
         has_code_anchor = any(anchor["lesson"] in ids for anchor in anchors)
+        all_sources_verified = all(
+            (projection or {}).get("readback", {}).get(lesson_id) == "verified"
+            for lesson_id in ids
+        )
         qa_action = (
+            "Resolve unverified selected-lesson source readbacks before "
+            "reviewing private guidance or claiming lesson compliance."
+            if not all_sources_verified else
             "Review the linked changed-code line against the verified lesson "
             "instructions in protected context; obtain independent exact-head "
             "QA before claiming compliance."
