@@ -368,16 +368,18 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
     ):
         raise ValueError("CKR6 source-only evidence is invalid")
     for lesson, status in statuses.items():
-        if type(lesson) is not str or _LESSON.fullmatch(lesson) is None or status not in _SOURCE_STATUS:
+        if (type(lesson) is not str or _LESSON.fullmatch(lesson) is None
+                or type(status) is not str or status not in _SOURCE_STATUS):
             raise ValueError("CKR6 source-only readback status is invalid")
         urls = sources.get(lesson, [])
         if (
-            type(urls) is not list or len(urls) > 3 or len(urls) != len(set(urls))
+            type(urls) is not list or len(urls) > 3
+            or any(type(url) is not str for url in urls)
+            or len(urls) != len(set(urls))
             or any(
-                type(url) is not str or (
-                    _PUBLIC_NOTION.fullmatch(url) is None
-                    and _PUBLIC_SOURCE.fullmatch(url) is None
-                ) for url in urls
+                _PUBLIC_NOTION.fullmatch(url) is None
+                and _PUBLIC_SOURCE.fullmatch(url) is None
+                for url in urls
             )
         ):
             raise ValueError("CKR6 source-only link is invalid")
