@@ -301,10 +301,13 @@ def _public_selection_match(request, candidate) -> dict | None:
             continue
         if not 0 <= case_index < 8 or not 2 <= len(shared) <= 32:
             continue
+        # Reject malformed private trace terms before sorting: mixed-type
+        # values cannot be compared and must not abort the entire selection.
+        if any(type(t) is not str or _MATCH_TOKEN.fullmatch(t) is None
+               for t in shared):
+            continue
         tokens = sorted(set(shared))
-        if (len(tokens) < 2
-                or any(type(t) is not str or _MATCH_TOKEN.fullmatch(t) is None
-                       for t in tokens)):
+        if len(tokens) < 2:
             continue
         # The public words must be present together in one caller-owned hint.
         # Never publish a token derived solely from the private lesson text.
