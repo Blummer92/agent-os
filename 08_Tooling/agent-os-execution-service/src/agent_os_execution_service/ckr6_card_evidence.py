@@ -681,14 +681,19 @@ def build_projection(event, envelope, request, result, github, reader):
             continue
         lessons[item.lesson_id] = lesson
         original = _original_notion_link(rows)
+        # A source-only v5 card may display at most four source-bearing
+        # lessons. Never claim a fifth link is verified when its source
+        # cannot be included: that would contradict the sealed schema and
+        # drop the entire advisory card at postback.
+        source_slot_available = len(projection["sources"]) < _MAX_SOURCE_LESSONS
         if subject is None:
             projection["readback"][item.lesson_id] = (
-                "verified" if original else "url-unavailable"
+                "verified" if original and source_slot_available else "url-unavailable"
             )
         sources = ([original] if original else []) + list(dict.fromkeys(
             url for url in lesson.canonical_github_refs if _PUBLIC_SOURCE.fullmatch(url)
         ))[:2]
-        if sources and len(projection["sources"]) < _MAX_SOURCE_LESSONS:
+        if sources and source_slot_available:
             projection["sources"][item.lesson_id] = sources
 
     # A source-only projection cannot claim code overlap or PR currentness.
