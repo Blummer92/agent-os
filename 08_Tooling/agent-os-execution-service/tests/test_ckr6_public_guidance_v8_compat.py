@@ -132,3 +132,34 @@ def test_public_guidance_approval_allowlist_fails_closed_at_boundaries():
                     digest + "\n!" + digest, "a" * 4097):
         assert evidence.public_guidance_approvals(invalid) == frozenset()
     assert evidence.public_guidance_approvals(" " + digest + " " + digest + " ") == frozenset({digest})
+
+
+def test_v9_parser_rejects_malformed_hidden_receipts_instead_of_trusting_display():
+    import base64
+    import json
+
+    _, _, card = _approved_v9_card()
+    lines = card.split("\n")
+    assert lines[1].startswith("<!-- agent-os-ckr6-card-data:v9 ")
+    prefix = "<!-- agent-os-ckr6-card-data:v9 "
+    suffix = " -->"
+    encoded = lines[1][len(prefix):-len(suffix)]
+    original_json = base64.b64decode(encoded, validate=True).decode("utf-8")
+
+    def with_hidden(encoded_bytes):
+        altered = list(lines)
+        altered[1] = prefix + encoded_bytes + suffix
+        return "\n".join(altered)
+
+    for bad in ("!", encoded + "!", encoded[:-1], ""):
+        with pytest.raises((ValueError, TypeError)):
+            bridge.parse_ckr6_result_comment(with_hidden(bad))
+    payload = json.loads(original_json)
+    for replacement in (
+        json.dumps(payload, indent=2),
+        original_json + " ",
+        original_json.replace('"status":"sufficient"', '"status":"not-needed"'),
+    ):
+        tampered = base64.b64encode(replacement.encode("utf-8")).decode("ascii")
+        with pytest.raises((ValueError, TypeError)):
+            bridge.parse_ckr6_result_comment(with_hidden(tampered))
