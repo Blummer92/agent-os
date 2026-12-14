@@ -712,6 +712,8 @@ def _postback_fixture(monkeypatch, run_payload, receipt=None):
             return run_payload
         if path == "/issues/3418/comments?per_page=100&page=1" and method == "GET":
             return [event["comment"]]
+        if path == "/issues/3824/comments?per_page=100&page=1" and method == "GET":
+            return []
         if path == "/actions/runs/88/rerun" and method == "POST":
             return None
         raise AssertionError(path)
@@ -763,6 +765,63 @@ def test_new_request_for_another_pr_does_not_supersede_target(monkeypatch):
 
     monkeypatch.setattr(r, "api", fake)
     assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
+    assert [entry for entry in calls if entry[0] == "POST"] == [
+        ("POST", "/actions/runs/88/rerun")
+    ]
+
+
+def test_new_pr_thread_request_supersedes_old_issue_postback(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    from copy import deepcopy
+    newer = deepcopy(event["comment"])
+    newer["id"] = event["comment"]["id"] + 1
+    newer["created_at"] = newer["updated_at"] = "2026-11-14T16:00:01Z"
+    newer["body"] = newer["body"].replace('"issue_number":3418', '"issue_number":3824')
+    original = r.api
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/issues/3824/comments?per_page=100&page=1"):
+            calls.append((method, path))
+            return [newer]
+        return original(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    assert r.evaluate(event, "unused", postback_complete=True) == {
+        "disposition": "not-applicable", "reason_code": "request-superseded", "run_ids": [],
+    }
+    assert not any(method == "POST" for method, _ in calls)
+
+
+def test_pr_thread_event_competes_with_linked_issue_request(monkeypatch):
+    from copy import deepcopy
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    newer = deepcopy(event["comment"])
+    newer["id"] = event["comment"]["id"] + 1
+    newer["created_at"] = newer["updated_at"] = "2026-11-14T16:00:01Z"
+    newer["body"] = newer["body"].replace('"issue_number":3418', '"issue_number":3824')
+    pr_event = {
+        **event,
+        "issue": {"number": 3824, "pull_request": {"url": "https://api.github.com/repos/Blummer92/agent-os/pulls/3824"}},
+        "comment": newer,
+    }
+    original = r.api
+
+    def fake(method, path, token):
+        if (method, path) == ("GET", "/issues/3824/comments?per_page=100&page=1"):
+            return [newer]
+        return original(method, path, token)
+
+    monkeypatch.setattr(r, "api", fake)
+    monkeypatch.setattr(r, "_completed_result_for_owner", lambda *_: {
+        "status": "insufficient", "receipt_created_at": "2026-11-14T16:01:00Z",
+    })
+    assert r.evaluate(pr_event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
     assert [entry for entry in calls if entry[0] == "POST"] == [
         ("POST", "/actions/runs/88/rerun")
     ]
