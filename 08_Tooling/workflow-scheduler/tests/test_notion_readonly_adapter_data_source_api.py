@@ -321,3 +321,42 @@ def test_4334_adapter_accepts_exact_absolute_page_limit_without_truncation():
     assert len(result["output"]["results"]) == count
     assert result["output"]["results"] == rows
     assert len(http_post.calls) == 1
+
+
+def test_4334_adapter_oversized_provider_page_keeps_finite_exact_error():
+    oversized = [{"id": str(n)} for n in range(nrao._MAX_RESULTS + 1)]
+    post = FakePost([{"results": oversized, "has_more": False, "next_cursor": None}])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "page_size": 100, "max_pages": 20, "max_results": 2000})
+    )
+    assert result["status"] == "failure"
+    assert result["message"] == (
+        "Notion API returned a malformed response: provider page "
+        "exceeds the maximum result count"
+    )
+    assert "output" not in result
+    assert len(post.calls) == 1
+
+
+def test_4334_adapter_missing_provider_has_more_keeps_exact_safe_message():
+    post = FakePost([{"results": [{"id": "x"}]}])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1"})
+    )
+    assert result == {
+        "status": "failure",
+        "message": "Notion API pagination metadata is malformed: response is missing required field 'has_more'",
+    }
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, "false", []])
+def test_4334_adapter_invalid_provider_has_more_keeps_exact_safe_message(value):
+    post = FakePost([{"results": [{"id": "x"}], "has_more": value, "next_cursor": None}])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1"})
+    )
+    assert result == {
+        "status": "failure",
+        "message": "Notion API pagination metadata is malformed: 'has_more' must be a boolean",
+    }
