@@ -783,3 +783,17 @@ def test_4334_exact_512_char_draft_is_not_reported_over_budget():
     assert proposal["catalog_entry_draft"]["properties"]["What Happened"] == "X" * 512
     assert proposal["catalog_fields_over_limit"] == []
     assert proposal["catalog_ready"] is True
+
+
+def test_4334_reference_union_over_budget_remains_manual_review():
+    """Do not silently normalize a bounded but collectively excessive hint set."""
+    detail = candidate(
+        future_use_hints=[f"future-use-{n}" for n in range(20)],
+        affected_paths=[f"src/module-{n}.py" for n in range(20)],
+    )
+    result = loop.capture_lesson_candidate(detail)
+    assert result == {
+        "status": "manual-review",
+        "reason_codes": ["ckr5-reference-budget-exceeded"],
+        "lesson_proposal": None,
+    }
