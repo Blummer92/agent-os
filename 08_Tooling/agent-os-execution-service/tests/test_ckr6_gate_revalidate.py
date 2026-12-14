@@ -1924,3 +1924,47 @@ def test_negative_pr_thread_event_does_not_require_issue_body_link(monkeypatch):
         "disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [88],
     }
     assert [x for x in calls if x[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
+
+
+# #4344 final material-survivor discriminators: head/linkage reason codes
+# and the fetched run's exact identifier (not merely its integer type).
+
+def test_negative_pr_head_mismatch_reports_exact_safe_reason(monkeypatch):
+    event = _event_for({
+        "operation": "issue-start", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+    })
+    def fake(method, path, token):
+        assert (method, path) == ("GET", "/pulls/3824")
+        return pr(3824, sha="b" * 40, body="Part of #3418")
+    monkeypatch.setattr(r, "api", fake)
+    with pytest.raises(r.RevalidationBlocked, match="^target-head-mismatch$"):
+        r.evaluate(event, "token")
+
+
+@pytest.mark.parametrize("body", [
+    "No issue link present",
+    "Part of #9999",
+    "Part of #3418\nPart of #9999",
+])
+def test_negative_unlinked_or_ambiguous_issue_reports_exact_safe_reason(monkeypatch, body):
+    event = _event_for({
+        "operation": "issue-start", "repository": REPO, "issue_number": 3418,
+        "task_reference": "PR #3824 exact head " + SHA,
+    })
+    def fake(method, path, token):
+        assert (method, path) == ("GET", "/pulls/3824")
+        return pr(3824, body=body)
+    monkeypatch.setattr(r, "api", fake)
+    with pytest.raises(r.RevalidationBlocked, match="^pr-linkage-unverified$"):
+        r.evaluate(event, "token")
+
+
+def test_negative_poll_run_id_mismatch_must_not_rerun_even_with_int_id(monkeypatch):
+    event, calls = _postback_fixture(monkeypatch, {
+        "id": 89, "status": "completed", "conclusion": "failure", "run_attempt": 1,
+        "run_started_at": "2026-11-14T15:50:00Z",
+    })
+    with pytest.raises(r.RevalidationBlocked, match="^gate-run-invalid$"):
+        r.evaluate(event, "unused", postback_complete=True)
+    assert not any(method == "POST" for method, _ in calls)
