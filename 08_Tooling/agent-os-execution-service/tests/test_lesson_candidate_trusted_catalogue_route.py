@@ -714,3 +714,33 @@ def test_4334_rejected_learning_route_never_grants_hypothesis_admission(monkeypa
     assert result["notion_read_performed"] is False
     assert result["substantial_hypothesis_admissible"] is False
     assert result["mutation_admissible"] is False
+
+
+def test_4334_oversized_review_draft_must_not_read_trusted_notion(monkeypatch):
+    """A complete provider read must never be attempted for an unpublishable draft."""
+    provider_calls = []
+    def forbidden(_query):
+        provider_calls.append("unexpected")
+        raise AssertionError("oversized review draft must not read Notion")
+    result = simulate(monkeypatch, forbidden, what_happened="B" * 650)
+    assert result["status"] == "reusable-new"
+    assert result["notion_read_performed"] is False
+    assert not provider_calls
+    assert result["lesson_proposal"]["catalog_ready"] is False
+    assert "What Happened" in result["lesson_proposal"]["catalog_fields_over_limit"]
+    assert result["lesson_proposal"]["publication_review"]["publication_authorized"] is False
+    nonauthorizing(result)
+
+
+def test_4334_nonreusable_candidate_never_reads_trusted_notion(monkeypatch):
+    """No duplicate-review read or publication gate for a non-reusable signal."""
+    calls = []
+    def forbidden(_query):
+        calls.append("unexpected")
+        raise AssertionError("irrelevant candidate may not read catalogue")
+    result = simulate(monkeypatch, forbidden, signal="ordinary-pass")
+    assert result["status"] == "non-reusable"
+    assert result["lesson_proposal"] is None
+    assert result["notion_read_performed"] is False
+    assert result["substantial_hypothesis_admissible"] is False
+    assert not calls
