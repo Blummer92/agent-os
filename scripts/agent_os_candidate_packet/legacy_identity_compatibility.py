@@ -85,7 +85,12 @@ _UNPROVABLE_REASON = "candidate-legacy-compatibility-unprovable"
 _DRIFT_REASON = "candidate-provenance-drift"
 
 _STRICT_IDENTITY_NAMES = ("source", "issueplan", "repository-evidence")
-"""Identities unaffected by the #3413 composition change; always strict."""
+"""Composition-independent identities; repository timestamp refresh needs proof."""
+
+_APPROVAL_PROJECTION_IDENTITY_NAMES = frozenset(
+    ("source", "issueplan", "planning-handoff", "repository-evidence", "proposal")
+)
+"""Exact five-field subset emitted by production approval state consumers."""
 
 _LEGACY_IDENTITY_NAMES = ("planning-handoff", "proposal", "approval-candidate")
 """Identities affected by the #3413 composition change; legacy-eligible."""
@@ -222,8 +227,11 @@ def _verified_timestamp_only_refresh(
 
     The original packet's evaluated_at is only a candidate historical time,
     not an independent authority. Replaying the *whole* original evidence
-    must reproduce its immutable repository, proposal and approval IDs;
-    separate historical timestamps that cannot be proven stay blocked.
+    must reproduce its immutable repository, proposal and approval IDs.
+    Production consumers may omit a current approval-candidate projection
+    only if the exact five-field current stage map independently rebuilds
+    the approval candidate from authenticated context; other missing
+    evidence or unproven historical timestamps stay blocked.
     """
     if (
         candidate_context is None
@@ -276,9 +284,21 @@ def _verified_timestamp_only_refresh(
             return False
         original_id = f"{original.approval_id}@{original.approval_revision}"
         refreshed_id = f"{refreshed.approval_id}@{refreshed.approval_revision}"
+        # Production handoff/state consumers project five current stage IDs
+        # and never provide approval-candidate. Recompute it rather than
+        # accepting an absent identity without proof. An incomplete or
+        # unexpectedly extended projection must still fail closed.
+        current_candidate = current_identities.get("approval-candidate")
+        current_is_proven_projection = (
+            current_candidate is None
+            and set(current_identities) == _APPROVAL_PROJECTION_IDENTITY_NAMES
+        )
         return (
             expected_identities.get("approval-candidate") == original_id
-            and current_identities.get("approval-candidate") == refreshed_id
+            and (
+                current_candidate == refreshed_id
+                or current_is_proven_projection
+            )
         )
     except (TypeError, ValueError, AttributeError):
         return False

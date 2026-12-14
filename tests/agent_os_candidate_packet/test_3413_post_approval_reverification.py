@@ -510,7 +510,7 @@ def test_timestamp_refresh_rejects_changed_repository_or_stages() -> None:
 
 @pytest.mark.parametrize("absent", [
     "source", "issueplan", "planning-handoff", "repository-evidence",
-    "proposal", "approval-candidate",
+    "proposal",
 ])
 def test_timestamp_refresh_missing_stage_identity_fails_closed(absent) -> None:
     first, rebuilt, observation, when = _timestamp_refresh_case()
@@ -543,3 +543,86 @@ def test_timestamp_refresh_requires_candidate_context_and_current_time() -> None
             observed_at=checked_at,
         )
         assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+def test_timestamp_refresh_accepts_recomputed_five_field_production_projection() -> None:
+    """Actual production handoff/state consumers omit current approval-candidate."""
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    current = dict(rebuilt.packet.stage_identities)
+    current.pop("approval-candidate")
+    assert set(current) == {
+        "source", "issueplan", "planning-handoff", "repository-evidence", "proposal"
+    }
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.VERIFIED
+    assert verdict.reason_codes == ("candidate-repository-timestamp-refresh-proven",)
+
+
+def test_timestamp_refresh_projection_missing_approval_cannot_add_extra_fields() -> None:
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    current = dict(rebuilt.packet.stage_identities)
+    current.pop("approval-candidate")
+    current["approval-decision"] = "unverified-extra-stage"
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+@pytest.mark.parametrize("context_field,altered", [
+    ("authorizer_id", "different-preparer"),
+    ("decision_id", "different-decision"),
+    ("decision_at", "2026-10-07T00:00:00Z"),
+    ("expires_at", "2026-10-08T00:08:00Z"),
+])
+def test_timestamp_refresh_projection_rejects_changed_approval_context(
+    context_field, altered
+) -> None:
+    from dataclasses import replace
+
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    current = dict(rebuilt.packet.stage_identities)
+    current.pop("approval-candidate")
+    context = replace(_candidate_context(), **{context_field: altered})
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=context,
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+def test_timestamp_refresh_projection_rejects_missing_approved_candidate() -> None:
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    expected = dict(first.packet.stage_identities)
+    expected.pop("approval-candidate")
+    current = dict(rebuilt.packet.stage_identities)
+    current.pop("approval-candidate")
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=expected,
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
