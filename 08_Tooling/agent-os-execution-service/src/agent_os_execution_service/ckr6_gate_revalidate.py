@@ -35,6 +35,7 @@ from .ckr6_mutation_gate import (
     _HEAD_REFERENCE_RE as SHA_REFERENCE,
     _PR_TARGET_RE as PR_REFERENCE,
     _linked_issue_from_pr_body,
+    _pr_parent_issue,
     _trusted_boundary_requests,
     _request_applies_to_pr,
 )
@@ -314,11 +315,9 @@ def _request_is_still_latest(event, token, pr):
     number = pr["number"]
     request_thread = event["issue"]["number"]
     try:
-        parent = _linked_issue_from_pr_body(pr.get("body"))
+        parent = _pr_parent_issue(pr, number)
     except (TypeError, ValueError):
-        if request_thread != number:
-            raise RevalidationBlocked("pr-linkage-unverified") from None
-        parent = None
+        raise RevalidationBlocked("pr-linkage-unverified") from None
 
     if parent is not None and request_thread not in (parent, number):
         raise RevalidationBlocked("pr-linkage-unverified")
@@ -374,8 +373,8 @@ def _verify_current_target(pr, token, *, number, sha, issue):
     if current_head.get("sha") != sha or current_head.get("ref") != previous_head.get("ref"):
         raise RevalidationBlocked("target-head-mismatch")
     try:
-        previous_parent = _linked_issue_from_pr_body(pr.get("body"))
-        current_parent = _linked_issue_from_pr_body(current.get("body"))
+        previous_parent = _pr_parent_issue(pr, number)
+        current_parent = _pr_parent_issue(current, number)
     except (TypeError, ValueError):
         raise RevalidationBlocked("pr-linkage-unverified") from None
     if previous_parent != current_parent or (issue != number and current_parent != issue):
