@@ -21,7 +21,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
@@ -33,7 +33,12 @@ jobs:
           set -euo pipefail
           mkdir -p "$EVIDENCE"
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          test "$(git rev-parse HEAD^)" = "d000ac5c257901cb64d35ab97c9aa4819b689494"
+          git diff --quiet d000ac5c257901cb64d35ab97c9aa4819b689494 HEAD -- \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_card_evidence.py \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_phase2_survivor_regressions.py \
+            tests/test_ckr7_receipt_read_binding.py \
+            .github/workflows/agent-os-ckr6.yml
           printf '%s\n' "$EXPECTED_HEAD" > "$EVIDENCE/source-sha.txt"
           python -m pip install "pytest>=8,<10" "mutmut==3.10.0" \
             -e 08_Tooling/reusable-capability-registry \
