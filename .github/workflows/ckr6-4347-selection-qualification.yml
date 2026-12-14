@@ -305,9 +305,9 @@ jobs:
               "        if f not in [root / (module.__name__.split('.')[-1] + '.py') for root in expected]:\n"
               "            raise RuntimeError('Unexpected source imported by replay: ' + str(f))\n"
           )
-          test = (
-              os.environ["SERVICE"] + "/tests/test_ckr6_v6_selection_evidence.py"
-          )
+          tests = (evidence / "tests.txt").read_text().splitlines()
+          if not tests:
+              raise SystemExit("Direct replay has no canonical regression tests")
           env = dict(os.environ)
           env["PYTHONPATH"] = str(Path.cwd() / "src")
           env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -343,7 +343,7 @@ jobs:
                   replay_env = {**env, "MUTANT_UNDER_TEST": name}
                   test_result = subprocess.run(
                       ["python", "-B", "-m", "pytest", "-q", "-s", "-x",
-                       "-p", "ckr6_4347_replay_import_probe", test],
+                       "-p", "ckr6_4347_replay_import_probe", *tests],
                       capture_output=True, text=True, env=replay_env,
                       timeout=100, check=False,
                   )
