@@ -12,6 +12,8 @@ from hashlib import sha1, sha256
 from urllib.parse import quote
 
 from agent_memory_context_manager.coding_knowledge_selection import (
+    _APPLICABILITY_REASON,
+    _applicability_tokens,
     _definition_case_satisfied,
     _parse_definition_case,
     evaluate_applicability,
@@ -24,6 +26,14 @@ from .lesson_reader_composition import (
     LessonReadUnavailableError, bind_selected_lesson_row_reader, validate_selected_lesson_rows,
 )
 
+# Only public diagnostic vocabulary can cross from the selection trace.
+# A match is the intersection with the public request, not copied lesson text.
+_PUBLIC_MATCH_TERMS = frozenset({
+    "artifact", "authenticity", "baseline", "bounded", "catalogue", "completeness",
+    "cursor", "digest", "evidence", "github", "identity", "notion", "pagination",
+    "provenance", "receipt", "retry", "revision", "timeout", "validation",
+})
+_MAX_MATCH_TERMS = 6
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
 _PUBLIC_PATH = re.compile(r"[A-Za-z0-9_./-]{1,240}\.py")
@@ -355,7 +365,7 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
         raise ValueError("CKR6 source evidence signer is unavailable")
     source_keys = {"issue", "request", "sources", "readback"}
     pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
-    if type(projection) is not dict or set(projection) not in (
+    if type(projection) is not dict or set(projection) - {"matches"} not in (
         source_keys, pr_keys, pr_keys | {"issue_scope"},
     ):
         raise ValueError("CKR6 source evidence cannot be sealed")
@@ -435,6 +445,47 @@ def _validate_source_only(
     return value
 
 
+def public_selection_matches(
+    request, evaluated: Mapping[str, tuple[tuple[str, ...], ...]], payload: Mapping[str, object],
+) -> dict[str, list[str]]:
+    """Project only safe terms the original selection matched in public hints."""
+    public_terms = _PUBLIC_MATCH_TERMS.intersection(
+        token for hint in request.capability_keywords for token in _applicability_tokens(hint)
+    )
+    matches = {}
+    for row in payload.get("selected_lessons", ()):
+        if _APPLICABILITY_REASON not in row["selection_reason_codes"]:
+            continue
+        lesson = row["lesson_id"]
+        # A pair must come from one original case/hint match, not two
+        # independently insufficient fragments after public filtering.
+        strongest = max(
+            (sorted(public_terms.intersection(case)) for case in evaluated.get(lesson, ())),
+            key=lambda terms: (len(terms), terms),
+            default=[],
+        )
+        terms = strongest[:_MAX_MATCH_TERMS]
+        if len(terms) >= 2:
+            matches[lesson] = terms
+    return matches
+
+
+def _validate_selection_matches(value: dict, payload: Mapping[str, object]) -> None:
+    matches = value["matches"]
+    eligible = {
+        row["lesson_id"] for row in payload["selected_lessons"]
+        if isinstance(row.get("selection_reason_codes"), list)
+        and _APPLICABILITY_REASON in row["selection_reason_codes"]
+    }
+    if type(matches) is not dict or not set(matches).issubset(eligible):
+        raise ValueError("CKR6 match evidence lacks a selected applicability reason")
+    for terms in matches.values():
+        if (type(terms) is not list or not 2 <= len(terms) <= _MAX_MATCH_TERMS
+                or any(type(term) is not str or term not in _PUBLIC_MATCH_TERMS for term in terms)
+                or sorted(set(terms)) != terms):
+            raise ValueError("CKR6 match evidence terms are invalid")
+
+
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
     # v5 source-only and v6 exact-PR + source evidence are separately
@@ -445,18 +496,20 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         "issue", "request", "sources", "readback", "result_sha256", "producer_mac",
     }:
         return _validate_source_only(value, payload)
-    if type(value) is dict and set(value) in (
+    if type(value) is dict and set(value) - {"matches"} in (
         pr_keys | proof, pr_keys | proof | {"issue_scope"},
     ):
         # Both contracts must pass independently. The PR scope is bound to
         # the exact head and issue by the v4 validator; the v5 source contract
         # binds every selected lesson to one status and a signed result.
-        legacy = {key: item for key, item in value.items() if key not in proof}
+        legacy = {key: item for key, item in value.items() if key not in proof and key != "matches"}
         validate_projection(legacy, payload)
         source = {key: value[key] for key in (
             "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
         )}
         _validate_source_only(source, payload, expected_issue=value["issue"])
+        if "matches" in value:
+            _validate_selection_matches(value, payload)
         return value
     if (
         type(value) is not dict
