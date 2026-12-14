@@ -173,6 +173,11 @@ def _original_notion_link_status(rows: object) -> tuple[str | None, str]:
     if len(rows) != 1 or not isinstance(rows[0], Mapping) or rows[0].get("object") != "page":
         return None, "row-nonunique"
     row = rows[0]
+    # Reuse the active-page boundary of the canonical Notion link validator.
+    # An archived, trashed or malformed state cannot establish a live source.
+    if (row.get("archived", False) is not False
+            or row.get("in_trash", False) is not False):
+        return None, "selection-row-unverified"
     page_id, url = row.get("id"), row.get("url")
     if type(page_id) is not str or _NOTION_PAGE_ID.fullmatch(page_id) is None:
         return None, "page-id-unavailable"
