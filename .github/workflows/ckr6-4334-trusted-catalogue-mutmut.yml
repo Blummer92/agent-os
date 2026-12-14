@@ -1,4 +1,4 @@
-name: CKR6 4334 trusted-catalogue mutmut
+name: CKR6 4334 full-suite mutation replay
 on:
   push:
     branches: [qa/4334-mutmut-c7aa1bb]
@@ -9,12 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 44
     env:
-      PIN: 43b42dde703abd7f57beac387d0f0954b1863436
+      PIN: ce7139447005b02cbbb63d65a581449923ef08d1
       SVC: 08_Tooling/agent-os-execution-service
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 43b42dde703abd7f57beac387d0f0954b1863436
+          ref: ce7139447005b02cbbb63d65a581449923ef08d1
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -117,6 +117,7 @@ jobs:
           agent_os_execution_service.lesson_learning_loop.x_capture_lesson_candidate__mutmut_*
           agent_os_execution_service.ckr6_github_bridge.x__execute_learning__mutmut_*
           workflow_scheduler.adapters.notion_readonly_adapter.*collect_post_pages*__mutmut_*
+          workflow_scheduler.adapters.notion_readonly_adapter.*action_query_data_source*__mutmut_*
           EOF
           mapfile -t targets < "$E/targets.txt"
           timeout --signal=INT --kill-after=20s 31m mutmut run --max-children 2 "${targets[@]}" > "$E/campaign.log" 2>&1
@@ -146,7 +147,7 @@ jobs:
             groups[name.split('__mutmut_')[0]][state]+=1
             if state in ('survived','no tests'): survivors.append(name)
           stats=sum(groups.values(),Counter())
-          report={'pr':4334,'source_head':'43b42dde703abd7f57beac387d0f0954b1863436','scoped':sum(stats.values()),
+          report={'pr':4334,'source_head':'ce7139447005b02cbbb63d65a581449923ef08d1','scoped':sum(stats.values()),
                   'states':dict(stats),'by_function':{k:dict(v) for k,v in groups.items()}}
           (e/'summary.json').write_text(json.dumps(report,indent=2,sort_keys=True))
           print('CKR6_4334_MUTMUT',json.dumps(report,sort_keys=True))
