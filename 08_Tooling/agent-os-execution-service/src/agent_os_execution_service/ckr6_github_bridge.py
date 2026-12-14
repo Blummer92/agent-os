@@ -2226,7 +2226,12 @@ def main() -> int:
                         if not (
                             os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
                             and verify_source_projection(projection, trusted_payload, token)
-                            and ("pr" in projection or source_only_allowed(event, envelope))
+                            and (
+                                (os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
+                                 and "pr" in projection)
+                                or ("pr" not in projection
+                                    and source_only_allowed(event, envelope))
+                            )
                         ):
                             raise ValueError("CKR6 selected-source producer proof invalid")
                     if projection_is_current(event, envelope, projection, github):
@@ -2296,7 +2301,9 @@ def main() -> int:
                     event, envelope, _request(envelope), result,
                     github_reader(args.repository, token), route.execute_read if route else None,
                     combined_sources=(
-                        not source_only and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                        not source_only
+                        and os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                        and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
                     ),
                 )
                 if projection is None:
