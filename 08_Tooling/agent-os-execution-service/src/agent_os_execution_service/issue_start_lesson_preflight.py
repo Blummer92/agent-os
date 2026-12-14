@@ -184,7 +184,7 @@ def activate_issue_start_lesson_preflight(
     structural_findings: tuple[StructuralFinding, ...] = (),
     execute_read: ReadExecutor | None = None,
     include_guidance_digest: bool = False,
-    card_match_sink: dict[str, tuple[str, ...]] | None = None,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     """Resolve CKR6 before the first substantial Agent OS hypothesis.
 
@@ -248,9 +248,9 @@ def activate_issue_start_lesson_preflight(
             and result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT):
         selected_ids = set(result.selected_lesson_ids)
         card_match_sink.update(
-            (item.candidate.knowledge_id, item.matched_task_tokens)
+            (item.candidate.knowledge_id, item.matched_task_cases)
             for item in result.selection.selected
-            if item.candidate.knowledge_id in selected_ids and item.matched_task_tokens
+            if item.candidate.knowledge_id in selected_ids and item.matched_task_cases
         )
     admissible = result.lesson_retrieval_status in _ADMISSIBLE
     # PR-1 (observational): HOW the lessons were chosen, never whether they are

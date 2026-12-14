@@ -89,9 +89,12 @@ def test_mixed_reasons_and_missing_traces_preserve_other_lesson_matches():
         "status": "sufficient", "selected_lesson_ids": ["LL-51", "LL-52", "LL-53"],
         "selected_lessons": rows,
     }
-    evaluated = {"LL-51": ("cursor", "pagination"), "LL-53": ("receipt", "authenticity")}
+    evaluated = {
+        "LL-51": (("cursor", "pagination"),),
+        "LL-53": (("cursor", "internalword"), ("receipt", "authenticity")),
+    }
     assert evidence.public_selection_matches(request, evaluated, {}) == {}
-    assert evidence.public_selection_matches(request, {"LL-53": ("receipt",)}, payload) == {}
+    assert evidence.public_selection_matches(request, {"LL-53": (("receipt",),)}, payload) == {}
     matches = evidence.public_selection_matches(request, evaluated, payload)
     assert matches == {"LL-53": ["authenticity", "receipt"]}
     bound = {**payload, "request_comment_id": 777}
@@ -132,3 +135,46 @@ def test_legacy_reason_does_not_export_a_trace(monkeypatch):
     assert receipt["selected_lesson_ids"] == ["LL-53"]
     assert receipt["selected_lessons"][0]["selection_reason_codes"] == ["ecosystem-capability-match"]
     assert trace == {}
+
+
+def test_v7_does_not_combine_partial_public_matches_from_different_cases(monkeypatch):
+    row = notion_row(53, title="Catalogue validation")
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [{"type": "text", "text": {"content": (
+            "pagination internalword\nreceipt privateword"
+        )}}],
+    }
+
+    def read(_query):
+        return {"results": [deepcopy(row)], "has_more": False, "next_cursor": None}
+
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: SimpleNamespace(execute_read=read))
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": "Blummer92/agent-os",
+        "issue_number": 4190, "task_reference": "Review PR #4308 at " + "a" * 40,
+        "specialized_knowledge_required": True,
+        "capability_keywords": ["pagination internalword", "receipt privateword"],
+    })
+    trace = {}
+    result = bridge.execute_envelope(envelope, retrieval_required=True, card_match_sink=trace)
+    assert result == bridge.execute_envelope(envelope, retrieval_required=True)
+    assert result["status"] == "sufficient"
+    assert result["selected_lesson_ids"] == ["LL-53"]
+    assert result["selected_lessons"][0]["selection_reason_codes"] == [
+        "applicability-evidence-text-match",
+    ]
+    matches = evidence.public_selection_matches(bridge._request(envelope), trace, result)
+    assert matches == {}, matches
+    bound = {**result, "request_comment_id": 777}
+    projection = evidence.seal_source_projection({
+        "pr": 4308, "issue": 4190, "head": "a" * 40, "base": "b" * 40,
+        "request": 777, "anchors": [], "sources": {}, "matches": matches,
+        "readback": {"LL-53": "url-unavailable"},
+    }, bound, "test-signer")
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True, card_projection=projection,
+    )
+    assert "specific public match details were not verified" in card
+    assert "matched public task signals:" not in card
+    assert bridge.parse_ckr6_result_comment(card) == bound

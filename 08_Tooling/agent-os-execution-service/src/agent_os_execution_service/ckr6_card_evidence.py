@@ -446,7 +446,7 @@ def _validate_source_only(
 
 
 def public_selection_matches(
-    request, evaluated: Mapping[str, tuple[str, ...]], payload: Mapping[str, object],
+    request, evaluated: Mapping[str, tuple[tuple[str, ...], ...]], payload: Mapping[str, object],
 ) -> dict[str, list[str]]:
     """Project only safe terms the original selection matched in public hints."""
     public_terms = _PUBLIC_MATCH_TERMS.intersection(
@@ -457,7 +457,14 @@ def public_selection_matches(
         if _APPLICABILITY_REASON not in row["selection_reason_codes"]:
             continue
         lesson = row["lesson_id"]
-        terms = sorted(public_terms.intersection(evaluated.get(lesson, ())))[:_MAX_MATCH_TERMS]
+        # A pair must come from one original case/hint match, not two
+        # independently insufficient fragments after public filtering.
+        strongest = max(
+            (sorted(public_terms.intersection(case)) for case in evaluated.get(lesson, ())),
+            key=lambda terms: (len(terms), terms),
+            default=[],
+        )
+        terms = strongest[:_MAX_MATCH_TERMS]
         if len(terms) >= 2:
             matches[lesson] = terms
     return matches

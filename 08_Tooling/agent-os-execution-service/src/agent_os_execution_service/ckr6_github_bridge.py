@@ -692,7 +692,7 @@ def execute_envelope(
     *,
     retrieval_required: bool,
     diagnostics_sink: list[dict[str, object]] | None = None,
-    card_match_sink: dict[str, tuple[str, ...]] | None = None,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
@@ -732,7 +732,7 @@ def _execute_with_read_route(
     retrieval_required: bool,
     route: LessonReadRouteResolution | None,
     diagnostics_sink: list[dict[str, object]] | None = None,
-    card_match_sink: dict[str, tuple[str, ...]] | None = None,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):

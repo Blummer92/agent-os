@@ -236,7 +236,7 @@ class SelectedKnowledge:
     candidate: CodingKnowledgeCandidate
     reason_codes: tuple[str, ...]
     # Presentation only, kept out of the stable selection serialization.
-    matched_task_tokens: tuple[str, ...] = field(default=(), compare=False, repr=False)
+    matched_task_cases: tuple[tuple[str, ...], ...] = field(default=(), compare=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         candidate = self.candidate
@@ -489,8 +489,8 @@ def _select_coding_knowledge(
     ranked = []
     match_tokens = {}
     for candidate in deduped:
-        evidence: list[str] = []
-        bucket, reasons = _match_candidate(request, candidate, matched_task_tokens=evidence)
+        evidence: list[tuple[str, ...]] = []
+        bucket, reasons = _match_candidate(request, candidate, matched_task_cases=evidence)
         if bucket:
             ranked.append((bucket, candidate, reasons))
             if _APPLICABILITY_REASON in reasons:
@@ -1225,7 +1225,7 @@ def _match_candidate(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
     *,
-    matched_task_tokens: list[str] | None = None,
+    matched_task_cases: list[tuple[str, ...]] | None = None,
 ) -> tuple[int, tuple[str, ...]]:
     # Structured applicability is authoritative for its own lesson: a fired
     # exclusion or contradicted guidance returns no match, and unsatisfied
@@ -1237,12 +1237,13 @@ def _match_candidate(
         applicability = evaluate_applicability(request, candidate)
         if not applicability.matched:
             return 0, applicability.reason_codes
-        if matched_task_tokens is not None:
+        if matched_task_cases is not None:
             for index, tokens in applicability.evidence:
                 if _applicability_case_kind(candidate.applicability_cases[index]) == "positive":
                     # Positive evidence contains only task/lesson token intersections;
                     # definition and path cases can carry private original strings.
-                    matched_task_tokens.extend(tokens)
+                    # Keep cases separate so publication cannot pool partial matches.
+                    matched_task_cases.append(tokens)
         fallback = (2, (_APPLICABILITY_REASON,))
         if any(
             _applicability_case_kind(candidate.applicability_cases[index])
