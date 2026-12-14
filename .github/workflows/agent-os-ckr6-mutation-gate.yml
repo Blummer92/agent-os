@@ -119,7 +119,7 @@ jobs:
         # existing application review over the same read-only token and
         # permissions, prints a bounded JSON record and a step-summary table
         # (no lesson text), always exits 0 and cannot change the job result.
-        if: ${{ always() && steps.exact_file.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.exact_file.outcome == 'success' }}
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}

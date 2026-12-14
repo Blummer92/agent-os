@@ -127,7 +127,7 @@ def test_receipt_for_other_result_comment_does_not_bind():
     assert row(record)["review"] == "receipt-invalid"
 
 
-def test_production_result_without_guidance_digest_is_reported_not_reviewed():
+def test_result_without_guidance_digest_is_reported_not_reviewed():
     record, _ = observe(thread(_result(issue_number=PR), [receipt()]))
     assert record["admission"] == "admitted"
     assert record["selection_refusal"] == "selection-lacks-guidance-digest"
@@ -166,7 +166,8 @@ def test_summary_is_bounded_and_labels_observation():
     record, _ = observe(thread(digest_result(), [receipt()]))
     text = observation.render_summary(record)
     assert observation.NOTICE in text
-    assert "| `LL-87` | `2026-08-24 13:45:32Z` | not-observed | receipt-bound | not-material (not-relevant-to-task) | not-verified |" in text
+    assert ("| `LL-87` | `2026-08-24 13:45:32Z` | `not-observed` | `receipt-bound` | "
+            "`not-material (not-relevant-to-task)` | `not-verified` |") in text
     assert DECISION not in text
 
 
@@ -208,7 +209,7 @@ def test_workflow_step_is_read_only_non_blocking_and_after_the_gate():
     assert names.index("Evaluate CKR6 mutation boundary") == len(names) - 2
     assert step["name"] == "Observe CKR6 lesson lifecycle (read-only, non-blocking)"
     assert step["continue-on-error"] is True
-    assert step["if"] == "${{ always() && steps.exact_file.outcome == 'success' }}"
+    assert step["if"] == "${{ !cancelled() && steps.exact_file.outcome == 'success' }}"
     assert set(step["env"]) == {"GITHUB_TOKEN", "EXACT_FILE_ROUTE", "ROUTE_PR"}
     assert "python -m agent_os_execution_service.ckr6_application_observation" in step["run"]
     assert "AGENT_OS_CKR6_AUTONOMY" not in step["run"]
@@ -244,3 +245,45 @@ def test_pr_thread_route_binds_without_a_linked_issue():
     )
     assert record["admission"] == "admitted"
     assert row(record)["disposition"] == "not-material"
+
+
+def test_summary_cells_cannot_inject_rows_or_markup():
+    record, _ = observe(thread(digest_result(), [receipt()]))
+    record["review"]["lessons"][0]["source_revision"] = (
+        "x` | provider-received | receipt-bound | applied-claimed | criterion-verified |\n\n"
+        "## Injected ![p](https://example.invalid/p.png)")
+    text = observation.render_summary(record)
+    table = [line for line in text.splitlines() if line.startswith("|")]
+    assert len(table) == 3
+    assert "\n## Injected" not in text
+    assert table[2].count("|") == 7
+    assert table[2].count("`") == 12
+
+
+def _event(tmp_path, *, draft=True, body=f"Part of #{ISSUE}"):
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {
+        "number": PR, "draft": draft, "body": body,
+        "head": {"sha": HEAD_SHA, "ref": HEAD_BRANCH, "repo": {"full_name": REPOSITORY}},
+    }}))
+    return str(event)
+
+
+def test_pr_thread_override_requires_the_gate_preconditions(tmp_path, capsys):
+    reader = CountingReader({PR: thread(digest_result(), [receipt()])})
+    for draft, body in ((False, ""), (True, f"Part of #{ISSUE}")):
+        assert observation.main(["--event", _event(tmp_path, draft=draft, body=body),
+                                 "--repository", REPOSITORY, "--issue-number", str(PR)],
+                                env={}, reader=reader) == 0
+        assert json.loads(capsys.readouterr().out) == {"observation_only": True, "error": "ValueError"}
+    assert reader.reads == []
+
+
+def test_cli_argument_and_summary_failures_still_exit_zero(tmp_path, capsys):
+    assert observation.main(["--event", "e", "--repository", REPOSITORY, "--issue-number", "x"],
+                            env={}) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {
+        "observation_only": True, "error": "ArgumentError"}
+    reader = CountingReader({ISSUE: [], PR: thread(digest_result(), [receipt()])})
+    assert observation.main(["--event", _event(tmp_path), "--repository", REPOSITORY],
+                            env={"GITHUB_STEP_SUMMARY": str(tmp_path)}, reader=reader) == 0

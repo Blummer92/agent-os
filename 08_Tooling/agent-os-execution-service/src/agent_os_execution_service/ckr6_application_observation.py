@@ -158,22 +158,28 @@ def observe_pull_request(
     return record
 
 
+def _cell(value: object) -> str:
+    """One inert inline-code table cell: result text can never add rows or markup."""
+    text = " ".join(str(value).split()).replace("`", "'").replace("|", "/")
+    return f"`{text[:120]}`"
+
+
 def render_summary(record: Mapping[str, object]) -> str:
     lines = ["### CKR6 lesson lifecycle (observation)", "", NOTICE, "",
-             f"- PR #{record['pr_number']} head `{str(record['head_sha'])[:12]}`",
-             f"- Admission: `{record['admission']}`"]
+             f"- PR #{record['pr_number']} head {_cell(str(record['head_sha'])[:12])}",
+             f"- Manual owner-request admission (gate's run_gate): {_cell(record['admission'])}"]
     if record.get("selection_refusal"):
-        lines.append(f"- Selection not reviewable: `{record['selection_refusal']}`")
+        lines.append(f"- Selection not reviewable: {_cell(record['selection_refusal'])}")
     review = record.get("review")
     if isinstance(review, Mapping):
-        lines += [f"- Review: `{review['reason']}`", "",
+        lines += [f"- Review: {_cell(review['reason'])}", "",
                   "| Lesson | Revision | Delivery | Reviewed | Disposition | Independent QA |",
                   "|---|---|---|---|---|---|"]
         for row in review["lessons"]:
-            code = f" ({row['reason_code']})" if row["reason_code"] else ""
-            lines.append(
-                f"| `{row['lesson_id']}` | `{row['source_revision']}` | {row['delivery']} | "
-                f"{row['review']} | {row['disposition']}{code} | {row['independent']} |")
+            disposition = row["disposition"] + (f" ({row['reason_code']})" if row["reason_code"] else "")
+            lines.append("| " + " | ".join(_cell(value) for value in (
+                row["lesson_id"], row["source_revision"], row["delivery"], row["review"],
+                disposition, row["independent"])) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -184,14 +190,24 @@ def main(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = N
     parser.add_argument("--event", required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--issue-number", type=int, default=None)
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
+        print(json.dumps({"observation_only": True, "error": "ArgumentError"}, sort_keys=True))
+        return 0
     try:
         event = _load_event(args.event)
         pull = event["pull_request"]
         pr_number, head = pull["number"], pull["head"]
-        issue_number = args.issue_number or _pr_parent_issue(pull, pr_number)
+        issue_number = args.issue_number
         if issue_number is None:
-            raise ValueError("issue-link-missing")
+            issue_number = _pr_parent_issue(pull, pr_number)
+            if issue_number is None:
+                raise ValueError("issue-link-missing")
+        elif issue_number == pr_number and (
+                pull.get("draft") is not True or _pr_parent_issue(pull, pr_number) is not None):
+            # Same PR-thread override preconditions as the gate's main().
+            raise ValueError("pr-thread-override-refused")
         record = observe_pull_request(
             reader=reader or PaginatedIssueCommentReader(token_provider=_EnvTokenProvider(env)),
             repository=args.repository, issue_number=issue_number, pr_number=pr_number,
@@ -202,8 +218,11 @@ def main(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = N
     print(json.dumps(record, sort_keys=True))
     summary = env.get("GITHUB_STEP_SUMMARY")
     if summary and "pr_number" in record:
-        with open(summary, "a", encoding="utf-8") as handle:
-            handle.write(render_summary(record))
+        try:
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write(render_summary(record))
+        except OSError:
+            pass  # the JSON record above is already the observation
     return 0
 
 
