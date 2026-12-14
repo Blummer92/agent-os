@@ -16,8 +16,6 @@ jobs:
     timeout-minutes: 46
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
-      SCRATCH: ${{ runner.temp }}/ckr6-phase2
-      EVIDENCE: ${{ runner.temp }}/ckr6-phase2-evidence
       SERVICE: 08_Tooling/agent-os-execution-service
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,6 +25,9 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
+      - name: Set disposable workspace paths
+        run: |
+          printf 'SCRATCH=%s\nEVIDENCE=%s\n' "$RUNNER_TEMP/ckr6-phase2" "$RUNNER_TEMP/ckr6-phase2-evidence" >> "$GITHUB_ENV"
       - name: Install canonical CKR6 dependencies
         run: |
           set -euo pipefail
