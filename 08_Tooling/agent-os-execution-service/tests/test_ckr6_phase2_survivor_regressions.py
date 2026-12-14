@@ -870,3 +870,19 @@ def test_authenticated_v5_comment_never_promotes_source_to_merge_authority():
     assert "Not verified in this result" in comment
     assert "does not prove use" in comment
     assert bridge.parse_ckr6_result_comment(comment) == payload
+
+
+@pytest.mark.parametrize(("field", "bad_value"), [
+    ("sources", {"LL-53": [NOTION, {}]}),
+    ("sources", {"LL-53": [NOTION, ["unhashable"]]}),
+    ("readback", {"LL-53": []}),
+    ("readback", {"LL-53": {"verified": True}}),
+])
+def test_unhashable_source_evidence_fails_closed_without_typeerror(field, bad_value):
+    """Malformed untrusted v5 fields are validation failures, not crashes."""
+    payload = _result()
+    signed = evidence.seal_source_projection(_source(), payload, "bounded-test-token")
+    changed = {**signed, field: bad_value}
+    with pytest.raises(ValueError):
+        evidence.validate_projection(changed, payload)
+    assert not evidence.verify_source_projection(changed, payload, "bounded-test-token")
