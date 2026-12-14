@@ -1089,7 +1089,7 @@ def _catalogue_diagnostic_copy(codes: object) -> str | None:
 
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
-    v5: bool = False,
+    v5: bool = False, v6: bool = False,
 ) -> str:
     """One compact, native GitHub Markdown card with only public-safe evidence."""
     labels = {
@@ -1116,7 +1116,10 @@ def _result_card(
             kind = "pull" if number == projection.get("pr") else "issues"
             request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
     if payload.get("operation") in ("issue-start", "failed-repair"):
-        return _admission_card(payload, title=title, ids=ids, request=request, projection=projection, v5=v5)
+        return _admission_card(
+            payload, title=title, ids=ids, request=request,
+            projection=projection, v5=v5, v6=v6,
+        )
     icon, alert, lead = _card_visual_style(status, bool(ids))
     proposal = payload.get("lesson_proposal")
     publication = proposal.get("publication_review") if isinstance(proposal, Mapping) else None
@@ -1217,7 +1220,7 @@ def _selection_explanation(codes: object) -> str:
 
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
-    projection: dict | None = None, v5: bool = False,
+    projection: dict | None = None, v5: bool = False, v6: bool = False,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
     from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
@@ -1231,6 +1234,20 @@ def _admission_card(
         codes = records[0].get("selection_reason_codes") if len(records) == 1 else None
         matches = [anchor for anchor in anchors if anchor["lesson"] == lesson_id]
         icon, category, next_step = _lesson_match_category(codes, bool(matches))
+        if v6 and matches:
+            first_match = matches[0]
+            next_step = (
+                f"Inspect verified changed line {first_match['changed_line']} "
+                f"in `{first_match['path']}`; compare it with this lesson's "
+                "Guardrail and What To Do Next Time in the private Notion source. "
+                "A code match does not prove the guidance was followed."
+            )
+        elif v6:
+            next_step = (
+                "Read the verified Notion lesson and compare its guardrail and "
+                "next-time instructions with this PR; no changed-code line has "
+                "been verified for the lesson."
+            )
         why = _selection_explanation(codes)
         lesson_lines.extend([
             f"#### {icon} Lesson {lesson_id} · {category}", "",
@@ -1296,6 +1313,16 @@ def _admission_card(
         else "Read the selected lessons and review the PR changes manually; no changed-line link was verified."
         if ids else "No lesson-specific code link is available for this result."
     )
+    if v6 and ids:
+        has_code_anchor = any(anchor["lesson"] in ids for anchor in anchors)
+        qa_action = (
+            "Review the linked changed-code line against the verified lesson "
+            "instructions in protected context; obtain independent exact-head "
+            "QA before claiming compliance."
+            if has_code_anchor else
+            "Review the verified Notion source against the exact PR/head; "
+            "obtain changed-code evidence and independent QA before claiming compliance."
+        )
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         f"> [!{alert}]", f"> {lead}", "",
@@ -1309,6 +1336,10 @@ def _admission_card(
         *(["", source_status] if source_status else []),
         *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
+        *([
+            "**Guidance delivery:** Not verified in this card. A source readback "
+            "does not establish provider receipt or application.", "",
+        ] if v6 and ids else []),
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
         f"**Next step:** {qa_action}", "",
         *proposal, "", "</details>",
@@ -1335,7 +1366,7 @@ def _card_result_body(
     return (
         CKR6_RESULT_MARKER + "\n" + (_CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX) + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + _result_card(payload, projection=projection, v5=v5 or v6)
+        + _result_card(payload, projection=projection, v5=v5 or v6, v6=v6)
     )
 
 
