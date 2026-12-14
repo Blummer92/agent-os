@@ -480,3 +480,39 @@ def test_negative_terminal_without_cursor_stays_complete_without_extra_provider_
     assert result["output"]["has_more"] is False
     assert result["output"]["next_cursor"] is None
     assert len(post.calls) == 1
+
+
+def test_negative_provider_filter_scope_must_not_be_lost_while_rejecting_cursor():
+    """Even rejected pagination must query the intended source and property projection."""
+    post = FakePost([
+        {"results": [{"id": "first"}], "has_more": True, "next_cursor": None},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "canonical-source",
+                   "filter_properties": ["Lesson Learned", "Source Link"],
+                   "page_size": 1, "max_pages": 2, "max_results": 1})
+    )
+    assert result["status"] == "failure"
+    assert result["message"] == "Notion API set has_more without a valid opaque next_cursor"
+    assert len(post.calls) == 1
+    url, _headers, body, _timeout = post.calls[0]
+    assert url.startswith("https://api.notion.com/v1/data_sources/canonical-source/query?")
+    assert "filter_properties=Lesson+Learned" in url
+    assert "filter_properties=Source+Link" in url
+    assert body["page_size"] == 1
+
+
+def test_negative_provenance_request_id_not_lost_on_bounded_valid_read():
+    """Request identity must survive a complete read to support downstream audit."""
+    post = FakePost([
+        {"results": [{"id": "first"}], "has_more": False,
+         "next_cursor": None, "request_id": "request-identity-4334"},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "canonical-source",
+                   "max_pages": 1, "max_results": 1})
+    )
+    assert result["status"] == "success"
+    assert result["output"]["request_id"] == "request-identity-4334"
+    assert result["output"]["has_more"] is False
+    assert result["output"]["next_cursor"] is None
