@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import json
+from collections import UserList
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -133,7 +134,11 @@ class FakeIssue:
 class FakePR:
     def __init__(self, *, head=HEAD, base=BASE, title="Test PR",
                  body="Part of #2410", files=None, reviews=(),
-                 draft=False, merged=False, mergeable=True):
+                 draft=False, merged=False, mergeable=True,
+                 commit_messages=("Implement the change",), true_commits=None):
+        self._commit_messages = tuple(commit_messages)
+        self._true_commits = (len(self._commit_messages) if true_commits is None
+                              else true_commits)
         self.head = FakePart("agent/test", head)
         self.base = FakePart("main", base)
         self.title = title
@@ -156,14 +161,43 @@ class FakePR:
     def get_labels(self):
         return []
 
+    @property
+    def commits(self):
+        return self._true_commits
+
+    def get_commits(self):
+        # PyGithub-compatible bounded commit list with true totalCount and
+        # final commit bound to the PR head. No second fake parser/collector.
+        commits = UserList(
+            SimpleNamespace(
+                sha=self.head.sha if index == len(self._commit_messages) - 1
+                else f"{index + 1:040x}",
+                commit=SimpleNamespace(message=message),
+            )
+            for index, message in enumerate(self._commit_messages)
+        )
+        commits.totalCount = len(self._commit_messages)
+        return commits
+
 
 class FakeRequester:
     """GraphQL review-thread pages: list of (nodes, has_next) per cursor."""
 
-    def __init__(self, pages=(((), False),)):
+    def __init__(self, pages=(((), False),), linked_issues=(), linked_total=None):
         self._pages = pages
+        self._linked_issues = tuple(linked_issues)
+        self._linked_total = linked_total
 
     def graphql_query(self, query, variables):
+        if "closingIssuesReferences" in query:
+            nodes = [
+                {"number": number, "repository": {"nameWithOwner": REPO}}
+                for number in self._linked_issues
+            ]
+            total = len(nodes) if self._linked_total is None else self._linked_total
+            return {}, {"data": {"repository": {"pullRequest": {
+                "closingIssuesReferences": {"totalCount": total, "nodes": nodes}
+            }}}}
         cursor = variables.get("cursor")
         index = 0 if cursor is None else 1
         if index >= len(self._pages):
@@ -227,11 +261,12 @@ def green_commit():
 
 
 def make_client(*, pr=None, commit=None, comments=(), threads=(((), False),),
-                sequence=None):
+                sequence=None, linked_issues=(), linked_total=None):
     pr = pr or FakePR()
     commit = commit if commit is not None else green_commit()
     issue = FakeIssue(comments, sequence=sequence)
-    return FakeClient(FakeRepo(pr, commit, issue), FakeRequester(threads))
+    return FakeClient(FakeRepo(pr, commit, issue),
+                      FakeRequester(threads, linked_issues, linked_total))
 
 
 def policy(**overrides):
@@ -543,6 +578,41 @@ def test_producer_verification_never_outruns_dispatch_consumer(shape):
     # Content admission never substitutes for runtime human-origin approval.
     assert receipt["merge_authorized"] is False
 
+
+
+@pytest.mark.parametrize("channel", ["commit-message", "linked-issue"])
+def test_prepare_refuses_unadmitted_closing_channels(channel):
+    pr = FakePR(commit_messages=("Closes #2410",)) if channel == "commit-message" else FakePR()
+    client = make_client(pr=pr, linked_issues=(2410,) if channel == "linked-issue" else ())
+    with pytest.raises(ValueError, match="unauthorized-closing-reference"):
+        prepare(client)
+    assert client._repo._issue._comments == []
+
+
+def test_prepare_refuses_incomplete_commit_or_linked_issue_evidence():
+    # Both incomplete sources fail closed before an owner publication packet.
+    for client in (
+        make_client(pr=FakePR(true_commits=2)),
+        make_client(linked_total=1),
+    ):
+        with pytest.raises(ValueError, match="closing channel|linked closing issues"):
+            prepare(client)
+        assert client._repo._issue._comments == []
+
+
+def test_prepare_reuses_dispatch_closing_channel_contract(monkeypatch):
+    # Mutation sentinel: production must call the same collector as dispatch.
+    observed = []
+    original = console._closing_channels
+
+    def record(client, repository, pr):
+        observed.append((repository, pr.number))
+        return original(client, repository, pr)
+
+    monkeypatch.setattr(console, "_closing_channels", record)
+    result = prepare(make_client())
+    assert result["status"] == "PENDING_OWNER_PUBLICATION"
+    assert observed == [(REPO, 3752)]
 
 def test_prepare_refuses_closing_reference_but_allows_nonclosing_part_of():
     pr = FakePR(body="Closes #2410")

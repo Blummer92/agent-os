@@ -47,6 +47,7 @@ from .merge_authorization_source import (
 )
 from .merge_applicability import (
     _GitHubCommentSource,
+    _closing_channels,
     _latest_evidence,
     _unresolved_review_threads,
 )
@@ -199,6 +200,9 @@ def live_evidence(client: Any, *, repository: str, pr_number: int,
     if blocking or unresolved:
         raise ValueError("blocking review or unresolved review threads")
     head_reviewed = any(review.state == "APPROVED" and review.commit_id == head for review in reviews)
+    # Reuse dispatch's bounded collectors. Unknown commit/linked-issue channels
+    # must never produce an owner-publication candidate.
+    commit_messages, linked_closing_issues = _closing_channels(client, repository, pr)
     evidence = PullRequestMergeEvidence(
         repository=repository, pull_request_number=pr_number, head_sha=head,
         base_branch=base_ref, base_sha_or_evidence_id=base,
@@ -211,6 +215,8 @@ def live_evidence(client: Any, *, repository: str, pr_number: int,
             exact_head_reviewed=head_reviewed),
         pr_title=title, pr_body=body,
         pr_metadata_sha256="", closure_admissions=(), evidence_id="",
+        commit_messages=commit_messages,
+        linked_closing_issues=linked_closing_issues,
     )
     # Second, time-separated read: the renewed PR must pass the same gate
     # and bind the same identity (target ref included), or nothing is minted.
