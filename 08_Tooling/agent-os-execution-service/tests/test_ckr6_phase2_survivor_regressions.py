@@ -213,6 +213,116 @@ def test_verified_notion_url_and_selection_reason_survive_card_roundtrip():
         bridge.parse_ckr6_result_comment(changed_label)
 
 
+
+def _combined_source():
+    # The top-level result belongs to the PR, while the verified PR context
+    # names its linked parent issue. The result hash must remain unchanged.
+    return {
+        **_legacy(),
+        "sources": {"LL-53": [NOTION]},
+        "readback": {"LL-53": "verified"},
+    }
+
+
+def test_combined_v6_exact_pr_and_notion_source_card_roundtrip():
+    payload = _result()
+    combined = evidence.seal_source_projection(
+        _combined_source(), payload, "bounded-test-token",
+    )
+    assert evidence.verify_source_projection(combined, payload, "bounded-test-token")
+    without_request = {k: v for k, v in payload.items() if k != "request_comment_id"}
+    body = bridge.serialize_ckr6_result_comment(
+        without_request, request_comment_id=777,
+        presentation_card=True, card_projection=combined,
+    )
+    assert "ckr6-card-data:v6" in body
+    assert "[Lesson LL-53 · Notion](" + NOTION + ")" in body
+    assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in body
+    assert "[Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in body
+    assert bridge.parse_ckr6_result_comment(body) == payload
+    assert "Independent QA:** Not verified" in body
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("issue", 4308),
+    ("request", 778),
+    ("head", "d" * 40),
+    ("base", "d" * 40),
+    ("sources", {"LL-53": ["https://www.notion.so/" + "d" * 32]}),
+    ("readback", {"LL-53": "url-unavailable"}),
+    ("anchors", [{"lesson": "LL-53", "path": "fake.py"}]),
+])
+def test_combined_v6_signed_source_and_pr_claims_are_not_editable(field, value):
+    payload = _result()
+    sealed = evidence.seal_source_projection(
+        _combined_source(), payload, "bounded-test-token",
+    )
+    edited = deepcopy(sealed)
+    edited[field] = value
+    assert not evidence.verify_source_projection(edited, payload, "bounded-test-token")
+    assert not evidence.verify_source_projection(sealed, payload, "wrong-token")
+
+
+def test_combined_v6_refuses_unknown_metadata_and_replay():
+    payload = _result()
+    combined = _combined_source()
+    combined["private_guidance"] = "secret"
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(combined, payload, "bounded-test-token")
+    sealed = evidence.seal_source_projection(
+        _combined_source(), payload, "bounded-test-token",
+    )
+    later = deepcopy(payload)
+    later["selected_lessons"][0]["selection_reason_codes"] = ["exact-library-match"]
+    assert not evidence.verify_source_projection(sealed, later, "bounded-test-token")
+
+
+@pytest.mark.parametrize(("status", "sources"), [
+    ("verified", []),
+    ("url-unavailable", [NOTION]),
+    ("reader-unavailable", [NOTION]),
+])
+def test_combined_v6_refuses_readback_link_contradiction(status, sources):
+    payload = _result()
+    combined = _combined_source()
+    combined["readback"]["LL-53"] = status
+    combined["sources"]["LL-53"] = sources
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(combined, payload, "bounded-test-token")
+
+
+def test_combined_v6_rejects_undocumented_card_version_claim():
+    payload = _result()
+    combined = evidence.seal_source_projection(
+        _combined_source(), payload, "bounded-test-token",
+    )
+    without_request = {k: v for k, v in payload.items() if k != "request_comment_id"}
+    body = bridge.serialize_ckr6_result_comment(
+        without_request, request_comment_id=777,
+        presentation_card=True, card_projection=combined,
+    )
+    for corrupted in (
+        body.replace("ckr6-card-data:v6", "ckr6-card-data:v5", 1),
+        body.replace("ckr6-card-data:v6", "ckr6-card-data:v4", 1),
+        body.replace("Current change:", "Verified compliance:", 1),
+    ):
+        with pytest.raises(ValueError):
+            bridge.parse_ckr6_result_comment(corrupted)
+
+
+def test_combined_v6_pr_freshness_is_not_source_only(monkeypatch):
+    subject = _legacy()
+    combined = {**subject, "readback": {"LL-53": "verified"}}
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *_: False)
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda *args: deepcopy(subject))
+    envelope = SimpleNamespace(repository="Blummer92/agent-os")
+    assert evidence.projection_is_current({}, envelope, combined, object())
+    assert not evidence.projection_is_current(
+        {}, envelope, {**combined, "head": "d" * 40}, object(),
+    )
+
+
 def test_selection_explanation_deduplicates_and_never_echoes_raw_markup():
     codes = ["target-path-match", "target-path-match", "<img src=bad>"]
     explanation = bridge._selection_explanation(codes)
@@ -1294,7 +1404,7 @@ def _ast_finding(name, line, *, path="pkg/bridge.py"):
 
 def _run_projection_ast_probe(
     monkeypatch, *, lessons=("LL-53",), findings=(),
-    touched=None, matched=None, allowed=None,
+    touched=None, matched=None, allowed=None, combined_sources=False,
 ):
     subject = _legacy()
     monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: subject)
@@ -1304,7 +1414,10 @@ def _run_projection_ast_probe(
     )
     monkeypatch.setattr(
         evidence, "bind_selected_lesson_row_reader",
-        lambda reader: lambda lesson_id: (),
+        lambda reader: lambda lesson_id: (
+            [{"object": "page", "id": "c" * 32, "url": NOTION}]
+            if combined_sources else ()
+        ),
     )
     monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: ())
     monkeypatch.setattr(
@@ -1343,9 +1456,66 @@ def _run_projection_ast_probe(
     result["selected_lesson_ids"] = list(lessons)
     result["selected_lessons"] = [{"lesson_id": item} for item in lessons]
     return evidence.build_projection(
-        {}, SimpleNamespace(repository="Blummer92/agent-os", issue_number=4308),
+        {"comment": {"id": 777}} if combined_sources else {},
+        SimpleNamespace(repository="Blummer92/agent-os", issue_number=4308),
         _AstProbeRequest(), result, object(), object(),
+        combined_sources=combined_sources,
     )
+
+
+
+def test_v6_composition_combines_verified_notion_source_with_changed_code(monkeypatch):
+    from agent_os_execution_service import ckr6_card_evidence as evidence_module
+
+    projection = _run_projection_ast_probe(
+        monkeypatch,
+        findings=(_ast_finding("refresh", 40),),
+        touched={"pkg/bridge.py": {40}},
+        combined_sources=True,
+    )
+    assert projection["readback"] == {"LL-53": "verified"}
+    assert projection["sources"]["LL-53"] == [NOTION]
+    assert projection["head"] == "a" * 40
+    assert projection["pr"] == 4308
+    assert [(x["lesson"], x["changed_line"]) for x in projection["anchors"]] == [
+        ("LL-53", 40),
+    ]
+    sealed = evidence_module.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    )
+    assert evidence_module.verify_source_projection(
+        sealed, _result(), "bounded-test-token",
+    )
+    receipt = bridge.serialize_ckr6_result_comment(
+        {k: v for k, v in _result().items() if k != "request_comment_id"},
+        request_comment_id=777, presentation_card=True, card_projection=sealed,
+    )
+    assert "ckr6-card-data:v6" in receipt
+    assert "Guidance delivery:** Not verified" in receipt
+    assert "Inspect verified changed line 40" in receipt
+    assert "pkg/bridge.py#L40" in receipt
+    assert "provider-received-verified" not in receipt
+    assert bridge.parse_ckr6_result_comment(receipt) == _result()
+
+
+def test_v6_composition_does_not_claim_code_match_without_verified_line(monkeypatch):
+    projection = _run_projection_ast_probe(
+        monkeypatch, combined_sources=True, findings=(), touched={},
+    )
+    assert projection["readback"] == {"LL-53": "verified"}
+    assert projection["sources"]["LL-53"] == [NOTION]
+    assert projection["anchors"] == []
+    sealed = evidence.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    )
+    card = bridge.serialize_ckr6_result_comment(
+        {k: v for k, v in _result().items() if k != "request_comment_id"},
+        request_comment_id=777, presentation_card=True, card_projection=sealed,
+    )
+    assert "card-data:v6" in card
+    assert "No changed code line has been verified" in card
+    assert "independent QA before claiming compliance" in card
+    assert "Possible code match:" not in card
 
 
 def test_code_matcher_continues_to_second_relevant_selected_lesson(monkeypatch):
@@ -1431,3 +1601,418 @@ def test_legacy_unknown_source_status_uses_exact_nonmisleading_fallback():
         "- " + chr(96) + "LL-53" + chr(96) +
         " · Original lesson link was not verified."
     )
+
+
+
+# PR #4339: exact v6 mutation survivors, tested without live Notion or writes.
+def _v6_issue_scope():
+    return {
+        "issue": 4190,
+        "updated_at": "2026-12-13T00:00:00Z",
+        "body_sha256": "a" * 64,
+        "required_files": ["pkg/bridge.py"],
+    }
+
+
+def _v6_signed(*, source_verified=True, with_anchor=False, with_issue_scope=False):
+    projection = _combined_source()
+    if not source_verified:
+        projection["sources"] = {}
+        projection["readback"] = {"LL-53": "reader-unavailable"}
+    if with_anchor:
+        projection["anchors"] = _four_anchors()[:1]
+    if with_issue_scope:
+        projection["issue_scope"] = _v6_issue_scope()
+    return evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+
+
+def _v6_body(projection):
+    payload = _result()
+    return bridge.serialize_ckr6_result_comment(
+        {k: v for k, v in payload.items() if k != "request_comment_id"},
+        request_comment_id=777,
+        presentation_card=True,
+        card_projection=projection,
+    )
+
+
+def test_v6_issue_scope_is_sealed_validated_and_rendered_at_exact_head():
+    """Optional verified issue scope must not be silently stripped."""
+    signed = _v6_signed(with_issue_scope=True)
+    assert signed["issue_scope"] == _v6_issue_scope()
+    assert evidence.validate_projection(signed, _result()) == signed
+    assert evidence.verify_source_projection(signed, _result(), "bounded-test-token")
+    card = _v6_body(signed)
+    assert "ckr6-card-data:v6" in card
+    assert bridge.parse_ckr6_result_comment(card) == _result()
+    modified = deepcopy(signed)
+    modified["issue_scope"]["body_sha256"] = "b" * 64
+    assert not evidence.verify_source_projection(modified, _result(), "bounded-test-token")
+    # Shape validation deliberately does not verify the producer MAC.
+    assert evidence.validate_projection(modified, _result()) == modified
+
+
+def test_v6_issue_scope_schema_rejects_unrecognized_or_partial_scopes():
+    projection = _combined_source()
+    projection["issue_scope"] = {"issue": 4190}
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+    projection["issue_scope"] = _v6_issue_scope()
+    projection["issue_scope"]["private_guidance"] = "do not expose"
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+
+
+@pytest.mark.parametrize(("v5", "v6", "expected"), [
+    (False, False, "version"),
+    (True, False, "scope"),
+    (True, True, "version"),
+])
+def test_v6_renderer_rejects_wrong_version_flags_before_emitting_card(v5, v6, expected):
+    signed = _v6_signed()
+    serialized = bridge._canonical_result_json(_result())
+    with pytest.raises(ValueError, match=expected):
+        bridge._card_result_body(_result(), serialized, projection=signed, v5=v5, v6=v6)
+
+
+def test_v5_renderer_rejects_v6_scope_and_does_not_downgrade():
+    signed_v5 = evidence.seal_source_projection(_source(), _result(), "bounded-test-token")
+    serialized = bridge._canonical_result_json(_result())
+    with pytest.raises(ValueError, match="scope"):
+        bridge._card_result_body(_result(), serialized, projection=signed_v5, v6=True)
+    with pytest.raises(ValueError, match="version"):
+        bridge._card_result_body(_result(), serialized, projection=signed_v5)
+
+
+@pytest.mark.parametrize("source_verified,with_anchor,expected_focus,expected_qa", [
+    (False, False, "The Notion source has not been verified", "Resolve unverified selected-lesson source readbacks"),
+    (False, True, "The Notion source has not been verified", "Resolve unverified selected-lesson source readbacks"),
+    (True, False, "Read the verified Notion lesson", "obtain changed-code evidence and independent QA"),
+    (True, True, "Inspect verified changed line 1", "Review the linked changed-code line"),
+])
+def test_v6_review_focus_is_finite_and_never_promotes_unverified_source(
+    source_verified, with_anchor, expected_focus, expected_qa,
+):
+    signed = _v6_signed(source_verified=source_verified, with_anchor=with_anchor)
+    body = _v6_body(signed)
+    assert "ckr6-card-data:v6" in body
+    assert expected_focus in body
+    assert expected_qa in body
+    assert "**Guidance delivery:** Not verified" in body
+    assert "**Independent QA:** Not verified" in body
+    if not source_verified:
+        assert "Read the verified Notion lesson" not in body
+        assert "Guardrail and What To Do Next Time in the private Notion source." not in body
+        assert "[Lesson LL-53 · Notion](" not in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_v6_without_reader_preserves_exact_pr_scope_and_reports_unavailable(monkeypatch):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: deepcopy(_legacy()))
+    monkeypatch.setattr(evidence, "selection_from_verified_result",
+                        lambda result: (SimpleNamespace(lesson_id="LL-53"),))
+    result = _result()
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(issue_number=4308),
+        None, result, object(), None, combined_sources=True,
+    )
+    assert projection == {
+        **_legacy(), "readback": {"LL-53": "reader-unavailable"},
+    }
+    assert projection["sources"] == {}
+    signed = evidence.seal_source_projection(projection, result, "bounded-test-token")
+    assert evidence.verify_source_projection(signed, result, "bounded-test-token")
+
+
+@pytest.mark.parametrize("readbacks,expected", [
+    ({"LL-53": "verified"}, "source-readback:verified"),
+    ({"LL-53": "reader-unavailable"}, "source-readback:reader-unavailable"),
+    ({"LL-53": "digest-mismatch", "LL-54": "verified"}, "source-readback:digest-mismatch,verified"),
+    ({"LL-53": "verified", "LL-54": "verified"}, "source-readback:verified"),
+])
+def test_source_diagnostic_reports_only_finite_statuses(readbacks, expected):
+    for projection in (
+        {"issue": 4308, "request": 777, "sources": {}, "readback": readbacks},
+        {**_combined_source(), "readback": readbacks},
+        {**_combined_source(), "readback": readbacks, "issue_scope": _v6_issue_scope()},
+    ):
+        output = evidence.source_projection_diagnostic(projection)
+        assert output == expected
+        assert "LL-" not in output and "notion" not in output.lower()
+
+
+@pytest.mark.parametrize("readbacks", [
+    {}, {"LL-0": "verified"}, {"bad": "verified"}, {"LL-53": "unknown"},
+    {"LL-53": False}, {"LL-53": None}, {"LL-53": []},
+    {f"LL-{n}": "verified" for n in range(1, 22)},
+])
+def test_source_diagnostic_rejects_invalid_or_unbounded_statuses(readbacks):
+    projection = {**_combined_source(), "readback": readbacks}
+    assert evidence.source_projection_diagnostic(projection) == "source-diagnostic-unavailable"
+
+
+@pytest.mark.parametrize("bad", [
+    None, [], (), True, False, "not-a-projection",
+    {}, {"issue": 4308, "request": 777, "readback": {"LL-53": "verified"}},
+    {**_combined_source(), "private_guidance": "secret"},
+    {**_combined_source(), "pr": None, "extra": True},
+])
+def test_source_diagnostic_rejects_unknown_scopes_without_leakage(bad):
+    assert evidence.source_projection_diagnostic(bad) == "source-diagnostic-unavailable"
+
+
+def test_source_diagnostic_accepts_exact_boundaries():
+    values = {f"LL-{n}": "reader-unavailable" for n in range(1, 21)}
+    projection = {**_combined_source(), "readback": values}
+    assert evidence.source_projection_diagnostic(projection) == "source-readback:reader-unavailable"
+
+
+def test_source_diagnostic_rejects_wrong_types_even_with_matching_keys():
+    source = {**_source(), "readback": {"LL-53": 1}}
+    assert evidence.source_projection_diagnostic(source) == "source-diagnostic-unavailable"
+    source["readback"] = {17: "verified"}
+    assert evidence.source_projection_diagnostic(source) == "source-diagnostic-unavailable"
+
+
+def test_v6_result_card_enforces_raw_size_before_decoding(monkeypatch):
+    """Fail closed before allocating or decoding an oversized untrusted card."""
+    body = (
+        bridge.CKR6_RESULT_MARKER + "\n" + bridge._CARD_V6_PREFIX
+        + ("A" * (2 * bridge.MAX_RESULT_COMMENT_BYTES + 20))
+        + bridge._CARD_PAYLOAD_SUFFIX
+    )
+    monkeypatch.setattr(
+        bridge.base64, "b64decode",
+        lambda *args, **kwargs: pytest.fail("oversized card reached base64 decoder"),
+    )
+    with pytest.raises(ValueError, match="^CKR6 result card exceeds the bounded comment size$"):
+        bridge.parse_ckr6_result_comment(body)
+
+
+def test_v6_result_card_enforces_decoded_result_size_before_json(monkeypatch):
+    """Bounding encoded input alone cannot replace the decoded receipt bound."""
+    from base64 import b64encode
+
+    huge = b64encode(b"x" * bridge.MAX_RESULT_COMMENT_BYTES).decode("ascii")
+    body = (
+        bridge.CKR6_RESULT_MARKER + "\n" + bridge._CARD_V6_PREFIX + huge
+        + bridge._CARD_PAYLOAD_SUFFIX
+    )
+    monkeypatch.setattr(
+        bridge.json, "loads",
+        lambda *args, **kwargs: pytest.fail("oversized receipt reached JSON decoder"),
+    )
+    with pytest.raises(ValueError, match="^CKR6 result card payload exceeds the bounded comment size$"):
+        bridge.parse_ckr6_result_comment(body)
+
+
+def test_v6_result_card_refuses_ignored_base64_junk_before_canonical_comparison():
+    """Malformed transport bytes are rejected at their own trust boundary."""
+    body = _v6_body(_v6_signed())
+    for malformed, reason in (
+        (
+            body.replace("ckr6-card-data:v6 ", "ckr6-card-data:v6 !", 1),
+            "^CKR6 result card data is malformed$",
+        ),
+        (
+            body.replace("ckr6-card-evidence:v1 ", "ckr6-card-evidence:v1 !", 1),
+            "^CKR6 card evidence is malformed$",
+        ),
+    ):
+        assert malformed != body
+        with pytest.raises(ValueError, match=reason):
+            bridge.parse_ckr6_result_comment(malformed)
+
+
+
+def test_v6_unavailable_reader_derives_readback_from_exact_selected_result(monkeypatch):
+    """A missing reader cannot substitute a stale or missing selection payload."""
+    result = _result()
+    requested = []
+    monkeypatch.setattr(
+        evidence, "build_issue_scope_projection",
+        lambda *args: deepcopy(_legacy()),
+    )
+
+    def select_exact_result(value):
+        assert value is result
+        requested.append(value)
+        return (SimpleNamespace(lesson_id="LL-53"),)
+
+    monkeypatch.setattr(evidence, "selection_from_verified_result", select_exact_result)
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}}, SimpleNamespace(issue_number=4308),
+        None, result, object(), None, combined_sources=True,
+    )
+    assert requested == [result]
+    assert projection["readback"] == {"LL-53": "reader-unavailable"}
+    assert projection["sources"] == {}
+    assert projection["pr"] == 4308
+
+
+def test_v5_missing_original_notion_link_keeps_explicit_fallback():
+    """v5 must not silently drop the missing selected-row readback warning."""
+    projection = {
+        "issue": 4308, "request": 777, "sources": {},
+        "readback": {"LL-53": "reader-unavailable"},
+    }
+    body = _v6_body(evidence.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    ))
+    assert "ckr6-card-data:v5" in body
+    assert "**Lesson source:** Original Notion link was not verified in this result." in body
+    assert "a trusted selected-row readback is required" in body
+    assert "[Lesson LL-53 · Notion](" not in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_v4_result_keeps_no_v6_guidance_delivery_claims():
+    """v6 wording and the v5 source status must not leak into v4 bytes."""
+    bare = {key: val for key, val in _result().items() if key != "request_comment_id"}
+    body = bridge.serialize_ckr6_result_comment(
+        bare, request_comment_id=777, presentation_card=True,
+    )
+    assert "ckr6-card-data:v4" in body
+    assert "**Guidance delivery:**" not in body
+    assert "**Lesson source:** Original Notion link was not verified" not in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_v6_class_definition_anchor_uses_correct_review_language():
+    """A class definition cannot be rendered as a verified function match."""
+    projection = _combined_source()
+    projection["anchors"] = [{
+        **_four_anchors()[0], "kind": "class_definition", "name": "Updater",
+    }]
+    body = _v6_body(evidence.seal_source_projection(
+        projection, _result(), "bounded-test-token",
+    ))
+    assert "changes the class `Updater`" in body
+    assert "changes the function `Updater`" not in body
+    assert "Inspect verified changed line 1" in body
+    assert "**Independent QA:** Not verified" in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+@pytest.mark.parametrize("version", ("v5", "v6"))
+def test_source_version_cannot_be_parsed_without_evidence(version):
+    """Versioned source claims require their own canonical evidence comment."""
+    payload = _result()
+    card = bridge._card_result_body(
+        payload, bridge._canonical_result_json(payload),
+        projection=None, v5=version == "v5", v6=version == "v6",
+    )
+    with pytest.raises(ValueError, match="source card requires authenticated source evidence"):
+        bridge.parse_ckr6_result_comment(card)
+
+
+def test_default_direct_card_renderer_stays_v4():
+    payload = _result()
+    body = bridge._card_result_body(payload, bridge._canonical_result_json(payload))
+    assert body.startswith(bridge.CKR6_RESULT_MARKER + "\n" + bridge._CARD_PAYLOAD_PREFIX)
+    assert bridge.parse_ckr6_result_comment(body) == payload
+
+
+def test_bare_result_receipt_rejects_noncanonical_json_ordering():
+    """An object of valid shape is rejected if it isn't canonical compact JSON."""
+    bad = bridge.CKR6_RESULT_MARKER + "\n" + '{"z":1,"a":2}'
+    with pytest.raises(ValueError, match="canonical compact JSON"):
+        bridge.parse_ckr6_result_comment(bad)
+
+
+@pytest.mark.parametrize("serialized", [
+    "[]", "[1,2]", "null", "42", '"string"', "true",
+])
+def test_receipt_parser_rejects_canonical_nondict_json(serialized):
+    """Only canonical JSON *objects* may be trusted as CKR6 machine results."""
+    with pytest.raises(ValueError, match="canonical compact JSON"):
+        bridge.parse_ckr6_result_comment(bridge.CKR6_RESULT_MARKER + "\n" + serialized)
+
+
+def test_signed_v6_card_suppresses_result_only_unverified_github_refs():
+    """A verified PR projection must not mix in unverified receipt-only links."""
+    result = _result()
+    unverified = "https://github.com/Blummer92/agent-os/issues/4188"
+    result["canonical_github_refs"] = [unverified]
+    source = evidence.seal_source_projection(
+        _combined_source(), result, "bounded-test-token",
+    )
+    body = bridge.serialize_ckr6_result_comment(
+        {key: value for key, value in result.items() if key != "request_comment_id"},
+        request_comment_id=777, presentation_card=True,
+        card_projection=source,
+    )
+    assert "ckr6-card-data:v6" in body
+    assert unverified not in body
+    assert "[PR #4308]" in body
+    assert bridge.parse_ckr6_result_comment(body) == result
+
+
+def test_v6_verified_code_anchor_does_not_disappear_when_source_unavailable():
+    """Code provenance and source-guidance verification are independent facts."""
+    signed = _v6_signed(source_verified=False, with_anchor=True)
+    card = _v6_body(signed)
+    assert "ckr6-card-data:v6" in card
+    assert "The Notion source has not been verified for this selection." in card
+    assert "Changed code line 1 in `pkg/file0.py` is verified" in card
+    assert "compliance with the private lesson guidance cannot be assessed" in card
+    assert "no changed-code line is verified" not in card
+    assert "Read the verified Notion lesson" not in card
+    assert "Resolve unverified selected-lesson source readbacks" in card
+    assert bridge.parse_ckr6_result_comment(card) == _result()
+
+
+@pytest.mark.parametrize("with_code_overlap", [False, True])
+def test_v6_linked_issue_scope_and_code_overlap_are_visible_without_authority(with_code_overlap):
+    """The optional exact issue snapshot cannot vanish from a signed v6 card."""
+    projection = _combined_source()
+    projection["issue_scope"] = _v6_issue_scope()
+    if with_code_overlap:
+        projection["anchors"] = [{**_four_anchors()[0], "path": "pkg/bridge.py"}]
+    signed = evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+    card = _v6_body(signed)
+    assert "ckr6-card-data:v6" in card
+    assert "**Linked issue scope (context, not a selection reason):**" in card
+    assert "[Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in card
+    assert "lists these required files: `pkg/bridge.py`." in card
+    assert "This context does not establish whether a lesson applies to the change." in card
+    if with_code_overlap:
+        assert "**Issue-to-code overlap:**" in card
+        assert "Verified changed-code evidence also touches `pkg/bridge.py`." in card
+        assert "does not mean the issue metadata caused CKR6 to select the lesson." in card
+    else:
+        assert "**Issue-to-code overlap:**" not in card
+    assert bridge.parse_ckr6_result_comment(card) == _result()
+
+
+@pytest.mark.parametrize("verified_lessons", [(), ("LL-53",), ("LL-53", "LL-54")])
+def test_v5_source_banner_follows_signed_readback_not_rendered_markdown(verified_lessons):
+    """Mixed source status must not be misreported by a rendered-text heuristic."""
+    payload = _result()
+    payload["selected_lesson_ids"] = ["LL-53", "LL-54"]
+    payload["selected_lessons"].append({
+        "lesson_id": "LL-54",
+        "selection_reason_codes": ["exact-library-match"],
+    })
+    source = {
+        "issue": 4308, "request": 777,
+        "readback": {
+            lesson: ("verified" if lesson in verified_lessons else "reader-unavailable")
+            for lesson in payload["selected_lesson_ids"]
+        },
+        "sources": {
+            lesson: ["https://www.notion.so/" + ("c" if lesson == "LL-53" else "d") * 32]
+            for lesson in verified_lessons
+        },
+    }
+    signed = evidence.seal_source_projection(source, payload, "bounded-test-token")
+    body = bridge.serialize_ckr6_result_comment(
+        {key: value for key, value in payload.items() if key != "request_comment_id"},
+        request_comment_id=777, presentation_card=True, card_projection=signed,
+    )
+    assert "ckr6-card-data:v5" in body
+    assert ("**Lesson source:** Original Notion link was not verified" in body) == (not verified_lessons)
+    for lesson in payload["selected_lesson_ids"]:
+        assert ("[Lesson " + lesson + " · Notion](" in body) == (lesson in verified_lessons)
+    assert bridge.parse_ckr6_result_comment(body) == payload

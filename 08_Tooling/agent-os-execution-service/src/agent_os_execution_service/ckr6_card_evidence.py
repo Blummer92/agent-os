@@ -288,9 +288,13 @@ def source_projection_diagnostic(projection: object) -> str:
     This is diagnostics, not evidence of Notion viewer access or a trusted
     result. Producer and postback must still seal and validate v5 evidence.
     """
-    if type(projection) is not dict or set(projection) != {
-        "issue", "request", "sources", "readback",
-    }:
+    if type(projection) is not dict or not (
+        set(projection) == {"issue", "request", "sources", "readback"}
+        or set(projection) in (
+            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"},
+            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "issue_scope"},
+        )
+    ):
         return "source-diagnostic-unavailable"
     statuses = projection["readback"]
     if (
@@ -349,9 +353,11 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
     """
     if type(token) is not str or not token:
         raise ValueError("CKR6 source evidence signer is unavailable")
-    if type(projection) is not dict or set(projection) != {
-        "issue", "request", "sources", "readback",
-    }:
+    source_keys = {"issue", "request", "sources", "readback"}
+    pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
+    if type(projection) is not dict or set(projection) not in (
+        source_keys, pr_keys, pr_keys | {"issue_scope"},
+    ):
         raise ValueError("CKR6 source evidence cannot be sealed")
     value = {**projection, "result_sha256": _result_identity_hash(payload)}
     value["producer_mac"] = hmac.new(
@@ -377,7 +383,9 @@ def verify_source_projection(
     return hmac.compare_digest(expected, projection["producer_mac"])
 
 
-def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
+def _validate_source_only(
+    value: dict, payload: Mapping[str, object], *, expected_issue: int | None = None,
+) -> dict:
     selected = payload.get("selected_lesson_ids")
     rows = payload.get("selected_lessons")
     statuses = value["readback"]
@@ -394,7 +402,7 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
         or type(sources) is not dict or len(sources) > _MAX_SOURCE_LESSONS
         or not set(sources).issubset(set(selected))
         or not _positive(value["issue"])
-        or value["issue"] != payload.get("issue_number")
+        or value["issue"] != (payload.get("issue_number") if expected_issue is None else expected_issue)
         or not _positive(value["request"])
         or value["request"] != payload.get("request_comment_id")
         or type(value["result_sha256"]) is not str
@@ -404,9 +412,10 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
         or re.fullmatch(r"[0-9a-f]{64}", value["producer_mac"]) is None
     ):
         raise ValueError("CKR6 source-only evidence is invalid")
+    # Keys already equal the bounded, regex-validated selected ID set above.
+    # Rechecking lesson IDs here adds no defense after exact set equality.
     for lesson, status in statuses.items():
-        if (type(lesson) is not str or _LESSON.fullmatch(lesson) is None
-                or type(status) is not str or status not in _SOURCE_STATUS):
+        if type(status) is not str or status not in _SOURCE_STATUS:
             raise ValueError("CKR6 source-only readback status is invalid")
         urls = sources.get(lesson, [])
         if (
@@ -423,18 +432,32 @@ def _validate_source_only(value: dict, payload: Mapping[str, object]) -> dict:
         notion_count = sum(bool(_PUBLIC_NOTION.fullmatch(url)) for url in urls)
         if (status == "verified" and notion_count != 1) or (status != "verified" and notion_count):
             raise ValueError("CKR6 source-only verification contradicts its links")
-        if status == "verified" and lesson not in sources:
-            raise ValueError("CKR6 verified source is missing")
     return value
 
 
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
-    # Explicit v5 source-only schema. The historical v4 schema remains exact.
+    # v5 source-only and v6 exact-PR + source evidence are separately
+    # authenticated; historical v4 PR bytes and keys remain unchanged.
+    proof = {"readback", "result_sha256", "producer_mac"}
+    pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources"}
     if type(value) is dict and set(value) == {
         "issue", "request", "sources", "readback", "result_sha256", "producer_mac",
     }:
         return _validate_source_only(value, payload)
+    if type(value) is dict and set(value) in (
+        pr_keys | proof, pr_keys | proof | {"issue_scope"},
+    ):
+        # Both contracts must pass independently. The PR scope is bound to
+        # the exact head and issue by the v4 validator; the v5 source contract
+        # binds every selected lesson to one status and a signed result.
+        legacy = {key: item for key, item in value.items() if key not in proof}
+        validate_projection(legacy, payload)
+        source = {key: value[key] for key in (
+            "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
+        )}
+        _validate_source_only(source, payload, expected_issue=value["issue"])
+        return value
     if (
         type(value) is not dict
         or set(value) not in (
@@ -664,8 +687,12 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
     }), changed_by_path
 
 
-def build_projection(event, envelope, request, result, github, reader):
-    """Read selected sources through CKR11; add code evidence only when verified."""
+def build_projection(event, envelope, request, result, github, reader, *, combined_sources=False):
+    """Read selected sources through CKR11; add code evidence only when verified.
+
+    The opt-in v6 PR projection binds verified source status to an exact PR
+    and head without changing canonical selection or the historical v4 path.
+    """
     subject = build_issue_scope_projection(event, envelope, github)
     if result.get("status") != "sufficient":
         return subject
@@ -681,6 +708,11 @@ def build_projection(event, envelope, request, result, github, reader):
         "readback": {item.lesson_id: "reader-unavailable"
                      for item in selection_from_verified_result(result)},
     }
+    if subject is not None and combined_sources:
+        projection["readback"] = {
+            item.lesson_id: "reader-unavailable"
+            for item in selection_from_verified_result(result)
+        }
     if reader is None:
         return projection
 
@@ -694,8 +726,8 @@ def build_projection(event, envelope, request, result, github, reader):
             resolve_guidance((item,), lambda _: rows)
             lesson = validate_selected_lesson_rows(item.lesson_id, rows)
         except (DeliveryRefused, LessonReadUnavailableError) as exc:
-            if subject is not None:
-                # The canonical full PR projection keeps its prior refusal.
+            if subject is not None and not combined_sources:
+                # Historical v4 refuses instead of making a source claim.
                 raise
             reason = str(exc)
             projection["readback"][item.lesson_id] = {
@@ -709,7 +741,7 @@ def build_projection(event, envelope, request, result, github, reader):
             }.get(reason, "read-failed")
             continue
         if lesson is None:
-            if subject is None:
+            if "readback" in projection:
                 projection["readback"][item.lesson_id] = "record-invalid"
             continue
         lessons[item.lesson_id] = lesson
@@ -719,7 +751,7 @@ def build_projection(event, envelope, request, result, github, reader):
         # cannot be included: that would contradict the sealed schema and
         # drop the entire advisory card at postback.
         source_slot_available = len(projection["sources"]) < _MAX_SOURCE_LESSONS
-        if subject is None:
+        if "readback" in projection:
             projection["readback"][item.lesson_id] = (
                 "verified" if original and source_slot_available else "url-unavailable"
             )
@@ -774,6 +806,103 @@ def build_projection(event, envelope, request, result, github, reader):
     return projection
 
 
+
+# GitHub Actions metadata is technical CI, not a guidance or QA attestation.
+# Only the authenticated postback calls this after checking the exact PR/head.
+_CI_WORKFLOWS = (
+    ("agent-os-validation.yml", "Agent OS validation"),
+    ("agent-os-ckr6-mutation-gate.yml", "CKR6 mutation gate"),
+)
+_CI_JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _./():+-]{0,95}")
+_CI_CONCLUSIONS = frozenset({
+    "success", "failure", "cancelled", "skipped", "neutral",
+    "timed_out", "action_required", "startup_failure", "stale",
+})
+_CI_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested", "completed"})
+_CI_FAILURES = frozenset({"failure", "cancelled", "timed_out", "action_required", "startup_failure"})
+
+
+def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str) -> dict:
+    """Read allowlisted GitHub workflow and job results, never infer lesson QA.
+
+    Exact PR/head, source repository and run attempt are rechecked against live
+    GitHub metadata. A failed/malformed/unavailable read cannot count as green.
+    """
+    if (repository != "Blummer92/agent-os" or type(pr) is not int or pr < 1
+            or type(head) is not str or _SHA.fullmatch(head) is None):
+        raise ValueError("CKR6 CI identity invalid")
+    observed = []
+    for filename, label in _CI_WORKFLOWS:
+        path = ".github/workflows/" + filename
+        try:
+            listing = github.list_workflow_runs(
+                filename, {"head_sha": head, "event": "pull_request", "per_page": "10"},
+            )
+            candidates = [
+                run for run in listing["workflow_runs"]
+                if type(run) is dict and type(run.get("id")) is int
+                and run["id"] > 0 and run.get("path") == path
+                and run.get("head_sha") == head and run.get("event") == "pull_request"
+            ]
+            if not candidates:
+                continue
+            newest = max(candidates, key=lambda run: run["id"])
+            run = github.read_workflow_run(str(newest["id"]))
+            pulls = run.get("pull_requests")
+            if not (
+                type(run) is dict and run.get("id") == newest["id"]
+                and run.get("path") == path and run.get("head_sha") == head
+                and run.get("event") == "pull_request"
+                and run.get("id") == newest["id"]
+                and run.get("workflow_id") == newest.get("workflow_id")
+                and type(run.get("repository")) is dict
+                and run["repository"].get("full_name") == repository
+                and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
+                and run.get("status") in _CI_STATUSES
+                and ((run["status"] == "completed" and run.get("conclusion") in _CI_CONCLUSIONS)
+                     or (run["status"] != "completed" and run.get("conclusion") is None))
+                and type(pulls) is list
+                and any(
+                    type(item) is dict and item.get("number") == pr
+                    and type(item.get("head")) is dict and item["head"].get("sha") == head
+                    for item in pulls
+                )
+            ):
+                continue
+            if type(listing.get("workflow_runs")) is not list or len(listing["workflow_runs"]) > 10:
+                continue
+            jobs = github.list_run_jobs(str(run["id"]))
+            if type(jobs) is not list or not 1 <= len(jobs) <= 100:
+                continue
+            if any(
+                type(job) is not dict or type(job.get("id")) is not int or job["id"] < 1
+                or job.get("run_id") != run["id"]
+                or job.get("run_attempt") != run["run_attempt"]
+                or job.get("head_sha") != head
+                or job.get("status") not in _CI_STATUSES
+                or (job.get("conclusion") not in _CI_CONCLUSIONS
+                    if job.get("status") == "completed"
+                    else job.get("conclusion") is not None)
+                or type(job.get("name")) is not str
+                or _CI_JOB_NAME.fullmatch(job["name"]) is None
+                for job in jobs
+            ):
+                continue
+            observed.append({
+                "workflow": label, "run_id": run["id"], "attempt": run["run_attempt"],
+                "status": run["status"], "conclusion": run.get("conclusion"),
+                "job_count": len(jobs),
+                "skipped_jobs": sum(job["conclusion"] == "skipped" for job in jobs),
+                "problems": [
+                    {"id": job["id"], "name": job["name"], "conclusion": job["conclusion"]}
+                    for job in jobs if job["conclusion"] in _CI_FAILURES
+                ][:3],
+            })
+        except (KeyError, TypeError, ValueError, RuntimeError, AttributeError):
+            continue
+    return {"head": head, "pr": pr, "runs": observed}
+
+
 def github_reader(repository: str, token: str):
     from .ckr6_production.github_transport import GitHubRestTransport
     from .ckr6_production.http import UrllibHttpClient
@@ -788,7 +917,7 @@ def projection_is_current(event, envelope, projection, github) -> bool:
     # Source-only evidence has no PR/head claim to revalidate. Its request
     # identity is checked again after parsing the trusted owner-authored event;
     # the links themselves are selection-time observations, not live proof.
-    if type(projection) is dict and "readback" in projection:
+    if type(projection) is dict and "readback" in projection and "pr" not in projection:
         return (source_only_allowed(event, envelope)
                 and projection.get("issue") == envelope.issue_number
                 and projection.get("request") == event["comment"]["id"])

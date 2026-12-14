@@ -65,7 +65,9 @@ def test_binding_adds_no_permission_or_credential_scope():
     # values (e.g. disabled) preserve the protected rollback path.
     source_switch = "AGENT_OS_CKR6_SOURCE_V5"
     assert env[source_switch] == "${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}"
-    assert set(env) == expected | {source_switch}
+    combined_switch = "AGENT_OS_CKR6_COMBINED_V6"
+    assert env[combined_switch] == "${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}"
+    assert set(env) == expected | {source_switch, combined_switch}
 
 
 def test_approved_v5_link_switch_is_identical_in_execute_and_postback():
@@ -77,6 +79,10 @@ def test_approved_v5_link_switch_is_identical_in_execute_and_postback():
     configured = "${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}"
     assert execute["env"][source_switch] == configured
     assert postbacks[0]["env"][source_switch] == configured
+    # An independent default-off switch controls combined v6 PR/head evidence.
+    v6 = "AGENT_OS_CKR6_COMBINED_V6"
+    assert execute["env"][v6] == "${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}"
+    assert postbacks[0]["env"][v6] == execute["env"][v6]
     assert execute["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
     assert postbacks[0]["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
 
