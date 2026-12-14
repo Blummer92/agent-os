@@ -125,7 +125,7 @@ def test_v5_readback_failures_are_distinct_redacted_and_non_authorizing(
         card_projection=sealed,
     )
     assert "card-data:v5 " in card
-    assert "Lesson LL-82 \\u00b7 Notion](" not in card
+    assert "Lesson LL-82 \u00b7 Notion](" not in card
     assert bridge.parse_ckr6_result_comment(card) == payload
 
 
@@ -154,7 +154,7 @@ def test_v5_verified_requires_clickable_notion_url_and_binds_to_result(
         card_projection=sealed,
     )
     assert "card-data:v5 " in card
-    assert "[Lesson LL-82 \\u00b7 Notion](" + NOTION_URL + ")" in card
+    assert "[Lesson LL-82 \u00b7 Notion](" + NOTION_URL + ")" in card
     assert "The lesson's documented applicability evidence matched this task" in card
     assert bridge.parse_ckr6_result_comment(card) == payload
 
