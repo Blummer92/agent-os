@@ -86,3 +86,17 @@ def test_replay_guard_rejects_unrelated_source_root():
         or "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_varnames
     )
     assert "GITHUB_WORKSPACE" not in c.REPLAY_GUARD
+
+
+def test_consolidated_review_targets_have_mutation_and_independent_replay_coverage():
+    """Prevent silently omitting a newly merged behavior from mutation tests."""
+    path = c.SERVICE + "/tests/test_ckr6_p2_consolidation.py"
+    for lane in ("positive", "negative"):
+        config = c.CAMPAIGNS["ckr6-selection"][lane]
+        assert path in config["tests"]
+        assert path in config["replay_tests"]
+        assert set(config["replay_tests"]).issubset(set(config["tests"]))
+    negative = c.CAMPAIGNS["ckr6-selection"]["negative"]
+    assert "projection_is_current" in negative["targets"][
+        "agent_os_execution_service.ckr6_card_evidence"
+    ]
