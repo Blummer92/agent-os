@@ -1081,3 +1081,27 @@ def test_negative_trusted_catalogue_budget_cannot_fall_back_to_public_25_row_cap
     assert "existing-set-incomplete" not in review["reason_codes"]
     assert review["verdict"] == "no-lexical-match"
     assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_incomplete_trusted_catalogue_overrides_caller_asserted_complete_match():
+    """Mutmut capture_lesson_candidate #7: untrusted evidence cannot certify
+    novelty or duplicate status after an incomplete protected read.
+    """
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    caller_match = _negative_exact_caller_duplicate(detail)
+    calls = []
+    def incomplete_host_read():
+        calls.append(True)
+        return [], False
+    result = loop.capture_lesson_candidate({
+        **detail,
+        "existing_lessons": [caller_match],
+        "existing_set_complete": True,
+    }, read_trusted_existing=incomplete_host_read)
+    review = result["lesson_proposal"]["publication_review"]
+    assert calls == [True]
+    assert review["verdict"] == "human-review"
+    assert review["reason_codes"] == ["existing-set-incomplete"]
+    assert review["matched_lesson_id"] is None
+    assert review["publication_authorized"] is False
+    assert result["lesson_proposal"]["publication_authorized"] is False
