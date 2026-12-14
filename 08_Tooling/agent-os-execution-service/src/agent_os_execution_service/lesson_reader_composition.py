@@ -558,7 +558,7 @@ class BoundedExistingLessonCatalogue:
                     return [], False, "catalogue-duplicate-identity"
                 seen.add(lesson["lesson_id"])
                 # _duplicate_review_summary already required the properties mapping.
-            props = row["properties"]
+                props = row["properties"]
                 cause = None
                 if "Root Cause" in props:
                     root = props["Root Cause"]
