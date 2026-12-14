@@ -143,17 +143,30 @@ def test_ambiguous_or_unlinked_parent_context_stays_denied(body, issue):
     # A closing-looking reference into another repository is invisible to
     # the gate parser, even when it reuses the parent's number.
     ("card repair", "Part of #4309\nThis fixes Blummer92/other#4309 too."),
+    # GitHub-effective closing references hidden from both producers by
+    # markdown masking (independent QA, #4310).
+    ("card repair", "Part of #4309\n`Fixes #4310`"),
+    ("card repair", "Part of #4309\n\n```\nFixes #4310\n```"),
+    ("card repair", "Part of #4309\n\n> Fixes #4310"),
+    ("card repair", "Part of #4309\n<!-- Fixes #4310 -->"),
 ])
 def test_closing_looking_mentions_outside_the_gate_parser_deny(title, body):
     parsed = parse_linked_issue_result(body, title)
     assert parsed.issue_number is None
-    assert evidence._report_only_parent_context(parsed, 4309, body) is None
+    assert evidence._report_only_parent_context(parsed, 4309, body, title) is None
 
 
 def test_same_parent_closing_looking_title_is_not_a_competing_claim():
     body = "Part of #4309\n\nSee #1614."
-    parsed = parse_linked_issue_result(body, "Closes #4309 eventually (not this PR)")
-    assert evidence._report_only_parent_context(parsed, 4309, body) == 4309
+    title = "Closes #4309 eventually (not this PR)"
+    parsed = parse_linked_issue_result(body, title)
+    assert evidence._report_only_parent_context(parsed, 4309, body, title) == 4309
+
+
+def test_non_text_title_is_denied():
+    body = "Part of #4309"
+    assert evidence._report_only_parent_context(
+        parse_linked_issue_result(body), 4309, body, None) is None
 
 
 @pytest.mark.parametrize("body", [None, 4309, b"Part of #4309"])
@@ -182,3 +195,8 @@ def test_request_without_exact_head_or_with_two_prs_has_no_scope():
     envelope.task_reference = f"Review PR #{PR}."
     assert evidence.build_issue_scope_projection(event, envelope, github) is None
     assert reads == []
+
+
+def test_projection_reads_live_title_for_effective_closing_references():
+    event, envelope, github, _ = _inputs(title="Fixes #4271: timestamp identity")
+    assert evidence.build_issue_scope_projection(event, envelope, github) is None
