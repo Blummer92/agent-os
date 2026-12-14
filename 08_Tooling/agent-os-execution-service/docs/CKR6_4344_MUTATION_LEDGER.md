@@ -45,3 +45,38 @@ The original artifact caps `mutmut show` at the first 100 survivors, so this is 
 - For every material surviving behavior, add an adverse scenario that demonstrates the difference, repair production only for a reproduced defect, and rerun both lanes on that exact source/head.
 - Confirm the actual guarded CKR6 mutation gate is satisfied independently. The green host CI, mutation job, and approval to merge are separate requirements.
 - **Disposition: HOLD — keep PR #4344 Draft and unmerged until exact-head acceptance evidence exists.** Do not publish Notion lessons or claim Coder lesson-consumption activation from this work.
+
+## Verified follow-up campaigns (chronological)
+
+The full archives were independently downloaded and inspected. The denominator is the **785 scoped mutants** in both lanes, not the larger generated-but-unscoped inventory. All reported jobs completed with clean baselines and zero no-tests mutants.
+
+| Exact head | Positive killed / survived | Negative killed / survived | Actions run |
+|---|---|---|---|
+| `f771b17` | 647 / 138 | 621 / 164 | [49215222492](https://github.com/Blummer92/agent-os/actions/runs/49215222492) |
+| `745623d` | 657 / 128 | 633 / 152 | [49215637022](https://github.com/Blummer92/agent-os/actions/runs/49215637022) |
+| `37816f2` | 721 / 64 | 720 / 65 | [49215992879](https://github.com/Blummer92/agent-os/actions/runs/49215992879) |
+| `2cd22b1` | **765 / 20** | **765 / 20** | [49216837286](https://github.com/Blummer92/agent-os/actions/runs/49216837286) |
+
+Full result evidence at `2cd22b1`: positive artifact `16718454538`, negative artifact `16719550620`. The precise positive and negative survivor sets are identical. **Mutation coverage is 97.45% in each lane**, not 100%; this is **not protected CKR6 acceptance**.
+
+### Every survivor at `2cd22b1`: classification
+
+- `select_run #67`: `False` versus `None` for a local initially falsey accumulator; equivalent under the current read/return contract.
+- `_completed_result_for_owner #32/#35`: changing `urllib.parse.quote(..., safe="")` to default or `safe="XXXX"` does not affect a canonical GitHub Z timestamp with no slash or uppercase X. Equivalent for validated input; preserve explicit safe quoting.
+- `_verify_current_target #72/#77`: `_pr_parent_issue(..., number)` changes to `...None`; material on a self-referential parent link, which should fail closed. Added self-parent/ambiguous-linkage tests; distinct mutation replay may still be needed to catch these precise call substitutions.
+- `evaluate #19`: `receipt = None` vs `receipt = ""` is overwritten on postback and unused on non-postback; behaviorally equivalent in this function.
+- `evaluate #101/#102/#103`: exact `target-head-mismatch` diagnostic mutated. Added exact-code head mismatch regression after this run.
+- `evaluate #110/#111/#112` and `#118/#119/#120`: two linkage rejection sites' exact diagnostic mutated. Added separately triggered missing/ambiguous/wrong-link regression after this run.
+- `evaluate #163`: malformed poll-response predicate could stop detecting a different *integer* run ID; added targeted wrong-run-ID scenario after this run.
+- `evaluate #229/#230/#231`: post-loop `else` diagnostics are unreachable under current finite polling, since the loop always breaks on completed state or raises on failure/last attempt. Equivalent until the control-flow shape changes.
+- `evaluate #252`: replacing `>` with `>=` occurs after a separate equality fail-closed guard; equivalent for all comparable timestamp values.
+
+No equivalent-mutant assertion implies permission to delete guards or weaken the protected gate. Real behavioral differences must be distinguished from error-label differences in tests.
+
+### Exact-head acceptance blocker
+
+The protected [CKR6 mutation gate run #49215636995](https://github.com/Blummer92/agent-os/actions/runs/49215636995) verified the newest owner request from issue #4343 (comment `7687471559`) still named old head `9a004476055d3119286d23db688ea4ef266b117b`. It returned **`ckr6-request-head-unbound`** on the new head. This is a legitimate governed rejection, not a failure of the new unit tests. Obtain a new trusted, exact-head owner request and independently verified producer result through the established CKR6 process **only after the patch is stable**. Never bypass or relabel this gate.
+
+### Further regression verification
+
+Following the `2cd22b1` results, added tests at `2e55023` targeting head mismatch, linkage diagnostic branches, and wrong integer poll-run ID. Their exact-head run [49217615190](https://github.com/Blummer92/agent-os/actions/runs/49217615190) must be inspected before claiming additional kills. Keep the PR Draft, unmerged and not admitted while these checks or the protected gate are incomplete.
