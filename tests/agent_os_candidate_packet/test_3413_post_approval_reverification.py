@@ -425,8 +425,12 @@ def _timestamp_refresh_case():
     observation = replace(
         _observation(first.implementation_contract_fingerprint), observed_at=when
     )
+    # Keep the planning handoff's identity-bound creation time stable.
+    # Otherwise a normal rebuild also changes planning-handoff, which is a
+    # separate strict identity and must not be mislabeled repository-only drift.
     rebuilt = _post_approval_rebuild(
-        first, repository_observation=observation, observed_at=when
+        first, repository_observation=observation, observed_at=when,
+        planning_created_at=_OBSERVED_AT,
     )
     assert first.packet is not None
     assert rebuilt.packet is not None
@@ -654,6 +658,34 @@ def test_timestamp_refresh_cannot_reconstruct_pending_identity_from_owner_decisi
         approved_packet=first.packet,
         repository_observation=observation,
         candidate_context=owner_context,
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+def test_unpinned_planning_timestamp_does_not_bypass_identity_drift() -> None:
+    """The normal default also changes handoff creation time and must stop."""
+    from dataclasses import replace
+
+    first = _approval_ready()
+    when = "2026-10-08T00:05:01Z"
+    observation = replace(
+        _observation(first.implementation_contract_fingerprint), observed_at=when
+    )
+    rebuilt = _post_approval_rebuild(
+        first, repository_observation=observation, observed_at=when
+    )
+    assert rebuilt.packet is not None
+    expected = dict(first.packet.stage_identities)
+    current = dict(rebuilt.packet.stage_identities)
+    assert expected["planning-handoff"] != current["planning-handoff"]
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=expected,
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
         observed_at=when,
     )
     assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
