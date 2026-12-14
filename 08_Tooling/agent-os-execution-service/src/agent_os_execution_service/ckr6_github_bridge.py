@@ -1222,14 +1222,17 @@ def _selection_explanation(codes: object) -> str:
 def _technical_ci_lines(snapshot: object, *, expected_head: str, expected_pr: int) -> list[str]:
     """Bounded GitHub CI evidence; never claim independent lesson QA."""
     missing = ["**Technical CI:** Exact-head workflow/job evidence not verified."]
-    if (type(snapshot) is not dict or snapshot.get("head") != expected_head
+    if (type(snapshot) is not dict or set(snapshot) != {"head", "pr", "runs"}
+            or snapshot.get("head") != expected_head
             or snapshot.get("pr") != expected_pr or type(snapshot.get("runs")) is not list
             or len(snapshot["runs"]) > 2):
         return missing
     lines = ["**Technical CI (not independent QA):**"]
     allowed = {"Agent OS validation", "CKR6 mutation gate"}
     for run in snapshot["runs"]:
-        if (type(run) is not dict or run.get("workflow") not in allowed
+        if (type(run) is not dict or set(run) != {"workflow", "run_id", "attempt",
+                "status", "conclusion", "job_count", "skipped_jobs", "problems"}
+                or run.get("workflow") not in allowed
                 or type(run.get("run_id")) is not int or run["run_id"] < 1
                 or type(run.get("attempt")) is not int or run["attempt"] < 1
                 or run.get("status") not in {"completed", "queued", "in_progress", "waiting", "pending", "requested"}
@@ -1241,7 +1244,8 @@ def _technical_ci_lines(snapshot: object, *, expected_head: str, expected_pr: in
                 or type(run.get("problems")) is not list or len(run["problems"]) > 3):
             return missing
         for job in run["problems"]:
-            if (type(job) is not dict or type(job.get("id")) is not int or job["id"] < 1
+            if (type(job) is not dict or set(job) != {"id", "name", "conclusion"}
+                    or type(job.get("id")) is not int or job["id"] < 1
                     or type(job.get("name")) is not str
                     or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _./():+-]{0,95}", job["name"]) is None
                     or job.get("conclusion") not in {"failure", "cancelled", "timed_out",
