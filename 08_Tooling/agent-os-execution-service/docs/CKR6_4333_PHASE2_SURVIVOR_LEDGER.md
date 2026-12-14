@@ -186,3 +186,38 @@ The individual 104 survivor diffs include four equivalent Python UTF-8 encoding 
 ### Governance and compatibility
 
 Do not mark PR Ready until the newest exact head has green canonical/isolated baselines, independent QA, per-mutant survivor proof and a safe versioned v4/v5 compatibility readback. The source v5 feature remains default off. Do not post or modify live Notion lessons, bypass owner-authored CKR6 request admission, adjust repository protections or merge this Draft.
+
+## 2026-12-14 — Phase 2 scoped mutation closure at verified code head 515c5dc6
+
+**Mutation assessment: PASS for the scoped source-link/presentation behaviors, with equivalent and invariant-dominated survivors explicitly accepted.** This is **not** a CKR6 admission/rollout or Ready-for-merge verdict.
+
+- Exact code-and-test head: `515c5dc60c280d2ba94a349d36f1f2920bd29b81`.
+- Hosted Linux [Phase 2 mutation QA run 49188531637](https://github.com/Blummer92/agent-os/actions/runs/49188531637): **SUCCESS**; downloadable artifact `ckr6-phase2-mutmut-515c5dc60c280d2ba94a349d36f1f2920bd29b81` (including all 17 survivor diffs, `results.txt`, `summary.json`, baseline/isolated XML, source SHA and provenance guard).
+- **1,237 scoped mutants: 1,220 killed, 17 survived, 0 without tests**, kill rate **98.6257%**. **543 passed** in the canonical baseline; isolated baseline inventory matches. The mutation pilot, expanded campaign, report generation and artifact upload succeeded.
+- **All 14 meaningful survivors from the prior 4e9e6680 head are killed**: seven `build_projection` mutant IDs **178, 194, 198, 200, 201, 204, 225**, and seven `render_locations` IDs **96, 157, 158, 164, 167, 168, 169**.
+
+### Every remaining survivor and its proof
+
+| Class | Exact surviving mutants | Rationale and disposition |
+| --- | --- | --- |
+| Equivalent codec alias (4) | `_result_identity_hash__mutmut_9`, `_source_message__mutmut_7`, `seal_source_projection__mutmut_41`, `verify_source_projection__mutmut_20` | `UTF-8` and `utf-8` are identical registered encodings; source/result canonical bytes, SHA-256 and MAC do not change. **Equivalent**. |
+| Equivalent GitHub URL split (2) | `render_locations__mutmut_104`, `render_locations__mutmut_107` | Only the final two URL components are used. `rsplit('/', 2)[-2:]`, `rsplit('/', 3)[-2:]` and `rsplit('/')[-2:]` yield the same two components for admitted public GitHub source URLs. **Equivalent**. |
+| Equivalent path quoting (4) | `render_locations__mutmut_149`, `render_locations__mutmut_150`, `render_locations__mutmut_155`, `render_locations__mutmut_156` | Allowed public path alphabet is `[A-Za-z0-9_./-]` plus a final `.py`; the only reserved allowed character is slash. `quote(path)` already defaults to `safe='/'`, and `safe='XX/XX'` adds only `X`, which is always unreserved. All admitted paths serialize identically. **Equivalent**. |
+| Validated identity invariant (1) | `_validate_source_only__mutmut_142` | Prior guard proves all selected IDs are valid strings and `set(readback) == set(selected)`, so each iterated readback key is already a valid lesson ID. Changing a redundant `or` to `and` at the later check cannot change an admitted input outcome. **Unreachable/dominated**. |
+| Verified source invariant (6) | `_validate_source_only__mutmut_202`, `203`, `205`, `206`, `207`, `208` | Prior guard requires exactly one Notion URL for each `verified` readback. A missing `sources` entry yields `[]` and `notion_count == 0`, already rejected before the later `verified and lesson not in sources` branch; mutating that dead branch or its error text cannot change an outcome. **Unreachable/dominated**. |
+
+**Preserved defense in depth:** No guard or fixture was removed merely to lower the survivor count; the dominated checks remain in source. The equivalence classification is limited to these exact mutations and the stated validated input domains.
+
+### Completion of requested source-link repairs
+
+- The canonical source record requires exact selected lesson IDs, revision and guidance digest; Notion links use matching page IDs and reject inactive/malformed page state.
+- Source-only v5 seals a finite bounded projection; URLs for unselected lesson IDs, contradictory `verified` claims, malformed/unhashable statuses or URL entries are rejected.
+- The four-source budget does not invalidate all links when a fifth selected source is available; the extra entry is represented conservatively.
+- Synthetic v5 comment creation, canonical parsing/readback, source status, original Notion link, selection rationale and legacy v4 receipt compatibility are covered by hosted tests.
+- Multi-candidate code matching continues after nonmatching evidence, respects exact changed-line boundaries and returns at the four-anchor cap; renderer preserves safe advisory wording.
+
+### Separate, unresolved governance requirements
+
+**Do not merge or mark Ready solely based on mutation closure.** The protected CKR6 mutation gate has reported `ckr6-request-missing`: an authenticated exact-head owner request and valid admitting producer result must be established through the authorized flow, not fabricated or bypassed. Public Notion URL disclosure also requires the designated approval before enabling v5. PR #4333 stays Draft, with v5 off; no Notion publication, permission change, or merge has occurred.
+
+**Note:** This ledger-only commit changes the Git SHA, not the mutation-tested code/test bytes. All numeric mutant counts above are explicitly scoped to `515c5dc6`. Reconfirm exact-head hosted checks on the ledger commit rather than silently attributing the earlier numeric result to the new SHA.
