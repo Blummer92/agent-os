@@ -988,6 +988,7 @@ class _ResultCommentTooLarge(ValueError):
 
 
 _CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
+_CARD_V5_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
 _CARD_PAYLOAD_SUFFIX = " -->"
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 
@@ -1080,6 +1081,7 @@ def _catalogue_diagnostic_copy(codes: object) -> str | None:
 
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
+    v5: bool = False,
 ) -> str:
     """One compact, native GitHub Markdown card with only public-safe evidence."""
     labels = {
@@ -1103,10 +1105,10 @@ def _result_card(
         request = f"[Request #{request_id}](#issuecomment-{request_id})"
         if projection is not None:
             number = payload["issue_number"]
-            kind = "pull" if number == projection["pr"] else "issues"
+            kind = "pull" if number == projection.get("pr") else "issues"
             request = f"[Request #{request_id}](https://github.com/{GITHUB_REPOSITORY}/{kind}/{number}#issuecomment-{request_id})"
     if payload.get("operation") in ("issue-start", "failed-repair"):
-        return _admission_card(payload, title=title, ids=ids, request=request, projection=projection)
+        return _admission_card(payload, title=title, ids=ids, request=request, projection=projection, v5=v5)
     icon, alert, lead = _card_visual_style(status, bool(ids))
     proposal = payload.get("lesson_proposal")
     publication = proposal.get("publication_review") if isinstance(proposal, Mapping) else None
@@ -1207,7 +1209,7 @@ def _selection_explanation(codes: object) -> str:
 
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
-    projection: dict | None = None,
+    projection: dict | None = None, v5: bool = False,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
     from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
@@ -1254,7 +1256,18 @@ def _admission_card(
     why_heading = "📚 Lessons and match reasons"
     proposal = []
     locations = render_locations(GITHUB_REPOSITORY, projection, ids) if projection is not None else []
-    issue_context = render_issue_scope(GITHUB_REPOSITORY, projection) if projection is not None else []
+    issue_context = (render_issue_scope(GITHUB_REPOSITORY, projection)
+                     if projection is not None and "anchors" in projection else [])
+    # A canonical selection receipt does not contain the private Notion page URL.
+    # The separate verified selected-row read is optional and may fail closed.
+    # Do not let a missing presentation projection masquerade as a no-match.
+    source_status = (
+        "**Lesson source:** Original Notion link was not verified in this result. "
+        "The selected lesson ID is not a Notion URL; a trusted selected-row "
+        "readback is required."
+        if v5 and ids and not any("· Notion](" in line for line in locations)
+        else None
+    )
     if not ids:
         title, explanation, complete_no_match = _no_selection_display(payload)
         lesson_lines = [explanation]
@@ -1285,6 +1298,7 @@ def _admission_card(
         "<details>", "<summary>🔗 Evidence and source links</summary>", "",
         f"**CKR6 request:** {request}", "",
         *context[:4], *([""] + locations if locations else []),
+        *(["", source_status] if source_status else []),
         *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
@@ -1295,6 +1309,7 @@ def _admission_card(
 
 def _card_result_body(
     payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
+    v5: bool = False,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
@@ -1303,12 +1318,15 @@ def _card_result_body(
         from .ckr6_card_evidence import validate_projection
 
         validate_projection(projection, payload)
+        if v5 != ("readback" in projection):
+            raise ValueError("CKR6 card version does not match its evidence")
         data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     return (
-        CKR6_RESULT_MARKER + "\n" + _CARD_PAYLOAD_PREFIX + encoded
+        CKR6_RESULT_MARKER + "\n" + (_CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX) + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + _result_card(payload, projection=projection)
+        + (_result_card(payload, projection=projection, v5=True) if v5
+           else _result_card(payload, projection=projection))
     )
 
 
@@ -1340,7 +1358,8 @@ def serialize_ckr6_result_comment(
     if not presentation_card:
         return body
     try:
-        card = _card_result_body(payload, serialized, projection=card_projection)
+        v5 = isinstance(card_projection, dict) and "readback" in card_projection
+        card = _card_result_body(payload, serialized, projection=card_projection, v5=v5)
         if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             print("ckr6-card: render-too-large", file=sys.stderr)
             return body
@@ -1365,14 +1384,16 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if not body.startswith(prefix):
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
-    is_card = serialized.startswith(_CARD_PAYLOAD_PREFIX)
+    is_v5 = serialized.startswith(_CARD_V5_PREFIX)
+    is_card = is_v5 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
     if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+        marker = _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
+        encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
         except ValueError as exc:
@@ -1397,8 +1418,17 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
-    if is_card and _card_result_body(payload, serialized, projection=projection) != body:
-        raise ValueError("CKR6 result card does not match its canonical payload")
+    if is_card:
+        if is_v5 and (projection is None or "readback" not in projection):
+            raise ValueError("CKR6 v5 card requires source-only evidence")
+        if not is_v5 and isinstance(projection, dict) and "readback" in projection:
+            raise ValueError("CKR6 v4 card cannot carry v5 source evidence")
+        # The presentation must be the exact canonical rendering for its wire
+        # version. This rejects changed visible labels as well as tampered
+        # evidence, without changing the original v4 bytes.
+        expected = _card_result_body(payload, serialized, projection=projection, v5=is_v5)
+        if expected != body:
+            raise ValueError("CKR6 result card does not match its canonical payload")
     return payload
 
 
@@ -2156,7 +2186,7 @@ def main() -> int:
             try:
                 from .ckr6_card_evidence import (
                     build_issue_scope_projection, github_reader, projection_is_current,
-                    validate_projection,
+                    source_only_allowed, validate_projection, verify_source_projection,
                 )
 
                 envelope = envelope_from_event(
@@ -2169,13 +2199,19 @@ def main() -> int:
                         raise ValueError("CKR6 presentation exceeds readback budget")
                     projection = json.loads(evidence_bytes.decode("utf-8"))
                 else:
-                    # The P2 workflow is postback-only. Read public issue scope
-                    # here without altering the executed CKR6 selection result.
+                    # Postback has no lesson credential. A missing protected
+                    # producer artifact cannot be replaced with fabricated
+                    # Notion sources; retain public issue/PR context only.
                     projection = build_issue_scope_projection(event, envelope, github)
                 if projection is not None:
-                    validate_projection(projection, {
-                        **result, "request_comment_id": event["comment"]["id"],
-                    })
+                    trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
+                    validate_projection(projection, trusted_payload)
+                    if "readback" in projection and not (
+                        os.environ.get("AGENT_OS_CKR6_SOURCE_V5") == "enabled"
+                        and source_only_allowed(event, envelope)
+                        and verify_source_projection(projection, trusted_payload, token)
+                    ):
+                        raise ValueError("CKR6 source-only producer proof invalid")
                     if projection_is_current(event, envelope, projection, github):
                         card_projection = projection
                     else:
@@ -2224,7 +2260,9 @@ def main() -> int:
         encoding="utf-8",
     )
     if args.phase == "execute" and args.card_evidence and result.get("operation") in ("issue-start", "failed-repair"):
-        from .ckr6_card_evidence import build_projection, github_reader, validate_projection
+        from .ckr6_card_evidence import (
+            build_projection, github_reader, seal_source_projection, validate_projection,
+        )
 
         try:
             token = os.environ.get("GITHUB_TOKEN", "")
@@ -2234,7 +2272,12 @@ def main() -> int:
                 github_reader(args.repository, token), route.execute_read if route else None,
             )
             if projection is not None:
-                validate_projection(projection, {**result, "request_comment_id": event["comment"]["id"]})
+                trusted_payload = {**result, "request_comment_id": event["comment"]["id"]}
+                if "readback" in projection:
+                    if os.environ.get("AGENT_OS_CKR6_SOURCE_V5") != "enabled":
+                        raise ValueError("CKR6 v5 source presentation is not enabled")
+                    projection = seal_source_projection(projection, trusted_payload, token)
+                validate_projection(projection, trusted_payload)
                 Path(args.card_evidence).write_text(_canonical_result_json(projection), encoding="utf-8")
         except Exception:
             # Presentation failure is non-authorizing. Emit a finite status only;

@@ -234,3 +234,23 @@ def test_visual_rendering_failure_preserves_two_line_machine_receipt(monkeypatch
         source, request_comment_id=777, presentation_card=True,
     )
     assert actual == old
+
+
+def test_v4_selected_lesson_missing_notion_link_keeps_original_card_contract():
+    card = _card(("target-path-match",), projection=_projection(with_sources=False))
+    assert "Original lesson link was not verified" in card
+    assert "**Lesson source:**" not in card
+    assert "[Lesson LL-53 · Notion]" not in card
+
+
+def test_v4_verified_notion_source_still_renders_original_link():
+    card = _card(("target-path-match",), projection=_projection())
+    assert "[Lesson LL-53 · Notion]" in card
+    assert "**Lesson source:**" not in card
+
+
+def test_v4_selected_lesson_without_projection_is_byte_compatible():
+    card = _card(("target-path-match",))
+    assert "**Lesson source:**" not in card
+    assert "[Lesson LL-53 · Notion]" not in card
+
