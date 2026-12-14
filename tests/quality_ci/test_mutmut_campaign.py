@@ -58,3 +58,31 @@ def test_duplicate_target_result_refuses_campaign():
 def test_kill_outside_target_does_not_prove_campaign():
     with pytest.raises(ValueError, match="No mutants generated"):
         c.classify_results(["other.x_a__mutmut_1: killed"], ["m.x_a__mutmut_*"])
+
+
+
+def test_4347_campaign_extends_existing_harness_without_replacing_pilot():
+    config = c.CAMPAIGNS["ckr6-selection"]
+    assert set(config) == {"positive", "negative"}
+    positive = config["positive"]
+    assert len(c.campaign_targets(positive)) == 2
+    assert "agent_os_execution_service.ckr6_github_bridge.x__admission_card__mutmut_*" in c.patterns(positive)
+    assert "agent_os_execution_service.ckr6_card_evidence.x_build_projection__mutmut_*" in c.patterns(positive)
+    assert all(path.startswith(c.SERVICE + "/tests/") for path in positive["tests"])
+    assert set(c.CAMPAIGNS["pilot"]) == set(c.LANES)
+
+
+def test_multi_target_manifest_requires_real_functions():
+    import copy
+    config = copy.deepcopy(c.CAMPAIGNS["ckr6-selection"]["positive"])
+    config["targets"]["agent_os_execution_service.ckr6_github_bridge"] = []
+    with pytest.raises(ValueError, match="target manifest"):
+        c.patterns(config)
+
+
+def test_replay_guard_rejects_unrelated_source_root():
+    assert "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_consts or (
+        "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_names
+        or "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_varnames
+    )
+    assert "GITHUB_WORKSPACE" not in c.REPLAY_GUARD

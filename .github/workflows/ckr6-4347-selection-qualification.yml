@@ -12,7 +12,7 @@ concurrency:
 jobs:
   hypothesis:
     name: CKR6 4347 Hypothesis qualification
-    if: ${{ github.event.pull_request.number == 4347 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event.pull_request.number == 4347 && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -57,7 +57,7 @@ jobs:
 
   mutation:
     name: CKR6 4347 ${{ matrix.lane }} mutmut
-    if: ${{ github.event.pull_request.number == 4347 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event.pull_request.number == 4347 && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 52
     strategy:
@@ -78,322 +78,65 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
-      - name: Install pinned mutation runtime
+      - name: Install pinned runtime
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          echo "SCRATCH=$RUNNER_TEMP/ckr6-4347-$LANE" >> "$GITHUB_ENV"
-          echo "EVIDENCE=$RUNNER_TEMP/ckr6-4347-$LANE-evidence" >> "$GITHUB_ENV"
           python -m pip install "pytest>=8,<10" "mutmut==3.10.0" \
             -e 08_Tooling/reusable-capability-registry \
             -e 08_Tooling/agent-memory-context-manager \
             -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
-          mutmut --version
-      - name: Establish clean and isolated identical baseline inventories
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+      - name: Prepare reusable campaign and identical baselines
         run: |
           set -euo pipefail
-          mkdir -p "$SCRATCH" "$EVIDENCE"
-          git archive "$EXPECTED_HEAD" | tar -x -C "$SCRATCH"
-          cp -a "$SCRATCH/$SERVICE/src/agent_os_execution_service" "$SCRATCH/src/"
-          cat > "$EVIDENCE/tests.txt" <<EOF
-          $SERVICE/tests/test_ckr6_v6_selection_evidence.py
-          $SERVICE/tests/test_ckr6_card_visual.py
-          $SERVICE/tests/test_ckr6_phase2_survivor_regressions.py
-          $SERVICE/tests/test_ckr6_github_bridge.py
-          $SERVICE/tests/test_ckr6_v6_technical_ci.py
-          EOF
-          mapfile -t tests < "$EVIDENCE/tests.txt"
-          python -m pytest -q -rs --junitxml="$EVIDENCE/baseline.xml" "${tests[@]}" > "$EVIDENCE/baseline.log" 2>&1
-          cd "$SCRATCH"
-          PYTHONPATH="$SCRATCH/src" python -m pytest -q -rs \
-            --junitxml="$EVIDENCE/isolated-baseline.xml" "${tests[@]}" > "$EVIDENCE/isolated-baseline.log" 2>&1
-          python - <<'PY'
-          import os
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-          root = Path(os.environ["EVIDENCE"])
-          def inventory(file):
-              return sorted(
-                  (t.get("classname"), t.get("name"), t.find("skipped") is not None)
-                  for t in ET.parse(root / file).iter("testcase")
-              )
-          clean, isolated = inventory("baseline.xml"), inventory("isolated-baseline.xml")
-          if not clean or not any(not t[2] for t in clean) or clean != isolated:
-              raise SystemExit("Untrusted, empty, or unequal clean/isolated test inventories")
-          print(f"Verified identical clean/isolated baseline: {len(clean)} tests")
-          PY
-      - name: Generate targeted mutmut 3.10 mutations in disposable workspace
+          echo "SCRATCH=$RUNNER_TEMP/ckr6-4347-$LANE" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/ckr6-4347-$LANE-evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ckr6-4347-$LANE" "$RUNNER_TEMP/ckr6-4347-$LANE-evidence"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$RUNNER_TEMP/ckr6-4347-$LANE"
+          cp -a "$RUNNER_TEMP/ckr6-4347-$LANE/$SERVICE/src/agent_os_execution_service" "$RUNNER_TEMP/ckr6-4347-$LANE/src/"
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --campaign ckr6-selection --lane "$LANE" \
+            --scratch "$RUNNER_TEMP/ckr6-4347-$LANE" \
+            --evidence "$RUNNER_TEMP/ckr6-4347-$LANE-evidence"
+          mapfile -t tests < "$RUNNER_TEMP/ckr6-4347-$LANE-evidence/tests.txt"
+          python -m pytest -q -rs \
+            --junitxml="$RUNNER_TEMP/ckr6-4347-$LANE-evidence/canonical.xml" \
+            "${tests[@]}" > "$RUNNER_TEMP/ckr6-4347-$LANE-evidence/canonical.log" 2>&1
+          (
+            cd "$RUNNER_TEMP/ckr6-4347-$LANE"
+            PYTHONPATH="$PWD/src:$PWD" python -m pytest -q -rs \
+              --junitxml="$RUNNER_TEMP/ckr6-4347-$LANE-evidence/isolated.xml" \
+              "${tests[@]}"
+          ) > "$RUNNER_TEMP/ckr6-4347-$LANE-evidence/isolated.log" 2>&1
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines \
+            --evidence "$RUNNER_TEMP/ckr6-4347-$LANE-evidence"
+      - name: Run targeted mutants in disposable checkout
         run: |
           set -euo pipefail
           cd "$SCRATCH"
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          import os
-          service = os.environ["SERVICE"]
-          test_paths = (Path(os.environ["EVIDENCE"]) / "tests.txt").read_text().splitlines()
-          root = Path(".")
-          extra = sorted(p.name for p in root.iterdir() if p.name != "src")
-          pkg = "src/agent_os_execution_service/"
-          with Path("pyproject.toml").open("a") as config:
-              config.write(
-                  '\n[tool.mutmut]\nsource_paths = ["src/"]\n'
-                  + "also_copy = " + json.dumps(extra) + "\n"
-                  + "only_mutate = " + json.dumps([
-                      pkg + "ckr6_card_evidence.py",
-                      pkg + "ckr6_github_bridge.py",
-                  ]) + "\n"
-                  + "pytest_add_cli_args_test_selection = " + json.dumps(test_paths) + "\n"
-                  + 'pytest_add_cli_args = ["-q", "-p", "ckr6_4347_import_guard"]\n'
-                  + 'mutants_dir = "mutants"\n'
-                  + 'max_stack_depth = 20\n'
-                  # Fresh mutmut child test state: avoid polluted inherited
-                  # pytest/monkeypatch globals from stats and clean runs.
-                  + 'process_isolation = "forkserver"\n'
-                  + 'forkserver_warmup = "none"\n'
-              )
-          Path("src/ckr6_4347_import_guard.py").write_text(
-              "from pathlib import Path\nimport os\nimport pytest\n\n"
-              "def pytest_sessionstart(session):\n"
-              "    from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge\n"
-              "    root = Path(os.environ['SCRATCH']) / 'mutants/src/agent_os_execution_service'\n"
-              "    for module, trampoline in ((ckr6_card_evidence, 'x__public_selection_match__mutmut_orig'),"
-              " (ckr6_github_bridge, 'x__admission_card__mutmut_orig')):\n"
-              "        expected = root / (module.__name__.split('.')[-1] + '.py')\n"
-              "        if Path(module.__file__).resolve() != expected or not hasattr(module, trampoline):\n"
-              "            raise pytest.UsageError('Non-instrumented import: ' + module.__name__)\n"
-          )
-          PY
-          if [ "$LANE" = "positive" ]; then
-            functions=( _public_selection_match build_projection )
-          else
-            functions=( _validate_match_basis projection_is_current )
-          fi
-          targets=()
-          for f in "${functions[@]}"; do
-            targets+=("agent_os_execution_service.ckr6_card_evidence.x_${f}__mutmut_*")
-          done
-          if [ "$LANE" = "positive" ]; then
-            targets+=("agent_os_execution_service.ckr6_github_bridge.x__admission_card__mutmut_*")
-          else
-            targets+=("agent_os_execution_service.ckr6_github_bridge.x__selection_explanation__mutmut_*")
-          fi
-          printf '%s\n' "${targets[@]}" > "$EVIDENCE/targets.txt"
-          set +e
-          timeout --signal=INT --kill-after=25s 32m mutmut run --max-children 2 "${targets[@]}" \
-            > "$EVIDENCE/mutmut.log" 2>&1
-          result=$?
-          set -e
-          echo "$result" > "$EVIDENCE/mutmut-exit.txt"
-          if [ "$result" -ne 0 ]; then
-            echo "mutmut incomplete or errored ($result), no pass may be reported" >&2
-            exit 1
-          fi
-      - name: Extract exact-target mutation findings and survivor diffs
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"] + "/selection.json"))["targets"]))')"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 32m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1
+      - name: Export exact-target survivor diffs
         if: always()
         run: |
           set -euo pipefail
-          if [ ! -d "$SCRATCH/mutants" ]; then exit 0; fi
-          cd "$SCRATCH"
-          mutmut results --all true > "$EVIDENCE/results.txt"
-          python - <<'PY'
-          from collections import Counter, defaultdict
-          from fnmatch import fnmatchcase
-          import json
-          import os
-          from pathlib import Path
-          import subprocess
-          root = Path(os.environ["EVIDENCE"])
-          patterns = (root / "targets.txt").read_text().splitlines() if (root / "targets.txt").exists() else []
-          counts, by_function, survivors = Counter(), defaultdict(Counter), []
-          outside = 0
-          for line in (root / "results.txt").read_text().splitlines():
-              name, sep, state = line.strip().partition(": ")
-              if not sep or "__mutmut_" not in name:
-                  continue
-              if not any(fnmatchcase(name, p) for p in patterns):
-                  outside += 1
-                  continue
-              counts[state] += 1
-              by_function[name.split("__mutmut_")[0]][state] += 1
-              if state in ("survived", "no tests", "suspicious"):
-                  survivors.append(name)
-          report = {
-              "expected_head": os.environ["EXPECTED_HEAD"],
-              "lane": os.environ["LANE"],
-              "generated_in_scope": sum(counts.values()),
-              "generated_out_of_scope": outside,
-              "states": dict(counts),
-              "by_function": {k: dict(v) for k, v in by_function.items()},
-              "uncategorized_survivors": survivors,
-          }
-          (root / "summary.json").write_text(json.dumps(report, indent=2, sort_keys=True))
-          with (root / "survivor-diffs.txt").open("w") as out:
-              for name in survivors[:100]:
-                  proc = subprocess.run(["mutmut", "show", name],
-                      capture_output=True, text=True, timeout=12, check=False)
-                  out.write(f"=== {name} ===\n{proc.stdout[:3000]}\n")
-          if not patterns or not counts:
-              raise SystemExit("No scoped mutants executed")
-          # Record the exact mutmut test-selection mapping to separate
-          # equivalent mutants from tests that never execute that branch.
-          with (root / "survivor-test-mapping.txt").open("w") as log:
-              for name in survivors[:100]:
-                  proc = subprocess.run(
-                      ["mutmut", "tests-for-mutant", name],
-                      capture_output=True, text=True, timeout=12, check=False,
-                  )
-                  selected = proc.stdout.splitlines()
-                  critical = [
-                      t for t in selected if
-                      "test_ckr6_v6_selection_evidence.py" in t
-                      or "test_ckr6_phase2_survivor_regressions.py" in t
-                  ]
-                  log.write(f"=== {name} (exit {proc.returncode}) ===\n"
-                            f"total_selected={len(selected)}\n"
-                            f"critical_selected={len(critical)}\n"
-                            + "\n".join(critical[:25]) + "\n"
-                            + proc.stderr[:500] + "\n")
-          print("CKR6_4347_MUTATION", json.dumps(report, sort_keys=True))
-          if survivors:
-              raise SystemExit(f"Outstanding scoped surviving mutants: {len(survivors)}")
-          PY
-      - name: Independently replay surviving mutants against uninstrumented pytest
+          if [ ! -d "$RUNNER_TEMP/ckr6-4347-$LANE/mutants" ]; then exit 1; fi
+          cd "$RUNNER_TEMP/ckr6-4347-$LANE"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
+            --evidence "$RUNNER_TEMP/ckr6-4347-$LANE-evidence"
+      - name: Independently replay all survivors in disposable source
         if: always()
         run: |
           set -euo pipefail
-          if [ ! -f "$EVIDENCE/summary.json" ]; then exit 0; fi
-          cd "$SCRATCH"
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import subprocess
-
-          evidence = Path(os.environ["EVIDENCE"])
-          report = json.loads((evidence / "summary.json").read_text())
-          survivors = report.get("uncategorized_survivors", [])
-          output = []
-          paths = [
-              Path("src/agent_os_execution_service/ckr6_card_evidence.py"),
-              Path("src/agent_os_execution_service/ckr6_github_bridge.py"),
-          ]
-          originals = {p: p.read_bytes() for p in paths}
-          # The existing canonical tests/conftest.py prepends the service
-          # checkout package to sys.path. Mirror each applied mutant into the
-          # same source path the tests actually import, rather than falsely
-          # calling an unmutated editable install a surviving mutant.
-          service_paths = {
-              p: Path(os.environ["SERVICE"]) / "src" / p.relative_to("src")
-              for p in paths
-          }
-          service_originals = {p: target.read_bytes() for p, target in service_paths.items()}
-          # Editable installs are performed from the original checkout before
-          # the disposable archive exists; capture that third possible import.
-          checkout_paths = {
-              p: Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["SERVICE"] /
-                 "src" / p.relative_to("src")
-              for p in paths
-          }
-          checkout_originals = {p: target.read_bytes() for p, target in checkout_paths.items()}
-          probe = Path("src/ckr6_4347_replay_import_probe.py")
-          probe.write_text(
-              "import os\n"
-              "from pathlib import Path\n"
-              "from agent_os_execution_service import ckr6_card_evidence, ckr6_github_bridge\n"
-              "def pytest_sessionstart(session):\n"
-              "    for module in (ckr6_card_evidence, ckr6_github_bridge):\n"
-              "        f = Path(module.__file__).resolve()\n"
-              "        print('CKR6_4347_REPLAY_IMPORT', module.__name__, f, flush=True)\n"
-              "        expected = [Path(p).resolve() for p in os.environ['CKR6_REPLAY_IMPORT_ROOTS'].split(os.pathsep)]\n"
-              "        if f not in [root / (module.__name__.split('.')[-1] + '.py') for root in expected]:\n"
-              "            raise RuntimeError('Unexpected source imported by replay: ' + str(f))\n"
-          )
-          all_tests = (evidence / "tests.txt").read_text().splitlines()
-          # Do not include the bridge package-inventory test: its assertion
-          # rejects the disposable mutants/ directory on every replay even
-          # when the mutant has no behavioral effect. Use the already-proven
-          # Phase 2 and selection evidence regressions for direct replay.
-          tests = [path for path in all_tests if path.endswith((
-              "/test_ckr6_v6_selection_evidence.py",
-              "/test_ckr6_phase2_survivor_regressions.py",
-          ))]
-          if len(tests) != 2:
-              raise SystemExit("Direct replay requires both CKR6 behavioral suites")
-          env = dict(os.environ)
-          env["PYTHONPATH"] = str(Path.cwd() / "src")
-          env["PYTHONDONTWRITEBYTECODE"] = "1"
-          env["CKR6_REPLAY_IMPORT_ROOTS"] = os.pathsep.join([
-              str((Path.cwd() / "src/agent_os_execution_service").resolve()),
-              str((Path.cwd() / os.environ["SERVICE"] / "src/agent_os_execution_service").resolve()),
-              str((Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["SERVICE"] / "src/agent_os_execution_service").resolve()),
-          ])
-          # The focused clean baseline must pass in the exact same disposable
-          # environment before any mutation can count as a kill.
-          baseline = subprocess.run(
-              ["python", "-B", "-m", "pytest", "-q", "-x",
-               "-p", "ckr6_4347_replay_import_probe", *tests],
-              capture_output=True, text=True, env=env, timeout=100, check=False,
-          )
-          if baseline.returncode != 0:
-              raise SystemExit("Direct replay baseline is not green: "
-                               + baseline.stdout[-800:] + baseline.stderr[-300:])
-          for name in survivors:
-              try:
-                  applied = subprocess.run(
-                      ["mutmut", "apply", name], text=True,
-                      capture_output=True, timeout=20, check=False,
-                  )
-                  changed = [str(p) for p in paths if p.read_bytes() != originals[p]]
-                  if applied.returncode != 0 or not changed:
-                      output.append({
-                          "name": name, "status": "APPLY_NOT_VERIFIED",
-                          "apply_stderr": applied.stderr[:300],
-                      })
-                      continue
-                  for p in paths:
-                      if str(p) in changed:
-                          service_paths[p].write_bytes(p.read_bytes())
-                          checkout_paths[p].write_bytes(p.read_bytes())
-                  for p in (*paths, *service_paths.values(), *checkout_paths.values()):
-                      for cached in p.parent.glob("__pycache__/" + p.stem + ".*.pyc"):
-                          cached.unlink(missing_ok=True)
-                  # mutmut 3.10 trampolines execute the original function unless
-                  # MUTANT_UNDER_TEST names the active module/function mutant.
-                  # `mutmut apply` changes the instrumented source but does not
-                  # activate the chosen branch by itself.
-                  replay_env = {**env, "MUTANT_UNDER_TEST": name}
-                  test_result = subprocess.run(
-                      ["python", "-B", "-m", "pytest", "-q", "-s", "-x",
-                       "-p", "ckr6_4347_replay_import_probe", *tests],
-                      capture_output=True, text=True, env=replay_env,
-                      timeout=100, check=False,
-                  )
-                  output.append({
-                      "name": name, "status": "DIRECT_KILLED" if test_result.returncode else "DIRECT_SURVIVED",
-                      "changed": changed,
-                      "returncode": test_result.returncode,
-                      "stdout_tail": test_result.stdout[-900:],
-                      "stderr_tail": test_result.stderr[-300:],
-                  })
-              except subprocess.TimeoutExpired:
-                  output.append({"name": name, "status": "DIRECT_TIMEOUT"})
-              finally:
-                  for p, data in originals.items():
-                      p.write_bytes(data)
-                  for p, target in service_paths.items():
-                      target.write_bytes(service_originals[p])
-                  for p, target in checkout_paths.items():
-                      target.write_bytes(checkout_originals[p])
-          (evidence / "direct-survivor-replay.json").write_text(
-              json.dumps({"head": os.environ["EXPECTED_HEAD"], "results": output},
-                         indent=2, sort_keys=True)
-          )
-          from collections import Counter
-          totals = dict(Counter(x["status"] for x in output))
-          print("CKR6_4347_DIRECT_REPLAY", json.dumps(totals, sort_keys=True))
-          PY
-      - name: Upload exact-head mutation report
+          test -f "$EVIDENCE/summary.json" || exit 1
+          python scripts/quality_ci/mutmut_campaign.py replay \
+            --scratch "$SCRATCH" --evidence "$EVIDENCE"
+      - name: Upload exact-head mutation evidence
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:

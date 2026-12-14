@@ -33,8 +33,78 @@ LANES = {
 }
 
 
+
+# The existing manually dispatched pilot remains the default. Other campaigns
+# configure behavior, not a copy of the mutation harness.
+CAMPAIGNS = {
+    "pilot": LANES,
+    "ckr6-selection": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": ["_public_selection_match", "build_projection"],
+                PACKAGE + ".ckr6_github_bridge": ["_admission_card"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_card_visual.py",
+                SERVICE + "/tests/test_ckr6_phase2_survivor_regressions.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_v6_technical_ci.py",
+            ],
+            "replay_tests": [
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_phase2_survivor_regressions.py",
+            ],
+            "intent": "the signed v6 selection trace and presentation remain truthful",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": ["_validate_match_basis", "projection_is_current"],
+                PACKAGE + ".ckr6_github_bridge": ["_selection_explanation"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_card_visual.py",
+                SERVICE + "/tests/test_ckr6_phase2_survivor_regressions.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_v6_technical_ci.py",
+            ],
+            "replay_tests": [
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_phase2_survivor_regressions.py",
+            ],
+            "intent": "malformed or stale signed source evidence remains untrusted",
+        },
+    },
+}
+
+
+def campaign_targets(config: dict) -> dict[str, list[str]]:
+    """Normalize historical one-module lanes and new multi-module campaigns."""
+    if "targets" in config:
+        targets = config["targets"]
+    else:
+        targets = {config["module"]: config["functions"]}
+    if not isinstance(targets, dict) or not targets or not all(
+        isinstance(module, str) and module.startswith(PACKAGE + ".")
+        and isinstance(functions, list) and functions
+        and all(isinstance(fn, str) and fn for fn in functions)
+        for module, functions in targets.items()
+    ):
+        raise ValueError("Invalid mutation target manifest")
+    return targets
+
+
+def module_source(module: str) -> str:
+    return "src/" + module.replace(".", "/") + ".py"
+
+
 def patterns(config: dict) -> list[str]:
-    return [f"{config['module']}.x_{name}__mutmut_*" for name in config["functions"]]
+    return [
+        f"{module}.x_{name}__mutmut_*"
+        for module, functions in campaign_targets(config).items()
+        for name in functions
+    ]
 
 
 def classify_results(lines: list[str], targets: list[str]) -> tuple[dict, list[str]]:
@@ -88,30 +158,37 @@ def verify_baselines(directory: Path) -> int:
     return len(original)
 
 
-IMPORT_GUARD = '''"""Fail closed if CI tests the installed, unmutated module."""
+IMPORT_GUARD = '''"""Verify that tests import instrumented mutations, not the installed project."""
 import importlib
+import json
 import os
 from pathlib import Path
 import pytest
 
 
 def pytest_sessionstart(session):
-    module = importlib.import_module(os.environ["QA_MUTMUT_MODULE"])
-    expected = Path(os.environ["SCRATCH"]) / "mutants" / os.environ["QA_MUTMUT_SOURCE"]
-    functions = os.environ["QA_MUTMUT_FUNCTIONS"].split(",")
-    if Path(module.__file__).resolve() != expected.resolve():
-        raise pytest.UsageError("Uninstrumented module shadowed mutation source")
-    if not all(hasattr(module, "x_" + fn + "__mutmut_orig") for fn in functions):
-        raise pytest.UsageError("Missing instrumented mutmut function trampolines")
+    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])
+    for module_name, functions in targets.items():
+        module = importlib.import_module(module_name)
+        expected = Path(os.environ["SCRATCH"]) / "mutants" / (
+            "src/" + module_name.replace(".", "/") + ".py")
+        if Path(module.__file__).resolve() != expected.resolve():
+            raise pytest.UsageError("Uninstrumented mutation import: " + module_name)
+        if not all(hasattr(module, "x_" + fn + "__mutmut_orig") for fn in functions):
+            raise pytest.UsageError("Missing mutation instrumentation: " + module_name)
 '''
 
 
-def prepare(lane: str, scratch: Path, evidence: Path) -> None:
-    config = LANES[lane]
+def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot") -> None:
+    config = dict(CAMPAIGNS[campaign][lane])
+    config["campaign"] = campaign
+    targets = campaign_targets(config)
     scratch = scratch.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
-    if not (scratch / config["source"]).is_file():
-        raise ValueError("Missing mirrored source: " + config["source"])
+    for module in targets:
+        source = module_source(module)
+        if not (scratch / source).is_file():
+            raise ValueError("Missing mirrored source: " + source)
     for test in config["tests"]:
         if not (scratch / test).is_file():
             raise ValueError("Missing canonical test: " + test)
@@ -123,19 +200,24 @@ def prepare(lane: str, scratch: Path, evidence: Path) -> None:
     contents += "\n[tool.mutmut]\n"
     contents += 'source_paths = ["src/"]\n'
     contents += "also_copy = " + json.dumps(extras) + "\n"
-    contents += "only_mutate = " + json.dumps([config["source"]]) + "\n"
+    contents += "only_mutate = " + json.dumps([module_source(m) for m in targets]) + "\n"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
+    if campaign == "ckr6-selection":
+        contents += 'process_isolation = "forkserver"\n'
+        contents += 'forkserver_warmup = "none"\n'
+        contents += 'max_stack_depth = 20\n'
     project.write_text(contents, encoding="utf-8")
     (scratch / "src/qa_mutation_import_guard.py").write_text(IMPORT_GUARD, encoding="utf-8")
-    for name, text in {
+    config["targets"] = targets
+    for name, body in {
         "mutmut-pyproject.toml": contents,
         "selection.json": json.dumps(config, indent=2, sort_keys=True),
         "targets.txt": "\n".join(patterns(config)) + "\n",
         "tests.txt": "\n".join(config["tests"]) + "\n",
     }.items():
-        (evidence / name).write_text(text, encoding="utf-8")
+        (evidence / name).write_text(body, encoding="utf-8")
 
 
 def report(directory: Path) -> None:
@@ -151,7 +233,8 @@ def report(directory: Path) -> None:
     result = {
         "head": os.environ.get("EXPECTED_HEAD"),
         "lane": os.environ.get("LANE"),
-        "module": config["module"],
+        "modules": sorted(campaign_targets(config)),
+        "campaign": config.get("campaign", "pilot"),
         "intent": config["intent"],
         "reported_target_results": sum(counts.values()),
         "states": counts,
@@ -159,7 +242,7 @@ def report(directory: Path) -> None:
     }
     (directory / "summary.json").write_text(json.dumps(result, sort_keys=True, indent=2))
     with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
-        for name in findings[:25]:
+        for name in findings[:100]:
             try:
                 delta = subprocess.run(["mutmut", "show", name], capture_output=True,
                                        text=True, check=True, timeout=10)
@@ -176,22 +259,128 @@ def report(directory: Path) -> None:
     print(json.dumps({k: v for k, v in result.items() if k != "findings"}, sort_keys=True))
 
 
+
+REPLAY_GUARD = '''"""Replay must import only the disposable checked-out source."""
+import importlib
+import json
+import os
+from pathlib import Path
+import pytest
+
+
+def pytest_sessionstart(session):
+    roots = [Path(path).resolve() for path in
+             os.environ["QA_REPLAY_ROOTS"].split(os.pathsep)]
+    for module in json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"]):
+        loaded = importlib.import_module(module)
+        suffix = Path(module.replace(".", "/") + ".py")
+        if Path(loaded.__file__).resolve() not in [root / suffix for root in roots]:
+            raise pytest.UsageError("Replay imported checkout outside scratch: " + module)
+'''
+
+
+def replay(directory: Path, scratch: Path) -> None:
+    """Replay survivors independently in a scratch checkout; never patch GITHUB_WORKSPACE.
+
+    A clean baseline is mandatory. Mutmut's tool-reported result is retained
+    separately; a non-assertion pytest error is not an assertion kill.
+    """
+    config = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+    summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+    targets = campaign_targets(config)
+    tests = config.get("replay_tests", config["tests"])
+    scratch = scratch.resolve()
+    module_files = {name: scratch / module_source(name) for name in targets}
+    service_files = {
+        name: scratch / SERVICE / "src" / Path(module_source(name)).relative_to("src")
+        for name in targets
+    }
+    originals = {name: path.read_bytes() for name, path in module_files.items()}
+    service_originals = {name: path.read_bytes() for name, path in service_files.items()}
+    guard = scratch / "src" / "qa_mutation_replay_guard.py"
+    guard.write_text(REPLAY_GUARD, encoding="utf-8")
+    env = dict(os.environ)
+    env["QA_MUTMUT_TARGETS_JSON"] = json.dumps(targets)
+    env["PYTHONPATH"] = os.pathsep.join((str(scratch / "src"), str(scratch)))
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["QA_REPLAY_ROOTS"] = os.pathsep.join((
+        str(scratch / "src"), str(scratch / SERVICE / "src"),
+    ))
+    command = ["python", "-B", "-m", "pytest", "-q", "-x",
+               "-p", "qa_mutation_replay_guard", *tests]
+    baseline = subprocess.run(command, cwd=scratch, env=env, capture_output=True,
+                              text=True, timeout=180, check=False)
+    if baseline.returncode != 0:
+        raise ValueError("Disposable direct-replay baseline failed: " +
+                         (baseline.stdout + baseline.stderr)[-1000:])
+    results = []
+    for mutant in summary["findings"]:
+        try:
+            applied = subprocess.run(["mutmut", "apply", mutant], cwd=scratch,
+                                     capture_output=True, text=True, timeout=20, check=False)
+            changed = [name for name, path in module_files.items()
+                       if path.read_bytes() != originals[name]]
+            if applied.returncode != 0 or not changed:
+                results.append({"name": mutant, "status": "APPLY_NOT_VERIFIED"})
+                continue
+            for name in changed:
+                service_files[name].write_bytes(module_files[name].read_bytes())
+            run = subprocess.run(command, cwd=scratch, env={
+                **env, "MUTANT_UNDER_TEST": mutant,
+            }, capture_output=True, text=True, timeout=180, check=False)
+            log = run.stdout + run.stderr
+            if run.returncode == 0:
+                status = "DIRECT_SURVIVED"
+            elif "INTERNALERROR" in log or "UsageError" in log or "ImportError" in log:
+                status = "REPLAY_INFRA_FAILURE"
+            elif "AssertionError" in log or "FAILED " in log:
+                status = "DIRECT_TEST_FAILURE"
+            else:
+                status = "DIRECT_NON_ASSERTION_FAILURE"
+            results.append({"name": mutant, "status": status,
+                            "exit_code": run.returncode, "output_tail": log[-1200:]})
+        except subprocess.TimeoutExpired:
+            results.append({"name": mutant, "status": "DIRECT_TIMEOUT"})
+        finally:
+            for name, content in originals.items():
+                module_files[name].write_bytes(content)
+            for name, content in service_originals.items():
+                service_files[name].write_bytes(content)
+    (directory / "direct-survivor-replay.json").write_text(json.dumps({
+        "head": os.environ.get("EXPECTED_HEAD"), "campaign": config.get("campaign"),
+        "lane": os.environ.get("LANE"), "results": results,
+    }, indent=2, sort_keys=True), encoding="utf-8")
+    if any(row["status"] in {"REPLAY_INFRA_FAILURE", "DIRECT_TIMEOUT",
+                              "APPLY_NOT_VERIFIED", "DIRECT_NON_ASSERTION_FAILURE"}
+           for row in results):
+        raise ValueError("Replay incomplete: mutation activation or execution not verified")
+    if results:
+        raise ValueError(f"{len(results)} scoped survivors require behavioral triage")
+
+
+
 def main() -> None:
     cli = argparse.ArgumentParser()
     commands = cli.add_subparsers(dest="command", required=True)
     first = commands.add_parser("prepare")
     first.add_argument("--lane", choices=sorted(LANES), required=True)
+    first.add_argument("--campaign", choices=sorted(CAMPAIGNS), default="pilot")
     first.add_argument("--scratch", type=Path, required=True)
     first.add_argument("--evidence", type=Path, required=True)
     for name in ("verify-baselines", "report"):
         commands.add_parser(name).add_argument("--evidence", type=Path, required=True)
+    rerun = commands.add_parser("replay")
+    rerun.add_argument("--scratch", type=Path, required=True)
+    rerun.add_argument("--evidence", type=Path, required=True)
     args = cli.parse_args()
     if args.command == "prepare":
-        prepare(args.lane, args.scratch, args.evidence)
+        prepare(args.lane, args.scratch, args.evidence, campaign=args.campaign)
     elif args.command == "verify-baselines":
         print(f"Verified {verify_baselines(args.evidence)} canonical/isolated test cases")
-    else:
+    elif args.command == "report":
         report(args.evidence)
+    else:
+        replay(args.evidence, args.scratch)
 
 
 if __name__ == "__main__":
