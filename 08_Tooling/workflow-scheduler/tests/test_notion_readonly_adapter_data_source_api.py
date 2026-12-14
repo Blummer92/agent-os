@@ -446,3 +446,37 @@ def test_negative_valid_caller_opaque_start_cursor_preserved_without_coercion():
     assert result["status"] == "success"
     assert len(post.calls) == 1
     assert post.calls[0][2]["start_cursor"] == cursor
+
+
+@pytest.mark.parametrize("invalid_terminal_cursor", [
+    "opaque-next", "", 0, False, True, [], {"next": "opaque"},
+])
+@pytest.mark.parametrize("budget", [(1, 1), (2, 2)])
+def test_negative_terminal_has_more_false_never_accepts_continuation_cursor(invalid_terminal_cursor, budget):
+    """Conflicting provider completion evidence must not be called success."""
+    max_pages, max_results = budget
+    post = FakePost([
+        {"results": [{"id": "first"}], "has_more": False,
+         "next_cursor": invalid_terminal_cursor}
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "max_pages": max_pages, "max_results": max_results})
+    )
+    assert result == {
+        "status": "failure",
+        "message": "Notion API pagination metadata is malformed: terminal page has unexpected next_cursor",
+    }
+    assert len(post.calls) == 1
+
+
+def test_negative_terminal_without_cursor_stays_complete_without_extra_provider_requests():
+    post = FakePost([{"results": [{"id": "first"}], "has_more": False, "next_cursor": None}])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "max_pages": 2, "max_results": 2})
+    )
+    assert result["status"] == "success"
+    assert result["output"]["has_more"] is False
+    assert result["output"]["next_cursor"] is None
+    assert len(post.calls) == 1
