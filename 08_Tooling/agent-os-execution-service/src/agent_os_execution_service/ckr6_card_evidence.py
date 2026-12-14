@@ -428,29 +428,45 @@ def _changed_review_targets(github, base: str, head: str, hints) -> list[str]:
     return sorted(changed)[:_MAX_REVIEW_TARGETS]
 
 
-def _report_only_parent_context(pr_link, issue: int | None) -> int | None:
-    """Non-closing references support display, never closure or gate authority."""
-    from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
+# The two canonical MANUAL_REVIEW reasons produced only when the parse found
+# no GitHub-effective closing reference and no Non-closing directive
+# (scripts/agent_os_issue_acceptance/parse_pr.py, bare-reference branch).
+_INFORMATIONAL_ONLY_REASONS = (
+    "Only non-authoritative issue references were detected:",
+    "Unsupported or non-authoritative closing-looking issue references were detected:",
+)
+
+
+def _report_only_parent_context(pr_link, issue: int | None, body: object) -> int | None:
+    """Non-closing references support display, never closure or gate authority.
+
+    Both producers classify plain issue mentions as informational: the
+    canonical parser reports them as non-authoritative and the gate's parent
+    parser ignores them. The card may therefore display the gate's single
+    line-anchored ``Part of`` parent (which also enforces the gate's
+    ``closing_looking <= linked`` body rule) when the canonical parse has no
+    GitHub-effective closing or directive claim. Closing-looking mentions in
+    the title or qualified with another repository are invisible to the gate
+    parser, so they must name this same parent. Run 49385929970 lost PR
+    #4352's verified scope because every informational mention was treated
+    as a competing parent (#4310).
+    """
     from scripts.agent_os_issue_acceptance.parse_pr import report_only_issue_number
+    from .ckr6_mutation_gate import _linked_issue_from_pr_body
 
     canonical = report_only_issue_number(pr_link)
     if canonical is not None:
         return canonical if canonical == issue else None
-    if issue is None:
+    if (not pr_link.reasons
+            or not pr_link.reasons[0].startswith(_INFORMATIONAL_ONLY_REASONS)
+            or any(ref.keyword is not None and (ref.issue_number, ref.repository) != (issue, None)
+                   for ref in pr_link.bare_references)):
         return None
-    bare = pr_link.bare_references
-    if (
-        pr_link.status == LinkedIssueParseStatus.MANUAL_REVIEW
-        and len(pr_link.reasons) == 1
-        and pr_link.reasons[0].startswith("Only non-authoritative issue references were detected:")
-        and not pr_link.explicit_candidates and bool(bare)
-        and all(
-            ref.issue_number == issue and ref.repository is None and ref.keyword is None
-            for ref in bare
-        )
-    ):
-        return issue
-    return None
+    try:
+        # Raises for non-text, missing or ambiguous linkage; None stays denied.
+        return issue if _linked_issue_from_pr_body(body) == issue else None
+    except ValueError:
+        return None
 
 
 def source_projection_diagnostic(projection: object) -> str:
@@ -828,7 +844,7 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
     # Keep the gate's parent claim and the canonical PR parser independent.
     issue = _pr_parent_issue(pull, pr)
     pr_link = parse_linked_issue_result(pull.get("body") or "", pull.get("title") or "")
-    if (issue is None or _report_only_parent_context(pr_link, issue) != issue
+    if (issue is None or _report_only_parent_context(pr_link, issue, pull.get("body")) != issue
             or (not pr_thread and envelope.issue_number != issue)):
         return None
     # The existing transport verifies repository, refs, issue and exact SHA.
