@@ -1089,7 +1089,7 @@ def _catalogue_diagnostic_copy(codes: object) -> str | None:
 
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
-    v5: bool = False, v6: bool = False,
+    v5: bool = False, v6: bool = False, technical_ci: dict | None = None,
 ) -> str:
     """One compact, native GitHub Markdown card with only public-safe evidence."""
     labels = {
@@ -1118,7 +1118,7 @@ def _result_card(
     if payload.get("operation") in ("issue-start", "failed-repair"):
         return _admission_card(
             payload, title=title, ids=ids, request=request,
-            projection=projection, v5=v5, v6=v6,
+            projection=projection, v5=v5, v6=v6, technical_ci=technical_ci,
         )
     icon, alert, lead = _card_visual_style(status, bool(ids))
     proposal = payload.get("lesson_proposal")
@@ -1218,9 +1218,54 @@ def _selection_explanation(codes: object) -> str:
     )
 
 
+
+def _technical_ci_lines(snapshot: object, *, expected_head: str, expected_pr: int) -> list[str]:
+    """Bounded GitHub CI evidence; never claim independent lesson QA."""
+    missing = ["**Technical CI:** Exact-head workflow/job evidence not verified."]
+    if (type(snapshot) is not dict or snapshot.get("head") != expected_head
+            or snapshot.get("pr") != expected_pr or type(snapshot.get("runs")) is not list
+            or len(snapshot["runs"]) > 2):
+        return missing
+    lines = ["**Technical CI (not independent QA):**"]
+    allowed = {"Agent OS validation", "CKR6 mutation gate"}
+    for run in snapshot["runs"]:
+        if (type(run) is not dict or run.get("workflow") not in allowed
+                or type(run.get("run_id")) is not int or run["run_id"] < 1
+                or type(run.get("attempt")) is not int or run["attempt"] < 1
+                or run.get("status") not in {"completed", "queued", "in_progress", "waiting", "pending", "requested"}
+                or run.get("conclusion") not in {None, "success", "failure", "cancelled",
+                    "skipped", "neutral", "timed_out", "action_required", "startup_failure", "stale"}
+                or (run["status"] == "completed") == (run["conclusion"] is None)
+                or type(run.get("job_count")) is not int or not 1 <= run["job_count"] <= 100
+                or type(run.get("skipped_jobs")) is not int or not 0 <= run["skipped_jobs"] <= run["job_count"]
+                or type(run.get("problems")) is not list or len(run["problems"]) > 3):
+            return missing
+        for job in run["problems"]:
+            if (type(job) is not dict or type(job.get("id")) is not int or job["id"] < 1
+                    or type(job.get("name")) is not str
+                    or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _./():+-]{0,95}", job["name"]) is None
+                    or job.get("conclusion") not in {"failure", "cancelled", "timed_out",
+                        "action_required", "startup_failure"}):
+                return missing
+    if not snapshot["runs"]:
+        return missing
+    for run in snapshot["runs"]:
+        url = f"https://github.com/{GITHUB_REPOSITORY}/actions/runs/{run['run_id']}"
+        outcome = run["conclusion"] if run["status"] == "completed" else run["status"]
+        lines.append(f"- [{run['workflow']}]({url}): {outcome}; attempt {run['attempt']}; "
+                     f"{run['job_count']} jobs, {run['skipped_jobs']} skipped.")
+        for job in run["problems"]:
+            lines.append(f"  - [{job['name']}]({url}/job/{job['id']}): {job['conclusion']}.")
+        if run["conclusion"] != "success" or run["skipped_jobs"]:
+            lines.append("  - **CI action:** Inspect the linked run and address failures, "
+                         "skips or incomplete checks before rechecking this exact head.")
+    lines.append("Technical CI is not evidence of guidance delivery or independent QA.")
+    return lines
+
+
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
-    projection: dict | None, v5: bool, v6: bool,
+    projection: dict | None, v5: bool, v6: bool, technical_ci: dict | None = None,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
     from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
@@ -1367,6 +1412,8 @@ def _admission_card(
         *(["", source_status] if source_status else []),
         *([""] + issue_context if issue_context else []), "", "</details>", "",
         "<details>", "<summary>🧪 QA and next steps</summary>", "",
+        *(_technical_ci_lines(technical_ci, expected_head=projection["head"], expected_pr=projection["pr"])
+          + [""] if v6 and projection is not None else []),
         *([
             "**Guidance delivery:** Not verified in this card. A source readback "
             "does not establish provider receipt or application.", "",
@@ -1379,7 +1426,7 @@ def _admission_card(
 
 def _card_result_body(
     payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
-    v5: bool = False, v6: bool = False,
+    v5: bool = False, v6: bool = False, technical_ci: dict | None = None,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
@@ -1397,13 +1444,13 @@ def _card_result_body(
     return (
         CKR6_RESULT_MARKER + "\n" + (_CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX) + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + _result_card(payload, projection=projection, v5=v5 or v6, v6=v6)
+        + _result_card(payload, projection=projection, v5=v5 or v6, v6=v6, technical_ci=technical_ci)
     )
 
 
 def serialize_ckr6_result_comment(
     result: Mapping[str, object], *, request_comment_id: int, presentation_card: bool = False,
-    card_projection: dict | None = None,
+    card_projection: dict | None = None, technical_ci: dict | None = None,
 ) -> str:
     """Serialize one bounded CKR6 result as a host-consumable issue comment.
 
@@ -1432,7 +1479,7 @@ def serialize_ckr6_result_comment(
         source_proof = isinstance(card_projection, dict) and "readback" in card_projection
         v6 = source_proof and "pr" in card_projection
         v5 = source_proof and not v6
-        card = _card_result_body(payload, serialized, projection=card_projection, v5=v5, v6=v6)
+        card = _card_result_body(payload, serialized, projection=card_projection, v5=v5, v6=v6, technical_ci=technical_ci)
         if len(card.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             print("ckr6-card: render-too-large", file=sys.stderr)
             return body
@@ -2125,7 +2172,7 @@ def postback_result_comment(
     api_url: str,
     token: str,
     presentation_card: bool = False,
-    card_projection: dict | None = None,
+    card_projection: dict | None = None, technical_ci: dict | None = None,
 ) -> dict[str, object]:
     """Post the bounded CKR6 result comment to the originating issue.
 
@@ -2155,7 +2202,7 @@ def postback_result_comment(
     try:
         body = serialize_ckr6_result_comment(
             payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_projection=card_projection,
+            card_projection=card_projection, technical_ci=technical_ci,
         )
     except _ResultCommentTooLarge:
         proposal = payload.get("lesson_proposal")
@@ -2183,7 +2230,7 @@ def postback_result_comment(
         }
         body = serialize_ckr6_result_comment(
             comment_payload, request_comment_id=request_comment_id, presentation_card=presentation_card,
-            card_projection=card_projection,
+            card_projection=card_projection, technical_ci=technical_ci,
         )
 
     import urllib.request
@@ -2260,6 +2307,7 @@ def main() -> int:
         result = _load_result(args.result) if args.result and Path(args.result).exists() else None
         token = os.environ.get("GITHUB_TOKEN", "")
         card_projection = None
+        technical_ci = None
         if args.result_card and result is not None:
             try:
                 from .ckr6_card_evidence import (
@@ -2298,6 +2346,12 @@ def main() -> int:
                             raise ValueError("CKR6 selected-source producer proof invalid")
                     if projection_is_current(event, envelope, projection, github):
                         card_projection = projection
+                        if ("readback" in projection and "pr" in projection
+                                and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"):
+                            from .ckr6_card_evidence import observe_exact_head_technical_ci
+                            technical_ci = observe_exact_head_technical_ci(
+                                github, args.repository, projection["pr"], projection["head"],
+                            )
                     else:
                         print("ckr6-card: projection-stale", file=sys.stderr)
             except Exception:
@@ -2309,7 +2363,7 @@ def main() -> int:
             api_url=args.api_url,
             token=token,
             presentation_card=args.result_card,
-            card_projection=card_projection,
+            card_projection=card_projection, technical_ci=technical_ci,
         )
         print(json.dumps(posted, sort_keys=True))
         return 0
