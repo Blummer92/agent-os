@@ -20,7 +20,8 @@ import hmac
 import re
 from typing import Any, Mapping, Sequence
 
-from .ckr_guidance_delivery import ResolvedGuidance, verify_guidance_delivery
+from .ckr_guidance_delivery import (ResolvedGuidance, guidance_identity_sha256, verify_guidance_delivery)
+from .ckr6_production.qa_attestation import AuthenticatedQAOutcomeReader
 from .ckr6_model_gateway.contract import canonical_json
 from .ckr6_production.learning import VerifiedEngineeringOutcome
 
@@ -39,10 +40,13 @@ _SOURCE_FIELDS = frozenset({
     "run_id", "read_event_id", "source", "source_content_sha256",
     "content_consumed",
 })
+_PROVIDER_FIELDS = frozenset({
+    "run_id", "provider_event_id", "context_sha256", "guidance_identity_sha256",
+})
 _HOST_FIELDS = frozenset({
     "run_id", "session_id", "classification_event_id", "dispatch_event_id",
     "classification_seq", "dispatch_seq", "next_action", "user_turns_between",
-    "terminal_control_verified", "blocked_control_verified",
+    "terminal_control_verified", "blocked_control_verified", "host_product",
 })
 
 
@@ -131,11 +135,18 @@ def _source_read(record: object, secret: object, key: CanaryBinding) -> Mapping[
 
 
 def _application(
-    key: CanaryBinding, outcome: object, source: Mapping[str, Any] | None,
+    key: CanaryBinding, reader: object, assignment_id: object,
+    source: Mapping[str, Any] | None,
 ) -> bool:
-    # The caller MUST obtain this from AuthenticatedQAOutcomeReader, which
-    # separately verifies signing, the independent run/job and current head.
-    if (source is None or type(outcome) is not VerifiedEngineeringOutcome
+    # A worker-constructed VerifiedEngineeringOutcome is not an attestation.
+    # Invoke the protected authenticated reader here so signatures and the live
+    # exact-head independent run/job are verified on *every* assessment.
+    if (source is None or type(reader) is not AuthenticatedQAOutcomeReader
+            or not _event_id(assignment_id)):
+        return False
+    outcome = reader(assignment_id)
+    if (type(outcome) is not VerifiedEngineeringOutcome
+            or outcome.assignment_id != assignment_id
             or outcome.repository != key.repository
             or outcome.issue_number != key.issue_number
             or outcome.pr_number != key.pr_number
@@ -159,6 +170,7 @@ def _application(
             or not _hex64(lesson_use["pre_decision_sha256"])
             or not _hex64(lesson_use["post_decision_sha256"])
             or lesson_use["pre_decision_sha256"] == lesson_use["post_decision_sha256"]
+            or type(lesson_use["reason_code"]) is not str
             or lesson_use["reason_code"] not in _APPLICATION_CODES):
         return False
     return lesson_use["changed_code_ref"] == (
@@ -166,14 +178,37 @@ def _application(
     )
 
 
+def _provider_delivery(
+    record: object, secret: object, key: CanaryBinding,
+    source: Mapping[str, Any] | None, claim: object,
+    received: object, guidance: Sequence[ResolvedGuidance],
+) -> bool:
+    if source is None:
+        return False
+    observed = _authenticated(record, secret, key, "provider-received", _PROVIDER_FIELDS)
+    if (observed is None or observed.get("run_id") != source["run_id"]
+            or not _event_id(observed.get("provider_event_id"))
+            or not _hex64(observed.get("context_sha256"))
+            or not _hex64(observed.get("guidance_identity_sha256"))
+            or type(claim) is not dict
+            or observed["context_sha256"] != claim.get("context_sha256")):
+        return False
+    selected = guidance_identity_sha256(
+        [(g.lesson_id, g.source_revision, g.digest) for g in guidance]
+    )
+    return (observed["guidance_identity_sha256"] == selected
+            and verify_guidance_delivery(claim, received, guidance) is None)
+
+
 def _native_continuation(
     record: object, secret: object, key: CanaryBinding, source: Mapping[str, Any] | None,
 ) -> bool:
     observed = _authenticated(record, secret, key, "native-coder-dispatch", _HOST_FIELDS)
-    if observed is None:
+    if observed is None or source is None:
         return False
     return (
-        _event_id(observed.get("run_id"))
+        observed.get("host_product") == "chatgpt-coder"
+        and _event_id(observed.get("run_id"))
         and (source is None or observed["run_id"] == source["run_id"])
         and _event_id(observed.get("session_id"))
         and _event_id(observed.get("classification_event_id"))
@@ -194,18 +229,20 @@ def _native_continuation(
 def assess_coder_canary(
     key: CanaryBinding, *, source_read_record: object = None,
     coder_witness_key: object = None, provider_claim: object = None,
-    provider_received: object = None,
+    provider_received: object = None, provider_delivery_record: object = None,
+    provider_witness_key: object = None,
     selected_guidance: Sequence[ResolvedGuidance] = (),
-    authenticated_qa: VerifiedEngineeringOutcome | None = None,
+    qa_reader: AuthenticatedQAOutcomeReader | None = None,
+    qa_assignment_id: str | None = None,
     host_dispatch_record: object = None, native_host_key: object = None,
 ) -> dict[str, object]:
     """Produce a text-free, non-authorizing, four-boundary acceptance assessment.
 
-    Never pass PR-authored records as authenticated_qa; only the existing
-    protected AuthenticatedQAOutcomeReader may supply one. Provider observations
-    must be independent of the gateway composition claim. Native witness
-    signatures must be minted by the actual Coder host, not the Claude Stop
-    test or repository scripts.
+    Pass only an AuthenticatedQAOutcomeReader installed by the protected host.
+    Provider observations must be signed by the independent receiving boundary,
+    never generated from the gateway composition claim. The host witness must
+    be signed by actual ChatGPT Coder, not the Claude Stop fixture. Private
+    signer keys must come from independent protected issuers.
     """
     if type(key) is not CanaryBinding:
         raise TypeError("canary-binding-required")
@@ -218,10 +255,20 @@ def assess_coder_canary(
              selected_guidance[0].digest) == (
                  key.lesson_id, key.source_revision, key.guidance_sha256)
     )
-    delivered = (valid_guidance
-                 and verify_guidance_delivery(provider_claim, provider_received, selected_guidance) is None)
-    applied = _application(key, authenticated_qa, source)
-    continued = _native_continuation(host_dispatch_record, native_host_key, key, source)
+    witness_keys_distinct = (
+        type(coder_witness_key) is bytes
+        and type(provider_witness_key) is bytes
+        and type(native_host_key) is bytes
+        and len({coder_witness_key, provider_witness_key, native_host_key}) == 3
+    )
+    delivered = bool(valid_guidance and witness_keys_distinct and _provider_delivery(
+        provider_delivery_record, provider_witness_key, key, source,
+        provider_claim, provider_received, selected_guidance,
+    ))
+    applied = _application(key, qa_reader, qa_assignment_id, source)
+    continued = bool(witness_keys_distinct and _native_continuation(
+        host_dispatch_record, native_host_key, key, source,
+    ))
     states = {
         "coder_original_source_read": "verified" if source is not None else "not-verified",
         "provider_guidance_delivery": "verified" if delivered else "not-verified",
