@@ -378,10 +378,11 @@ class NotionReadOnlyAdapter(TaskAdapter):
                     "'has_more' must be a boolean"
                 )
             results.extend(page_results)
-            if len(results) >= max_results:
-                break
             if not has_more:
                 break
+            # Validate provider continuation evidence even when the result
+            # budget or page limit stops this scan. An invalid or repeated
+            # cursor must not be returned as a successful partial snapshot.
             next_cursor = last.get("next_cursor")
             if not isinstance(next_cursor, str) or not next_cursor:
                 raise NotionReadOnlyAdapterError(
@@ -391,6 +392,8 @@ class NotionReadOnlyAdapter(TaskAdapter):
                 raise NotionReadOnlyAdapterError(
                     "Notion API pagination metadata is malformed: repeated cursor"
                 )
+            if len(results) >= max_results:
+                break
             seen_cursors.add(next_cursor)
             cursor = next_cursor
         return {
