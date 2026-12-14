@@ -133,6 +133,9 @@ def review_lesson_application(
             verify_guidance_delivery(provider_claim, provider_observations, resolved_guidance) is None
         )
 
+    # The Claude adapter intentionally leaves tests_run empty: tests are
+    # independently verified by the later protected QA criterion, not a worker
+    # self-report. Require changed files and a patch reference here, not tests.
     # Coder's report must correspond to the same task, canonical request,
     # approved scope and exact head; a successful unrelated task proves nothing.
     if (type(worker_request) is CodingWorkerRequest
@@ -151,11 +154,10 @@ def review_lesson_application(
             and worker_result.repository == subject.repository
             and worker_result.result_sha_or_none == head
             and bool(worker_result.files_changed)
+            and bool(worker_result.patch_identity_or_none)
             and all(any(path == allowed or path.startswith(allowed + "/")
                         for allowed in worker_request.allowed_paths)
                     for path in worker_result.files_changed)
-            and bool(worker_result.tests_run)
-            and bool(worker_result.test_result_ids)
             and not worker_result.scope_violation_paths):
         flags["coder_change_reported"] = True
 
