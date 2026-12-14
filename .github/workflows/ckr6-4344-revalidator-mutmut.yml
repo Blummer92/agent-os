@@ -129,6 +129,17 @@ jobs:
           cp "$SCRATCH/pyproject.toml" "$EVIDENCE/mutmut-config-pyproject.toml"
           (
             cd "$SCRATCH"
+            # Verify this baseline imports the isolated source, not the
+            # editable installation from the canonical checkout.
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python - <<'PY'
+          import os
+          from pathlib import Path
+          import agent_os_execution_service.ckr6_gate_revalidate as module
+          expected = Path(os.environ["SCRATCH"]) / "src/agent_os_execution_service/ckr6_gate_revalidate.py"
+          if Path(module.__file__).resolve() != expected:
+              raise SystemExit("isolated baseline imported non-isolated production source")
+          PY
             python - <<'PY'
           import json, os, subprocess
           from pathlib import Path
