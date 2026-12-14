@@ -812,3 +812,27 @@ def test_source_only_projection_does_not_gain_pr_bound_match_basis(monkeypatch):
     assert projected["sources"][LESSON] == [NOTION]
     assert "pr" not in projected
     assert "match_basis" not in projected
+
+
+def test_v8_match_basis_takes_precedence_over_legacy_v7_matches_when_both_signed():
+    """The case trace is canonical even when an older v7 projection is also present."""
+    source = projection({"case": 1, "tokens": ["existing", "validator"]})
+    source["matches"] = {LESSON: ["cursor", "pagination"]}
+    signed = evidence.seal_source_projection(
+        source, {**payload(), "request_comment_id": 777}, "test-mac-key",
+    )
+    assert evidence.verify_source_projection(
+        signed, {**payload(), "request_comment_id": 777}, "test-mac-key",
+    )
+    card = serialize(signed)
+    assert "agent-os-ckr6-card-data:v8 " in card
+    assert (
+        "**Why selected:** The lesson's documented applicability evidence matched this task."
+        in card
+    )
+    assert "**Matched case:** 1" in card
+    assert "**Matched task terms:** `existing`, `validator`" in card
+    assert "reviewed applicability matched public task signals:" not in card
+    assert bridge.parse_ckr6_result_comment(card) == {
+        **payload(), "request_comment_id": 777,
+    }
