@@ -11,6 +11,7 @@ import pytest
 from agent_memory_context_manager.coding_knowledge_selection import (
     CodingKnowledgeCandidate, CodingKnowledgeRequest, KnowledgeCurrentness, select_coding_knowledge,
 )
+from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
 from agent_os_execution_service import ckr6_card_evidence as evidence
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
@@ -34,6 +35,26 @@ def candidate():
         applicability_cases=(
             "Apply when new work could duplicate an existing parser or validator",
         ),
+    )
+
+
+
+def validated_lesson():
+    """A complete verified row; exercise real CKR2 candidate conversion."""
+    return LessonRecordEvidence(
+        lesson_id=LESSON,
+        source_revision=REVISION,
+        title="Verified reusable validator lesson",
+        ecosystem="python",
+        capability_kind="validation",
+        status="Applied",
+        surface_before_work=True,
+        currentness=KnowledgeCurrentness.CURRENT,
+        what_to_do_next_time="Reuse the validator before adding a new one",
+        guardrail="Do not bypass existing validation",
+        canonical_github_refs=(),
+        evidence_refs=(),
+        applicability_cases=("existing validator",),
     )
 
 
@@ -550,7 +571,7 @@ def test_projection_rejects_missing_or_nonmapping_captured_trace(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
     item = SimpleNamespace(lesson_id=LESSON)
-    lesson = SimpleNamespace(applicability_cases=("existing validator",), canonical_github_refs=())
+    lesson = validated_lesson()
     monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: projection())
     monkeypatch.setattr(evidence, "selection_from_verified_result", lambda *_: (item,))
     monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda reader: lambda lesson_id: [object()])
@@ -571,7 +592,7 @@ def test_projection_ignores_malformed_selection_reason_codes(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
     item = SimpleNamespace(lesson_id=LESSON)
-    lesson = SimpleNamespace(applicability_cases=("existing validator",), canonical_github_refs=())
+    lesson = validated_lesson()
     monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: projection())
     monkeypatch.setattr(evidence, "selection_from_verified_result", lambda *_: (item,))
     monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda reader: lambda lesson_id: [object()])
