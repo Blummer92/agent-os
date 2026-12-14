@@ -1601,3 +1601,175 @@ def test_legacy_unknown_source_status_uses_exact_nonmisleading_fallback():
         "- " + chr(96) + "LL-53" + chr(96) +
         " · Original lesson link was not verified."
     )
+
+
+
+# PR #4339: exact v6 mutation survivors, tested without live Notion or writes.
+def _v6_issue_scope():
+    return {
+        "issue": 4190,
+        "updated_at": "2026-12-13T00:00:00Z",
+        "body_sha256": "a" * 64,
+        "required_files": ["pkg/bridge.py"],
+    }
+
+
+def _v6_signed(*, source_verified=True, with_anchor=False, with_issue_scope=False):
+    projection = _combined_source()
+    if not source_verified:
+        projection["sources"] = {}
+        projection["readback"] = {"LL-53": "reader-unavailable"}
+    if with_anchor:
+        projection["anchors"] = _four_anchors()[:1]
+    if with_issue_scope:
+        projection["issue_scope"] = _v6_issue_scope()
+    return evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+
+
+def _v6_body(projection):
+    payload = _result()
+    return bridge.serialize_ckr6_result_comment(
+        {k: v for k, v in payload.items() if k != "request_comment_id"},
+        request_comment_id=777,
+        presentation_card=True,
+        card_projection=projection,
+    )
+
+
+def test_v6_issue_scope_is_sealed_validated_and_rendered_at_exact_head():
+    """Optional verified issue scope must not be silently stripped."""
+    signed = _v6_signed(with_issue_scope=True)
+    assert signed["issue_scope"] == _v6_issue_scope()
+    assert evidence.validate_projection(signed, _result()) == signed
+    assert evidence.verify_source_projection(signed, _result(), "bounded-test-token")
+    card = _v6_body(signed)
+    assert "ckr6-card-data:v6" in card
+    assert bridge.parse_ckr6_result_comment(card) == _result()
+    modified = deepcopy(signed)
+    modified["issue_scope"]["body_sha256"] = "b" * 64
+    assert not evidence.verify_source_projection(modified, _result(), "bounded-test-token")
+    with pytest.raises(ValueError):
+        evidence.validate_projection(modified, _result())
+
+
+def test_v6_issue_scope_schema_rejects_unrecognized_or_partial_scopes():
+    projection = _combined_source()
+    projection["issue_scope"] = {"issue": 4190}
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+    projection["issue_scope"] = _v6_issue_scope()
+    projection["issue_scope"]["private_guidance"] = "do not expose"
+    with pytest.raises(ValueError):
+        evidence.seal_source_projection(projection, _result(), "bounded-test-token")
+
+
+@pytest.mark.parametrize(("v5", "v6", "expected"), [
+    (False, False, "version"),
+    (True, False, "scope"),
+    (True, True, "version"),
+])
+def test_v6_renderer_rejects_wrong_version_flags_before_emitting_card(v5, v6, expected):
+    signed = _v6_signed()
+    serialized = bridge._canonical_result_json(_result())
+    with pytest.raises(ValueError, match=expected):
+        bridge._card_result_body(_result(), serialized, projection=signed, v5=v5, v6=v6)
+
+
+def test_v5_renderer_rejects_v6_scope_and_does_not_downgrade():
+    signed_v5 = evidence.seal_source_projection(_source(), _result(), "bounded-test-token")
+    serialized = bridge._canonical_result_json(_result())
+    with pytest.raises(ValueError, match="scope"):
+        bridge._card_result_body(_result(), serialized, projection=signed_v5, v6=True)
+    with pytest.raises(ValueError, match="version"):
+        bridge._card_result_body(_result(), serialized, projection=signed_v5)
+
+
+@pytest.mark.parametrize("source_verified,with_anchor,expected_focus,expected_qa", [
+    (False, False, "The Notion source has not been verified", "Resolve unverified selected-lesson source readbacks"),
+    (False, True, "The Notion source has not been verified", "Resolve unverified selected-lesson source readbacks"),
+    (True, False, "Read the verified Notion lesson", "obtain changed-code evidence and independent QA"),
+    (True, True, "Inspect verified changed line 1", "Review the linked changed-code line"),
+])
+def test_v6_review_focus_is_finite_and_never_promotes_unverified_source(
+    source_verified, with_anchor, expected_focus, expected_qa,
+):
+    signed = _v6_signed(source_verified=source_verified, with_anchor=with_anchor)
+    body = _v6_body(signed)
+    assert "ckr6-card-data:v6" in body
+    assert expected_focus in body
+    assert expected_qa in body
+    assert "**Guidance delivery:** Not verified" in body
+    assert "**Independent QA:** Not verified" in body
+    if not source_verified:
+        assert "Read the verified Notion lesson" not in body
+        assert "Guardrail and What To Do Next Time in the private Notion source." not in body
+        assert "[Lesson LL-53 · Notion](" not in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_v6_without_reader_preserves_exact_pr_scope_and_reports_unavailable(monkeypatch):
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: deepcopy(_legacy()))
+    monkeypatch.setattr(evidence, "selection_from_verified_result",
+                        lambda result: (SimpleNamespace(lesson_id="LL-53"),))
+    result = _result()
+    projection = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(issue_number=4308),
+        None, result, object(), None, combined_sources=True,
+    )
+    assert projection == {
+        **_legacy(), "readback": {"LL-53": "reader-unavailable"},
+    }
+    assert projection["sources"] == {}
+    signed = evidence.seal_source_projection(projection, result, "bounded-test-token")
+    assert evidence.verify_source_projection(signed, result, "bounded-test-token")
+
+
+@pytest.mark.parametrize("readbacks,expected", [
+    ({"LL-53": "verified"}, "source-readback:verified"),
+    ({"LL-53": "reader-unavailable"}, "source-readback:reader-unavailable"),
+    ({"LL-53": "digest-mismatch", "LL-54": "verified"}, "source-readback:digest-mismatch,verified"),
+    ({"LL-53": "verified", "LL-54": "verified"}, "source-readback:verified"),
+])
+def test_source_diagnostic_reports_only_finite_statuses(readbacks, expected):
+    for projection in (
+        {"issue": 4308, "request": 777, "sources": {}, "readback": readbacks},
+        {**_combined_source(), "readback": readbacks},
+        {**_combined_source(), "readback": readbacks, "issue_scope": _v6_issue_scope()},
+    ):
+        output = evidence.source_projection_diagnostic(projection)
+        assert output == expected
+        assert "LL-" not in output and "notion" not in output.lower()
+
+
+@pytest.mark.parametrize("readbacks", [
+    {}, {"LL-0": "verified"}, {"bad": "verified"}, {"LL-53": "unknown"},
+    {"LL-53": False}, {"LL-53": None}, {"LL-53": []},
+    {f"LL-{n}": "verified" for n in range(1, 22)},
+])
+def test_source_diagnostic_rejects_invalid_or_unbounded_statuses(readbacks):
+    projection = {**_combined_source(), "readback": readbacks}
+    assert evidence.source_projection_diagnostic(projection) == "source-diagnostic-unavailable"
+
+
+@pytest.mark.parametrize("bad", [
+    None, [], (), True, False, "not-a-projection",
+    {}, {"issue": 4308, "request": 777, "readback": {"LL-53": "verified"}},
+    {**_combined_source(), "private_guidance": "secret"},
+    {**_combined_source(), "pr": None, "extra": True},
+])
+def test_source_diagnostic_rejects_unknown_scopes_without_leakage(bad):
+    assert evidence.source_projection_diagnostic(bad) == "source-diagnostic-unavailable"
+
+
+def test_source_diagnostic_accepts_exact_boundaries():
+    values = {f"LL-{n}": "reader-unavailable" for n in range(1, 21)}
+    projection = {**_combined_source(), "readback": values}
+    assert evidence.source_projection_diagnostic(projection) == "source-readback:reader-unavailable"
+
+
+def test_source_diagnostic_rejects_wrong_types_even_with_matching_keys():
+    source = {**_source(), "readback": {"LL-53": 1}}
+    assert evidence.source_projection_diagnostic(source) == "source-diagnostic-unavailable"
+    source["readback"] = {17: "verified"}
+    assert evidence.source_projection_diagnostic(source) == "source-diagnostic-unavailable"
