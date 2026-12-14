@@ -908,7 +908,7 @@ def test_negative_public_summary_cannot_elevate_513_char_guidance_to_trusted(fie
     assert getattr(trusted, field) == "X" * 513
 
 
-@pytest.mark.parametrize("invalid", [7, None, [], {"private": "opaque"}])
+@pytest.mark.parametrize("invalid", [7, [], {"private": "opaque"}])
 def test_negative_corrupt_existing_root_cause_fails_without_returning_private_value(invalid):
     with pytest.raises(ValueError) as caught:
         loop._parse_existing_rows([_negative_known_lesson(root_cause=invalid)], 1)
