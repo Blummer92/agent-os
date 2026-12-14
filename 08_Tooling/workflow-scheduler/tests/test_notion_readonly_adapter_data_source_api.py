@@ -257,3 +257,22 @@ def test_query_data_source_reports_cumulative_overflow_with_truthful_has_more():
     assert result["output"]["has_more"] is True
     assert result["output"]["next_cursor"] == "c2"
     assert len(http_post.calls) == 2
+
+
+@pytest.mark.parametrize("invalid_cursor", [42, True, ["opaque"], {"cursor": "opaque"}])
+def test_4334_readonly_query_refuses_truthy_nonstr_cursors_before_second_read(invalid_cursor):
+    """Mutmut _collect_post_pages #79 must not turn malformed cursors into continuation."""
+    http_post = FakePost([
+        {"results": [{"id": "first"}], "has_more": True, "next_cursor": invalid_cursor},
+        {"results": [{"id": "second"}], "has_more": False, "next_cursor": None},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=http_post).execute(
+        make_task({
+            "action": "query_data_source", "data_source_id": "ds-1",
+            "page_size": 1, "max_pages": 2, "max_results": 2,
+        })
+    )
+    assert result["status"] == "failure"
+    assert result["message"] == "Notion API set has_more without a valid opaque next_cursor"
+    assert "output" not in result
+    assert len(http_post.calls) == 1
