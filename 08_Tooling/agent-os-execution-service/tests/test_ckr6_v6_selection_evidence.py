@@ -699,10 +699,9 @@ def test_mutmut_card_presentation_contract_and_legacy_boundary(monkeypatch):
     assert (
         "A new lesson requires independently reviewed reusable evidence for this task and commit."
     ) in empty_lines
-    assert (
-        " (instructions only; this link does not create a lesson)."
-        in next(line for line in empty_lines if "CKR6_GITHUB_BRIDGE.md" in line)
-    )
+    assert next(
+        line for line in empty_lines if "CKR6_GITHUB_BRIDGE.md" in line
+    ).endswith(" (instructions only; this link does not create a lesson).")
     assert empty_lines.count("</details>") == empty_lines.count("<details>") == 3
 
 
