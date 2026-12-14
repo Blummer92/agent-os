@@ -470,3 +470,83 @@ def test_corrupt_receipt_flag_is_a_literal_false_not_none_or_truthy():
         state = review_lesson_application(**{**data, "receipt_comments": item})
         assert state.reason == "use-receipts-unverified"
         assert state.as_dict()["steps"]["use_receipts_correlated"] is False
+
+
+def test_lookup_with_invalid_subject_fails_closed_without_attribute_errors():
+    data = context()
+    invalid = replace(data["lookup"], subject=object())
+    report = review_lesson_application(**{**data, "lookup": invalid})
+    assert report.reason == "selection-unverified"
+    assert report.as_dict()["steps"]["selection_verified"] is False
+
+
+def test_valid_provider_observation_for_other_guidance_cannot_replace_selected_guidance():
+    data = context()
+    other = ResolvedGuidance(
+        "LL-15", REV, "Do the opposite of the selected lesson.",
+        "Different guardrail.", guidance_digest(
+            "LL-15", REV, "Do the opposite of the selected lesson.", "Different guardrail.",
+        ),
+    )
+    alternate_prompt = compose_context(
+        "Follow current GitHub scope.", "Review the changed implementation.", (other,),
+    )
+    alternate_identity = guidance_identity_sha256([
+        (other.lesson_id, other.source_revision, other.digest),
+    ])
+    # The independent observation is internally consistent, but it is NOT
+    # the selected lesson. A changed provider claim cannot replace CKR6.
+    altered = {
+        "resolved_guidance": (other,),
+        "provider_claim": {
+            **data["provider_claim"],
+            "context_sha256": sha256_text(alternate_prompt),
+            "guidance_identity_sha256": alternate_identity,
+        },
+        "provider_observations": (alternate_prompt,),
+        "launch_binding": {
+            **data["launch_binding"], "launch_context_sha256": sha256_text(alternate_prompt),
+        },
+    }
+    report = review_lesson_application(**{**data, **altered})
+    assert report.reason == "provider-receipt-unverified"
+    assert report.as_dict()["steps"]["provider_received"] is False
+
+
+@pytest.mark.parametrize("identity", [
+    str(PR), f"issue:{PR}", "4332", "issue:4332",
+])
+def test_canonical_numeric_and_prefixed_issue_handoff_identities(identity):
+    """A genuine worker request may name the PR or approved parent issue."""
+    data = context()
+    request = replace(
+        data["worker_request"], issue_or_handoff_identity=identity,
+        request_id="",
+    )
+    result = replace(
+        data["worker_result"], request_id=request.request_id, result_id="",
+    )
+    review = review_lesson_application(**{
+        **data, "worker_request": request, "worker_result": result,
+    })
+    assert review.as_dict()["steps"]["coder_change_reported"] is True
+    assert review.reason == "application-evidence-complete-causality-unproven"
+
+
+@pytest.mark.parametrize("identity", [
+    "None", "issue:None", "99999", "issue:99999", "no-issue",
+])
+def test_forged_worker_handoff_reference_not_accepted(identity):
+    data = context()
+    request = replace(
+        data["worker_request"], issue_or_handoff_identity=identity,
+        request_id="",
+    )
+    result = replace(
+        data["worker_result"], request_id=request.request_id, result_id="",
+    )
+    review = review_lesson_application(**{
+        **data, "worker_request": request, "worker_result": result,
+    })
+    assert review.reason == "coder-change-unverified"
+    assert review.as_dict()["steps"]["coder_change_reported"] is False
