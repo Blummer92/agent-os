@@ -129,6 +129,54 @@ CAMPAIGNS = {
             "intent": "unapproved/stale/tampered guidance and unverified application or QA remain blocked",
         },
     },
+
+    "ckr6-4351-extended": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": [
+                    "_notion_source_link", "render_public_verification",
+                    "render_locations", "build_projection",
+                ],
+                PACKAGE + ".ckr6_github_bridge": [
+                    "_admission_card", "_card_result_body",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
+                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
+                SERVICE + "/tests/test_ckr6_card_visual.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
+                SERVICE + "/tests/test_ckr6_v7_selection_match.py",
+            ],
+            "replay_pytest_args": [
+                "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6",
+            ],
+            "intent": "source reads, exact-head selection projection and v9 card presentation preserve positive behaviors",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": [
+                    "_guidance_fields", "seal_source_projection", "validate_projection",
+                ],
+                PACKAGE + ".ckr6_github_bridge": ["main"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
+                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
+                SERVICE + "/tests/test_ckr6_card_visual.py",
+                "tests/test_ckr7_receipt_read_binding.py",
+            ],
+            "replay_pytest_args": [
+                "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6",
+            ],
+            "intent": "field and selection validation, same-job MAC, and postback disclosure stay fail closed",
+        },
+    },
 }
 
 
@@ -257,7 +305,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"ckr6-selection", "ckr6-4351"}:
+    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended"}:
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
