@@ -2433,6 +2433,23 @@ def _load_event(path: str) -> Mapping[str, object]:
     return data
 
 
+def _require_public_guidance_postback_approval(
+    projection: dict, trusted_payload: Mapping[str, object], approved_digests: str,
+) -> None:
+    """Recheck exact approved lesson digests after protected producer handoff.
+
+    This is one focused test/mutation seam for v9 publication. The caller
+    must still verify the same-job MAC and projection currency independently.
+    Missing approval is safe: historical cards without guidance continue.
+    """
+    from .ckr6_card_evidence import public_guidance_approvals, public_guidance_is_approved
+
+    if not public_guidance_is_approved(
+        projection, trusted_payload, public_guidance_approvals(approved_digests),
+    ):
+        raise ValueError("CKR6 public guidance is not approved at postback")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--phase", choices=("classify", "execute", "postback"), required=True)
@@ -2498,11 +2515,10 @@ def main() -> int:
                             )
                         ):
                             raise ValueError("CKR6 selected-source producer proof invalid")
-                    if not public_guidance_is_approved(
+                    _require_public_guidance_postback_approval(
                         projection, trusted_payload,
-                        public_guidance_approvals(os.environ.get(_PUBLIC_GUIDANCE_APPROVAL_ENV, "")),
-                    ):
-                        raise ValueError("CKR6 public guidance is not approved at postback")
+                        os.environ.get(_PUBLIC_GUIDANCE_APPROVAL_ENV, ""),
+                    )
                     if projection_is_current(event, envelope, projection, github):
                         card_projection = projection
                         if ("readback" in projection and "pr" in projection
