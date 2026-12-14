@@ -42,6 +42,7 @@ jobs:
           python -m pytest -q -rs -x \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_public_notion_guidance.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_public_guidance_v8_compat.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_application_review.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_v6_selection_evidence.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_v6_field_provenance.py \
             tests/test_ckr7_receipt_read_binding.py
