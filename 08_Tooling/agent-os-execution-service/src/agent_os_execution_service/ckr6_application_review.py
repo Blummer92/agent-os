@@ -1,0 +1,175 @@
+"""Read-only CKR6 application review from EXISTING evidence owners.
+
+This is a correlation/reporting seam, not an authorization gate. A selection
+receipt, prompt construction, provider receipt, worker self-report and
+independent criterion proof are different facts. The trusted caller must
+acquire inputs through the existing protected host/CI readers; constructing
+the typed inputs here does NOT authenticate their origins. This module reads
+no external service, persists nothing and never publishes a public lesson.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Mapping
+
+from .ckr6_lesson_fulfillment import LandingSubject, LookupEvidence, LessonCheck
+from .ckr6_model_gateway.contract import canonical_json, sha256_text
+from .ckr_guidance_delivery import (
+    LAUNCH_BOUND, ResolvedGuidance, guidance_identity_sha256,
+    selection_from_verified_result, verify_guidance_delivery,
+)
+from .coding_worker_contract import CodingWorkerResult, CodingWorkerStatus
+from .lesson_learning_loop import (
+    parse_receipt_comment, verify_receipt_against_result,
+)
+
+_STEPS = (
+    "selection_verified", "launch_bound", "provider_received",
+    "coder_change_reported", "use_receipts_correlated", "guardrail_qa_verified",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationReview:
+    """Evidence status only. Never a merge, coding or lesson-use authority."""
+
+    reason: str
+    pr_number: int | None
+    head_sha: str | None
+    steps: tuple[tuple[str, bool], ...]
+    selected_lesson_ids: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "reason": self.reason,
+            "pr_number": self.pr_number,
+            "head_sha": self.head_sha,
+            "steps": dict(self.steps),
+            "selected_lesson_ids": list(self.selected_lesson_ids),
+            "causal_application_proven": False,
+            "execution_authorized": False,
+            "merge_authorized": False,
+        }
+
+
+def review_lesson_application(
+    *, lookup: object, result: object, result_comment_id: object,
+    launch_binding: object = None, provider_claim: object = None,
+    provider_observations: object = None, resolved_guidance: object = None,
+    worker_result: object = None, receipt_comments: object = None,
+    independent_qa: object = None,
+) -> ApplicationReview:
+    """Join protected lookup, launch, Coder output, receipts and approved QA.
+
+    A provider observation must be independently acquired. Claude CLI launch
+    ordinarily proves only LAUNCH_BOUND, not PROVIDER_RECEIVED. An owner use
+    receipt is a bounded assertion, never proof of a changed approach.
+    QA is counted only when the trusted fulfillment check verified criteria
+    for the same exact head and all selected lesson identities.
+    """
+    subject = lookup.subject if type(lookup) is LookupEvidence else None
+    pr = subject.pr_number if type(subject) is LandingSubject else None
+    head = subject.head_sha if type(subject) is LandingSubject else None
+    selected = lookup.selected if type(lookup) is LookupEvidence else ()
+    ids = tuple(item.lesson_id for item in selected) if type(selected) is tuple else ()
+    flags = dict.fromkeys(_STEPS, False)
+
+    def stop(reason: str) -> ApplicationReview:
+        return ApplicationReview(reason, pr, head, tuple(flags.items()), ids)
+
+    if (type(lookup) is not LookupEvidence or type(subject) is not LandingSubject
+            or subject.ckr6_thread_number is None
+            or type(result) is not dict or type(result_comment_id) is not int
+            or result_comment_id < 1 or not selected):
+        return stop("selection-unverified")
+    try:
+        actual = selection_from_verified_result(result)
+        if (actual != selected
+                or result.get("request_comment_id") != lookup.request_comment_id
+                or result.get("repository") != subject.repository
+                or result.get("issue_number") not in (subject.pr_number, *subject.linked_issue_numbers)
+                or sha256_text(canonical_json(result)) != lookup.result_sha256):
+            return stop("selection-unverified")
+    except (TypeError, ValueError, KeyError):
+        return stop("selection-unverified")
+
+    flags["selection_verified"] = True
+    identity = guidance_identity_sha256([
+        (item.lesson_id, item.source_revision, item.guidance_sha256)
+        for item in selected
+    ])
+    if (type(launch_binding) is not dict
+            or set(launch_binding) != {
+                "classification", "guidance_identity_sha256", "launch_context_sha256",
+            }
+            or launch_binding.get("classification") != LAUNCH_BOUND
+            or launch_binding.get("guidance_identity_sha256") != identity
+            or type(launch_binding.get("launch_context_sha256")) is not str
+            or len(launch_binding["launch_context_sha256"]) != 64
+            or any(ch not in "0123456789abcdef" for ch in launch_binding["launch_context_sha256"])):
+        return stop("launch-unverified")
+    flags["launch_bound"] = True
+
+    # This check cannot be replaced by the launch's own digest or worker prose.
+    if (type(resolved_guidance) is tuple
+            and len(resolved_guidance) == len(selected)
+            and all(type(g) is ResolvedGuidance and
+                    (g.lesson_id, g.source_revision, g.digest) ==
+                    (s.lesson_id, s.source_revision, s.guidance_sha256)
+                    for g, s in zip(resolved_guidance, selected))
+            and provider_claim is not None and provider_observations is not None):
+        flags["provider_received"] = (
+            verify_guidance_delivery(provider_claim, provider_observations, resolved_guidance) is None
+        )
+
+    if (type(worker_result) is CodingWorkerResult
+            and worker_result.status is CodingWorkerStatus.COMPLETED
+            and worker_result.repository == subject.repository
+            and worker_result.result_sha_or_none == head
+            and bool(worker_result.files_changed)
+            and bool(worker_result.tests_run)
+            and bool(worker_result.test_result_ids)
+            and not worker_result.scope_violation_paths):
+        flags["coder_change_reported"] = True
+
+    # A receipt can be correlated but never proves provider read or compliance.
+    if type(receipt_comments) is dict and set(receipt_comments) == set(ids):
+        valid_receipts = True
+        for item in selected:
+            try:
+                receipt = parse_receipt_comment(receipt_comments[item.lesson_id])
+                if (receipt["disposition"] != "applied"
+                        or receipt["task_ref"] !=
+                        f"https://github.com/{subject.repository}/pull/{subject.pr_number}"
+                        or receipt["outcome_ref"] !=
+                        f"https://github.com/{subject.repository}/pull/{subject.pr_number}"
+                        or verify_receipt_against_result(
+                            receipt, result, result_comment_id=result_comment_id
+                        ) is not None):
+                    valid_receipts = False
+                    break
+            except (TypeError, ValueError, KeyError):
+                valid_receipts = False
+                break
+        flags["use_receipts_correlated"] = valid_receipts
+
+    # A successful job, selected lesson, receipt or prompt is NOT independent QA.
+    # Require the separately obtained protected fulfillment result and all
+    # criterion proofs bound to exactly this lookup (including full PR head).
+    if (type(independent_qa) is LessonCheck and independent_qa.passed is True
+            and independent_qa.reason == "all-criteria-independently-verified"
+            and bool(independent_qa.proofs)
+            and all(proof.lookup == lookup and proof.lesson in selected
+                    for proof in independent_qa.proofs)
+            and {proof.lesson.lesson_id for proof in independent_qa.proofs} == set(ids)):
+        flags["guardrail_qa_verified"] = True
+
+    for step, reason in (
+        ("provider_received", "provider-receipt-unverified"),
+        ("coder_change_reported", "coder-change-unverified"),
+        ("use_receipts_correlated", "use-receipts-unverified"),
+        ("guardrail_qa_verified", "guardrail-qa-unverified"),
+    ):
+        if not flags[step]:
+            return stop(reason)
+    return stop("application-evidence-complete-causality-unproven")
