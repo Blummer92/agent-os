@@ -48,3 +48,35 @@
 - Gate failures such as `ckr6-request-missing` remain separate authorization blockers; do not bypass them.
 
 **Exit criteria:** zero unexplained material P1 survivors, no critical no-tests results, green exact-head hosted tests, bounded canonical postback/readback verification, independent QA approval. Keep Draft until all criteria are demonstrated.
+
+## Exact-head progress update — 2026-12-14
+
+**This section supersedes the initial survivor counts above; it is not an acceptance verdict.**
+
+- Completed archived Phase 2 run [49185047417](https://github.com/Blummer92/agent-os/actions/runs/49185047417) at `e5ad1b24977878524e2c2fa8be69ea7ce47d7203`: **1,211 in-scope mutants, 936 killed, 275 survived, 0 without tests** (77.3% kill rate). Both full Linux baselines and pilot passed.
+- The 275 individual surviving diffs are preserved in the archived CI artifact. Preliminary triage: 4 equivalent Python UTF-8 encoding aliases, 56 exception-diagnostic wording changes, 46 visual card/link presentation changes, 13 reader/status producer changes, and 156 requiring behavioral replay. These are candidate classes, not final equivalence proofs or resolved findings.
+- Run [49185632231](https://github.com/Blummer92/agent-os/actions/runs/49185632231) passed both baselines and both mutation steps but **failed its final artifact upload**, preventing independent use of its last recorded survivor counts. The workflow now publishes summary counts before upload and performs one bounded retry for a failed upload; retry failure remains visible.
+- Confirmed production defect (fix `94f2582f`): v5 source evidence accepted links for unselected lesson IDs. An exact-subset check now rejects those URLs.
+- Confirmed robustness defect (fix `d0dc66be`): v5 validation of an unhashable URL/status value raised `TypeError`. Require status strings and validate all URL element types before deduplication, so malformed data raises the expected bounded `ValueError`. The associated tests are in `69c93024`.
+- Added focused boundary regressions through `356afe8a`, source/link regression tests in `a80b5e3`, CI step-summary reporting in `b4e3bef2`, and artifact retry in `34b3970c`. These are **not** all individually mutation-verified yet; they must be qualified at the final exact head.
+- The separate CKR6 mutation authorization gate reports `ckr6-request-missing`, because it lacks a valid owner-authored exact-head request and admitting CKR6 result. It is **not a code-test failure** and cannot be bypassed.
+
+### Latest fully archived per-function mutation counts
+
+| Function | Killed | Survived | No tests |
+| --- | ---: | ---: | ---: |
+| `_original_notion_link` | 48 | 0 | 0 |
+| `_result_identity_hash` | 8 | 1 | 0 |
+| `_source_message` | 6 | 1 | 0 |
+| `_validate_source_only` | 160 | 44 | 0 |
+| `build_projection` | 177 | 46 | 0 |
+| `projection_is_current` | 122 | 11 | 0 |
+| `render_locations` | 123 | 46 | 0 |
+| `seal_source_projection` | 36 | 10 | 0 |
+| `source_only_allowed` | 53 | 2 | 0 |
+| `validate_projection` | 145 | 113 | 0 |
+| `verify_source_projection` | 26 | 1 | 0 |
+| `_lesson_match_category` | 15 | 0 | 0 |
+| `_selection_explanation` | 17 | 0 | 0 |
+
+**Remaining acceptance:** replay all post-archive survivor changes at the final SHA, classify residual meaningful mutants individually, verify no regression in v4/v5 card parsing, complete a trusted protected producer-to-postback canary, secure approval of public Notion URL disclosure, and satisfy the owner-request CKR6 gate. Leave PR Draft; no merge or Notion write.
