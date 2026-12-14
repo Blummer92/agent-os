@@ -1002,6 +1002,7 @@ _CARD_PAYLOAD_PREFIX = "<!-- agent-os-ckr6-card-data:v4 "
 _CARD_V5_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
 _CARD_V6_PREFIX = "<!-- agent-os-ckr6-card-data:v6 "
 _CARD_V7_PREFIX = "<!-- agent-os-ckr6-card-data:v7 "
+_CARD_V8_PREFIX = "<!-- agent-os-ckr6-card-data:v8 "
 _CARD_PAYLOAD_SUFFIX = " -->"
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 _CARD_TECHNICAL_CI_PREFIX = "<!-- agent-os-ckr6-card-technical-ci:v1 "
@@ -1096,6 +1097,7 @@ def _catalogue_diagnostic_copy(codes: object) -> str | None:
 def _result_card(
     payload: Mapping[str, object], *, projection: dict | None = None,
     v5: bool = False, v6: bool = False, technical_ci: dict | None = None,
+    compact_header: bool = False,
 ) -> str:
     """One compact, native GitHub Markdown card with only public-safe evidence."""
     labels = {
@@ -1125,6 +1127,7 @@ def _result_card(
         return _admission_card(
             payload, title=title, ids=ids, request=request,
             projection=projection, v5=v5, v6=v6, technical_ci=technical_ci,
+            compact_header=compact_header,
         )
     icon, alert, lead = _card_visual_style(status, bool(ids))
     proposal = payload.get("lesson_proposal")
@@ -1276,6 +1279,7 @@ def _technical_ci_lines(snapshot: object, *, expected_head: str, expected_pr: in
 def _admission_card(
     payload: Mapping[str, object], *, title: str, ids: list[str], request: str,
     projection: dict | None, v5: bool, v6: bool, technical_ci: dict | None = None,
+    compact_header: bool = False,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
     from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
@@ -1424,9 +1428,11 @@ def _admission_card(
         )
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
-        f"> [!{alert}]", f"> {lead}", "",
-        "**Before coding:** Review the selected guidance; selection alone does not prove use." if ids
-        else "**Before coding:** No lesson was selected in this result.", "",
+        *([] if compact_header and ids else [f"> [!{alert}]", f"> {lead}", ""]),
+        *([] if compact_header and ids else [
+            "**Before coding:** Review the selected guidance; selection alone does not prove use."
+            if ids else "**Before coding:** No lesson was selected in this result.", ""
+        ]),
         "<details>", f"<summary>{why_heading}</summary>", "",
         *lesson_lines, "</details>", "",
         "<details>", "<summary>🔗 Evidence and source links</summary>", "",
@@ -1450,6 +1456,7 @@ def _admission_card(
 def _card_result_body(
     payload: Mapping[str, object], serialized: str, *, projection: dict | None = None,
     v5: bool = False, v6: bool = False, technical_ci: dict | None = None,
+    compact_header: bool | None = None,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
     encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
@@ -1487,14 +1494,18 @@ def _card_result_body(
         evidence += "\n" + _CARD_TECHNICAL_CI_PREFIX + encoded_ci + _CARD_PAYLOAD_SUFFIX
     # Keep historical v6 bytes unchanged. New evidence needs its own marker
     # because readers compare the complete canonical rendering.
+    if compact_header is None:
+        compact_header = bool(v6 and projection and "match_basis" in projection)
     marker = (
+        _CARD_V8_PREFIX if compact_header else
         _CARD_V7_PREFIX if v6 and projection and "match_basis" in projection else
         _CARD_V6_PREFIX if v6 else _CARD_V5_PREFIX if v5 else _CARD_PAYLOAD_PREFIX
     )
     return (
         CKR6_RESULT_MARKER + "\n" + marker + encoded
         + _CARD_PAYLOAD_SUFFIX + evidence + "\n\n"
-        + _result_card(payload, projection=projection, v5=v5 or v6, v6=v6, technical_ci=technical_ci)
+        + _result_card(payload, projection=projection, v5=v5 or v6, v6=v6,
+                       technical_ci=technical_ci, compact_header=compact_header)
     )
 
 
@@ -1555,8 +1566,9 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
     is_v5 = serialized.startswith(_CARD_V5_PREFIX)
+    is_v8 = serialized.startswith(_CARD_V8_PREFIX)
     is_v7 = serialized.startswith(_CARD_V7_PREFIX)
-    is_v6 = is_v7 or serialized.startswith(_CARD_V6_PREFIX)
+    is_v6 = is_v8 or is_v7 or serialized.startswith(_CARD_V6_PREFIX)
     is_card = is_v5 or is_v6 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
     if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
@@ -1565,7 +1577,8 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
         marker = (
-            _CARD_V7_PREFIX if is_v7 else _CARD_V6_PREFIX if is_v6 else
+            _CARD_V8_PREFIX if is_v8 else _CARD_V7_PREFIX if is_v7 else
+            _CARD_V6_PREFIX if is_v6 else
             _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
         )
         encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
@@ -1627,7 +1640,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         # evidence, without changing the original v4 bytes.
         expected = _card_result_body(
             payload, serialized, projection=projection, v5=is_v5, v6=is_v6,
-            technical_ci=technical_ci,
+            technical_ci=technical_ci, compact_header=is_v8,
         )
         if expected != body:
             raise ValueError("CKR6 result card does not match its canonical payload")
