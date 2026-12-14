@@ -854,6 +854,7 @@ def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str)
                 and run.get("path") == path and run.get("head_sha") == head
                 and run.get("event") == "pull_request"
                 and run.get("id") == newest["id"]
+                and run.get("workflow_id") == newest.get("workflow_id")
                 and type(run.get("repository")) is dict
                 and run["repository"].get("full_name") == repository
                 and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
