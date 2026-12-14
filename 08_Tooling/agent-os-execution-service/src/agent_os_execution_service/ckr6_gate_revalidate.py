@@ -304,34 +304,51 @@ def _completed_result_for_owner(event, token):
     return matching[0]
 
 
-def _request_is_still_latest(event, token, pr_number):
-    """Check the latest trusted *applicable* owner request before rerun.
+def _request_is_still_latest(event, token, pr):
+    """Mirror the gate's newest trusted applicable request across both threads.
 
-    The existing landing gate owns request parsing and target applicability.
-    A newer exact-PR request supersedes an older postback, even if the older
-    result was valid. Incomplete or untrusted comment populations fail closed.
+    A request on the linked issue and a request on the PR conversation have
+    equal precedence in the landing gate. Missing or incomplete bounded reads
+    cannot license a rerun. This does not accept a request or admit mutation.
     """
-    issue = event["issue"]
-    issue_number = issue["number"]
-    target_kind = "pr" if isinstance(issue.get("pull_request"), dict) else "issue"
-
-    def fetch_page(page):
-        return api(
-            "GET", f"/issues/{issue_number}/comments?per_page={COMMENT_PAGE_SIZE}&page={page}",
-            token,
-        )
-
+    number = pr["number"]
+    request_thread = event["issue"]["number"]
     try:
-        comments = read_bounded_comment_pages(fetch_page, require_unique_ids=True)
-        candidates = _trusted_boundary_requests(
-            comments,
-            repository=REPO,
-            thread_number=issue_number,
-            target_kind=target_kind,
-            allowed_actor="Blummer92",
-            allowed_actor_id=OWNER_ID,
-        )
-        candidates = [item for item in candidates if _request_applies_to_pr(item, pr_number)]
+        parent = _linked_issue_from_pr_body(pr.get("body"))
+    except (TypeError, ValueError):
+        if request_thread != number:
+            raise RevalidationBlocked("pr-linkage-unverified") from None
+        parent = None
+
+    if parent is not None and request_thread not in (parent, number):
+        raise RevalidationBlocked("pr-linkage-unverified")
+    threads = [(number, "pr")]
+    if parent is not None:
+        threads.append((parent, "issue"))
+    elif request_thread != number:
+        raise RevalidationBlocked("pr-linkage-unverified")
+
+    candidates = []
+    try:
+        for thread_number, target_kind in threads:
+            def fetch_page(page):
+                return api(
+                    "GET",
+                    f"/issues/{thread_number}/comments?per_page={COMMENT_PAGE_SIZE}&page={page}",
+                    token,
+                )
+
+            comments = read_bounded_comment_pages(fetch_page, require_unique_ids=True)
+            candidates.extend(
+                candidate for candidate in _trusted_boundary_requests(
+                    comments,
+                    repository=REPO,
+                    thread_number=thread_number,
+                    target_kind=target_kind,
+                    allowed_actor="Blummer92",
+                    allowed_actor_id=OWNER_ID,
+                ) if _request_applies_to_pr(candidate, number)
+            )
     except (TypeError, ValueError):
         raise RevalidationBlocked("request-provenance-unverified") from None
     if not candidates:
@@ -357,7 +374,7 @@ def _verify_current_target(pr, token, *, number, sha, issue):
     if current_head.get("sha") != sha or current_head.get("ref") != previous_head.get("ref"):
         raise RevalidationBlocked("target-head-mismatch")
     try:
-        if _linked_issue_from_pr_body(current.get("body")) != issue:
+        if issue != number and _linked_issue_from_pr_body(current.get("body")) != issue:
             raise RevalidationBlocked("pr-linkage-unverified")
     except (TypeError, ValueError):
         raise RevalidationBlocked("pr-linkage-unverified") from None
@@ -458,7 +475,7 @@ def evaluate(event, token, *, postback_complete=False):
         # Polling may span another owner request, a PR edit or a new head.
         # Reacquire those mutable facts immediately before the one POST.
         _verify_current_target(pr, token, number=number, sha=sha, issue=event["issue"]["number"])
-        if not _request_is_still_latest(event, token, number):
+        if not _request_is_still_latest(event, token, pr):
             return {"disposition": "not-applicable", "reason_code": "request-superseded", "run_ids": []}
     api("POST", f"/actions/runs/{run_id}/rerun", token)
     return {"disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [run_id]}
