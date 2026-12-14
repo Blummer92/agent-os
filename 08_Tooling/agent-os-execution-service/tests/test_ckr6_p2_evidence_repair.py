@@ -70,6 +70,18 @@ def test_notion_missing_identity_never_constructs_unverified_url(rows, reason):
     assert evidence._original_notion_link_status(rows) == (None, reason)
 
 
+@pytest.mark.parametrize("state", [
+    {"archived": True},
+    {"in_trash": True},
+    {"archived": "false"},
+    {"in_trash": None},
+])
+def test_inactive_or_malformed_notion_page_never_claims_verified_source(state):
+    row = {"object": "page", "id": PAGE_ID, "url": f"https://www.notion.so/{PAGE_ID}", **state}
+    assert evidence._original_notion_link_status([row]) == (None, "selection-row-unverified")
+    assert evidence._original_notion_link([row]) is None
+
+
 def test_non_closing_part_of_context_is_display_only_without_resolving_closure():
     parsed = parse_linked_issue_result("Part of #4309")
     assert evidence._report_only_parent_context(parsed, 4309) == 4309
