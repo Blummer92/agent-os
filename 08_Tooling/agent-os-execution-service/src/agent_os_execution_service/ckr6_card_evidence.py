@@ -780,7 +780,6 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
                      for item in selection_from_verified_result(result)},
     }
     if subject is not None and combined_sources:
-        projection["match_basis"] = {}
         projection["readback"] = {
             item.lesson_id: "reader-unavailable"
             for item in selection_from_verified_result(result)
@@ -840,7 +839,7 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
                 }):
             basis = _public_selection_match(request, _as_selection_candidate(lesson))
             if basis is not None:
-                projection["match_basis"][item.lesson_id] = basis
+                projection.setdefault("match_basis", {})[item.lesson_id] = basis
 
     # A source-only projection cannot claim code overlap or PR currentness.
     if subject is None:
