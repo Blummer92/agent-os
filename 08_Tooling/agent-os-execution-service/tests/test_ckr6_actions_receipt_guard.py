@@ -134,3 +134,37 @@ def test_repair_worker_refuses_issue_start_only_receipt_even_if_all_other_bindin
             verify_result=lambda *_: True,
         )
     assert invoked == []
+
+@pytest.mark.parametrize("move_claim_with_checkout", [False, True])
+def test_worker_checkout_head_is_not_pr_base_branch_commit(move_claim_with_checkout):
+    from agent_os_execution_service.ckr6_actions_receipt_guard import require_claim_bound_worker
+    from _scheduler_coding_worker_fixtures import worker_request
+    from dataclasses import replace
+
+    checkout = worker_request()
+    claim = {
+        "workflow_id": "wf", "task_id": checkout.task_id, "owner": "owner",
+        "request_id": checkout.request_id, "repository": checkout.repository,
+        "pr_number": PR, "head_sha": HEAD, "issue_number": ISSUE,
+    }
+    # The PR base branch may be an entirely different commit. That identity
+    # never authorizes worker execution; the exact checkout/PR head does.
+    pr_base_commit_sha = "b" * 40
+    assert pr_base_commit_sha != HEAD
+    adapter = require_claim_bound_worker(
+        admitting_receipt(), event(), scheduler_claim=claim,
+        worker_request=checkout, provider_invoke=lambda *_: None,
+        verify_result=lambda *_: True,
+    )
+    assert adapter is not None
+    bad_checkout = replace(checkout, base_sha=pr_base_commit_sha, request_id="")
+    bad_claim = dict(claim, request_id=bad_checkout.request_id)
+    if move_claim_with_checkout:
+        bad_claim["head_sha"] = pr_base_commit_sha
+    with pytest.raises(ValueError, match="claim-mismatch"):
+        require_claim_bound_worker(
+            admitting_receipt(), event(), scheduler_claim=bad_claim,
+            worker_request=bad_checkout, provider_invoke=lambda *_: None,
+            verify_result=lambda *_: True,
+        )
+
