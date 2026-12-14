@@ -1984,3 +1984,35 @@ def test_v6_linked_issue_scope_and_code_overlap_are_visible_without_authority(wi
     else:
         assert "**Issue-to-code overlap:**" not in card
     assert bridge.parse_ckr6_result_comment(card) == _result()
+
+
+@pytest.mark.parametrize("verified_lessons", [(), ("LL-53",), ("LL-53", "LL-54")])
+def test_v5_source_banner_follows_signed_readback_not_rendered_markdown(verified_lessons):
+    """Mixed source status must not be misreported by a rendered-text heuristic."""
+    payload = _result()
+    payload["selected_lesson_ids"] = ["LL-53", "LL-54"]
+    payload["selected_lessons"].append({
+        "lesson_id": "LL-54",
+        "selection_reason_codes": ["exact-library-match"],
+    })
+    source = {
+        "issue": 4308, "request": 777,
+        "readback": {
+            lesson: ("verified" if lesson in verified_lessons else "reader-unavailable")
+            for lesson in payload["selected_lesson_ids"]
+        },
+        "sources": {
+            lesson: ["https://www.notion.so/" + ("c" if lesson == "LL-53" else "d") * 32]
+            for lesson in verified_lessons
+        },
+    }
+    signed = evidence.seal_source_projection(source, payload, "bounded-test-token")
+    body = bridge.serialize_ckr6_result_comment(
+        {key: value for key, value in payload.items() if key != "request_comment_id"},
+        request_comment_id=777, presentation_card=True, card_projection=signed,
+    )
+    assert "ckr6-card-data:v5" in body
+    assert ("**Lesson source:** Original Notion link was not verified" in body) == (not verified_lessons)
+    for lesson in payload["selected_lesson_ids"]:
+        assert ("[Lesson " + lesson + " · Notion](" in body) == (lesson in verified_lessons)
+    assert bridge.parse_ckr6_result_comment(body) == payload
