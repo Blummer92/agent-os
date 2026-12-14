@@ -1008,3 +1008,17 @@ def test_4334_supporting_source_cannot_duplicate_its_primary_reference():
     ).inspect()
     assert (complete, code) == (True, "catalogue-complete")
     assert summaries[0]["canonical_github_refs"] == [primary, support]
+
+
+@pytest.mark.parametrize("response", [
+    {"results": [], "has_more": False, "next_cursor": "unexpected-cursor"},
+    {"results": [], "has_more": False, "next_cursor": 1},
+    {"results": [], "has_more": 0, "next_cursor": None},
+    {"results": [], "has_more": None, "next_cursor": None},
+    {"results": [], "next_cursor": None},
+])
+def test_4334_invalid_terminal_page_never_certifies_complete_catalogue(response):
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    assert bind_existing_lesson_catalogue(lambda _: dict(response)).inspect() == (
+        [], False, "catalogue-pagination-malformed"
+    )
