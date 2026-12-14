@@ -506,3 +506,40 @@ def test_timestamp_refresh_rejects_changed_repository_or_stages() -> None:
             observed_at=when,
         )
         assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+@pytest.mark.parametrize("absent", [
+    "source", "issueplan", "planning-handoff", "repository-evidence",
+    "proposal", "approval-candidate",
+])
+def test_timestamp_refresh_missing_stage_identity_fails_closed(absent) -> None:
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    current = dict(rebuilt.packet.stage_identities)
+    current.pop(absent)
+    verdict = verify_post_approval_stage_identities(
+        expected_identities=dict(first.packet.stage_identities),
+        current_identities=current,
+        planning_stage_result=rebuilt.planning_stage_result,
+        approved_packet=first.packet,
+        repository_observation=observation,
+        candidate_context=_candidate_context(),
+        observed_at=when,
+    )
+    assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT
+
+
+def test_timestamp_refresh_requires_candidate_context_and_current_time() -> None:
+    first, rebuilt, observation, when = _timestamp_refresh_case()
+    expected = dict(first.packet.stage_identities)
+    current = dict(rebuilt.packet.stage_identities)
+    for context, checked_at in ((None, when), (_candidate_context(), _OBSERVED_AT)):
+        verdict = verify_post_approval_stage_identities(
+            expected_identities=expected,
+            current_identities=current,
+            planning_stage_result=rebuilt.planning_stage_result,
+            approved_packet=first.packet,
+            repository_observation=observation,
+            candidate_context=context,
+            observed_at=checked_at,
+        )
+        assert verdict.outcome is PostApprovalIdentityOutcome.DRIFT

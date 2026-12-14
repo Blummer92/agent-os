@@ -276,10 +276,9 @@ def _verified_timestamp_only_refresh(
             return False
         original_id = f"{original.approval_id}@{original.approval_revision}"
         refreshed_id = f"{refreshed.approval_id}@{refreshed.approval_revision}"
-        current_candidate = current_identities.get("approval-candidate")
         return (
             expected_identities.get("approval-candidate") == original_id
-            and (current_candidate is None or current_candidate == refreshed_id)
+            and current_identities.get("approval-candidate") == refreshed_id
         )
     except (TypeError, ValueError, AttributeError):
         return False
