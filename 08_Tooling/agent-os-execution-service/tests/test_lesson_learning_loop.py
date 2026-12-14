@@ -558,7 +558,7 @@ def test_4334_existing_summary_parser_preserves_every_review_field():
     {}, {"unexpected": "value"}, [], "string", 1, None,
 ])
 def test_4334_existing_summary_parser_refuses_malformed_entries(invalid):
-    with pytest.raises((TypeError, ValueError), match="supported fields|existing lesson"):
+    with pytest.raises((TypeError, ValueError), match="supported fields|existing lesson_id"):
         loop._parse_existing_rows([invalid], 1)
 
 
