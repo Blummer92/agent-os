@@ -276,3 +276,48 @@ def test_4334_readonly_query_refuses_truthy_nonstr_cursors_before_second_read(in
     assert result["message"] == "Notion API set has_more without a valid opaque next_cursor"
     assert "output" not in result
     assert len(http_post.calls) == 1
+
+
+def test_4334_adapter_preserves_provider_request_id_in_aggregate_output():
+    http_post = FakePost([
+        {"results": [{"id": "one"}], "has_more": False,
+         "next_cursor": None, "request_id": "notion-receipt-4334"},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=http_post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1"})
+    )
+    assert result["status"] == "success"
+    assert set(result["output"]) == {"results", "has_more", "next_cursor", "request_id"}
+    assert result["output"]["request_id"] == "notion-receipt-4334"
+
+
+def test_4334_adapter_stops_at_exact_cumulative_result_budget():
+    http_post = FakePost([
+        {"results": [{"id": "one"}], "has_more": True, "next_cursor": "next"},
+        {"results": [{"id": "two"}], "has_more": False, "next_cursor": None},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=http_post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "page_size": 1, "max_pages": 2, "max_results": 1})
+    )
+    assert result["status"] == "success"
+    assert [r["id"] for r in result["output"]["results"]] == ["one"]
+    assert result["output"]["has_more"] is True
+    assert result["output"]["next_cursor"] == "next"
+    assert len(http_post.calls) == 1
+
+
+def test_4334_adapter_accepts_exact_absolute_page_limit_without_truncation():
+    count = nrao._MAX_RESULTS
+    rows = [{"id": str(n)} for n in range(count)]
+    http_post = FakePost([
+        {"results": rows, "has_more": False, "next_cursor": None},
+    ])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=http_post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "page_size": 100, "max_pages": 20, "max_results": count})
+    )
+    assert result["status"] == "success"
+    assert len(result["output"]["results"]) == count
+    assert result["output"]["results"] == rows
+    assert len(http_post.calls) == 1
