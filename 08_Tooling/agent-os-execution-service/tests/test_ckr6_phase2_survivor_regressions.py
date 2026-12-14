@@ -2023,11 +2023,17 @@ def test_v5_source_banner_follows_signed_readback_not_rendered_markdown(verified
 
 
 def test_v6_projection_binds_verified_ckr2_match_to_source_with_existing_probe(monkeypatch):
-    """Reuse phase2 CKR11, PR scope, AST and selection composition."""
-    monkeypatch.setattr(
-        evidence, "_public_selection_match",
-        lambda request, candidate: {"case": 1, "tokens": ["existing", "validator"]},
-    )
+    """Reuse Phase 2 CKR11, PR scope, AST and selection composition."""
+    observed_requests = []
+
+    def inspect_public_match(request, candidate):
+        assert isinstance(request, _AstProbeRequest)
+        assert request.structural_findings == ()
+        assert candidate.knowledge_id == "LL-53"
+        observed_requests.append(candidate.knowledge_id)
+        return {"case": 1, "tokens": ["existing", "validator"]}
+
+    monkeypatch.setattr(evidence, "_public_selection_match", inspect_public_match)
     matched = _run_projection_ast_probe(
         monkeypatch, combined_sources=True,
         selection_reason_codes=("applicability-evidence-text-match",),
@@ -2039,6 +2045,7 @@ def test_v6_projection_binds_verified_ckr2_match_to_source_with_existing_probe(m
     }
     assert matched["head"] == "a" * 40
     assert matched["pr"] == 4308
+    assert observed_requests == ["LL-53"]
 
 
 def test_v6_projection_does_not_add_match_without_canonical_reason(monkeypatch):
