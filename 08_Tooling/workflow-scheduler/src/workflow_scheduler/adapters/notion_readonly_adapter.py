@@ -340,7 +340,9 @@ class NotionReadOnlyAdapter(TaskAdapter):
         results: List[Dict[str, Any]] = []
         cursor: Optional[str] = None
         seen_cursors = {body.get("start_cursor")}
-        last: Dict[str, Any] = {}
+        # Bounds validated by the public query action require at least one page.
+        # Every successful path assigns last in this loop.
+        last: Dict[str, Any]
         for _ in range(max_pages):
             request_body = dict(body)
             if cursor is not None:
@@ -406,7 +408,7 @@ class NotionReadOnlyAdapter(TaskAdapter):
             cursor = next_cursor
         return {
             "results": results,
-            "has_more": last.get("has_more", False),
+            "has_more": last["has_more"],
             "next_cursor": last.get("next_cursor"),
             "request_id": last.get("request_id"),
         }
