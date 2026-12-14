@@ -624,3 +624,42 @@ def test_4334_capture_preserves_reviewer_required_fields_and_never_grants_public
     assert proposal["publication_review"]["publication_authorized"] is False
     assert proposal["authority_created"] is False
     assert proposal["notion_write_performed"] is False
+
+
+def test_4334_capture_has_complete_non_authorizing_review_contract():
+    result = loop.capture_lesson_candidate(candidate())
+    assert set(result) == {"status", "reason_codes", "lesson_proposal"}
+    assert result["status"] == "reusable-new"
+    proposal = result["lesson_proposal"]
+    assert set(proposal) == {
+        "operation", "lesson_identity", "core_identity", "proposed_recurrence_count",
+        "severity", "canonical_github_refs", "evidence_refs",
+        "surface_before_work_recommendation", "proposed_applicability_hints",
+        "catalog_entry_draft", "catalog_ready", "activation_gaps",
+        "owner_activation_required", "catalog_fields_over_limit",
+        "publication_review", "authority_created", "notion_write_performed",
+        "publication_authorized",
+    }
+    assert proposal["catalog_entry_draft"]["target_lesson_id"] is None
+    draft = proposal["catalog_entry_draft"]["properties"]
+    assert set(draft) == {"Lesson Learned", "What Happened", "What To Do Next Time",
+                          "Guardrail", "Learning Type", "Source Link"}
+    assert draft["What Happened"] == candidate()["what_happened"]
+    assert proposal["owner_activation_required"] == ["Status", "Surface Before Work?"]
+    assert proposal["activation_gaps"] == ["Area"]
+    assert proposal["catalog_fields_over_limit"] == []
+    assert proposal["catalog_ready"] is True
+    assert proposal["publication_authorized"] is False
+    assert proposal["authority_created"] is False
+    assert proposal["notion_write_performed"] is False
+    assert proposal["publication_review"]["publication_authorized"] is False
+
+
+def test_4334_capture_uses_diagnosis_in_reviewable_what_happened():
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    result = loop.capture_lesson_candidate(detail)
+    draft = result["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    assert draft["What Happened"] == (
+        detail["what_happened"] + " Diagnosis: Missing independent readback"
+    )
+    assert result["lesson_proposal"]["publication_authorized"] is False
