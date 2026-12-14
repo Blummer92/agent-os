@@ -188,7 +188,7 @@ jobs:
                   continue
               function = name.split("__mutmut_", 1)[0]
               groups[function][status] += 1
-              if status == "survived":
+              if status in ("survived", "no tests"):
                   survivors[function].append(name)
           counts = sum(groups.values(), Counter())
           report = {"generated_in_scope": sum(counts.values()), "states": dict(counts),
@@ -197,7 +197,7 @@ jobs:
           print("CKR6_PHASE2_STATS", json.dumps(report, sort_keys=True))
           with (out / "survivor-diffs.txt").open("w") as log:
               for function, names in sorted(survivors.items()):
-                  for name in names[:5]:
+                  for name in names:
                       diff = subprocess.run(["mutmut", "show", name], text=True,
                                             capture_output=True, check=True, timeout=10)
                       log.write(f"=== {name} ===\n{diff.stdout[:2500]}\n")
