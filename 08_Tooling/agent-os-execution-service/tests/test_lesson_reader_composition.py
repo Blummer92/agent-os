@@ -1022,3 +1022,105 @@ def test_4334_invalid_terminal_page_never_certifies_complete_catalogue(response)
     assert bind_existing_lesson_catalogue(lambda _: dict(response)).inspect() == (
         [], False, "catalogue-pagination-malformed"
     )
+
+
+@pytest.mark.parametrize("failure,expected", [
+    (TimeoutError, "catalogue-provider-timeout"),
+    (ConnectionError, "catalogue-provider-connection-error"),
+    (RuntimeError, "catalogue-reader-error"),
+])
+def test_negative_trusted_catalogue_provider_failure_never_certifies_completeness(failure, expected):
+    """Mutants changing incomplete to True would otherwise turn outages into novelty."""
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    def read(_query):
+        raise failure("private provider detail must not be echoed")
+    rows, complete, reason = bind_existing_lesson_catalogue(read).inspect()
+    assert rows == [] and complete is False
+    assert reason == expected
+    assert "private" not in repr((rows, complete, reason))
+
+
+@pytest.mark.parametrize("root", [
+    {"type": "checkbox", "checkbox": False},
+    {"type": "rich_text", "rich_text": [42]},
+    {"type": "rich_text", "rich_text": [{"plain_text": "X" * 1025}]},
+    "secret-root-cause",
+])
+def test_negative_malformed_existing_root_cause_cannot_certify_duplicate_catalogue(root):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(981, title="Previously learned lesson")
+    row["properties"]["Root Cause"] = root
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert records == []
+    assert complete is False
+    assert reason == "catalogue-root-cause-malformed"
+
+
+@pytest.mark.parametrize("root", [None, "", "Diagnosis: duplicate rule overlooked"])
+def test_negative_existing_root_cause_not_silently_lost_or_fabricated(root):
+    """Valid root cause is needed for disambiguating apparently duplicate lessons."""
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(982, title="Preserve reviewed root cause evidence")
+    if root is not None:
+        row["properties"]["Root Cause"] = {
+            "type": "rich_text",
+            "rich_text": [] if root == "" else [{"plain_text": root}],
+        }
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert records[0]["root_cause"] is None\n    if root:\n        assert records[0]["root_cause"] == root
+    if root:
+        assert records[0]["root_cause"] == root
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_negative_trusted_title_exact_boundary_must_not_create_false_novelty(length):
+    from ckr_v2_fixtures import notion_row
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    row = notion_row(983, title="H" * length)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    if length == 1024:
+        assert (complete, reason) == (True, "catalogue-complete")
+        assert records[0]["title"] == "H" * 1024
+    else:
+        assert (records, complete, reason) == ([], False, "catalogue-row-unusable")
+
+
+def test_negative_duplicate_review_does_not_promote_supporting_only_links_to_primary():
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(984, title="Source evidence must stay bound", source_link=None)
+    row["properties"]["Supporting Source Links"] = rich_text_property(support)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert records[0]["canonical_github_refs"] == []
+
+
+def test_negative_duplicate_review_keeps_canonical_fields_and_source_pair():
+    """Source identity must not be silently replaced by wrong case field names."""
+    from ckr_v2_fixtures import notion_row, rich_text_property
+    from agent_os_execution_service.lesson_reader_composition import bind_existing_lesson_catalogue
+    primary = "https://github.com/Blummer92/agent-os/pull/1"
+    support = "https://github.com/Blummer92/agent-os/issues/4323"
+    row = notion_row(985, title="Keep historical lesson provenance", source_link=primary)
+    row["properties"]["Supporting Source Links"] = rich_text_property(support)
+    records, complete, reason = bind_existing_lesson_catalogue(
+        lambda _: {"results": [row], "has_more": False, "next_cursor": None}
+    ).inspect()
+    assert (complete, reason) == (True, "catalogue-complete")
+    assert set(records[0]) == {
+        "lesson_id", "source_revision", "title", "what_to_do_next_time", "guardrail",
+        "canonical_github_refs", "archived", "root_cause",
+    }
+    assert records[0]["canonical_github_refs"] == [primary, support]
