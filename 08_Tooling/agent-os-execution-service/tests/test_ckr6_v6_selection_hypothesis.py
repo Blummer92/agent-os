@@ -96,14 +96,17 @@ def test_tampered_signed_terms_are_rejected_even_when_shape_stays_valid(terms):
 
 @PROPERTY_SETTINGS
 @given(terms=VALID_TERMS)
-def test_postback_accepts_only_terms_present_together_in_original_owner_hint(monkeypatch, terms):
+def test_postback_accepts_only_terms_present_together_in_original_owner_hint(terms):
     candidate = projection({"case": 1, "tokens": terms})
     subset = {key: candidate[key] for key in ("pr", "issue", "head", "base", "request")}
-    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: subset)
-    yes = SimpleNamespace(capability_keywords=(" ".join(terms),), repository="Blummer92/agent-os")
-    no = SimpleNamespace(capability_keywords=("unrelated discussion",), repository="Blummer92/agent-os")
-    assert evidence.projection_is_current({}, yes, candidate, object())
-    assert not evidence.projection_is_current({}, no, candidate, object())
+    # Per-example patch scope: Hypothesis must restore the dependency for
+    # every generated input, rather than reuse a function-scoped fixture.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(evidence, "build_issue_scope_projection", lambda *args: subset)
+        yes = SimpleNamespace(capability_keywords=(" ".join(terms),), repository="Blummer92/agent-os")
+        no = SimpleNamespace(capability_keywords=("unrelated discussion",), repository="Blummer92/agent-os")
+        assert evidence.projection_is_current({}, yes, candidate, object())
+        assert not evidence.projection_is_current({}, no, candidate, object())
 
 
 @PROPERTY_SETTINGS
