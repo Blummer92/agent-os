@@ -417,3 +417,32 @@ def test_negative_cursor_valid_at_exact_budget_preserves_incomplete_evidence():
     assert result["output"]["has_more"] is True
     assert result["output"]["next_cursor"] == "next"
     assert len(provider.calls) == 1
+
+
+@pytest.mark.parametrize("bad_cursor", [
+    False, True, 0, 7, [], ["next"], {}, {"cursor": "next"}, "", "  ",
+])
+def test_negative_invalid_caller_start_cursor_rejected_before_notion_io(bad_cursor):
+    """Opaque cursors are strict input; no coercion of bogus request values."""
+    post = FakePost([{"results": [], "has_more": False, "next_cursor": None}])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "start_cursor": bad_cursor})
+    )
+    assert result == {
+        "status": "failure",
+        "message": "'start_cursor' must be a non-empty opaque string",
+    }
+    assert post.calls == []
+
+
+def test_negative_valid_caller_opaque_start_cursor_preserved_without_coercion():
+    cursor = "opaque:provider+cursor/=v1"
+    post = FakePost([{"results": [], "has_more": False, "next_cursor": None}])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "start_cursor": cursor})
+    )
+    assert result["status"] == "success"
+    assert len(post.calls) == 1
+    assert post.calls[0][2]["start_cursor"] == cursor
