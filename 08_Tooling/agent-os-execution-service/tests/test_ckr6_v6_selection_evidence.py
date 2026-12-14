@@ -643,3 +643,140 @@ def test_projection_ignores_malformed_selection_reason_codes(monkeypatch):
     )
     assert projected["readback"][LESSON] == "verified"
     assert "match_basis" not in projected
+
+
+def test_mutmut_card_presentation_contract_and_legacy_boundary(monkeypatch):
+    """Exercise exact visible lines, default header and v4/v6 evidence isolation."""
+    source = projection({"case": 1, "tokens": ["existing", "validator"]})
+    result = {**payload(), "request_comment_id": 777}
+    kwargs = dict(
+        title="Lesson selected", ids=[LESSON], request="#777",
+        projection=source,
+    )
+    standard = bridge._admission_card(result, **kwargs, v5=True, v6=True)
+    lines = standard.splitlines()
+    assert "> [!TIP]" in lines  # The compact v8 header is opt-in, not the default.
+    assert (
+        "**Before coding:** Review the selected guidance; selection alone does not prove use."
+    ) in lines
+    assert (
+        "**Code evidence:** No changed code line has been verified for this lesson."
+    ) in lines
+    assert (
+        "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance."
+    ) in lines
+    assert lines.count("</details>") == lines.count("<details>") == 3
+    # No phantom Evidence subsections when locations and issue context are empty.
+    assert standard.split("**CKR6 request:** #777", 1)[1].split("</details>", 1)[0] == "\n\n\n"
+
+    historical = bridge._admission_card(result, **kwargs, v5=False, v6=False)
+    assert "**Matched case:**" not in historical
+    assert "**Matched task terms:**" not in historical
+
+    multiple = deepcopy(source)
+    multiple["match_basis"][LESSON]["matched_cases"] = [
+        {"case_index": 0, "source_revision": REVISION},
+        {"case_index": 2, "source_revision": REVISION},
+    ]
+    cases = bridge._admission_card(
+        result, **{**kwargs, "projection": multiple}, v5=True, v6=True,
+    )
+    assert "**Matched case:** 1, 3" in cases.splitlines()
+
+    monkeypatch.setattr(bridge, "result_proves_complete_assessment", lambda _result: True)
+    empty = {
+        **result, "status": "not-needed",
+        "selected_lesson_ids": [], "selected_lessons": [],
+    }
+    none = bridge._admission_card(
+        empty, title="No lesson selected", ids=[], request="#777",
+        projection=None, v5=False, v6=False,
+    )
+    empty_lines = none.splitlines()
+    assert "**Before coding:** No lesson was selected in this result." in empty_lines
+    assert (
+        "A new lesson requires independently reviewed reusable evidence for this task and commit."
+    ) in empty_lines
+    assert (
+        " (instructions only; this link does not create a lesson)."
+        in next(line for line in empty_lines if "CKR6_GITHUB_BRIDGE.md" in line)
+    )
+    assert empty_lines.count("</details>") == empty_lines.count("<details>") == 3
+
+
+def test_projection_never_attaches_case_without_verified_original_url(monkeypatch):
+    """A subject and combined flag alone cannot authorize source match evidence."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    item = SimpleNamespace(lesson_id=LESSON)
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *_: projection())
+    monkeypatch.setattr(evidence, "selection_from_verified_result", lambda *_: (item,))
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda reader: lambda _: [object()])
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *_: None)
+    monkeypatch.setattr(evidence, "validate_selected_lesson_rows", lambda *_: validated_lesson())
+    monkeypatch.setattr(evidence, "_original_notion_link", lambda _: None)
+
+    projected = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(repository="Blummer92/agent-os"),
+        request(), payload(), Mock(), object(), combined_sources=True,
+        selection_matches={LESSON: captured_basis(1, ["existing", "validator"])},
+    )
+    assert projected["readback"][LESSON] == "url-unavailable"
+    assert "match_basis" not in projected
+
+
+@pytest.mark.parametrize("unqualified_first", ["wrong-reason", "missing-capture"])
+def test_projection_skips_unqualified_lesson_without_losing_later_match(
+    monkeypatch, unqualified_first,
+):
+    """Each selection is independent; a bad first lesson must not stop later ones."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    first, second = LESSON, "LL-16"
+    scope = {
+        "pr": 4308, "issue": 4190, "head": HEAD, "base": "b" * 40,
+        "request": 777, "anchors": [], "sources": {},
+    }
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *_: dict(scope))
+    monkeypatch.setattr(
+        evidence, "selection_from_verified_result",
+        lambda *_: (SimpleNamespace(lesson_id=first), SimpleNamespace(lesson_id=second)),
+    )
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda reader: lambda _: [object()])
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *_: None)
+    monkeypatch.setattr(
+        evidence, "validate_selected_lesson_rows",
+        lambda lesson_id, _rows: replace(validated_lesson(), lesson_id=lesson_id),
+    )
+    monkeypatch.setattr(evidence, "_original_notion_link", lambda _: NOTION)
+
+    result = payload()
+    result["selected_lesson_ids"] = [first, second]
+    result["selected_lessons"] = [
+        {
+            "lesson_id": lesson_id, "source_revision": REVISION,
+            "selection_reason_codes": (
+                ["target-path-match"]
+                if lesson_id == first and unqualified_first == "wrong-reason"
+                else ["applicability-evidence-text-match"]
+            ),
+        }
+        for lesson_id in (first, second)
+    ]
+    matches = {second: captured_basis(1, ["existing", "validator"])}
+    if unqualified_first == "wrong-reason":
+        matches[first] = captured_basis(1, ["existing", "validator"])
+    projected = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(repository="Blummer92/agent-os"),
+        request(), result, Mock(), object(), combined_sources=True,
+        selection_matches=matches,
+    )
+    assert projected["readback"] == {first: "verified", second: "verified"}
+    assert projected["match_basis"] == {
+        second: captured_basis(1, ["existing", "validator"], count=1),
+    }
