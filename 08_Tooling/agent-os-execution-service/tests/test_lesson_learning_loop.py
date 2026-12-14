@@ -719,3 +719,67 @@ def test_4334_invalid_optional_diagnosis_has_finite_field_diagnostic():
     with pytest.raises(ValueError) as exc:
         loop.capture_lesson_candidate(candidate(root_cause_or_diagnosis=1))
     assert str(exc.value) == "root_cause_or_diagnosis must be bounded non-empty text"
+
+
+def test_4334_caller_existing_evidence_remains_advisory_but_is_not_dropped():
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    initial = loop.capture_lesson_candidate(detail)
+    draft = initial["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    known = {
+        "lesson_id": "LL-987", "source_revision": REVISION,
+        "title": draft["Lesson Learned"],
+        "what_to_do_next_time": draft["What To Do Next Time"],
+        "guardrail": draft["Guardrail"],
+        "root_cause": "Missing independent readback",
+        "canonical_github_refs": [draft["Source Link"]],
+    }
+    baseline = loop.capture_lesson_candidate(detail)["lesson_proposal"]["publication_review"]
+    assert baseline["verdict"] == "human-review"
+    with_known = loop.capture_lesson_candidate({
+        **detail, "existing_lessons": [known], "existing_set_complete": True,
+    })["lesson_proposal"]
+    review = with_known["publication_review"]
+    assert review["matched_lesson_id"] == "LL-987"
+    assert review["verdict"] in ("duplicate", "update-existing", "human-review")
+    assert review["reason_codes"] != ["existing-set-incomplete"]
+    assert with_known["publication_authorized"] is False
+
+
+def test_4334_non_candidate_producer_result_never_flows_to_projection(monkeypatch):
+    """A noncandidate disposition dominates even a synthetic retained observation."""
+    from dataclasses import replace
+    original = loop.normalize_learning_outcome
+    def noncandidate_with_observation(outcome):
+        result = original(outcome)
+        assert result.observation is not None
+        return replace(result, disposition=loop.ProducerDisposition.NOT_REUSABLE,
+                       reason_codes=("producer-rejected",))
+    monkeypatch.setattr(loop, "normalize_learning_outcome", noncandidate_with_observation)
+    result = loop.capture_lesson_candidate(candidate())
+    assert result == {"status": "non-reusable", "reason_codes": ["producer-rejected"],
+                      "lesson_proposal": None}
+
+
+def test_4334_skipped_projection_never_emits_catalogue_proposal(monkeypatch):
+    """Reject an explicitly SKIP projection even if a record is accidentally present."""
+    from dataclasses import replace
+    original = loop.project_lesson_to_notion
+    def skipped_with_record(learned, *, root_cause_or_diagnosis=None):
+        real = original(learned, root_cause_or_diagnosis=root_cause_or_diagnosis)
+        assert real.record is not None
+        return replace(real, disposition=loop.ProjectionDisposition.SKIP,
+                       reason_codes=("projection-rejected",))
+    monkeypatch.setattr(loop, "project_lesson_to_notion", skipped_with_record)
+    result = loop.capture_lesson_candidate(candidate())
+    assert result["status"] == "reusable-new"
+    assert result["reason_codes"][-1] == "projection-rejected"
+    assert result["lesson_proposal"] is None
+    assert set(result) == {"status", "reason_codes", "lesson_proposal"}
+
+
+def test_4334_exact_512_char_draft_is_not_reported_over_budget():
+    detail = candidate(what_happened="X" * 512)
+    proposal = loop.capture_lesson_candidate(detail)["lesson_proposal"]
+    assert proposal["catalog_entry_draft"]["properties"]["What Happened"] == "X" * 512
+    assert proposal["catalog_fields_over_limit"] == []
+    assert proposal["catalog_ready"] is True
