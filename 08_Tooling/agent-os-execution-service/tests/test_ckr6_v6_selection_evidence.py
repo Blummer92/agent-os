@@ -140,6 +140,41 @@ def test_verified_case_adds_evidence_and_actionable_review():
     }
 
 
+
+def test_v8_compact_header_deduplicates_selection_without_losing_evidence():
+    source = sealed({"case": 1, "tokens": ["existing", "validator"]})
+    card = serialize(source)
+    assert "agent-os-ckr6-card-data:v8 " in card
+    assert "> [!TIP]" not in card
+    assert "Lessons selected for review" not in card
+    assert "**Before coding:**" not in card
+    assert card.count("**Why selected:**") == 1
+    assert "**Matched case:** 1" in card
+    assert "**Matched task terms:** `existing`, `validator`" in card
+    assert "<summary>📚 Lessons and match reasons</summary>" in card
+    assert "<summary>🔗 Evidence and source links</summary>" in card
+    assert "<summary>🧪 QA and next steps</summary>" in card
+    assert bridge.parse_ckr6_result_comment(card) == {
+        **payload(), "request_comment_id": 777,
+    }
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(card.replace("**Matched case:** 1", "**Matched case:** 2", 1))
+
+
+def test_historical_v7_selection_card_stays_byte_compatible():
+    result = {**payload(), "request_comment_id": 777}
+    source = sealed({"case": 1, "tokens": ["existing", "validator"]})
+    serialized = bridge._canonical_result_json(result)
+    legacy = bridge._card_result_body(
+        result, serialized, projection=source, v5=False, v6=True,
+        compact_header=False,
+    )
+    assert "agent-os-ckr6-card-data:v7 " in legacy
+    assert "> [!TIP]" in legacy
+    assert bridge.parse_ckr6_result_comment(legacy) == result
+
+
+
 def test_v6_missing_trace_keeps_original_fallback():
     card = serialize(sealed())
     assert "**Matched case:**" not in card
