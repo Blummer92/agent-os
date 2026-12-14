@@ -336,10 +336,15 @@ jobs:
                   for p in (*paths, *service_paths.values(), *checkout_paths.values()):
                       for cached in p.parent.glob("__pycache__/" + p.stem + ".*.pyc"):
                           cached.unlink(missing_ok=True)
+                  # mutmut 3.10 trampolines execute the original function unless
+                  # MUTANT_UNDER_TEST names the active module/function mutant.
+                  # `mutmut apply` changes the instrumented source but does not
+                  # activate the chosen branch by itself.
+                  replay_env = {**env, "MUTANT_UNDER_TEST": name}
                   test_result = subprocess.run(
                       ["python", "-B", "-m", "pytest", "-q", "-s", "-x",
                        "-p", "ckr6_4347_replay_import_probe", test],
-                      capture_output=True, text=True, env=env,
+                      capture_output=True, text=True, env=replay_env,
                       timeout=100, check=False,
                   )
                   output.append({
