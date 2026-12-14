@@ -149,6 +149,7 @@ jobs:
           AGENT_OS_CKR6_SOURCE_V5: ${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}
           # Combined exact-PR/head + selected-source cards remain separately default-off.
           AGENT_OS_CKR6_COMBINED_V6: ${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}
+          AGENT_OS_CKR6_SELECTION_MATCH_V7: ${{ vars.AGENT_OS_CKR6_SELECTION_MATCH_V7 }}
         run: |
           set -euo pipefail
           test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
@@ -211,6 +212,7 @@ jobs:
           AGENT_OS_CKR6_SOURCE_V5: ${{ vars.AGENT_OS_CKR6_SOURCE_V5 || 'enabled' }}
           # Combined exact-PR/head + selected-source cards remain separately default-off.
           AGENT_OS_CKR6_COMBINED_V6: ${{ vars.AGENT_OS_CKR6_COMBINED_V6 }}
+          AGENT_OS_CKR6_SELECTION_MATCH_V7: ${{ vars.AGENT_OS_CKR6_SELECTION_MATCH_V7 }}
         run: |
           set -euo pipefail
           # Leave unset until protected readers understand both formats.

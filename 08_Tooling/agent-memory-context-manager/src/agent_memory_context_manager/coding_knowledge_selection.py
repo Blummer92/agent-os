@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from itertools import combinations
 import json
@@ -235,6 +235,8 @@ class SelectedKnowledge:
 
     candidate: CodingKnowledgeCandidate
     reason_codes: tuple[str, ...]
+    # Presentation only, kept out of the stable selection serialization.
+    matched_task_tokens: tuple[str, ...] = field(default=(), compare=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         candidate = self.candidate
@@ -485,10 +487,14 @@ def _select_coding_knowledge(
         )
 
     ranked = []
+    match_tokens = {}
     for candidate in deduped:
-        bucket, reasons = _match_candidate(request, candidate)
+        evidence: list[str] = []
+        bucket, reasons = _match_candidate(request, candidate, matched_task_tokens=evidence)
         if bucket:
             ranked.append((bucket, candidate, reasons))
+            if _APPLICABILITY_REASON in reasons:
+                match_tokens[candidate.knowledge_id] = tuple(dict.fromkeys(evidence))
 
     if not ranked:
         return _result(
@@ -557,7 +563,7 @@ def _select_coding_knowledge(
         )
 
     selected = tuple(
-        SelectedKnowledge(candidate=item[1], reason_codes=item[2])
+        SelectedKnowledge(item[1], item[2], match_tokens.get(item[1].knowledge_id, ()))
         for item in best[:MAX_SELECTED]
     )
 
@@ -1218,6 +1224,8 @@ def evaluate_applicability(
 def _match_candidate(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
+    *,
+    matched_task_tokens: list[str] | None = None,
 ) -> tuple[int, tuple[str, ...]]:
     # Structured applicability is authoritative for its own lesson: a fired
     # exclusion or contradicted guidance returns no match, and unsatisfied
@@ -1229,6 +1237,12 @@ def _match_candidate(
         applicability = evaluate_applicability(request, candidate)
         if not applicability.matched:
             return 0, applicability.reason_codes
+        if matched_task_tokens is not None:
+            for index, tokens in applicability.evidence:
+                if _applicability_case_kind(candidate.applicability_cases[index]) == "positive":
+                    # Positive evidence contains only task/lesson token intersections;
+                    # definition and path cases can carry private original strings.
+                    matched_task_tokens.extend(tokens)
         fallback = (2, (_APPLICABILITY_REASON,))
         if any(
             _applicability_case_kind(candidate.applicability_cases[index])
