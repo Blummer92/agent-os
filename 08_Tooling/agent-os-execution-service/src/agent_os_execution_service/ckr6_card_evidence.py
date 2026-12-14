@@ -1197,11 +1197,23 @@ def projection_is_current(event, envelope, projection, github) -> bool:
         return False
     if projection.get("issue_scope") != subject.get("issue_scope"):
         return False
-    targets = projection.get("review_targets", [])
-    if targets and not set(targets) <= set(getattr(envelope, "target_path_hints", ())):
-        return False
-    if targets and _changed_review_targets(github, subject["base"], subject["head"], targets) != targets:
-        return False
+    if "review_targets" in projection:
+        # An explicitly claimed review-target field is not an optional hint:
+        # fail closed on missing/empty evidence instead of treating it as absent.
+        targets = projection["review_targets"]
+        if type(targets) is not list or not targets:
+            return False
+        try:
+            _validate_review_targets(targets)
+            owner_hints = envelope.target_path_hints
+        except (AttributeError, ValueError):
+            return False
+        if type(owner_hints) not in (tuple, list) or any(type(path) is not str for path in owner_hints):
+            return False
+        if not set(targets).issubset(owner_hints):
+            return False
+        if _changed_review_targets(github, subject["base"], subject["head"], targets) != targets:
+            return False
     # Postback has no private lesson access: recheck task ownership of the
     # signed public terms against the original owner-authored request.
     if "match_basis" in projection:

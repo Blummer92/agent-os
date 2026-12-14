@@ -123,6 +123,20 @@ def test_currentness_rechecks_hint_and_exact_head_diff(monkeypatch):
     assert not evidence.projection_is_current(
         {}, envelope, projection(), Comparison(truncated=True),
     )
+    # The claim cannot silently turn into an absent optional hint.
+    assert not evidence.projection_is_current(
+        {}, SimpleNamespace(capability_keywords=()), projection(), Comparison(),
+    )
+    assert not evidence.projection_is_current(
+        {}, SimpleNamespace(target_path_hints=None, capability_keywords=()),
+        projection(), Comparison(),
+    )
+    assert not evidence.projection_is_current(
+        {}, envelope, projection(review_targets=[]), Comparison(),
+    )
+    assert not evidence.projection_is_current(
+        {}, envelope, projection(review_targets=["pkg/../secret.py"]), Comparison(),
+    )
 
 
 def test_part_of_is_display_scope_never_closure():
