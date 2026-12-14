@@ -516,3 +516,17 @@ def test_negative_provenance_request_id_not_lost_on_bounded_valid_read():
     assert result["output"]["request_id"] == "request-identity-4334"
     assert result["output"]["has_more"] is False
     assert result["output"]["next_cursor"] is None
+
+
+def test_negative_provider_exact_absolute_page_ceiling_is_not_rejected_or_truncated():
+    """The 2,000-row safety ceiling is inclusive; 2,001 is rejected."""
+    rows = [{"id": f"row-{number}"} for number in range(nrao._MAX_RESULTS)]
+    post = FakePost([{"results": rows, "has_more": False, "next_cursor": None}])
+    result = NotionReadOnlyAdapter(http_post_query_data_source=post).execute(
+        make_task({"action": "query_data_source", "data_source_id": "ds-1",
+                   "max_pages": 20, "max_results": nrao._MAX_RESULTS})
+    )
+    assert result["status"] == "success"
+    assert result["output"]["results"] == rows
+    assert result["output"]["has_more"] is False
+    assert len(post.calls) == 1
