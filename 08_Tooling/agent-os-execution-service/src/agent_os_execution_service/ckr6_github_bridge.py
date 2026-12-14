@@ -956,7 +956,8 @@ def _execute_learning(envelope: Ckr6Envelope, reader) -> dict[str, object]:
         reason = ("catalogue-post-read-invalid" if envelope.operation == "lesson-candidate"
                   and read_performed else rejection_reason(exc))
         outcome = {"status": "rejected", "reason_codes": [reason], key: None}
-        read = read_performed if envelope.operation == "lesson-candidate" else False
+        # Only lesson-candidate's protected callback can set read_performed.
+        read = read_performed
     else:
         # Truthful reporting: the receipt barrier can stop a refinement
         # before the known-ID lesson read happens.
