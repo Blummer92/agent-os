@@ -311,3 +311,145 @@ def test_match_basis_nonlist_selection_does_not_iterate_untrusted_rows():
                 {LESSON: {"case": 1, "tokens": ["existing", "validator"]}},
                 {"selected_lessons": malformed}, {LESSON: "verified"},
             )
+
+
+@pytest.mark.parametrize("verified, anchored, traced", [
+    (True, True, True), (True, False, True), (True, True, False),
+    (True, False, False), (False, True, False), (False, False, False),
+])
+def test_v6_source_code_and_selection_evidence_matrix_is_exact(
+    verified, anchored, traced,
+):
+    """One canonical renderer, every source/anchor state, no invented authority."""
+    q = chr(96)
+    view = projection({"case": 1, "tokens": ["existing", "validator"]} if traced else None)
+    if not verified:
+        view["readback"][LESSON] = "reader-unavailable"
+        view["sources"] = {}
+    anchor = {
+        "lesson": LESSON, "path": "pkg/bridge.py",
+        "kind": "function_definition", "name": "refresh",
+        "start": 40, "end": 61, "changed_line": 44, "blob": "d" * 40,
+    }
+    view["anchors"] = [anchor] if anchored else []
+    body = bridge._admission_card(
+        {**payload(), "request_comment_id": 777},
+        title="Lesson selected", ids=[LESSON],
+        request="[Request #777](#issuecomment-777)",
+        projection=view, v5=True, v6=True,
+    )
+    reason = (
+        "CKR2 matched applicability case 1 using these task capability terms: "
+        f"{q}existing{q}, {q}validator{q} (lexical relevance only; not a proven code match)"
+        if traced else
+        "CKR2 reported an applicability-text match, but its verified case and task "
+        "terms were not available; the selection cannot be explained more specifically here"
+    )
+    if verified and anchored:
+        focus = (
+            f"Inspect verified changed line 44 in {q}pkg/bridge.py{q}; compare it with "
+            "this lesson's Guardrail and What To Do Next Time in the private Notion source. "
+            "A code match does not prove the guidance was followed."
+        )
+    elif verified and traced:
+        focus = (
+            f"Open the verified Notion lesson and review applicability case 1 and its "
+            f"guardrail against {q}existing{q}, {q}validator{q}; then compare with the "
+            "linked exact-head PR changes. No changed-code line was verified for this lesson."
+        )
+    elif verified:
+        focus = (
+            "Read the verified Notion lesson and compare its guardrail and next-time "
+            "instructions with this PR; no changed-code line has been verified for the lesson."
+        )
+    elif anchored:
+        focus = (
+            "The Notion source has not been verified for this selection. "
+            f"Changed code line 44 in {q}pkg/bridge.py{q} is verified, but its compliance "
+            "with the private lesson guidance cannot be assessed until the source readback succeeds."
+        )
+    else:
+        focus = (
+            "The Notion source has not been verified for this selection. "
+            "Resolve the source readback before comparing its private instructions "
+            "with this PR; no changed-code line is verified."
+        )
+    next_step = (
+        "Resolve unverified selected-lesson source readbacks before reviewing "
+        "private guidance or claiming lesson compliance."
+        if not verified else
+        "Review the linked changed-code line against the verified lesson instructions "
+        "in protected context; obtain independent exact-head QA before claiming compliance."
+        if anchored else
+        "Review the verified Notion source against the exact PR/head; obtain "
+        "changed-code evidence and independent QA before claiming compliance."
+    )
+    expected_code = (
+        f"**Code evidence:** The PR changes the function {q}refresh{q} in "
+        f"{q}pkg/bridge.py{q}. See the verified line link under Evidence. "
+        "A code match does not prove the lesson was followed."
+        if anchored else
+        "**Code evidence:** No changed code line has been verified for this lesson."
+    )
+    for fragment in (
+        f"**Why selected:** {reason}.",
+        f"**Review focus:** {focus}",
+        f"**Next step:** {next_step}",
+        expected_code,
+        "**Guidance delivery:** Not verified in this card. ",
+        "**Independent QA:** Not verified in this result.",
+    ):
+        assert fragment in body
+    if not verified:
+        assert (
+            "**Lesson source:** Original Notion link was not verified in this result. "
+            "The selected lesson ID is not a Notion URL; a trusted selected-row "
+            "readback is required."
+        ) in body
+    assert body.count("<details>") == body.count("</details>") == 3
+    assert body.count("**Why selected:**") == 1
+    assert body.count("**Review focus:**") == 1
+    assert body.count("**Code evidence:**") == 1
+    assert "XXXX" not in body
+
+
+def test_canonical_v4_rendering_reuses_existing_github_links_and_safe_next_step():
+    result = {**payload(), "request_comment_id": 777,
+              "canonical_github_refs": [
+                  "https://github.com/Blummer92/agent-os/issues/4190",
+                  "https://github.com/Blummer92/agent-os/pull/4308",
+              ]}
+    card = bridge._admission_card(
+        result, title="Lesson selected", ids=[LESSON],
+        request="[Request #777](#issuecomment-777)",
+        projection=None, v5=False, v6=False,
+    )
+    assert "The lesson's documented applicability evidence matched this task." in card
+    assert "- [Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in card
+    assert "- [PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in card
+    assert (
+        "**Next step:** Read the selected lessons and review the PR changes "
+        "manually; no changed-line link was verified."
+    ) in card
+    assert "Guidance delivery" not in card
+    assert "XXXX" not in card
+    none = bridge._admission_card(
+        {**result, "status": "insufficient", "reason_codes": ["no-relevant-candidate"],
+         "selected_lesson_ids": [], "selected_lessons": []},
+        title="No lesson selected", ids=[], request="#777",
+        projection=None, v5=False, v6=False,
+    )
+    assert "**Before coding:** No lesson was selected in this result." in none
+    assert "**Next step:** No lesson-specific code link is available for this result." in none
+    assert none.count("<details>") == none.count("</details>") == 3
+    assert "XXXX" not in none
+
+
+def test_match_basis_both_error_branches_return_exact_finite_code():
+    for basis in ([], {LESSON: {"case": 9, "tokens": ["existing", "validator"]}}):
+        with pytest.raises(ValueError) as error:
+            evidence._validate_match_basis(
+                basis, {**payload(), "request_comment_id": 777},
+                {LESSON: "verified"},
+            )
+        assert str(error.value) == "CKR6 selection match evidence invalid"
