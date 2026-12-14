@@ -505,3 +505,28 @@ def test_malformed_candidate_detail_returns_bounded_rejection(monkeypatch, tmp_p
     result, _ = _main_result(monkeypatch, tmp_path, body, False)
     assert (result["status"], result["reason_codes"]) == ("rejected", ["envelope-rejected:" + code])
     assert result["lesson_proposal"] is None
+
+
+def test_4334_public_candidate_does_not_call_absent_trusted_reader():
+    """Mutmut capture_lesson_candidate #105: host-only reader is optional."""
+    result = loop.capture_lesson_candidate(candidate(), read_trusted_existing=None)
+    assert result["status"] == "reusable-new"
+    assert result["lesson_proposal"] is not None
+    assert result["lesson_proposal"]["publication_review"]["verdict"] == "human-review"
+    assert result["lesson_proposal"]["publication_review"]["publication_authorized"] is False
+
+
+@pytest.mark.parametrize("not_list", [(), {}, "invalid", None])
+def test_4334_existing_row_parser_requires_exact_list_even_if_empty(not_list):
+    """Mutmut _parse_existing_rows #1: tuple and mapping cannot claim a catalogue."""
+    with pytest.raises(ValueError, match="bounded list"):
+        loop._parse_existing_rows(not_list, 25)
+    # A truly empty list is valid, but proves nothing about source completeness.
+    assert loop._parse_existing_rows([], 25) == ()
+
+
+def test_4334_existing_row_parser_accepts_exact_row_count_boundary():
+    """Keep the list contract distinct from the inclusive count boundary."""
+    assert loop._parse_existing_rows([], 0) == ()
+    with pytest.raises(ValueError, match="bounded list"):
+        loop._parse_existing_rows([{}], 0)
