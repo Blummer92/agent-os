@@ -781,3 +781,34 @@ def test_projection_skips_unqualified_lesson_without_losing_later_match(
     assert projected["match_basis"] == {
         second: captured_basis(1, ["existing", "validator"], count=1),
     }
+
+
+def test_source_only_projection_does_not_gain_pr_bound_match_basis(monkeypatch):
+    """A source-only read cannot upgrade source links into signed PR match evidence."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    item = SimpleNamespace(lesson_id=LESSON)
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *_: None)
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *_: True)
+    monkeypatch.setattr(evidence, "selection_from_verified_result", lambda *_: (item,))
+    monkeypatch.setattr(
+        evidence, "bind_selected_lesson_row_reader",
+        lambda reader: lambda _: [object()],
+    )
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *_: None)
+    monkeypatch.setattr(
+        evidence, "validate_selected_lesson_rows",
+        lambda *_: validated_lesson(),
+    )
+    monkeypatch.setattr(evidence, "_original_notion_link", lambda _: NOTION)
+    projected = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(issue_number=4190, repository="Blummer92/agent-os"),
+        request(), payload(), Mock(), object(), combined_sources=True,
+        selection_matches={LESSON: captured_basis(1, ["existing", "validator"])},
+    )
+    assert projected["readback"][LESSON] == "verified"
+    assert projected["sources"][LESSON] == [NOTION]
+    assert "pr" not in projected
+    assert "match_basis" not in projected
