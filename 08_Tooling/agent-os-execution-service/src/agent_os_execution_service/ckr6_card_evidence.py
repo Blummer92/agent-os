@@ -28,6 +28,7 @@ from .lesson_reader_composition import (
 
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
+_MAX_REVIEW_TARGETS = 6
 # Presentation-only, typed task-signal evidence for the signed v6 PR card.
 # Private Notion prose is never part of this representation.
 _MATCH_TOKEN = re.compile(r"[a-z0-9_-]{3,40}")
@@ -370,20 +371,87 @@ def _validate_match_basis(basis: object, payload: Mapping[str, object], readback
         raise ValueError("CKR6 selection match evidence invalid")
 
 
+def _is_review_path(path: object) -> bool:
+    return (
+        type(path) is str and len(path) <= 240
+        and _ISSUE_FILE.fullmatch(path) is not None
+        and all(part not in {".", ".."} for part in path.split("/"))
+    )
+
+
+def _validate_review_targets(targets: object) -> None:
+    if (
+        type(targets) is not list or not 1 <= len(targets) <= _MAX_REVIEW_TARGETS
+        or any(not _is_review_path(path) for path in targets)
+        or targets != sorted(set(targets))
+    ):
+        raise ValueError("CKR6 review targets are invalid")
+
+
+def _changed_review_targets(github, base: str, head: str, hints) -> list[str]:
+    """Only complete exact-head comparisons yield advisory changed-file links."""
+    wanted = {path for path in hints if _is_review_path(path)}
+    if not wanted:
+        return []
+    try:
+        comparison = github.read_base_comparison(base, head)
+    except (RuntimeError, OSError):
+        return []
+    if (
+        not isinstance(comparison, Mapping)
+        or comparison.get("truncated", False) is not False
+        or type(comparison.get("files")) is not list
+        or len(comparison["files"]) >= 300
+    ):
+        return []
+    changed, seen = set(), set()
+    for file in comparison["files"]:
+        if not isinstance(file, Mapping):
+            return []
+        name, status = file.get("filename"), file.get("status")
+        if type(name) is not str or not name or name in seen or type(status) is not str:
+            return []
+        seen.add(name)
+        if name in wanted and status in {"added", "modified", "renamed", "copied"}:
+            changed.add(name)
+    return sorted(changed)[:_MAX_REVIEW_TARGETS]
+
+
+def _report_only_parent_context(pr_link, issue: int | None) -> int | None:
+    """Non-closing references support display, never closure or gate authority."""
+    from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
+    from scripts.agent_os_issue_acceptance.parse_pr import report_only_issue_number
+
+    canonical = report_only_issue_number(pr_link)
+    if canonical is not None:
+        return canonical if canonical == issue else None
+    if issue is None:
+        return None
+    bare = pr_link.bare_references
+    if (
+        pr_link.status == LinkedIssueParseStatus.MANUAL_REVIEW
+        and len(pr_link.reasons) == 1
+        and pr_link.reasons[0].startswith("Only non-authoritative issue references were detected:")
+        and not pr_link.explicit_candidates and bool(bare)
+        and all(
+            ref.issue_number == issue and ref.repository is None and ref.keyword is None
+            for ref in bare
+        )
+    ):
+        return issue
+    return None
+
+
 def source_projection_diagnostic(projection: object) -> str:
     """A finite status-only observation; never expose rows, URLs or lesson IDs.
 
     This is diagnostics, not evidence of Notion viewer access or a trusted
     result. Producer and postback must still seal and validate v5 evidence.
     """
+    pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
     if type(projection) is not dict or not (
         set(projection) == {"issue", "request", "sources", "readback"}
-        or set(projection) in (
-            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"},
-            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "issue_scope"},
-            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "match_basis"},
-            {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback", "issue_scope", "match_basis"},
-        )
+        or pr_keys <= set(projection) <= (pr_keys | {"issue_scope", "match_basis", "review_targets"})
     ):
         return "source-diagnostic-unavailable"
     statuses = projection["readback"]
@@ -445,15 +513,17 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
         raise ValueError("CKR6 source evidence signer is unavailable")
     source_keys = {"issue", "request", "sources", "readback"}
     pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
-    if type(projection) is not dict or set(projection) not in (
-        source_keys, pr_keys, pr_keys | {"issue_scope"},
-        pr_keys | {"match_basis"}, pr_keys | {"issue_scope", "match_basis"},
+    if type(projection) is not dict or not (
+        set(projection) == source_keys
+        or pr_keys <= set(projection) <= (pr_keys | {"issue_scope", "match_basis", "review_targets"})
     ):
         raise ValueError("CKR6 source evidence cannot be sealed")
     # Reject non-JSON and mixed-type match evidence before signing/serialization.
     # Otherwise an untrusted bytes/object token escapes as TypeError from json.dumps.
     if "match_basis" in projection:
         _validate_match_basis(projection["match_basis"], payload, projection["readback"])
+    if "review_targets" in projection:
+        _validate_review_targets(projection["review_targets"])
     value = {**projection, "result_sha256": _result_identity_hash(payload)}
     value["producer_mac"] = hmac.new(
         token.encode("utf-8"), _source_message(value), sha256,
@@ -540,16 +610,15 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         "issue", "request", "sources", "readback", "result_sha256", "producer_mac",
     }:
         return _validate_source_only(value, payload)
-    if type(value) is dict and set(value) in (
-        pr_keys | proof, pr_keys | proof | {"issue_scope"},
-        pr_keys | proof | {"match_basis"},
-        pr_keys | proof | {"issue_scope", "match_basis"},
+    if type(value) is dict and (
+        (pr_keys | proof) <= set(value)
+        and set(value) <= (pr_keys | proof | {"issue_scope", "match_basis", "review_targets"})
     ):
         # Both contracts must pass independently. The PR scope is bound to
         # the exact head and issue by the v4 validator; the v5 source contract
         # binds every selected lesson to one status and a signed result.
         legacy = {key: item for key, item in value.items()
-                  if key not in proof and key != "match_basis"}
+                  if key not in proof and key not in {"match_basis", "review_targets"}}
         validate_projection(legacy, payload)
         source = {key: value[key] for key in (
             "issue", "request", "sources", "readback", "result_sha256", "producer_mac"
@@ -559,6 +628,8 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
             if payload.get("status") != "sufficient":
                 raise ValueError("CKR6 selection match evidence requires a selection")
             _validate_match_basis(value["match_basis"], payload, value["readback"])
+        if "review_targets" in value:
+            _validate_review_targets(value["review_targets"])
         return value
     if (
         type(value) is not dict
@@ -673,13 +744,17 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
                 " That matches a reviewed code-structure condition."
                 " **Review:** Compare this change with the lesson's guidance."
             )
+    if "pr" in projection and projection.get("review_targets"):
+        lines.append("**Exact-head changed-file review targets (not proven lesson matches):**")
+        for path in projection["review_targets"]:
+            lines.append(f"- [{path}]({base}/blob/{projection['head']}/{quote(path, safe='/')})")
     return lines
 
 
 def build_issue_scope_projection(event, envelope, github) -> dict | None:
     """Read a verified current PR, linked issue, and optional public scope."""
     from .ckr6_mutation_gate import _HEAD_REFERENCE_RE, _pr_parent_issue, _target_pr_numbers
-    from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result, report_only_issue_number
+    from scripts.agent_os_issue_acceptance.parse_pr import parse_linked_issue_result
     from .ckr6_production.github_transport import bind_live_pull_request
 
     prs = _target_pr_numbers(envelope.task_reference)
@@ -695,7 +770,7 @@ def build_issue_scope_projection(event, envelope, github) -> dict | None:
     # Keep the gate's parent claim and the canonical PR parser independent.
     issue = _pr_parent_issue(pull, pr)
     pr_link = parse_linked_issue_result(pull.get("body") or "", pull.get("title") or "")
-    if (issue is None or report_only_issue_number(pr_link) != issue
+    if (issue is None or _report_only_parent_context(pr_link, issue) != issue
             or (not pr_thread and envelope.issue_number != issue)):
         return None
     # The existing transport verifies repository, refs, issue and exact SHA.
@@ -817,6 +892,12 @@ def build_projection(
             item.lesson_id: "reader-unavailable"
             for item in selection_from_verified_result(result)
         }
+        targets = _changed_review_targets(
+            github, projection["base"], projection["head"],
+            getattr(request, "target_path_hints", ()),
+        )
+        if targets:
+            projection["review_targets"] = targets
     if reader is None:
         return projection
 
@@ -1057,6 +1138,11 @@ def projection_is_current(event, envelope, projection, github) -> bool:
     ):
         return False
     if projection.get("issue_scope") != subject.get("issue_scope"):
+        return False
+    targets = projection.get("review_targets", [])
+    if targets and not set(targets) <= set(getattr(envelope, "target_path_hints", ())):
+        return False
+    if targets and _changed_review_targets(github, subject["base"], subject["head"], targets) != targets:
         return False
     # Postback has no private lesson access: recheck task ownership of the
     # signed public terms against the original owner-authored request.
