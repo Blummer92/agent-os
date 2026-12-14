@@ -15,7 +15,7 @@ from typing import Mapping
 from .ckr6_lesson_fulfillment import CriterionProof, LandingSubject, LookupEvidence, LessonCheck
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr_guidance_delivery import (
-    LAUNCH_BOUND, ResolvedGuidance, guidance_identity_sha256,
+    LAUNCH_BOUND, ResolvedGuidance, SelectedLesson, guidance_identity_sha256,
     selection_from_verified_result, verify_guidance_delivery,
 )
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult, CodingWorkerStatus
@@ -72,7 +72,11 @@ def review_lesson_application(
     pr = subject.pr_number if type(subject) is LandingSubject else None
     head = subject.head_sha if type(subject) is LandingSubject else None
     selected = lookup.selected if type(lookup) is LookupEvidence else ()
-    ids = tuple(item.lesson_id for item in selected) if type(selected) is tuple else ()
+    valid_selection_shape = (
+        type(selected) is tuple
+        and all(type(item) is SelectedLesson for item in selected)
+    )
+    ids = tuple(item.lesson_id for item in selected) if valid_selection_shape else ()
     flags = dict.fromkeys(_STEPS, False)
 
     def stop(reason: str) -> ApplicationReview:
@@ -81,7 +85,7 @@ def review_lesson_application(
     if (type(lookup) is not LookupEvidence or type(subject) is not LandingSubject
             or subject.ckr6_thread_number is None
             or type(result) is not dict or type(result_comment_id) is not int
-            or result_comment_id < 1 or not selected):
+            or result_comment_id < 1 or not valid_selection_shape or not selected):
         return stop("selection-unverified")
     try:
         actual = selection_from_verified_result(result)
@@ -91,7 +95,7 @@ def review_lesson_application(
                 or result.get("issue_number") not in (subject.pr_number, *subject.linked_issue_numbers)
                 or sha256_text(canonical_json(result)) != lookup.result_sha256):
             return stop("selection-unverified")
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError, RuntimeError, AttributeError, RecursionError):
         return stop("selection-unverified")
 
     flags["selection_verified"] = True
