@@ -9,13 +9,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 44
     env:
-      PIN: 25abdf266ebbf1785972eff2eb419dc8d57157c0
+      PIN: bb30a5111d91c83a57f572aaa883e8aa90666839
       SVC: 08_Tooling/agent-os-execution-service
       NEGATIVE_EXPRESSION: "(reject or refus or invalid or malform or incomplet or fail or unavail or unbound or oversiz or budget or cursor or stale or tamper or unsafe or forbidd or non_boolean or nonstrict or nonmapping or exact_list or absent or never or missing or denial or unauthoriz or grant or before_read or private or false_completeness or negative) and not TestNoWriteOperationsExposed"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 25abdf266ebbf1785972eff2eb419dc8d57157c0
+          ref: bb30a5111d91c83a57f572aaa883e8aa90666839
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -160,7 +160,7 @@ jobs:
             groups[name.split('__mutmut_')[0]][state]+=1
             if state in ('survived','no tests'): survivors.append(name)
           stats=sum(groups.values(),Counter())
-          report={'pr':4334,'campaign':'negative-path-only','source_head':'25abdf266ebbf1785972eff2eb419dc8d57157c0',
+          report={'pr':4334,'campaign':'negative-path-only','source_head':'bb30a5111d91c83a57f572aaa883e8aa90666839',
                   'negative_test_expression':os.environ['NEGATIVE_EXPRESSION'],
                   'scoped':sum(stats.values()),
                   'states':dict(stats),'by_function':{k:dict(v) for k,v in groups.items()}}
