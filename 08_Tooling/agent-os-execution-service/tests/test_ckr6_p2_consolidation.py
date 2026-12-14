@@ -157,3 +157,32 @@ def test_conflicting_issue_context_stays_denied(body):
     assert evidence._report_only_parent_context(
         parse_linked_issue_result(body), 4309,
     ) is None
+
+
+def test_build_projection_retains_verified_changed_file_target_without_reader(monkeypatch):
+    """The actual PR projection binds targets before a source reader is available."""
+    subject = {key: projection()[key] for key in (
+        "pr", "issue", "head", "base", "request", "anchors", "sources",
+    )}
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *_: dict(subject))
+    monkeypatch.setattr(
+        evidence, "selection_from_verified_result",
+        lambda _: (SimpleNamespace(lesson_id="LL-15"),),
+    )
+    request = SimpleNamespace(target_path_hints=("pkg/parser.py",), capability_keywords=())
+    observed = evidence.build_projection(
+        {}, SimpleNamespace(issue_number=4309), request,
+        payload(), Comparison(), None, combined_sources=True,
+    )
+    assert observed["review_targets"] == ["pkg/parser.py"]
+    assert observed["readback"] == {"LL-15": "reader-unavailable"}
+    assert observed["anchors"] == []
+    assert evidence.build_projection(
+        {}, SimpleNamespace(issue_number=4309), request, payload(),
+        Comparison(truncated=True), None, combined_sources=True,
+    ).get("review_targets") is None
+    assert evidence.build_projection(
+        {}, SimpleNamespace(issue_number=4309),
+        SimpleNamespace(target_path_hints=("pkg/unrelated.py",), capability_keywords=()),
+        payload(), Comparison(), None, combined_sources=True,
+    ).get("review_targets") is None
