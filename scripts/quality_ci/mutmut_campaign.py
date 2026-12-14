@@ -84,6 +84,45 @@ CAMPAIGNS = {
             "intent": "malformed or stale signed source evidence remains untrusted",
         },
     },
+
+    "ckr6-4351": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": [
+                    "render_public_guidance", "public_guidance_is_approved",
+                ],
+                PACKAGE + ".ckr6_application_review": ["review_lesson_application"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
+                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
+                SERVICE + "/tests/test_ckr6_application_review.py",
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
+            ],
+            "intent": "approved lesson text renders accurately and correlated application evidence is never overstated",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_card_evidence": [
+                    "public_guidance_approvals", "_validate_public_guidance",
+                    "verify_source_projection",
+                ],
+                PACKAGE + ".ckr6_github_bridge": ["parse_ckr6_result_comment"],
+                PACKAGE + ".ckr6_application_review": ["review_lesson_application"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
+                SERVICE + "/tests/test_ckr6_public_guidance_v8_compat.py",
+                SERVICE + "/tests/test_ckr6_application_review.py",
+                SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
+                SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                "tests/test_ckr7_receipt_read_binding.py",
+            ],
+            "intent": "unapproved/stale/tampered guidance and unverified application or QA remain blocked",
+        },
+    },
 }
 
 
@@ -212,7 +251,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign == "ckr6-selection":
+    if campaign in {"ckr6-selection", "ckr6-4351"}:
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
