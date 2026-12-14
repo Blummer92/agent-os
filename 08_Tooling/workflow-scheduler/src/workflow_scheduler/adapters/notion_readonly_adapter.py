@@ -497,8 +497,16 @@ class NotionReadOnlyAdapter(TaskAdapter):
         data_source_id = self._require(payload, "data_source_id")
         page_size, max_pages, max_results = data_source_query_bounds(payload)
         body = self._query_body(payload, page_size)
-        if payload.get("start_cursor") is not None:
-            body["start_cursor"] = str(payload["start_cursor"])
+        start_cursor = payload.get("start_cursor")
+        if start_cursor is not None:
+            # Opaque provider cursors must not be coerced from caller input.
+            # A list/bool/int cursor is malformed evidence, not a string
+            # representation that the provider should be asked to interpret.
+            if type(start_cursor) is not str or not start_cursor.strip():
+                raise NotionReadOnlyAdapterError(
+                    "'start_cursor' must be a non-empty opaque string"
+                )
+            body["start_cursor"] = start_cursor
         return self._collect_post_pages(
             data_source_id,
             body,
