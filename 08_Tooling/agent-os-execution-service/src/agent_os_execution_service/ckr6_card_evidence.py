@@ -23,6 +23,7 @@ from agent_memory_context_manager.coding_knowledge_selection import (
 from agent_memory_context_manager.lesson_preflight import _as_selection_candidate
 from agent_memory_context_manager.structural_context import structural_findings_from_report
 
+from .issue_start_lesson_preflight import guidance_digest
 from .ckr_guidance_delivery import DeliveryRefused, resolve_guidance, selection_from_verified_result
 from .lesson_reader_composition import (
     LessonReadUnavailableError, bind_selected_lesson_row_reader, validate_selected_lesson_rows,
@@ -516,6 +517,79 @@ def _source_message(projection: dict) -> bytes:
     }).encode("utf-8")
 
 
+PUBLIC_GUIDANCE_FIELDS = ("what_to_do_next_time", "guardrail")
+
+
+def public_guidance_approvals(value: str) -> frozenset[str]:
+    """An approval binds the exact public text, selected lesson and revision."""
+    parts = value.split() if len(value) <= 4096 else []
+    return frozenset(parts) if all(re.fullmatch(r"[0-9a-f]{64}", p) for p in parts) else frozenset()
+
+
+def _guidance_fields(value: object) -> bool:
+    return (
+        type(value) is dict and set(value) == set(PUBLIC_GUIDANCE_FIELDS)
+        and all(type(v) is str and bool(v.strip()) and len(v) <= 512
+                and all(c.isprintable() or c == "\n" for c in v)
+                and len(v.encode("utf-8")) <= 512 for v in value.values())
+    )
+
+
+def _validate_public_guidance(value: dict, payload: Mapping[str, object]) -> None:
+    fields_by_lesson = value["public_guidance"]
+    if type(fields_by_lesson) is not dict or not 1 <= len(fields_by_lesson) <= _MAX_SOURCE_LESSONS:
+        raise ValueError("CKR6 public guidance is invalid")
+    try:
+        selected = {s.lesson_id: s for s in selection_from_verified_result(payload)}
+    except DeliveryRefused as exc:
+        raise ValueError("CKR6 public guidance lacks selection provenance") from exc
+    for lesson_id, fields in fields_by_lesson.items():
+        item = selected.get(lesson_id)
+        if (
+            item is None or value["readback"].get(lesson_id) != "verified"
+            or not _guidance_fields(fields)
+            or guidance_digest(lesson_id, item.source_revision, **fields) != item.guidance_sha256
+        ):
+            raise ValueError("CKR6 public guidance does not match verified selection")
+
+
+def public_guidance_is_approved(
+    value: dict, payload: Mapping[str, object], approvals: frozenset[str],
+) -> bool:
+    if "public_guidance" not in value:
+        return True
+    return all(s.guidance_sha256 in approvals for s in selection_from_verified_result(payload)
+               if s.lesson_id in value["public_guidance"])
+
+
+def _notion_source_link(projection: dict, lesson_id: str) -> str | None:
+    url = next((url for url in projection["sources"].get(lesson_id, ())
+                if _PUBLIC_NOTION.fullmatch(url)), None)
+    return f"[Lesson {lesson_id} · Notion]({url}) (access required)" if url else None
+
+
+def render_public_verification(projection: dict, lesson_id: str, *, has_changed_line: bool) -> str:
+    source = _notion_source_link(projection, lesson_id)
+    original = f"Original lesson source verified: {source}." if source else "Original lesson source not verified."
+    changed = "Changed-code link verified." if has_changed_line else "Changed-code link not verified."
+    return f"**Verified so far:** {original} {changed} Independent QA not verified."
+
+
+def render_public_guidance(projection: dict, lesson_id: str) -> list[str]:
+    fields = projection.get("public_guidance", {}).get(lesson_id)
+    if fields is None:
+        return []
+
+    def literal(text: str) -> str:
+        # Preserve visible text without activating Markdown, HTML or mentions.
+        return "".join(c if c.isalnum() or c == " " else f"&#{ord(c)};" for c in text)
+
+    return [
+        f"**What to check:** {literal(fields['what_to_do_next_time'])}", "",
+        f"**Guardrail:** {literal(fields['guardrail'])}", "",
+    ]
+
+
 def seal_source_projection(projection: dict, payload: Mapping[str, object], token: str) -> dict:
     """Bind the protected producer's selected-row observations to one result.
 
@@ -527,8 +601,9 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
     source_keys = {"issue", "request", "sources", "readback"}
     pr_keys = {"pr", "issue", "head", "base", "request", "anchors", "sources", "readback"}
     if type(projection) is not dict or not (
-        set(projection) == source_keys
-        or pr_keys <= (set(projection) - {"matches"}) <= (
+        
+        (set(projection) - {"public_guidance"}) == source_keys
+        or pr_keys <= (set(projection) - {"matches", "public_guidance"}) <= (
             pr_keys | {"issue_scope", "match_basis", "review_targets"}
         )
     ):
@@ -658,6 +733,12 @@ def _validate_selection_matches(value: dict, payload: Mapping[str, object]) -> N
 
 def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     """Require the finite public schema before encoding or displaying it."""
+    if type(value) is dict and "public_guidance" in value:
+        validate_projection({key: item for key, item in value.items() if key != "public_guidance"}, payload)
+        if "readback" not in value:
+            raise ValueError("CKR6 public guidance requires verified readback")
+        _validate_public_guidance(value, payload)
+        return value
     # v5 source-only and v6 exact-PR + source evidence are separately
     # authenticated; historical v4 PR bytes and keys remain unchanged.
     proof = {"readback", "result_sha256", "producer_mac"}
@@ -768,7 +849,9 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
         github = [url for url in sources if url not in rendered and _PUBLIC_SOURCE.fullmatch(url)]
         rendered.update(github)
         if notion:
-            lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
+            # The approved guidance section already links this particular lesson.
+            if lesson not in projection.get("public_guidance", {}):
+                lines.append(f"- `{lesson}` · [Lesson {lesson} · Notion]({notion[0]}) (access required).")
         else:
             status = projection.get("readback", {}).get(lesson)
             descriptions = {
@@ -924,6 +1007,7 @@ def _changed_definitions(github, repository, projection, base_sha, paths):
 
 def build_projection(
     event, envelope, request, result, github, reader, *, combined_sources=False, selection_matches=None,
+    approved_public_guidance=frozenset(),
 ):
     """Read selected sources through CKR11; add code evidence only when verified.
 
@@ -966,7 +1050,7 @@ def build_projection(
         try:
             rows = fetch(item.lesson_id)
             # Exact selection identity, source revision and guidance digest.
-            resolve_guidance((item,), lambda _: rows)
+            (resolved,) = resolve_guidance((item,), lambda _: rows)
             lesson = validate_selected_lesson_rows(item.lesson_id, rows)
         except (DeliveryRefused, LessonReadUnavailableError) as exc:
             if subject is not None and not combined_sources:
@@ -1003,6 +1087,11 @@ def build_projection(
         ))[:2]
         if sources and source_slot_available:
             projection["sources"][item.lesson_id] = sources
+        if (original and source_slot_available and "readback" in projection
+                and item.guidance_sha256 in approved_public_guidance):
+            fields = {key: getattr(resolved, key) for key in PUBLIC_GUIDANCE_FIELDS}
+            if _guidance_fields(fields):
+                projection.setdefault("public_guidance", {})[item.lesson_id] = fields
         if subject is not None and combined_sources and original and source_slot_available and selection_matches:
             record = next((
                 row for row in result["selected_lessons"]

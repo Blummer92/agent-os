@@ -463,3 +463,23 @@ trusted intake/publisher and reader, integrating the producer and independent
 aggregate consumer, and proving both heads in an approved hosted test. To
 revert this slice, remove the hook and verifier or revert the commit; the
 existing comment path and branch protection are unchanged.
+
+
+### Public selected-lesson guidance (default off)
+
+The existing CKR6 selected-row read can populate the public card with the original
+**What to do next time** and **Guardrail** for a selected lesson. No separate
+coding worker is required. Only a verified selected row with a usable Notion URL
+is eligible. Each field must be at most 512 UTF-8 bytes; oversized fields are
+omitted rather than quoted in part. Text is rendered literally. The card never
+claims that the lesson was followed.
+
+Leave the repository variable `AGENT_OS_CKR6_PUBLIC_GUIDANCE_DIGESTS` unset until
+the protected result reader is qualified for v9 alongside existing v8 match-basis validation. Once authorized, use a
+space-separated list of exact `guidance_sha256` values from trusted CKR6
+selection evidence, reviewing both normalized fields for public disclosure
+before adding a digest. The digest binds lesson ID, revision, and both fields;
+a changed revision or content requires fresh approval. Remove the digest to
+stop new disclosure; previously posted public comments are not revoked. Both
+producer and postback check approval. This feature adds no authority and does
+not change the machine selection payload or the bytes of historical v4–v6 cards.
