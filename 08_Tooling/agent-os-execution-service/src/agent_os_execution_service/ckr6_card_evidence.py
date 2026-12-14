@@ -840,11 +840,12 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
             item.lesson_id: "reader-unavailable"
             for item in selection_from_verified_result(result)
         }
-        projection["match_basis"] = {}
-        projection["review_targets"] = _changed_review_targets(
+        review_targets = _changed_review_targets(
             github, projection["base"], projection["head"],
             getattr(request, "target_path_hints", ()),
         )
+        if review_targets:
+            projection["review_targets"] = review_targets
     if reader is None:
         return projection
 
@@ -885,8 +886,10 @@ def build_projection(event, envelope, request, result, github, reader, *, combin
             if (selection_row is not None and
                     "applicability-evidence-text-match" in selection_row.get("selection_reason_codes", ())):
                 basis = _public_match_basis(request, _as_selection_candidate(lesson))
-                if basis is not None and len(projection["match_basis"]) < _MAX_SOURCE_LESSONS:
-                    projection["match_basis"][item.lesson_id] = basis
+                if basis is not None:
+                    matches = projection.setdefault("match_basis", {})
+                    if len(matches) < _MAX_SOURCE_LESSONS:
+                        matches[item.lesson_id] = basis
         original = _original_notion_link(rows)
         # A source-only v5 card may display at most four source-bearing
         # lessons. Never claim a fifth link is verified when its source
