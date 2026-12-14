@@ -1004,3 +1004,80 @@ def test_negative_trusted_reader_cannot_invert_review_trust_argument():
     assert trusted["lesson_proposal"]["publication_review"]["verdict"] == "no-lexical-match"
     assert "existing-set-incomplete" not in trusted["lesson_proposal"]["publication_review"]["reason_codes"]
     assert trusted["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_archived_historical_evidence_cannot_be_downgraded_to_active():
+    entry = _negative_known_lesson(archived=True)
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.archived is True
+    assert parsed.lesson_id == "LL-987"
+
+
+def _negative_exact_caller_duplicate(detail):
+    draft = loop.capture_lesson_candidate(detail)["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    return _negative_known_lesson(
+        title=draft["Lesson Learned"],
+        what_to_do_next_time=draft["What To Do Next Time"],
+        guardrail=draft["Guardrail"],
+        root_cause=detail["root_cause_or_diagnosis"],
+        canonical_github_refs=[draft["Source Link"]],
+    )
+
+
+def test_negative_no_trusted_reader_keeps_bounded_caller_duplicate_evidence():
+    """An absent trusted reader must not silently discard the caller's prior match."""
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    existing = _negative_exact_caller_duplicate(detail)
+    result = loop.capture_lesson_candidate({
+        **detail, "existing_lessons": [existing], "existing_set_complete": True,
+    })
+    review = result["lesson_proposal"]["publication_review"]
+    assert review["matched_lesson_id"] == "LL-987"
+    assert review["verdict"] in ("duplicate", "update-existing", "human-review")
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_trusted_reader_ignores_caller_supplied_duplicate_even_if_complete():
+    """Caller completeness cannot replace the host's canonical empty snapshot."""
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    existing = _negative_exact_caller_duplicate(detail)
+    called = []
+    def host_read():
+        called.append(True)
+        return [], True
+    result = loop.capture_lesson_candidate({
+        **detail, "existing_lessons": [existing], "existing_set_complete": True,
+    }, read_trusted_existing=host_read)
+    review = result["lesson_proposal"]["publication_review"]
+    assert called == [True]
+    assert review["matched_lesson_id"] is None
+    assert review["verdict"] == "no-lexical-match"
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_trusted_catalogue_budget_cannot_fall_back_to_public_25_row_cap():
+    """The host's 2,000-row comparison scope is not the caller's 25-row scope."""
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    historical = [
+        _negative_known_lesson(
+            lesson_id=f"LL-{3000 + i}",
+            title=f"Unrelated historical lesson {i}",
+            what_to_do_next_time="Keep unrelated systems isolated from the review route.",
+            guardrail="Never bypass separate traffic admission and provenance checks.",
+            canonical_github_refs=[],
+        )
+        for i in range(26)
+    ]
+    called = []
+    def host_read():
+        called.append(True)
+        return historical, True
+    result = loop.capture_lesson_candidate(detail, read_trusted_existing=host_read)
+    review = result["lesson_proposal"]["publication_review"]
+    assert called == [True]
+    assert "existing-lesson-budget-exceeded" not in review["reason_codes"]
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert review["verdict"] == "no-lexical-match"
+    assert result["lesson_proposal"]["publication_authorized"] is False
