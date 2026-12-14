@@ -489,3 +489,79 @@ def test_selection_explanation_and_category_unknown_code_copy_is_fixed():
     assert icon == "📘"
     assert category == "Other selected guidance"
     assert instruction == "Read the selected lesson and confirm it applies to this task."
+
+
+def test_synthetic_github_post_and_readback_preserve_source_and_reasons(monkeypatch):
+    """Synthetic POST/GET only: no live GitHub/Notion write or authorization."""
+    import json
+    import urllib.request
+
+    payload = _result()
+    payload["selected_lessons"][0].update({
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "guidance_sha256": "a" * 64,
+    })
+    projection = evidence.seal_source_projection(
+        _source(), payload, "source-evidence-test-token",
+    )
+    without_request = {
+        key: value for key, value in payload.items() if key != "request_comment_id"
+    }
+    event = {
+        "issue": {"number": 4308},
+        "comment": {"id": 777, "created_at": "2026-12-13T00:00:00Z"},
+    }
+    state = {"posted": [], "get_count": 0}
+
+    class FakeResponse:
+        def __init__(self, content):
+            self.content = json.dumps(content).encode("utf-8")
+
+        def read(self, size=-1):
+            return self.content if size < 0 else self.content[:size]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(request, timeout=30):
+        assert request.full_url.startswith(
+            "https://api.github.com/repos/Blummer92/agent-os/issues/4308/comments"
+        )
+        if request.get_method() == "GET":
+            state["get_count"] += 1
+            return FakeResponse(state["posted"])
+        assert request.get_method() == "POST"
+        body = json.loads(request.data.decode("utf-8"))["body"]
+        assert "private-github-token" not in body
+        state["posted"].append({"id": 888, "body": body})
+        return FakeResponse({"id": 888})
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    args = dict(
+        event=event, repository="Blummer92/agent-os",
+        result=without_request, api_url="https://api.github.com",
+        token="private-github-token", presentation_card=True,
+        card_projection=projection,
+    )
+    posted = bridge.postback_result_comment(**args)
+    assert posted["posted_comment_id"] == 888
+    assert len(state["posted"]) == 1
+    comment = state["posted"][0]["body"]
+    assert "ckr6-card-data:v5" in comment
+    assert NOTION in comment
+    assert "A task file path matched the lesson's documented area" in comment
+    parsed = bridge.parse_ckr6_result_comment(comment)
+    assert parsed == payload
+    assert parsed["selected_lessons"][0]["source_revision"] == "2026-11-20T10:00:00.000Z"
+    assert parsed["selected_lessons"][0]["guidance_sha256"] == "a" * 64
+    assert evidence.verify_source_projection(
+        projection, parsed, "source-evidence-test-token",
+    )
+    second = bridge.postback_result_comment(**args)
+    assert second["posted_comment_id"] == 888
+    assert second["deduplicated"] is True
+    assert state["get_count"] == 2
+    assert len(state["posted"]) == 1
