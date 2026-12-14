@@ -1031,3 +1031,118 @@ def test_original_notion_link_accepts_explicit_active_page_flags():
         "archived": False, "in_trash": False,
     }
     assert evidence._original_notion_link([row]) == NOTION
+
+
+def test_v5_five_verified_lesson_rows_do_not_invalidate_four_source_budget(monkeypatch):
+    """A fifth verified Notion row must not make all four links disappear."""
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: None)
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *args: True)
+    ids = [f"LL-{n}" for n in range(1, 6)]
+    payload = _result()
+    payload["selected_lesson_ids"] = ids
+    payload["selected_lessons"] = [{"lesson_id": lesson} for lesson in ids]
+    monkeypatch.setattr(
+        evidence, "selection_from_verified_result",
+        lambda result: tuple(SimpleNamespace(lesson_id=lesson) for lesson in ids),
+    )
+
+    def fetch(lesson):
+        index = int(lesson.split("-")[1])
+        page_id = f"{index:032x}"
+        return [{"object": "page", "id": page_id,
+                 "url": "https://www.notion.so/" + page_id}]
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader", lambda reader: fetch)
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: ())
+    monkeypatch.setattr(
+        evidence, "validate_selected_lesson_rows",
+        lambda lesson_id, rows: SimpleNamespace(canonical_github_refs=()),
+    )
+    result = evidence.build_projection(
+        {"comment": {"id": 777}},
+        SimpleNamespace(issue_number=4308), None, payload, object(), object(),
+    )
+    assert list(result["readback"]) == ids
+    assert list(result["sources"]) == ids[:4]
+    assert all(result["readback"][lesson] == "verified" for lesson in ids[:4])
+    assert result["readback"]["LL-5"] == "url-unavailable"
+    sealed = evidence.seal_source_projection(result, payload, "bounded-test-token")
+    assert evidence.verify_source_projection(sealed, payload, "bounded-test-token")
+    machine = {k: v for k, v in payload.items() if k != "request_comment_id"}
+    card = bridge.serialize_ckr6_result_comment(
+        machine, request_comment_id=777,
+        presentation_card=True, card_projection=sealed,
+    )
+    assert "card-data:v5" in card
+    assert bridge.parse_ckr6_result_comment(card) == payload
+    assert "https://www.notion.so/" + f"{5:032x}" not in card
+    assert "https://www.notion.so/" + f"{1:032x}" in card
+
+
+def test_v4_identity_guard_rejects_mismatched_request_and_issue_independently():
+    good = _legacy()
+    payload = _legacy_payload()
+    assert evidence.validate_projection(good, payload) == good
+    bad_request = {**good, "request": 778}
+    with pytest.raises(ValueError):
+        evidence.validate_projection(bad_request, payload)
+    bad_issue = {**payload, "issue_number": 5010}
+    with pytest.raises(ValueError):
+        evidence.validate_projection(good, bad_issue)
+
+
+def test_freshness_rejects_five_even_if_all_anchors_were_observed(monkeypatch):
+    """A five-anchor proof cannot bypass the four-anchor presentation budget."""
+    subject = _legacy()
+    anchor = {
+        "lesson": "LL-53", "path": "pkg/bridge.py",
+        "kind": "function_definition", "name": "refresh",
+        "start": 40, "end": 61, "changed_line": 44,
+        "blob": "d" * 40,
+    }
+    anchors = [{**anchor, "name": f"refresh{n}"} for n in range(5)]
+    projection = {**subject, "anchors": anchors}
+    findings = [SimpleNamespace(
+        source_path=a["path"], kind=a["kind"], name=a["name"],
+        line_start=a["start"], line_end=a["end"],
+        blob_sha1=a["blob"],
+    ) for a in anchors]
+    monkeypatch.setattr(evidence, "build_issue_scope_projection",
+                        lambda *args: subject)
+    monkeypatch.setattr(evidence, "_changed_definitions",
+                        lambda *args: (findings, {"pkg/bridge.py": {44}}))
+    envelope = SimpleNamespace(repository="Blummer92/agent-os")
+    assert not evidence.projection_is_current({}, envelope, projection, object())
+    assert evidence.projection_is_current(
+        {}, envelope, {**projection, "anchors": anchors[:4]}, object(),
+    )
+
+
+def test_source_only_missing_normalized_row_continues_to_next_selection(monkeypatch):
+    """A missing selected row produces a finite status but does not abort the rest."""
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: None)
+    monkeypatch.setattr(evidence, "source_only_allowed", lambda *args: True)
+    ids = ["LL-53", "LL-54"]
+    result = _result()
+    result["selected_lesson_ids"] = ids
+    result["selected_lessons"] = [{"lesson_id": lesson} for lesson in ids]
+    monkeypatch.setattr(evidence, "selection_from_verified_result",
+                        lambda _: tuple(SimpleNamespace(lesson_id=i) for i in ids))
+    monkeypatch.setattr(evidence, "bind_selected_lesson_row_reader",
+                        lambda _: lambda lesson: [{"object": "page",
+                            "id": "c" * 32, "url": NOTION}])
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: ())
+    monkeypatch.setattr(
+        evidence, "validate_selected_lesson_rows",
+        lambda lesson, rows: None if lesson == "LL-53"
+        else SimpleNamespace(canonical_github_refs=()),
+    )
+    output = evidence.build_projection(
+        {"comment": {"id": 777}}, SimpleNamespace(issue_number=4308),
+        None, result, object(), object(),
+    )
+    assert output["readback"] == {"LL-53": "record-invalid", "LL-54": "verified"}
+    assert output["sources"] == {"LL-54": [NOTION]}
+    assert evidence.verify_source_projection(
+        evidence.seal_source_projection(output, result, "bounded-test-token"),
+        result, "bounded-test-token",
+    )
