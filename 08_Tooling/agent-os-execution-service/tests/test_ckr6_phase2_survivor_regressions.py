@@ -2071,3 +2071,86 @@ def test_v6_match_projection_never_leaks_into_legacy_v4_path(monkeypatch):
         selection_reason_codes=("applicability-evidence-text-match",),
     )
     assert "match_basis" not in result
+
+
+def test_v6_renderer_complete_evidence_sections_and_unverified_claims_are_exact():
+    """Existing Phase 2 signed projection drives the full canonical renderer."""
+    signed = _v6_signed(source_verified=True, with_anchor=False)
+    body = _v6_body(signed)
+    assert "**Before coding:** Review the selected guidance; selection alone does not prove use." in body
+    assert "**Code evidence:** No changed code line has been verified for this lesson." in body
+    assert "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance." in body
+    assert (
+        "**Guidance delivery:** Not verified in this card. A source readback "
+        "does not establish provider receipt or application."
+    ) in body
+    assert body.count("<details>") == body.count("</details>") == 3
+    assert "<details>\n<summary>📚 Lessons and match reasons</summary>" in body
+    assert "<details>\n<summary>🔗 Evidence and source links</summary>" in body
+    assert "<details>\n<summary>🧪 QA and next steps</summary>" in body
+    assert body.count("XXXX") == 0
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_v6_renderer_signed_issue_scope_and_code_anchor_disclaimers_are_exact():
+    signed = _v6_signed(
+        source_verified=True, with_anchor=True, with_issue_scope=True,
+    )
+    body = _v6_body(signed)
+    assert "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance." in body
+    assert "**Code evidence:** The PR changes the function" in body
+    assert "**Guidance delivery:** Not verified in this card. A source readback does not establish provider receipt or application." in body
+    assert body.count("<details>") == body.count("</details>") == 3
+    assert "XXXX" not in body
+    assert bridge.parse_ckr6_result_comment(body) == _result()
+
+
+def test_phase2_public_trace_continues_after_duplicate_only_evidence(monkeypatch):
+    """Reuses current CKR2 projection function to distinguish continue from break."""
+    trace = SimpleNamespace(
+        matched=True,
+        reason_codes=("applicability-evidence-text-match",),
+        satisfied=(0, 1),
+        evidence=((0, ("existing", "existing")),
+                  (1, ("existing", "validator"))),
+    )
+    monkeypatch.setattr(evidence, "evaluate_applicability", lambda *_: trace)
+    request = SimpleNamespace(capability_keywords=("reuse existing validator",))
+    assert evidence._public_selection_match(request, object()) == {
+        "case": 2, "tokens": ["existing", "validator"],
+    }
+
+
+def test_phase2_no_match_card_reuses_safe_proposal_copy(monkeypatch):
+    """A true completed no-selection must be a proposal, never a new Notion write."""
+    monkeypatch.setattr(bridge, "result_proves_complete_assessment", lambda *_: True)
+    result = _result()
+    result["status"] = "not-needed"
+    result["selected_lesson_ids"] = []
+    result["selected_lessons"] = []
+    body = bridge._admission_card(
+        result, title="No lesson selected", ids=[],
+        request="#777", projection=None, v5=False, v6=False,
+    )
+    assert "A new lesson requires independently reviewed reusable evidence for this task and commit." in body
+    assert " (instructions only; this link does not create a lesson)." in body
+    assert "**Before coding:** No lesson was selected in this result." in body
+    assert body.count("<details>") == body.count("</details>") == 3
+    assert "XXXX" not in body
+
+
+def test_phase2_v4_context_limit_and_issue_pr_links_are_stable():
+    """Validated public references use the existing single canonical renderer."""
+    result = _result()
+    result["canonical_github_refs"] = [
+        f"https://github.com/Blummer92/agent-os/issues/{i}"
+        for i in (4190, 4191, 4192, 4193, 4194)
+    ]
+    body = bridge._admission_card(
+        result, title="Lessons selected", ids=["LL-53"],
+        request="#777", projection=None, v5=False, v6=False,
+    )
+    for i in (4190, 4191, 4192, 4193):
+        assert f"- [Issue #{i}](https://github.com/Blummer92/agent-os/issues/{i})" in body
+    assert "https://github.com/Blummer92/agent-os/issues/4194" not in body
+    assert "XXXX" not in body
