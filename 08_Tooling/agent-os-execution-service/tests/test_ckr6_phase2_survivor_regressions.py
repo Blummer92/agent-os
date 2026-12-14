@@ -1226,3 +1226,129 @@ def test_projection_source_refs_are_capped_to_two_related_github_links(monkeypat
     assert refs[2] not in str(projection)
     sealed = evidence.seal_source_projection(projection, payload, "bounded-test-token")
     assert evidence.verify_source_projection(sealed, payload, "bounded-test-token")
+
+
+# Changed-definition selection is public *advisory* evidence. The following
+# synthetic matcher fixtures distinguish continue-vs-break mutations without
+# pretending to validate a live GitHub compare or real Notion guidance.
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class _AstProbeRequest:
+    structural_findings: tuple = ()
+
+
+def _ast_finding(name, line, *, path="pkg/bridge.py"):
+    return SimpleNamespace(
+        source_path=path, kind="function_definition", name=name,
+        line_start=line, line_end=line + 2, blob_sha1="d" * 40,
+    )
+
+
+def _run_projection_ast_probe(
+    monkeypatch, *, lessons=("LL-53",), findings=(),
+    touched=None, matched=None, allowed=None,
+):
+    subject = _legacy()
+    monkeypatch.setattr(evidence, "build_issue_scope_projection", lambda *args: subject)
+    monkeypatch.setattr(
+        evidence, "selection_from_verified_result",
+        lambda result: tuple(SimpleNamespace(lesson_id=lesson) for lesson in lessons),
+    )
+    monkeypatch.setattr(
+        evidence, "bind_selected_lesson_row_reader",
+        lambda reader: lambda lesson_id: (),
+    )
+    monkeypatch.setattr(evidence, "resolve_guidance", lambda *args: ())
+    monkeypatch.setattr(
+        evidence, "validate_selected_lesson_rows",
+        lambda lesson_id, rows: SimpleNamespace(
+            lesson_id=lesson_id, canonical_github_refs=(),
+        ),
+    )
+    monkeypatch.setattr(
+        evidence, "_as_selection_candidate",
+        lambda lesson: SimpleNamespace(
+            knowledge_id=lesson.lesson_id,
+            applicability_cases=("reviewed-definition",),
+        ),
+    )
+    monkeypatch.setattr(
+        evidence, "_parse_definition_case",
+        lambda case: ("pkg/bridge.py", "d" * 40),
+    )
+    monkeypatch.setattr(
+        evidence, "_changed_definitions",
+        lambda *args: (list(findings), touched if touched is not None else {}),
+    )
+    monkeypatch.setattr(
+        evidence, "evaluate_applicability",
+        lambda observed, candidate: SimpleNamespace(
+            matched=matched is None or candidate.knowledge_id in matched,
+            satisfied=(0,),
+        ),
+    )
+    monkeypatch.setattr(
+        evidence, "_definition_case_satisfied",
+        lambda case, one: allowed is None or one.structural_findings[0].name in allowed,
+    )
+    result = _result()
+    result["selected_lesson_ids"] = list(lessons)
+    result["selected_lessons"] = [{"lesson_id": item} for item in lessons]
+    return evidence.build_projection(
+        {}, SimpleNamespace(repository="Blummer92/agent-os", issue_number=4308),
+        _AstProbeRequest(), result, object(), object(),
+    )
+
+
+def test_code_matcher_continues_to_second_relevant_selected_lesson(monkeypatch):
+    projection = _run_projection_ast_probe(
+        monkeypatch, lessons=("LL-53", "LL-54"),
+        findings=(_ast_finding("refresh", 40),),
+        touched={"pkg/bridge.py": {40}},
+        matched={"LL-54"},
+    )
+    assert [(anchor["lesson"], anchor["name"], anchor["changed_line"])
+            for anchor in projection["anchors"]] == [("LL-54", "refresh", 40)]
+
+
+def test_code_matcher_continues_after_nonmatching_definition(monkeypatch):
+    projection = _run_projection_ast_probe(
+        monkeypatch,
+        findings=(_ast_finding("unrelated", 10), _ast_finding("matched", 20)),
+        touched={"pkg/bridge.py": {10, 20}},
+        allowed={"matched"},
+    )
+    assert [(a["name"], a["changed_line"]) for a in projection["anchors"]] == [
+        ("matched", 20),
+    ]
+
+
+def test_code_matcher_continues_after_untouched_definition_and_missing_path(monkeypatch):
+    projection = _run_projection_ast_probe(
+        monkeypatch,
+        findings=(
+            _ast_finding("untouched", 10, path="pkg/unrelated.py"),
+            _ast_finding("matched", 20),
+        ),
+        touched={"pkg/bridge.py": {20}},
+    )
+    assert [(a["name"], a["changed_line"]) for a in projection["anchors"]] == [
+        ("matched", 20),
+    ]
+
+
+def test_code_matcher_verifies_changed_first_line_and_exact_four_anchor_cap(monkeypatch):
+    findings = tuple(_ast_finding(f"refresh{index}", 10 * index)
+                     for index in range(1, 6))
+    touched = {"pkg/bridge.py": {10, 20, 30, 40, 50}}
+    projection = _run_projection_ast_probe(
+        monkeypatch, findings=findings, touched=touched,
+    )
+    assert len(projection["anchors"]) == 4
+    assert [(a["name"], a["changed_line"]) for a in projection["anchors"]] == [
+        ("refresh1", 10), ("refresh2", 20),
+        ("refresh3", 30), ("refresh4", 40),
+    ]
+    assert evidence.validate_projection(projection, _legacy_payload()) == projection
