@@ -1317,7 +1317,33 @@ def _admission_card(
                     "Resolve the source readback before comparing its private "
                     "instructions with this PR; no changed-code line is verified."
                 )
-        why = _selection_explanation(codes)
+        # The signed v6 projection carries a CKR2 per-case lexical trace.
+        # Do not substitute the old generic copy for missing evidence.
+        basis = ((projection or {}).get("match_basis", {}).get(lesson_id)
+                 if v6 else None)
+        if basis is not None:
+            terms = ", ".join(f"`{term}`" for term in basis["tokens"])
+            case = basis["case"]
+            why = (
+                f"CKR2 matched applicability case {case} using these "
+                f"task capability terms: {terms} (lexical relevance only; "
+                "not a proven code match)"
+            )
+            if source_verified and not matches:
+                next_step = (
+                    f"Open the verified Notion lesson and review applicability "
+                    f"case {case} and its guardrail against {terms}; then "
+                    "compare with the linked exact-head PR changes. "
+                    "No changed-code line was verified for this lesson."
+                )
+        elif v6 and isinstance(codes, list) and "applicability-evidence-text-match" in codes:
+            why = (
+                "CKR2 reported an applicability-text match, but its "
+                "verified case and task terms were not available; "
+                "the selection cannot be explained more specifically here"
+            )
+        else:
+            why = _selection_explanation(codes)
         lesson_lines.extend([
             f"#### {icon} Lesson {lesson_id} · {category}", "",
             f"**Why selected:** {why}.", "",
