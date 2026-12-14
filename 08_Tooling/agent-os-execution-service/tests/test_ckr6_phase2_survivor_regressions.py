@@ -1919,3 +1919,31 @@ def test_bare_result_receipt_rejects_noncanonical_json_ordering():
     bad = bridge.CKR6_RESULT_MARKER + "\n" + '{"z":1,"a":2}'
     with pytest.raises(ValueError, match="canonical compact JSON"):
         bridge.parse_ckr6_result_comment(bad)
+
+
+@pytest.mark.parametrize("serialized", [
+    "[]", "[1,2]", "null", "42", '"string"', "true",
+])
+def test_receipt_parser_rejects_canonical_nondict_json(serialized):
+    """Only canonical JSON *objects* may be trusted as CKR6 machine results."""
+    with pytest.raises(ValueError, match="canonical compact JSON"):
+        bridge.parse_ckr6_result_comment(bridge.CKR6_RESULT_MARKER + "\n" + serialized)
+
+
+def test_signed_v6_card_suppresses_result_only_unverified_github_refs():
+    """A verified PR projection must not mix in unverified receipt-only links."""
+    result = _result()
+    unverified = "https://github.com/Blummer92/agent-os/issues/4188"
+    result["canonical_github_refs"] = [unverified]
+    source = evidence.seal_source_projection(
+        _combined_source(), result, "bounded-test-token",
+    )
+    body = bridge.serialize_ckr6_result_comment(
+        {key: value for key, value in result.items() if key != "request_comment_id"},
+        request_comment_id=777, presentation_card=True,
+        card_projection=source,
+    )
+    assert "ckr6-card-data:v6" in body
+    assert unverified not in body
+    assert "[PR #4308]" in body
+    assert bridge.parse_ckr6_result_comment(body) == result
