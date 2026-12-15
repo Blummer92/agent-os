@@ -45,6 +45,7 @@ from .merge_authorization_source import (
     reacquire_merge_authorization_source,
     serialize_merge_authorization_comment,
 )
+from . import merge_applicability as _merge_applicability
 from .merge_applicability import (
     _GitHubCommentSource,
     _closing_channels,
@@ -192,6 +193,16 @@ def live_evidence(client: Any, *, repository: str, pr_number: int,
             item[1] != AUTHORITATIVE_AGGREGATE_APP_IDENTITY or not item[2]
         ):
             raise ValueError("authoritative aggregate publisher is unverified or not a commit status")
+        # Same freshness rule as dispatch: an App-certified success counts only
+        # while the run attempt it names is still the newest on this head, so
+        # the producer never mints a binding dispatch would refuse as stale.
+        if _merge_applicability._requires_certification(context):
+            try:
+                current = _merge_applicability._certification_current(repo, head, context)
+            except Exception:
+                current = False
+            if not current:
+                raise ValueError(f"required check certification is stale: {context}")
         checks.append(MergeCheckEvidence(context=context, app_identity=item[1],
                                          tested_sha=head, evidence_id="", state="success"))
     reviews = tuple(pr.get_reviews())

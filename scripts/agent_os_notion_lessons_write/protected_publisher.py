@@ -26,15 +26,28 @@ from .live import LessonsReadback, LiveLessonsClient
 
 
 def _main_protected():
+    # The bound source comes from the one publisher identity contract.
+    from ..agent_os_required_check import (
+        AUTHORITATIVE_PUBLISHER, AUTHORITATIVE_STATUS_CONTEXT, publisher_is_configured,
+    )
+
     branch = _get("/branches/main")
     rules = _get("/rulesets/19123362")
     checks = [r.get("parameters", {}).get("required_status_checks") for r in rules.get("rules", [])
               if r.get("type") == "required_status_checks"]
+    # Extra required checks (for example the App candidate during migration)
+    # only add requirements; the authoritative context must appear exactly
+    # once and be bound to the contract's source.
+    bound = [check for group in checks if isinstance(group, list) for check in group
+             if isinstance(check, dict) and check.get("context") == AUTHORITATIVE_STATUS_CONTEXT]
     return (branch.get("name") == "main" and branch.get("protected") is True
             and _get("").get("default_branch") == "main" and rules.get("id") == 19123362
             and rules.get("target") == "branch" and rules.get("enforcement") == "active"
             and rules.get("conditions", {}).get("ref_name") == {"include": ["~DEFAULT_BRANCH"], "exclude": []}
-            and checks == [[{"context": "agent-os/authoritative-aggregate", "integration_id": 15368}]])
+            and len(checks) == 1 and isinstance(checks[0], list)
+            and bound == [{"context": AUTHORITATIVE_STATUS_CONTEXT,
+                           "integration_id": AUTHORITATIVE_PUBLISHER.integration_id}]
+            and publisher_is_configured(AUTHORITATIVE_PUBLISHER))
 
 
 def _receipt_writer(journal):

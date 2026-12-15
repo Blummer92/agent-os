@@ -500,6 +500,7 @@ def test_explicit_package_lists_still_cover_every_source_module(
         "agent_os_issue_acceptance",
         "agent_os_issue_labels",
         "agent_os_remote_validation",
+        "agent_os_required_check",
     ):
         sources[ROOT / "scripts" / package] = f"scripts/{package}"
 
