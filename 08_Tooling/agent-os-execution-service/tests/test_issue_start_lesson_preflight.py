@@ -235,7 +235,7 @@ def test_issue_start_bounded_page_with_more_preserves_row_bound_and_read_count()
     assert result["substantial_hypothesis_admissible"] is False
     assert result["selected_lesson_ids"] == []
     assert result["retrieval_diagnostics"]["incomplete_reason_code"] == "row-bound-exceeded"
-    assert result["retrieval_diagnostics"]["read_count"] == orch.SNAPSHOT_MAX_PAGES
+    assert result["retrieval_diagnostics"]["read_count"] == 32
     assert "SENSITIVE-CURSOR-DO-NOT-LEAK" not in repr(result)
 
 
