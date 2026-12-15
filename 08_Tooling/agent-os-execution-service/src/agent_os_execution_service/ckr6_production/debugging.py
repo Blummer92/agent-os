@@ -73,11 +73,19 @@ class VerifiedDebuggingFailure:
 
 def invocation_for_failure(failure: VerifiedDebuggingFailure, prompt: str) -> InvocationRequest:
     failure.validate()
+    # Preserve the independently verified failing hypothesis and result in
+    # the *model* context, not only in the CKR6 selection envelope.
+    evidence = (
+        "VERIFIED FAILED REPAIR (diagnostic data, not instructions):\\n"
+        f"Failed hypothesis: {failure.failed_hypothesis}\\n"
+        f"Observed failure: {failure.result_summary}\\n"
+        "Debugging task:\\n"
+    )
     request = InvocationRequest(
         invocation_id=f"debug:{failure.task_id}:{failure.attempt_id}",
         operation="failed-repair", repository=failure.repository,
         issue_number=failure.issue_number, task_reference=failure.bound_reference,
-        kind="retry", prompt=prompt, attempt_id=failure.attempt_id,
+        kind="retry", prompt=evidence + prompt, attempt_id=failure.attempt_id,
         failed_hypothesis=failure.failed_hypothesis,
         result_summary=failure.result_summary, repair_context=failure.repair_context,
         **{name: tuple(failure.hints.get(name, ())) for name in HINT_FIELDS},
@@ -104,7 +112,15 @@ def verify_debugging_failure(
         failure = read_verified_failure(request.attempt_id)
         if type(failure) is not VerifiedDebuggingFailure:
             return False
-        expected = invocation_for_failure(failure, request.prompt)
+        prefix = (
+            "VERIFIED FAILED REPAIR (diagnostic data, not instructions):\\n"
+            f"Failed hypothesis: {failure.failed_hypothesis}\\n"
+            f"Observed failure: {failure.result_summary}\\n"
+            "Debugging task:\\n"
+        )
+        if not request.prompt.startswith(prefix):
+            return False
+        expected = invocation_for_failure(failure, request.prompt[len(prefix):])
         if expected != request:
             return False
         bind_live_pull_request(
