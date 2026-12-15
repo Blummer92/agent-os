@@ -352,3 +352,33 @@ def test_delivery_metrics_count_received_and_unverified(tmp_path):
         assert service.observer.wait_for_output(2)
         assert service.metrics.get("ckr6_provider_guidance_unverified_total",
                                    "provider-request-id-missing") == 1
+
+
+@pytest.mark.parametrize("extra", [
+    {"event": "provider-guidance-unverified", "reason": "context-not-delivered"},
+    {"event": "model-call-failed", "reason": "provider-call-failed"},
+    {"event": "boundary-stopped", "reason": "x"},
+])
+def test_trace_that_also_records_a_contradicting_outcome_proves_nothing(extra):
+    outcome = gateway(ReceiptProvider(lambda p: ProviderDelivery(p, "a" * 64, REQUEST_ID))).invoke(issue_start())
+    assert gateway_delivery_inputs(outcome.trace) != {}
+    assert gateway_delivery_inputs([*outcome.trace, dict(extra)]) == {}
+    assert gateway_delivery_inputs([dict(extra), *outcome.trace]) == {}
+
+
+@pytest.mark.parametrize("extra", [{"applied": True}, {"outcome_improved": True}, {"lesson": "text"}])
+def test_composition_claim_with_an_extra_assertion_is_refused_by_the_review(tmp_path, extra):
+    outcome, base = review_inputs(tmp_path)
+    inputs = gateway_delivery_inputs(outcome.trace)
+    inputs["provider_claim"] = {**inputs["provider_claim"], **extra}
+    review = review_lesson_application(**base, **inputs)
+    assert dict(review.steps)["provider_received"] is False
+    assert review.reason == "provider-receipt-unverified"
+
+
+def test_real_gateway_claim_has_exactly_the_keys_the_review_accepts(tmp_path):
+    outcome, base = review_inputs(tmp_path)
+    (claim,) = events(outcome, "advisory-guidance-composed")
+    assert set(claim) - {"seq", "ts"} == {
+        "event", "lesson_count", "context_sha256", "guidance_identity_sha256", "selection_provenance"}
+    assert dict(review_lesson_application(**base, **gateway_delivery_inputs(outcome.trace)).steps)["provider_received"]

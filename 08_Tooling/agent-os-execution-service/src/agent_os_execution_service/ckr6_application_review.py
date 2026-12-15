@@ -304,6 +304,8 @@ def _gateway_delivery_matches(delivery: object, claim: object, identity: str, co
                 "body_sha256", "provider_request_id"}
             and delivery["event"] == "provider-guidance-received"
             and delivery["classification"] == PROVIDER_RECEIVED
+            and set(claim) - {"seq", "ts"} == {
+                "event", "lesson_count", "context_sha256", "guidance_identity_sha256", "selection_provenance"}
             and claim.get("event") == "advisory-guidance-composed"
             and claim.get("selection_provenance") == "verified"
             and claim.get("lesson_count") == count
@@ -314,6 +316,11 @@ def _gateway_delivery_matches(delivery: object, claim: object, identity: str, co
             and PROVIDER_REQUEST_ID.fullmatch(delivery["provider_request_id"]) is not None)
 
 
+# A trace that also records a failed call, an unverified delivery or a stopped
+# boundary contradicts a receiving-boundary pass, however the rest is ordered.
+_CONTRADICTS_DELIVERY = frozenset({"provider-guidance-unverified", "model-call-failed", "boundary-stopped"})
+
+
 def gateway_delivery_inputs(events: object) -> dict[str, object]:
     """Review inputs from ONE ModelGateway invocation trace (``InvocationOutcome.trace``).
 
@@ -321,14 +328,19 @@ def gateway_delivery_inputs(events: object) -> dict[str, object]:
     dispatch, so a composition claim that was consumed and then dispatched is
     the launch binding of this route. Returns ``{}`` (nothing proven) unless
     the trace shows, in order: one composition claim, receipt consumption,
-    model call start and completion, then one receiving-boundary pass.
+    model call start and completion, then one receiving-boundary pass, and
+    records no failed call, unverified delivery or stopped boundary. The claim
+    is accepted only with exactly the keys the gateway records, so an extra
+    assertion such as ``applied`` is refused. Trace order is list order;
+    ``seq`` is not consulted. The trace is the trusted gateway's own log, not
+    provider-side corroboration, and is not bound to a task prompt.
     """
     if type(events) not in (list, tuple) or not all(type(e) is dict for e in events):
         return {}
     names = [e.get("event") for e in events]
     order = ("advisory-guidance-composed", "receipt-consumed", "model-call-started",
              "model-call-completed", "provider-guidance-received")
-    if any(names.count(name) != 1 for name in order):
+    if any(names.count(name) != 1 for name in order) or _CONTRADICTS_DELIVERY.intersection(names):
         return {}
     positions = [names.index(name) for name in order]
     if positions != sorted(positions):
