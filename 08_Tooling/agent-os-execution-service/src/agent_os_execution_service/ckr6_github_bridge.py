@@ -1507,7 +1507,7 @@ def _card_result_body(
     compact_header: bool | None = None,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
-    encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
+    encoded = base64.b64encode(serialized.encode()).decode()
     evidence = ""
     if projection is not None:
         from .ckr6_card_evidence import validate_projection
@@ -1517,7 +1517,7 @@ def _card_result_body(
             raise ValueError("CKR6 card version does not match its evidence")
         if v5 and "pr" in projection or v6 and "pr" not in projection:
             raise ValueError("CKR6 card evidence scope does not match its version")
-        data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
+        data = base64.b64encode(_canonical_result_json(projection).encode()).decode()
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     # v6 postback technical CI is a separately encoded presentation-only
     # observation. It is never part of the selected-source MAC or result.
@@ -1529,16 +1529,15 @@ def _card_result_body(
         ) == ["**Technical CI:** Exact-head workflow/job evidence not verified."]:
             # An empty valid observation is allowed and explicitly unavailable.
             if not (
-                type(technical_ci) is dict and set(technical_ci) == {"head", "pr", "runs"}
-                and technical_ci["head"] == projection["head"]
-                and technical_ci["pr"] == projection["pr"]
-                and technical_ci["runs"] == []
+                type(technical_ci) is dict and technical_ci == {
+                    "head": projection["head"], "pr": projection["pr"], "runs": [],
+                }
             ):
                 raise ValueError("CKR6 technical CI observation is invalid")
         ci_json = _canonical_result_json(technical_ci)
         if len(ci_json.encode("utf-8")) > 8192:
             raise ValueError("CKR6 technical CI observation exceeds budget")
-        encoded_ci = base64.b64encode(ci_json.encode("utf-8")).decode("ascii")
+        encoded_ci = base64.b64encode(ci_json.encode()).decode()
         evidence += "\n" + _CARD_TECHNICAL_CI_PREFIX + encoded_ci + _CARD_PAYLOAD_SUFFIX
     # Keep historical v6 bytes unchanged. New evidence needs its own marker
     # because readers compare the complete canonical rendering.

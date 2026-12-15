@@ -529,9 +529,10 @@ def public_guidance_approvals(value: str) -> frozenset[str]:
 def _guidance_fields(value: object) -> bool:
     return (
         type(value) is dict and set(value) == set(PUBLIC_GUIDANCE_FIELDS)
-        and all(type(v) is str and bool(v.strip()) and len(v) <= 512
+        # The UTF-8 byte bound subsumes a character-count bound (bytes >= characters).
+        and all(type(v) is str and bool(v.strip())
                 and all(c.isprintable() or c == "\n" for c in v)
-                and len(v.encode("utf-8")) <= 512 for v in value.values())
+                and len(v.encode()) <= 512 for v in value.values())
     )
 
 
@@ -616,7 +617,7 @@ def seal_source_projection(projection: dict, payload: Mapping[str, object], toke
         _validate_review_targets(projection["review_targets"])
     value = {**projection, "result_sha256": _result_identity_hash(payload)}
     value["producer_mac"] = hmac.new(
-        token.encode("utf-8"), _source_message(value), sha256,
+        token.encode(), _source_message(value), sha256,
     ).hexdigest()
     validate_projection(value, payload)
     return value
@@ -748,7 +749,7 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
     }:
         return _validate_source_only(value, payload)
     if type(value) is dict and (
-        (pr_keys | proof) <= (set(value) - {"matches"})
+        (pr_keys | proof) <= set(value)
         and set(value) <= (pr_keys | proof | {"issue_scope", "match_basis", "review_targets", "matches"})
     ):
         # Both contracts must pass independently. The PR scope is bound to
@@ -762,8 +763,7 @@ def validate_projection(value: object, payload: Mapping[str, object]) -> dict:
         )}
         _validate_source_only(source, payload, expected_issue=value["issue"])
         if "match_basis" in value:
-            if payload.get("status") != "sufficient":
-                raise ValueError("CKR6 selection match evidence requires a selection")
+            # _validate_source_only above already requires status == "sufficient".
             _validate_match_basis(value["match_basis"], payload, value["readback"])
         if "review_targets" in value:
             _validate_review_targets(value["review_targets"])
@@ -867,7 +867,7 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
         if github:
             links = []
             for url in github:
-                kind, number = url.rsplit("/", 2)[-2:]
+                kind, number = url.rsplit("/")[-2:]
                 label = "Issue" if kind == "issues" else "PR"
                 links.append(f"[{label} #{number}]({url})")
             lines.append(f"- `{lesson}` · Related GitHub records: {', '.join(links)}.")
@@ -875,8 +875,8 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
         for anchor in matches:
             path, start, end = anchor["path"], anchor["start"], anchor["end"]
             line = anchor["changed_line"]
-            link = f"{base}/blob/{head}/{quote(path, safe='/')}#L{start}-L{end}"
-            changed_link = f"{base}/blob/{head}/{quote(path, safe='/')}#L{line}"
+            link = f"{base}/blob/{head}/{quote(path)}#L{start}-L{end}"
+            changed_link = f"{base}/blob/{head}/{quote(path)}#L{line}"
             kind = _KINDS[anchor["kind"]].lower()
             lines.append(
                 f"- `{lesson}` · **Possible code match:** The PR changes"
@@ -888,7 +888,7 @@ def render_locations(repository: str, projection: dict, lesson_ids: list[str]) -
     if "pr" in projection and projection.get("review_targets"):
         lines.append("**Exact-head changed-file review targets (not proven lesson matches):**")
         for path in projection["review_targets"]:
-            lines.append(f"- [{path}]({base}/blob/{projection['head']}/{quote(path, safe='/')})")
+            lines.append(f"- [{path}]({base}/blob/{projection['head']}/{quote(path)})")
     return lines
 
 
@@ -1089,9 +1089,9 @@ def build_projection(
             projection["sources"][item.lesson_id] = sources
         if (approved_public_guidance and original and source_slot_available
                 and "readback" in projection
-                and getattr(item, "guidance_sha256", None) in approved_public_guidance
+                and item.guidance_sha256 in approved_public_guidance
                 and type(resolved_rows) is tuple and len(resolved_rows) == 1):
-            fields = {key: getattr(resolved_rows[0], key, None) for key in PUBLIC_GUIDANCE_FIELDS}
+            fields = {key: getattr(resolved_rows[0], key) for key in PUBLIC_GUIDANCE_FIELDS}
             if _guidance_fields(fields):
                 projection.setdefault("public_guidance", {})[item.lesson_id] = fields
         if subject is not None and combined_sources and original and source_slot_available and selection_matches:
