@@ -55,8 +55,8 @@ def test_original_selection_drives_distinct_public_v7_explanations(monkeypatch):
                                                    card_projection=old)
     card = bridge.serialize_ckr6_result_comment(receipt, request_comment_id=777, presentation_card=True,
                                                card_projection=sealed)
-    assert "agent-os-ckr6-card-data:v6" in original
-    assert "agent-os-ckr6-card-data:v7" in card
+    assert "agent-os-ckr6-card-data:v10 " in original
+    assert "agent-os-ckr6-card-data:v10 " in card
     assert bridge.parse_ckr6_result_comment(original) == bridge.parse_ckr6_result_comment(card) == bound
     lessons = {section.split("Lesson ", 1)[1][:5]: section.split("**Why selected:** ", 1)[1].splitlines()[0]
                for section in card.split("#### ")[1:]}

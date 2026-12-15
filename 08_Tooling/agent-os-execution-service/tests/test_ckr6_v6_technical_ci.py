@@ -128,7 +128,7 @@ def test_ci_keeps_original_signed_result_receipt():
         payload, request_comment_id=777, presentation_card=True,
         card_projection=sealed, technical_ci=observe(),
     )
-    assert "agent-os-ckr6-card-data:v6" in body
+    assert "agent-os-ckr6-card-data:v10 " in body
     assert "/actions/runs/81234" in body
     assert bridge.parse_ckr6_result_comment(body) == {**payload, "request_comment_id": 777}
 

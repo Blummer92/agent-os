@@ -128,7 +128,7 @@ def test_ckr2_actual_trace_yields_bounded_task_terms_and_one_case():
 def test_verified_case_adds_evidence_and_actionable_review():
     source = sealed({"case": 1, "tokens": ["existing", "validator"]})
     card = serialize(source)
-    assert "agent-os-ckr6-card-data:v8 " in card
+    assert "agent-os-ckr6-card-data:v10 " in card
     assert "**Matched case:** 1" in card
     assert "**Matched task terms:** `existing`, `validator`" in card
     assert "The lesson's documented applicability evidence matched this task" in card
@@ -144,7 +144,7 @@ def test_verified_case_adds_evidence_and_actionable_review():
 def test_v8_compact_header_deduplicates_selection_without_losing_evidence():
     source = sealed({"case": 1, "tokens": ["existing", "validator"]})
     card = serialize(source)
-    assert "agent-os-ckr6-card-data:v8 " in card
+    assert "agent-os-ckr6-card-data:v10 " in card
     assert "> [!TIP]" not in card
     assert "Lessons selected for review" not in card
     assert "**Before coding:**" not in card
@@ -825,7 +825,7 @@ def test_v8_match_basis_takes_precedence_over_legacy_v7_matches_when_both_signed
         signed, {**payload(), "request_comment_id": 777}, "test-mac-key",
     )
     card = serialize(signed)
-    assert "agent-os-ckr6-card-data:v8 " in card
+    assert "agent-os-ckr6-card-data:v10 " in card
     assert (
         "**Why selected:** The lesson's documented applicability evidence matched this task."
         in card

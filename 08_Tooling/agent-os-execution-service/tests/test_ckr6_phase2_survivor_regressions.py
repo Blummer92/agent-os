@@ -235,7 +235,7 @@ def test_combined_v6_exact_pr_and_notion_source_card_roundtrip():
         without_request, request_comment_id=777,
         presentation_card=True, card_projection=combined,
     )
-    assert "ckr6-card-data:v6" in body
+    assert "ckr6-card-data:v10 " in body
     assert "[Lesson LL-53 · Notion](" + NOTION + ")" in body
     assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in body
     assert "[Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in body
@@ -302,8 +302,9 @@ def test_combined_v6_rejects_undocumented_card_version_claim():
         presentation_card=True, card_projection=combined,
     )
     for corrupted in (
-        body.replace("ckr6-card-data:v6", "ckr6-card-data:v5", 1),
-        body.replace("ckr6-card-data:v6", "ckr6-card-data:v4", 1),
+        body.replace("ckr6-card-data:v10 ", "ckr6-card-data:v5 ", 1),
+        body.replace("ckr6-card-data:v10 ", "ckr6-card-data:v4 ", 1),
+        body.replace("ckr6-card-data:v10 ", "ckr6-card-data:v8 ", 1),
         body.replace("Current change:", "Verified compliance:", 1),
     ):
         with pytest.raises(ValueError):
@@ -1496,7 +1497,7 @@ def test_v6_composition_combines_verified_notion_source_with_changed_code(monkey
         {k: v for k, v in _result().items() if k != "request_comment_id"},
         request_comment_id=777, presentation_card=True, card_projection=sealed,
     )
-    assert "ckr6-card-data:v6" in receipt
+    assert "ckr6-card-data:v10 " in receipt
     assert "Guidance delivery:** Not verified" in receipt
     assert "Inspect verified changed line 40" in receipt
     assert "pkg/bridge.py#L40" in receipt
@@ -1518,7 +1519,7 @@ def test_v6_composition_does_not_claim_code_match_without_verified_line(monkeypa
         {k: v for k, v in _result().items() if k != "request_comment_id"},
         request_comment_id=777, presentation_card=True, card_projection=sealed,
     )
-    assert "card-data:v6" in card
+    assert "card-data:v10 " in card
     assert "No changed code line has been verified" in card
     assert "independent QA before claiming compliance" in card
     assert "Possible code match:" not in card
@@ -1649,7 +1650,7 @@ def test_v6_issue_scope_is_sealed_validated_and_rendered_at_exact_head():
     assert evidence.validate_projection(signed, _result()) == signed
     assert evidence.verify_source_projection(signed, _result(), "bounded-test-token")
     card = _v6_body(signed)
-    assert "ckr6-card-data:v6" in card
+    assert "ckr6-card-data:v10 " in card
     assert bridge.parse_ckr6_result_comment(card) == _result()
     modified = deepcopy(signed)
     modified["issue_scope"]["body_sha256"] = "b" * 64
@@ -1701,7 +1702,7 @@ def test_v6_review_focus_is_finite_and_never_promotes_unverified_source(
 ):
     signed = _v6_signed(source_verified=source_verified, with_anchor=with_anchor)
     body = _v6_body(signed)
-    assert "ckr6-card-data:v6" in body
+    assert "ckr6-card-data:v10 " in body
     assert expected_focus in body
     assert expected_qa in body
     assert "**Guidance delivery:** Not verified" in body
@@ -1818,7 +1819,7 @@ def test_v6_result_card_refuses_ignored_base64_junk_before_canonical_comparison(
     body = _v6_body(_v6_signed())
     for malformed, reason in (
         (
-            body.replace("ckr6-card-data:v6 ", "ckr6-card-data:v6 !", 1),
+            body.replace("ckr6-card-data:v10 ", "ckr6-card-data:v10 !", 1),
             "^CKR6 result card data is malformed$",
         ),
         (
@@ -1949,7 +1950,7 @@ def test_signed_v6_card_suppresses_result_only_unverified_github_refs():
         request_comment_id=777, presentation_card=True,
         card_projection=source,
     )
-    assert "ckr6-card-data:v6" in body
+    assert "ckr6-card-data:v10 " in body
     assert unverified not in body
     assert "[PR #4308]" in body
     assert bridge.parse_ckr6_result_comment(body) == result
@@ -1959,7 +1960,7 @@ def test_v6_verified_code_anchor_does_not_disappear_when_source_unavailable():
     """Code provenance and source-guidance verification are independent facts."""
     signed = _v6_signed(source_verified=False, with_anchor=True)
     card = _v6_body(signed)
-    assert "ckr6-card-data:v6" in card
+    assert "ckr6-card-data:v10 " in card
     assert "The Notion source has not been verified for this selection." in card
     assert "Changed code line 1 in `pkg/file0.py` is verified" in card
     assert "compliance with the private lesson guidance cannot be assessed" in card
@@ -1978,7 +1979,7 @@ def test_v6_linked_issue_scope_and_code_overlap_are_visible_without_authority(wi
         projection["anchors"] = [{**_four_anchors()[0], "path": "pkg/bridge.py"}]
     signed = evidence.seal_source_projection(projection, _result(), "bounded-test-token")
     card = _v6_body(signed)
-    assert "ckr6-card-data:v6" in card
+    assert "ckr6-card-data:v10 " in card
     assert "**Linked issue scope (context, not a selection reason):**" in card
     assert "[Issue #4190](https://github.com/Blummer92/agent-os/issues/4190)" in card
     assert "lists these required files: `pkg/bridge.py`." in card
@@ -2072,7 +2073,9 @@ def test_v6_renderer_complete_evidence_sections_and_unverified_claims_are_exact(
     """Existing Phase 2 signed projection drives the full canonical renderer."""
     signed = _v6_signed(source_verified=True, with_anchor=False)
     body = _v6_body(signed)
-    assert "**Before coding:** Review the selected guidance; selection alone does not prove use." in body
+    # New exact-head cards state selection timing instead of a pre-coding lead.
+    assert "**Before coding:**" not in body
+    assert "**Selection timing:** Requested for existing PR #" in body
     assert "**Code evidence:** No changed code line has been verified for this lesson." in body
     assert "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance." in body
     assert (

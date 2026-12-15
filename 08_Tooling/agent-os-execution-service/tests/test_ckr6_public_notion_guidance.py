@@ -79,10 +79,13 @@ def test_public_card_renders_only_approved_verified_notion_fields(monkeypatch, p
         result, request_comment_id=777, presentation_card=True,
         card_projection=evidence.seal_source_projection(ordinary, payload, "card-test-token"),
     )
-    assert f"agent-os-ckr6-card-data:v{6 if pr_scope else 5}" in legacy
+    # Exact-head cards without approved guidance are v10 (#4357).
+    assert f"agent-os-ckr6-card-data:v{10 if pr_scope else 5} " in legacy
     assert "**Coder handoff:**" not in legacy
     assert "**Application status:**" not in legacy
-    assert "> [!TIP]" in legacy and "**Before coding:**" in legacy
+    assert ("> [!TIP]" in legacy and "**Before coding:**" in legacy) is not pr_scope
+    assert ("**Selection timing:**" in legacy) is pr_scope
+    assert ("**Selection timing:**" in body) is pr_scope
     assert bridge.parse_ckr6_result_comment(legacy) == payload
     lesson_53, lesson_54 = body.split("#### ", 2)[1:]
     assert lesson_53.index("**Why selected:**") < lesson_53.index("**What to check:**")
