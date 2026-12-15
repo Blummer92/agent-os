@@ -173,10 +173,20 @@ def test_card_evidence_line_needs_both_its_prefix_and_its_suffix():
     reject(with_line(body, 2, ""), needs)
 
 
-def test_every_card_marker_has_the_same_length_so_the_data_slice_never_depends_on_the_version():
+def test_every_known_card_marker_is_matched_by_the_version_agnostic_slice_pattern():
     prefixes = {getattr(bridge, f"_CARD_{name}_PREFIX") for name in
                 ("PAYLOAD", "V5", "V6", "V7", "V8", "PUBLIC_GUIDANCE")}
-    assert len(prefixes) == 6 and len({len(prefix) for prefix in prefixes}) == 1
+    assert len(prefixes) == 6
+    assert all(bridge._CARD_MARKER.match(prefix).group() == prefix for prefix in prefixes)
+
+
+def test_a_wider_marker_version_still_slices_the_data_exactly(monkeypatch):
+    expected = bridge.parse_ckr6_result_comment(v6(ci=False))
+    wider = "<!-- agent-os-ckr6-card-data:v10 "
+    monkeypatch.setattr(bridge, "_CARD_V6_PREFIX", wider)
+    body = v6(ci=False)
+    assert wider in body and len(wider) == len(bridge._CARD_V5_PREFIX) + 1
+    assert bridge.parse_ckr6_result_comment(body) == expected
 
 
 def test_marker_version_must_agree_with_the_evidence_it_carries():

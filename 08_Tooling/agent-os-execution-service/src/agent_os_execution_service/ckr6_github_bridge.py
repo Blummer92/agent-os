@@ -1011,6 +1011,8 @@ _CARD_PUBLIC_GUIDANCE_PREFIX = "<!-- agent-os-ckr6-card-data:v9 "
 _PUBLIC_GUIDANCE_APPROVAL_ENV = "AGENT_OS_CKR6_PUBLIC_GUIDANCE_DIGESTS"
 _MATCH_V7_FLAG = "AGENT_OS_CKR6_SELECTION_MATCH_V7"
 _CARD_PAYLOAD_SUFFIX = " -->"
+# Every known card marker is "<!-- agent-os-ckr6-card-data:v<N> "; N may grow past one digit.
+_CARD_MARKER = re.compile(r"<!-- agent-os-ckr6-card-data:v[0-9]+ ")
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 _CARD_TECHNICAL_CI_PREFIX = "<!-- agent-os-ckr6-card-technical-ci:v1 "
 
@@ -1627,8 +1629,8 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         data_line = serialized.partition("\n")[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        # Every card marker has the same length (asserted by test_ckr6_result_parser_boundaries).
-        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+        # Slice by the marker that introduced this card, whatever its version width.
+        encoded = data_line[_CARD_MARKER.match(data_line).end():-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode()
         except ValueError as exc:
