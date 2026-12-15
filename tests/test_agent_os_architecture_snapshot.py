@@ -271,7 +271,7 @@ class SnapshotTest(unittest.TestCase):
         manifest = self.seal()
         now = datetime.now(timezone.utc)
         self.assertEqual(snap.freshness(manifest, self.head, now=now)['status'], 'current')
-        self.assertEqual(snap.freshness(manifest, MAIN, now=now)['reason'], 'source-commit-behind-main')
+        self.assertEqual(snap.freshness(manifest, MAIN, now=now)['reason'], 'source-commit-is-not-main-head')
         self.assertEqual(snap.freshness(manifest, self.head, now=now + timedelta(hours=31))['reason'],
                          'snapshot-too-old')
         self.assertEqual(snap.freshness(manifest, None)['status'], 'unknown')

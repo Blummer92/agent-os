@@ -569,7 +569,7 @@ def freshness(manifest: dict, main_commit: str | None, *, now: datetime | None =
     generated = datetime.strptime(manifest["generated_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     age = (now or _now()) - generated
     if manifest["source_commit"] != main_commit:
-        return {"status": "stale", "reason": "source-commit-behind-main",
+        return {"status": "stale", "reason": "source-commit-is-not-main-head",
                 "snapshot_commit": manifest["source_commit"], "main_commit": main_commit}
     if age > timedelta(hours=manifest.get("freshness", {}).get("max_age_hours", MAX_AGE_HOURS)):
         return {"status": "stale", "reason": "snapshot-too-old", "main_commit": main_commit}

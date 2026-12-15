@@ -13,7 +13,7 @@ main{padding:14px 18px 25px}.columns{display:grid;grid-template-columns:minmax(2
 @media(max-width:1050px){.columns{grid-template-columns:minmax(190px,.6fr) minmax(300px,1.4fr)}#detail{grid-column:1 / -1}.results{max-height:43vh}}@media(max-width:670px){.columns{display:block}.columns .panel{margin-bottom:11px}#map{height:420px}.results{max-height:260px}header{padding:14px}main{padding:10px}}
 </style>
 </head><body>
-<script type="application/json" id="architecture-data">__AGENT_OS_GRAPH_JSON__</script>
+<script>window.AGENT_OS_GRAPH=__AGENT_OS_GRAPH_JSON__;</script>
 <header>
   <div><h1>Agent OS · Linked Architecture Explorer</h1><small>Generated from pinned repository code + GitHub Actions API · never an inferred runtime trace</small></div>
   <span class="pill" id="head">Source SHA: checking</span><span class="pill" id="coverage">Evidence: source-defined</span>
@@ -33,7 +33,7 @@ main{padding:14px 18px 25px}.columns{display:grid;grid-template-columns:minmax(2
 </div></main><footer><span id="summary"></span> · No write, approval, merge, Notion or model-call controls are exposed by this viewer. · <a href="https://github.com/Blummer92/agent-os" target="_blank" rel="noopener noreferrer">Repository</a></footer>
 <script>
 'use strict';
-const graph=JSON.parse(document.getElementById('architecture-data').textContent);
+const graph=window.AGENT_OS_GRAPH;
 const nodes=new Map(graph.nodes.map(n=>[n.id,n]));
 const incoming=new Map(),outgoing=new Map();
 for(const e of graph.edges){if(!outgoing.has(e.from))outgoing.set(e.from,[]);outgoing.get(e.from).push(e);if(!incoming.has(e.to))incoming.set(e.to,[]);incoming.get(e.to).push(e)}
