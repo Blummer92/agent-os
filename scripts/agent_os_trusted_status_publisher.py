@@ -507,10 +507,13 @@ def decide_start(event: dict[str, Any], repository: str) -> dict[str, Any]:
     """Supersede every earlier verdict the moment a new attempt starts.
 
     Pending only restricts, so a provider failure still publishes it (fail
-    closed). It is skipped only when the provider positively shows that the
-    event is late: a newer attempt already owns the head, or this very
-    attempt has already completed. Either way a delayed start event cannot
-    overwrite a verdict that has already been published.
+    closed). It is skipped when a newer attempt already owns the head. When
+    the provider positively shows that this very attempt has already
+    completed, the event is late: the attempt's verdict is re-derived from the
+    provider exactly as its completion event would derive it, so a delayed
+    start event can neither overwrite that verdict with pending nor leave the
+    check pending when the completion job never ran (the publisher's
+    concurrency group keeps one waiting job, so a later event can cancel it).
     """
     source = event.get("workflow_run") if isinstance(event, dict) else None
     if not _start_identity(source, repository):
@@ -522,24 +525,27 @@ def decide_start(event: dict[str, Any], repository: str) -> dict[str, Any]:
         newest = None
     if newest is not None and newest != (run_id, attempt):
         return result(None, "A newer source attempt owns this head")
-    if _attempt_completed(repository, run_id, attempt):
-        return result(None, "Late start event: this attempt already completed; its verdict stands")
+    live = _completed_attempt(repository, run_id, attempt)
+    if live is not None:
+        return decide({"action": "completed", "workflow_run": live}, repository)
     return result("pending", f"Validation run {run_id} attempt {attempt} started; earlier verdicts superseded")
 
 
-def _attempt_completed(repository: str, run_id: int, attempt: int) -> bool:
-    """True only when the provider positively shows this attempt finished.
+def _completed_attempt(repository: str, run_id: int, attempt: int) -> dict[str, Any] | None:
+    """The provider's record of this attempt, only if it shows it finished.
 
     The event payload is a snapshot from when the event fired; the attempt
-    endpoint is read now. Any read failure or identity mismatch is False, so
+    endpoint is read now. Any read failure or identity mismatch is None, so
     the caller keeps publishing pending (fail closed).
     """
     try:
         live = api(f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}")
     except (ValueError, RuntimeError, subprocess.TimeoutExpired, OSError):
-        return False
-    return (isinstance(live, dict) and live.get("id") == run_id
-            and live.get("run_attempt") == attempt and live.get("status") == "completed")
+        return None
+    if (isinstance(live, dict) and live.get("id") == run_id
+            and live.get("run_attempt") == attempt and live.get("status") == "completed"):
+        return live
+    return None
 
 
 def decide_owner_certified(

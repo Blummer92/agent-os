@@ -419,6 +419,26 @@ def _live_attempt(monkeypatch, status, run_id=7, attempt=1):
     return seen
 
 
+def _late_start_provider(monkeypatch, *, verdict):
+    """Attempt 7/1 has completed; the completion decision yields ``verdict``."""
+    reads, decided = [], []
+
+    def api(endpoint):
+        reads.append(endpoint)
+        if endpoint == f"repos/{REPO}/actions/runs/7/attempts/1":
+            return _run_event("completed", "completed")["workflow_run"]
+        return {"id": 55}  # the validation workflow, for the pre-write recheck
+
+    def decide(event, repo):
+        decided.append(event)
+        return pub.result(verdict, "verdict")
+    monkeypatch.setattr(pub, "api", api)
+    monkeypatch.setattr(pub, "decide", decide)
+    monkeypatch.setattr(pub, "latest_attempt", lambda *a: (7, 1))
+    monkeypatch.setattr(pub, "lookup_pr", lambda *a: {"number": 630})
+    return reads, decided
+
+
 def test_started_attempt_posts_attempt_bound_pending(candidate_phase, tmp_path, posts, monkeypatch):
     monkeypatch.setattr(pub, "latest_attempt", lambda *a: (7, 1))
     _live_attempt(monkeypatch, "queued")
@@ -442,7 +462,9 @@ def test_late_start_event_cannot_overwrite_newer_attempt(candidate_phase, monkey
 # Reproduced defect 1 (Dec 15 review): run 7 attempt 1 completed and the App
 # published success; the in_progress event for that same attempt arrived late.
 # The newest-attempt check passes (it is still 7/1), so only the attempt's live
-# status can tell the event is late.
+# status can tell the event is late. The late event restates the attempt's own
+# verdict, so it can neither overwrite it with pending nor, when the completion
+# job was cancelled in the concurrency queue, leave the check pending (QA gap).
 @pytest.mark.parametrize("action,status", [("in_progress", "in_progress"), ("requested", "queued")])
 def test_delayed_start_for_completed_attempt_keeps_its_verdict(
     candidate_phase, tmp_path, posts, monkeypatch, action, status,
@@ -450,12 +472,43 @@ def test_delayed_start_for_completed_attempt_keeps_its_verdict(
     _completed(monkeypatch, newest=(7, 1))
     assert pub.app_main(_app_args(tmp_path, _run_event("completed", "completed"))) == 0
     assert [(c[3], c[5]) for c in posts] == [("success", URL_7_1)]
-    seen = _live_attempt(monkeypatch, "completed")
-    outcome = pub.decide_start(_run_event(action, status), REPO)
-    assert outcome["state"] is None and "already completed" in outcome["description"]
+    reads, decided = _late_start_provider(monkeypatch, verdict="success")
+    assert pub.decide_start(_run_event(action, status), REPO)["state"] == "success"
     assert pub.app_main(_app_args(tmp_path, _run_event(action, status))) == 0
-    assert [(c[3], c[5]) for c in posts] == [("success", URL_7_1)]  # nothing overwrote it
-    assert seen  # the decision read the provider, not the event snapshot
+    assert [c[3] for c in posts] == ["success", "success"]  # never pending
+    assert all(c[5] == URL_7_1 for c in posts)
+    # The verdict came from the provider's live record, not the event snapshot.
+    assert f"repos/{REPO}/actions/runs/7/attempts/1" in reads
+    assert decided[0]["workflow_run"]["status"] == "completed"
+
+
+@pytest.mark.parametrize("verdict,code", [("success", 0), ("failure", 1), ("error", 1)])
+def test_late_start_publishes_verdict_when_completion_job_never_ran(
+    candidate_phase, tmp_path, posts, monkeypatch, verdict, code,
+):
+    """The completion job was cancelled while waiting; the late start recovers it."""
+    _late_start_provider(monkeypatch, verdict=verdict)
+    assert pub.app_main(_app_args(tmp_path, _run_event("in_progress", "in_progress"))) == code
+    assert [(c[2], c[3], c[5]) for c in posts] == [(CANDIDATE, verdict, URL_7_1)]
+
+
+@pytest.mark.parametrize("newest,pr", [((7, 2), True), ((8, 1), True), ((7, 1), False)])
+def test_late_start_verdict_still_passes_the_prewrite_recheck(
+    candidate_phase, tmp_path, posts, monkeypatch, newest, pr,
+):
+    _late_start_provider(monkeypatch, verdict="success")
+    calls = iter([(7, 1), newest])  # decide_start's check, then the pre-write recheck
+    monkeypatch.setattr(pub, "latest_attempt", lambda *a: next(calls))
+    monkeypatch.setattr(pub, "lookup_pr", lambda *a: {"number": 630} if pr else None)
+    pub.app_main(_app_args(tmp_path, _run_event("in_progress", "in_progress")))
+    assert posts == []
+
+
+def test_late_start_with_no_verdict_publishes_nothing(candidate_phase, tmp_path, posts, monkeypatch):
+    """A completed attempt the decision cannot certify gets no pending either."""
+    _late_start_provider(monkeypatch, verdict=None)
+    assert pub.app_main(_app_args(tmp_path, _run_event("requested", "queued"))) == 0
+    assert posts == []
 
 
 @pytest.mark.parametrize("live", ["in_progress", "queued", "waiting"])
