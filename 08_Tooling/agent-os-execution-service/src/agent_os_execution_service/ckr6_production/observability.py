@@ -35,12 +35,14 @@ AUDIT_EVENTS = frozenset({
     "receipt-issued", "receipt-consumed", "model-call-started", "model-call-completed", "model-call-failed",
     "model-stream-started", "model-stream-completed", "model-stream-cancelled",
     "model-stream-failed-after-partial", "session-opened", "child-session-opened", "launch-started",
-    "launch-failed", "boundary-stopped",
+    "launch-failed", "boundary-stopped", "provider-guidance-received", "provider-guidance-unverified",
 })
+_PROVIDER_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,128}")
 _SAFE_INT_FIELDS = frozenset({"comment_id", "request_comment_id", "lesson_count", "chunks_delivered",
                               "turns", "depth", "seq"})
 _SAFE_HASH_FIELDS = frozenset({"result_sha256", "body_sha256", "context_sha256", "guidance_identity_sha256"})
-_SAFE_CODE_FIELDS = frozenset({"reason", "status", "scope", "kind", "source", "selection_provenance"})
+_SAFE_CODE_FIELDS = frozenset({"reason", "status", "scope", "kind", "source", "selection_provenance",
+                               "classification"})
 _MAX_INT = 2**63 - 1
 LATENCY_BUCKETS_MS = (50, 100, 250, 500, 1000, 5000, 30_000, 120_000, 400_000)
 
@@ -199,6 +201,9 @@ def sanitize_event(event: Mapping[str, Any]) -> dict[str, Any] | None:
             out[key] = value
         elif key in _SAFE_CODE_FIELDS:
             out[key] = finite_code(value)
+        elif (key == "provider_request_id" and type(value) is str
+              and _PROVIDER_REQUEST_ID.fullmatch(value)):
+            out[key] = value
         elif key in ("expected_material",) and type(value) is bool:
             out[key] = value
     return out

@@ -15,7 +15,7 @@ from typing import Mapping
 from .ckr6_lesson_fulfillment import CriterionProof, LandingSubject, LookupEvidence, LessonCheck
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr_guidance_delivery import (
-    LAUNCH_BOUND, ResolvedGuidance, SelectedLesson, guidance_identity_sha256,
+    LAUNCH_BOUND, PROVIDER_RECEIVED, ResolvedGuidance, SelectedLesson, guidance_identity_sha256,
     selection_from_verified_result, verify_guidance_delivery,
 )
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult, CodingWorkerStatus
@@ -97,12 +97,17 @@ def review_lesson_application(
     provider_observations: object = None, resolved_guidance: object = None,
     worker_request: object = None, worker_result: object = None,
     receipt_comments: object = None,
-    independent_qa: object = None,
+    independent_qa: object = None, provider_delivery: object = None,
 ) -> ApplicationReview:
     """Join protected lookup, launch, Coder output, receipts and approved QA.
 
     A provider observation must be independently acquired. Claude CLI launch
-    ordinarily proves only LAUNCH_BOUND, not PROVIDER_RECEIVED. An owner use
+    ordinarily proves only LAUNCH_BOUND, not PROVIDER_RECEIVED. On the
+    ModelGateway route ``provider_delivery`` is the gateway's text-free
+    ``provider-guidance-received`` record (see ``gateway_delivery_inputs``):
+    the receiving-boundary check already ran against the request bytes the
+    provider acknowledged, so it is accepted only when it names this exact
+    composition claim, launch context and selection identity. An owner use
     receipt is a bounded assertion, never proof of a changed approach.
     QA is counted only when the trusted fulfillment check verified criteria
     for the same exact head and all selected lesson identities.
@@ -217,6 +222,10 @@ def review_lesson_application(
         flags["provider_received"] = (
             verify_guidance_delivery(provider_claim, provider_observations, resolved_guidance) is None
         )
+    elif provider_delivery is not None:
+        flags["provider_received"] = _gateway_delivery_matches(
+            provider_delivery, provider_claim, identity, len(selected),
+        )
 
     # The Claude adapter intentionally leaves tests_run empty: tests are
     # independently verified by the later protected QA criterion, not a worker
@@ -281,3 +290,63 @@ def review_lesson_application(
         if not flags[step]:
             return stop(reason)
     return stop("application-evidence-complete-causality-unproven")
+
+
+_PROVIDER_REQUEST_ID_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+
+
+def _hex64(value: object) -> bool:
+    return type(value) is str and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
+
+
+def _gateway_delivery_matches(delivery: object, claim: object, identity: str, count: int) -> bool:
+    """The gateway's receiving-boundary pass for exactly this claim (the caller
+    has already bound the claim's context to the launch binding)."""
+    return (type(delivery) is dict and type(claim) is dict
+            and set(delivery) - {"seq", "ts"} == {
+                "event", "classification", "context_sha256", "guidance_identity_sha256",
+                "body_sha256", "provider_request_id"}
+            and delivery["event"] == "provider-guidance-received"
+            and delivery["classification"] == PROVIDER_RECEIVED
+            and claim.get("event") == "advisory-guidance-composed"
+            and claim.get("selection_provenance") == "verified"
+            and claim.get("lesson_count") == count
+            and delivery["context_sha256"] == claim.get("context_sha256")
+            and delivery["guidance_identity_sha256"] == claim.get("guidance_identity_sha256") == identity
+            and _hex64(delivery["body_sha256"])
+            and type(delivery["provider_request_id"]) is str
+            and 8 <= len(delivery["provider_request_id"]) <= 128
+            and set(delivery["provider_request_id"]) <= _PROVIDER_REQUEST_ID_CHARS)
+
+
+def gateway_delivery_inputs(events: object) -> dict[str, object]:
+    """Review inputs from ONE ModelGateway invocation trace (``InvocationOutcome.trace``).
+
+    The gateway's single-use receipt binds the composed prompt to its one
+    dispatch, so a composition claim that was consumed and then dispatched is
+    the launch binding of this route. Returns ``{}`` (nothing proven) unless
+    the trace shows, in order: one composition claim, receipt consumption,
+    model call start and completion, then one receiving-boundary pass.
+    """
+    if type(events) not in (list, tuple) or not all(type(e) is dict for e in events):
+        return {}
+    names = [e.get("event") for e in events]
+    order = ("advisory-guidance-composed", "receipt-consumed", "model-call-started",
+             "model-call-completed", "provider-guidance-received")
+    if any(names.count(name) != 1 for name in order):
+        return {}
+    positions = [names.index(name) for name in order]
+    if positions != sorted(positions):
+        return {}
+    claim, delivery = events[positions[0]], events[positions[-1]]
+    if not _hex64(claim.get("context_sha256")) or not _hex64(claim.get("guidance_identity_sha256")):
+        return {}
+    return {
+        "launch_binding": {
+            "classification": LAUNCH_BOUND,
+            "guidance_identity_sha256": claim["guidance_identity_sha256"],
+            "launch_context_sha256": claim["context_sha256"],
+        },
+        "provider_claim": dict(claim),
+        "provider_delivery": dict(delivery),
+    }

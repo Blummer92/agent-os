@@ -29,11 +29,13 @@ Wire formats:
 """
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import re
 import socket
 import ssl
+from dataclasses import dataclass, field
 from typing import Iterator
 
 WIRES = frozenset({"agent-os-v1", "anthropic-messages"})
@@ -46,6 +48,24 @@ _MAX_TOKENS_CEILING = 128_000
 _BASE_PATH = re.compile(r"(/[A-Za-z0-9._~-]+)*")
 _HOST = re.compile(r"[A-Za-z0-9.-]{1,253}|::1")
 _OK_STOP_REASONS = frozenset({"end_turn", "stop_sequence"})
+_PROVIDER_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,128}")
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderDelivery:
+    """What the provider acknowledged receiving for ONE successful request.
+
+    ``received_prompt`` is parsed back from the exact request bytes that were
+    transmitted and answered with HTTP 200, not from the caller's prompt
+    variable. It stays in memory for the gateway's immediate check and is
+    never put in a repr, trace or audit record. ``provider_request_id`` is the
+    provider's own ``request-id`` response header (None when absent or not a
+    bounded identifier), which lets an owner correlate with provider records.
+    """
+
+    received_prompt: str = field(repr=False)
+    request_body_sha256: str
+    provider_request_id: str | None
 
 
 class ProviderError(RuntimeError):
@@ -120,12 +140,17 @@ class HttpProviderBackend:
                     "content-type": "application/json"}
         return {"Authorization": "Bearer " + self._credential, "Content-Type": "application/json"}
 
-    def _post(self, path: str, payload: dict) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
-        """Exactly one request. On any failure the connection is closed and a finite code raised."""
+    def _post(self, path: str, payload: dict, *, sent: list[bytes] | None = None,
+              ) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+        """Exactly one request. On any failure the connection is closed and a finite code raised.
+
+        ``sent`` (when given) receives the exact body bytes handed to the connection."""
         try:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         except (TypeError, ValueError):
             raise ProviderError("provider-request-invalid") from None
+        if sent is not None:
+            sent.append(body)
         conn = self._connection()
         try:
             conn.request("POST", self._base_path + path, body=body, headers=self._headers())
@@ -170,18 +195,41 @@ class HttpProviderBackend:
 
     # -------------------------------------------------------------------- calls
     def complete(self, prompt: str) -> str:
+        return self.complete_with_receipt(prompt)[0]
+
+    def complete_with_receipt(self, prompt: str) -> tuple[str, ProviderDelivery]:
+        """One request; the output plus what the provider acknowledged receiving."""
         if type(prompt) is not str:
             raise ProviderError("provider-request-invalid")
+        sent: list[bytes] = []
         if self._wire == "anthropic-messages":
             conn, response = self._post("/v1/messages", {
                 "model": self._model, "max_tokens": self._max_tokens,
-                "messages": [{"role": "user", "content": prompt}]})
-            return self._anthropic_text(self._json(self._read_bounded(conn, response)))
-        conn, response = self._post("/v1/complete", {"prompt": prompt})
-        payload = self._json(self._read_bounded(conn, response))
-        if not isinstance(payload, dict) or type(payload.get("text")) is not str:
-            raise ProviderError("provider-response-invalid")
-        return payload["text"]
+                "messages": [{"role": "user", "content": prompt}]}, sent=sent)
+            request_id = self._request_id(response)
+            text = self._anthropic_text(self._json(self._read_bounded(conn, response)))
+        else:
+            conn, response = self._post("/v1/complete", {"prompt": prompt}, sent=sent)
+            request_id = self._request_id(response)
+            payload = self._json(self._read_bounded(conn, response))
+            if not isinstance(payload, dict) or type(payload.get("text")) is not str:
+                raise ProviderError("provider-response-invalid")
+            text = payload["text"]
+        return text, ProviderDelivery(
+            self._sent_prompt(sent[0]), hashlib.sha256(sent[0]).hexdigest(), request_id)
+
+    @staticmethod
+    def _request_id(response: http.client.HTTPResponse) -> str | None:
+        try:
+            value = response.getheader("request-id")
+        except Exception:  # noqa: BLE001 - a missing header is evidence absence, not a call failure
+            return None
+        return value if type(value) is str and _PROVIDER_REQUEST_ID.fullmatch(value) else None
+
+    def _sent_prompt(self, body: bytes) -> str:
+        """The prompt as it exists in the transmitted bytes (independent of the caller's string)."""
+        sent = self._json(body)
+        return sent["messages"][0]["content"] if self._wire == "anthropic-messages" else sent["prompt"]
 
     @staticmethod
     def _anthropic_text(payload: object) -> str:
