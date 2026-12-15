@@ -101,7 +101,8 @@ def test_pending_supersedes_prior_green_before_current_tests(tmp_path: Path) -> 
         "assert 'state=pending' in args and 'context=agent-os/authoritative-aggregate' in args\n"
         "path = pathlib.Path(os.environ['GH_FIXTURE'])\n"
         "statuses = json.loads(path.read_text())\n"
-        "statuses.append(dict(id=2, state='pending', context='agent-os/authoritative-aggregate'))\n"
+        "statuses.append(dict(id=2, state='pending', context='agent-os/authoritative-aggregate',\n"
+        "                     creator=dict(login='github-actions[bot]', id=41898282)))\n"
         "path.write_text(json.dumps(statuses))\n"
         "assert args[-2:] == ['--jq', '.id']\n"
         "print(2)\n",
@@ -146,7 +147,11 @@ def test_dispatch_modes_keep_their_authority_contract() -> None:
 
 
 def _status(status_id: int, state: str, context: str = "agent-os/authoritative-aggregate") -> dict:
-    return {"id": status_id, "state": state, "context": context}
+    # Created by whichever source the identity contract binds in this phase.
+    from scripts.agent_os_aggregate_gate import AUTHORITATIVE_PUBLISHER as source
+
+    return {"id": status_id, "state": state, "context": context,
+            "creator": {"login": source.login, "id": source.user_id}}
 
 
 # (statuses newest-first as GitHub returns them, expected state, run_required)

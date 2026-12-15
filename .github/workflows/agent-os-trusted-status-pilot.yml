@@ -1,23 +1,44 @@
-# Staged migration: pilot context is NOT yet a required ruleset check.
-# Only trusted default-branch code executes with statuses:write.
+# Trusted default-branch status publication. Only default-branch code runs
+# here; no PR code, artifact or checkout of the PR head is ever executed.
+#
+# - `publish` keeps the non-required pilot context on the workflow token.
+# - `publish-app` posts the required-check contexts named in
+#   scripts/agent_os_aggregate_gate.py (APP_PUBLISHED_CONTEXTS) with the
+#   dedicated status App's token. It stays inert until the owner sets the
+#   AGENT_OS_STATUS_APP_CLIENT_ID variable and the main-only
+#   `agent-os-status-publisher` environment holds the App's private key.
+#   A new validation attempt posts pending at once; its completion posts the
+#   verdict bound to that exact attempt.
 name: Agent OS Trusted Status Pilot
 
 on:
   workflow_run:
     workflows: ["Agent OS Validation Gate"]
-    types: [completed]
+    types: [requested, in_progress, completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Ready PR whose exact head the repository owner certifies"
+        required: true
+        type: string
+      head_sha:
+        description: "Exact 40-character head SHA being certified"
+        required: true
+        type: string
 
-permissions:
-  actions: read
-  contents: read
-  pull-requests: read
-  statuses: write
+permissions: {}
 
 jobs:
   publish:
     name: Verify source and publish pilot status
+    if: ${{ github.event_name == 'workflow_run' && github.event.action == 'completed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: write
     steps:
       - name: Check out trusted default-branch authority
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,3 +49,50 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/agent_os_trusted_status_publisher.py --publish
+
+  publish-app:
+    name: Publish required-check status with the status App
+    if: >-
+      ${{ vars.AGENT_OS_STATUS_APP_CLIENT_ID != '' && (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')
+        || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+            && github.actor == github.repository_owner
+            && github.triggering_actor == github.repository_owner)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Main-only environment: the only place the App's private key exists.
+    environment: agent-os-status-publisher
+    # The workflow token can write nothing here; statuses come from the App.
+    permissions:
+      contents: read
+    concurrency:
+      group: agent-os-status-app-${{ github.event.workflow_run.head_sha || inputs.head_sha }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out trusted default-branch authority
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Mint short-lived status App token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENT_OS_STATUS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_OS_STATUS_APP_PRIVATE_KEY }}
+          permission-actions: read
+          permission-contents: read
+          permission-pull-requests: read
+          permission-statuses: write
+      - name: Publish attempt-bound App status
+        if: ${{ github.event_name == 'workflow_run' }}
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: python3 scripts/agent_os_trusted_status_publisher.py --app
+      - name: Publish owner exact-head certification
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: python3 scripts/agent_os_trusted_status_publisher.py --app --owner-certify --pr "$PR_NUMBER" --head "$HEAD_SHA"

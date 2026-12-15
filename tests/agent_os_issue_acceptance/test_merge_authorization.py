@@ -54,6 +54,7 @@ from scripts.agent_os_issue_acceptance.issueplan_scanner import (  # noqa: E402
     SourceEnvelope,
 )
 from workflow_scheduler.planning import build_draft_task_proposals  # noqa: E402
+from scripts.agent_os_issue_acceptance import merge_authorization as _mauth_module  # noqa: E402
 from scripts.agent_os_issue_acceptance.merge_authorization import (  # noqa: E402
     MERGE_AUTHORIZATION_CURRENT_SCHEMA_VERSION,
     MergeAuthorizationBindingV2,
@@ -234,7 +235,7 @@ def _check(**changes):
 
 def _aggregate_check(**changes):
     values = dict(context="agent-os/authoritative-aggregate",
-                  app_identity="github-actions", tested_sha=HEAD,
+                  app_identity=_mauth_module.AUTHORITATIVE_AGGREGATE_APP_IDENTITY, tested_sha=HEAD,
                   evidence_id="", state="success")
     values.update(changes)
     return MergeCheckEvidence(**values)
@@ -1243,7 +1244,7 @@ def test_v12_native_authorization_roundtrip_and_direct_applicability():
 
     pr = _pr(None, required_checks=(
         _check(),
-        _check(context="agent-os/authoritative-aggregate"),
+        _aggregate_check(),
     ))
     pending = build_merge_authorization_candidate_from_pr(
         pr,

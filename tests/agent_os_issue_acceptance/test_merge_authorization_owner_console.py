@@ -24,6 +24,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from scripts import agent_os_aggregate_gate as _gate  # noqa: E402
 from scripts.agent_os_issue_acceptance import (
     merge_admission_actions as admission,
     merge_authorization_owner_console as console,
@@ -51,6 +52,21 @@ WHEN2 = datetime(2026, 11, 1, 12, 5, tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------- fakes
+# The aggregate's publisher and attempt binding come from the identity
+# contract, so these fixtures hold in every cutover phase.
+CURRENT_RUN, CURRENT_ATTEMPT = 7, 1
+
+
+def _agg_creator():
+    publisher = _gate.AUTHORITATIVE_PUBLISHER
+    return publisher.login, publisher.user_id
+
+
+def _agg_app():
+    publisher = _gate.AUTHORITATIVE_PUBLISHER
+    return FakeApp(publisher.app_slug, publisher.integration_id)
+
+
 class FakeApp:
     def __init__(self, slug, app_id):
         self.slug = slug
@@ -66,10 +82,11 @@ class FakeRun:
 
 
 class FakeStatus:
-    def __init__(self, context, status_id, state, creator_login, creator_id):
+    def __init__(self, context, status_id, state, creator_login, creator_id, target_url=None):
         self.context = context
         self.id = status_id
         self.state = state
+        self.target_url = target_url or _gate.attempt_url(REPO, CURRENT_RUN, CURRENT_ATTEMPT)
         self.creator = SimpleNamespace(login=creator_login, id=creator_id)
 
 
@@ -212,7 +229,25 @@ class FakeRequester:
         }
 
 
+class FakeValidationRun:
+    def __init__(self, head):
+        self.id, self.run_attempt = CURRENT_RUN, CURRENT_ATTEMPT
+        self.head_sha, self.event, self.path = head, "pull_request", _gate.VALIDATION_WORKFLOW_PATH
+        self.created_at, self.status, self.conclusion = "2026-11-01T11:00:00Z", "completed", "success"
+
+
+class FakeWorkflow:
+    def get_runs(self, head_sha, event):
+        return [FakeValidationRun(HEAD)] if head_sha == HEAD else []
+
+
 class FakeRepo:
+    full_name = REPO
+
+    def get_workflow(self, name):
+        assert name == _gate.VALIDATION_WORKFLOW_PATH.rsplit("/", 1)[1]
+        return FakeWorkflow()
+
     def __init__(self, pr, commit, issue, *, owner_login="Blummer92",
                  owner_type="User", default_branch="main"):
         self._pr = pr
@@ -254,9 +289,9 @@ class FakeClient:
 def green_commit():
     return FakeCommit(
         runs=[FakeRun(AGGREGATE, 10, "success",
-                      FakeApp("github-actions", 15368))],
+                      _agg_app())],
         statuses=[FakeStatus(AGGREGATE, 20, "success",
-                             "github-actions[bot]", 41898282)],
+                             *_agg_creator())],
     )
 
 
@@ -402,8 +437,8 @@ def test_prepare_mirrors_live_3752_scope_shape():
 
 def test_latest_status_wins_over_older_failure():
     commit = FakeCommit(statuses=[
-        FakeStatus(AGGREGATE, 5, "failure", "github-actions[bot]", 41898282),
-        FakeStatus(AGGREGATE, 9, "success", "github-actions[bot]", 41898282),
+        FakeStatus(AGGREGATE, 5, "failure", *_agg_creator()),
+        FakeStatus(AGGREGATE, 9, "success", *_agg_creator()),
     ])
     assert prepare(make_client(commit=commit))["status"] == \
         "PENDING_OWNER_PUBLICATION"
@@ -415,7 +450,7 @@ def test_prepare_refuses_check_run_only_aggregate_without_commit_status():
     # status-only aggregate is covered by test_latest_status_wins, and
     # run+status by green_commit.
     commit = FakeCommit(runs=[FakeRun(AGGREGATE, 10, "success",
-                                      FakeApp("github-actions", 15368))])
+                                      _agg_app())])
     with pytest.raises(ValueError, match="commit status"):
         prepare(make_client(commit=commit))
 
@@ -429,7 +464,9 @@ def test_exact_head_review_is_audit_only_not_a_gate():
 def test_prepare_refuses_wrong_publisher_status_and_check_run():
     bad_status = FakeCommit(statuses=[FakeStatus(
         AGGREGATE, 20, "success", "someone-else", 123)])
-    with pytest.raises(ValueError, match="publisher"):
+    # Another source's aggregate is filtered out before selection, so the
+    # trusted aggregate is missing rather than "wrong publisher".
+    with pytest.raises(ValueError, match="required check"):
         prepare(make_client(commit=bad_status))
     bad_run = FakeCommit(runs=[FakeRun(AGGREGATE, 10, "success",
                                        FakeApp("rogue-app", 999))])
@@ -441,14 +478,14 @@ def test_prepare_refuses_missing_failed_and_disagreeing_aggregate():
     with pytest.raises(ValueError, match="required check"):
         prepare(make_client(commit=FakeCommit()))
     failed = FakeCommit(statuses=[FakeStatus(
-        AGGREGATE, 20, "failure", "github-actions[bot]", 41898282)])
+        AGGREGATE, 20, "failure", *_agg_creator())])
     with pytest.raises(ValueError, match="required check"):
         prepare(make_client(commit=failed))
     disagree = FakeCommit(
         runs=[FakeRun(AGGREGATE, 10, "success",
-                      FakeApp("github-actions", 15368))],
+                      _agg_app())],
         statuses=[FakeStatus(AGGREGATE, 20, "failure",
-                             "github-actions[bot]", 41898282)])
+                             *_agg_creator())])
     with pytest.raises(ValueError, match="required check"):
         prepare(make_client(commit=disagree))
 

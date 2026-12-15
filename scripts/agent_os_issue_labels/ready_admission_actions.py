@@ -305,7 +305,15 @@ class PyGithubReadyAdmissionProvider:
         for index, status in enumerate(commit.get_statuses()):
             if index >= _MAX_ITEMS:
                 raise RuntimeError("status evidence incomplete")
-            statuses.append({"id": status.id, "context": status.context, "state": status.state})
+            creator = getattr(status, "creator", None)
+            # The creator is the source the identity contract filters on;
+            # dropping it would make every trusted status invisible.
+            statuses.append({
+                "id": status.id, "context": status.context, "state": status.state,
+                "creator": None if creator is None else {
+                    "login": getattr(creator, "login", None), "id": getattr(creator, "id", None),
+                },
+            })
         focused, aggregate = resolve_validation_evidence(check_runs, statuses)
         return PullRequestReadySnapshot(
             repository=repository, pr_number=pr_number, state=pr.state, draft=bool(pr.draft),
@@ -320,8 +328,10 @@ def resolve_validation_evidence(
     """Map exact-head check runs and commit statuses to ``(focused, aggregate)``.
 
     Aggregate success comes only from the newest
-    ``agent-os/authoritative-aggregate`` commit status, read through the
-    aggregate gate's own ``latest_authoritative_state`` (#2761). A
+    ``agent-os/authoritative-aggregate`` commit status created by the
+    contract's trusted source, read through the aggregate gate's own
+    ``latest_authoritative_state`` (#2761): other sources are filtered out
+    before the newest status is chosen. A
     ``Run aggregate validation`` check run is never success evidence: a
     diagnostic dispatch runs that job without publishing the authoritative
     status (#3587). With no status, a non-success job state (pending, failure,
