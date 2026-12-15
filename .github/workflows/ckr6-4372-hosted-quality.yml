@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   mutation:
-    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.head.repo.full_name == github.repository }}
     name: PR4372 ${{ matrix.lane }} mutmut
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -111,7 +111,7 @@ jobs:
           retention-days: 14
 
   mechanical:
-    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.head.repo.full_name == github.repository }}
     name: PR4372 Desloppify and Ruff
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -269,7 +269,7 @@ jobs:
           retention-days: 14
 
   properties:
-    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.head.repo.full_name == github.repository }}
     name: PR4372 property, fault injection and independent synthetic E2E
     runs-on: ubuntu-latest
     timeout-minutes: 20

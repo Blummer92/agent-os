@@ -8,6 +8,15 @@ from __future__ import annotations
 import copy
 
 import pytest
+
+# Hypothesis is an optional, qualification-only test dependency in this repo.
+# The canonical aggregate does not install it. The exact-head hosted property
+# job does install it and executes all tests in this file.
+pytest.importorskip(
+    "hypothesis",
+    reason="Hypothesis is qualification-only and is exercised by CKR6's hosted property QA job",
+)
+
 from hypothesis import given, settings, strategies as st
 
 from agent_os_execution_service.ckr6_application_observation import _receipt_bodies
