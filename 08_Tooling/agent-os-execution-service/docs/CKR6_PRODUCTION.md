@@ -213,83 +213,53 @@ correlated, admitted issue-start result. Do not set it on an observe/off
 host. Both settings default to false; the repository still does not
 register the user's chosen deployed dispatcher automatically.
 
-## Verified debugging re-entry (source API; no deployed event subscriber)
+## CI debugging: one entry, reused CKR and Scheduler contracts
 
-A protected QA/CI consumer can call
-`TrustedCoderHost.on_ci_run_completed(task_id, pr_number=..., run_id=...)`
-when it detects a **verified failed implementation/repair attempt**. The factory
-accepts an optional `read_verified_failed_attempt` callback returning the
-`VerifiedDebuggingFailure` record from protected QA state. The callback must
-independently establish the failing result, current attempt and task lineage;
-a worker, PR body, model response or comment cannot supply this proof.
+The single public coding-host entry is
+`TrustedCoderHost.on_ci_run_completed(task_id, pr_number=..., run_id=...)`.
+It does not create a retrieval engine, an authorization, an executor, a
+publisher, a separate CI polling service or a new retry queue.
 
-The host requires the original task session, matching trusted assignment and
-hints, and enforce mode. The existing `ModelGateway` then validates the exact
-attempt and current linked PR/head against GitHub, sends the existing
-`failed-repair` request to CKR6, consumes the owner/bot result, re-reads the
-selected Notion guidance and sends it to the model **before** exposing the
-advisory debugging response. The gateway repeats validation before dispatch.
-A missing QA reader, unavailable lesson, changed attempt/head, or stale
-guidance stops before a model call. Invocation IDs are stable per task/attempt
-to avoid retrying a denied invocation within one gateway instance.
+| Stage | Existing code called or reused | Proof it requires |
+|---|---|---|
+| Observe a red CI run | `Ckr6AutonomyService.reconcile`, `_latest_run`, `TrustedCIFailureSource` | Live current PR/head, completed validation run/attempt, failed code-test job |
+| Invoke CKR6 re-entry | `ModelGateway.invoke` / canonical `failed-repair` GitHub bridge | Original task preflight, exact failed attempt, current head, authentic CKR6 result |
+| Select lessons | CKR6 `activate_agent_os_failed_repair` -> `activate_repair_retry_lessons` -> CKR11 `orchestrate_lesson_retrieval` -> CKR2 `select_coding_knowledge` | Independent relevance and bounded Notion read; no second selector |
+| Verify lesson text | Existing `_admitted_prompt`, `selection_from_admitted_result`, `resolve_guidance` and `SelectedLessonRowReader` | Exact lesson identity, revision, source currentness and guidance digest |
+| Launch an approved repair | Existing `_carriage`, `_guided_invoke`, `_execute_bound_task`, `GovernedCodingWorkerTaskAdapter`, `ProtectedClaudeCodingWorkerHost.guided_launcher` | Separate pre-approved Scheduler REPAIR child, original durable claim, verified guidance in the actual native launch |
+| Restart recovery | Existing `ProtectedClaudeCodingWorkerHost.reconcile` | Original held claim token and independently verified worker receipt; never relaunch uncertain work |
+| Publish a verified patch | Existing `ckr6_scoped_publisher.publish_scoped_result` (separate trust domain) | Fresh original prewrite receipt, separate owner publish grant, independent blob verification and atomic Git ref compare-and-swap |
+| Observe post-patch CI | Existing `Ckr6AutonomyService.reconcile`, `_latest_run`, `AssignmentCompletion.after_coding` | New live PR head, completed exact-head validation and independent QA evidence |
 
-This does **not** create GitHub write/merge authority or automatically execute
-the suggested repair. The next repository edit still uses the existing
-`admit_agent_os_failed_repair` and exact-head validation boundaries. It also
-does not install a live QA event subscriber, a production trusted reader, or a
-Claude host runtime. Those remain integration/activation requirements; the
-source cannot demonstrate a live provider without a controlled canary.
+**Do not bridge the publishing boundary by passing the gateway's
+`AdmissionProof` to `publish_scoped_result`.** The publisher deliberately
+requires the existing prewrite owner-selector receipt and a separate current
+publishing grant. Those are not interchangeable. A worker's `pass` means
+its scoped code stage settled; it does not mean GitHub received a commit or
+CI became green. Accordingly the reconciliation status is
+`ci-repair-output-awaiting-publication` until that independent stage runs.
 
-
-
-### Single public runtime entry and protected REPAIR execution
-
-The host exposes `on_ci_run_completed(task_id, pr_number=..., run_id=...)`.
-It calls the existing live run/job verifier, failed-repair CKR6 admission,
-CKR2/CKR11 lesson selection, Notion revision/digest readback, and the gateway.
-`_debug_failed_repair` is internal.
-
-The trusted Coder host must be constructed with a protected
-`trusted_repair_runner`, otherwise this entry refuses before reading CI.
-That runner receives the original current verified failure, the complete
-lesson-enriched prompt, resolved guidance, and exact consumed CKR6 proof.
-`run_verified_ci_repair_stage` is the existing Scheduler-Executor/Claude
-composition: it takes a preexisting approved REPAIR task and owner-provisioned
-Claude host, rechecks current failure, and verifies the guided launch against
-the same lessons. It cannot mint Scheduler tasks, grant a repair, or rerun CI.
-The existing independent QA/validation lifecycle owns retesting and subsequent
-failure-triggered CKR6 re-entry.
-
-The protected installation `/opt/agent-os/ckr6_host_bindings.py` still must
-supply the autonomy `on_verified_ci_failure` callback and repair-runner ports.
-Source code and simulated tests do not prove the deployment or a real Claude
-repair. Keep Draft until a current-head red -> lesson -> Claude REPAIR ->
-retest -> red/green canary has independent evidence.
-
-### Protected installation for the single CI debugging entry point
-
-The owner-installed `load_autonomous_continuation(service)` installs
+The protected host may opt in to `AGENT_OS_CKR6_CONTINUATION=enabled` and
+`AGENT_OS_CKR6_CI_DEBUGGING=enabled` only after its owner-installed
+`load_autonomous_continuation(service)` binds
 `on_verified_ci_failure=bind_ci_debugging_callback(existing_coder_host)`.
-That *same* trusted Coder host must have the original task-start session and
-`trusted_repair_runner=bind_ci_repair_runner(...)`, backed by an independently
-approved Scheduler `coding-worker:repair` stage, a
-`ProtectedClaudeCodingWorkerHost`, and the canonical Notion lesson reader.
-After installation, CI calls only
-`on_ci_run_completed(task_id, pr_number=..., run_id=...)`; internal calls
-reuse existing CKR6, CKR2/CKR11 and Scheduler code.
+That same Coder host needs a `trusted_repair_runner` built using
+`bind_ci_repair_runner(...)`, the existing authorized Scheduler task and
+the canonical lesson reader. Missing bindings refuse rather than silently
+falling back to advisory-only debugging. The protected installation lives
+outside this repository; merging the PR does not activate it.
 
-`AGENT_OS_CKR6_CONTINUATION=enabled` and
-`AGENT_OS_CKR6_CI_DEBUGGING=enabled` are protected-host opt-ins. The CLI
-refuses the requested CI integration when its callback is missing. Neither
-setting creates owner approval, provisioned host credentials, a repair task,
-or a protected worker; defaults remain off. The existing independently
-authorized publication and CI/QA controllers perform code publication,
-validation and red-to-green or red-to-red run observation. Claude Code's
-bounded worker has no shell/test tools; it receives verified failure context
-and lessons for its scoped edit rather than running CI itself.
+**Verified by source, not by production trace:** existing CKR2/CKR11
+retrieval, exact-revision guidance, guarded Scheduler/Claude launch and
+receipt-only recovery are reused. The earlier undefined gateway method
+`_admitted_composition` was replaced with the established
+`_admitted_prompt`; the duplicate Claude repair launcher and duplicate
+guidance carriage were removed. Focused positive/negative tests have been
+added to the existing Scheduler and CKR6 test suites.
 
-**Not proven by source:** a running protected
-`/opt/agent-os/ckr6_host_bindings.py`, real Claude provider delivery,
-real scoped repair, GitHub publication, or CI retest. Require one controlled
-real failure -> CKR6 lesson -> Claude repair -> changed head -> CI result
-canary before marking this PR Ready.
+**Still required before Ready:** confirm current-head test execution,
+install the protected callback, reconcile publisher receipt compatibility
+under the original grant, prove a real Claude provider receipt and scoped
+Git publication, then observe the new head through CI (green and red-to-red
+with bounded retry). No simulated approval or fake publisher success can
+satisfy these steps.
