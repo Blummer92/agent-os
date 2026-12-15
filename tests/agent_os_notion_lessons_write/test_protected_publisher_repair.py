@@ -329,7 +329,11 @@ def test_recovery_deadline_checkpoints_attempted_prefix(monkeypatch, protected):
 
 def test_deadline_exhausted_during_paging_does_not_start_first_event(
         monkeypatch, protected):
-    """A slow broker list cannot cause a new publication to start outside budget."""
+    """Time spent listing counts toward the budget, and a stall is reported.
+
+    The fake clock only moves while the broker lists, so this fails if the
+    deadline is taken after paging instead of before it.
+    """
     log, receipts, payload, transport = protected
     log.stage_learning_once(EVENT, payload)
     visited = []
@@ -338,18 +342,70 @@ def test_deadline_exhausted_during_paging_does_not_start_first_event(
         lambda config, event_key, **ports: visited.append(event_key)
         or "learning-existing-lesson-verified",
     )
-    ticks = iter((0.0, 100.0))
-    monkeypatch.setattr(runtime.time, "monotonic", lambda: next(ticks))
-    assert publish() == "learning-recovery-window-complete"
+    clock = [0.0]
+    real_page = log.staged_learning_page
+
+    def slow_page(*args, **kwargs):
+        clock[0] += runtime._PAGE_BUDGET_SECONDS + 1
+        return real_page(*args, **kwargs)
+
+    monkeypatch.setattr(log, "staged_learning_page", slow_page)
+    monkeypatch.setattr(runtime.time, "monotonic", lambda: clock[0])
+    # Every wake whose listing alone uses the budget is a visible stall,
+    # never a completed window, and never moves the cursor.
+    for _ in range(3):
+        assert publish() == "learning-recovery-budget-exhausted"
     assert visited == []
     assert runtime._read_cursor(os.environ["AGENT_OS_LEARNING_RECEIPTS_DIR"]) == (None, False)
     assert transport.counts() == (0, 0)
 
-    # A subsequent wake must still discover and attempt the intact staged key.
-    monkeypatch.setattr(runtime.time, "monotonic", lambda: 0.0)
+    # A subsequent wake with a fast listing still attempts the intact key.
+    monkeypatch.setattr(log, "staged_learning_page", real_page)
     assert publish() == "learning-recovery-scan-complete"
     assert visited == [EVENT]
     assert transport.counts() == (0, 0)
+
+
+@pytest.mark.parametrize("entry_kind", ["symlink", "dangling_symlink", "directory", "fifo"])
+def test_nonregular_journal_entry_does_not_stall_other_events(
+        monkeypatch, protected, tmp_path, entry_kind):
+    """One damaged journal entry stays unresolved; the other events still run."""
+    log, receipts, payload, transport = protected
+    seen = []
+    real = runtime.consume_protected_event
+
+    def spy(config, event_key, **ports):
+        result = real(config, event_key, **ports)
+        seen.append((event_key, result))
+        return result
+
+    monkeypatch.setattr(runtime, "consume_protected_event", spy)
+    for n in (1, 3):
+        log.stage_learning_once(key(n), payload)
+    damaged = os.path.join(log._dir, "learning-" + key(2).split(":")[1] + ".json")
+    if entry_kind == "symlink":
+        os.symlink(os.path.join(log._dir, "learning-" + key(1).split(":")[1] + ".json"), damaged)
+    elif entry_kind == "dangling_symlink":
+        os.symlink(str(tmp_path / "not-present"), damaged)
+    elif entry_kind == "directory":
+        os.mkdir(damaged)
+    else:
+        os.mkfifo(damaged)
+
+    assert publish() == "learning-publication-unconfirmed"
+    # The damaged entry never reaches either consumer; both intact ones do.
+    assert [k for k, _ in seen] == [key(1), key(3)]
+    assert receipts.read_staged_learning(key(1)) is not None
+    assert receipts.read_staged_learning(key(2)) is None
+    # Visible on every sweep until the journal owner removes it.
+    assert publish() == "learning-publication-unconfirmed"
+    assert [k for k, _ in seen if k == key(2)] == []
+
+    if entry_kind == "directory":
+        os.rmdir(damaged)
+    else:
+        os.unlink(damaged)
+    assert publish() == "learning-recovery-scan-complete"
 
 
 def test_missing_dedicated_reservation_does_not_use_valid_ambient_ci_token(
