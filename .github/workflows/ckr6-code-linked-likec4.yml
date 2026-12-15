@@ -1,0 +1,33 @@
+name: CKR6 Source-Linked LikeC4
+on:
+  pull_request:
+    paths:
+      - '08_Tooling/agent-os-execution-service/src/**'
+      - 'tools/ckr6-linked/**'
+      - '.github/workflows/ckr6-code-linked-likec4.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact PR source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate source-linked AST model
+        run: python3 tools/ckr6-linked/generate.py
+      - name: Validate LikeC4
+        run: npx --yes likec4 validate docs/ckr6-linked
+      - name: Upload exact-head model
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ckr6-code-linked
+          path: |
+            docs/ckr6-linked/model.c4
+            docs/ckr6-linked/symbols.json
+          retention-days: 14
+          if-no-files-found: warn
