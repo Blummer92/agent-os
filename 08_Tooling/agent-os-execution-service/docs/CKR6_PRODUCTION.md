@@ -212,3 +212,30 @@ to stop its work callback and first edit unless the host observed a
 correlated, admitted issue-start result. Do not set it on an observe/off
 host. Both settings default to false; the repository still does not
 register the user's chosen deployed dispatcher automatically.
+
+## Verified debugging re-entry (source API; no deployed event subscriber)
+
+A protected QA/CI consumer can call
+`TrustedCoderHost.debug_failed_repair(task_id, attempt_id=..., prompt_binding=...)`
+when it detects a **verified failed implementation/repair attempt**. The factory
+accepts an optional `read_verified_failed_attempt` callback returning the
+`VerifiedDebuggingFailure` record from protected QA state. The callback must
+independently establish the failing result, current attempt and task lineage;
+a worker, PR body, model response or comment cannot supply this proof.
+
+The host requires the original task session, matching trusted assignment and
+hints, and enforce mode. The existing `ModelGateway` then validates the exact
+attempt and current linked PR/head against GitHub, sends the existing
+`failed-repair` request to CKR6, consumes the owner/bot result, re-reads the
+selected Notion guidance and sends it to the model **before** exposing the
+advisory debugging response. The gateway repeats validation before dispatch.
+A missing QA reader, unavailable lesson, changed attempt/head, or stale
+guidance stops before a model call. Invocation IDs are stable per task/attempt
+to avoid retrying a denied invocation within one gateway instance.
+
+This does **not** create GitHub write/merge authority or automatically execute
+the suggested repair. The next repository edit still uses the existing
+`admit_agent_os_failed_repair` and exact-head validation boundaries. It also
+does not install a live QA event subscriber, a production trusted reader, or a
+Claude host runtime. Those remain integration/activation requirements; the
+source cannot demonstrate a live provider without a controlled canary.

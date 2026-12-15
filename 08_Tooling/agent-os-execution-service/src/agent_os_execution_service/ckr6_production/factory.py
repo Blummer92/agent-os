@@ -37,6 +37,7 @@ from .config import (
     PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, _is_private_directory,
     _open_trusted_regular, load_config,
 )
+from .debugging import VerifiedDebuggingFailure, verify_debugging_failure
 from .github_transport import GitHubRestTransport, env_token_source
 from .http import HttpClient, UrllibHttpClient
 from .journal import FileTaskRequestJournal
@@ -58,6 +59,7 @@ class ProductionCkr6Service:
     wait: Callable[[float], None]
     _flush_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     existing_lesson_catalogue: BoundedExistingLessonCatalogue | None = None
+    read_verified_failed_attempt: Callable[[str], VerifiedDebuggingFailure | None] | None = None
 
     def host(self, *, read_verified_learning_outcome=None, publish_learning_event=None,
              read_existing_lessons=None, read_verified_learning_head=None, **kwargs: Any):
@@ -178,6 +180,7 @@ def build_production_ckr6_service(
     env: Mapping[str, str] | None = None, *,
     github_http: HttpClient | None = None,
     notion_adapter: NotionReadOnlyAdapter | None = None,
+    read_verified_failed_attempt: Callable[[str], VerifiedDebuggingFailure | None] | None = None,
     clock: Callable[[], datetime] | None = None,
     sleep: Callable[[float], None] | None = None,
     monotonic: Callable[[], float] | None = None,
@@ -195,6 +198,8 @@ def build_production_ckr6_service(
     wait = wait or time.sleep
     if notion_adapter is not None and type(notion_adapter) is not NotionReadOnlyAdapter:
         raise ConfigError("notion-adapter-not-canonical")
+    if read_verified_failed_attempt is not None and not callable(read_verified_failed_attempt):
+        raise ConfigError("verified-failed-attempt-reader-invalid")
 
     metrics = Metrics()
     audit = AuditLog(config.audit_log_path) if config.enabled else None
@@ -203,6 +208,7 @@ def build_production_ckr6_service(
     service = ProductionCkr6Service(config=config, mode=mode, observer=observer, metrics=metrics, transport=None,
                                     lesson_reader=None, gateway=None, clock=clock, sleep=sleep,
                                     monotonic=monotonic, wait=wait)
+    service.read_verified_failed_attempt = read_verified_failed_attempt
     if not config.enabled:
         return service  # OFF: no credentials required, no I/O objects constructed
 
@@ -233,6 +239,8 @@ def build_production_ckr6_service(
     service.gateway = ModelGateway(
         service.transport, _provider_backend(config, env), config=gateway_config, clock=clock, sleep=sleep,
         guidance_read_rows=service.lesson_reader, guidance_host_instructions=config.host_instructions,
+        verify_failed_attempt=lambda request: verify_debugging_failure(
+            request, service.read_verified_failed_attempt, service.transport.read_pull),
         mode_gate=mode.enforcing, observer=observe_gateway,
         allow_verified_nonmaterial_issue_start=config.allow_verified_nonmaterial_issue_start)
     return service

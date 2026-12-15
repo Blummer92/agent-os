@@ -43,6 +43,7 @@ from ..ckr6_mutation_gate import (
     _linked_issue_from_pr_body, _parse_github_ts, _target_pr_numbers, _trusted_boundary_requests,
 )
 from ..ckr6_task_start import TaskStartObservation, observe_task_start
+from .debugging import VerifiedDebuggingFailure, invocation_for_failure
 from .config import Ckr6Mode
 from .github_transport import GitHubTransportError, PullRequestBinding, bind_live_pull_request
 from .http import HttpTransportError
@@ -575,6 +576,57 @@ class TrustedCoderHost:
         return self._record_learning(
             metadata, expected_outcome=expected_outcome, trusted_no_match=trusted_no_match,
             trusted_head_proof=trusted_head_proof)
+
+    def debug_failed_repair(
+        self, task_id: str, *, attempt_id: str, prompt_binding: str,
+    ):
+        """Trusted QA/CI failure -> CKR6 retry retrieval -> verified model guidance.
+
+        Only the protected reader supplies failed-attempt facts. The gateway
+        independently rereads that record and the live PR/head before posting
+        the CKR6 request and again before model dispatch. The returned model
+        output is advisory, never a repository mutation or retry permission.
+        """
+        session = self._session(task_id)
+        self._require_preflight(session)
+        service = self._service
+        if service.gateway is None or service.mode.current() is not Ckr6Mode.ENFORCE:
+            raise WorkerRefused("ckr6-not-enforcing")
+        if type(attempt_id) is not str or not attempt_id.strip():
+            raise WorkerRefused("failed-attempt-id-invalid")
+        if type(prompt_binding) is not str or not prompt_binding.strip():
+            raise WorkerRefused("debug-prompt-unbound")
+        reader = service.read_verified_failed_attempt
+        if reader is None:
+            raise WorkerRefused("verified-failed-attempt-reader-missing")
+        try:
+            failure = reader(attempt_id)
+            if type(failure) is not VerifiedDebuggingFailure:
+                raise ValueError
+            failure.validate()
+            meta = session.metadata
+            if (
+                failure.task_id != task_id
+                or failure.attempt_id != attempt_id
+                or failure.repository != meta.repository
+                or (failure.issue_number,) != meta.linked_issue_numbers
+                or failure.task_reference != meta.task_reference
+                or dict(failure.hints) != dict(meta.hints)
+            ):
+                raise ValueError
+            request = invocation_for_failure(failure, prompt_binding)
+        except Exception:
+            raise WorkerRefused("failed-attempt-record-not-verified") from None
+        # No direct model/backend call: the canonical gateway independently
+        # admits, consumes, rereads and injects the selected lesson text.
+        outcome = service.gateway.invoke(request, require_guidance=True)
+        with self._lock:
+            self.events.append((
+                "debug-guidance-admitted" if outcome.admitted else "debug-guidance-blocked",
+                task_id,
+            ))
+        self._queue_metrics()
+        return outcome
 
     def _queue_metrics(self) -> None:
         service = self._service
