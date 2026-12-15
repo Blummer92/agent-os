@@ -55,6 +55,7 @@ def _binding(receipt: object) -> dict:
             or receipt.get("observed_head_sha") != sha
             or type(receipt.get("observed_base_sha")) is not str
             or len(receipt["observed_base_sha"]) != 40
+            or any(c not in "0123456789abcdef" for c in receipt["observed_base_sha"])
             or not isinstance(receipt.get("authorization_id"), str)
             or not isinstance(receipt.get("authorization_revision"), str)
             or not isinstance(receipt.get("authorization_expires_at"), str)

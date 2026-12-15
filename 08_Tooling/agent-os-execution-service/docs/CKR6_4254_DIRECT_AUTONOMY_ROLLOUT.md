@@ -1,11 +1,15 @@
 # CKR6 issue #4254 — direct autonomy under one owner authorization
 
-**Status (2026-12-11): Draft PR #4306 provides source-only completion and
-terminal reconciliation; protected hosted acceptance and deployment remain
-unverified.** The keyless mutation gate and authoritative Validation Gate are
-not yet connected to protected completion. This PR does not change workflow
-permissions, workflow definitions, rulesets, credentials, or merge/closure
-authority.
+**Status (2026-12-14): PR #4306 merged on 2026-12-11 (merge commit
+`73472f40`) and provides source-only completion and terminal reconciliation;
+protected hosted acceptance and deployment remain unverified.** The keyless
+mutation gate and authoritative Validation Gate are not yet connected to
+protected completion. #4306 changed no workflow permissions, rulesets,
+credentials, or merge/closure authority. It did change the
+`.github/workflows/agent-os-ckr6-mutation-gate.yml` definition: the full-suite
+baseline comparison now uses the exact PR base instead of a pinned historical
+commit and runs the comparator's own tests. That workflow change still awaits
+owner authorization under #4254.
 
 ## Responsibility owners (one each)
 

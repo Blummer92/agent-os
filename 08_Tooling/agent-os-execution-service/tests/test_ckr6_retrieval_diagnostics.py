@@ -216,7 +216,8 @@ def test_trusted_result_schema_and_default_behavior_unchanged(monkeypatch):
 
 @pytest.mark.parametrize(("scenario", "expected_code", "expected_reads"), [
     ("row-bound", "row-bound-exceeded", 1),
-    ("page-bound", "page-bound-exceeded", orch.SNAPSHOT_MAX_PAGES),
+    # Pinned literal: a change to the snapshot page budget must update this test.
+    ("page-bound", "page-bound-exceeded", 32),
     ("missing-cursor", "missing-cursor", 1),
     ("repeated-cursor", "repeated-cursor", 2),
     ("malformed-page", "malformed-page", 1),
@@ -641,7 +642,8 @@ def test_4011_two_terminal_page_shapes_are_finite_and_fail_closed(
     result, sink = _run(monkeypatch, reader)
     _assert_fail_closed(result)
     assert sink[0]["incomplete_reason_code"] == "row-bound-exceeded"
-    assert len(calls) == (orch.SNAPSHOT_MAX_PAGES if has_more else 1)
+    assert orch.SNAPSHOT_MAX_PAGES == 32
+    assert len(calls) == (32 if has_more else 1)
     assert all(query["page_size"] == 100 for query in calls)
     assert sink[0]["terminal_page_row_count_bucket"] == row_bucket
     assert sink[0]["terminal_page_has_more"] == more_bucket

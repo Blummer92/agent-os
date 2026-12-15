@@ -468,6 +468,25 @@ def test_governed_executor_refuses_mutated_receipt_before_human_card(field, valu
     assert calls == []
 
 
+@pytest.mark.parametrize("base_sha", ["g" * 40, "A" * 40, " " * 40])
+def test_governed_executor_rejects_non_hex_observed_base_sha(base_sha):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    # Pins the refusal of a malformed base even when the current evaluation
+    # reports the same value. The receipt binding already refuses it; the
+    # executor's own hex check is defence in depth.
+    old = {**_run(), "observed_base_sha": base_sha}
+    calls = []
+    with pytest.raises(GovernedMergeBlocked, match="merge-executor-binding-invalid"):
+        execute_governed_merge(
+            old, evaluate_current=lambda: dict(old),
+            request_human_approval=lambda binding: calls.append(binding) or True,
+            native_merge=lambda **kw: calls.append(kw),
+        )
+    assert calls == []
+
+
 def test_governed_executor_rechecks_head_and_scope_after_human_approval():
     from scripts.agent_os_issue_acceptance.governed_merge_executor import (
         GovernedMergeBlocked, execute_governed_merge,
