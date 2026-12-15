@@ -196,3 +196,17 @@ def test_red_new_head_without_ckr6_proof_defers_to_existing_producer(monkeypatch
     # Returning None allows _reconcile_target to run the *existing*
     # reconcile_known_assignments + advance() producer path.
     assert service._maybe_debug_failed_ci(meta(), PR) is None
+    from agent_os_execution_service.ckr6_production import autonomous_service as autonomy
+    events = []
+    service.assignment = lambda *_: meta()
+    service._completion = None
+    service._dispatcher = object()
+    monkeypatch.setattr(autonomy, "reconcile_known_assignments",
+                        lambda **kwargs: events.append("existing-head-reconcile"))
+    service.advance = lambda pr, *, now: (
+        events.append("existing-producer-advance")
+        or autonomy.ReconcileOutcome(pr, "producer-dispatched", HEAD_A)
+    )
+    result = service._reconcile_target("Blummer92/agent-os", PR, 12345)
+    assert result.state == "producer-dispatched"
+    assert events == ["existing-head-reconcile", "existing-producer-advance"]
