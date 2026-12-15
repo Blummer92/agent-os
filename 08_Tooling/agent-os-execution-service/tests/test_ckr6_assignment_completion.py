@@ -348,3 +348,37 @@ def test_terminal_rechecks_worker_attribution_before_audit(ctx, change):
     step = ctx.completion.terminal(ASSIGNMENT, _merged())
     assert step.state == "merged-coding-unattributed"
     assert step.terminal is None and ctx.audit == []
+
+
+# Captured at import, before the ``ctx`` fixture replaces it with a stub.
+from agent_os_execution_service.ckr6_scheduler_dispatch import (  # noqa: E402
+    require_completed_coding_task as _real_require_completed_coding_task,
+)
+
+
+@pytest.mark.parametrize("task_owner, continues", [("system", True), ("other-owner", False)])
+def test_after_coding_uses_the_real_owner_check(ctx, monkeypatch, task_owner, continues):
+    """The autonomous route must not continue a task owned by another Scheduler claim."""
+    from workflow_scheduler.models import TaskMode, TaskStatus
+    from agent_os_execution_service import ckr6_scheduler_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, "require_completed_coding_task",
+                        _real_require_completed_coding_task)
+    monkeypatch.setattr(dispatch, "require_protected_scheduler_store", lambda _repo: None)
+    task = SimpleNamespace(
+        id=CLAIM["task_id"], workflow_id=CLAIM["workflow_id"], owner=task_owner,
+        idempotency_key=CLAIM["request_id"], action="coding-worker:implement",
+        mode=TaskMode.PRODUCTION, production_ready=True, status=TaskStatus.COMPLETED,
+        lease_lock=None, payload={"coding_worker_request_id": CLAIM["request_id"],
+                                  "result": ctx.task.payload["result"]})
+    ctx.completion._repository = SimpleNamespace(
+        get_task=lambda tid: task if tid == CLAIM["task_id"] else None)
+    consulted = []
+    ctx.completion._read_qa = lambda t: consulted.append(t) or ctx.qa
+    step = ctx.completion.after_coding(ASSIGNMENT, _proof())
+    if continues:
+        assert step.state == "awaiting-governed-merge"
+        assert consulted
+    else:
+        assert step is None
+        assert consulted == []
