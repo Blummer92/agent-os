@@ -14,7 +14,7 @@ closure stay in the session lifecycle with their own authorization and taps.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import re
@@ -119,7 +119,10 @@ class AssignmentCompletion:
             raise ValueError("ckr6-completion-bindings-invalid")
         self._repository = scheduler_repository
         self._claim = dict(scheduler_claim)
-        self._metadata = task_metadata
+        # The Scheduler task ID identifies the durable coding claim. Independent
+        # QA and the learning journal use the original owner assignment ID.
+        self._metadata = replace(task_metadata, task_id=scheduler_claim["assignment_id"])
+        self._metadata.validate()
         self._host = trusted_coder_host
         self._read_qa = read_verified_qa
         self._transport = transport
@@ -128,7 +131,8 @@ class AssignmentCompletion:
     # ------------------------------------------------------------------ shared
     def _owns(self, assignment: Any) -> bool:
         claim = self._claim
-        return (getattr(assignment, "repository", None) == claim["repository"]
+        return (getattr(assignment, "task_id", None) == claim["assignment_id"]
+                and getattr(assignment, "repository", None) == claim["repository"]
                 and getattr(assignment, "pr_number", None) == claim["pr_number"]
                 and getattr(assignment, "linked_issue_numbers", None) == (claim["issue_number"],))
 
@@ -142,7 +146,7 @@ class AssignmentCompletion:
 
     def _verified_qa(self, head: str) -> tuple[str | None, VerifiedEngineeringOutcome | None]:
         status, outcome = verify_task_qa_outcome(
-            self._metadata, task_id=self._claim["task_id"], pr=self._claim["pr_number"],
+            self._metadata, task_id=self._claim["assignment_id"], pr=self._claim["pr_number"],
             head=head, read_verified_qa=self._read_qa, read_current_pr_head=self._head)
         return status, outcome
 

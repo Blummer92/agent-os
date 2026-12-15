@@ -1871,7 +1871,7 @@ def _completion_world(world, tmp_path, *, result_sha=B, verdict="pass"):
 
     def publish_qa():
         qa["outcome"] = VerifiedEngineeringOutcome(
-            assignment_id=claim["task_id"], repository=REPO, issue_number=ISSUE,
+            assignment_id=claim["assignment_id"], repository=REPO, issue_number=ISSUE,
             pr_number=PR, head_sha=B, event_id="independent-qa-1",
             candidate={"evidence_refs": [f"https://github.com/{REPO}/pull/{PR}/commits/{B}"]},
             qa_verdict=verdict, qa_evidence_id="qa-run:456.1:789")
