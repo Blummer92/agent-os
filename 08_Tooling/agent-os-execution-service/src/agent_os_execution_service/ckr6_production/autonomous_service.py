@@ -294,6 +294,15 @@ class Ckr6AutonomyService:
         """Each PR is isolated: one broken assignment never blocks another."""
         try:
             metadata = self.assignment(repository, pr)
+            # A verified red CI result must be offered to the *existing*
+            # repair path before the completed-coding QA projection can
+            # return repair-task-approval-required. The callback itself
+            # independently verifies the exact failing attempt and current
+            # approved Scheduler REPAIR claim.
+            if self._on_verified_ci_failure is not None:
+                diagnosed = self._maybe_debug_failed_ci(metadata, pr)
+                if diagnosed is not None:
+                    return diagnosed
             if self._completion is not None:
                 terminal = self._terminal_step(metadata, pr)
                 if terminal is not None:
@@ -307,10 +316,6 @@ class Ckr6AutonomyService:
                     or ReconcileOutcome(pr, "blocked", None, _reason(exc)))
         except Exception:
             return ReconcileOutcome(pr, "retry-pending", None, "ckr6-autonomy-reconcile-unavailable")
-        if self._on_verified_ci_failure is not None:
-            diagnosed = self._maybe_debug_failed_ci(metadata, pr)
-            if diagnosed is not None:
-                return diagnosed
         return self.advance(pr, now=now)
 
     def _maybe_debug_failed_ci(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
