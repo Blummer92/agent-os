@@ -177,7 +177,9 @@ def evaluate_ready_admission(transport: object, *, repository: str,
             requested_changes=snap.requested_changes,
             blocking_unresolved=snap.blocking_unresolved,
             # The ingress already admitted only the allowed owner actor's exact fixed
-            # comment; that comment is the explicit Ready request bound to this PR/head/body.
+            # comment (at most one known agent attribution footer stripped, #3690);
+            # that comment is the explicit Ready request bound to this PR/head/body.
+            # The footer is attribution only and adds no authority.
             ready_for_review_authority_supplied=True,
             pr_title=snap.title,
             pr_body=snap.body,
