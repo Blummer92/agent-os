@@ -1,0 +1,124 @@
+"""Trust and runtime ordering checks for validation->CKR6 debugging re-entry."""
+from __future__ import annotations
+
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service.ckr6_production.ci_failure_source import TrustedCIFailureSource
+from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata, WorkerRefused
+from test_ckr6_trusted_host import HEAD_A, HEAD_B, PR, TASK_REF, meta
+
+
+class RunTransport:
+    def __init__(self):
+        self.sha = HEAD_A
+        self.job_result = "failure"
+        self.workflow_result = "failure"
+        self.run_attempt = 1
+        self.reads = []
+
+    def read_pull(self, pr):
+        self.reads.append("pull")
+        return dict(
+            number=pr, state="open", body="Part of #4026",
+            head={"repo": {"full_name": "Blummer92/agent-os"}, "ref": "topic", "sha": self.sha},
+            base={"repo": {"full_name": "Blummer92/agent-os"}, "ref": "main", "sha": "c" * 40},
+        )
+
+    def read_workflow_run(self, run_id):
+        self.reads.append("run")
+        return dict(
+            id=int(run_id), path=".github/workflows/agent-os-validation.yml",
+            event="pull_request", head_sha=HEAD_A,
+            run_attempt=self.run_attempt, status="completed",
+            conclusion=self.workflow_result, pull_requests=[{"number": PR}],
+        )
+
+    def list_run_jobs(self, run_id):
+        self.reads.append("jobs")
+        return [
+            {"name": "Run validation plan", "conclusion": self.job_result},
+            {"name": "CKR6 mutation boundary gate", "conclusion": "failure"},
+        ]
+
+
+def test_ci_failure_is_verified_before_diagnostic_hypothesis():
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    failure = source.register(meta(), PR, "9001")
+    assert failure is not None
+    assert failure.attempt_id == "ci-9001-attempt-1"
+    assert failure.repair_context == "ci-diagnosis"
+    assert "Run validation plan" in failure.result_summary
+    assert transport.reads == ["pull", "run", "jobs"]
+    assert source.read_verified_failed_attempt(failure.attempt_id) == failure
+    assert transport.reads == ["pull", "run", "jobs", "pull", "run", "jobs"]
+
+
+@pytest.mark.parametrize("mutation", [
+    {"job_result": "success"},
+    {"job_result": "cancelled"},
+    {"workflow_result": "success"},
+    {"sha": HEAD_B},
+])
+def test_noncode_or_stale_ci_evidence_is_not_a_repair_attempt(mutation):
+    transport = RunTransport()
+    for key, value in mutation.items():
+        setattr(transport, key, value)
+    source = TrustedCIFailureSource(transport)
+    assert source.register(meta(), PR, "9001") is None
+
+
+def test_changing_run_attempt_revokes_prior_failure():
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    event = source.register(meta(), PR, "9001")
+    assert event is not None
+    transport.run_attempt += 1
+    assert source.read_verified_failed_attempt(event.attempt_id) is None
+    newer = source.register(meta(), PR, "9001")
+    assert newer.attempt_id != event.attempt_id
+
+
+def test_current_head_change_revokes_failure_before_guidance():
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    event = source.register(meta(), PR, "9001")
+    transport.sha = HEAD_B
+    assert source.read_verified_failed_attempt(event.attempt_id) is None
+
+
+def test_missing_run_or_not_registered_does_not_expose_claim():
+    source = TrustedCIFailureSource(RunTransport())
+    assert source.read_verified_failed_attempt("ci-9001-attempt-1") is None
+    for value in ("", "0", "hi", "../9001"):
+        with pytest.raises(ValueError, match="ci-run-identity-invalid"):
+            source.register(meta(), PR, value)
+
+
+def test_duplicate_registration_is_same_attempt_not_new_repair():
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    first = source.register(meta(), PR, "9001")
+    assert source.register(meta(), PR, "9001") is first or source.register(meta(), PR, "9001") == first
+
+
+def test_host_ci_wake_routes_lesson_check_before_detailed_debug(tmp_path, monkeypatch):
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import publish_pr_head
+
+    with production(tmp_path) as (service, sim, provider, clock, *_):
+        host = service.host()
+        host.start_task(meta())
+        publish_pr_head(sim, clock, HEAD_A)
+        event = SimpleNamespace(attempt_id="ci-9001-attempt-1")
+        called = []
+        monkeypatch.setattr(service.ci_failure_source, "register", lambda *a, **k: (called.append("read-ci") or event))
+        monkeypatch.setattr(host, "debug_failed_repair", lambda *a, **k: (called.append("ckr6") or "checked"))
+        assert host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001") == "checked"
+        assert called == ["read-ci", "ckr6"]
+        monkeypatch.setattr(service.ci_failure_source, "register", lambda *a, **k: None)
+        assert host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001") is None
+        assert provider.prompts == []
