@@ -196,6 +196,69 @@ jobs:
               out.write("\nThe 0-point subjective placeholders are NOT measured quality failures. "
                         "Investigate adverse deltas; do not inflate scores by suppressing findings.\n")
           PY
+      - name: Audit CKR6 changed-module dependency graph
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import ast
+          import importlib.util
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["SERVICE"]) / "src"
+          names = (
+              "ckr6_application_review",
+              "ckr6_application_observation",
+              "ckr6_delivery_canary",
+              "ckr6_model_gateway.gateway",
+              "ckr6_model_gateway.provider",
+              "ckr6_production.observability",
+          )
+          package = "agent_os_execution_service"
+          modules = {package + "." + name: root / package.replace(".", "/") /
+                     (name.replace(".", "/") + ".py") for name in names}
+          edges = {}
+          largest = {}
+          for module, path in modules.items():
+              tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+              deps = set()
+              functions = []
+              for node in ast.walk(tree):
+                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                      functions.append((node.end_lineno - node.lineno + 1, node.name))
+                  if isinstance(node, ast.ImportFrom) and node.level:
+                      target = importlib.util.resolve_name("." * node.level + (node.module or ""),
+                                                           module.rpartition(".")[0])
+                      for candidate in (target, *(target + "." + a.name for a in node.names)):
+                          if candidate in modules:
+                              deps.add(candidate)
+              edges[module] = sorted(deps)
+              largest[module] = max(functions, default=(0, "-"))
+          finished, active = set(), set()
+          def visit(node):
+              if node in active:
+                  raise SystemExit("CKR6 changed-module import cycle: " + node)
+              if node in finished:
+                  return
+              active.add(node)
+              for child in edges[node]:
+                  visit(child)
+              active.remove(node)
+              finished.add(node)
+          for name in modules:
+              visit(name)
+          report = {"head": os.environ["EXPECTED_HEAD"], "dependencies": edges,
+                    "longest_functions": largest, "cycles_found": 0,
+                    "scope": "six touched production modules; dynamic/runtime imports are not exhaustively assessed"}
+          out = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4372-quality" / "architecture.json"
+          out.write_text(json.dumps(report, indent=2, sort_keys=True))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as f:
+              f.write("\n### Changed-module architecture audit\n\n")
+              f.write(f"Static dependency cycles: 0 among {len(modules)} changed production modules.\n\n")
+              f.write("Large functions and runtime composition still require manual review; "
+                      "this check does not prove production delivery or absence of all dependencies.\n")
+          PY
       - name: Upload advisory quality evidence
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

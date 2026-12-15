@@ -131,6 +131,10 @@ def review_lesson_application(
         lookup (request naming the exact head); a receipt for another result,
         lesson, revision or task never binds.
         """
+        # Only plain, bounded receipt maps can be trusted here; a missing
+        # lesson or malformed receipt is invalid without probing custom mappings.
+        if type(receipt_comments) is not dict:
+            return None
         pull_url = f"https://github.com/{subject.repository}/pull/{subject.pr_number}"
         try:
             receipt = parse_receipt_comment(receipt_comments[item.lesson_id])
@@ -153,7 +157,7 @@ def review_lesson_application(
         rows = []
         for item in selected:
             present = type(receipt_comments) is dict and item.lesson_id in receipt_comments
-            receipt = bound_receipt(item) if present else None
+            receipt = bound_receipt(item)
             if receipt is None:
                 review, disposition, code = ("receipt-invalid" if present else "absent"), "none", None
             else:

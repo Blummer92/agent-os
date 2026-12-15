@@ -148,6 +148,11 @@ def test_non_trace_input_is_invalid_never_a_state(value):
 
 def test_trace_without_guidance_events_is_not_checked_even_with_a_failed_call():
     assert gateway_delivery_state([]) == {"state": "not-checked"}
+    # An explicit receiving-boundary event without composition is not an
+    # unguided model call; it is contradictory evidence and must fail closed.
+    assert gateway_delivery_state([
+        {"event": "provider-guidance-unverified", "reason": "provider-request-id-missing"},
+    ]) == {"state": "invalid-trace"}
     assert gateway_delivery_state([{"event": "model-call-started"}, {"event": "model-call-failed",
                                                                      "exception_type": "RuntimeError"}]) == {
         "state": "not-checked"}
