@@ -287,12 +287,13 @@ def test_card_data_is_standard_base64_of_the_canonical_receipt_and_projection():
             + bridge._CARD_PAYLOAD_SUFFIX) in text
 
 
-@pytest.mark.parametrize("projection, v5, v6", [
-    (v4_projection(), True, False),            # claims source evidence the projection lacks
-    (v4_projection(), False, True),
-    (seal(v6_projection()), False, False),     # carries source evidence the card does not claim
+@pytest.mark.parametrize("kind, v5, v6", [
+    ("v4", True, False),            # claims source evidence the projection lacks
+    ("v4", False, True),
+    ("sealed", False, False),       # carries source evidence the card does not claim
 ])
-def test_card_version_must_match_its_evidence(projection, v5, v6):
+def test_card_version_must_agree_with_its_evidence(kind, v5, v6):
+    projection = v4_projection() if kind == "v4" else seal(v6_projection())
     with pytest.raises(ValueError, match=r"^CKR6 card version does not match its evidence$"):
         body(projection, v5=v5, v6=v6)
 
