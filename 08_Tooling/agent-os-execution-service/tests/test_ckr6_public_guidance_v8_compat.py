@@ -262,3 +262,68 @@ def test_v9_exact_head_card_states_selection_timing_and_binds_it():
                      card.replace(bridge._CARD_PUBLIC_GUIDANCE_PREFIX, bridge._CARD_V10_PREFIX, 1)):
         with pytest.raises(ValueError):
             bridge.parse_ckr6_result_comment(tampered)
+
+
+def test_v9_postback_rechecks_exact_approved_digest_after_protected_projection():
+    result, sealed, _ = _approved_v9_card()
+    digest = result["selected_lessons"][0]["guidance_sha256"]
+    bridge._require_public_guidance_postback_approval(sealed, result, digest)
+    bridge._require_public_guidance_postback_approval(sealed, result, f"  {digest}  ")
+    for invalid in ("", "f" * 64, digest.upper(), digest + " malformed"):
+        with pytest.raises(ValueError, match="not approved at postback"):
+            bridge._require_public_guidance_postback_approval(sealed, result, invalid)
+
+
+def test_postback_approval_defaults_off_but_preserves_legacy_no_guidance():
+    result, sealed, _ = _approved_v9_card()
+    legacy = deepcopy(sealed)
+    del legacy["public_guidance"]
+    bridge._require_public_guidance_postback_approval(legacy, result, "")
+    with pytest.raises(ValueError, match="not approved at postback"):
+        bridge._require_public_guidance_postback_approval(sealed, result, "")
+
+
+def test_public_guidance_approval_byte_budget_includes_exact_limit():
+    digest = "a" * 64
+    allowed = " " * (4096 - len(digest)) + digest
+    oversized = " " + allowed
+    assert len(allowed) == 4096
+    assert len(oversized) == 4097
+    assert evidence.public_guidance_approvals(allowed) == frozenset({digest})
+    assert evidence.public_guidance_approvals(oversized) == frozenset()
+
+
+def test_four_verified_lessons_allowed_but_fifth_refused():
+    result, fields = _result_and_guidance()
+    ids = ("LL-15", "LL-16", "LL-17", "LL-18")
+    rev = REVISION
+    originals = list(result["selected_lessons"])
+    base = dict(originals[0])
+    entries = [
+        {**base, "lesson_id": lesson,
+         "source_revision": rev,
+         "guidance_sha256": guidance_digest(lesson, rev, **fields)}
+        for lesson in ids
+    ]
+    result = {**result, "selected_lesson_ids": list(ids), "selected_lessons": entries}
+    projection = {
+        "public_guidance": {lesson: dict(fields) for lesson in ids},
+        "readback": {lesson: "verified" for lesson in ids},
+    }
+    evidence._validate_public_guidance(projection, result)
+    fifth = "LL-19"
+    result["selected_lesson_ids"].append(fifth)
+    result["selected_lessons"].append({
+        **base, "lesson_id": fifth, "source_revision": rev,
+        "guidance_sha256": guidance_digest(fifth, rev, **fields),
+    })
+    projection["public_guidance"][fifth] = dict(fields)
+    projection["readback"][fifth] = "verified"
+    with pytest.raises(ValueError, match="CKR6 public guidance is invalid"):
+        evidence._validate_public_guidance(projection, result)
+
+
+@pytest.mark.parametrize("invalid_token", [None, 1, False, True, b"secret", object()])
+def test_v9_source_verification_denies_nonstring_tokens_without_exception(invalid_token):
+    result, projection, _ = _approved_v9_card()
+    assert evidence.verify_source_projection(projection, result, invalid_token) is False
