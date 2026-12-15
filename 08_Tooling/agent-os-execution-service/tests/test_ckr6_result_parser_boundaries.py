@@ -64,9 +64,11 @@ def with_line(body: str, index: int, line: str) -> str:
 
 
 def swap_version(body: str, new: str) -> str:
-    """Change only the data-line marker version; every card prefix has the same length."""
-    assert len(new) == 2 and "card-data:v" in body
-    return re.sub(r"card-data:v\d ", f"card-data:{new} ", body, count=1)
+    """Change only the data-line marker version (any digit width)."""
+    assert re.fullmatch(r"v\d+", new) and "card-data:v" in body
+    swapped = re.sub(r"card-data:v\d+ ", f"card-data:{new} ", body, count=1)
+    assert swapped != body or f"card-data:{new} " in body
+    return swapped
 
 
 def reject(body, message, *, cause=None, error=ValueError):
