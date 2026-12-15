@@ -719,8 +719,7 @@ def run_verified_ci_repair_stage(
     from .coding_worker_contract import CodingWorkerOperation
     from .coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
     from .ckr6_production.debugging import VerifiedDebuggingFailure
-    from .ckr6_model_gateway.contract import AdmissionProof, sha256_text
-    from .ckr_guidance_delivery import ResolvedGuidance
+    from .ckr6_model_gateway.contract import AdmissionProof
     from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
     from workflow_scheduler.models import TaskStatus
 
