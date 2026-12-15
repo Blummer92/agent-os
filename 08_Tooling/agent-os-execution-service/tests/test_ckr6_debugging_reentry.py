@@ -35,7 +35,7 @@ def test_verified_debugging_reentry_delivers_reused_guidance_to_provider(tmp_pat
         host = service.host()
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
-        outcome = host.debug_failed_repair(
+        outcome = host._debug_failed_repair(
             "task-1", attempt_id=event.attempt_id,
             prompt_binding="Reproduce the red test, then diagnose the fixture ordering bug.",
         )
@@ -47,7 +47,7 @@ def test_verified_debugging_reentry_delivers_reused_guidance_to_provider(tmp_pat
         assert event.result_summary in provider.prompts[0]
         assert "Reproduce the red test" in provider.prompts[0]
         assert host.events[-1] == ("debug-guidance-admitted", "task-1")
-        again = host.debug_failed_repair(
+        again = host._debug_failed_repair(
             "task-1", attempt_id=event.attempt_id,
             prompt_binding="Reproduce the red test, then diagnose the fixture ordering bug.",
         )
@@ -68,7 +68,7 @@ def test_untrusted_or_misbound_failure_is_refused_before_ckr6_post(tmp_path, rep
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
         with pytest.raises(WorkerRefused, match="failed-attempt-record-not-verified"):
-            host.debug_failed_repair("task-1", attempt_id="ci-red-a", prompt_binding="Debug this.")
+            host._debug_failed_repair("task-1", attempt_id="ci-red-a", prompt_binding="Debug this.")
         assert sim.posts == 1 and provider.prompts == []
 
 
@@ -80,7 +80,7 @@ def test_missing_protected_failure_reader_never_posts_or_calls_model(tmp_path):
         host = service.host()
         host.start_task(meta())
         with pytest.raises(WorkerRefused, match="verified-failed-attempt-reader-missing"):
-            host.debug_failed_repair("task-1", attempt_id="ci-red-a", prompt_binding="Debug this.")
+            host._debug_failed_repair("task-1", attempt_id="ci-red-a", prompt_binding="Debug this.")
         assert sim.posts == 1 and provider.prompts == []
 
 
@@ -92,7 +92,7 @@ def test_stale_pr_head_is_blocked_at_gateway_before_debug_request(tmp_path):
         host = service.host()
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_B)
-        out = host.debug_failed_repair("task-1", attempt_id=event.attempt_id, prompt_binding="Debug.")
+        out = host._debug_failed_repair("task-1", attempt_id=event.attempt_id, prompt_binding="Debug.")
         assert not out.admitted and out.reason == "failed-attempt-record-not-verified"
         assert sim.posts == 1 and provider.prompts == []
 
@@ -113,7 +113,7 @@ def test_superseded_failure_after_admission_never_reaches_model(tmp_path, monkey
             return receipt
 
         monkeypatch.setattr(service.gateway, "_issue_receipt", supersede)
-        out = host.debug_failed_repair("task-1", attempt_id="ci-red-a", prompt_binding="Debug.")
+        out = host._debug_failed_repair("task-1", attempt_id="ci-red-a", prompt_binding="Debug.")
         assert not out.admitted and out.reason == "stale-failed-attempt"
         assert provider.prompts == []
 
@@ -137,7 +137,7 @@ def test_no_matching_lesson_stops_before_provider(tmp_path):
         host = service.host()
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
-        out = host.debug_failed_repair("task-1", attempt_id=event.attempt_id, prompt_binding="Debug.")
+        out = host._debug_failed_repair("task-1", attempt_id=event.attempt_id, prompt_binding="Debug.")
         assert not out.admitted
         assert out.reason != "admitted"
         assert provider.prompts == []

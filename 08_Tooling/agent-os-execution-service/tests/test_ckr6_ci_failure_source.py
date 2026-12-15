@@ -110,13 +110,13 @@ def test_host_ci_wake_routes_lesson_check_before_detailed_debug(tmp_path, monkey
     from test_ckr6_trusted_host import publish_pr_head
 
     with production(tmp_path) as (service, sim, provider, clock, *_):
-        host = service.host()
+        host = service.host(trusted_repair_runner=lambda *_: "pass")
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
         event = SimpleNamespace(attempt_id="ci-9001-attempt-1")
         called = []
         monkeypatch.setattr(service.ci_failure_source, "register", lambda *a, **k: (called.append("read-ci") or event))
-        monkeypatch.setattr(host, "debug_failed_repair", lambda *a, **k: (called.append("ckr6") or "checked"))
+        monkeypatch.setattr(host, "_debug_failed_repair", lambda *a, **k: (called.append("ckr6") or "checked"))
         assert host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001") == "checked"
         assert called == ["read-ci", "ckr6"]
         monkeypatch.setattr(service.ci_failure_source, "register", lambda *a, **k: None)
@@ -131,7 +131,11 @@ def test_verified_ci_wake_reaches_existing_gateway_and_guided_provider(tmp_path,
     from ckr_v2_fixtures import GUIDANCE
 
     with production(tmp_path) as (service, sim, provider, clock, *_):
-        host = service.host()
+        stages = []
+        def repair(failure, prompt, guidance, admission):
+            stages.append((failure, prompt, guidance, admission))
+            return "pass"
+        host = service.host(trusted_repair_runner=repair)
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
         read = RunTransport()
@@ -139,13 +143,31 @@ def test_verified_ci_wake_reaches_existing_gateway_and_guided_provider(tmp_path,
         monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
         outcome = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
         assert outcome is not None
-        assert outcome.admitted and outcome.reason == "admitted"
-        assert len(provider.prompts) == 1
-        assert GUIDANCE in provider.prompts[0]
-        assert "Validation run 9001 failed" in provider.prompts[0]
-        assert "then inspect the failing job logs" in provider.prompts[0]
+        assert outcome.admitted and outcome.reason == "repair-stage-executed"
+        assert len(provider.prompts) == 0
+        assert len(stages) == 1
+        failure, prompt, guidance, proof = stages[0]
+        assert failure.attempt_id == "ci-9001-attempt-1"
+        assert proof.attempt_id == failure.attempt_id
+        assert GUIDANCE in prompt
+        assert "Validation run 9001 failed" in prompt
+        assert "then inspect the failing job logs" in prompt
+        assert guidance and all(g.lesson_id for g in guidance)
         assert sim.posts == 2
-        assert read.reads == ["run", "jobs", "run", "jobs", "run", "jobs"]
-        # Repeating the same CI attempt must not produce another model call.
+        assert read.reads[:2] == ["run", "jobs"]
+        assert len(read.reads) >= 6
+        assert all(read.reads[i:i+2] == ["run", "jobs"] for i in range(0,len(read.reads),2))
         duplicate = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
-        assert duplicate.replayed and len(provider.prompts) == 1
+        assert duplicate.replayed and len(stages) == 1
+
+
+
+def test_missing_trusted_repair_runner_fails_before_ci_read(tmp_path):
+    from test_ckr6_production_gateway import production
+    with production(tmp_path) as (service, sim, provider, *_):
+        host = service.host()
+        host.start_task(meta())
+        initial = list(sim.requests)
+        with pytest.raises(WorkerRefused, match="trusted-repair-runner-not-installed"):
+            host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert sim.requests == initial and provider.prompts == []

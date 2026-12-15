@@ -216,7 +216,7 @@ register the user's chosen deployed dispatcher automatically.
 ## Verified debugging re-entry (source API; no deployed event subscriber)
 
 A protected QA/CI consumer can call
-`TrustedCoderHost.debug_failed_repair(task_id, attempt_id=..., prompt_binding=...)`
+`TrustedCoderHost.on_ci_run_completed(task_id, pr_number=..., run_id=...)`
 when it detects a **verified failed implementation/repair attempt**. The factory
 accepts an optional `read_verified_failed_attempt` callback returning the
 `VerifiedDebuggingFailure` record from protected QA state. The callback must
@@ -239,3 +239,29 @@ the suggested repair. The next repository edit still uses the existing
 does not install a live QA event subscriber, a production trusted reader, or a
 Claude host runtime. Those remain integration/activation requirements; the
 source cannot demonstrate a live provider without a controlled canary.
+
+
+
+### Single public runtime entry and protected REPAIR execution
+
+The host exposes `on_ci_run_completed(task_id, pr_number=..., run_id=...)`.
+It calls the existing live run/job verifier, failed-repair CKR6 admission,
+CKR2/CKR11 lesson selection, Notion revision/digest readback, and the gateway.
+`_debug_failed_repair` is internal.
+
+The trusted Coder host must be constructed with a protected
+`trusted_repair_runner`, otherwise this entry refuses before reading CI.
+That runner receives the original current verified failure, the complete
+lesson-enriched prompt, resolved guidance, and exact consumed CKR6 proof.
+`run_verified_ci_repair_stage` is the existing Scheduler-Executor/Claude
+composition: it takes a preexisting approved REPAIR task and owner-provisioned
+Claude host, rechecks current failure, and verifies the guided launch against
+the same lessons. It cannot mint Scheduler tasks, grant a repair, or rerun CI.
+The existing independent QA/validation lifecycle owns retesting and subsequent
+failure-triggered CKR6 re-entry.
+
+The protected installation `/opt/agent-os/ckr6_host_bindings.py` still must
+supply the autonomy `on_verified_ci_failure` callback and repair-runner ports.
+Source code and simulated tests do not prove the deployment or a real Claude
+repair. Keep Draft until a current-head red -> lesson -> Claude REPAIR ->
+retest -> red/green canary has independent evidence.
