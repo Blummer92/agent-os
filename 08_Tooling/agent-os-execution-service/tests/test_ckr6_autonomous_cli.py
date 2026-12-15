@@ -223,3 +223,85 @@ def test_bootstrap_does_not_reseed_existing_runtime_state(tmp_path, monkeypatch,
     assert cli.main(["bootstrap"], env=env) == 4
     assert json.loads(capsys.readouterr().out)["reason"] == "ckr6-protected-existing-state"
     assert not witness.exists()
+
+
+def test_reconcile_intake_one_approval_and_repeat(world, monkeypatch, capsys):
+    """One owner grant enrolls and advances the existing durable queue once."""
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    approval = world.proposal()
+    world.authorize(approval)
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
+        list_autonomous_intake_proposals=lambda: (approval,)))
+    monkeypatch.setattr(cli, 'build_service', lambda *_a, **_k: world.host)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_INTAKE": "enabled"}
+    assert cli.main(["reconcile"], env=env) == 0
+    rows = [json.loads(row) for row in capsys.readouterr().out.splitlines()]
+    assert [row["state"] for row in rows] == ["registered", "producer-dispatched"]
+    assert len(world.gh.dispatches) == 1 and len(world.gh.comments) == 1
+    assert cli.main(["reconcile"], env=env) == 0
+    rows = [json.loads(row) for row in capsys.readouterr().out.splitlines()]
+    assert [row["state"] for row in rows] == ["already-registered", "idle"]
+    assert len(world.gh.dispatches) == 1 and len(world.gh.comments) == 1
+
+
+def test_reconcile_intake_absent_owner_never_registers(world, monkeypatch, capsys):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    approval = world.proposal()
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
+        list_autonomous_intake_proposals=lambda: (approval,)))
+    monkeypatch.setattr(cli, 'build_service', lambda *_a, **_k: world.host)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_INTAKE": "enabled"}
+    assert cli.main(["reconcile"], env=env) == 1
+    row = json.loads(capsys.readouterr().out)
+    assert row["state"] == "blocked"
+    assert world.gh.dispatches == [] and world.store.active_targets() == ()
+
+
+def test_reconcile_intake_revoked_owner_does_not_advance(world, monkeypatch, capsys):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    approval = world.proposal()
+    world.authorize(approval)
+    world.host.reconcile_owner_intake(approval)
+    world.authorize(approval, active=False)
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
+        list_autonomous_intake_proposals=lambda: (approval,)))
+    monkeypatch.setattr(cli, 'build_service', lambda *_a, **_k: world.host)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_INTAKE": "enabled"}
+    assert cli.main(["reconcile"], env=env) == 1
+    row = json.loads(capsys.readouterr().out)
+    assert row["state"] == "blocked" and world.gh.dispatches == []
+
+
+def test_reconcile_intake_refuses_invalid_or_missing_host_inventory(world, monkeypatch):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace())
+    with pytest.raises(cli.ConfigError, match="listing-not-installed"):
+        cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"})
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
+        list_autonomous_intake_proposals=lambda: [dict(task_id='fake')]))
+    with pytest.raises(cli.ConfigError, match="proposal-invalid"):
+        cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"})
+    assert world.gh.dispatches == []
+
+
+def test_reconcile_intake_off_never_loads_bindings(world, monkeypatch):
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: pytest.fail('must not load'))
+    assert cli._reconcile_owner_intake(world.host, {}) == ()
+    assert world.gh.dispatches == []
+
+
+def test_reconcile_intake_conflicting_proposals_refuse_before_registration(world, monkeypatch):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    a = world.proposal()
+    b = world.proposal(allowed_paths=("src/a.py",))
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
+        list_autonomous_intake_proposals=lambda: (a, b)))
+    with pytest.raises(cli.ConfigError, match="proposal-conflict"):
+        cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"})
+    assert world.store.active_targets() == () and world.gh.dispatches == []
