@@ -2,6 +2,14 @@ name: Agent OS Linked Architecture (read-only)
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/agent_os_architecture_live.py'
+      - 'scripts/agent_os_architecture_viewer.html'
+      - 'tests/test_agent_os_architecture_live.py'
+      - '.github/workflows/agent-os-architecture-live.yml'
   push:
     branches: [main]
     paths:
