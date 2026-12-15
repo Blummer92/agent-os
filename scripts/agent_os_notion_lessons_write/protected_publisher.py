@@ -309,13 +309,20 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
             # A timed-out page cannot justify starting even the first event.
             deadline = time.monotonic() + _PAGE_BUDGET_SECONDS
             keys, more = journal.staged_learning_page(after)
+            attempted = 0
             for key in keys:
                 if time.monotonic() >= deadline:
                     more = True
                     break
+                attempted += 1
                 if not recover(key):
                     unresolved = True
                 after = key
+            if keys and not attempted:
+                # Listing alone used the whole budget. Leave the cursor as it
+                # was and report a stall: a window that attempted nothing is
+                # not complete, and repeating it would make no progress.
+                return "learning-recovery-budget-exhausted"
 
             # Advance past attempted keys even if uncertain. Carry that fact
             # through the sweep, then rewind to revisit uncertain and late keys.
