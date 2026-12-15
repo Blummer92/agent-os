@@ -163,6 +163,12 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
             or not all(callable(getattr(service._completion, name, None))
                        for name in ("after_coding", "terminal"))):
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
+    ci_debug = env.get("AGENT_OS_CKR6_CI_DEBUGGING", "")
+    if ci_debug not in ("", "disabled", "enabled"):
+        raise ConfigError("agent_os_ckr6_ci_debugging-invalid")
+    if ci_debug == "enabled" and not callable(
+            getattr(service, "_on_verified_ci_failure", None)):
+        raise ConfigError("agent_os_ckr6_ci_debugging-not-installed")
 
 
 def _proposal(path: str) -> ScopedTaskApproval:
