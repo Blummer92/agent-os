@@ -34,21 +34,34 @@ User=agent-os-journal
 Group=agent-os-learning-sock
 RuntimeDirectory=agent-os-learning
 RuntimeDirectoryMode=0750
-RuntimeDirectoryPreserve=no     # removes the dead socket on every stop or crash
+# Removes the dead socket on every stop or crash.
+RuntimeDirectoryPreserve=no
 Restart=on-failure
 # The broker never unlinks an endpoint; RuntimeDirectory is what makes restart work.
 
 # agent-os-learning-publisher.service (separate publisher UID; Type=oneshot)
+[Unit]
+# Exit 1 (failed) and 5 (budget exhausted) fail the unit and start this alert.
+OnFailure=agent-os-learning-publisher-alert.service
 [Service]
 Type=oneshot
 User=agent-os-publisher
 SupplementaryGroups=agent-os-learning-sock
-TimeoutStartSec=180             # hard wall-time cap: 45s cooperative budget + 15s reservation
-                                # + 25s Notion POST + readback and provider reads; re-measure
+# Hard wall-time cap: 45s cooperative budget + 15s reservation + 25s Notion POST
+# + readback and provider reads; re-measure. systemd has no trailing comments, so
+# keep this value alone on its line or the cap is ignored.
+TimeoutStartSec=180
 KillMode=control-group
 SendSIGKILL=yes
 Environment=AGENT_OS_LEARNING_PUBLISH_ENABLED=false
+# The immutable trusted checkout and installed environment (illustrative paths).
+WorkingDirectory=/opt/agent-os/checkout
+ExecStart=/opt/agent-os/venv/bin/python -m scripts.agent_os_notion_lessons_write.publisher_service
+# Disabled keeps its own exit code (3) in the log but is not an alert.
+SuccessExitStatus=3
 ```
+
+The publisher's status reaches the supervisor through `scripts/agent_os_notion_lessons_write/publisher_service.py`: one JSON line on standard output, `{"component": "learning-publisher", "state": "<status>"}`, which journald keeps, and the process exit status. Exit `0` means `learning-recovery-scan-complete` or `learning-recovery-window-complete`. Exit `3` means `learning-publication-disabled`, the same code as the CKR6 autonomous CLI. Exit `5` means `learning-recovery-budget-exhausted`. Exit `1` means any other status, such as unconfirmed, blocked, or a missing independent reader or reservation credential. `SuccessExitStatus=3` keeps the shipped disabled state from raising an alert, so only `1` and `5` fail the unit and start the `OnFailure=` alert; the alert tells a budget stall from other failures by the exit status or the logged state. The repository entry point in `ExecStart` passes no providers, so it can only report disabled or blocked. Before enablement, point `ExecStart` at the deployment's protected supervisor, which calls `publisher_service.run_and_report(policy_is_current=..., grant_is_current=..., window=...)` with its authenticated providers and exits with the value it returns. A watchdog kill at `TimeoutStartSec` fails the unit without a status line; treat it as uncertain, as below.
 
 Hard-deadline expiry is an *uncertain* outcome, never a retry signal. The one-shot reservation stays consumed and the next wake only reconciles through independent readback.
 
