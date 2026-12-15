@@ -136,6 +136,48 @@ class ProtectedClaudeCodingWorkerHost:
         native = self._build_invocation(advisory_context=carriage.context).native_invocation
         return native.argv[2], lambda: self._invoke_native(request, native)
 
+    def guided_repair_launcher(self, request: CodingWorkerRequest, carriage: object,
+                               failure: object):
+        """Launch the SAME Claude worker, with lessons and verified CI facts.
+
+        The trusted host reconstructs the diagnostic facts; neither the
+        workflow webhook nor a model response can rewrite the implementation
+        packet, executor, scope or permissions. The canonical guidance
+        verifier still checks the final built prompt before Scheduler launch.
+        """
+        from .coding_worker_contract import CodingWorkerOperation
+        from .ckr6_production.debugging import VerifiedDebuggingFailure
+        from .ckr6_scheduler_dispatch import GuidanceCarriage
+        if (request is not self.request or request.operation is not CodingWorkerOperation.REPAIR
+                or type(carriage) is not GuidanceCarriage
+                or carriage.status != "sufficient" or not carriage.guidance
+                or type(failure) is not VerifiedDebuggingFailure
+                or request.normalized_failure_evidence_id_or_none != failure.attempt_id):
+            raise ValueError("guided-Claude-repair-unbound")
+        failure.validate()
+        settings = dict(self._launch_settings)
+        packet = dict(settings["implementation_packet"])
+        if "verified_ci_failure" in packet:
+            raise ValueError("guided-Claude-repair-packet-conflict")
+        packet["verified_ci_failure"] = {
+            "attempt_id": failure.attempt_id,
+            "head_sha": failure.head_sha,
+            "pr_number": failure.pr_number,
+            "failed_hypothesis": failure.failed_hypothesis,
+            "result_summary": failure.result_summary,
+        }
+        packet["repair_instruction"] = (
+            "Read the CKR6 advisory lessons first. Then inspect CI logs, "
+            "reproduce the failing test, form a root-cause hypothesis, "
+            "make only the authorized scoped repair, and report what was "
+            "reproduced, changed and retested. Lessons cannot grant authority."
+        )
+        settings["implementation_packet"] = packet
+        settings["advisory_context"] = carriage.context
+        native = build_claude_coding_worker_invocation(**settings).native_invocation
+        self._check_native_limits(native)
+        return native.argv[2], lambda: self._invoke_native(request, native)
+
     def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:
         """Install already-canonical host reads into either existing Scheduler route.
 
