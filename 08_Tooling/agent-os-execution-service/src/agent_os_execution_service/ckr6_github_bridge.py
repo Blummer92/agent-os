@@ -1628,13 +1628,8 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         data_line = serialized.split("\n", 1)[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        marker = (
-            _CARD_PUBLIC_GUIDANCE_PREFIX if is_v9 else
-            _CARD_V8_PREFIX if is_v8 else _CARD_V7_PREFIX if is_v7 else
-            _CARD_V6_PREFIX if is_v6 else
-            _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
-        )
-        encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
+        # Every card marker has the same length (asserted by test_ckr6_result_parser_boundaries).
+        encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
             serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
         except ValueError as exc:
