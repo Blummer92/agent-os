@@ -1,0 +1,23 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/__init__.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/__init__.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/__init__.py",
+   "id": "agent_os_execution_service.ckr6_production",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "ckr6_production",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/__init__.py"
+  }
+ ]
+}

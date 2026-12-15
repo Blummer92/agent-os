@@ -1,0 +1,79 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py",
+   "id": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "check_main_first_dispatch",
+   "line": 155,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 217,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
+     "target": "agent_os_execution_service.ckr6_github_bridge.ckr6_result_admits_boundary",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L217"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 204,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
+     "target": "agent_os_execution_service.ckr6_github_bridge.select_ckr6_result_comment",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L204"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 220,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
+     "target": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L220"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 197,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
+     "target": "scripts.agent_os_issue_acceptance.criterion_satisfaction.issue_body_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L197"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "assessment",
+    "authorized_criteria",
+    "comments_complete",
+    "current",
+    "issue_body",
+    "issue_comments",
+    "reconciliation_evidence",
+    "request_comment_id",
+    "request_created_at",
+    "verify_current_evidence"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L155"
+  }
+ ]
+}

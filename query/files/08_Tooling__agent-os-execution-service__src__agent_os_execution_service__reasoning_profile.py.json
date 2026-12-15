@@ -1,0 +1,324 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+   "id": "agent_os_execution_service.reasoning_profile",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "reasoning_profile",
+   "line": null,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.reasoning_profile",
+     "target": "agent_os_execution_service.coding_worker_contract._canonical_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+   "id": "agent_os_execution_service.reasoning_profile._timestamp",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.reasoning_profile._timestamp",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L267"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_timestamp",
+   "line": 161,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 162,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile._timestamp",
+     "target": "agent_os_execution_service.coding_worker_contract._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L162"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L161"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+   "id": "agent_os_execution_service.reasoning_profile._text_tuple",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 265,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.reasoning_profile._text_tuple",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L265"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_text_tuple",
+   "line": 190,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 195,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile._text_tuple",
+     "target": "agent_os_execution_service.coding_worker_contract._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L195"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "maximum",
+    "name",
+    "required",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L190"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+   "id": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.reasoning_profile.task_reasoning_profile_id",
+     "target": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L336"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "TaskReasoningProfile",
+   "line": 210,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerOperation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L210"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L210"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+   "id": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 239,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 245,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerOperation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L245"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.coding_worker_contract._identifier",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L242"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 260,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.coding_worker_contract._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L260"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 265,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.reasoning_profile._text_tuple",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L265"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.reasoning_profile._timestamp",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L267"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 273,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.reasoning_profile.task_reasoning_profile_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L273"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L239"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+   "id": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.from_dict",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "classmethod",
+   "label": "from_dict",
+   "line": 282,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 289,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.from_dict",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerOperation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L289"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 285,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.from_dict",
+     "target": "agent_os_execution_service.coding_worker_contract._strip_fixed_false_authorities",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L285"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L282"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
+   "id": "agent_os_execution_service.reasoning_profile.task_reasoning_profile_id",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 273,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile.__post_init__",
+     "target": "agent_os_execution_service.reasoning_profile.task_reasoning_profile_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L273"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "task_reasoning_profile_id",
+   "line": 336,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 343,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.reasoning_profile.task_reasoning_profile_id",
+     "target": "agent_os_execution_service.coding_worker_contract._digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L343"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.reasoning_profile.task_reasoning_profile_id",
+     "target": "agent_os_execution_service.reasoning_profile.TaskReasoningProfile",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L336"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "profile"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py#L336"
+  }
+ ]
+}

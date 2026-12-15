@@ -1,0 +1,179 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+   "id": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "claude_launch_gate",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+   "id": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.launch_binding_sha256",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 34,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.launch_binding_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L34"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "launch_binding_sha256",
+   "line": 20,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 22,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.launch_binding_sha256",
+     "target": "agent_os_execution_service.ckr6_model_gateway.contract.canonical_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L22"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 22,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.launch_binding_sha256",
+     "target": "agent_os_execution_service.ckr6_model_gateway.contract.sha256_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L22"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.launch_binding_sha256",
+     "target": "agent_os_execution_service.coding_worker_claude_adapter.ClaudeCodingWorkerInvocation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L20"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "invocation"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L20"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+   "id": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "gated_claude_launch",
+   "line": 27,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 34,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.launch_binding_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L34"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 28,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.ckr6_model_gateway.contract.InvocationOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L28"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.ckr6_model_gateway.contract.InvocationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L27"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 33,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.ckr6_model_gateway.contract.InvocationRequest.with_",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L33"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L27"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 32,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway.gate_launch",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L32"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_model_gateway.claude_launch_gate.gated_claude_launch",
+     "target": "agent_os_execution_service.coding_worker_claude_adapter.ClaudeCodingWorkerInvocation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L27"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "cancel",
+    "gateway",
+    "invocation",
+    "launcher",
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L27"
+  }
+ ]
+}

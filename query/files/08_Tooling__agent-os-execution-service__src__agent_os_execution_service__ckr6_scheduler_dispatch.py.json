@@ -1,0 +1,2700 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "ckr6_scheduler_dispatch",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L229"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L90"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 180,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L180"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 122,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L122"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 663,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L663"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 159,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L159"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 43,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L43"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 263,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L263"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 292,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L292"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 392,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L392"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 408,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L408"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 459,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L459"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 538,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L538"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "CodingDispatchBlocked",
+   "line": 28,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L28"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 594,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.require_completed_coding_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L594"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 264,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L264"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 433,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L433"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 556,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L556"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 60,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scoped_publisher.publish_scoped_result",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L60"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "require_protected_scheduler_store",
+   "line": 32,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 43,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L43"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "repository"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L32"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 85,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L85"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L109"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L119"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 140,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L140"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 252,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L252"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L266"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 363,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L363"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L436"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 132,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L132"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GuidanceCarriage",
+   "line": 64,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.ResolvedGuidance",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L64"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L64"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage.binding",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 142,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage.binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L142"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 107,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.pre_publication_evidence_capsule._verify_candidate_and_approval",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage.binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L107"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "binding",
+   "line": 77,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L77"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 268,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L268"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_carriage",
+   "line": 84,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 105,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr6_model_gateway.contract.sha256_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L105"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L90"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 85,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L85"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 100,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.DeliveryRefused",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L100"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 99,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.advisory_context",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L99"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 104,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.guidance_identity_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L104"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 98,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.resolve_guidance",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L98"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 97,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.selection_from_verified_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L97"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "target": "agent_os_execution_service.issue_start_lesson_preflight.guidance_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L84"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "guidance_reader",
+    "result",
+    "status"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L84"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 281,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L281"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 450,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L450"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_guided_invoke",
+   "line": 108,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L109"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 135,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L135"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L111"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 113,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L113"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "carriage_now",
+    "guided_launcher",
+    "preclaim",
+    "record_launch"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L108"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 135,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L135"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "invoke",
+   "line": 119,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 122,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L122"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L119"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 126,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.verify_launch_guidance",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L126"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L119"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke.invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L119"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "bound"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L119"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 283,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L283"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 452,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L452"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_record_guided_launch",
+   "line": 138,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 140,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L140"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 142,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage.binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L142"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 139,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L139"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "carriage",
+    "repository",
+    "request",
+    "scheduler_claim"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L138"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 174,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L174"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_verified_recovery_identity",
+   "line": 155,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 159,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L159"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 165,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.DeliveryRefused",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L165"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 167,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.guidance_identity_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L167"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 164,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.selection_from_verified_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L164"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "result"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L155"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 338,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L338"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 502,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L502"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_check_recovery_delivery",
+   "line": 171,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 180,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L180"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 188,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._valid_hash",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L188"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 174,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._verified_recovery_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L174"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L171"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "repository",
+    "request",
+    "verified_result"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L171"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._valid_hash",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 188,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._valid_hash",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L188"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 640,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._valid_hash",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L640"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_valid_hash",
+   "line": 193,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L193"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._result_of",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._result_of",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._result_of",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_result_of",
+   "line": 197,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "proof"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L197"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L267"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L267"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_authenticated_result",
+   "line": 207,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 213,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite._event_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L213"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 214,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite._request_scope",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L214"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 224,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_github_bridge.parse_ckr6_result_comment",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L224"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 218,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_github_bridge.select_ckr6_result_comment",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L218"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L229"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 223,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._parses_to",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L223"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event",
+    "reader",
+    "receipt",
+    "transport"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L207"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._parses_to",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 223,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._parses_to",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L223"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_parses_to",
+   "line": 232,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "body",
+    "parse",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L232"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 193,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L193"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "run_admitted_coding_stage",
+   "line": 239,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 291,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L291"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 262,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_actions_receipt_guard.receipt_is_admitted",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L262"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 310,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L310"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 263,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L263"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 252,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L252"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L267"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 338,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L338"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 353,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L353"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 281,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L281"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 283,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L283"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 326,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L326"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 264,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L264"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 278,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L278"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 314,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L314"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 315,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_verify",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L315"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 297,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L297"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 248,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L248"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 248,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L248"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event",
+    "guidance_reader",
+    "guided_launcher",
+    "provider_invoke",
+    "read_result",
+    "reader",
+    "receipt",
+    "repository",
+    "scheduler_claim",
+    "transport",
+    "verify_result",
+    "worker_request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L239"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 278,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L278"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "carriage_now",
+   "line": 266,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L266"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._authenticated_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L267"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 268,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L268"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L266"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 297,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L297"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 297,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L297"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 305,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L305"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "require_current",
+   "line": 288,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 291,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L291"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 292,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L292"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L288"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_invoke",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 314,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L314"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "guarded_invoke",
+   "line": 294,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 297,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L297"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L294"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L294"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "bound"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L294"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_verify",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 315,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_verify",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L315"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "guarded_verify",
+   "line": 302,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 305,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L305"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L302"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L302"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "bound",
+    "result"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L302"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "run_verified_head_coding_stage",
+   "line": 356,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 409,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_production.autonomous_aggregate.AggregateReceipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L409"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 383,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L383"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 410,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_production.task_approval.ScopedTaskApproval",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L410"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 415,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_production.task_approval.task_approval_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L415"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 392,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L392"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 363,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L363"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 502,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._check_recovery_delivery",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L502"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 518,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L518"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 450,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._guided_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L450"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 452,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._record_guided_launch",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L452"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 490,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L490"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._result_of",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 433,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L433"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 451,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L451"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 480,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L480"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 481,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_verify",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L481"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 434,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L434"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 464,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L464"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr_guidance_delivery.resolve_guidance",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L356"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 386,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerOperation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L386"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 359,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L359"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 359,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L359"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 476,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L476"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 476,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L476"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 515,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L515"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "guidance_reader",
+    "guided_launcher",
+    "head_sha",
+    "pr_number",
+    "provider_invoke",
+    "read_result",
+    "repository",
+    "scheduler_claim",
+    "service",
+    "verify_result",
+    "worker_request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L356"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 434,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L434"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 437,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L437"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 458,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L458"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "require_current",
+   "line": 404,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 409,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_production.autonomous_aggregate.AggregateReceipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L409"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 410,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_production.task_approval.ScopedTaskApproval",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L410"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 415,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_production.task_approval.task_approval_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L415"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 408,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L408"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L404"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 451,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L451"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "carriage_now",
+   "line": 436,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L436"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._carriage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 438,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._result_of",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L438"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 437,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.carriage_now",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L437"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L436"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 464,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L464"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 464,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L464"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 471,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L471"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "require_same_binding",
+   "line": 457,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 459,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L459"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 458,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L458"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L457"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_invoke",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 480,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_invoke",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L480"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "guarded_invoke",
+   "line": 461,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 464,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L464"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L461"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_invoke",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L461"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "bound"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L461"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_verify",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 481,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_verify",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L481"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "guarded_verify",
+   "line": 469,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 471,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.require_same_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L471"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L469"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage.guarded_verify",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L469"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "bound",
+    "result"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L469"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "scheduler_claim_guard",
+   "line": 522,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 538,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L538"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 573,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L573"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 524,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L524"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "repository",
+    "scheduler_claim",
+    "worker_request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L522"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 573,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L573"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "ready",
+   "line": 541,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 546,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "target": "agent_os_execution_service.ckr6_production.autonomous_aggregate.AggregateReceipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L546"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 559,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L559"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 556,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L556"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L541"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "proof"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L541"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch.require_completed_coding_task",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 149,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_protected_host.resume_verified_qa_handoff",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_completed_coding_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L149"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 138,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.assignment_completion.AssignmentCompletion._completed_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_completed_coding_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L138"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "require_completed_coding_task",
+   "line": 576,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 594,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.require_completed_coding_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L594"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 601,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.require_completed_coding_task",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerOperation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L601"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "repository",
+    "scheduler_claim"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L576"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 683,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L683"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 326,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L326"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 490,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L490"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 559,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.scheduler_claim_guard.ready",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L559"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_require_bound_task",
+   "line": 613,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 663,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.CodingDispatchBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L663"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 640,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._valid_hash",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L640"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 614,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L614"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "recovery",
+    "repository",
+    "scheduler_claim",
+    "worker_request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L613"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 353,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L353"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 518,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L518"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_execute_bound_task",
+   "line": 677,
+   "outgoing": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 683,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch._require_bound_task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L683"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 678,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
+     "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L678"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "adapter",
+    "repository",
+    "scheduler_claim",
+    "worker_request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L677"
+  }
+ ]
+}

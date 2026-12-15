@@ -1,0 +1,46 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "file": "scripts/agent_os_issue_acceptance/pr_lineage_reader.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/scripts/agent_os_issue_acceptance/pr_lineage_reader.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/pr_lineage_reader.py",
+   "id": "scripts.agent_os_issue_acceptance.pr_lineage_reader.LifecycleStageAcquisitionAttempt.reason_codes",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 439,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.scheduler_handoff._cohort_payload",
+     "target": "scripts.agent_os_issue_acceptance.pr_lineage_reader.LifecycleStageAcquisitionAttempt.reason_codes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L439"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 640,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.scheduler_handoff._validate_cohorts",
+     "target": "scripts.agent_os_issue_acceptance.pr_lineage_reader.LifecycleStageAcquisitionAttempt.reason_codes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L640"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "reason_codes",
+   "line": 621,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/scripts/agent_os_issue_acceptance/pr_lineage_reader.py#L621"
+  }
+ ]
+}

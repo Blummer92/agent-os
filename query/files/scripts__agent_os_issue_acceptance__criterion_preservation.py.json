@@ -1,0 +1,84 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "file": "scripts/agent_os_issue_acceptance/criterion_preservation.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/scripts/agent_os_issue_acceptance/criterion_preservation.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/criterion_preservation.py",
+   "id": "scripts.agent_os_issue_acceptance.criterion_preservation.AcceptanceCriterion",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.task_approval.VerifiedTaskHead",
+     "target": "scripts.agent_os_issue_acceptance.criterion_preservation.AcceptanceCriterion",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L256"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.task_approval._read_criteria",
+     "target": "scripts.agent_os_issue_acceptance.criterion_preservation.AcceptanceCriterion",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L242"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "AcceptanceCriterion",
+   "line": 55,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/scripts/agent_os_issue_acceptance/criterion_preservation.py#L55"
+  },
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/criterion_preservation.py",
+   "id": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
+   "incoming": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 240,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.task_approval._read_criteria",
+     "target": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L240"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 220,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
+     "target": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L220"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "parse_criteria_section",
+   "line": 114,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "issue_body"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/scripts/agent_os_issue_acceptance/criterion_preservation.py#L114"
+  }
+ ]
+}

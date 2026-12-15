@@ -1,0 +1,196 @@
+{
+ "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+ "evidence_class": "source-defined",
+ "execution_guards": [
+  {
+   "expression": "github.ref == 'refs/heads/main' && github.repository == 'Blummer92/agent-os'",
+   "job": "job::.github/workflows/agent-os-ckr6-autonomous-producer.yml::produce"
+  },
+  {
+   "expression": "${{ github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os refresh-pr') }}",
+   "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr"
+  }
+ ],
+ "hops": [
+  {
+   "from_stage": "pull request event",
+   "relationships": [
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "workflow-definition",
+     "evidence_class": "source-defined",
+     "line": 31,
+     "source": "trigger::.github/workflows/agent-os-ckr6-mutation-gate.yml::pull_request",
+     "target": "workflow::.github/workflows/agent-os-ckr6-mutation-gate.yml",
+     "type": "triggers",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L31"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "workflow-definition",
+     "evidence_class": "source-defined",
+     "line": 44,
+     "source": "workflow::.github/workflows/agent-os-ckr6-mutation-gate.yml",
+     "target": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
+     "type": "defines-job",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L44"
+    },
+    {
+     "commit": "9497bf7410d79890a1df40741c23a2821975edc0",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 112,
+     "source": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
+     "target": "agent_os_execution_service.ckr6_mutation_gate.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L112"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "mutation gate"
+  },
+  {
+   "from_stage": "mutation gate",
+   "meaning": "No static path within 8 hops from any earlier stage in the approximate graph. Unknown, not proof that no connection exists; check the source links of the stages.",
+   "relationships": [],
+   "status": "unknown",
+   "to_stage": "hosted refresh plan"
+  },
+  {
+   "from_stage": "hosted refresh plan",
+   "meaning": "No static path within 8 hops from any earlier stage in the approximate graph. Unknown, not proof that no connection exists; check the source links of the stages.",
+   "relationships": [],
+   "status": "unknown",
+   "to_stage": "PR refresh job"
+  },
+  {
+   "from_stage": "PR refresh job",
+   "meaning": "No static path within 8 hops from any earlier stage in the approximate graph. Unknown, not proof that no connection exists; check the source links of the stages.",
+   "relationships": [],
+   "status": "unknown",
+   "to_stage": "autonomous producer"
+  }
+ ],
+ "path": "ci-to-pr-update",
+ "question": "What connects CI failures to debugging and PR updates?",
+ "repository": "Blummer92/agent-os",
+ "runtime_evidence": {
+  "meaning": "Nothing here proves that Coder executed, received a lesson or contacted ModelGateway. See query/workflow-observations.json for what GitHub reported running.",
+  "status": "not-connected"
+ },
+ "schema": "agent-os-architecture-query/v1",
+ "stages": [
+  {
+   "missing_from_graph": [],
+   "stage": "pull request event",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "trigger::.github/workflows/agent-os-ckr6-mutation-gate.yml::pull_request",
+     "kind": "workflow-trigger",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L31"
+    },
+    {
+     "id": "trigger::.github/workflows/agent-os-ckr6-hosted-refresh.yml::pull_request",
+     "kind": "workflow-trigger",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L6"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "mutation gate",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_mutation_gate.main",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L890"
+    },
+    {
+     "id": "agent_os_execution_service.ckr6_mutation_gate.run_gate",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L721"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "hosted refresh plan",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_hosted_refresh.main",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_refresh.py#L153"
+    },
+    {
+     "id": "agent_os_execution_service.ckr6_hosted_refresh.plan_refresh",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_refresh.py#L70"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "PR refresh job",
+   "status": "found",
+   "symbols": [
+    {
+     "guard_expression": "${{ github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os refresh-pr') }}",
+     "guard_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L992",
+     "id": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
+     "kind": "job",
+     "step_guards": [
+      {
+       "expression": "${{ always() }}",
+       "line": 1033,
+       "step": "Publish bounded refresh summary",
+       "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1033"
+      },
+      {
+       "expression": "${{ always() }}",
+       "line": 1074,
+       "step": "Publish bounded refresh evidence",
+       "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1074"
+      }
+     ],
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L985"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "autonomous producer",
+   "status": "found",
+   "symbols": [
+    {
+     "guard_expression": "github.ref == 'refs/heads/main' && github.repository == 'Blummer92/agent-os'",
+     "guard_url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L36",
+     "id": "job::.github/workflows/agent-os-ckr6-autonomous-producer.yml::produce",
+     "kind": "job",
+     "step_guards": [
+      {
+       "expression": "${{ steps.evaluate.outputs.receipt_ready == 'true' }}",
+       "line": 78,
+       "step": "Attach signed receipt to this run",
+       "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L78"
+      }
+     ],
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L34"
+    },
+    {
+     "id": "agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher",
+     "kind": "class",
+     "url": "https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_dispatch.py#L60"
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "hops_found": 1,
+  "hops_unknown": 3,
+  "stages": 5,
+  "stages_missing": 0
+ }
+}

@@ -1,0 +1,670 @@
+// GENERATED: source-defined static evidence only, NOT runtime tracing.
+// Source SHA: 9497bf7410d79890a1df40741c23a2821975edc0
+// Projection: 140 / 1306 eligible nodes (truncated=True).
+specification {
+  element code
+  element workflow
+  element job
+  element configuration
+}
+model {
+  n_c003dca70b22ea0e = job "produce" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L34 "Pinned source"
+  }
+  n_4474b963457c7aaf = job "plan-pr-refresh" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L16 "Pinned source"
+  }
+  n_b957967cc761fc32 = job "ckr6-qa" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L228 "Pinned source"
+  }
+  n_3e01c28daff7dfdc = job "execution-service-baseline-diff" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L139 "Pinned source"
+  }
+  n_7e51594fbd050e5b = job "mutation-gate" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L44 "Pinned source"
+  }
+  n_538ad111479f1b41 = job "claim-bound-coding" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-prewrite.yml#L107 "Pinned source"
+  }
+  n_29c5ee32de4e8efa = job "prewrite-admission" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-prewrite.yml#L21 "Pinned source"
+  }
+  n_5ada74606e40b01b = job "classify" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6.yml#L16 "Pinned source"
+  }
+  n_334bcee929a2f003 = job "execute" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6.yml#L70 "Pinned source"
+  }
+  n_c68e10ffcb2a229a = job "report-failure" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6.yml#L314 "Pinned source"
+  }
+  n_246539d3c564adc9 = job "revalidate-after-postback" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6.yml#L274 "Pinned source"
+  }
+  n_1b9ab8e195d16950 = job "codespace_start" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1516 "Pinned source"
+  }
+  n_e35ccf97c9658dc6 = job "draft_validation_dispatch" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1244 "Pinned source"
+  }
+  n_677d5dbfa1887a4d = job "draft_validation_receipt" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1356 "Pinned source"
+  }
+  n_0f47b1f600cb71d2 = job "ingress" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L21 "Pinned source"
+  }
+  n_a791c658ffccc37f = job "merge_admission" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1157 "Pinned source"
+  }
+  n_557ce1cb64deeaa2 = job "ready_admission" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1082 "Pinned source"
+  }
+  n_49560fa6a9086286 = job "ready_recovery_dispatch" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1425 "Pinned source"
+  }
+  n_060454c9bc598694 = job "refresh_pr" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L985 "Pinned source"
+  }
+  n_75bac7d9a072fac6 = configuration "vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-prewrite.yml#L113 "Pinned source"
+  }
+  n_f480b0c7af102fa2 = configuration "vars.AGENT_OS_CKR6_RESULT_CARD" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6.yml#L105 "Pinned source"
+  }
+  n_b9d8df9b347c7ee4 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L1 "Pinned source"
+  }
+  n_34cde97910e1b272 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L1 "Pinned source"
+  }
+  n_0544ce550d49dbf8 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-mutation-gate.yml#L1 "Pinned source"
+  }
+  n_b901f332b9646c04 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-prewrite.yml#L1 "Pinned source"
+  }
+  n_27be5c5233063117 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6.yml#L1 "Pinned source"
+  }
+  n_3c05773989603a3e = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-governed-invocation.yml#L1 "Pinned source"
+  }
+  n_41b88d9cb2a1a429 = code "ModelGateway" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L58 "Pinned source"
+  }
+  n_5cfa263610795b3c = code "__init__" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L59 "Pinned source"
+  }
+  n_ef32d4ff593543b3 = code "_admission_failure_reason" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L369 "Pinned source"
+  }
+  n_e100c7cefa074f18 = code "_admitted_composition" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L191 "Pinned source"
+  }
+  n_8e5725dfa0ae41cc = code "_admitted_prompt" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L187 "Pinned source"
+  }
+  n_5203862412ff26e5 = code "_begin" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L345 "Pinned source"
+  }
+  n_03710acd9059e353 = code "_call_backend" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L294 "Pinned source"
+  }
+  n_8a6b9750a8f741c5 = code "_close" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L570 "Pinned source"
+  }
+  n_a508141a405f9207 = code "_consume" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L257 "Pinned source"
+  }
+  n_5a10870f14ea6eb6 = code "_deny" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L167 "Pinned source"
+  }
+  n_f7c2b5c400eb9fec = code "_depth" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L680 "Pinned source"
+  }
+  n_faeb1b0157432597 = code "_enforcing" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L147 "Pinned source"
+  }
+  n_37271ec954d52dec = code "_exact" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L339 "Pinned source"
+  }
+  n_05bbabb5d458c886 = code "_finish" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L126 "Pinned source"
+  }
+  n_c292fc60ee4b2cf7 = code "_gate" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L161 "Pinned source"
+  }
+  n_34c842f944236e2e = code "_invocation_id" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L156 "Pinned source"
+  }
+  n_695ce8efaf76685f = code "_issue_receipt" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L239 "Pinned source"
+  }
+  n_0c80c57d2871a4b4 = code "_notify" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L133 "Pinned source"
+  }
+  n_c5b4e3577a661ee0 = code "_record_provider_delivery" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L309 "Pinned source"
+  }
+  n_af9f86563a74cf93 = code "_remember" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L363 "Pinned source"
+  }
+  n_4ad4af1911cdfa1e = code "_reserve_turn" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L585 "Pinned source"
+  }
+  n_b5f9163475066ea1 = code "_run_admitted" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L422 "Pinned source"
+  }
+  n_e0b4724724c89353 = code "_still_current" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L173 "Pinned source"
+  }
+  n_41f942723094cc99 = code "_stream_backend" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L482 "Pinned source"
+  }
+  n_608818075e58a897 = code "_trace" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L123 "Pinned source"
+  }
+  n_2e50b0faa75528de = code "dispatch" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L279 "Pinned source"
+  }
+  n_8488f08441e0ee82 = code "gate_launch" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L723 "Pinned source"
+  }
+  n_a4b9ecf0f1d2adea = code "guidance_pilot_configured" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L118 "Pinned source"
+  }
+  n_a43e95fe081af30f = code "invoke" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L373 "Pinned source"
+  }
+  n_f6cd6c26b79c761f = code "invoke_stream" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L438 "Pinned source"
+  }
+  n_2a089f6245ba74fc = code "generate" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L441 "Pinned source"
+  }
+  n_fe0f5f54bf9a895d = code "open_session" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L534 "Pinned source"
+  }
+  n_654ec8b845098911 = code "session_child" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L685 "Pinned source"
+  }
+  n_f08411299feced9e = code "session_close" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L579 "Pinned source"
+  }
+  n_186dc16e400246ad = code "session_stream" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L651 "Pinned source"
+  }
+  n_4705630fe849cf2e = code "generate" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L653 "Pinned source"
+  }
+  n_df4871bbba9c7edc = code "session_turn" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L623 "Pinned source"
+  }
+  n_03b23e8667ef2052 = code "TrustedCoderHost" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L155 "Pinned source"
+  }
+  n_0b71439517200308 = code "__init__" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L158 "Pinned source"
+  }
+  n_527c43ffc71ce40d = code "_journal_state" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L468 "Pinned source"
+  }
+  n_a13c58a6f22c5638 = code "_queue_metrics" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L579 "Pinned source"
+  }
+  n_3d46deacb2f698f8 = code "_record_learning" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L527 "Pinned source"
+  }
+  n_c246dc9bdd236620 = code "_recover" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L439 "Pinned source"
+  }
+  n_8281de71e7209b4b = code "trusted" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L453 "Pinned source"
+  }
+  n_adf1c795ce065728 = code "_require_preflight" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L486 "Pinned source"
+  }
+  n_56846ba97fad0d51 = code "_run_task_start" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L395 "Pinned source"
+  }
+  n_4ba085bbacaaba82 = code "observe" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L419 "Pinned source"
+  }
+  n_615499ea5486cca4 = code "_serve" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L634 "Pinned source"
+  }
+  n_64d7a1a85f315dce = code "_session" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L479 "Pinned source"
+  }
+  n_17f02734242d076b = code "after_verified_qa" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L562 "Pinned source"
+  }
+  n_fbb2c1c372112300 = code "edit" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L507 "Pinned source"
+  }
+  n_b2fd782250ed4775 = code "enqueue_ckr6_direct_head" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L352 "Pinned source"
+  }
+  n_ea0699247af25f19 = code "evaluate_authorized_pr_head" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L332 "Pinned source"
+  }
+  n_98d3463629f6f541 = code "refresh_pr_request" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L268 "Pinned source"
+  }
+  n_e90743a113ca4966 = code "current_binding" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L288 "Pinned source"
+  }
+  n_09806704187385c3 = code "guarded_post" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L318 "Pinned source"
+  }
+  n_feee68ae294b156a = code "verify_current" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L314 "Pinned source"
+  }
+  n_d6516f4a131c4166 = code "register_pr_task_approval" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L214 "Pinned source"
+  }
+  n_bf1dc1340f4a9f38 = code "read_still_active" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L249 "Pinned source"
+  }
+  n_15941ae3fe4e2739 = code "run" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L513 "Pinned source"
+  }
+  n_91ea1e409eb61b8a = code "run_ckr6_direct_head_once" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L366 "Pinned source"
+  }
+  n_d2a677bece0cd6c3 = code "spawn_worker" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L585 "Pinned source"
+  }
+  n_d279a67a99e11e20 = code "start_task" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L172 "Pinned source"
+  }
+  n_80de4286b926ab67 = code "ckr6_actions_prewrite" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py "Pinned source"
+  }
+  n_c3aa12552aa85e6b = code "_event_identity" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L41 "Pinned source"
+  }
+  n_2d34edec83bcd30f = code "_pr_binding" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L76 "Pinned source"
+  }
+  n_d1b06668a1abdef8 = code "_record" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L35 "Pinned source"
+  }
+  n_b82677c5408b61b3 = code "_request_scope" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L115 "Pinned source"
+  }
+  n_405e4facc24cb3e6 = code "_same_owner_comment" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L100 "Pinned source"
+  }
+  n_cbe820514dc617aa = code "main" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L230 "Pinned source"
+  }
+  n_f1d0076725a7fc4b = code "prewrite_decision" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L156 "Pinned source"
+  }
+  n_88740b0127c1410b = code "PrewriteBlocked" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L31 "Pinned source"
+  }
+  n_903d6cb2a6d7cac8 = code "verify_producer" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py#L42 "Pinned source"
+  }
+  n_15f8d626e6b5d61f = code "verify_producer_run_artifact" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_run_evidence.py#L59 "Pinned source"
+  }
+  n_eda111fbd67717c8 = code "read_facts" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_run_evidence.py#L77 "Pinned source"
+  }
+  n_0c2f6fc36ef4a365 = code "GitHubPreWriteError" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py#L63 "Pinned source"
+  }
+  n_920df5c460bc20dc = code "observe_task_start" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L87 "Pinned source"
+  }
+  n_cb79d415dbf21a70 = code "clock" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L176 "Pinned source"
+  }
+  n_92892c796a558cda = code "fetch_page" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L246 "Pinned source"
+  }
+  n_44f2dab302aba11f = code "issue_snapshot" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L159 "Pinned source"
+  }
+  n_71d58ebb5424a10b = code "outcome" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L228 "Pinned source"
+  }
+  n_aaa29c0756049796 = code "issue_comment (created)" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/.github/workflows/agent-os-ckr6-prewrite.yml#L10 "Pinned source"
+  }
+  n_5bd2312d6dba4f13 = code "verify_authorized_validation_admission" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py#L616 "Pinned source"
+  }
+  n_26bfdc6d58002051 = code "ckr6_actions_protected_host" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py "Pinned source"
+  }
+  n_37139f53b9da785c = code "_load_protected_host" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L237 "Pinned source"
+  }
+  n_a886e26029991266 = code "_read_bounded_json" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L214 "Pinned source"
+  }
+  n_4ece132504b2c2ea = code "CompletedQaRecoveryBindings" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L108 "Pinned source"
+  }
+  n_56fe1ecc89445a70 = code "ExecutionBindings" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L39 "Pinned source"
+  }
+  n_1f7b585aa4bdf17f = code "main" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L264 "Pinned source"
+  }
+  n_2949b70e38bfb8d9 = code "ProtectedHostBlocked" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L34 "Pinned source"
+  }
+  n_e4b968fbff28894e = code "resume_verified_qa_handoff" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L116 "Pinned source"
+  }
+  n_e3ec974549b16a18 = code "run_guarded_host" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L165 "Pinned source"
+  }
+  n_838a74d7597496d2 = code "run_verified_qa_handoff" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L63 "Pinned source"
+  }
+  n_d3b418e32f8b6ac6 = code "VerifiedQAHandoffPorts" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L54 "Pinned source"
+  }
+  n_07d851c18108e730 = code "ckr6_actions_receipt_guard" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py "Pinned source"
+  }
+  n_8e20aaf99d9da75c = code "main" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L53 "Pinned source"
+  }
+  n_5461266acf793e2a = code "receipt_is_admitted" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L24 "Pinned source"
+  }
+  n_f87f1a2e0cffbf8f = code "require_claim_bound_worker" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L75 "Pinned source"
+  }
+  n_4ba174b91dbf731c = code "ckr6_application_observation" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py "Pinned source"
+  }
+  n_f2067b5e26880b94 = code "_cell" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L163 "Pinned source"
+  }
+  n_af0c057c963bb226 = code "_MemoReader" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L45 "Pinned source"
+  }
+  n_19d2b17a49e874c7 = code "__init__" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L48 "Pinned source"
+  }
+  n_855af7fa83aa1286 = code "read_head_observed_at" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L52 "Pinned source"
+  }
+  n_1f8ca642ed154939 = code "read_issue_comments" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L55 "Pinned source"
+  }
+  n_f6728be37f3a0103 = code "_receipt_bodies" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L62 "Pinned source"
+  }
+  n_a41d13c394bc5613 = code "main" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L188 "Pinned source"
+  }
+  n_52e79a3121e90d76 = code "observe_pull_request" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L82 "Pinned source"
+  }
+  n_ff87c2fe492ca2d9 = code "render_summary" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L169 "Pinned source"
+  }
+  n_28beec01b37d1a5e = code "ckr6_application_review" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_review.py "Pinned source"
+  }
+  n_e69008c22d566497 = code "_gateway_delivery_matches" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_review.py#L302 "Pinned source"
+  }
+  n_9eea89d9402ef244 = code "_hex64" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_review.py#L298 "Pinned source"
+  }
+  n_b3c86f81df7a9332 = code "_once_in_order" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_review.py#L373 "Pinned source"
+  }
+  n_ffc59c6bd6d35b2f = code "ApplicationReview" {
+    link https://github.com/Blummer92/agent-os/blob/9497bf7410d79890a1df40741c23a2821975edc0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_review.py#L71 "Pinned source"
+  }
+  n_80de4286b926ab67 -> n_cbe820514dc617aa "static-use"
+  n_c3aa12552aa85e6b -> n_88740b0127c1410b "static-use"
+  n_c3aa12552aa85e6b -> n_d1b06668a1abdef8 "static-use"
+  n_2d34edec83bcd30f -> n_88740b0127c1410b "static-use"
+  n_2d34edec83bcd30f -> n_d1b06668a1abdef8 "static-use"
+  n_d1b06668a1abdef8 -> n_88740b0127c1410b "static-use"
+  n_b82677c5408b61b3 -> n_88740b0127c1410b "static-use"
+  n_b82677c5408b61b3 -> n_d1b06668a1abdef8 "static-use"
+  n_cbe820514dc617aa -> n_88740b0127c1410b "static-use"
+  n_cbe820514dc617aa -> n_f1d0076725a7fc4b "static-use"
+  n_f1d0076725a7fc4b -> n_88740b0127c1410b "static-use"
+  n_f1d0076725a7fc4b -> n_c3aa12552aa85e6b "static-use"
+  n_f1d0076725a7fc4b -> n_2d34edec83bcd30f "static-use"
+  n_f1d0076725a7fc4b -> n_d1b06668a1abdef8 "static-use"
+  n_f1d0076725a7fc4b -> n_b82677c5408b61b3 "static-use"
+  n_f1d0076725a7fc4b -> n_405e4facc24cb3e6 "static-use"
+  n_f1d0076725a7fc4b -> n_903d6cb2a6d7cac8 "static-use"
+  n_26bfdc6d58002051 -> n_1f7b585aa4bdf17f "static-use"
+  n_4ece132504b2c2ea -> n_d3b418e32f8b6ac6 "static-use"
+  n_56fe1ecc89445a70 -> n_d3b418e32f8b6ac6 "static-use"
+  n_37139f53b9da785c -> n_2949b70e38bfb8d9 "static-use"
+  n_a886e26029991266 -> n_2949b70e38bfb8d9 "static-use"
+  n_1f7b585aa4bdf17f -> n_f1d0076725a7fc4b "static-use"
+  n_1f7b585aa4bdf17f -> n_2949b70e38bfb8d9 "static-use"
+  n_1f7b585aa4bdf17f -> n_37139f53b9da785c "static-use"
+  n_1f7b585aa4bdf17f -> n_a886e26029991266 "static-use"
+  n_1f7b585aa4bdf17f -> n_e3ec974549b16a18 "static-use"
+  n_1f7b585aa4bdf17f -> n_5461266acf793e2a "static-use"
+  n_e4b968fbff28894e -> n_f1d0076725a7fc4b "static-use"
+  n_e4b968fbff28894e -> n_4ece132504b2c2ea "static-use"
+  n_e4b968fbff28894e -> n_d3b418e32f8b6ac6 "static-use"
+  n_e4b968fbff28894e -> n_838a74d7597496d2 "static-use"
+  n_e4b968fbff28894e -> n_5461266acf793e2a "static-use"
+  n_e3ec974549b16a18 -> n_f1d0076725a7fc4b "static-use"
+  n_e3ec974549b16a18 -> n_56fe1ecc89445a70 "static-use"
+  n_e3ec974549b16a18 -> n_2949b70e38bfb8d9 "static-use"
+  n_e3ec974549b16a18 -> n_838a74d7597496d2 "static-use"
+  n_e3ec974549b16a18 -> n_5461266acf793e2a "static-use"
+  n_838a74d7597496d2 -> n_d3b418e32f8b6ac6 "static-use"
+  n_838a74d7597496d2 -> n_5461266acf793e2a "static-use"
+  n_07d851c18108e730 -> n_8e20aaf99d9da75c "static-use"
+  n_8e20aaf99d9da75c -> n_5461266acf793e2a "static-use"
+  n_5461266acf793e2a -> n_88740b0127c1410b "static-use"
+  n_5461266acf793e2a -> n_c3aa12552aa85e6b "static-use"
+  n_f87f1a2e0cffbf8f -> n_5461266acf793e2a "static-use"
+  n_4ba174b91dbf731c -> n_a41d13c394bc5613 "static-use"
+  n_855af7fa83aa1286 -> n_19d2b17a49e874c7 "static-use"
+  n_1f8ca642ed154939 -> n_19d2b17a49e874c7 "static-use"
+  n_a41d13c394bc5613 -> n_52e79a3121e90d76 "static-use"
+  n_a41d13c394bc5613 -> n_ff87c2fe492ca2d9 "static-use"
+  n_52e79a3121e90d76 -> n_af0c057c963bb226 "static-use"
+  n_52e79a3121e90d76 -> n_19d2b17a49e874c7 "static-use"
+  n_52e79a3121e90d76 -> n_1f8ca642ed154939 "static-use"
+  n_52e79a3121e90d76 -> n_f6728be37f3a0103 "static-use"
+  n_ff87c2fe492ca2d9 -> n_f2067b5e26880b94 "static-use"
+  n_e69008c22d566497 -> n_9eea89d9402ef244 "static-use"
+  n_8e5725dfa0ae41cc -> n_e100c7cefa074f18 "static-use"
+  n_5203862412ff26e5 -> n_5cfa263610795b3c "static-use"
+  n_5203862412ff26e5 -> n_5a10870f14ea6eb6 "static-use"
+  n_5203862412ff26e5 -> n_608818075e58a897 "static-use"
+  n_03710acd9059e353 -> n_c5b4e3577a661ee0 "static-use"
+  n_8a6b9750a8f741c5 -> n_5cfa263610795b3c "static-use"
+  n_a508141a405f9207 -> n_5cfa263610795b3c "static-use"
+  n_a508141a405f9207 -> n_faeb1b0157432597 "static-use"
+  n_a508141a405f9207 -> n_e0b4724724c89353 "static-use"
+  n_5a10870f14ea6eb6 -> n_05bbabb5d458c886 "static-use"
+  n_f7c2b5c400eb9fec -> n_5cfa263610795b3c "static-use"
+  n_05bbabb5d458c886 -> n_5cfa263610795b3c "static-use"
+  n_05bbabb5d458c886 -> n_0c80c57d2871a4b4 "static-use"
+  n_c292fc60ee4b2cf7 -> n_5a10870f14ea6eb6 "static-use"
+  n_c292fc60ee4b2cf7 -> n_faeb1b0157432597 "static-use"
+  n_c292fc60ee4b2cf7 -> n_34c842f944236e2e "static-use"
+  n_c292fc60ee4b2cf7 -> n_608818075e58a897 "static-use"
+  n_4ad4af1911cdfa1e -> n_5cfa263610795b3c "static-use"
+  n_4ad4af1911cdfa1e -> n_8a6b9750a8f741c5 "static-use"
+  n_b5f9163475066ea1 -> n_03710acd9059e353 "static-use"
+  n_b5f9163475066ea1 -> n_05bbabb5d458c886 "static-use"
+  n_41f942723094cc99 -> n_5cfa263610795b3c "static-use"
+  n_41f942723094cc99 -> n_8a6b9750a8f741c5 "static-use"
+  n_41f942723094cc99 -> n_0c80c57d2871a4b4 "static-use"
+  n_2e50b0faa75528de -> n_5cfa263610795b3c "static-use"
+  n_2e50b0faa75528de -> n_03710acd9059e353 "static-use"
+  n_2e50b0faa75528de -> n_a508141a405f9207 "static-use"
+  n_2e50b0faa75528de -> n_0c80c57d2871a4b4 "static-use"
+  n_2e50b0faa75528de -> n_608818075e58a897 "static-use"
+  n_8488f08441e0ee82 -> n_ef32d4ff593543b3 "static-use"
+  n_8488f08441e0ee82 -> n_5203862412ff26e5 "static-use"
+  n_8488f08441e0ee82 -> n_a508141a405f9207 "static-use"
+  n_8488f08441e0ee82 -> n_5a10870f14ea6eb6 "static-use"
+  n_8488f08441e0ee82 -> n_37271ec954d52dec "static-use"
+  n_8488f08441e0ee82 -> n_05bbabb5d458c886 "static-use"
+  n_8488f08441e0ee82 -> n_c292fc60ee4b2cf7 "static-use"
+  n_8488f08441e0ee82 -> n_695ce8efaf76685f "static-use"
+  n_8488f08441e0ee82 -> n_af9f86563a74cf93 "static-use"
+  n_8488f08441e0ee82 -> n_608818075e58a897 "static-use"
+  n_a43e95fe081af30f -> n_ef32d4ff593543b3 "static-use"
+  n_a43e95fe081af30f -> n_e100c7cefa074f18 "static-use"
+  n_a43e95fe081af30f -> n_5203862412ff26e5 "static-use"
+  n_a43e95fe081af30f -> n_a508141a405f9207 "static-use"
+  n_a43e95fe081af30f -> n_5a10870f14ea6eb6 "static-use"
+  n_a43e95fe081af30f -> n_37271ec954d52dec "static-use"
+  n_a43e95fe081af30f -> n_c292fc60ee4b2cf7 "static-use"
+  n_a43e95fe081af30f -> n_695ce8efaf76685f "static-use"
+  n_a43e95fe081af30f -> n_af9f86563a74cf93 "static-use"
+  n_a43e95fe081af30f -> n_b5f9163475066ea1 "static-use"
+  n_a43e95fe081af30f -> n_608818075e58a897 "static-use"
+  n_a43e95fe081af30f -> n_a4b9ecf0f1d2adea "static-use"
+  n_f6cd6c26b79c761f -> n_2a089f6245ba74fc "static-use"
+  n_2a089f6245ba74fc -> n_ef32d4ff593543b3 "static-use"
+  n_2a089f6245ba74fc -> n_5203862412ff26e5 "static-use"
+  n_2a089f6245ba74fc -> n_a508141a405f9207 "static-use"
+  n_2a089f6245ba74fc -> n_5a10870f14ea6eb6 "static-use"
+  n_2a089f6245ba74fc -> n_37271ec954d52dec "static-use"
+  n_2a089f6245ba74fc -> n_c292fc60ee4b2cf7 "static-use"
+  n_2a089f6245ba74fc -> n_34c842f944236e2e "static-use"
+  n_2a089f6245ba74fc -> n_695ce8efaf76685f "static-use"
+  n_2a089f6245ba74fc -> n_af9f86563a74cf93 "static-use"
+  n_2a089f6245ba74fc -> n_41f942723094cc99 "static-use"
+  n_2a089f6245ba74fc -> n_608818075e58a897 "static-use"
+  n_fe0f5f54bf9a895d -> n_ef32d4ff593543b3 "static-use"
+  n_fe0f5f54bf9a895d -> n_5203862412ff26e5 "static-use"
+  n_fe0f5f54bf9a895d -> n_5a10870f14ea6eb6 "static-use"
+  n_fe0f5f54bf9a895d -> n_37271ec954d52dec "static-use"
+  n_fe0f5f54bf9a895d -> n_05bbabb5d458c886 "static-use"
+  n_fe0f5f54bf9a895d -> n_c292fc60ee4b2cf7 "static-use"
+  n_fe0f5f54bf9a895d -> n_af9f86563a74cf93 "static-use"
+  n_fe0f5f54bf9a895d -> n_608818075e58a897 "static-use"
+  n_654ec8b845098911 -> n_5cfa263610795b3c "static-use"
+  n_654ec8b845098911 -> n_8a6b9750a8f741c5 "static-use"
+  n_654ec8b845098911 -> n_5a10870f14ea6eb6 "static-use"
+  n_654ec8b845098911 -> n_05bbabb5d458c886 "static-use"
+  n_654ec8b845098911 -> n_c292fc60ee4b2cf7 "static-use"
+  n_654ec8b845098911 -> n_608818075e58a897 "static-use"
+  n_f08411299feced9e -> n_5cfa263610795b3c "static-use"
+  n_f08411299feced9e -> n_8a6b9750a8f741c5 "static-use"
+  n_186dc16e400246ad -> n_4705630fe849cf2e "static-use"
+  n_4705630fe849cf2e -> n_a508141a405f9207 "static-use"
+  n_4705630fe849cf2e -> n_5a10870f14ea6eb6 "static-use"
+  n_4705630fe849cf2e -> n_f7c2b5c400eb9fec "static-use"
+  n_4705630fe849cf2e -> n_c292fc60ee4b2cf7 "static-use"
+  n_4705630fe849cf2e -> n_695ce8efaf76685f "static-use"
+  n_4705630fe849cf2e -> n_4ad4af1911cdfa1e "static-use"
+  n_4705630fe849cf2e -> n_e0b4724724c89353 "static-use"
+  n_4705630fe849cf2e -> n_41f942723094cc99 "static-use"
+  n_4705630fe849cf2e -> n_608818075e58a897 "static-use"
+  n_df4871bbba9c7edc -> n_a508141a405f9207 "static-use"
+  n_df4871bbba9c7edc -> n_5a10870f14ea6eb6 "static-use"
+  n_df4871bbba9c7edc -> n_c292fc60ee4b2cf7 "static-use"
+  n_df4871bbba9c7edc -> n_695ce8efaf76685f "static-use"
+  n_df4871bbba9c7edc -> n_4ad4af1911cdfa1e "static-use"
+  n_df4871bbba9c7edc -> n_b5f9163475066ea1 "static-use"
+  n_df4871bbba9c7edc -> n_e0b4724724c89353 "static-use"
+  n_df4871bbba9c7edc -> n_608818075e58a897 "static-use"
+  n_15f8d626e6b5d61f -> n_eda111fbd67717c8 "static-use"
+  n_a13c58a6f22c5638 -> n_0b71439517200308 "static-use"
+  n_3d46deacb2f698f8 -> n_0b71439517200308 "static-use"
+  n_c246dc9bdd236620 -> n_0b71439517200308 "static-use"
+  n_c246dc9bdd236620 -> n_8281de71e7209b4b "static-use"
+  n_adf1c795ce065728 -> n_0b71439517200308 "static-use"
+  n_56846ba97fad0d51 -> n_0b71439517200308 "static-use"
+  n_56846ba97fad0d51 -> n_527c43ffc71ce40d "static-use"
+  n_56846ba97fad0d51 -> n_c246dc9bdd236620 "static-use"
+  n_56846ba97fad0d51 -> n_4ba085bbacaaba82 "static-use"
+  n_4ba085bbacaaba82 -> n_0b71439517200308 "static-use"
+  n_4ba085bbacaaba82 -> n_920df5c460bc20dc "static-use"
+  n_615499ea5486cca4 -> n_a13c58a6f22c5638 "static-use"
+  n_64d7a1a85f315dce -> n_0b71439517200308 "static-use"
+  n_17f02734242d076b -> n_3d46deacb2f698f8 "static-use"
+  n_fbb2c1c372112300 -> n_0b71439517200308 "static-use"
+  n_fbb2c1c372112300 -> n_adf1c795ce065728 "static-use"
+  n_fbb2c1c372112300 -> n_64d7a1a85f315dce "static-use"
+  n_b2fd782250ed4775 -> n_0b71439517200308 "static-use"
+  n_ea0699247af25f19 -> n_0b71439517200308 "static-use"
+  n_98d3463629f6f541 -> n_0b71439517200308 "static-use"
+  n_98d3463629f6f541 -> n_a13c58a6f22c5638 "static-use"
+  n_98d3463629f6f541 -> n_56846ba97fad0d51 "static-use"
+  n_98d3463629f6f541 -> n_e90743a113ca4966 "static-use"
+  n_98d3463629f6f541 -> n_09806704187385c3 "static-use"
+  n_09806704187385c3 -> n_feee68ae294b156a "static-use"
+  n_feee68ae294b156a -> n_0b71439517200308 "static-use"
+  n_feee68ae294b156a -> n_e90743a113ca4966 "static-use"
+  n_d6516f4a131c4166 -> n_0b71439517200308 "static-use"
+  n_d6516f4a131c4166 -> n_64d7a1a85f315dce "static-use"
+  n_d6516f4a131c4166 -> n_bf1dc1340f4a9f38 "static-use"
+  n_15941ae3fe4e2739 -> n_a13c58a6f22c5638 "static-use"
+  n_15941ae3fe4e2739 -> n_3d46deacb2f698f8 "static-use"
+  n_15941ae3fe4e2739 -> n_adf1c795ce065728 "static-use"
+  n_15941ae3fe4e2739 -> n_d279a67a99e11e20 "static-use"
+  n_91ea1e409eb61b8a -> n_0b71439517200308 "static-use"
+  n_d2a677bece0cd6c3 -> n_0b71439517200308 "static-use"
+  n_d2a677bece0cd6c3 -> n_adf1c795ce065728 "static-use"
+  n_d2a677bece0cd6c3 -> n_615499ea5486cca4 "static-use"
+  n_d2a677bece0cd6c3 -> n_64d7a1a85f315dce "static-use"
+  n_d279a67a99e11e20 -> n_0b71439517200308 "static-use"
+  n_d279a67a99e11e20 -> n_a13c58a6f22c5638 "static-use"
+  n_d279a67a99e11e20 -> n_56846ba97fad0d51 "static-use"
+  n_920df5c460bc20dc -> n_cb79d415dbf21a70 "static-use"
+  n_920df5c460bc20dc -> n_92892c796a558cda "static-use"
+  n_920df5c460bc20dc -> n_44f2dab302aba11f "static-use"
+  n_920df5c460bc20dc -> n_71d58ebb5424a10b "static-use"
+  n_92892c796a558cda -> n_cb79d415dbf21a70 "static-use"
+  n_7e51594fbd050e5b -> n_a41d13c394bc5613 "declares-entrypoint"
+  n_538ad111479f1b41 -> n_1f7b585aa4bdf17f "declares-entrypoint"
+  n_29c5ee32de4e8efa -> n_cbe820514dc617aa "declares-entrypoint"
+  n_29c5ee32de4e8efa -> n_8e20aaf99d9da75c "declares-entrypoint"
+  n_29c5ee32de4e8efa -> n_538ad111479f1b41 "needs"
+  n_5ada74606e40b01b -> n_334bcee929a2f003 "needs"
+  n_5ada74606e40b01b -> n_c68e10ffcb2a229a "needs"
+  n_5ada74606e40b01b -> n_246539d3c564adc9 "needs"
+  n_334bcee929a2f003 -> n_c68e10ffcb2a229a "needs"
+  n_334bcee929a2f003 -> n_246539d3c564adc9 "needs"
+  n_e35ccf97c9658dc6 -> n_677d5dbfa1887a4d "needs"
+  n_aaa29c0756049796 -> n_b901f332b9646c04 "triggers"
+  n_75bac7d9a072fac6 -> n_538ad111479f1b41 "conditions"
+  n_f480b0c7af102fa2 -> n_334bcee929a2f003 "conditions"
+  n_b9d8df9b347c7ee4 -> n_c003dca70b22ea0e "defines-job"
+  n_34cde97910e1b272 -> n_4474b963457c7aaf "defines-job"
+  n_0544ce550d49dbf8 -> n_b957967cc761fc32 "defines-job"
+  n_0544ce550d49dbf8 -> n_3e01c28daff7dfdc "defines-job"
+  n_0544ce550d49dbf8 -> n_7e51594fbd050e5b "defines-job"
+  n_b901f332b9646c04 -> n_538ad111479f1b41 "defines-job"
+  n_b901f332b9646c04 -> n_29c5ee32de4e8efa "defines-job"
+  n_27be5c5233063117 -> n_5ada74606e40b01b "defines-job"
+  n_27be5c5233063117 -> n_334bcee929a2f003 "defines-job"
+  n_27be5c5233063117 -> n_c68e10ffcb2a229a "defines-job"
+  n_27be5c5233063117 -> n_246539d3c564adc9 "defines-job"
+  n_3c05773989603a3e -> n_1b9ab8e195d16950 "defines-job"
+  n_3c05773989603a3e -> n_e35ccf97c9658dc6 "defines-job"
+  n_3c05773989603a3e -> n_677d5dbfa1887a4d "defines-job"
+  n_3c05773989603a3e -> n_0f47b1f600cb71d2 "defines-job"
+  n_3c05773989603a3e -> n_a791c658ffccc37f "defines-job"
+  n_3c05773989603a3e -> n_557ce1cb64deeaa2 "defines-job"
+  n_3c05773989603a3e -> n_49560fa6a9086286 "defines-job"
+  n_3c05773989603a3e -> n_060454c9bc598694 "defines-job"
+}
+views {
+  view index {
+    include *
+  }
+}
