@@ -118,6 +118,8 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
                 SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_result_parser_boundaries.py",
+                SERVICE + "/tests/test_ckr6_v6_technical_ci.py",
                 "tests/test_ckr7_receipt_read_binding.py",
             ],
             # The historical GitHub-workflow installation check expects a
