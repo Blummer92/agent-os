@@ -89,7 +89,7 @@ jobs:
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
               out.write("### CKR6 prewrite admission (non-authorizing)\\n\\n")
               out.write(f"- Receipt claim: {'admitted' if admitted else 'refused'}\\n")
-              out.write(f"- Finite reason: \`{reason}\`\\n")
+              out.write(f"- Finite reason: `{reason}`\\n")
               out.write("- A claim is not coding or provider authority.\\n")
           print(f"CKR6 prewrite finite reason: {reason}")
           PY
