@@ -65,6 +65,24 @@ Area=Governance, Learning Type=Mistake, Applies To=Notion, Source Link=#3305).
 Executing the latter still requires the owner's per-action command and does not
 set Status or Surface Before Work?.
 
+## Consolidated reviewed catalog candidates (#4115, #4117, #3748)
+
+The consolidated #4115 branch retains both source-owned create proposals from
+#4115/#4117: `ckr2-selection-reason-caller-basis` and
+`ckr6-mutation-identity-executed-code`. It also preserves all four distinct
+October 29 registrations from #3748:
+
+- Creates: `ll-new-test-detection-proof-2026-10-29` and
+  `ll-new-merge-is-not-acceptance-2026-10-29`.
+- Narrative-only updates: `ll-10-single-fault-fixtures-2026-10-29`
+  (target LL-10) and `ll-18-metric-integrity-2026-10-29` (target LL-18).
+
+The LL-93 narrative refinement remains excluded pending independent QA.
+These registrations are not publication or activation evidence. Before any
+future write, recheck the canonical live catalog for duplicates and target
+revisions, require a separate owner command, and verify exact Notion readback.
+Neither `Status` nor `Surface Before Work?` may be written by these entries.
+
 ## #3690 continuation consumer lesson candidate (2026-10-30)
 
 The reviewed catalog request `continuation-live-consumer-2026-10-30` records

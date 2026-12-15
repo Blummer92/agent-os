@@ -145,7 +145,7 @@ def _qualify_readback(
     require_no_known_ids: bool = False,
 ) -> RelevanceReview:
     from agent_memory_context_manager.coding_knowledge_selection import (
-        CodingKnowledgeRequest, SufficiencyStatus, select_coding_knowledge,
+        CodingKnowledgeRequest, SufficiencyStatus, _LESSON_TEST_REASON, select_coding_knowledge,
     )
     from agent_memory_context_manager.lesson_activation_bridge import (
         LessonActivationSkip, _as_selection_candidate, normalize_lesson_row,
@@ -184,6 +184,7 @@ def _qualify_readback(
     context_reasons = frozenset({
         "verified-ckr6-mutation-context-match",
         "pr-refresh-reconciliation-text-match",
+        _LESSON_TEST_REASON,
         "verified-notion-executor-outcome-match",
         "applicability-evidence-text-match",
         # A writer lesson has no independent library_name. CKR2's
