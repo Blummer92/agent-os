@@ -31,7 +31,7 @@ def test_v9_keeps_v8_matched_case_terms_and_exact_machine_receipt():
         {k: v for k, v in result.items() if k != "request_comment_id"},
         request_comment_id=777, presentation_card=True, card_projection=original,
     )
-    assert "agent-os-ckr6-card-data:v8" in old_card
+    assert "agent-os-ckr6-card-data:v10 " in old_card
     assert "**Matched task terms:** `existing`, `validator`" in old_card
 
     source["public_guidance"] = {LESSON: fields}
@@ -238,6 +238,30 @@ def test_v9_mac_and_selection_revision_binding_cannot_be_replayed(tamper):
     assert not evidence.verify_source_projection(sealed, result, "wrong-signing-key")
     assert not evidence.verify_source_projection(sealed, result, "")
 
+
+
+def test_v9_exact_head_card_states_selection_timing_and_binds_it():
+    """#4351 v9 x #4357 v10: a public-guidance card for an exact PR head also
+    states that the code existed before selection, and the parser binds that
+    line through the canonical rendering (merge-conflict resolution, #4310)."""
+    result, fields = _result_and_guidance()
+    source = selection_projection({"case": 1, "tokens": ["existing", "validator"]})
+    source["public_guidance"] = {LESSON: fields}
+    approved = evidence.seal_source_projection(source, result, "test-mac-key")
+    card = bridge.serialize_ckr6_result_comment(
+        {k: v for k, v in result.items() if k != "request_comment_id"},
+        request_comment_id=777, presentation_card=True, card_projection=approved,
+    )
+    assert card.splitlines()[1].startswith(bridge._CARD_PUBLIC_GUIDANCE_PREFIX)
+    timing = next(line for line in card.splitlines() if line.startswith("**Selection timing:**"))
+    assert f"PR #{source['pr']} head `{source['head'][:12]}`" in timing
+    assert "**Before coding:**" not in card
+    assert card.index("**Selection timing:**") < card.index("**Coder handoff:**")
+    assert bridge.parse_ckr6_result_comment(card) == result
+    for tampered in (card.replace(timing + "\n\n", "", 1),
+                     card.replace(bridge._CARD_PUBLIC_GUIDANCE_PREFIX, bridge._CARD_V10_PREFIX, 1)):
+        with pytest.raises(ValueError):
+            bridge.parse_ckr6_result_comment(tampered)
 
 
 def test_v9_postback_rechecks_exact_approved_digest_after_protected_projection():
