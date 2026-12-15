@@ -43,6 +43,8 @@ def test_verified_debugging_reentry_delivers_reused_guidance_to_provider(tmp_pat
         assert sim.posts == 2  # one issue-start, then exactly one failed-repair
         assert len(provider.prompts) == 1
         assert GUIDANCE in provider.prompts[0]
+        assert event.failed_hypothesis in provider.prompts[0]
+        assert event.result_summary in provider.prompts[0]
         assert "Reproduce the red test" in provider.prompts[0]
         assert host.events[-1] == ("debug-guidance-admitted", "task-1")
         again = host.debug_failed_repair(
@@ -123,3 +125,26 @@ def test_nonmatching_or_invalid_attempt_never_satisfies_canonical_verifier():
         request.with_(attempt_id="other-attempt"), lambda _: event, lambda _: {}
     )
     assert not verify_debugging_failure(request, None, lambda _: {})
+
+def test_no_matching_lesson_stops_before_provider(tmp_path):
+    event = failure()
+    with production(tmp_path, rows=[], read_verified_failed_attempt=lambda _: event) as (
+        service, sim, provider, clock, *_,
+    ):
+        host = service.host()
+        host.start_task(meta())
+        publish_pr_head(sim, clock, HEAD_A)
+        out = host.debug_failed_repair("task-1", attempt_id=event.attempt_id, prompt_binding="Debug.")
+        assert not out.admitted
+        assert out.reason != "admitted"
+        assert provider.prompts == []
+
+
+def test_diagnostic_prompt_is_bound_to_current_failure():
+    event = failure()
+    req = invocation_for_failure(event, "Make a new hypothesis.")
+    assert event.failed_hypothesis in req.prompt
+    assert event.result_summary in req.prompt
+    assert not verify_debugging_failure(
+        req.with_(prompt="Unrelated debugging task."), lambda _: event, lambda _: {},
+    )
