@@ -160,7 +160,7 @@ CAMPAIGNS = {
                 PACKAGE + ".ckr6_card_evidence": [
                     "_guidance_fields", "seal_source_projection", "validate_projection",
                 ],
-                PACKAGE + ".ckr6_github_bridge": ["main"],
+                PACKAGE + ".ckr6_github_bridge": ["_require_public_guidance_postback_approval"],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_public_notion_guidance.py",
