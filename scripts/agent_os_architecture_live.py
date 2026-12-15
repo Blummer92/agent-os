@@ -30,7 +30,7 @@ MAX_GRAPH_BYTES = 12_000_000
 MAX_SOURCE_BYTES = 1_000_000
 MAX_NODES = 12_000
 MAX_EDGES = 24_000
-MAX_VARIABLES = 1_000
+MAX_VARIABLES = 8_000
 MAX_WORKFLOW_JOBS = 160
 MAX_VIEW_NODES = 140
 FOCUS = ("ckr6", "coding_knowledge", "lesson_retrieval", "coding_worker", "lesson_activation")
@@ -243,7 +243,7 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
         if e["from"] in focus or e["to"] in focus:
             selected.update([e["from"], e["to"]])
     selected &= all_nodes.keys()
-    if len(selected) > 2_000:
+    if len(selected) > MAX_NODES:
         raise ValueError("focused-graph-too-large")
     nodes = {nid: _node(nid, all_nodes[nid]["kind"], all_nodes[nid]["file"], all_nodes[nid]["line"], repo, head)
              for nid in sorted(selected)}
@@ -370,7 +370,15 @@ def main(argv: list[str] | None = None) -> int:
         model = build(root, graph_path, repo=args.repository, watch_runs=tuple(args.watch_run))
         write(model, args.output)
     except (OSError, ValueError, KeyError, SyntaxError, UnicodeError, subprocess.CalledProcessError) as exc:
-        print(f"architecture-generation-blocked:{type(exc).__name__}", file=sys.stderr)
+        reason = str(exc)
+        # Print bounded internal codes only; never exception messages containing paths or secrets.
+        allowed = {"focused-graph-too-large", "variable-cap-exceeded",
+                   "source-too-large", "pyan-graph-incomplete-or-mismatched-head",
+                   "workflow-jobs-not-found", "unsafe-source-path",
+                   "too-many-workflow-jobs", "invalid-run-watch-list",
+                   "invalid-or-unsupported-repository"}
+        code = reason if reason in allowed else type(exc).__name__
+        print(f"architecture-generation-blocked:{code}", file=sys.stderr)
         return 1
     print(json.dumps({"status": "ok", "head_sha": model["head_sha"],
                       "nodes": len(model["nodes"]), "edges": len(model["edges"]),
