@@ -9,6 +9,7 @@ no external service, persists nothing and never publishes a public lesson.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from .ckr6_lesson_fulfillment import CriterionProof, LandingSubject, LookupEvidence, LessonCheck
@@ -344,6 +345,67 @@ def gateway_delivery_inputs(events: object) -> dict[str, object]:
         "provider_claim": dict(claim),
         "provider_delivery": dict(delivery),
     }
+
+
+_GATEWAY_STATE_PHASES = frozenset({
+    "model-call-started", "model-call-completed", "model-call-failed",
+    "provider-guidance-received", "provider-guidance-unverified",
+})
+_STATE_REASON = re.compile(r"[a-z][a-z0-9-]{0,63}")
+
+
+def _once_in_order(names: list, order: tuple) -> bool:
+    if any(names.count(name) != 1 for name in order):
+        return False
+    positions = [names.index(name) for name in order]
+    return positions == sorted(positions)
+
+
+def gateway_delivery_state(events: object) -> dict[str, object]:
+    """What ONE ModelGateway invocation trace proves about guidance delivery.
+
+    A text-free reading of events the gateway already records (also valid on
+    the sanitized audit copy). The review's ``delivery`` field keeps its three
+    values and only ever reads ``provider-received``; this keeps the states it
+    collapses into ``not-observed`` apart:
+
+    - ``provider-received``: exactly the ordered receiving-boundary pass of
+      ``gateway_delivery_inputs``.
+    - ``attempted-unverified`` (with ``reason``): the call completed but the
+      receiving-boundary check did not pass.
+    - ``provider-call-failed``: guidance was composed and dispatched and the
+      provider call failed, so nothing was received.
+    - ``not-dispatched``: guidance was composed but no model call started.
+    - ``not-checked``: no guidance was composed, so there was nothing to check.
+    - ``invalid-trace``: duplicated, reordered or contradictory events. Nothing
+      is proven and no other state is claimed.
+    """
+    if type(events) not in (list, tuple) or not all(type(e) is dict for e in events):
+        return {"state": "invalid-trace"}
+    if gateway_delivery_inputs(events):
+        return {"state": "provider-received"}
+    names = [e.get("event") for e in events]
+    claims = names.count("advisory-guidance-composed")
+    seen = {name for name in names if name in _GATEWAY_STATE_PHASES}
+    if claims == 0:
+        if seen & {"provider-guidance-received", "provider-guidance-unverified"}:
+            return {"state": "invalid-trace"}
+        return {"state": "not-checked"}
+    if claims != 1:
+        return {"state": "invalid-trace"}
+    head = ("advisory-guidance-composed", "receipt-consumed", "model-call-started")
+    if not seen:
+        return {"state": "not-dispatched"}
+    if seen == {"model-call-started", "model-call-failed"} and _once_in_order(names, head + ("model-call-failed",)):
+        failed = events[names.index("model-call-failed")]
+        if failed.get("reason") == "provider-call-failed":
+            return {"state": "provider-call-failed"}
+    if seen == {"model-call-started", "model-call-completed", "provider-guidance-unverified"} and _once_in_order(
+            names, head + ("model-call-completed", "provider-guidance-unverified")):
+        reason = events[names.index("provider-guidance-unverified")].get("reason")
+        return {"state": "attempted-unverified",
+                "reason": reason if type(reason) is str and _STATE_REASON.fullmatch(reason) else "redacted"}
+    return {"state": "invalid-trace"}
 
 
 def gateway_audit_delivery_inputs(record: object, lookup: object) -> dict[str, object]:
