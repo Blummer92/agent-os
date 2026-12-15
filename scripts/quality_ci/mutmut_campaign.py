@@ -195,6 +195,43 @@ CAMPAIGNS = {
             "intent": "field and selection validation, same-job MAC, and postback disclosure stay fail closed",
         },
     },
+    # PR #4372 hosted-only smoke campaign. Reuse the canonical scratch,
+    # instrumented-import, baseline, and survivor-reporting harness.
+    "ckr6-4372": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_application_review": [
+                    "review_lesson_application", "gateway_delivery_state",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_application_lifecycle.py",
+                SERVICE + "/tests/test_ckr6_application_review.py",
+                SERVICE + "/tests/test_ckr6_gateway_delivery_state.py",
+                SERVICE + "/tests/test_ckr6_provider_delivery_receipt.py",
+                SERVICE + "/tests/test_ckr6_application_observation.py",
+            ],
+            "intent": "valid lifecycle and provider receipt evidence is classified without overstating causality",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_application_review": [
+                    "_gateway_delivery_matches", "gateway_audit_delivery_inputs",
+                ],
+                PACKAGE + ".ckr6_application_observation": ["_receipt_bodies"],
+                PACKAGE + ".ckr6_delivery_canary": ["_result_comment_id"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_application_lifecycle.py",
+                SERVICE + "/tests/test_ckr6_application_observation.py",
+                SERVICE + "/tests/test_ckr6_delivery_canary.py",
+                SERVICE + "/tests/test_ckr6_provider_delivery_receipt.py",
+                SERVICE + "/tests/test_ckr6_gateway_delivery_state.py",
+            ],
+            "intent": "bad or conflicting evidence cannot impersonate verified provider receipt or application",
+        },
+    },
+
 }
 
 
