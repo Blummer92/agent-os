@@ -393,7 +393,7 @@ def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_pro
         status="sufficient", guidance=guidance, context=context,
         context_sha256=sha256_text(context),
     )
-    prompt, runner = host.guided_repair_launcher(repair, carriage, failure)
+    prompt, runner = host.guided_launcher(repair, carriage, failure=failure)
     assert callable(runner)
     assert verify_launch_guidance(prompt, guidance, carriage.context_sha256) is None
     assert "verified_ci_failure" in prompt
@@ -402,6 +402,6 @@ def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_pro
     assert "Reproduce red before editing" in prompt
 
     with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
-        host.guided_repair_launcher(old.request, carriage, failure)
+        host.guided_launcher(old.request, carriage, failure=failure)
     with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
-        host.guided_repair_launcher(repair, carriage, replace(failure, attempt_id="ci-other"))
+        host.guided_launcher(repair, carriage, failure=replace(failure, attempt_id="ci-other"))
