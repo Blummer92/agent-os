@@ -265,3 +265,31 @@ supply the autonomy `on_verified_ci_failure` callback and repair-runner ports.
 Source code and simulated tests do not prove the deployment or a real Claude
 repair. Keep Draft until a current-head red -> lesson -> Claude REPAIR ->
 retest -> red/green canary has independent evidence.
+
+### Protected installation for the single CI debugging entry point
+
+The owner-installed `load_autonomous_continuation(service)` installs
+`on_verified_ci_failure=bind_ci_debugging_callback(existing_coder_host)`.
+That *same* trusted Coder host must have the original task-start session and
+`trusted_repair_runner=bind_ci_repair_runner(...)`, backed by an independently
+approved Scheduler `coding-worker:repair` stage, a
+`ProtectedClaudeCodingWorkerHost`, and the canonical Notion lesson reader.
+After installation, CI calls only
+`on_ci_run_completed(task_id, pr_number=..., run_id=...)`; internal calls
+reuse existing CKR6, CKR2/CKR11 and Scheduler code.
+
+`AGENT_OS_CKR6_CONTINUATION=enabled` and
+`AGENT_OS_CKR6_CI_DEBUGGING=enabled` are protected-host opt-ins. The CLI
+refuses the requested CI integration when its callback is missing. Neither
+setting creates owner approval, provisioned host credentials, a repair task,
+or a protected worker; defaults remain off. The existing independently
+authorized publication and CI/QA controllers perform code publication,
+validation and red-to-green or red-to-red run observation. Claude Code's
+bounded worker has no shell/test tools; it receives verified failure context
+and lessons for its scoped edit rather than running CI itself.
+
+**Not proven by source:** a running protected
+`/opt/agent-os/ckr6_host_bindings.py`, real Claude provider delivery,
+real scoped repair, GitHub publication, or CI retest. Require one controlled
+real failure -> CKR6 lesson -> Claude repair -> changed head -> CI result
+canary before marking this PR Ready.
