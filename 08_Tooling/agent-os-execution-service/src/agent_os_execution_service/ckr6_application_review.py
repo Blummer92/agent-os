@@ -23,10 +23,47 @@ from .lesson_learning_loop import (
     parse_receipt_comment, verify_receipt_against_result,
 )
 
+# Per-lesson lifecycle vocabulary (#4310). Each value is the strongest state
+# the supplied evidence supports; none of them is causal proof or authority.
+DELIVERY_STATES = ("provider-received", "launch-bound", "not-observed")
+REVIEW_STATES = ("receipt-bound", "receipt-invalid", "absent")
+DISPOSITIONS = ("applied-claimed", "unsupported-applied-claim", "not-material", "declined", "none")
+INDEPENDENT_STATES = ("criterion-verified", "not-verified")
+
 _STEPS = (
     "selection_verified", "launch_bound", "provider_received",
     "coder_change_reported", "use_receipts_correlated", "guardrail_qa_verified",
 )
+
+
+@dataclass(frozen=True, slots=True)
+class LessonDisposition:
+    """Selected -> delivered -> reviewed -> disposition -> independent, per lesson.
+
+    ``applied-claimed`` needs a head-bound owner receipt AND at least a
+    launch-bound delivery of the exact selected guidance; an applied receipt
+    without delivery is ``unsupported-applied-claim``. ``not-material`` is a
+    bound ``skipped/not-relevant-to-task`` receipt: the justified outcome for
+    a lexically selected lesson whose situation does not apply. ``declined``
+    keeps the other finite skipped reasons. ``independent`` reflects only the
+    existing protected criterion proof, never the receipt.
+    """
+
+    lesson_id: str
+    source_revision: str
+    delivery: str
+    review: str
+    disposition: str
+    reason_code: str | None
+    independent: str
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "lesson_id": self.lesson_id, "source_revision": self.source_revision,
+            "selected": True, "delivery": self.delivery, "review": self.review,
+            "disposition": self.disposition, "reason_code": self.reason_code,
+            "independent": self.independent, "causal_application_proven": False,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +75,7 @@ class ApplicationReview:
     head_sha: str | None
     steps: tuple[tuple[str, bool], ...]
     selected_lesson_ids: tuple[str, ...] = ()
+    lessons: tuple[LessonDisposition, ...] = ()
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -46,6 +84,7 @@ class ApplicationReview:
             "head_sha": self.head_sha,
             "steps": dict(self.steps),
             "selected_lesson_ids": list(self.selected_lesson_ids),
+            "lessons": [item.as_dict() for item in self.lessons],
             "causal_application_proven": False,
             "execution_authorized": False,
             "merge_authorized": False,
@@ -79,8 +118,52 @@ def review_lesson_application(
     ids = tuple(item.lesson_id for item in selected) if valid_selection_shape else ()
     flags = dict.fromkeys(_STEPS, False)
 
+    def bound_receipt(item: SelectedLesson) -> dict[str, object] | None:
+        """The owner receipt for this lesson, bound to this PR and result, or None.
+
+        The head is bound through the chain receipt -> result comment ->
+        lookup (request naming the exact head); a receipt for another result,
+        lesson, revision or task never binds.
+        """
+        pull_url = f"https://github.com/{subject.repository}/pull/{subject.pr_number}"
+        try:
+            receipt = parse_receipt_comment(receipt_comments[item.lesson_id])
+            if (receipt["lesson_id"] != item.lesson_id
+                    or receipt["task_ref"] != pull_url or receipt["outcome_ref"] != pull_url
+                    or verify_receipt_against_result(
+                        receipt, result, result_comment_id=result_comment_id
+                    ) is not None):
+                return None
+        except (TypeError, ValueError, KeyError):
+            return None
+        return receipt
+
+    def lifecycle() -> tuple[LessonDisposition, ...]:
+        if not flags["selection_verified"]:
+            return ()
+        delivery = ("provider-received" if flags["provider_received"]
+                    else "launch-bound" if flags["launch_bound"] else "not-observed")
+        independent = "criterion-verified" if flags["guardrail_qa_verified"] else "not-verified"
+        rows = []
+        for item in selected:
+            present = type(receipt_comments) is dict and item.lesson_id in receipt_comments
+            receipt = bound_receipt(item) if present else None
+            if receipt is None:
+                review, disposition, code = ("receipt-invalid" if present else "absent"), "none", None
+            else:
+                review, code = "receipt-bound", receipt["reason_code"]
+                if receipt["disposition"] == "applied":
+                    disposition = ("unsupported-applied-claim" if delivery == "not-observed"
+                                   else "applied-claimed")
+                else:
+                    disposition = "not-material" if code == "not-relevant-to-task" else "declined"
+            rows.append(LessonDisposition(
+                item.lesson_id, item.source_revision, delivery, review, disposition, code, independent,
+            ))
+        return tuple(rows)
+
     def stop(reason: str) -> ApplicationReview:
-        return ApplicationReview(reason, pr, head, tuple(flags.items()), ids)
+        return ApplicationReview(reason, pr, head, tuple(flags.items()), ids, lifecycle())
 
     if (type(lookup) is not LookupEvidence or type(subject) is not LandingSubject
             or subject.ckr6_thread_number is None
@@ -165,26 +248,12 @@ def review_lesson_application(
         flags["coder_change_reported"] = True
 
     # A receipt can be correlated but never proves provider read or compliance.
+    # Text correlation alone does not authenticate GitHub author/location.
     if type(receipt_comments) is dict and set(receipt_comments) == set(ids):
-        valid_receipts = True
-        for item in selected:
-            try:
-                receipt = parse_receipt_comment(receipt_comments[item.lesson_id])
-                if (receipt["disposition"] != "applied"
-                        or receipt["task_ref"] !=
-                        f"https://github.com/{subject.repository}/pull/{subject.pr_number}"
-                        or receipt["outcome_ref"] !=
-                        f"https://github.com/{subject.repository}/pull/{subject.pr_number}"
-                        or verify_receipt_against_result(
-                            receipt, result, result_comment_id=result_comment_id
-                        ) is not None):
-                    valid_receipts = False
-                    break
-            except (TypeError, ValueError, KeyError):
-                valid_receipts = False
-                break
-        # Text correlation alone does not authenticate GitHub author/location.
-        flags["use_receipts_correlated"] = valid_receipts
+        flags["use_receipts_correlated"] = all(
+            (receipt := bound_receipt(item)) is not None and receipt["disposition"] == "applied"
+            for item in selected
+        )
 
     # A successful job, selected lesson, receipt or prompt is NOT independent QA.
     # Require the separately obtained protected fulfillment result and all
