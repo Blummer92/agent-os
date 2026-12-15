@@ -200,9 +200,7 @@ def review_lesson_application(
             }
             or launch_binding.get("classification") != LAUNCH_BOUND
             or launch_binding.get("guidance_identity_sha256") != identity
-            or type(launch_binding.get("launch_context_sha256")) is not str
-            or len(launch_binding["launch_context_sha256"]) != 64
-            or any(ch not in "0123456789abcdef" for ch in launch_binding["launch_context_sha256"])):
+            or not _hex64(launch_binding.get("launch_context_sha256"))):
         return stop("launch-unverified")
     flags["launch_bound"] = True
 
