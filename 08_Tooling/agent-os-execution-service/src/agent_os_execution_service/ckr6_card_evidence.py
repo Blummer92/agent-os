@@ -633,7 +633,7 @@ def verify_source_projection(
     except (TypeError, ValueError, KeyError):
         return False
     expected = hmac.new(
-        token.encode("utf-8"), _source_message(projection), sha256,
+        token.encode(), _source_message(projection), sha256,
     ).hexdigest()
     return hmac.compare_digest(expected, projection["producer_mac"])
 

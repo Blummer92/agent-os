@@ -1625,13 +1625,13 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
-        data_line = serialized.split("\n", 1)[0]
+        data_line = serialized.partition("\n")[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
         # Every card marker has the same length (asserted by test_ckr6_result_parser_boundaries).
         encoded = data_line[len(_CARD_PAYLOAD_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
         try:
-            serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
+            serialized = base64.b64decode(encoded, validate=True).decode()
         except ValueError as exc:
             raise ValueError("CKR6 result card data is malformed") from exc
         if len(prefix.encode("utf-8")) + len(serialized.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
@@ -1652,7 +1652,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
             encoded = evidence_line[len(_CARD_PROJECTION_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
             try:
-                projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+                projection = json.loads(base64.b64decode(encoded, validate=True).decode())
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
         if is_v9:
@@ -1673,7 +1673,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 if not 0 < len(encoded_ci) <= 11000:
                     raise ValueError("CKR6 technical CI data exceeds budget")
                 try:
-                    decoded = base64.b64decode(encoded_ci, validate=True).decode("utf-8")
+                    decoded = base64.b64decode(encoded_ci, validate=True).decode()
                     if len(decoded.encode("utf-8")) > 8192:
                         raise ValueError("CKR6 technical CI data exceeds budget")
                     technical_ci = json.loads(decoded)
