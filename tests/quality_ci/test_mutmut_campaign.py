@@ -128,6 +128,6 @@ def test_4351_mutation_lanes_cover_every_modified_behavior_owner():
     } <= combined[service + "ckr6_card_evidence"]
     assert {
         "_admission_card", "_card_result_body",
-        "parse_ckr6_result_comment", "main",
+        "parse_ckr6_result_comment", "_require_public_guidance_postback_approval",
     } <= combined[service + "ckr6_github_bridge"]
     assert "review_lesson_application" in combined[service + "ckr6_application_review"]
