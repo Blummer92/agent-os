@@ -183,12 +183,31 @@ def test_gateway_without_guidance_records_no_delivery_event():
     assert not events(outcome, "provider-guidance-unverified")
 
 
-def test_failed_provider_call_records_no_delivery(tmp_path):
-    failing = lambda p: lambda *a: json_response(500, {"error": "down"}, {"request-id": REQUEST_ID})
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_failed_provider_call_records_no_delivery(tmp_path, status):
+    failing = lambda p: lambda *a: json_response(status, {"error": "down"}, {"request-id": REQUEST_ID})
     with production(tmp_path, route=failing) as (service, *_):
         outcome = service.gateway.invoke(issue_start())
     assert outcome.admitted and outcome.reason.startswith("admitted-model-failed")
     assert not events(outcome, "provider-guidance-received")
+
+
+@pytest.mark.parametrize("body", [{"text": None}, {"unexpected": "shape"}, ["not a response"]])
+def test_malformed_successful_http_reply_never_proves_delivery(tmp_path, body):
+    # A 200 response with a provider request ID is not proof of a valid model
+    # completion. Test through the real gateway and loopback TLS provider.
+    def malformed(_provider):
+        def route(_method, _path, _headers, _body):
+            return json_response(200, body, {"request-id": REQUEST_ID})
+        return route
+
+    with production(tmp_path, route=malformed) as (service, _sim, provider, *_):
+        outcome = service.gateway.invoke(issue_start())
+    assert outcome.admitted
+    assert outcome.reason.startswith("admitted-model-failed")
+    assert not events(outcome, "provider-guidance-received")
+    assert not events(outcome, "model-call-completed")
+    assert gateway_delivery_inputs(outcome.trace) == {}
 
 
 def test_sanitizer_keeps_only_bounded_delivery_fields():
