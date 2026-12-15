@@ -340,7 +340,10 @@ class Ckr6AutonomyService:
             self._current_binding(pr, head)
             accepted = self._on_verified_ci_failure(metadata, pr, str(run["id"]))
             if accepted is True:
-                return ReconcileOutcome(pr, "ci-debugging-handed-off", head)
+                # A settled Claude REPAIR task is not a published patch or
+                # passing CI. The independent scoped publisher and the
+                # existing current-head validation watcher own those stages.
+                return ReconcileOutcome(pr, "ci-repair-output-awaiting-publication", head)
             return None  # e.g. only the governance gate failed, not code.
         except Exception:
             return ReconcileOutcome(pr, "ci-debugging-pending", None,
