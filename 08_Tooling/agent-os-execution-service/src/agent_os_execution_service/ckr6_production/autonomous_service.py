@@ -677,6 +677,38 @@ class Ckr6AutonomyService:
         )
 
 
+def bind_ci_debugging_callback(trusted_host: Any) -> Callable[[AssignmentMetadata, int, str], bool]:
+    """Connect the existing protected Coder host to autonomous CI reconciliation.
+
+    Only the already-started exact task session can be resumed; this does not
+    create an approval, host, worker, selector or Scheduler claim.
+    """
+    from .host import TrustedCoderHost
+    if type(trusted_host) is not TrustedCoderHost:
+        raise TypeError("ckr6-ci-debugging-host-untrusted")
+
+    def wake(assignment: AssignmentMetadata, pr_number: int, run_id: str) -> bool:
+        if type(assignment) is not AssignmentMetadata or pr_number != assignment.pr_number:
+            return False
+        try:
+            assignment.validate()
+            session = trusted_host._session(assignment.task_id)
+            meta = session.metadata
+            if (meta.repository != assignment.repository
+                    or meta.linked_issue_numbers != assignment.linked_issue_numbers
+                    or meta.task_reference != assignment.task_reference):
+                return False
+            result = trusted_host.on_ci_run_completed(
+                assignment.task_id, pr_number=pr_number, run_id=run_id)
+            return (result is not None and result.admitted is True
+                    and result.reason == "repair-stage-executed"
+                    and result.output == "pass")
+        except Exception:
+            return False
+
+    return wake
+
+
 def _event_pr(body: bytes) -> int:
     return int(json.loads(body)["pull_request"]["number"])
 
