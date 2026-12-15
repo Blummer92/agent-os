@@ -86,14 +86,14 @@ def test_bootstrap_never_adopts_an_existing_file(store):
 def test_store_refuses_a_world_readable_file(store):
     os.chmod(store._file, 0o644)
     with pytest.raises(ProtectedStateBlocked):
-        store.get(TASK)
+        store.get(TASK, SHA)
 
 
 def test_store_refuses_a_missing_store(tmp_path):
     state = tmp_path / "state"
     state.mkdir(mode=0o700)
     with pytest.raises(ProtectedStateBlocked):
-        ProtectedQARecordStore(state / "qa_records.db").get(TASK)
+        ProtectedQARecordStore(state / "qa_records.db").get(TASK, SHA)
 
 
 @pytest.mark.parametrize("record", [
@@ -107,8 +107,8 @@ def test_store_refuses_malformed_records(store, record):
 
 
 def test_unknown_assignment_reads_as_none(store):
-    assert store.get(TASK) is None
-    assert store.get("bad id") is None
+    assert store.get(TASK, SHA) is None
+    assert store.get("bad id", SHA) is None
 
 
 # --------------------------------------------------------- attestation
@@ -124,7 +124,7 @@ def test_pass_and_fail_both_sign_store_and_read_back(store, verdict):
     assert outcome is not None
     assert outcome.qa_verdict == verdict
     assert outcome.head_sha == SHA
-    assert store.get(TASK)["payload"]["event_id"] == qa_event_id(RUN, ATTEMPT, JOB)
+    assert store.get(TASK, SHA)["payload"]["event_id"] == qa_event_id(RUN, ATTEMPT, JOB)
 
 
 def test_reattesting_the_same_run_is_idempotent(store):
@@ -142,7 +142,7 @@ def test_a_conflicting_verdict_never_replaces_the_stored_record(store):
     assert reader(store, state)(TASK).qa_verdict == "pass"
 
 
-def test_a_later_run_for_the_same_assignment_is_refused(store):
+def test_a_later_run_for_the_same_head_is_refused(store):
     state = world()
     attest(store, state)
     later = world()
@@ -156,7 +156,7 @@ def test_issue_comes_from_the_authorized_task_not_the_assessment(store):
     state["assessment"]["issue_number"] = 9999
     with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
         attest(store, state)
-    assert store.get(TASK) is None
+    assert store.get(TASK, SHA) is None
 
 
 @pytest.mark.parametrize("mutate", [
@@ -176,7 +176,7 @@ def test_unverified_evidence_is_never_signed_or_stored(store, mutate):
     mutate(state)
     with pytest.raises(ValueError):
         attest(store, state)
-    assert store.get(TASK) is None
+    assert store.get(TASK, SHA) is None
 
 
 def test_missing_authorized_task_or_candidate_is_refused(store):
@@ -185,7 +185,7 @@ def test_missing_authorized_task_or_candidate_is_refused(store):
         attest(store, state, read_authorized_task=lambda _: None)
     with pytest.raises(ValueError, match="independent-qa-producer-evidence-unverified"):
         attest(store, state, read_assessment=lambda _: {"finding_candidate": None})
-    assert store.get(TASK) is None
+    assert store.get(TASK, SHA) is None
 
 
 def test_assessment_changed_between_reads_is_refused(store):
@@ -201,7 +201,7 @@ def test_assessment_changed_between_reads_is_refused(store):
 
     with pytest.raises(ValueError, match="independent-qa-producer-evidence-changed"):
         attest(store, state, read_assessment=changing)
-    assert store.get(TASK) is None
+    assert store.get(TASK, SHA) is None
 
 
 def test_record_signed_with_another_key_does_not_verify(store):
@@ -220,7 +220,7 @@ def test_tampered_stored_record_is_refused(store):
     con.commit()
     con.close()
     with pytest.raises(ProtectedStateBlocked, match="independent-qa-record-invalid"):
-        store.get(TASK)
+        store.get(TASK, SHA)
 
 
 # ------------------------------------------------------------ artifact
@@ -336,7 +336,7 @@ def test_cli_attests_from_the_pinned_run_artifact_without_status_credential(wire
     assert (PR, SHA) in service.verified
     assert transport.artifacts[0] == (str(RUN), ASSESSMENT_ARTIFACT_NAME, ASSESSMENT_ARTIFACT_MEMBER)
     stored = ProtectedQARecordStore(os.path.join(env["AGENT_OS_CKR6_STATE_DIR"], "qa_records.db"))
-    assert stored.get(TASK)["payload"]["verdict"] == "pass"
+    assert stored.get(TASK, SHA)["payload"]["verdict"] == "pass"
     assert _run(env) == 0
     assert _last(capsys)["state"] == "qa-already-attested"
 
@@ -382,7 +382,7 @@ def test_cli_reports_unverified_evidence_without_storing(wired, capsys):
     assert _run(env) == 1
     assert _last(capsys)["reason"] == "independent-qa-producer-evidence-unverified"
     stored = ProtectedQARecordStore(os.path.join(env["AGENT_OS_CKR6_STATE_DIR"], "qa_records.db"))
-    assert stored.get(TASK) is None
+    assert stored.get(TASK, SHA) is None
 
 
 def test_cli_never_takes_the_verdict_from_an_argument(wired):
@@ -499,7 +499,7 @@ def test_a_compromised_assessment_artifact_is_never_signed(store, mutate):
     mutate(state["assessment"])
     with pytest.raises(ValueError):
         attest(store, state)
-    assert store.get(TASK) is None
+    assert store.get(TASK, SHA) is None
     assert consume(store, state) == ("learning-qa-evidence-unavailable", None)
 
 
@@ -514,7 +514,7 @@ def test_a_run_outside_the_pinned_workflow_identity_is_never_signed(store, mutat
     mutate(state)
     with pytest.raises(ValueError):
         attest(store, state)
-    assert store.get(TASK) is None
+    assert store.get(TASK, SHA) is None
 
 
 @contextmanager
@@ -549,7 +549,7 @@ def test_an_interrupted_write_leaves_nothing_and_a_retry_stores_once(store, monk
         with pytest.raises(RuntimeError):
             attest(store, state)
         assert calls["commit"] == 1
-        assert store.get(TASK) is None
+        assert store.get(TASK, SHA) is None
         assert consume(store, state) == ("learning-qa-evidence-unavailable", None)
         # Retrying the same pinned run re-signs the identical record and stores it once.
         assert attest(store, state).state == "qa-attested"
@@ -569,8 +569,8 @@ def test_a_crash_between_signing_and_storing_is_recovered_by_rerun(store, monkey
     monkeypatch.setattr(ProtectedQARecordStore, "put", failing_put)
     with pytest.raises(OSError):
         attest(store, state)
-    assert store.get(TASK) is None
+    assert store.get(TASK, SHA) is None
     monkeypatch.setattr(ProtectedQARecordStore, "put", real_put)
     assert attest(store, state).state == "qa-attested"
     # Deterministic event id: the rerun stored exactly the record the lost write held.
-    assert store.get(TASK) == seen[0]
+    assert store.get(TASK, SHA) == seen[0]

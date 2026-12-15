@@ -14,9 +14,9 @@ Trust boundaries
   from a task payload or a command-line argument.
 * The issue number comes from the owner-authorized approval, never from the
   assessment.
-* One record per assignment. Re-attesting the same run is idempotent; a
-  different record for the same assignment (for example the opposite
-  verdict) is refused, so a later run cannot silently replace an earlier one.
+* One immutable record per assignment and exact head. Re-attesting the same
+  run is idempotent; conflicting verdicts cannot replace that head's record.
+  A separately authorized new head must have its own attestation.
 """
 from __future__ import annotations
 
@@ -39,10 +39,13 @@ MAX_ASSESSMENT_BYTES = 32 * 1024
 _MAX_RECORD_BYTES = 64 * 1024
 _TASK = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
 _MAC = re.compile(r"[0-9a-f]{64}\Z")
+_HEAD = re.compile(r"[a-f0-9]{40}")
 _SCHEMA = """CREATE TABLE qa_records (
-    assignment_id TEXT NOT NULL PRIMARY KEY,
+    assignment_id TEXT NOT NULL,
+    head_sha TEXT NOT NULL,
     record TEXT NOT NULL,
-    digest TEXT NOT NULL)"""
+    digest TEXT NOT NULL,
+    PRIMARY KEY (assignment_id, head_sha))"""
 
 
 def _canonical(value: object) -> str:
@@ -50,14 +53,16 @@ def _canonical(value: object) -> str:
                       allow_nan=False)
 
 
-def _record_key(record: object) -> tuple[str, str]:
+def _record_key(record: object) -> tuple[str, str, str]:
     """Validate the stored shape only; authenticity is the reader's job."""
     if (type(record) is not dict or set(record) != {"payload", "mac"}
             or type(record["payload"]) is not dict
             or type(record["mac"]) is not str or _MAC.fullmatch(record["mac"]) is None):
         raise ProtectedStateBlocked("independent-qa-record-invalid")
     task_id = record["payload"].get("assignment_id")
-    if type(task_id) is not str or _TASK.fullmatch(task_id) is None:
+    head = record["payload"].get("head_sha")
+    if (type(task_id) is not str or _TASK.fullmatch(task_id) is None
+            or type(head) is not str or _HEAD.fullmatch(head) is None):
         raise ProtectedStateBlocked("independent-qa-record-invalid")
     try:
         encoded = _canonical(record)
@@ -65,7 +70,7 @@ def _record_key(record: object) -> tuple[str, str]:
         raise ProtectedStateBlocked("independent-qa-record-invalid") from None
     if len(encoded.encode("utf-8")) > _MAX_RECORD_BYTES:
         raise ProtectedStateBlocked("independent-qa-record-invalid")
-    return task_id, encoded
+    return task_id, head, encoded
 
 
 class ProtectedQARecordStore:
@@ -91,22 +96,23 @@ class ProtectedQARecordStore:
     def _connect(self, *, create: bool = False):
         with ProtectedApprovalState._private_connection(self._file) as con:
             if not create:
-                con.execute("SELECT assignment_id, record, digest FROM qa_records LIMIT 0")
+                con.execute("SELECT assignment_id, head_sha, record, digest FROM qa_records LIMIT 0")
             yield con
 
     def put(self, record: Mapping[str, object]) -> bool:
         """Store ``record``. True if new, False if this exact record is already stored."""
-        task_id, encoded = _record_key(record)
+        task_id, head, encoded = _record_key(record)
         digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             try:
                 con.execute(
-                    "INSERT INTO qa_records (assignment_id, record, digest) VALUES (?, ?, ?) "
-                    "ON CONFLICT(assignment_id) DO NOTHING", (task_id, encoded, digest))
+                    "INSERT INTO qa_records (assignment_id, head_sha, record, digest) VALUES (?, ?, ?, ?) "
+                    "ON CONFLICT(assignment_id, head_sha) DO NOTHING", (task_id, head, encoded, digest))
                 inserted = con.execute("SELECT changes()").fetchone()[0] == 1
-                row = con.execute("SELECT record, digest FROM qa_records WHERE assignment_id = ?",
-                                  (task_id,)).fetchone()
+                row = con.execute(
+                    "SELECT record, digest FROM qa_records WHERE assignment_id = ? AND head_sha = ?",
+                    (task_id, head)).fetchone()
                 con.execute("COMMIT")
             except BaseException:
                 con.execute("ROLLBACK")
@@ -115,12 +121,14 @@ class ProtectedQARecordStore:
             raise ProtectedStateBlocked("independent-qa-record-conflict")
         return inserted
 
-    def get(self, task_id: str) -> dict | None:
-        if type(task_id) is not str or _TASK.fullmatch(task_id) is None:
+    def get(self, task_id: str, head_sha: str) -> dict | None:
+        if (type(task_id) is not str or _TASK.fullmatch(task_id) is None
+                or type(head_sha) is not str or _HEAD.fullmatch(head_sha) is None):
             return None
         with self._connect() as con:
-            row = con.execute("SELECT record, digest FROM qa_records WHERE assignment_id = ?",
-                              (task_id,)).fetchone()
+            row = con.execute(
+                "SELECT record, digest FROM qa_records WHERE assignment_id = ? AND head_sha = ?",
+                (task_id, head_sha)).fetchone()
         if row is None:
             return None
         if hashlib.sha256(row[0].encode("utf-8")).hexdigest() != row[1]:
@@ -234,8 +242,17 @@ def qa_outcome_reader(
     expected_repository: str,
 ) -> AuthenticatedQAOutcomeReader:
     """The ``read_verified_qa`` port for assignment completion, backed by this store."""
+    def read_signed_record(task_id: str) -> object:
+        # Select by the current protected assignment, not by insertion order.
+        # The authenticated reader still checks the live head and grant again.
+        authorized = read_authorized_task(task_id)
+        if not isinstance(authorized, Mapping) or authorized.get("assignment_id") != task_id:
+            return None
+        head = authorized.get("head_sha")
+        return store.get(task_id, head) if type(head) is str else None
+
     return AuthenticatedQAOutcomeReader(
-        read_signed_record=store.get, read_run=read_run, read_job=read_job,
+        read_signed_record=read_signed_record, read_run=read_run, read_job=read_job,
         read_current_head=read_current_head, read_authorized_task=read_authorized_task,
         read_live_linked_issue=read_live_linked_issue, qa_key=qa_key,
         trusted_workflow_id=trusted_workflow_id, trusted_job_name=trusted_job_name,

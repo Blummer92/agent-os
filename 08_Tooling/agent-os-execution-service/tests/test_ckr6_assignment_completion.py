@@ -16,7 +16,8 @@ CLAIM = {
     "request_id": "req-1", "repository": REPO, "pr_number": PR, "head_sha": A,
     "issue_number": ISSUE, "assignment_id": "task-4254-direct",
 }
-ASSIGNMENT = SimpleNamespace(repository=REPO, pr_number=PR, linked_issue_numbers=(ISSUE,))
+ASSIGNMENT = SimpleNamespace(repository=REPO, pr_number=PR, linked_issue_numbers=(ISSUE,),
+                             task_id=CLAIM["assignment_id"])
 
 
 class Transport:
@@ -43,7 +44,7 @@ class Transport:
 
 def _outcome(**changes):
     values = dict(
-        assignment_id="stage-b-1", repository=REPO, issue_number=ISSUE, pr_number=PR,
+        assignment_id=CLAIM["assignment_id"], repository=REPO, issue_number=ISSUE, pr_number=PR,
         head_sha=B, event_id="qa-1",
         candidate={"evidence_refs": [f"https://github.com/{REPO}/pull/{PR}/commits/{B}"]},
         qa_verdict="pass", qa_evidence_id="qa-run:1.1:2")
@@ -82,6 +83,15 @@ def _merged(**changes):
     return pull
 
 
+def test_completion_refuses_a_different_owner_assignment(ctx):
+    from copy import copy
+    foreign = copy(ASSIGNMENT)
+    foreign.task_id = CLAIM["task_id"]
+    assert ctx.completion.after_coding(foreign, _proof()) is None
+    assert ctx.completion.terminal(foreign, _merged()) is None
+    assert ctx.audit == []
+
+
 def test_after_coding_happy_path_and_verdicts(ctx):
     assert ctx.completion.after_coding(ASSIGNMENT, _proof()).state == "awaiting-governed-merge"
     ctx.qa = _outcome(qa_verdict="fail")
@@ -106,6 +116,7 @@ def test_verified_autonomous_zero_selection_reaches_post_qa_ckr5(ctx):
     step = ctx.completion.after_coding(ASSIGNMENT, proof)
     assert step.state == "awaiting-governed-merge"
     assert len(observed) == 1
+    assert observed[0][0].task_id == CLAIM["assignment_id"]
     assert observed[0][1]["expected_outcome"] == ctx.qa
     assert observed[0][1]["trusted_head_proof"] is proof
 
@@ -212,7 +223,7 @@ def test_shared_qa_validator_requires_v2_verdict_and_evidence(ctx):
     ):
         ctx.qa = broken
         status, verified = mod.verify_task_qa_outcome(
-            metadata, task_id=CLAIM["task_id"], pr=PR, head=B,
+            metadata, task_id=CLAIM["assignment_id"], pr=PR, head=B,
             read_verified_qa=lambda _task: ctx.qa,
             read_current_pr_head=lambda _pr: B)
         assert (status, verified) == (expected, None)
