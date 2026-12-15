@@ -743,12 +743,12 @@ def run_verified_ci_repair_stage(
             or worker_request.normalized_failure_evidence_id_or_none != failure.attempt_id
             or worker_request.repository != failure.repository
             or worker_request.base_sha != failure.head_sha
+            or type(scheduler_claim) is not dict
             or scheduler_claim.get("head_sha") != failure.head_sha
             or scheduler_claim.get("pr_number") != failure.pr_number
             or scheduler_claim.get("issue_number") != failure.issue_number
             or scheduler_claim.get("task_id") != worker_request.task_id
-            or scheduler_claim.get("request_id") != worker_request.request_id
-            or not isinstance(scheduler_claim, dict)):
+            or scheduler_claim.get("request_id") != worker_request.request_id):
         raise CodingDispatchBlocked("ckr6-repair-runtime-unbound")
 
     def require_current() -> None:
@@ -827,3 +827,35 @@ def run_verified_ci_repair_stage(
     )
     result = _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
     return str(getattr(result, "status", "execution-unconfirmed"))
+
+
+def bind_ci_repair_runner(
+    *, read_existing_repair: Callable[[Any], ProtectedCIRepairBindings | None],
+    verify_current_failure: Callable[[str], Any],
+    guidance_reader: Callable[[str], Any],
+) -> Callable[[Any, str, tuple, Any], str]:
+    """Bind the pre-existing protected Scheduler/Claude ports once at startup.
+
+    The owner-installed host supplies the lookup for an *already approved*
+    task, not any values from PR files, model output, or GitHub comments.
+    This is reused by the sole public CI callback on TrustedCoderHost.
+    """
+    if not all(callable(port) for port in (
+        read_existing_repair, verify_current_failure, guidance_reader
+    )):
+        raise CodingDispatchBlocked("ckr6-repair-bindings-unavailable")
+
+    def run(failure: Any, prompt: str, guidance: tuple, admission: Any) -> str:
+        binding = read_existing_repair(failure)
+        if type(binding) is not ProtectedCIRepairBindings:
+            raise CodingDispatchBlocked("ckr6-repair-task-not-approved")
+        return run_verified_ci_repair_stage(
+            failure, prompt, guidance, admission,
+            scheduler_claim=binding.scheduler_claim,
+            worker_request=binding.worker_request,
+            repository=binding.repository,
+            protected_claude_host=binding.protected_claude_host,
+            verify_current_failure=verify_current_failure,
+            guidance_reader=guidance_reader,
+        )
+    return run
