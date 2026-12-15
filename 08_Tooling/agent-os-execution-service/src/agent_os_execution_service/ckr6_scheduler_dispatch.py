@@ -687,3 +687,102 @@ def _execute_bound_task(repository: Any, scheduler_claim: dict,
     # reservation, crash reconciliation and independent result verification.
     # Do not call execute_claimed(), execute(), or the worker directly.
     return Executor(adapter, repository, AuditLogger(repository)).execute(task)
+
+
+def run_verified_ci_repair_stage(
+    failure: Any, provider_prompt: str, guidance: tuple, admission: Any, *,
+    scheduler_claim: dict, worker_request: CodingWorkerRequest,
+    repository: Any, protected_claude_host: Any,
+    verify_current_failure: Callable[[str], Any],
+) -> str:
+    """Reuse the EXISTING Scheduler REPAIR Executor and Claude guided launcher.
+
+    Called exclusively by ModelGateway's consumed, verified failed-repair
+    receipt. This does not create a new claim, Scheduler task or authorization.
+    Failures after reserved dispatch stay uncertain, never launch a second
+    repair. The protected host owns worker workspace readback and receipts.
+    """
+    from .coding_worker_contract import CodingWorkerOperation
+    from .coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
+    from .ckr6_model_gateway.contract import AdmissionProof, sha256_text
+    from .ckr_guidance_delivery import (
+        ResolvedGuidance, advisory_context, guidance_identity_sha256,
+    )
+    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+    from workflow_scheduler.models import TaskStatus
+
+    if (type(worker_request) is not CodingWorkerRequest
+            or worker_request.operation is not CodingWorkerOperation.REPAIR
+            or type(protected_claude_host) is not ProtectedClaudeCodingWorkerHost
+            or protected_claude_host.request is not worker_request
+            or type(admission) is not AdmissionProof
+            or admission.operation != "failed-repair"
+            or admission.result_status != "sufficient"
+            or type(provider_prompt) is not str or not provider_prompt
+            or type(guidance) is not tuple or not guidance
+            or any(type(g) is not ResolvedGuidance for g in guidance)
+            or not callable(verify_current_failure)
+            or admission.attempt_id != getattr(failure, "attempt_id", None)
+            or worker_request.normalized_failure_evidence_id_or_none is None
+            or not isinstance(scheduler_claim, dict)):
+        raise CodingDispatchBlocked("ckr6-repair-runtime-unbound")
+
+    def require_current() -> None:
+        if verify_current_failure(admission.attempt_id) != failure:
+            raise CodingDispatchBlocked("ckr6-repair-attempt-stale")
+
+    require_protected_scheduler_store(repository)
+    require_current()
+    # The Scheduler's canonical claim guard binds task, workflow, original
+    # approval, scope and one-use launch, without accepting worker assertions.
+    task = repository.get_task(worker_request.task_id)
+    if task is not None and task.status is TaskStatus.RUNNING:
+        # The original claim must be recovered through the existing receipt
+        # reconciler; never launch Claude a second time on uncertain output.
+        raise CodingDispatchBlocked("ckr6-repair-reconcile-original-claim")
+
+    carriage = GuidanceCarriage(
+        status="sufficient", guidance=guidance,
+        identity_sha256=guidance_identity_sha256([
+            (g.lesson_id, g.source_revision, g.digest) for g in guidance
+        ]),
+        context=advisory_context(guidance),
+        context_sha256=sha256_text(advisory_context(guidance)),
+    )
+    launcher = protected_claude_host.guided_launcher
+
+    def reread_carriage() -> GuidanceCarriage:
+        # Current attempt must still be registered and verified. The gateway
+        # has already checked exact selected revision/digest at admission.
+        require_current()
+        return carriage
+
+    invoke = _guided_invoke(
+        reread_carriage, carriage, launcher,
+        lambda bound, current: _record_guided_launch(
+            repository, scheduler_claim, bound, current,
+        ),
+    )
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        require_current()
+        result = invoke(bound)
+        require_current()
+        return result
+
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        require_current()
+        verified = protected_claude_host._verify(bound, result)
+        require_current()
+        return verified
+
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=worker_request,
+        workflow_id=scheduler_claim["workflow_id"],
+        expected_owner=scheduler_claim["owner"],
+        invoke=guarded_invoke,
+        verify=guarded_verify,
+        delivery_binding=carriage.binding(),
+    )
+    result = _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+    return str(getattr(result, "status", "execution-unconfirmed"))
