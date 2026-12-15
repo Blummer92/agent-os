@@ -75,7 +75,20 @@ class TrustedCIFailureSource:
                     or job.get("conclusion") not in {"success", "skipped", "failure", "cancelled", None}):
                 raise ValueError("ci-job-evidence-invalid")
             if job.get("name") in _ACTIONABLE_JOBS and job.get("conclusion") == "failure":
-                failed.append(job["name"])
+                # The completed job's *step names* are minimal provider
+                # evidence for selecting lessons before detailed log review.
+                # Do not execute PR code, trust an artifact, or ingest logs.
+                detail = job["name"]
+                steps = job.get("steps")
+                if type(steps) is list:
+                    names = [step.get("name") for step in steps
+                             if isinstance(step, Mapping)
+                             and step.get("conclusion") == "failure"
+                             and type(step.get("name")) is str
+                             and 0 < len(step["name"]) <= 100]
+                    if names:
+                        detail += " (failed step: " + ", ".join(names[:2]) + ")"
+                failed.append(detail[:260])
         # The mutation boundary gate, missing owner request, or a cancelled
         # runner alone does NOT prove a code repair failure.
         if not failed:
