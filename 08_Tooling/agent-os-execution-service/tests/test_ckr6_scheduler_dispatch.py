@@ -357,3 +357,90 @@ def test_manual_reconciliation_refuses_revocation_during_readback(tmp_path, monk
         assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
     finally:
         repo.close()
+
+
+def test_ci_repair_recovers_original_running_claim_without_relaunch(monkeypatch):
+    """The existing Claude receipt reconciler, not a second worker, owns recovery."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as claude_module
+    from agent_os_execution_service.ckr6_model_gateway.contract import AdmissionProof
+    from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+    from agent_os_execution_service.ckr_guidance_delivery import ResolvedGuidance
+
+    attempt = "ci-9001-attempt-1"
+    request = replace(
+        worker_request(), operation=CodingWorkerOperation.REPAIR,
+        normalized_failure_evidence_id_or_none=attempt, request_id="",
+    )
+    claim = {
+        "workflow_id": "workflow-4267", "task_id": request.task_id,
+        "owner": "system", "request_id": request.request_id,
+        "repository": request.repository, "pr_number": 4281,
+        "head_sha": request.base_sha, "issue_number": 2425,
+    }
+    failure = VerifiedDebuggingFailure(
+        task_id=request.task_id, repository=request.repository,
+        issue_number=2425, task_reference="Current authorized CI repair",
+        pr_number=4281, head_sha=request.base_sha, attempt_id=attempt,
+        failed_hypothesis="Validation passed", result_summary="CI test failed",
+    )
+    admission = AdmissionProof(
+        identity_hash="a" * 64, operation="failed-repair",
+        repository=request.repository, issue_number=2425,
+        attempt_id=attempt, request_comment_id=1,
+        request_created_at="2026-12-15T00:00:00+00:00",
+        result_status="sufficient", result_sha256="b" * 64,
+        selected_lesson_ids=("LL-1",), expected_material=True,
+        verified_at="2026-12-15T00:00:00+00:00",
+        expires_at="2026-12-16T00:00:00+00:00",
+    )
+    guidance = (ResolvedGuidance(
+        "LL-1", "2026-12-15T00:00:00.000Z",
+        "Inspect the original failure", "Do not retry an uncertain launch",
+        "c" * 64,
+    ),)
+    events = []
+
+    class OriginalClaimRepository:
+        status = TaskStatus.RUNNING
+
+        def get_task(self, task_id):
+            assert task_id == request.task_id
+            return SimpleNamespace(status=self.status)
+
+        def read_unconfirmed_coding_worker_claim(self, task_id, request_id, **kwargs):
+            events.append("read-original-claim")
+            assert task_id == request.task_id and request_id == request.request_id
+            assert kwargs["operation"] == "repair"
+            return "existing-claim-token"
+
+    repository = OriginalClaimRepository()
+
+    class ExistingClaudeHost:
+        def __init__(self):
+            self.request = request
+
+        def reconcile(self, stored, *, claim_token):
+            assert stored is repository and claim_token == "existing-claim-token"
+            events.append("reconcile-read-only")
+            repository.status = TaskStatus.COMPLETED
+            return True
+
+    monkeypatch.setattr(claude_module, "ProtectedClaudeCodingWorkerHost", ExistingClaudeHost)
+    monkeypatch.setattr(dispatch, "require_protected_scheduler_store", lambda _: None)
+    monkeypatch.setattr(dispatch, "_guided_invoke",
+                        lambda *_: pytest.fail("never launch Claude on recovery"))
+    monkeypatch.setattr(dispatch, "_execute_bound_task",
+                        lambda *_: pytest.fail("never take a new Scheduler claim"))
+
+    output = dispatch.run_verified_ci_repair_stage(
+        failure, "Already verified advisory", guidance, admission,
+        scheduler_claim=claim, worker_request=request,
+        repository=repository, protected_claude_host=ExistingClaudeHost(),
+        verify_current_failure=lambda _: failure,
+        guidance_reader=lambda _: pytest.fail("no mutable Notion read on recovery"),
+    )
+    assert output == "pass"
+    assert events == ["read-original-claim", "reconcile-read-only"]
