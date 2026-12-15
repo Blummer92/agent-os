@@ -334,9 +334,15 @@ class Ckr6AutonomyService:
                     or run.get("head_sha") != head
                     or type(run.get("id")) is not int):
                 return None
-            # Original authorization plus signed CKR6 completion are required;
-            # an old CI result or webhook cannot independently launch coding.
-            self.verify_coding_head(pr, head)
+            # An old CI result or webhook cannot independently launch coding.
+            # On a NEW repair head, the canonical producer may not yet have
+            # published its CKR6 evidence. Let the existing dispatcher
+            # reconcile/produce that head before trying this callback again;
+            # returning "pending" here would starve advance() forever.
+            try:
+                self.verify_coding_head(pr, head)
+            except Exception:
+                return None
             self._current_binding(pr, head)
             accepted = self._on_verified_ci_failure(metadata, pr, str(run["id"]))
             if accepted is True:
