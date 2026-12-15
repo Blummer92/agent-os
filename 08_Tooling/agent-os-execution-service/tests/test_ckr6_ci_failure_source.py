@@ -122,3 +122,30 @@ def test_host_ci_wake_routes_lesson_check_before_detailed_debug(tmp_path, monkey
         monkeypatch.setattr(service.ci_failure_source, "register", lambda *a, **k: None)
         assert host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001") is None
         assert provider.prompts == []
+
+
+def test_verified_ci_wake_reaches_existing_gateway_and_guided_provider(tmp_path, monkeypatch):
+    """Real host -> CI verifier -> canonical CKR6 producer -> Notion -> model."""
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import publish_pr_head
+    from ckr_v2_fixtures import GUIDANCE
+
+    with production(tmp_path) as (service, sim, provider, clock, *_):
+        host = service.host()
+        host.start_task(meta())
+        publish_pr_head(sim, clock, HEAD_A)
+        read = RunTransport()
+        monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
+        monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
+        outcome = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert outcome is not None
+        assert outcome.admitted and outcome.reason == "admitted"
+        assert len(provider.prompts) == 1
+        assert GUIDANCE in provider.prompts[0]
+        assert "Validation run 9001 failed" in provider.prompts[0]
+        assert "then inspect the failing job logs" in provider.prompts[0]
+        assert sim.posts == 2
+        assert read.reads == ["run", "jobs", "run", "jobs", "run", "jobs"]
+        # Repeating the same CI attempt must not produce another model call.
+        duplicate = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert duplicate.replayed and len(provider.prompts) == 1
