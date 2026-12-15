@@ -74,6 +74,9 @@ def test_untrusted_or_misbound_failure_is_refused_before_ckr6_post(tmp_path, rep
 
 def test_missing_protected_failure_reader_never_posts_or_calls_model(tmp_path):
     with production(tmp_path) as (service, sim, provider, *_):
+        # Explicitly remove the factory-installed CI reader to exercise the
+        # missing-protected-reader failure, not the unregistered-attempt path.
+        service.read_verified_failed_attempt = None
         host = service.host()
         host.start_task(meta())
         with pytest.raises(WorkerRefused, match="verified-failed-attempt-reader-missing"):
