@@ -159,7 +159,11 @@ class TrustedCoderHost:
     def __init__(self, service: Any, *,
                  spawn_worker: Callable[..., Any] = spawn_isolated_worker,
                  write_file: Callable[[str, bytes], None] | None = None,
-                 learning_intake: EngineeringLearningIntake | None = None) -> None:
+                 learning_intake: EngineeringLearningIntake | None = None,
+                 trusted_repair_runner: Callable[..., str] | None = None) -> None:
+        if trusted_repair_runner is not None and not callable(trusted_repair_runner):
+            raise TypeError("trusted-repair-runner-invalid")
+        self._trusted_repair_runner = trusted_repair_runner
         self._service = service
         self._spawn = spawn_worker
         self._write_file = write_file or _write_file
@@ -577,7 +581,7 @@ class TrustedCoderHost:
             metadata, expected_outcome=expected_outcome, trusted_no_match=trusted_no_match,
             trusted_head_proof=trusted_head_proof)
 
-    def debug_failed_repair(
+    def _debug_failed_repair(
         self, task_id: str, *, attempt_id: str, prompt_binding: str,
     ):
         """Trusted QA/CI failure -> CKR6 retry retrieval -> verified model guidance.
@@ -619,7 +623,21 @@ class TrustedCoderHost:
             raise WorkerRefused("failed-attempt-record-not-verified") from None
         # No direct model/backend call: the canonical gateway independently
         # admits, consumes, rereads and injects the selected lesson text.
-        outcome = service.gateway.invoke(request, require_guidance=True)
+        # The public CI entry must never degrade to a diagnosis-only provider
+        # call. Only the owner-installed protected Scheduler REPAIR runner
+        # receives verified guidance and can mutate a workspace.
+        runner = self._trusted_repair_runner
+        if runner is None:
+            outcome = service.gateway.invoke(request, require_guidance=True)
+        else:
+            def run_verified_repair(prompt, guidance, admission):
+                if admission.attempt_id != attempt_id or reader(attempt_id) != failure:
+                    raise WorkerRefused("repair-attempt-superseded-before-launch")
+                return runner(failure, prompt, guidance, admission)
+            outcome = service.gateway.invoke(
+                request, require_guidance=True,
+                trusted_repair_runner=run_verified_repair,
+            )
         with self._lock:
             self.events.append((
                 "debug-guidance-admitted" if outcome.admitted else "debug-guidance-blocked",
@@ -645,6 +663,8 @@ class TrustedCoderHost:
             raise WorkerRefused("ckr6-not-enforcing")
         if service.ci_failure_source is None:
             raise WorkerRefused("ci-evidence-source-not-installed")
+        if self._trusted_repair_runner is None:
+            raise WorkerRefused("trusted-repair-runner-not-installed")
         try:
             failure = service.ci_failure_source.register(
                 session.metadata, pr_number=pr_number, run_id=run_id,
@@ -654,7 +674,7 @@ class TrustedCoderHost:
         if failure is None:
             # Missing evidence and non-code failures are not fabricated repairs.
             return None
-        return self.debug_failed_repair(
+        return self._debug_failed_repair(
             task_id, attempt_id=failure.attempt_id,
             prompt_binding=(
                 "Investigate this current CI failure. First apply the "
