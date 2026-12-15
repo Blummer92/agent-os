@@ -25,6 +25,9 @@ WORKFLOWS = (
     ".github/workflows/agent-os-ckr6.yml",
     ".github/workflows/agent-os-ckr6-prewrite.yml",
     ".github/workflows/agent-os-governed-invocation.yml",
+    ".github/workflows/agent-os-ckr6-mutation-gate.yml",
+    ".github/workflows/agent-os-ckr6-hosted-refresh.yml",
+    ".github/workflows/agent-os-ckr6-autonomous-producer.yml",
 )
 MAX_GRAPH_BYTES = 12_000_000
 MAX_SOURCE_BYTES = 1_000_000
@@ -33,7 +36,14 @@ MAX_EDGES = 24_000
 MAX_VARIABLES = 8_000
 MAX_WORKFLOW_JOBS = 160
 MAX_VIEW_NODES = 140
-FOCUS = ("ckr6", "coding_knowledge", "lesson_retrieval", "coding_worker", "lesson_activation")
+FOCUS = ("ckr6", "coding_knowledge", "lesson_retrieval", "coding_worker", "lesson_activation",
+         "ckr_guidance", "lesson", "issue_start", "scheduler")
+MAX_STEP_GUARDS = 60
+# Every relationship carries one of three evidence classes. Only committed
+# source is read here, so this generator can only ever emit the first one.
+SOURCE_DEFINED = "source-defined"
+WORKFLOW_OBSERVED = "workflow-observed"
+RUNTIME_VERIFIED = "runtime-verified"
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -122,6 +132,7 @@ def _variables(symbols: dict[str, dict], root: Path, head: str, repo: str) -> tu
     asts: dict[str, ast.Module] = {}
     added: dict[str, dict] = {}
     rels: list[dict] = []
+    found: dict[str, ast.AST] = {}
     for identifier, symbol in list(symbols.items()):
         if symbol["kind"] not in ("function", "method", "staticmethod", "classmethod"):
             continue
@@ -131,6 +142,7 @@ def _variables(symbols: dict[str, dict], root: Path, head: str, repo: str) -> tu
         node = _find_ast_symbol(asts[path], symbol["label"], symbol["line"])
         if node is None:
             continue  # disagreement is unobserved, never invented
+        found[identifier] = node
         args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
         if node.args.vararg:
             args.append(node.args.vararg)
@@ -164,7 +176,63 @@ def _variables(symbols: dict[str, dict], root: Path, head: str, repo: str) -> tu
                     added[nid] = _node(nid, "field", path, item.lineno, repo, head)
                     added[nid]["label"] = target.attr
                     rels.append({"from": owner, "to": nid, "type": "declares-field", "evidence": "ast-assignment"})
-    return added, rels
+    return added, rels, found
+
+
+def _reference_line(node: ast.AST, target: str) -> int | None:
+    """First line inside ``node`` that names ``target`` (never a value)."""
+    name = target.rsplit(".", 1)[-1]
+    if name == "__init__":
+        name = target.rsplit(".", 2)[-2]
+    lines = [n.lineno for n in ast.walk(node)
+             if (isinstance(n, ast.Name) and n.id == name)
+             or (isinstance(n, ast.Attribute) and n.attr == name)]
+    own = getattr(node, "lineno", None)
+    lines = [ln for ln in lines if ln != own]
+    return min(lines) if lines else None
+
+
+def _block(lines: list[str], start: int, indent: str) -> str:
+    """Join a folded/literal YAML scalar continuation, bounded."""
+    parts = []
+    for continuation in lines[start:]:
+        if continuation.strip() and not continuation.startswith(indent):
+            break
+        parts.append(continuation.strip())
+    return " ".join(p for p in parts if p)
+
+
+def _workflow_triggers(lines: list[str]) -> list[tuple[str, int, list[str]]]:
+    """Read `on:` events (names and declared types only) from committed YAML."""
+    for index, line in enumerate(lines):
+        match = re.match(r"""^(?:on|'on'|"on"):\s*(.*?)\s*(?:#.*)?$""", line)
+        if match:
+            break
+    else:
+        raise ValueError("workflow-triggers-not-found")
+    inline = match.group(1)
+    if inline:
+        return [(ev.strip().strip("'\""), index + 1, [])
+                for ev in inline.strip("[]").split(",") if ev.strip()]
+    events: list[tuple[str, int, list[str]]] = []
+    for offset in range(index + 1, len(lines)):
+        line = lines[offset]
+        if line.strip() and not line.startswith(" ") and not line.startswith("#"):
+            break
+        event = re.match(r"^  ([A-Za-z_]+):", line)
+        if not event:
+            continue
+        types: list[str] = []
+        for inner in lines[offset + 1:]:
+            if inner.strip() and not inner.startswith("    "):
+                break
+            declared = re.match(r"^    types:\s*\[(.*)\]", inner)
+            if declared:
+                types = [t.strip().strip("'\"") for t in declared.group(1).split(",") if t.strip()]
+        events.append((event.group(1), offset + 1, types))
+    if not events:
+        raise ValueError("workflow-triggers-not-found")
+    return events
 
 
 def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[str, dict], list[dict], list[str]]:
@@ -177,6 +245,12 @@ def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[s
     nodes = {workflow_id: _node(workflow_id, "workflow", path, 1, repo, head)}
     edges: list[dict] = []
     entrypoints: list[str] = []
+    for event, lineno, types in _workflow_triggers(lines):
+        tid = f"trigger::{path}::{event}"
+        nodes[tid] = _node(tid, "workflow-trigger", path, lineno, repo, head)
+        nodes[tid]["label"] = event + (f" ({', '.join(types)})" if types else "")
+        edges.append({"from": tid, "to": workflow_id, "type": "triggers",
+                      "evidence": "workflow-definition", "line": lineno})
     positions = [(i, re.match(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$", ln).group(1))
                  for i, ln in enumerate(lines[root + 1:], start=root + 1)
                  if re.match(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$", ln)]
@@ -188,7 +262,12 @@ def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[s
         jid = f"job::{path}::{job}"
         nodes[jid] = _node(jid, "job", path, start + 1, repo, head)
         nodes[jid]["label"] = job
-        edges.append({"from": workflow_id, "to": jid, "type": "defines-job", "evidence": "workflow-definition"})
+        edges.append({"from": workflow_id, "to": jid, "type": "defines-job",
+                      "evidence": "workflow-definition", "line": start + 1})
+        display = next((m.group(1).strip().strip("'\"") for m in
+                        (re.match(r"^    name:\s*(.+?)\s*$", ln) for ln in body) if m), None)
+        if display:
+            nodes[jid]["display_name"] = display[:200]
         for line in body:
             m = re.match(r"^    needs:\s*(.*)$", line)
             if not m:
@@ -198,28 +277,42 @@ def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[s
                 dependency = dependency.strip().strip("'\"")
                 if dependency:
                     edges.append({"from": f"job::{path}::{dependency}", "to": jid,
-                                  "type": "needs", "evidence": "workflow-definition"})
-        # preserve conditional text, but do not evaluate variable values
+                                  "type": "needs", "evidence": "workflow-definition",
+                                  "line": start + 1 + body.index(line) + 1})
+        # Preserve conditional text, but never evaluate variable values.
+        step_guards: list[dict] = []
+        step_name = None
         for ix, line in enumerate(body):
-            cond = re.match(r"^    if:\s*(.*?)\s*$", line)
+            step = re.match(r"^      - (?:name:\s*(.+?)\s*)?$", line) or re.match(r"^      - ", line)
+            if step:
+                step_name = step.group(1) if step.re.groups else None
+            named = re.match(r"^        name:\s*(.+?)\s*$", line)
+            if named:
+                step_name = named.group(1)
+            cond = re.match(r"^(    |        )if:\s*(.*?)\s*$", line)
             if not cond:
                 continue
-            value = cond.group(1)
+            value = cond.group(2)
             if value in (">-", "|", ">", "|-"):
-                parts = []
-                for continuation in body[ix + 1:]:
-                    if continuation and not continuation.startswith("      "):
-                        break
-                    parts.append(continuation.strip())
-                value = " ".join(parts)
-            nodes[jid]["guard_expression"] = value[:700]
+                value = _block(body, ix + 1, cond.group(1) + "  ")
+            lineno = start + 2 + ix
+            if cond.group(1) == "    ":
+                nodes[jid]["guard_expression"] = value[:700]
+                nodes[jid]["guard_line"] = lineno
+                nodes[jid]["guard_url"] = permalink(repo, head, path, lineno)
+            elif len(step_guards) < MAX_STEP_GUARDS:
+                step_guards.append({"step": (step_name or "unnamed step").strip("'\"")[:200],
+                                    "expression": value[:500], "line": lineno,
+                                    "url": permalink(repo, head, path, lineno)})
             for variable in sorted(set(re.findall(r"\bvars\.([A-Z0-9_]+)\b", value))):
                 vid = f"variable::vars.{variable}"
                 if vid not in nodes:
-                    nodes[vid] = _node(vid, "configuration-variable", path, start + 1, repo, head)
+                    nodes[vid] = _node(vid, "configuration-variable", path, lineno, repo, head)
                     nodes[vid]["label"] = f"vars.{variable}"
-                edges.append({"from": vid, "to": jid, "type": "conditions", "evidence": "workflow-condition"})
-            break
+                edges.append({"from": vid, "to": jid, "type": "conditions",
+                              "evidence": "workflow-condition", "line": lineno})
+        if step_guards:
+            nodes[jid]["step_guards"] = step_guards
         for offset, line in enumerate(body, start + 2):
             for mod in re.findall(r"\bpython(?:3(?:\.\d+)?)?\s+-m\s+([A-Za-z_][A-Za-z0-9_.]+)", line):
                 entrypoints.append(f"{jid}|{mod}.main|{offset}")
@@ -249,13 +342,25 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
              for nid in sorted(selected)}
     edges = [{"from": e["from"], "to": e["to"], "type": "static-use", "evidence": "pyan3-approximate"}
              for e in raw_edges if e["from"] in nodes and e["to"] in nodes]
-    variables, variable_edges = _variables(nodes, root, head, repo)
+    variables, variable_edges, definitions = _variables(nodes, root, head, repo)
+    for edge in edges:
+        # Anchor a static use at the first line in the caller that names the
+        # target. It is a name match in committed source, still not a call.
+        definition = definitions.get(edge["from"])
+        line = _reference_line(definition, edge["to"]) if definition is not None else None
+        if line is not None:
+            edge["line"] = line
+            edge["location"] = "reference-in-source"
+        else:
+            edge["location"] = "source-symbol-definition"
     nodes.update(variables)
     edges.extend(variable_edges)
     for path in workflows:
         path = safe_path(path)
         w_nodes, w_edges, entrypoints = _workflow_jobs(committed_source(root, head, path), path, head, repo)
         for nid, row in w_nodes.items():
+            if nid in nodes and row["kind"] == "configuration-variable":
+                continue  # one variable may guard jobs in several workflows
             if nid in nodes and nodes[nid] != row:
                 raise ValueError("duplicate-workflow-node")
             nodes[nid] = row
@@ -268,13 +373,30 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
     edges = sorted({(e["from"], e["to"], e["type"]): e for e in edges
                     if e["from"] in nodes and e["to"] in nodes}.values(),
                    key=lambda x: (x["from"], x["to"], x["type"]))
+    for edge in edges:
+        edge["evidence_class"] = SOURCE_DEFINED
+        if type(edge.get("line")) is int:
+            anchor = nodes[edge["to" if edge["type"] == "conditions" else "from"]]["file"]
+            edge["url"] = permalink(repo, head, anchor, edge["line"])
+        else:
+            edge["url"] = nodes[edge["from"]]["url"]
+        if edge["type"] in ("declares-parameter", "declares-field"):
+            edge["url"] = nodes[edge["to"]]["url"]
     if any(type(r) is not int or r <= 0 for r in watch_runs) or len(watch_runs) > 20:
         raise ValueError("invalid-run-watch-list")
     return {
         "schema": SCHEMA, "repository": repo, "head_sha": head,
         "scope": "pyan3 CKR6-focused symbols plus one-hop static dependencies and declared workflows",
+        "evidence_classes": {
+            SOURCE_DEFINED: "The relationship exists in committed code or workflow YAML at head_sha.",
+            WORKFLOW_OBSERVED: "GitHub reported that a workflow run or job executed (only in query/workflow-observations.json, never on graph edges).",
+            RUNTIME_VERIFIED: "Trusted execution evidence proves an operation happened (not connected; none emitted).",
+        },
+        "runtime_receipts": {"status": "not-connected", "count": 0},
         "limitations": [
             "Pyan3 uses-edges are approximate static relationships, not observed function calls.",
+            "A static-use line is the first line in the caller naming the target; it is a name match, not a resolved call.",
+            "Unknown relationships stay absent: a missing edge is unknown, never proof that no call exists.",
             "Workflow jobs/guards are parsed declarations. Configuration values and host installation are not inferred.",
             "Runtime state is queried live from GitHub Actions; protected host/model telemetry is NOT connected.",
             "No input grants execution, approval, merge, provider contact or lesson disclosure.",
@@ -346,6 +468,9 @@ def write(model: dict, output: Path) -> None:
     if "__AGENT_OS_GRAPH_JSON__" not in template:
         raise ValueError("viewer-template-unavailable")
     (output / "index.html").write_text(template.replace("__AGENT_OS_GRAPH_JSON__", escaped), encoding="utf-8")
+    # Bounded per-question projections of this same model (no second scan).
+    from scripts.agent_os_architecture_snapshot import write_query
+    write_query(model, output)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -374,7 +499,8 @@ def main(argv: list[str] | None = None) -> int:
         # Print bounded internal codes only; never exception messages containing paths or secrets.
         allowed = {"focused-graph-too-large", "variable-cap-exceeded",
                    "source-too-large", "pyan-graph-incomplete-or-mismatched-head",
-                   "workflow-jobs-not-found", "unsafe-source-path",
+                   "workflow-jobs-not-found", "workflow-triggers-not-found",
+                   "unsafe-source-path", "graph-head-invalid",
                    "too-many-workflow-jobs", "invalid-run-watch-list",
                    "invalid-or-unsupported-repository"}
         code = reason if reason in allowed else type(exc).__name__

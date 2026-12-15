@@ -38,7 +38,7 @@ const nodes=new Map(graph.nodes.map(n=>[n.id,n]));
 const incoming=new Map(),outgoing=new Map();
 for(const e of graph.edges){if(!outgoing.has(e.from))outgoing.set(e.from,[]);outgoing.get(e.from).push(e);if(!incoming.has(e.to))incoming.set(e.to,[]);incoming.get(e.to).push(e)}
 const el=id=>document.getElementById(id);const make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
-function link(label,url){const a=make('a',label);if(/^https:\/\/github\.com\//.test(url)){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}else{a.textContent='Unverified URL'}return a}
+const GH='https://github.com/';function link(label,url){const a=make('a',label);const u=typeof url==='string'?url:'';if(u.startsWith(GH)&&/^[A-Za-z0-9_.\/#:?=&%-]+$/.test(u.slice(GH.length))){a.href=GH+u.slice(GH.length);a.target='_blank';a.rel='noopener noreferrer'}else{a.textContent='Unverified URL'}return a}
 let active=graph.nodes.find(n=>n.id.endsWith('TrustedCoderHost.start_task'))?.id||graph.nodes.find(n=>n.kind==='method')?.id||graph.nodes[0]?.id;
 el('head').textContent='Pinned: '+graph.head_sha.slice(0,12);el('summary').textContent=`${nodes.size} extracted symbols/jobs · ${graph.edges.length} typed relationships · source ${graph.head_sha.slice(0,12)}`;
 function select(id){if(!nodes.has(id))return;active=id;renderList();renderDetail();draw()}

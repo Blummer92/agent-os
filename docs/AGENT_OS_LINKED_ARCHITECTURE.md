@@ -24,14 +24,67 @@ python -m scripts.agent_os_architecture_live --root . \
 Files under `tmp/linked-architecture/`:
 
 - `graph.json`: full bounded evidence graph, labels, source permalinks, typed relationships, explicit scope and limitations.
-- `architecture.c4`: **LikeC4-compatible DSL projection** containing a bounded overview of source elements and relationships. Full graph data remain in JSON. Validate with a locally installed official CLI: `likec4 validate tmp/linked-architecture`; then use `likec4 start tmp/linked-architecture` or `likec4 build -o <output> tmp/linked-architecture`. The repository's CI job intentionally does **not** install an unpinned Node package or pretend to validate a LikeC4 CLI it has not run.
+- `architecture.c4`: **LikeC4 DSL projection** containing a bounded overview of source elements and relationships. Full graph data remain in JSON. CI validates it with the official compiler at an exact version (`npx --yes likec4@1.61.1 validate <dir>`) before the snapshot is sealed; locally use `likec4 start` or `likec4 build -o <output>` on the same directory.
+- `query/`: bounded per-question projections of the same model (see *Retrieval contract*).
 - `index.html`: standalone, self-contained explorer. Open directly in a browser. Search class/function/method/parameter/field/job/condition, inspect real links, follow static edges, and examine workflow prerequisites. Its live panel calls only GitHub public REST endpoints. An API failure is marked unavailable, never pass.
 
-## Read-only GitHub Actions producer
+## Published snapshot (persistent, read-only)
 
-`.github/workflows/agent-os-architecture-live.yml` produces the same read-only artifact on approved `main` changes, daily, or through an explicit `workflow_dispatch`. It uses `contents: read`, uploads an ephemeral artifact, and does **not** deploy a site, enable host variables, write Notion, read private guidance, call a model, start Coder, grant an approval, or merge a PR.
+`.github/workflows/agent-os-architecture-live.yml` generates the model from the exact commit, validates the LikeC4 DSL, seals the bundle with `scripts/agent_os_architecture_snapshot.py finalize` and refuses it with `verify` if any file is missing, truncated, corrupted, for another commit, unvalidated or contains a credential-shaped string. It then publishes:
 
-Until the workflow is merged and runs, that scheduled artifact does **not** exist. A Draft PR's checks are not equivalent to production deployment.
+| Channel | Branch | Trigger |
+| --- | --- | --- |
+| main | `architecture-snapshot` | every push to `main`, daily schedule, dispatch on `main` |
+| preview | `architecture-snapshot-preview` | pull requests from this repository |
+
+The publishing job has `contents: write` for that job only, runs **no repository code** (it checks the seal with `jq` and `sha256sum`) and makes one non-forced fast-forward commit, so the branch moves atomically or not at all. When generation or verification fails, the previous snapshot stays in place and only `status.json` records the failed attempt. A final job reads the published branch back through the GitHub REST API, pinned to the branch commit, and checks digests and freshness. No ruleset, protected branch, Pages setting or repository variable is changed; the data-only branches hold no workflow files. Actions artifacts remain as short-lived evidence only.
+
+Stable URLs (raw files; the GitHub contents API works the same with `?ref=architecture-snapshot`):
+
+- `https://github.com/Blummer92/agent-os/tree/architecture-snapshot`
+- `https://raw.githubusercontent.com/Blummer92/agent-os/architecture-snapshot/manifest.json`
+- `https://raw.githubusercontent.com/Blummer92/agent-os/architecture-snapshot/query/index.json`
+
+## Retrieval contract
+
+1. Read `manifest.json` (`schema: agent-os-architecture-snapshot/v1`). It names `source_commit`, `source_ref`, `channel`, `generated_at`, the producing run, the LikeC4 compiler that validated the DSL, evidence-class definitions and every file with its sha256 and size.
+2. Freshness: current only when `source_commit` equals `GET /repos/Blummer92/agent-os/commits/main` and `generated_at` is under 30 hours old. Otherwise report it as stale with both commits. `status.json` (unsealed) reports the last attempt, including failures.
+3. Pin every later read to the branch commit you read the manifest from (`GET /repos/Blummer92/agent-os/contents/<file>?ref=<branch commit>`) and compare digests.
+4. Questions map to small files, never the whole graph:
+
+| Question | File |
+| --- | --- |
+| Where is symbol X, what kind is it? | `query/symbols.json` |
+| Who calls X, what does X call, its parameters and fields | `query/files/<path with / as __>.json` |
+| Which workflow starts a process, its triggers, jobs, `needs`, job and step `if` guards, `vars` it reads | `query/workflows.json` |
+| CKR6 admission chain (begin-coding through protected host, Scheduler claim and publication) | `query/paths/ckr6-admission.json` |
+| GitHub issue to coding task | `query/paths/issue-to-coding-task.json` |
+| CKR6 lesson retrieval, guidance composition, ModelGateway delivery and verification | `query/paths/ckr6-lesson-retrieval-and-delivery.json` |
+| CI failure to debugging to PR update | `query/paths/ci-to-pr-update.json` |
+| Lesson learning and publication | `query/paths/lesson-publishing.json` |
+| What GitHub reported running | `query/workflow-observations.json` |
+
+Every relationship row carries `source`, `target`, `type`, `evidence_class`, `evidence`, `commit` and a line permalink. A static call row links the line in the caller that names the callee; when no such line exists it links the callee's definition and says so in `location`. Relationship lists are capped per symbol and report how many were left out. A traced path lists each stage's seed symbols, the shortest static path from the nearest earlier stage, and marks a hop `unknown` when none exists within 8 hops. Unknown is not proof of absence, and missing seeds are listed, never invented.
+
+### Evidence classes
+
+- **source-defined**: in committed code or workflow YAML at `source_commit`. Pyan3 call edges are approximate name resolution.
+- **workflow-observed**: GitHub reported a run or job as executed, skipped or failed (`query/workflow-observations.json`, conclusions only, no logs). Never written onto graph edges.
+- **runtime-verified**: trusted execution evidence. Not connected; nothing is labeled this way. The intended source is the existing `Ckr6Observer` and `ModelGateway` provider-delivery records, exported by the trusted host with digests and correlation IDs only. No second telemetry system is added.
+
+A green check never proves that Coder executed, received a lesson or contacted ModelGateway.
+
+### Limitations
+
+ChatGPT cannot be made to fetch these files on its own; repository instructions (`AGENTS.md`) ask it to, but they do not install or configure a GitHub connector. Raw files and the contents API need no authentication for this public repository but are rate-limited. The graph covers CKR6-related Python plus one hop of static dependencies and the workflows listed in `WORKFLOWS`; anything outside that scope is absent, not disproven.
+
+## CKR6 admission reuse brief
+
+After `/agent-os begin-coding` admission succeeds and its receipt is preserved, the prewrite workflow runs `agent_os_architecture_snapshot admission-context`. It reads the receipt, the owner's CKR6 request comment (only `target_path_hints` and `capability_keywords`), the PR's changed files and the published snapshot, and writes `architecture-context.json` (`schema: agent-os-ckr6-architecture-context/v1`): existing symbols in the target files with caller and callee counts and permalinks, keyword matches, the traced paths, and the snapshot's freshness against the event's `main` commit. It is advisory only (`advisory_only: true`, `admission_changed: false`, `grants: none`), runs with `continue-on-error`, and reports `unavailable` or `stale` instead of failing. The claim-bound job downloads and checks it before the protected host revalidates admission, so the brief is in hand before coding starts.
+
+Not done here: placing the brief into the Coder prompt. That would change the guidance composition and its delivery digest (`ckr_guidance_delivery.compose_context`, verified through `ModelGateway`), which needs its own authorized change.
+
+Because `issue_comment` workflows run the default-branch file, these steps take effect only after merge.
 
 ## Provenance and observed status
 
@@ -45,10 +98,10 @@ Until the workflow is merged and runs, that scheduled artifact does **not** exis
 ## Test and security constraints
 
 ```bash
-python -m unittest discover -s tests -p test_agent_os_architecture_live.py -v
+python -m unittest discover -s tests -p 'test_agent_os_architecture_*.py' -v
 ```
 
-Tests cover current-head links, actual AST symbol types, workflow dependencies and guarded variables, missing/stale/truncated input refusal, path traversal, duplicate IDs, no runtime inference, committed rather than dirty checkout bytes, and HTML embedding safety. The generator enforces bounded node/edge, file and run-list caps. It does not accept raw arbitrary trace events as proof of Coder execution. No runtime settings or governance controls are modified.
+Snapshot tests cover exact-head projections and permalink accuracy, component and dependency lookup, workflow triggers and guards, traced paths that never invent missing edges, seal verification (corrupted, truncated, extra file, wrong commit, unvalidated DSL, old), credential-pattern refusal, GitHub API retrieval with a fake transport including an unavailable API, freshness, separation of static and observed evidence, and the fail-safe admission brief. The original tests cover current-head links, actual AST symbol types, workflow dependencies and guarded variables, missing/stale/truncated input refusal, path traversal, duplicate IDs, no runtime inference, committed rather than dirty checkout bytes, and HTML embedding safety. The generator enforces bounded node/edge, file and run-list caps. It does not accept raw arbitrary trace events as proof of Coder execution. No runtime settings or governance controls are modified.
 
 ## Next integration (not implemented)
 
