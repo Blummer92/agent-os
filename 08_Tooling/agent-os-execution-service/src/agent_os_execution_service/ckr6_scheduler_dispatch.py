@@ -694,6 +694,7 @@ def run_verified_ci_repair_stage(
     scheduler_claim: dict, worker_request: CodingWorkerRequest,
     repository: Any, protected_claude_host: Any,
     verify_current_failure: Callable[[str], Any],
+    guidance_reader: Callable[[str], Any],
 ) -> str:
     """Reuse the EXISTING Scheduler REPAIR Executor and Claude guided launcher.
 
@@ -704,6 +705,7 @@ def run_verified_ci_repair_stage(
     """
     from .coding_worker_contract import CodingWorkerOperation
     from .coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
+    from .ckr6_production.debugging import VerifiedDebuggingFailure
     from .ckr6_model_gateway.contract import AdmissionProof, sha256_text
     from .ckr_guidance_delivery import (
         ResolvedGuidance, advisory_context, guidance_identity_sha256,
@@ -722,8 +724,17 @@ def run_verified_ci_repair_stage(
             or type(guidance) is not tuple or not guidance
             or any(type(g) is not ResolvedGuidance for g in guidance)
             or not callable(verify_current_failure)
-            or admission.attempt_id != getattr(failure, "attempt_id", None)
-            or worker_request.normalized_failure_evidence_id_or_none is None
+            or not callable(guidance_reader)
+            or type(failure) is not VerifiedDebuggingFailure
+            or admission.attempt_id != failure.attempt_id
+            or worker_request.normalized_failure_evidence_id_or_none != failure.attempt_id
+            or worker_request.repository != failure.repository
+            or worker_request.base_sha != failure.head_sha
+            or scheduler_claim.get("head_sha") != failure.head_sha
+            or scheduler_claim.get("pr_number") != failure.pr_number
+            or scheduler_claim.get("issue_number") != failure.issue_number
+            or scheduler_claim.get("task_id") != worker_request.task_id
+            or scheduler_claim.get("request_id") != worker_request.request_id
             or not isinstance(scheduler_claim, dict)):
         raise CodingDispatchBlocked("ckr6-repair-runtime-unbound")
 
@@ -749,13 +760,30 @@ def run_verified_ci_repair_stage(
         context=advisory_context(guidance),
         context_sha256=sha256_text(advisory_context(guidance)),
     )
-    launcher = protected_claude_host.guided_launcher
+    # Reuse the actual Claude Code adapter and embed the CI failure evidence
+    # inside the provider's implementation packet, not just the CKR6 envelope.
+    launcher = lambda bound, current: protected_claude_host.guided_repair_launcher(
+        bound, current, failure
+    )
 
     def reread_carriage() -> GuidanceCarriage:
-        # Current attempt must still be registered and verified. The gateway
-        # has already checked exact selected revision/digest at admission.
+        # Reuse the canonical CKR11 readback at actual Claude launch. An
+        # updated Notion revision, digest or currentness must stop the call.
         require_current()
-        return carriage
+        from .ckr_guidance_delivery import SelectedLesson, resolve_guidance
+        fresh = resolve_guidance(
+            [SelectedLesson(g.lesson_id, g.source_revision, g.digest)
+             for g in carriage.guidance],
+            guidance_reader,
+        )
+        fresh_context = advisory_context(fresh)
+        now = GuidanceCarriage(
+            status="sufficient", guidance=fresh,
+            identity_sha256=guidance_identity_sha256([
+                (g.lesson_id, g.source_revision, g.digest) for g in fresh]),
+            context=fresh_context, context_sha256=sha256_text(fresh_context),
+        )
+        return now
 
     invoke = _guided_invoke(
         reread_carriage, carriage, launcher,
