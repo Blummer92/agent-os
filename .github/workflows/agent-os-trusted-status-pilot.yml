@@ -3,7 +3,7 @@
 #
 # - `publish` keeps the non-required pilot context on the workflow token.
 # - `publish-app` posts the required-check contexts named in
-#   scripts/agent_os_aggregate_gate.py (APP_PUBLISHED_CONTEXTS) with the
+#   scripts/agent_os_required_check (APP_PUBLISHED_CONTEXTS) with the
 #   dedicated status App's token. It stays inert until the owner sets the
 #   AGENT_OS_STATUS_APP_CLIENT_ID variable and the main-only
 #   `agent-os-status-publisher` environment holds the App's private key.

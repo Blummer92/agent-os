@@ -33,7 +33,7 @@ from .parse_pr import (
 MERGE_AUTHORIZATION_SCHEMA_VERSION = "1.1"  # historical reader/writer
 MERGE_AUTHORIZATION_CURRENT_SCHEMA_VERSION = "1.2"  # merge-specific authority
 # Derived from the one publisher identity contract; never restate it here.
-from scripts.agent_os_aggregate_gate import (  # noqa: E402
+from scripts.agent_os_required_check import (  # noqa: E402
     AUTHORITATIVE_PUBLISHER as _AUTHORITATIVE_PUBLISHER,
     AUTHORITATIVE_STATUS_CONTEXT as AUTHORITATIVE_AGGREGATE_CONTEXT,
     consumer_identity as _consumer_identity,

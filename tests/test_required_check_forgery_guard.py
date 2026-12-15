@@ -27,7 +27,8 @@ import yaml  # mandatory: no importorskip
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts import agent_os_aggregate_gate as gate  # noqa: E402
+from scripts import agent_os_aggregate_gate as aggregate_gate  # noqa: E402
+from scripts import agent_os_required_check as contract  # noqa: E402
 from scripts import agent_os_trusted_status_publisher as pub  # noqa: E402
 from scripts.agent_os_issue_acceptance import merge_applicability as ma  # noqa: E402
 from scripts.agent_os_issue_acceptance import merge_authorization as mauth  # noqa: E402
@@ -46,11 +47,11 @@ _tapp = importlib.util.module_from_spec(_spec)
 sys.modules["_tapp_guard"] = _tapp
 _spec.loader.exec_module(_tapp)
 
-AUTH = gate.AUTHORITATIVE_STATUS_CONTEXT
-CANDIDATE = gate.CANDIDATE_STATUS_CONTEXT
-ACTIONS = gate.GITHUB_ACTIONS_PUBLISHER
+AUTH = contract.AUTHORITATIVE_STATUS_CONTEXT
+CANDIDATE = contract.CANDIDATE_STATUS_CONTEXT
+ACTIONS = contract.GITHUB_ACTIONS_PUBLISHER
 # Stand-in App: synthetic values only, never the real App's identity.
-APP = gate.StatusPublisher(
+APP = contract.StatusPublisher(
     login="agent-os-status-publisher[bot]", user_id=900001,
     app_slug="agent-os-status-publisher", integration_id=123456,
 )
@@ -62,7 +63,7 @@ PILOT = WORKFLOWS / "agent-os-trusted-status-pilot.yml"
 
 # ------------------------------------------------------------ phase fixtures
 def _set_phase(monkeypatch, *, authoritative):
-    gates = {id(gate): gate, id(pub.gate): pub.gate}
+    gates = {id(contract): contract, id(pub.contract): pub.contract}
     for module in gates.values():
         monkeypatch.setattr(module, "STATUS_APP_PUBLISHER", APP)
         monkeypatch.setattr(module, "AUTHORITATIVE_PUBLISHER", authoritative)
@@ -70,7 +71,7 @@ def _set_phase(monkeypatch, *, authoritative):
                             (AUTH, CANDIDATE) if authoritative == APP else (CANDIDATE,))
     monkeypatch.setattr(ma, "_STATUS_APP", APP)
     monkeypatch.setattr(mauth, "AUTHORITATIVE_AGGREGATE_APP_IDENTITY",
-                        gate.consumer_identity(authoritative))
+                        contract.consumer_identity(authoritative))
 
 
 @pytest.fixture
@@ -144,7 +145,7 @@ def _scenario_entries(spec, phase):
 @pytest.mark.parametrize("name,spec,expected", SCENARIOS, ids=[s[0] for s in SCENARIOS])
 def test_gate_selects_newest_among_trusted_only(phase, name, spec, expected):
     entries = _scenario_entries(spec, phase)
-    assert gate.latest_authoritative_state(entries) == expected
+    assert contract.latest_authoritative_state(entries) == expected
 
 
 @pytest.mark.parametrize("name,spec,expected", SCENARIOS, ids=[s[0] for s in SCENARIOS])
@@ -165,7 +166,7 @@ def test_merge_consumer_latest_evidence_uses_trusted_source(phase, name, spec, e
     else:
         state, publisher, is_status = observed
         assert state == expected and is_status is True
-        assert publisher == gate.consumer_identity(phase.trusted)
+        assert publisher == contract.consumer_identity(phase.trusted)
 
 
 def test_ready_provider_carries_creator_to_the_contract(phase):
@@ -179,7 +180,7 @@ def test_ready_provider_carries_creator_to_the_contract(phase):
 ])
 def test_trusted_login_with_wrong_account_id_is_untrusted(phase, bad):
     entries = [_entry(1, "success", phase.trusted, **bad)]
-    assert gate.latest_authoritative_state(entries) == "missing"
+    assert contract.latest_authoritative_state(entries) == "missing"
     commit = _tapp._Commit(statuses=[_fake_status(entries[0])])
     assert ma._latest_evidence(commit).get(AUTH) is None
 
@@ -187,15 +188,15 @@ def test_trusted_login_with_wrong_account_id_is_untrusted(phase, bad):
 @pytest.mark.parametrize("bad_id", [None, 0, -1, "7", True])
 def test_trusted_status_without_usable_id_fails_closed(phase, bad_id):
     entries = [_entry(5, "success", phase.trusted), _entry(bad_id, "success", phase.trusted)]
-    assert gate.select_trusted_status(entries, AUTH) is None
-    assert gate.latest_authoritative_state(entries) == "missing"
+    assert contract.select_trusted_status(entries, AUTH) is None
+    assert contract.latest_authoritative_state(entries) == "missing"
 
 
 @pytest.fixture
 def unconfigured_app(monkeypatch):
     """Phase 1: the App identity is blank (as shipped before the owner fills it)."""
-    blank = gate.StatusPublisher("", 0, "", 0)
-    for module in {id(gate): gate, id(pub.gate): pub.gate}.values():
+    blank = contract.StatusPublisher("", 0, "", 0)
+    for module in {id(contract): contract, id(pub.contract): pub.contract}.values():
         monkeypatch.setattr(module, "STATUS_APP_PUBLISHER", blank)
         monkeypatch.setattr(module, "AUTHORITATIVE_PUBLISHER", ACTIONS)
     monkeypatch.setattr(ma, "_STATUS_APP", blank)
@@ -203,11 +204,11 @@ def unconfigured_app(monkeypatch):
 
 def test_unconfigured_app_trusts_nothing(unconfigured_app):
     """Blank App identity trusts no candidate status at all."""
-    assert not gate.publisher_is_configured(gate.STATUS_APP_PUBLISHER)
-    assert gate.trusted_publisher_for(CANDIDATE) is None
+    assert not contract.publisher_is_configured(contract.STATUS_APP_PUBLISHER)
+    assert contract.trusted_publisher_for(CANDIDATE) is None
     entry = {"id": 1, "context": CANDIDATE, "state": "success",
              "creator": {"login": "", "id": 0}}
-    assert gate.select_trusted_status([entry], CANDIDATE) is None
+    assert contract.select_trusted_status([entry], CANDIDATE) is None
 
 
 def test_candidate_context_is_trusted_only_from_the_app(candidate_phase):
@@ -215,8 +216,8 @@ def test_candidate_context_is_trusted_only_from_the_app(candidate_phase):
         _entry(1, "success", APP, context=CANDIDATE),
         _entry(2, "failure", ACTIONS, context=CANDIDATE),
     ]
-    assert gate.select_trusted_status(entries, CANDIDATE)["id"] == 1
-    assert gate.select_trusted_status([entries[1]], CANDIDATE) is None
+    assert contract.select_trusted_status(entries, CANDIDATE)["id"] == 1
+    assert contract.select_trusted_status([entries[1]], CANDIDATE) is None
 
 
 # ----------------------------------------- (B') through the real merge path
@@ -225,7 +226,7 @@ class _Run:
                  head=HEAD, created="2026-07-26T14:00:00Z"):
         self.id, self.run_attempt = run_id, attempt
         self.status, self.conclusion = status, conclusion
-        self.head_sha, self.event, self.path = head, "pull_request", gate.VALIDATION_WORKFLOW_PATH
+        self.head_sha, self.event, self.path = head, "pull_request", contract.VALIDATION_WORKFLOW_PATH
         self.created_at = created
 
 
@@ -248,7 +249,7 @@ class _CertRepo(_tapp._Repo):
         self._workflow = _Workflow(list(runs), fail=workflow_fails)
 
     def get_workflow(self, name):
-        assert name == Path(gate.VALIDATION_WORKFLOW_PATH).name
+        assert name == Path(contract.VALIDATION_WORKFLOW_PATH).name
         return self._workflow
 
 
@@ -273,7 +274,7 @@ def _passes_checks(receipt):
     return "checks" in receipt["verified"]
 
 
-URL_7_1 = gate.attempt_url(REPO, 7, 1)
+URL_7_1 = contract.attempt_url(REPO, 7, 1)
 CURRENT_RUNS = (_Run(7, 1),)
 
 
@@ -303,7 +304,7 @@ def test_merge_dispatch_positive_app_bound_success(app_phase):
     ("certified-attempt-cancelled", URL_7_1, (_Run(7, 1, "completed", "cancelled"),), False),
     ("no-attempt-url", None, CURRENT_RUNS, False),
     ("run-level-url-only", f"https://github.com/{REPO}/actions/runs/7", CURRENT_RUNS, False),
-    ("other-repository-url", gate.attempt_url("mallory/agent-os", 7, 1), CURRENT_RUNS, False),
+    ("other-repository-url", contract.attempt_url("mallory/agent-os", 7, 1), CURRENT_RUNS, False),
     ("no-validation-run", URL_7_1, (), False),
     ("provider-error", URL_7_1, CURRENT_RUNS, True),
 ])
@@ -334,7 +335,7 @@ def test_actions_bound_phase_is_unchanged_by_freshness(candidate_phase):
     ((7, 1), None, "success", False),
 ])
 def test_certification_invariant(certified, newest, conclusion, ok):
-    assert gate.certification_is_current(certified, newest, conclusion) is ok
+    assert contract.certification_is_current(certified, newest, conclusion) is ok
 
 
 # Reviewed defect 2 (Dec 15): run 11 was re-run (attempt 2, started 04:20)
@@ -343,7 +344,7 @@ def test_certification_invariant(certified, newest, conclusion, ok):
 # GITHUB_SHA, and for pull_request that is the merge commit made when that run
 # was triggered. Run 11 attempt 2 therefore re-tests an older base than run 12,
 # so it must never replace run 12's verdict, in either direction.
-URL_11_2, URL_12_1 = gate.attempt_url(REPO, 11, 2), gate.attempt_url(REPO, 12, 1)
+URL_11_2, URL_12_1 = contract.attempt_url(REPO, 11, 2), contract.attempt_url(REPO, 12, 1)
 
 
 def _rerun_rows(conclusion_11, conclusion_12):
@@ -353,7 +354,7 @@ def _rerun_rows(conclusion_11, conclusion_12):
 
 def test_rerun_of_older_run_does_not_own_the_head():
     rows = [vars(r) for r in _rerun_rows("success", "success")]
-    newest = gate.newest_validation_run(rows, HEAD)
+    newest = contract.newest_validation_run(rows, HEAD)
     assert (newest["id"], newest["run_attempt"]) == (12, 1)
 
 
@@ -375,7 +376,7 @@ def test_newest_run_success_stands_after_older_run_is_rerun(app_phase):
 def _run_event(action, status, run_id=7, attempt=1, head=HEAD):
     return {"action": action, "workflow_run": {
         "id": run_id, "run_attempt": attempt, "workflow_id": 55, "head_sha": head,
-        "head_branch": "feat", "event": "pull_request", "path": gate.VALIDATION_WORKFLOW_PATH,
+        "head_branch": "feat", "event": "pull_request", "path": contract.VALIDATION_WORKFLOW_PATH,
         "status": status, "conclusion": "success" if status == "completed" else None,
         "repository": {"full_name": REPO},
     }}
@@ -398,7 +399,7 @@ def _app_args(tmp_path, event, **extra):
 
 
 def test_unconfigured_publisher_posts_nothing(unconfigured_app, tmp_path, posts):
-    assert not gate.publisher_is_configured(pub.gate.STATUS_APP_PUBLISHER)
+    assert not contract.publisher_is_configured(pub.contract.STATUS_APP_PUBLISHER)
     assert pub.app_main(_app_args(tmp_path, _run_event("requested", "queued"))) == 0
     assert posts == []
 
@@ -579,10 +580,10 @@ def test_only_the_app_mode_writes_required_contexts():
 
 # ------------------------------------- (A) one identity contract, all boundaries
 def test_consumers_derive_identity_from_the_contract():
-    assert mauth.AUTHORITATIVE_AGGREGATE_APP_IDENTITY == gate.consumer_identity(
-        gate.AUTHORITATIVE_PUBLISHER)
+    assert mauth.AUTHORITATIVE_AGGREGATE_APP_IDENTITY == contract.consumer_identity(
+        contract.AUTHORITATIVE_PUBLISHER)
     assert mauth.AUTHORITATIVE_AGGREGATE_CONTEXT == AUTH
-    assert pub.SOURCE_PATH == gate.VALIDATION_WORKFLOW_PATH
+    assert pub.SOURCE_PATH == contract.VALIDATION_WORKFLOW_PATH
 
 
 def test_ruleset_adapter_binds_the_contract_integration_id():
@@ -594,7 +595,7 @@ def test_ruleset_adapter_binds_the_contract_integration_id():
     value = assigns["REQUIRED_INTEGRATION_ID"]
     assert isinstance(value, ast.Attribute) and value.attr == "integration_id"
     local = {(alias.asname or alias.name): alias.name for node in tree.body
-             if isinstance(node, ast.ImportFrom) and node.module == "scripts.agent_os_aggregate_gate"
+             if isinstance(node, ast.ImportFrom) and node.module == "scripts.agent_os_required_check"
              for alias in node.names}
     assert local.get(ast.unparse(value.value)) == "AUTHORITATIVE_PUBLISHER"
 
@@ -614,10 +615,10 @@ def test_identity_literals_live_only_in_the_contract():
 
 
 def test_app_identity_is_blank_or_fully_configured():
-    app = gate.STATUS_APP_PUBLISHER
-    blank = app == gate.StatusPublisher("", 0, "", 0)
-    assert blank or gate.publisher_is_configured(app)
-    assert gate.publisher_is_configured(gate.AUTHORITATIVE_PUBLISHER)
+    app = contract.STATUS_APP_PUBLISHER
+    blank = app == contract.StatusPublisher("", 0, "", 0)
+    assert blank or contract.publisher_is_configured(app)
+    assert contract.publisher_is_configured(contract.AUTHORITATIVE_PUBLISHER)
 
 
 @pytest.mark.parametrize("publisher,ok", [
@@ -628,17 +629,17 @@ def test_app_identity_is_blank_or_fully_configured():
     (APP._replace(integration_id=0), False),
 ])
 def test_publisher_names_must_agree(publisher, ok):
-    assert gate.publisher_is_configured(publisher) is ok
+    assert contract.publisher_is_configured(publisher) is ok
 
 
 def test_phase_marker_matches_who_posts_the_required_context():
     """Exactly one source posts the bound context in any phase."""
     validation = (WORKFLOWS / "agent-os-validation.yml").read_text()
     actions_posts = "-f context=agent-os/authoritative-aggregate " in validation
-    app_posts = AUTH in gate.APP_PUBLISHED_CONTEXTS
-    assert actions_posts is (gate.AUTHORITATIVE_PUBLISHER == ACTIONS)
-    assert app_posts is (gate.AUTHORITATIVE_PUBLISHER == gate.STATUS_APP_PUBLISHER
-                         and gate.publisher_is_configured(gate.STATUS_APP_PUBLISHER))
+    app_posts = AUTH in contract.APP_PUBLISHED_CONTEXTS
+    assert actions_posts is (contract.AUTHORITATIVE_PUBLISHER == ACTIONS)
+    assert app_posts is (contract.AUTHORITATIVE_PUBLISHER == contract.STATUS_APP_PUBLISHER
+                         and contract.publisher_is_configured(contract.STATUS_APP_PUBLISHER))
     assert not (actions_posts and app_posts)
 
 
@@ -657,7 +658,7 @@ def _protected(monkeypatch, checks):
 
 
 def test_lesson_publisher_requires_the_contract_binding(monkeypatch):
-    bound = {"context": AUTH, "integration_id": gate.AUTHORITATIVE_PUBLISHER.integration_id}
+    bound = {"context": AUTH, "integration_id": contract.AUTHORITATIVE_PUBLISHER.integration_id}
     assert _protected(monkeypatch, [bound]) is True
     assert _protected(monkeypatch, [bound, {"context": CANDIDATE, "integration_id": 123456}]) is True
     assert _protected(monkeypatch, [{"context": AUTH}]) is False  # any source
@@ -818,3 +819,40 @@ def test_record_producer_refuses_what_dispatch_would_refuse_as_stale(app_phase):
     assert "_merge_applicability._certification_current(repo, head, context)" in source
     assert ma._requires_certification(AUTH) is True
     assert ma._requires_certification("CI") is False
+
+
+# ------------------------------------------------------------ packaging (#4316)
+_SHIPPED_CONSUMERS = (
+    "scripts/agent_os_issue_acceptance/merge_applicability.py",
+    "scripts/agent_os_issue_acceptance/merge_authorization.py",
+    "scripts/agent_os_issue_labels/ready_admission_actions.py",
+    "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+)
+
+
+def test_gate_reexports_the_one_contract():
+    """The gate CLI reads the very same contract objects, not a copy."""
+    for name in ("AUTHORITATIVE_STATUS_CONTEXT", "AUTHORITATIVE_PUBLISHER",
+                 "STATUS_APP_PUBLISHER", "select_trusted_status",
+                 "latest_authoritative_state", "newest_validation_run"):
+        assert getattr(aggregate_gate, name) is getattr(contract, name), name
+
+
+def test_scheduler_wheel_ships_the_contract_its_consumers_import():
+    """Installed wheels import the contract; the gate module never ships."""
+    import tomllib
+
+    config = tomllib.loads(
+        (ROOT / "08_Tooling/workflow-scheduler/pyproject.toml").read_text())["tool"]["setuptools"]
+    assert "scripts.agent_os_required_check" in config["packages"]
+    assert config["package-dir"]["scripts.agent_os_required_check"] == \
+        "../../scripts/agent_os_required_check"
+    for rel in _SHIPPED_CONSUMERS:
+        tree = ast.parse((ROOT / rel).read_text())
+        modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        assert not any(m and m.endswith("agent_os_aggregate_gate") for m in modules), rel
+        assert {"scripts.agent_os_required_check", "agent_os_required_check"} & modules, rel
+
+
+def test_contract_changes_are_ci_authority_changes():
+    assert pub.touches_authority({"scripts/agent_os_required_check/__init__.py"})

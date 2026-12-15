@@ -41,9 +41,9 @@ RULESET_NAME = "Protect main"
 AUTHORIZATION_ISSUE = 1883
 REQUIRED_CONTEXT = "agent-os/authoritative-aggregate"
 # The bound source comes from the one publisher identity contract in
-# scripts/agent_os_aggregate_gate.py; the context literal above is fixed by
+# scripts/agent_os_required_check; the context literal above is fixed by
 # the #2234 policy and checked against that contract by the guard tests.
-from scripts.agent_os_aggregate_gate import (  # noqa: E402
+from scripts.agent_os_required_check import (  # noqa: E402
     AUTHORITATIVE_PUBLISHER as _AUTHORITATIVE_PUBLISHER,
 )
 

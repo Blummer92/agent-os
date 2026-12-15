@@ -14,13 +14,13 @@ import re
 import subprocess
 from typing import Any, Callable
 
-try:  # run as `python3 scripts/agent_os_trusted_status_publisher.py`
-    import agent_os_aggregate_gate as gate
-except ModuleNotFoundError:  # imported as scripts.agent_os_trusted_status_publisher
-    from scripts import agent_os_aggregate_gate as gate
+try:  # imported as scripts.agent_os_trusted_status_publisher
+    from scripts import agent_os_required_check as contract
+except ModuleNotFoundError:  # run as `python3 scripts/agent_os_trusted_status_publisher.py`
+    import agent_os_required_check as contract
 
 CONTEXT = "agent-os/trusted-aggregate-pilot"
-SOURCE_PATH = gate.VALIDATION_WORKFLOW_PATH
+SOURCE_PATH = contract.VALIDATION_WORKFLOW_PATH
 PAGE_SIZE = 100
 # Changes to CI authority need an independently governed change path before this
 # pilot status can be required. Conservatively reject source-trust modifications.
@@ -51,6 +51,8 @@ AUTHORITY_PATHS = frozenset({
 AUTHORITY_PREFIXES = (
     "scripts/agent_os_ci_",
     "scripts/agent_os_remote_validation/",
+    # The required-check publisher contract the aggregate gate imports.
+    "scripts/agent_os_required_check/",
     ".github/actions/",
     ".github/workflows/",
     # The CKR6 mutation gate and comment revalidation entry modules are listed
@@ -309,7 +311,7 @@ def latest_attempt(repository: str, workflow_id: int, sha: str) -> tuple[int, in
            for run in runs):
         raise ValueError("source run workflow identity differs")
     # One ordering for publisher and merge consumer (shared contract).
-    newest = gate.newest_validation_run(runs, sha)
+    newest = contract.newest_validation_run(runs, sha)
     if newest is None:
         return None
     return newest["id"], newest["run_attempt"]
@@ -585,9 +587,9 @@ def publish_app_status(
 ) -> None:
     """Post one verdict to every App-published context, bound to its attempt."""
     run_id, attempt = certified
-    for context in gate.APP_PUBLISHED_CONTEXTS:
+    for context in contract.APP_PUBLISHED_CONTEXTS:
         post_status(repository, sha, context, outcome["state"], outcome["description"],
-                    gate.attempt_url(repository, run_id, attempt))
+                    contract.attempt_url(repository, run_id, attempt))
 
 
 def post_status(repository: str, sha: str, context: str, state: str, description: str,
@@ -603,7 +605,7 @@ def post_status(repository: str, sha: str, context: str, state: str, description
 
 def app_main(args: argparse.Namespace) -> int:
     """Publish required-check contexts with the dedicated App's token."""
-    if not gate.publisher_is_configured(gate.STATUS_APP_PUBLISHER):
+    if not contract.publisher_is_configured(contract.STATUS_APP_PUBLISHER):
         print(json.dumps({"state": None, "description": "Status App not configured; nothing published"}))
         return 0
     if args.owner_certify:

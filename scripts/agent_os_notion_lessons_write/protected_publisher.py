@@ -27,7 +27,7 @@ from .live import LessonsReadback, LiveLessonsClient
 
 def _main_protected():
     # The bound source comes from the one publisher identity contract.
-    from ..agent_os_aggregate_gate import (
+    from ..agent_os_required_check import (
         AUTHORITATIVE_PUBLISHER, AUTHORITATIVE_STATUS_CONTEXT, publisher_is_configured,
     )
 

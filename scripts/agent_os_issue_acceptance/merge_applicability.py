@@ -209,7 +209,7 @@ def _receipt(*, repository: str, pr_number: int | None, logical_trigger_id: str 
     return payload
 
 
-from scripts.agent_os_aggregate_gate import (  # noqa: E402
+from scripts.agent_os_required_check import (  # noqa: E402
     AUTHORITATIVE_STATUS_CONTEXT as _AUTHORITATIVE_CONTEXT,
     CANDIDATE_STATUS_CONTEXT as _CANDIDATE_CONTEXT,
     GITHUB_ACTIONS_PUBLISHER as _ACTIONS,

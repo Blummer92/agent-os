@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from ..agent_os_aggregate_gate import latest_authoritative_state
+from ..agent_os_required_check import latest_authoritative_state
 from .ready_for_review_admission import (
     DRAFT_FOCUSED_MODE,
     FINAL_CANDIDATE_MODE,
