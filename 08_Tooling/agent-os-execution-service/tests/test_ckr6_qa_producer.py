@@ -389,3 +389,188 @@ def test_cli_never_takes_the_verdict_from_an_argument(wired):
     env, *_ = wired
     with pytest.raises(SystemExit):
         _run(env, "--verdict", "pass")
+
+
+# ------------------------------------------- trust boundary, end to end
+#
+# Producer -> protected store -> authenticated reader -> the shared completion
+# check (``verify_task_qa_outcome``) that both completion routes already use.
+# Nothing here wires the reader into production; it proves the boundary the
+# wiring would rely on.
+
+from contextlib import contextmanager
+from types import SimpleNamespace
+
+from agent_os_execution_service.ckr6_production import qa_producer as _qa_producer
+from agent_os_execution_service.ckr6_production.assignment_completion import (
+    verify_task_qa_outcome,
+)
+
+_META = SimpleNamespace(repository=REPO, linked_issue_numbers=(ISSUE,))
+
+
+def consume(store, state, task=TASK, pr=PR, head=SHA):
+    return verify_task_qa_outcome(
+        _META, task_id=task, pr=pr, head=head, read_verified_qa=reader(store, state),
+        read_current_pr_head=lambda _: state["head"])
+
+
+@pytest.mark.parametrize("verdict", ["pass", "fail"])
+def test_consumer_accepts_only_the_attested_verdict(store, verdict):
+    state = world(verdict)
+    attest(store, state)
+    reason, outcome = consume(store, state)
+    assert reason is None
+    assert (outcome.qa_verdict, outcome.head_sha, outcome.assignment_id) == (verdict, SHA, TASK)
+    assert outcome.qa_evidence_id == f"qa-run:{RUN}.{ATTEMPT}:{JOB}"
+
+
+def test_consumer_rejects_a_missing_record(store):
+    assert consume(store, world()) == ("learning-qa-evidence-unavailable", None)
+
+
+def test_consumer_rejects_a_record_signed_with_another_key(store):
+    state = world()
+    attest(store, state, signing_key=b"R" * 32)
+    assert consume(store, state) == ("learning-qa-evidence-unavailable", None)
+
+
+def test_consumer_rejects_a_tampered_stored_record(store):
+    state = world()
+    attest(store, state)
+    import sqlite3
+    con = sqlite3.connect(store._file)
+    row = con.execute("SELECT record FROM qa_records").fetchone()[0]
+    con.execute("UPDATE qa_records SET record = ?", (row.replace('"pass"', '"fail"'),))
+    con.commit()
+    con.close()
+    assert consume(store, state) == ("learning-qa-evidence-unavailable", None)
+
+
+def test_consumer_rejects_an_attestation_for_a_stale_head(store):
+    state = world()
+    attest(store, state)
+    state["head"] = "b" * 40
+    # The completion check refuses a moved PR head before it reads QA ...
+    assert consume(store, state) == ("learning-qa-head-stale", None)
+    # ... and the reader alone also refuses the old head's record.
+    assert reader(store, state)(TASK) is None
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda s: s["run"].update(conclusion="failure"),
+    lambda s: s["run"].update(run_attempt=2),
+    lambda s: s["run"].update(workflow_id=999),
+    lambda s: s["job"].update(name="Implementation Worker"),
+    lambda s: s["job"].update(run_id=RUN + 1),
+    lambda s: s.update(linked_issue=1),
+    lambda s: s["authorized"].update(pr_number=PR + 1),
+    lambda s: s["authorized"].update(assignment_id="task-other"),
+], ids=["run-failed", "run-reattempted", "other-workflow", "other-job",
+        "job-from-other-run", "issue-relinked", "task-moved-to-other-pr",
+        "task-identity-changed"])
+def test_consumer_rejects_a_record_whose_provider_evidence_changed(store, mutate):
+    state = world()
+    attest(store, state)
+    mutate(state)
+    assert consume(store, state) == ("learning-qa-evidence-unavailable", None)
+
+
+def test_a_record_is_never_replayed_for_another_assignment_or_pr(store):
+    state = world()
+    attest(store, state)
+    assert consume(store, state, task="task-other")[1] is None
+    assert consume(store, state, pr=PR + 1)[1] is None
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda a: a.update(assignment_id="task-other"),
+    lambda a: a.update(repository="attacker/agent-os"),
+    lambda a: a.update(pr_number=PR + 1),
+    lambda a: a.update(qa_run_id=RUN + 1),
+    lambda a: a.update(qa_job_id=JOB + 1),
+    lambda a: a.update(verdict="PASS"),
+    lambda a: a.pop("qualified"),
+    lambda a: a["finding_candidate"].update(evidence_refs=[]),
+], ids=["other-task", "other-repository", "other-pr", "other-run", "other-job",
+        "verdict-not-canonical", "qualification-missing", "head-evidence-missing"])
+def test_a_compromised_assessment_artifact_is_never_signed(store, mutate):
+    state = world()
+    mutate(state["assessment"])
+    with pytest.raises(ValueError):
+        attest(store, state)
+    assert store.get(TASK) is None
+    assert consume(store, state) == ("learning-qa-evidence-unavailable", None)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda s: s["run"].update(head_repository={"full_name": "attacker/agent-os"}),
+    lambda s: s["run"].update(run_attempt=2),
+    lambda s: s["job"].update(run_id=RUN + 1),
+    lambda s: s["job"].update(head_sha="b" * 40),
+], ids=["fork-run", "other-attempt", "job-from-other-run", "job-for-other-head"])
+def test_a_run_outside_the_pinned_workflow_identity_is_never_signed(store, mutate):
+    state = world()
+    mutate(state)
+    with pytest.raises(ValueError):
+        attest(store, state)
+    assert store.get(TASK) is None
+
+
+@contextmanager
+def _crash_on_commit(original):
+    """Wrap the protected connection so the first COMMIT fails mid-write."""
+    calls = {"commit": 0}
+
+    class _Proxy:
+        def __init__(self, con):
+            self._con = con
+
+        def execute(self, sql, *args):
+            if sql == "COMMIT" and calls["commit"] == 0:
+                calls["commit"] += 1
+                raise RuntimeError("simulated interruption before commit")
+            return self._con.execute(sql, *args)
+
+    @contextmanager
+    def connect(file):
+        with original(file) as con:
+            yield _Proxy(con)
+
+    yield connect, calls
+
+
+def test_an_interrupted_write_leaves_nothing_and_a_retry_stores_once(store, monkeypatch):
+    state = world()
+    original = _qa_producer.ProtectedApprovalState._private_connection
+    with _crash_on_commit(original) as (connect, calls):
+        monkeypatch.setattr(_qa_producer.ProtectedApprovalState, "_private_connection",
+                            staticmethod(connect))
+        with pytest.raises(RuntimeError):
+            attest(store, state)
+        assert calls["commit"] == 1
+        assert store.get(TASK) is None
+        assert consume(store, state) == ("learning-qa-evidence-unavailable", None)
+        # Retrying the same pinned run re-signs the identical record and stores it once.
+        assert attest(store, state).state == "qa-attested"
+    assert attest(store, state).state == "qa-already-attested"
+    assert consume(store, state)[1].qa_verdict == "pass"
+
+
+def test_a_crash_between_signing_and_storing_is_recovered_by_rerun(store, monkeypatch):
+    state = world()
+    real_put = ProtectedQARecordStore.put
+    seen = []
+
+    def failing_put(self, record):
+        seen.append(record)
+        raise OSError("simulated host loss after signing")
+
+    monkeypatch.setattr(ProtectedQARecordStore, "put", failing_put)
+    with pytest.raises(OSError):
+        attest(store, state)
+    assert store.get(TASK) is None
+    monkeypatch.setattr(ProtectedQARecordStore, "put", real_put)
+    assert attest(store, state).state == "qa-attested"
+    # Deterministic event id: the rerun stored exactly the record the lost write held.
+    assert store.get(TASK) == seen[0]
