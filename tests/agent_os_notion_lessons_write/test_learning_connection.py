@@ -516,18 +516,45 @@ class NovelConnectionTests(unittest.TestCase):
         self.assertEqual(len(self.grants), 1)
 
 
+    def test_incomplete_or_mismatched_exact_head_gap_never_reaches_writer(self):
+        proof = {"selection_basis": "verified-zero-selection", "head_sha": self.staged["head_sha"],
+                 "receipt_digest": "d" * 64}
+        for gap in (
+            None, {**proof, "selection_basis": "no-relevant-candidate"},
+            {**proof, "head_sha": "8" * 40}, {**proof, "receipt_digest": "d" * 63},
+            {**proof, "receipt_digest": "D" * 64}, {**proof, "receipt_digest": True},
+            {**proof, "request_comment_id": 1}, {**proof, "receipt_digest": None},
+        ):
+            with self.subTest(gap=gap):
+                self.staged["knowledge_gap"] = gap
+                self.assertEqual(self.run_consumer(), "learning-publication-blocked")
+        self.assertEqual((self.grants, self.factory, self.published), ([], [], []))
+
+    def test_complete_exact_head_gap_creates_once_with_independent_readback(self):
+        self.staged["knowledge_gap"] = {
+            "selection_basis": "verified-zero-selection",
+            "head_sha": self.staged["head_sha"],
+            "receipt_digest": "d" * 64,
+        }
+        self._verify_novel_write(lost_response=False)
+
     def test_real_novel_writer_lost_response_only_settles_on_later_readback(self):
+        self._verify_novel_write(lost_response=True)
+
+    def _verify_novel_write(self, *, lost_response):
         from scripts.agent_os_notion_lessons_write.catalog import PROTECTED_FIELDS, WRITABLE_TYPES
         from tests.agent_os_notion_lessons_write.test_auto_publish import DraftClient
 
-        class LostResponse(DraftClient):
+        class Provider(DraftClient):
             def create(self, intended):
                 assert PROTECTED_FIELDS.isdisjoint(intended)
-                super().create(intended)
+                result = super().create(intended)
                 self.page["object"] = "page"
-                raise TimeoutError("synthetic lost response after one local fake create")
+                if lost_response:
+                    raise TimeoutError("synthetic lost response after one local fake create")
+                return result
 
-        provider = LostResponse()
+        provider = Provider()
         def factory(_, draft):
             for name, value in draft.items():
                 kind = WRITABLE_TYPES[name]
@@ -547,16 +574,19 @@ class NovelConnectionTests(unittest.TestCase):
                         record_verified=lambda key, receipt: not receipts.append((key, receipt)))
         publish_real = self.auto.publish_staged_novel_create
         self.assertEqual(self.run_consumer(publisher=publish_real, **controls),
-                         "learning-publication-unconfirmed")
+                         "learning-publication-unconfirmed" if lost_response else
+                         "learning-publication-verified")
         self.assertEqual((len(receipts), len(readers), provider.calls.count("reserve"),
-                          provider.calls.count("write")), (0, 0, 1, 1))
+                          provider.calls.count("write")), (0, 0, 1, 1) if lost_response else
+                         (1, 1, 1, 1))
         self.assertEqual(self.run_consumer(publisher=publish_real, **controls),
                          "learning-existing-lesson-verified")
         self.assertEqual((len(readers), provider.calls.count("reserve"),
-                          provider.calls.count("write")), (1, 1, 1))
-        self.assertTrue(receipts[0][1]["existing"])
-        self.assertEqual(receipts[0][1]["write_attempts"], 0)
-        self.assertFalse(receipts[0][1]["write_causality_established"])
+                          provider.calls.count("write")), (1 if lost_response else 2, 1, 1))
+        self.assertEqual([r["write_attempts"] for _, r in receipts],
+                         [0] if lost_response else [1, 0])
+        self.assertTrue(receipts[-1][1]["existing"])
+        self.assertFalse(receipts[-1][1]["write_causality_established"])
 
 
 if __name__ == "__main__":
