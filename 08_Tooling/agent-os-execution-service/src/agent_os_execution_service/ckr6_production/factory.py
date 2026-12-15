@@ -38,6 +38,7 @@ from .config import (
     _open_trusted_regular, load_config,
 )
 from .debugging import VerifiedDebuggingFailure, verify_debugging_failure
+from .ci_failure_source import TrustedCIFailureSource
 from .github_transport import GitHubRestTransport, env_token_source
 from .http import HttpClient, UrllibHttpClient
 from .journal import FileTaskRequestJournal
@@ -60,6 +61,7 @@ class ProductionCkr6Service:
     _flush_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     existing_lesson_catalogue: BoundedExistingLessonCatalogue | None = None
     read_verified_failed_attempt: Callable[[str], VerifiedDebuggingFailure | None] | None = None
+    ci_failure_source: TrustedCIFailureSource | None = None
 
     def host(self, *, read_verified_learning_outcome=None, publish_learning_event=None,
              read_existing_lessons=None, read_verified_learning_head=None, **kwargs: Any):
@@ -218,6 +220,11 @@ def build_production_ckr6_service(
                                            max_response_bytes=config.github_max_response_bytes)
     service.transport = GitHubRestTransport(http, repository=config.allowed_repositories[0],
                                             token_source=env_token_source(github_token_env))
+    # A production CI re-entry reader has no caller-supplied failure claims:
+    # it independently reads the current PR, completed run and failed job.
+    service.ci_failure_source = TrustedCIFailureSource(service.transport)
+    if read_verified_failed_attempt is None:
+        service.read_verified_failed_attempt = service.ci_failure_source.read_verified_failed_attempt
     route = resolve_lesson_read_route(data_source_id=config.data_source_id,
                                       adapter=notion_adapter or NotionReadOnlyAdapter(token=env.get("NOTION_TOKEN")))
     if route.status is not LessonReadRouteStatus.CONFIGURED_CANONICAL_READER or route.execute_read is None:

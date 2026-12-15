@@ -628,6 +628,44 @@ class TrustedCoderHost:
         self._queue_metrics()
         return outcome
 
+    def on_ci_run_completed(
+        self, task_id: str, *, pr_number: int, run_id: str,
+    ):
+        """CI finished -> trusted minimal evidence -> CKR6 before log diagnosis.
+
+        The host needs only the failing job names; it does NOT first inspect
+        logs or let Claude form a repair hypothesis. Each run/attempt is bound
+        to the current PR head. If a later repair also fails, the new run has
+        a new attempt ID and crosses CKR6 again.
+        """
+        session = self._session(task_id)
+        self._require_preflight(session)
+        service = self._service
+        if service.mode.current() is not Ckr6Mode.ENFORCE or service.gateway is None:
+            raise WorkerRefused("ckr6-not-enforcing")
+        if service.ci_failure_source is None:
+            raise WorkerRefused("ci-evidence-source-not-installed")
+        try:
+            failure = service.ci_failure_source.register(
+                session.metadata, pr_number=pr_number, run_id=run_id,
+            )
+        except Exception:
+            raise WorkerRefused("ci-failure-evidence-not-verified") from None
+        if failure is None:
+            # Missing evidence and non-code failures are not fabricated repairs.
+            return None
+        return self.debug_failed_repair(
+            task_id, attempt_id=failure.attempt_id,
+            prompt_binding=(
+                "Investigate this current CI failure. First apply the "
+                "verified lesson guidance supplied above, then inspect the "
+                "failing job logs, reproduce the red test and form a concrete "
+                "repair hypothesis. Do not change files or retry CI unless "
+                "the original Scheduler repair claim and repair admission "
+                "permit it. Retest the scoped fix and report evidence."
+            ),
+        )
+
     def _queue_metrics(self) -> None:
         service = self._service
         if service.config.enabled and service.config.metrics_path is not None:

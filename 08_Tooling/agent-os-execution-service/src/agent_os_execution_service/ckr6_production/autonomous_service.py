@@ -121,6 +121,7 @@ class Ckr6AutonomyService:
         max_attempts: int = 10,
         on_verified_head: Callable[[AggregateReceipt], bool] | None = None,
         scheduler_claim_ready: Callable[[AggregateReceipt], bool] | None = None,
+        on_verified_ci_failure: Callable[[AssignmentMetadata, int, str], bool] | None = None,
     ) -> None:
         if transport is status_transport:
             # The status writer credential must not be the read/verify path.
@@ -159,11 +160,15 @@ class Ckr6AutonomyService:
         # may launch (or reconcile) coding on this head.
         self._scheduler_claim_ready = scheduler_claim_ready
         self._on_verified_head = on_verified_head
+        if on_verified_ci_failure is not None and not callable(on_verified_ci_failure):
+            raise TypeError("ckr6-ci-debugging-continuation-invalid")
+        self._on_verified_ci_failure = on_verified_ci_failure
         self._completion: Any | None = None
 
     def install_continuation(self, *, on_verified_head: Callable[[AggregateReceipt], bool],
                              scheduler_claim_ready: Callable[[AggregateReceipt], bool],
-                             completion: Any | None = None) -> None:
+                             completion: Any | None = None,
+                             on_verified_ci_failure: Callable[[AssignmentMetadata, int, str], bool] | None = None) -> None:
         """Install the host's protected continuation ports exactly once.
 
         The callbacks need this service instance (``verify_coding_head``), so
@@ -181,8 +186,13 @@ class Ckr6AutonomyService:
         if completion is None or not all(
                 callable(getattr(completion, name, None)) for name in ("after_coding", "terminal")):
             raise TypeError("ckr6-autonomy-completion-invalid")
+        if on_verified_ci_failure is not None and not callable(on_verified_ci_failure):
+            raise TypeError("ckr6-ci-debugging-continuation-invalid")
+        if self._on_verified_ci_failure is not None:
+            raise ValueError("ckr6-ci-debugging-already-installed")
         self._scheduler_claim_ready = scheduler_claim_ready
         self._on_verified_head = on_verified_head
+        self._on_verified_ci_failure = on_verified_ci_failure
         self._completion = completion
 
     # ------------------------------------------------------- original grant
@@ -297,7 +307,39 @@ class Ckr6AutonomyService:
                     or ReconcileOutcome(pr, "blocked", None, _reason(exc)))
         except Exception:
             return ReconcileOutcome(pr, "retry-pending", None, "ckr6-autonomy-reconcile-unavailable")
+        if self._on_verified_ci_failure is not None:
+            diagnosed = self._maybe_debug_failed_ci(metadata, pr)
+            if diagnosed is not None:
+                return diagnosed
         return self.advance(pr, now=now)
+
+    def _maybe_debug_failed_ci(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
+        """Reuse the protected reconciliation wake for real CI failures.
+
+        Never inspect CI logs here. The separately installed protected Coder
+        callback must independently validate run/jobs and obtain CKR6 guidance
+        before it resumes the existing Scheduler repair claim.
+        """
+        try:
+            pull = self._transport.read_pull(pr)
+            head = pull["head"]["sha"]
+            run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
+            if (run is None or run.get("status") != "completed"
+                    or run.get("conclusion") != "failure"
+                    or run.get("head_sha") != head
+                    or type(run.get("id")) is not int):
+                return None
+            # Original authorization plus signed CKR6 completion are required;
+            # an old CI result or webhook cannot independently launch coding.
+            self.verify_coding_head(pr, head)
+            self._current_binding(pr, head)
+            accepted = self._on_verified_ci_failure(metadata, pr, str(run["id"]))
+            if accepted is True:
+                return ReconcileOutcome(pr, "ci-debugging-handed-off", head)
+            return None  # e.g. only the governance gate failed, not code.
+        except Exception:
+            return ReconcileOutcome(pr, "ci-debugging-pending", None,
+                                    "ckr6-ci-debugging-unverified")
 
     def _terminal_step(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
         """Closed PR: derive the terminal state; retire only a terminal record."""
