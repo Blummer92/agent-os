@@ -19,6 +19,12 @@ Commands
   produce --pr N --run-id ID --artifact PATH
                                     producer workflow step (GITHUB_RUN_ID); never
                                     receives the status-writer credential
+  qa-bootstrap                      create the protected independent-QA record store once
+  qa-attest --pr N --head SHA --run-id ID --run-attempt A --job-id J
+                                    seal the pinned QA run's own verdict for one
+                                    CKR6-verified head and store it once; the
+                                    verdict is read from the run's artifact,
+                                    never from an argument or task payload
 
 Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_AUTONOMY=enabled     kill switch; any other value exits 3
@@ -33,6 +39,10 @@ Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_STATUS_TOKEN         statuses:write credential (host only)
   AGENT_OS_CKR6_STATUS_WRITER        dedicated bot login (host only)
   AGENT_OS_CKR6_STATUS_WRITER_ID     immutable provider account ID (host only)
+  AGENT_OS_QA_SIGNING_KEY_FILE       independent 32-byte QA key file (0600);
+                                    qa-attest only, distinct from every other key
+  AGENT_OS_QA_WORKFLOW_ID            pinned QA workflow id (decimal)
+  AGENT_OS_QA_JOB_NAME               pinned QA job name
 """
 from __future__ import annotations
 
@@ -56,6 +66,10 @@ from .owner_authorization import (
     OwnerAuthorizedIntake, owner_authorization_comment, strict_owner_read_json,
 )
 from .protected_state import ProtectedApprovalState
+from .qa_producer import (
+    ASSESSMENT_ARTIFACT_MEMBER, ASSESSMENT_ARTIFACT_NAME, MAX_ASSESSMENT_BYTES,
+    ProtectedQARecordStore, attest_independent_qa, parse_assessment_artifact,
+)
 from .task_approval import ScopedTaskApproval
 
 _EXIT_BLOCKED, _EXIT_DISABLED, _EXIT_CONFIG = 1, 3, 4
@@ -165,6 +179,87 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
 
 
+def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore:
+    return ProtectedQARecordStore(_state_dir(env) / "qa_records.db")
+
+
+def _qa_identity(env: Mapping[str, str]) -> tuple[int, str]:
+    raw = env.get("AGENT_OS_QA_WORKFLOW_ID", "")
+    name = env.get("AGENT_OS_QA_JOB_NAME", "")
+    if (not raw or len(raw) > 20 or not raw.isascii() or not raw.isdecimal()
+            or raw[0] == "0"):
+        raise ConfigError("agent_os_qa_workflow_id-invalid")
+    if not name or len(name) > 256 or name != name.strip() or not name.isprintable():
+        raise ConfigError("agent_os_qa_job_name-invalid")
+    return int(raw), name
+
+
+def _qa_key(env: Mapping[str, str]) -> bytes:
+    key = _key(env, "AGENT_OS_QA_SIGNING_KEY_FILE")
+    others = [env.get(name, "") for name in (
+        "AGENT_OS_CKR6_APPROVAL_KEY_FILE", "AGENT_OS_CKR6_RECEIPT_KEY_FILE",
+        "AGENT_OS_CKR6_WEBHOOK_SECRET_FILE")]
+    for path in others:
+        if not path:
+            continue
+        try:
+            if Path(path).read_bytes() == key:
+                raise ConfigError("agent_os_qa_signing_key_file-shared")
+        except OSError:
+            continue
+    return key
+
+
+def _read_transport(env: Mapping[str, str]) -> GitHubRestTransport:
+    http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
+    return GitHubRestTransport(http, repository=GITHUB_REPOSITORY,
+                               token_source=env_token_source(env))
+
+
+def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int, head: str,
+               run_id: int, run_attempt: int, job_id: int) -> int:
+    from ..ckr6_mutation_gate import _pr_parent_issue
+
+    workflow_id, job_name = _qa_identity(env)
+    signing_key = _qa_key(env)
+    store = _qa_store(env)
+    transport = _read_transport(env)
+    task_id = service.assignment(GITHUB_REPOSITORY, pr).task_id
+
+    def read_job(job: int) -> object:
+        rows = [row for row in transport.list_run_jobs(str(run_id)) if row.get("id") == job]
+        return rows[0] if len(rows) == 1 else None
+
+    def read_authorized_task(task: str) -> object:
+        # Only a head that CKR6 verified under a current owner grant is attested.
+        proof, approval = service.verify_coding_head(pr, head)
+        if approval.task_id != task:
+            return None
+        return {"assignment_id": approval.task_id, "repository": approval.repository,
+                "issue_number": approval.issue_number, "pr_number": approval.pr_number,
+                "head_sha": proof.head_sha}
+
+    def read_assessment(_task: str) -> object:
+        return parse_assessment_artifact(transport.download_run_artifact(
+            str(run_id), name=ASSESSMENT_ARTIFACT_NAME, member=ASSESSMENT_ARTIFACT_MEMBER,
+            max_bytes=MAX_ASSESSMENT_BYTES))
+
+    result = attest_independent_qa(
+        store=store, task_id=task_id, repository=GITHUB_REPOSITORY, pr_number=pr,
+        head_sha=head, qa_run_id=run_id, qa_run_attempt=run_attempt, qa_job_id=job_id,
+        trusted_workflow_id=workflow_id, trusted_job_name=job_name,
+        read_run=lambda run: transport.read_workflow_run(str(run)),
+        read_job=read_job,
+        read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
+        read_assessment=read_assessment,
+        read_authorized_task=read_authorized_task,
+        read_live_linked_issue=lambda number: _pr_parent_issue(transport.read_pull(number), number),
+        signing_key=signing_key,
+    )
+    _emit({**asdict(result), "execution_authorized": False, "merge_authorized": False})
+    return 0
+
+
 def _proposal(path: str) -> ScopedTaskApproval:
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or type(raw.get("allowed_paths")) is not list:
@@ -199,6 +294,13 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     produce.add_argument("--pr", type=int, required=True)
     produce.add_argument("--run-id", required=True)
     produce.add_argument("--artifact", required=True)
+    sub.add_parser("qa-bootstrap")
+    attest = sub.add_parser("qa-attest", help="Seal one pinned QA run's verdict (trusted host only)")
+    attest.add_argument("--pr", type=int, required=True)
+    attest.add_argument("--head", required=True)
+    attest.add_argument("--run-id", type=int, required=True)
+    attest.add_argument("--run-attempt", type=int, required=True)
+    attest.add_argument("--job-id", type=int, required=True)
     args = parser.parse_args(argv)
 
     try:
@@ -218,7 +320,11 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
-        verify_only = args.command in {"verify-completed", "trusted-admission"}
+        if args.command == "qa-bootstrap":
+            _qa_store(env).bootstrap()
+            _emit({"state": "qa-store-bootstrapped"})
+            return 0
+        verify_only = args.command in {"verify-completed", "trusted-admission", "qa-attest"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
             verify_status_writer=verify_only)
@@ -236,6 +342,10 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
 
             return gate_main(["--event", args.event, "--repository", GITHUB_REPOSITORY],
                              env=env, protected_completion=protected_completion)
+        if args.command == "qa-attest":
+            # Read-only service: the QA producer never holds the status-writer credential.
+            return _qa_attest(env, service, pr=args.pr, head=args.head, run_id=args.run_id,
+                              run_attempt=args.run_attempt, job_id=args.job_id)
         if args.command == "verify-completed":
             proof = service.verify_completed(args.pr, args.head)
             _emit({"state": "protected-completion-verified", "head_sha": proof.head_sha,
@@ -294,7 +404,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         return _EXIT_CONFIG
     except ValueError as exc:
         reason = str(exc)
-        _emit({"state": "blocked", "reason": reason if reason.startswith("ckr6-") else "ckr6-autonomy-blocked"})
+        known = reason.startswith(("ckr6-", "independent-qa-"))
+        _emit({"state": "blocked", "reason": reason if known else "ckr6-autonomy-blocked"})
         return _EXIT_BLOCKED
 
 
