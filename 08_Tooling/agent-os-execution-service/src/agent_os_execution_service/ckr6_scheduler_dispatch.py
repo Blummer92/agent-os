@@ -689,6 +689,19 @@ def _execute_bound_task(repository: Any, scheduler_claim: dict,
     return Executor(adapter, repository, AuditLogger(repository)).execute(task)
 
 
+@dataclass(frozen=True, slots=True)
+class ProtectedCIRepairBindings:
+    """Owner-installed existing Scheduler claim and Claude host for one CI attempt.
+
+    This is a transport container, not an authorization. The canonical
+    Scheduler/Executor rechecks all stored task permissions at launch.
+    """
+    repository: Any
+    scheduler_claim: dict
+    worker_request: CodingWorkerRequest
+    protected_claude_host: Any
+
+
 def run_verified_ci_repair_stage(
     failure: Any, provider_prompt: str, guidance: tuple, admission: Any, *,
     scheduler_claim: dict, worker_request: CodingWorkerRequest,
