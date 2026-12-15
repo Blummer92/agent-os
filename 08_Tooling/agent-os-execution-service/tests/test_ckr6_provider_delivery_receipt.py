@@ -11,7 +11,6 @@ records what it received on its own side; no real model or credential is used.
 from __future__ import annotations
 
 import json
-from contextlib import contextmanager
 
 import pytest
 
@@ -28,14 +27,12 @@ from agent_os_execution_service.ckr_guidance_delivery import (
     LAUNCH_BOUND, PROVIDER_RECEIVED, selection_from_verified_result,
 )
 
-from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
-from ckr6_github_api_sim import GitHubApiSim, SimHttpClient
 from ckr6_tls_server import CA_FILE, json_response, tls_server
 from ckr_v2_fixtures import (
-    CFG, GUIDANCE, HOST, REPO, FakeClock, PagedNotion, RecordingProvider, env, issue_start, lesson,
-    notion_adapter, selected_reader, write_config,
+    CFG, GUIDANCE, HOST, REPO, RecordingProvider, env, issue_start, lesson,
+    selected_reader,
 )
-from test_ckr6_production_gateway import ProviderServer, audit_lines
+from test_ckr6_production_gateway import audit_lines, production
 
 REQUEST_ID = "req_011CPRoviderReceipt42"
 
@@ -55,23 +52,8 @@ def events(outcome, name):
     return [event for event in outcome.trace if event["event"] == name]
 
 
-@contextmanager
-def production(tmp_path, route):
-    """test_ckr6_production_gateway.production with a chosen provider route."""
-    clock = FakeClock()
-    pager = PagedNotion([lesson()])
-    sim = GitHubApiSim(clock, notion=pager)
-    provider = ProviderServer()
-    with tls_server(lambda *a: route(provider)(*a)) as base:
-        service = build_production_ckr6_service(
-            write_config(tmp_path, mode="enforce", provider_base=base, ca_file=CA_FILE),
-            github_http=SimHttpClient(sim), notion_adapter=notion_adapter(pager), clock=clock,
-            sleep=clock.sleep, monotonic=lambda: clock().timestamp(), wait=clock.sleep, log=[].append)
-        yield service, sim, provider
-
-
 def run_production(tmp_path, *, request_id=REQUEST_ID):
-    with production(tmp_path, lambda p: provider_route(p, request_id=request_id)) as (service, sim, provider):
+    with production(tmp_path, route=lambda p: provider_route(p, request_id=request_id)) as (service, sim, provider, *_):
         produced = []
         original = sim._produce
         sim._produce = lambda req: produced.append(original(req)) or produced[-1]
@@ -203,7 +185,7 @@ def test_gateway_without_guidance_records_no_delivery_event():
 
 def test_failed_provider_call_records_no_delivery(tmp_path):
     failing = lambda p: lambda *a: json_response(500, {"error": "down"}, {"request-id": REQUEST_ID})
-    with production(tmp_path, failing) as (service, *_):
+    with production(tmp_path, route=failing) as (service, *_):
         outcome = service.gateway.invoke(issue_start())
     assert outcome.admitted and outcome.reason.startswith("admitted-model-failed")
     assert not events(outcome, "provider-guidance-received")
@@ -361,11 +343,11 @@ def test_audit_record_requires_typed_inputs(tmp_path):
 
 
 def test_delivery_metrics_count_received_and_unverified(tmp_path):
-    with production(tmp_path, lambda p: provider_route(p)) as (service, *_):
+    with production(tmp_path, route=provider_route) as (service, *_):
         service.gateway.invoke(issue_start())
         assert service.observer.wait_for_output(2)
         assert service.metrics.get("ckr6_provider_guidance_received_total") == 1
-    with production(tmp_path, lambda p: provider_route(p, request_id=None)) as (service, *_):
+    with production(tmp_path, route=lambda p: provider_route(p, request_id=None)) as (service, *_):
         service.gateway.invoke(issue_start())
         assert service.observer.wait_for_output(2)
         assert service.metrics.get("ckr6_provider_guidance_unverified_total",

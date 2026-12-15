@@ -10,7 +10,6 @@ no external service, persists nothing and never publishes a public lesson.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping
 
 from .ckr6_lesson_fulfillment import CriterionProof, LandingSubject, LookupEvidence, LessonCheck
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
