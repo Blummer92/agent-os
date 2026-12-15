@@ -111,8 +111,14 @@ def _result_comment_id(service, issue: int, request_comment_id: int, result_sha2
     """The one producer comment answering this request whose result hashes to the audited digest."""
     found = []
     for comment in service.transport.list_issue_comments(bridge.GITHUB_REPOSITORY, issue):
-        user = comment.get("user") or {}
-        if user.get("login") != bridge.CKR6_PRODUCER_LOGIN or type(comment.get("id")) is not int:
+        # GitHub comments are external input. An unrelated malformed entry
+        # must not prevent inspecting a later matching producer result.
+        if not isinstance(comment, Mapping):
+            continue
+        user = comment.get("user")
+        if (not isinstance(user, Mapping)
+                or user.get("login") != bridge.CKR6_PRODUCER_LOGIN
+                or type(comment.get("id")) is not int):
             continue
         try:
             parsed = bridge.parse_ckr6_result_comment(comment.get("body"))

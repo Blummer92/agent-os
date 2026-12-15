@@ -111,8 +111,12 @@ def test_untrusted_or_edited_receipts_are_ignored():
 
 
 def test_conflicting_trusted_receipts_are_unbindable_not_picked():
-    record, _ = observe(thread(digest_result(), [
-        receipt(5000), receipt(5001, disposition="applied", reason_code="guided-decision")]))
+    conflicting = [
+        receipt(5000), receipt(5001, disposition="applied", reason_code="guided-decision"),
+    ]
+    # Preserve an explicit conflict, not any arbitrary invalid-looking body.
+    assert observation._receipt_bodies(conflicting) == {"LL-87": None}
+    record, _ = observe(thread(digest_result(), conflicting))
     assert row(record)["review"] == "receipt-invalid"
     assert row(record)["disposition"] == "none"
 

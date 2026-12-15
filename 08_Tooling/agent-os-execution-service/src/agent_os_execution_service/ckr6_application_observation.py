@@ -59,8 +59,8 @@ class _MemoReader:
         return self._comments[key]
 
 
-def _receipt_bodies(comments: Sequence[Mapping[str, object]]) -> dict[str, str]:
-    """Owner-authored, unedited receipts by lesson; conflicting copies stay unbindable."""
+def _receipt_bodies(comments: Sequence[Mapping[str, object]]) -> dict[str, str | None]:
+    """Owner-authored, unedited receipts by lesson; None means conflicting copies."""
     found: dict[str, set[str]] = {}
     for comment in comments:
         if not isinstance(comment, Mapping) or not _trusted_record(comment, login=TRUSTED_RECEIPT_AUTHOR,
@@ -72,8 +72,10 @@ def _receipt_bodies(comments: Sequence[Mapping[str, object]]) -> dict[str, str]:
         except (TypeError, ValueError):
             continue
         found.setdefault(lesson, set()).add(body)
-    # Two distinct trusted receipts for one lesson are a conflict, never a pick.
-    return {lesson: (next(iter(bodies)) if len(bodies) == 1 else "")
+    # An explicit None is a conflict, not a malformed string masquerading as a
+    # receipt. Keep the lesson key so review_lesson_application marks it invalid
+    # rather than silently treating conflicting owner receipts as absent.
+    return {lesson: (next(iter(bodies)) if len(bodies) == 1 else None)
             for lesson, bodies in found.items()}
 
 

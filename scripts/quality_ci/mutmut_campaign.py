@@ -206,6 +206,7 @@ CAMPAIGNS = {
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_application_lifecycle.py",
+                SERVICE + "/tests/test_ckr6_application_review.py",
                 SERVICE + "/tests/test_ckr6_gateway_delivery_state.py",
                 SERVICE + "/tests/test_ckr6_provider_delivery_receipt.py",
                 SERVICE + "/tests/test_ckr6_application_observation.py",

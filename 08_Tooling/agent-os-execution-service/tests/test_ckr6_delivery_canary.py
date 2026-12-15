@@ -255,6 +255,11 @@ def test_result_comment_must_be_the_unique_producer_answer_to_this_request_and_d
         assert locate([producer], request_id=rid + 1) is None
         assert locate([producer], sha="0" * 64) is None
         assert locate([{**producer, "body": "not a ckr6 result"}]) is None
+        malformed = {**producer, "id": producer["id"] + 50, "body": "not a ckr6 result"}
+        # A malformed earlier producer comment must not hide a later exact match.
+        assert locate([malformed, producer]) == producer["id"]
+        assert locate([{"user": "broken", "id": 100, "body": "ignored"}, producer]) == producer["id"]
+        assert locate([None, producer]) == producer["id"]
 
 
 def test_cli_without_run_never_builds_a_service_and_isolated_worker_requires_isolation(tmp_path, monkeypatch, capsys):
