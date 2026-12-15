@@ -785,8 +785,8 @@ def run_verified_ci_repair_stage(
     carriage = reread_carriage()
     if carriage.guidance != guidance:
         raise CodingDispatchBlocked("ckr6-repair-guidance-changed")
-    launcher = lambda bound, current: protected_claude_host.guided_repair_launcher(
-        bound, current, failure
+    launcher = lambda bound, current: protected_claude_host.guided_launcher(
+        bound, current, failure=failure
     )
 
     invoke = _guided_invoke(
