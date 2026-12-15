@@ -93,6 +93,8 @@ jobs:
               out.write("- A claim is not coding or provider authority.\\n")
           print(f"CKR6 prewrite finite reason: {reason}")
           PY
+          # Keep the existing independent receipt guard mandatory. A zero
+          # producer exit or a claimed admitted field never grants coding.
           test "$admission_rc" -eq 0
           python -m agent_os_execution_service.ckr6_actions_receipt_guard \
             --event "$GITHUB_EVENT_PATH" \
