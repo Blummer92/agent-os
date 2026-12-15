@@ -759,9 +759,25 @@ def run_verified_ci_repair_stage(
     # approval, scope and one-use launch, without accepting worker assertions.
     task = repository.get_task(worker_request.task_id)
     if task is not None and task.status is TaskStatus.RUNNING:
-        # The original claim must be recovered through the existing receipt
-        # reconciler; never launch Claude a second time on uncertain output.
-        raise CodingDispatchBlocked("ckr6-repair-reconcile-original-claim")
+        # Existing receipt-only reconciliation settles the ORIGINAL held
+        # SQLite claim. It never launches the provider or recomputes a grant.
+        # Reuse it rather than inventing a retry queue or another executor.
+        token = repository.read_unconfirmed_coding_worker_claim(
+            worker_request.task_id, worker_request.request_id,
+            workflow_id=scheduler_claim["workflow_id"],
+            owner=scheduler_claim["owner"],
+            operation=worker_request.operation.value,
+        )
+        if token is None:
+            raise CodingDispatchBlocked("ckr6-repair-reconciliation-claim-unavailable")
+        require_current()
+        if protected_claude_host.reconcile(repository, claim_token=token) is not True:
+            raise CodingDispatchBlocked("ckr6-repair-reconciliation-unconfirmed")
+        require_current()
+        settled = repository.get_task(worker_request.task_id)
+        if settled is None or settled.status is not TaskStatus.COMPLETED:
+            raise CodingDispatchBlocked("ckr6-repair-reconciliation-not-complete")
+        return "pass"
 
     # Reuse the established CKR6 Scheduler carriage, which already
     # authenticates selected identities, independently rereads exact Notion
