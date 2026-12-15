@@ -16,6 +16,10 @@ Commands
   verify-completed --pr N --head SHA  verify protected completion without a status writer
   trusted-admission --event PATH    evaluate the landing check with protected completion;
                                     no status writes; run only from a pinned trusted install
+  publish-admission --event PATH    evaluate as trusted-admission, re-read the live PR
+                                    head, then post agent-os/ckr6-admission on that
+                                    exact SHA with the status-writer credential only;
+                                    posts nothing if the head moved
   produce --pr N --run-id ID --artifact PATH
                                     producer workflow step (GITHUB_RUN_ID); never
                                     receives the status-writer credential
@@ -165,6 +169,61 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
 
 
+def _protected_completion(service: Ckr6AutonomyService) -> Callable[[str, int, int, str], str]:
+    def completion(repository: str, pr: int, issue: int, head: str) -> str:
+        proof = service.verify_completed(pr, head)
+        if (proof.repository, proof.pr_number, proof.issue_number, proof.head_sha) != (
+                repository, pr, issue, head):
+            raise ValueError("ckr6-aggregate-binding-mismatch")
+        return proof.status
+    return completion
+
+
+def _admission_writer(env: Mapping[str, str], *, head_sha: str):
+    """Build the status writer only after verification and the live-head check.
+
+    The verifier never holds this credential: the service used to evaluate
+    the gate is built without a status writer.
+    """
+    from .admission_status import AdmissionStatusWriter
+
+    token = env.get("AGENT_OS_CKR6_STATUS_TOKEN", "")
+    if type(token) is not str or not token.strip():
+        raise ConfigError("agent_os_ckr6_status_token-missing")
+    http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
+    transport = GitHubRestTransport(http, repository=GITHUB_REPOSITORY,
+                                    token_source=env_token_source({"GITHUB_TOKEN": token}))
+    return AdmissionStatusWriter(transport, head_sha=head_sha)
+
+
+def _publish_admission(service: Ckr6AutonomyService, env: Mapping[str, str], event: str) -> int:
+    from ..ckr6_mutation_gate import decide as gate_decide
+    from .admission_status import CONTEXT
+
+    run = gate_decide(["--event", event, "--repository", GITHUB_REPOSITORY],
+                      env=env, protected_completion=_protected_completion(service))
+    verdict = run.decision.as_dict()
+    if run.pr_number is None or run.head_sha is None:
+        _emit({"state": "not-published", "reason": "ckr6-admission-event-invalid",
+               "decision": verdict})
+        return _EXIT_BLOCKED
+    live = service.read_live_head(run.pr_number)
+    if live != run.head_sha:
+        _emit({"state": "not-published", "reason": "ckr6-admission-head-moved",
+               "pr_number": run.pr_number, "head_sha": run.head_sha, "decision": verdict})
+        return _EXIT_BLOCKED
+    writer = _admission_writer(env, head_sha=run.head_sha)
+    try:
+        posted = writer.publish(run.decision)
+    except GitHubTransportError as exc:
+        _emit({"state": "not-published", "reason": "ckr6-admission-" + exc.reason_code,
+               "pr_number": run.pr_number, "head_sha": run.head_sha, "decision": verdict})
+        return _EXIT_BLOCKED
+    _emit({"state": "published", "context": CONTEXT, "status_state": posted,
+           "pr_number": run.pr_number, "head_sha": run.head_sha, "decision": verdict})
+    return 0 if run.decision.admitted else _EXIT_BLOCKED
+
+
 def _proposal(path: str) -> ScopedTaskApproval:
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or type(raw.get("allowed_paths")) is not list:
@@ -195,6 +254,9 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     verify.add_argument("--head", required=True)
     admission = sub.add_parser("trusted-admission", help="Run CKR6 gate on the protected host only")
     admission.add_argument("--event", required=True)
+    publish = sub.add_parser("publish-admission",
+                             help="Post agent-os/ckr6-admission from the protected host only")
+    publish.add_argument("--event", required=True)
     produce = sub.add_parser("produce")
     produce.add_argument("--pr", type=int, required=True)
     produce.add_argument("--run-id", required=True)
@@ -218,7 +280,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
-        verify_only = args.command in {"verify-completed", "trusted-admission"}
+        verify_only = args.command in {"verify-completed", "trusted-admission", "publish-admission"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
             verify_status_writer=verify_only)
@@ -227,15 +289,10 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             # keyless PR workflow never builds this service or gets its keys.
             from ..ckr6_mutation_gate import main as gate_main
 
-            def protected_completion(repository: str, pr: int, issue: int, head: str) -> str:
-                proof = service.verify_completed(pr, head)
-                if (proof.repository, proof.pr_number, proof.issue_number, proof.head_sha) != (
-                        repository, pr, issue, head):
-                    raise ValueError("ckr6-aggregate-binding-mismatch")
-                return proof.status
-
             return gate_main(["--event", args.event, "--repository", GITHUB_REPOSITORY],
-                             env=env, protected_completion=protected_completion)
+                             env=env, protected_completion=_protected_completion(service))
+        if args.command == "publish-admission":
+            return _publish_admission(service, env, args.event)
         if args.command == "verify-completed":
             proof = service.verify_completed(args.pr, args.head)
             _emit({"state": "protected-completion-verified", "head_sha": proof.head_sha,

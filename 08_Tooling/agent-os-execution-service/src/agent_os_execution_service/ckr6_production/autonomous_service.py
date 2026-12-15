@@ -548,6 +548,21 @@ class Ckr6AutonomyService:
             approval_key=self._approval_key, receipt_key=self._receipt_key,
             clock=self._clock, read_trusted_run=self.read_trusted_run, read_status=self.read_status)
 
+    def read_live_head(self, pr_number: int) -> str:
+        """Fresh read (read credential) of an open PR's current head SHA.
+
+        Used just before an admission status is written, so a verdict for a
+        head that has since moved is never published.
+        """
+        pull = self._transport.read_pull(pr_number)
+        head = pull.get("head") if isinstance(pull, Mapping) else None
+        sha = head.get("sha") if isinstance(head, Mapping) else None
+        if (not isinstance(pull, Mapping) or pull.get("number") != pr_number
+                or pull.get("state") != "open" or type(sha) is not str
+                or _SHA.fullmatch(sha) is None):
+            raise ValueError("ckr6-admission-live-head-unavailable")
+        return sha
+
     def verify_coding_head(self, pr_number: int, head_sha: str
                            ) -> tuple[AggregateReceipt, ScopedTaskApproval]:
         """Protected current-head coding input, never an execution grant.

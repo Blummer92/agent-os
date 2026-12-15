@@ -1199,6 +1199,232 @@ def test_trusted_admission_cli_requires_latest_protected_completion(world, monke
     assert world.store.snapshot(REPO, PR).latest_accepted_head == B
 
 
+# ------------------------------------------- host-posted admission status
+_ADMISSION = "agent-os/ckr6-admission"
+
+
+def _admission_harness(world, monkeypatch, tmp_path, *, env=None):
+    """Run ``publish-admission`` against FakeGitHub with the real writer path."""
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+    from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+
+    built = []
+
+    def build(_env, *, with_status_writer, verify_status_writer):
+        built.append((with_status_writer, verify_status_writer))
+        return world.host
+
+    class Reader:
+        def __init__(self, *, token_provider):
+            pass
+
+        def read_head_observed_at(self, *_args):
+            return _ts(T0)
+
+        def read_issue_comments(self, repository, issue):
+            assert repository == REPO
+            return list(world.gh.comments) if issue == ISSUE else []
+
+    writers = []
+    real_writer = cli._admission_writer
+
+    def spy_writer(env_, *, head_sha):
+        writer = real_writer(env_, head_sha=head_sha)
+        writers.append(writer.head_sha)
+        return writer
+
+    monkeypatch.setattr(cli, "build_service", build)
+    monkeypatch.setattr(cli, "UrllibHttpClient", lambda **_kw: world.gh)
+    monkeypatch.setattr(cli, "_admission_writer", spy_writer)
+    monkeypatch.setattr(gate, "PaginatedIssueCommentReader", Reader)
+    env = env if env is not None else {
+        "AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_STATUS_TOKEN": "status-token"}
+    event = tmp_path / "admission-event.json"
+
+    def run(pull):
+        event.write_text(json.dumps({"pull_request": pull}))
+        code = cli.main(["publish-admission", "--event", str(event)], env=env)
+        return code, built, writers
+
+    return run
+
+
+def _admission_writes(world):
+    return [(login, path) for login, path in world.gh.writes
+            if path.startswith(f"/repos/{REPO}/statuses/")]
+
+
+def _admission_rows(world, sha):
+    return [row for row in world.gh.statuses.get(sha, []) if row["context"] == _ADMISSION]
+
+
+def test_publish_admission_posts_success_on_the_exact_verified_head(world, monkeypatch, tmp_path, capsys):
+    registered(world)
+    world.cycle()
+    before = _admission_writes(world)
+    run = _admission_harness(world, monkeypatch, tmp_path)
+
+    code, built, writers = run(world.gh.pull())
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert built == [(False, True)]  # the verifier is built without a status writer
+    assert writers == [A]
+    assert out["state"] == "published" and out["status_state"] == "success"
+    assert out["head_sha"] == A and out["context"] == _ADMISSION
+    rows = _admission_rows(world, A)
+    assert len(rows) == 1
+    assert rows[0]["state"] == "success"
+    assert rows[0]["description"] == "ckr6 admitted: issue-start/not-needed"
+    assert rows[0]["creator"]["login"] == WRITER
+    new = _admission_writes(world)[len(before):]
+    assert new == [(WRITER, f"/repos/{REPO}/statuses/{A}")]
+
+
+def test_publish_admission_posts_failure_with_the_reason_code(world, monkeypatch, tmp_path, capsys):
+    registered(world)
+    world.cycle()
+    run = _admission_harness(world, monkeypatch, tmp_path)
+
+    code, _built, writers = run(dict(world.gh.pull(), body=f"Part of #{ISSUE + 7}"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert writers == [A]
+    assert out["state"] == "published" and out["status_state"] == "failure"
+    rows = _admission_rows(world, A)
+    assert len(rows) == 1 and rows[0]["state"] == "failure"
+    assert rows[0]["description"] == "ckr6 blocked: " + out["decision"]["reason_code"]
+
+
+def test_publish_admission_posts_nothing_when_the_head_moved(world, monkeypatch, tmp_path, capsys):
+    registered(world)
+    world.cycle()
+    evaluated = world.gh.pull()  # the event names head A ...
+    world.gh.head = B  # ... and the agent pushes B before the host re-reads the PR
+    before = list(world.gh.writes)
+    run = _admission_harness(world, monkeypatch, tmp_path)
+
+    code, _built, writers = run(evaluated)
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert out["state"] == "not-published"
+    assert writers == []  # the writer credential is never even loaded
+    assert world.gh.writes == before
+    assert _admission_rows(world, A) == [] and _admission_rows(world, B) == []
+
+
+def test_publish_admission_loads_the_writer_token_only_after_verification(world, monkeypatch, tmp_path, capsys):
+    registered(world)
+    world.cycle()
+    log = []
+
+    class RecordingEnv(dict):
+        def get(self, key, default=None):
+            if key == "AGENT_OS_CKR6_STATUS_TOKEN":
+                log.append("writer-token")
+            return super().get(key, default)
+
+        def __getitem__(self, key):
+            if key == "AGENT_OS_CKR6_STATUS_TOKEN":
+                log.append("writer-token")
+            return super().__getitem__(key)
+
+    verify = world.host.verify_completed
+
+    def recorded_verify(pr, head):
+        log.append("verify")
+        return verify(pr, head)
+
+    def recorded_live(pr):
+        log.append("live-head")
+        return type(world.host).read_live_head(world.host, pr)
+
+    monkeypatch.setattr(world.host, "verify_completed", recorded_verify)
+    monkeypatch.setattr(world.host, "read_live_head", recorded_live)
+    env = RecordingEnv({"AGENT_OS_CKR6_AUTONOMY": "enabled",
+                        "AGENT_OS_CKR6_STATUS_TOKEN": "status-token"})
+    run = _admission_harness(world, monkeypatch, tmp_path, env=env)
+
+    assert run(world.gh.pull())[0] == 0
+    capsys.readouterr()
+    assert "verify" in log and log.count("writer-token") == 1
+    assert log.index("writer-token") > max(i for i, e in enumerate(log) if e in ("verify", "live-head"))
+
+
+def test_publish_admission_without_writer_token_is_a_config_error(world, monkeypatch, tmp_path, capsys):
+    registered(world)
+    world.cycle()
+    before = list(world.gh.writes)
+    run = _admission_harness(world, monkeypatch, tmp_path,
+                             env={"AGENT_OS_CKR6_AUTONOMY": "enabled"})
+
+    code, _built, _writers = run(world.gh.pull())
+    out = json.loads(capsys.readouterr().out)
+    assert code == 4
+    assert out == {"state": "config-invalid", "reason": "agent_os_ckr6_status_token-missing"}
+    assert world.gh.writes == before
+
+
+def test_publish_admission_is_inert_without_the_autonomy_switch(world, monkeypatch, tmp_path, capsys):
+    before = list(world.gh.writes)
+    run = _admission_harness(world, monkeypatch, tmp_path,
+                             env={"AGENT_OS_CKR6_STATUS_TOKEN": "status-token"})
+
+    code, built, writers = run(world.gh.pull())
+    assert code == 3 and json.loads(capsys.readouterr().out) == {"state": "disabled"}
+    assert built == [] and writers == [] and world.gh.writes == before
+
+
+def test_publish_admission_never_binds_an_unreadable_event(world, monkeypatch, tmp_path, capsys):
+    registered(world)
+    world.cycle()
+    before = list(world.gh.writes)
+    run = _admission_harness(world, monkeypatch, tmp_path)
+
+    code, _built, writers = run({"number": PR})  # no head record
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["state"] == "not-published"
+    assert out["reason"] == "ckr6-admission-event-invalid"
+    assert writers == [] and world.gh.writes == before
+
+
+def test_admission_writer_is_fixed_to_one_head():
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+    from agent_os_execution_service.ckr6_production.admission_status import (
+        CONTEXT, AdmissionStatusWriter, admission_status,
+    )
+
+    posted = []
+
+    class Transport:
+        def create_commit_status(self, sha, *, state, context, description):
+            posted.append((sha, state, context, description))
+
+    for bad in ("", "A" * 40, A[:-1], A + "0", None, 1):
+        with pytest.raises(ValueError, match="ckr6-admission-head-invalid"):
+            AdmissionStatusWriter(Transport(), head_sha=bad)
+    writer = AdmissionStatusWriter(Transport(), head_sha=A)
+    assert not hasattr(writer, "publish_for") and writer.head_sha == A
+    writer.publish(gate.GateDecision(False, "x" * 400))
+    writer.publish(gate.GateDecision(True, gate.ADMITTED, operation="issue-start", status="sufficient"))
+    assert [p[:3] for p in posted] == [(A, "failure", CONTEXT), (A, "success", CONTEXT)]
+    assert len(posted[0][3]) == 140 and posted[0][3].startswith("ckr6 blocked: x")
+    assert posted[1][3] == "ckr6 admitted: issue-start/sufficient"
+    assert admission_status(gate.GateDecision(True, gate.ADMITTED)) == (
+        "success", "ckr6 admitted: none/n/a")
+
+
+def test_gate_decide_returns_the_judged_head_and_main_output_is_unchanged(tmp_path, capsys):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+
+    event = tmp_path / "bad.json"
+    event.write_text(json.dumps({"pull_request": {"number": PR}}))
+    run = gate.decide(["--event", str(event), "--repository", REPO], env={})
+    assert run.pr_number is None and run.head_sha is None
+    assert run.decision.admitted is False and run.decision.reason_code == gate.EVENT_INVALID
+    assert gate.main(["--event", str(event), "--repository", REPO], env={}) == 1
+    assert json.loads(capsys.readouterr().out) == run.decision.as_dict()
+
+
 def test_trusted_completion_cannot_override_manual_denial():
     from agent_os_execution_service import ckr6_mutation_gate as gate
 
