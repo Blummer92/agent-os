@@ -47,7 +47,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install existing pinned analyzer
-        run: python -m pip install 'pyan3==2.9.0'
+        run: python -m pip install 'pyan3==2.9.0' 'PyYAML>=6,<7'
       - name: Produce canonical Pyan3 graph
         run: |
           set -euo pipefail
