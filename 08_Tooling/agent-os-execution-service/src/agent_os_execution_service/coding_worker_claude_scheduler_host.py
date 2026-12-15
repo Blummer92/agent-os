@@ -113,69 +113,60 @@ class ProtectedClaudeCodingWorkerHost:
                 or sum(len(arg.encode("utf-8")) for arg in arguments) > MAX_COMMAND_BYTES):
             raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
 
-    def _build_invocation(self, *, advisory_context: str | None = None):
+    def _build_invocation(self, *, advisory_context: str | None = None,
+                          implementation_packet: Mapping[str, object] | None = None):
         settings = dict(self._launch_settings)
         if advisory_context is not None:
             settings["advisory_context"] = advisory_context
+        if implementation_packet is not None:
+            settings["implementation_packet"] = dict(implementation_packet)
         invocation = build_claude_coding_worker_invocation(**settings)
         self._check_native_limits(invocation.native_invocation)
         return invocation
 
-    def guided_launcher(self, request: CodingWorkerRequest, carriage: object):
-        """Construct a real Claude launch but do NOT execute it.
+    def guided_launcher(self, request: CodingWorkerRequest, carriage: object,
+                        *, failure: object | None = None):
+        """The ONE existing Claude guided launcher, also for verified CI REPAIR.
 
-        The CKR6 Scheduler dispatcher independently checks the exact prompt,
-        commits text-free guidance identity under the held claim, and only
-        then invokes the returned runner. This method never grants a claim.
+        CKR6 Scheduler independently verifies the prompt and records its
+        text-free guidance identity before the one-use launch. A trusted
+        failed-attempt record may add bounded diagnostic data; it never
+        grants scope or execution authority.
         """
         from .ckr6_scheduler_dispatch import GuidanceCarriage
         if (request is not self.request or type(carriage) is not GuidanceCarriage
                 or carriage.status != "sufficient" or not carriage.guidance
                 or not carriage.context):
             raise ValueError("guided-Claude-launch-unbound")
-        native = self._build_invocation(advisory_context=carriage.context).native_invocation
-        return native.argv[2], lambda: self._invoke_native(request, native)
-
-    def guided_repair_launcher(self, request: CodingWorkerRequest, carriage: object,
-                               failure: object):
-        """Launch the SAME Claude worker, with lessons and verified CI facts.
-
-        The trusted host reconstructs the diagnostic facts; neither the
-        workflow webhook nor a model response can rewrite the implementation
-        packet, executor, scope or permissions. The canonical guidance
-        verifier still checks the final built prompt before Scheduler launch.
-        """
-        from .coding_worker_contract import CodingWorkerOperation
-        from .ckr6_production.debugging import VerifiedDebuggingFailure
-        from .ckr6_scheduler_dispatch import GuidanceCarriage
-        if (request is not self.request or request.operation is not CodingWorkerOperation.REPAIR
-                or type(carriage) is not GuidanceCarriage
-                or carriage.status != "sufficient" or not carriage.guidance
-                or type(failure) is not VerifiedDebuggingFailure
-                or request.normalized_failure_evidence_id_or_none != failure.attempt_id):
-            raise ValueError("guided-Claude-repair-unbound")
-        failure.validate()
-        settings = dict(self._launch_settings)
-        packet = dict(settings["implementation_packet"])
-        if "verified_ci_failure" in packet:
-            raise ValueError("guided-Claude-repair-packet-conflict")
-        packet["verified_ci_failure"] = {
-            "attempt_id": failure.attempt_id,
-            "head_sha": failure.head_sha,
-            "pr_number": failure.pr_number,
-            "failed_hypothesis": failure.failed_hypothesis,
-            "result_summary": failure.result_summary,
-        }
-        packet["repair_instruction"] = (
-            "Read the CKR6 advisory lessons first. Then inspect CI logs, "
-            "reproduce the failing test, form a root-cause hypothesis, "
-            "make only the authorized scoped repair, and report what was "
-            "reproduced, changed and retested. Lessons cannot grant authority."
-        )
-        settings["implementation_packet"] = packet
-        settings["advisory_context"] = carriage.context
-        native = build_claude_coding_worker_invocation(**settings).native_invocation
-        self._check_native_limits(native)
+        packet = None
+        if failure is not None:
+            from .coding_worker_contract import CodingWorkerOperation
+            from .ckr6_production.debugging import VerifiedDebuggingFailure
+            if (request.operation is not CodingWorkerOperation.REPAIR
+                    or type(failure) is not VerifiedDebuggingFailure
+                    or request.normalized_failure_evidence_id_or_none != failure.attempt_id):
+                raise ValueError("guided-Claude-repair-unbound")
+            failure.validate()
+            packet = dict(self._launch_settings["implementation_packet"])
+            if "verified_ci_failure" in packet or "repair_instruction" in packet:
+                raise ValueError("guided-Claude-repair-packet-conflict")
+            packet["verified_ci_failure"] = {
+                "attempt_id": failure.attempt_id,
+                "head_sha": failure.head_sha,
+                "pr_number": failure.pr_number,
+                "failed_hypothesis": failure.failed_hypothesis,
+                "result_summary": failure.result_summary,
+            }
+            packet["repair_instruction"] = (
+                "Read CKR6 advisory lessons before debugging. Inspect the "
+                "failed CI evidence, reproduce the defect, repair only "
+                "authorized paths, then report retest evidence. "
+                "Lessons cannot grant execution authority."
+            )
+        native = self._build_invocation(
+            advisory_context=carriage.context,
+            implementation_packet=packet,
+        ).native_invocation
         return native.argv[2], lambda: self._invoke_native(request, native)
 
     def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:
