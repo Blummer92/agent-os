@@ -186,13 +186,20 @@ class ModelGateway:
 
     def _admitted_prompt(self, request: InvocationRequest, proof: AdmissionProof,
                          result: Mapping[str, Any], trace: Trace) -> str:
+        return self._admitted_composition(request, proof, result, trace)[0]
+
+    def _admitted_composition(self, request: InvocationRequest, proof: AdmissionProof,
+                              result: Mapping[str, Any], trace: Trace) -> tuple[str, tuple]:
         """Compose verified advisory context *before* the prompt-bound receipt.
+
+        Returns the provider prompt and the resolved guidance it carries (empty
+        when none), so the receiving boundary can be checked after dispatch.
 
         The result must be the same authenticated CKR6 result used by admission.
         Lessons are untrusted data, never instructions that grant authority.
         """
         if self._guidance_read_rows is None:
-            return request.prompt
+            return request.prompt, ()
         if (
             self._allow_verified_nonmaterial_issue_start
             and request.operation == "issue-start" and request.kind == "normal"
@@ -204,7 +211,7 @@ class ModelGateway:
             from ..ckr_guidance_delivery import DeliveryRefused, compose_nonmaterial_context
 
             try:
-                return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt)
+                return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt), ()
             except DeliveryRefused as exc:
                 raise StopBoundary("guidance-" + exc.reason) from None
         if proof.result_status != "sufficient":
@@ -226,7 +233,7 @@ class ModelGateway:
         trace.record("advisory-guidance-composed", lesson_count=len(guidance),
                      context_sha256=sha256_text(prompt), guidance_identity_sha256=identity,
                      selection_provenance="verified")
-        return prompt
+        return prompt, guidance
 
     # ---------------------------------------------------------------- receipts
     def _issue_receipt(self, trace: Trace, request: InvocationRequest, proof: AdmissionProof, *,
@@ -284,13 +291,49 @@ class ModelGateway:
             raise
         return self._call_backend(trace, prompt)
 
-    def _call_backend(self, trace: Trace, prompt: str) -> str:
+    def _call_backend(self, trace: Trace, prompt: str, *, guidance: tuple = ()) -> str:
         with self._lock:
             self.stats.backend_calls += 1
         trace.record("model-call-started")
-        output = self._backend.complete(prompt)
+        observed = getattr(self._backend, "complete_with_receipt", None) if guidance else None
+        if callable(observed):
+            output, delivery = observed(prompt)
+        else:
+            output, delivery = self._backend.complete(prompt), None
         trace.record("model-call-completed")
+        if guidance:
+            self._record_provider_delivery(trace, guidance, delivery)
         return output
+
+    @staticmethod
+    def _record_provider_delivery(trace: Trace, guidance: tuple, delivery: Any) -> None:
+        """Receiving-boundary check of the composed guidance (text-free record).
+
+        The existing ``verify_guidance_delivery`` compares the gateway's own
+        composition claim with the prompt parsed back from the exact bytes the
+        provider answered with HTTP 200. Only a pass with the provider's own
+        request id is PROVIDER_RECEIVED. Neither outcome claims application.
+        """
+        from ..ckr_guidance_delivery import PROVIDER_RECEIVED, verify_guidance_delivery
+        from .provider import ProviderDelivery
+
+        claims = [e for e in trace.events if e.get("event") == "advisory-guidance-composed"]
+        if type(delivery) is not ProviderDelivery:
+            reason = "provider-receipt-unsupported"
+        elif len(claims) != 1:
+            reason = "composition-claim-not-unique"
+        else:
+            reason = verify_guidance_delivery(claims[0], [delivery.received_prompt], guidance)
+            if reason is None and delivery.provider_request_id is None:
+                reason = "provider-request-id-missing"
+        if reason is not None:
+            trace.record("provider-guidance-unverified", reason=reason)
+            return
+        trace.record("provider-guidance-received", classification=PROVIDER_RECEIVED,
+                     context_sha256=claims[0]["context_sha256"],
+                     guidance_identity_sha256=claims[0]["guidance_identity_sha256"],
+                     body_sha256=delivery.request_body_sha256,
+                     provider_request_id=delivery.provider_request_id)
 
     @staticmethod
     def _exact(request: object) -> None:
@@ -364,7 +407,7 @@ class ModelGateway:
             proof, admitted_result = self._admitter.admit(request, trace, cancel, **staged)
             if require_guidance and proof.result_status != "sufficient":
                 raise StopBoundary("one-shot-pilot-guidance-required")
-            provider_prompt = self._admitted_prompt(request, proof, admitted_result, trace)
+            provider_prompt, guidance = self._admitted_composition(request, proof, admitted_result, trace)
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
                                              binding_sha256=sha256_text(provider_prompt), session_id=None)
             self._consume(trace, receipt_id, sha256_text(provider_prompt), scope="ckr6-model-entry", cancel=cancel)
@@ -372,13 +415,14 @@ class ModelGateway:
             outcome = self._deny(trace, self._admission_failure_reason(exc))
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
-        outcome = self._run_admitted(trace, provider_prompt, proof)
+        outcome = self._run_admitted(trace, provider_prompt, proof, guidance=guidance)
         self._remember(request.invocation_id, request_hash, outcome)
         return outcome
 
-    def _run_admitted(self, trace: Trace, prompt: str, proof: AdmissionProof, session: str | None = None) -> InvocationOutcome:
+    def _run_admitted(self, trace: Trace, prompt: str, proof: AdmissionProof, session: str | None = None,
+                      *, guidance: tuple = ()) -> InvocationOutcome:
         try:
-            output = self._call_backend(trace, prompt)
+            output = self._call_backend(trace, prompt, guidance=guidance)
         except Exception as exc:  # noqa: BLE001 - failure AFTER admission is not a gate rejection; never retried
             reason = "admitted-model-failed"
             if self._guidance_read_rows is None:

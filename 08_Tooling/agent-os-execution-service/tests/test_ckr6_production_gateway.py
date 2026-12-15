@@ -34,12 +34,13 @@ class ProviderServer:
 
 
 @contextmanager
-def production(tmp_path, *, rows=None, mode="enforce", **config_overrides):
+def production(tmp_path, *, rows=None, mode="enforce", route=None, **config_overrides):
+    """``route(provider)`` optionally replaces the provider's default HTTP route."""
     clock = FakeClock()
     pager = PagedNotion(rows if rows is not None else [lesson()])
     sim = GitHubApiSim(clock, notion=pager)
     provider = ProviderServer()
-    with tls_server(provider.route) as base:
+    with tls_server(provider.route if route is None else (lambda *a: route(provider)(*a))) as base:
         env = write_config(tmp_path, mode=mode, provider_base=base, ca_file=CA_FILE, **config_overrides)
         logs: list[str] = []
         service = build_production_ckr6_service(

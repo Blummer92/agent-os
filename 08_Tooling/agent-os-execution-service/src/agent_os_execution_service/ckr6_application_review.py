@@ -9,13 +9,14 @@ no external service, persists nothing and never publishes a public lesson.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Mapping
 
 from .ckr6_lesson_fulfillment import CriterionProof, LandingSubject, LookupEvidence, LessonCheck
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
+from .ckr6_model_gateway.provider import PROVIDER_REQUEST_ID
 from .ckr_guidance_delivery import (
-    LAUNCH_BOUND, ResolvedGuidance, SelectedLesson, guidance_identity_sha256,
+    LAUNCH_BOUND, PROVIDER_RECEIVED, ResolvedGuidance, SelectedLesson, guidance_identity_sha256,
     selection_from_verified_result, verify_guidance_delivery,
 )
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult, CodingWorkerStatus
@@ -97,12 +98,17 @@ def review_lesson_application(
     provider_observations: object = None, resolved_guidance: object = None,
     worker_request: object = None, worker_result: object = None,
     receipt_comments: object = None,
-    independent_qa: object = None,
+    independent_qa: object = None, provider_delivery: object = None,
 ) -> ApplicationReview:
     """Join protected lookup, launch, Coder output, receipts and approved QA.
 
     A provider observation must be independently acquired. Claude CLI launch
-    ordinarily proves only LAUNCH_BOUND, not PROVIDER_RECEIVED. An owner use
+    ordinarily proves only LAUNCH_BOUND, not PROVIDER_RECEIVED. On the
+    ModelGateway route ``provider_delivery`` is the gateway's text-free
+    ``provider-guidance-received`` record (see ``gateway_delivery_inputs``):
+    the receiving-boundary check already ran against the request bytes the
+    provider acknowledged, so it is accepted only when it names this exact
+    composition claim, launch context and selection identity. An owner use
     receipt is a bounded assertion, never proof of a changed approach.
     QA is counted only when the trusted fulfillment check verified criteria
     for the same exact head and all selected lesson identities.
@@ -194,9 +200,7 @@ def review_lesson_application(
             }
             or launch_binding.get("classification") != LAUNCH_BOUND
             or launch_binding.get("guidance_identity_sha256") != identity
-            or type(launch_binding.get("launch_context_sha256")) is not str
-            or len(launch_binding["launch_context_sha256"]) != 64
-            or any(ch not in "0123456789abcdef" for ch in launch_binding["launch_context_sha256"])):
+            or not _hex64(launch_binding.get("launch_context_sha256"))):
         return stop("launch-unverified")
     flags["launch_bound"] = True
 
@@ -216,6 +220,10 @@ def review_lesson_application(
             and provider_claim is not None and provider_observations is not None):
         flags["provider_received"] = (
             verify_guidance_delivery(provider_claim, provider_observations, resolved_guidance) is None
+        )
+    elif provider_delivery is not None:
+        flags["provider_received"] = _gateway_delivery_matches(
+            provider_delivery, provider_claim, identity, len(selected),
         )
 
     # The Claude adapter intentionally leaves tests_run empty: tests are
@@ -281,3 +289,146 @@ def review_lesson_application(
         if not flags[step]:
             return stop(reason)
     return stop("application-evidence-complete-causality-unproven")
+
+
+def _hex64(value: object) -> bool:
+    return type(value) is str and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
+
+
+def _gateway_delivery_matches(delivery: object, claim: object, identity: str, count: int) -> bool:
+    """The gateway's receiving-boundary pass for exactly this claim (the caller
+    has already bound the claim's context to the launch binding)."""
+    return (type(delivery) is dict and type(claim) is dict
+            and set(delivery) - {"seq", "ts"} == {
+                "event", "classification", "context_sha256", "guidance_identity_sha256",
+                "body_sha256", "provider_request_id"}
+            and delivery["event"] == "provider-guidance-received"
+            and delivery["classification"] == PROVIDER_RECEIVED
+            and set(claim) - {"seq", "ts"} == {
+                "event", "lesson_count", "context_sha256", "guidance_identity_sha256", "selection_provenance"}
+            and claim.get("event") == "advisory-guidance-composed"
+            and claim.get("selection_provenance") == "verified"
+            and claim.get("lesson_count") == count
+            and delivery["context_sha256"] == claim.get("context_sha256")
+            and delivery["guidance_identity_sha256"] == claim.get("guidance_identity_sha256") == identity
+            and _hex64(delivery["body_sha256"])
+            and type(delivery["provider_request_id"]) is str
+            and PROVIDER_REQUEST_ID.fullmatch(delivery["provider_request_id"]) is not None)
+
+
+# A trace that also records a failed call, an unverified delivery or a stopped
+# boundary contradicts a receiving-boundary pass, however the rest is ordered.
+_CONTRADICTS_DELIVERY = frozenset({"provider-guidance-unverified", "model-call-failed", "boundary-stopped"})
+
+
+def gateway_delivery_inputs(events: object) -> dict[str, object]:
+    """Review inputs from ONE ModelGateway invocation trace (``InvocationOutcome.trace``).
+
+    The gateway's single-use receipt binds the composed prompt to its one
+    dispatch, so a composition claim that was consumed and then dispatched is
+    the launch binding of this route. Returns ``{}`` (nothing proven) unless
+    the trace shows, in order: one composition claim, receipt consumption,
+    model call start and completion, then one receiving-boundary pass, and
+    records no failed call, unverified delivery or stopped boundary. The claim
+    is accepted only with exactly the keys the gateway records, so an extra
+    assertion such as ``applied`` is refused. Trace order is list order;
+    ``seq`` is not consulted. The trace is the trusted gateway's own log, not
+    provider-side corroboration, and is not bound to a task prompt.
+    """
+    if type(events) not in (list, tuple) or not all(type(e) is dict for e in events):
+        return {}
+    names = [e.get("event") for e in events]
+    order = ("advisory-guidance-composed", "receipt-consumed", "model-call-started",
+             "model-call-completed", "provider-guidance-received")
+    if any(names.count(name) != 1 for name in order) or _CONTRADICTS_DELIVERY.intersection(names):
+        return {}
+    positions = [names.index(name) for name in order]
+    if positions != sorted(positions):
+        return {}
+    claim, delivery = events[positions[0]], events[positions[-1]]
+    if not _hex64(claim.get("context_sha256")) or not _hex64(claim.get("guidance_identity_sha256")):
+        return {}
+    return {
+        "launch_binding": {
+            "classification": LAUNCH_BOUND,
+            "guidance_identity_sha256": claim["guidance_identity_sha256"],
+            "launch_context_sha256": claim["context_sha256"],
+        },
+        "provider_claim": dict(claim),
+        "provider_delivery": dict(delivery),
+    }
+
+
+_GATEWAY_STATE_PHASES = frozenset({
+    "model-call-started", "model-call-completed", "model-call-failed",
+    "provider-guidance-received", "provider-guidance-unverified",
+})
+_STATE_REASON = re.compile(r"[a-z][a-z0-9-]{0,63}")
+
+
+def _once_in_order(names: list, order: tuple) -> bool:
+    if any(names.count(name) != 1 for name in order):
+        return False
+    positions = [names.index(name) for name in order]
+    return positions == sorted(positions)
+
+
+def gateway_delivery_state(events: object) -> dict[str, object]:
+    """What ONE ModelGateway invocation trace proves about guidance delivery.
+
+    A text-free reading of events the gateway already records (also valid on
+    the sanitized audit copy). The review's ``delivery`` field keeps its three
+    values and only ever reads ``provider-received``; this keeps the states it
+    collapses into ``not-observed`` apart:
+
+    - ``provider-received``: exactly the ordered receiving-boundary pass of
+      ``gateway_delivery_inputs``.
+    - ``attempted-unverified`` (with ``reason``): the call completed but the
+      receiving-boundary check did not pass.
+    - ``provider-call-failed``: guidance was composed and dispatched and the
+      provider call failed, so nothing was received.
+    - ``not-dispatched``: guidance was composed but no model call started.
+    - ``not-checked``: no guidance was composed, so there was nothing to check.
+    - ``invalid-trace``: duplicated, reordered or contradictory events. Nothing
+      is proven and no other state is claimed.
+    """
+    if type(events) not in (list, tuple) or not all(type(e) is dict for e in events):
+        return {"state": "invalid-trace"}
+    if gateway_delivery_inputs(events):
+        return {"state": "provider-received"}
+    names = [e.get("event") for e in events]
+    claims = names.count("advisory-guidance-composed")
+    seen = {name for name in names if name in _GATEWAY_STATE_PHASES}
+    if claims == 0:
+        if seen & {"provider-guidance-received", "provider-guidance-unverified"}:
+            return {"state": "invalid-trace"}
+        return {"state": "not-checked"}
+    if claims != 1:
+        return {"state": "invalid-trace"}
+    head = ("advisory-guidance-composed", "receipt-consumed", "model-call-started")
+    if not seen:
+        return {"state": "not-dispatched"}
+    if seen == {"model-call-started", "model-call-failed"} and _once_in_order(names, head + ("model-call-failed",)):
+        failed = events[names.index("model-call-failed")]
+        if failed.get("reason") == "provider-call-failed":
+            return {"state": "provider-call-failed"}
+    if seen == {"model-call-started", "model-call-completed", "provider-guidance-unverified"} and _once_in_order(
+            names, head + ("model-call-completed", "provider-guidance-unverified")):
+        reason = events[names.index("provider-guidance-unverified")].get("reason")
+        return {"state": "attempted-unverified",
+                "reason": reason if type(reason) is str and _STATE_REASON.fullmatch(reason) else "redacted"}
+    return {"state": "invalid-trace"}
+
+
+def gateway_audit_delivery_inputs(record: object, lookup: object) -> dict[str, object]:
+    """Review inputs from one durable ``ckr6-gateway`` audit record (sanitized trace).
+
+    The record must be an admitted invocation answered by exactly the CKR6
+    request and result this review's lookup names; otherwise nothing is proven.
+    """
+    if (type(record) is not dict or type(lookup) is not LookupEvidence
+            or record.get("kind") != "ckr6-gateway" or record.get("admitted") is not True
+            or record.get("request_comment_id") != lookup.request_comment_id
+            or record.get("result_sha256") != lookup.result_sha256):
+        return {}
+    return gateway_delivery_inputs(record.get("events"))
