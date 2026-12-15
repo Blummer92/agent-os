@@ -1,4 +1,8 @@
-"""PR #4372 bounded property tests for evidence classification.
+"""PR #4372 hosted-only qualification properties for evidence classification.
+
+This module stays outside the canonical tests/ inventory because Hypothesis is
+an intentionally optional qualification dependency. The GitHub hosted QA job
+runs it explicitly with Hypothesis installed and never skips it.
 
 All inputs are synthetic and offline. A property pass is not evidence that a
 real provider received a CKR6 lesson or that a coding agent applied it.
@@ -8,14 +12,6 @@ from __future__ import annotations
 import copy
 
 import pytest
-
-# Hypothesis is an optional, qualification-only test dependency in this repo.
-# The canonical aggregate does not install it. The exact-head hosted property
-# job does install it and executes all tests in this file.
-pytest.importorskip(
-    "hypothesis",
-    reason="Hypothesis is qualification-only and is exercised by CKR6's hosted property QA job",
-)
 
 from hypothesis import given, settings, strategies as st
 

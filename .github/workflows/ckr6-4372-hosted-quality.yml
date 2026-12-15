@@ -140,7 +140,7 @@ jobs:
             "$SERVICE/src/agent_os_execution_service/ckr6_delivery_canary.py" \
             "$SERVICE/src/agent_os_execution_service/ckr6_model_gateway/gateway.py" \
             "$SERVICE/src/agent_os_execution_service/ckr6_model_gateway/provider.py" \
-            "$SERVICE/tests/test_ckr6_4372_properties.py" \
+            "$SERVICE/qa/test_ckr6_4372_properties.py" \
             "$SERVICE/tests/test_ckr6_provider_delivery_receipt.py" \
             > "$RUNNER_TEMP/ckr6-4372-quality/ruff.log" 2>&1
           (
@@ -297,8 +297,12 @@ jobs:
       - name: Test evidence properties, provider faults, and production-path synthetic canary
         run: |
           set -euo pipefail
-          python -m pytest -q -rs \
-            "$SERVICE/tests/test_ckr6_4372_properties.py" \
+          # Optional property tests are intentionally excluded from the
+          # canonical aggregate, but REQUIRED in this hosted qualification lane.
+          test ! -e "$SERVICE/tests/test_ckr6_4372_properties.py"
+          python -c 'import hypothesis'
+          PYTHONPATH="$SERVICE/tests${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -q -rs \
+            "$SERVICE/qa/test_ckr6_4372_properties.py" \
             "$SERVICE/tests/test_ckr6_gateway_delivery_state.py" \
             "$SERVICE/tests/test_ckr6_provider_delivery_receipt.py" \
             "$SERVICE/tests/test_ckr6_delivery_canary.py" \
