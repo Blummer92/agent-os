@@ -341,3 +341,67 @@ def test_host_exposes_only_existing_verified_scheduler_ports():
     }
     assert ports["guidance_reader"] is reader
     assert ports["guided_launcher"] == host.guided_launcher
+
+
+def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_prompt():
+    from dataclasses import replace
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+    from agent_os_execution_service.ckr6_scheduler_dispatch import GuidanceCarriage
+    from agent_os_execution_service.ckr_guidance_delivery import (
+        ResolvedGuidance, advisory_context, verify_launch_guidance,
+    )
+    from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+
+    old, _, _ = _host()
+    repair = replace(
+        old.request, operation=CodingWorkerOperation.REPAIR,
+        normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
+        request_id="",
+    )
+    receipts = {}
+    host = ProtectedClaudeCodingWorkerHost(
+        request=repair, workflow_id="workflow-4267", expected_owner="system",
+        implementation_packet={"objective": "repair existing failed CI"},
+        packet_source_fingerprint="1" * 64,
+        source_identity_fingerprint="2" * 64,
+        executable_path="/usr/local/bin/claude",
+        observed_version="2.1.233", authenticated=True,
+        working_directory="/workspace/agent-os",
+        receipt_writer=lambda bound, result: receipts.update({bound.request_id: result}),
+        receipt_reader=lambda bound: receipts.get(bound.request_id),
+        workspace_reader=lambda bound: CodingWorkerWorkspaceReadback(
+            repository=bound.repository, base_sha=bound.base_sha,
+            workspace_identity=bound.workspace_identity, changed_paths=(),
+        ),
+    )
+    failure = VerifiedDebuggingFailure(
+        task_id="task-1", repository=repair.repository,
+        issue_number=4267, task_reference="Authorized CI repair",
+        pr_number=4374, head_sha=repair.base_sha,
+        attempt_id="ci-9001-attempt-1",
+        failed_hypothesis="The tests pass on this commit",
+        result_summary="Run 9001 failed: regression test",
+    )
+    guidance = (ResolvedGuidance(
+        lesson_id="lesson-1", source_revision="rev-1",
+        what_to_do_next_time="Reproduce red before editing",
+        guardrail="Do not change unrelated files", digest="a" * 64,
+    ),)
+    context = advisory_context(guidance)
+    carriage = GuidanceCarriage(
+        status="sufficient", guidance=guidance, context=context,
+        context_sha256=sha256_text(context),
+    )
+    prompt, runner = host.guided_repair_launcher(repair, carriage, failure)
+    assert callable(runner)
+    assert verify_launch_guidance(prompt, guidance, carriage.context_sha256) is None
+    assert "verified_ci_failure" in prompt
+    assert failure.attempt_id in prompt
+    assert failure.result_summary in prompt
+    assert "Reproduce red before editing" in prompt
+
+    with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
+        host.guided_repair_launcher(old.request, carriage, failure)
+    with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
+        host.guided_repair_launcher(repair, carriage, replace(failure, attempt_id="ci-other"))
