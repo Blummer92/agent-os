@@ -1007,8 +1007,12 @@ _CARD_V5_PREFIX = "<!-- agent-os-ckr6-card-data:v5 "
 _CARD_V6_PREFIX = "<!-- agent-os-ckr6-card-data:v6 "
 _CARD_V7_PREFIX = "<!-- agent-os-ckr6-card-data:v7 "
 _CARD_V8_PREFIX = "<!-- agent-os-ckr6-card-data:v8 "
+_CARD_PUBLIC_GUIDANCE_PREFIX = "<!-- agent-os-ckr6-card-data:v9 "
+_PUBLIC_GUIDANCE_APPROVAL_ENV = "AGENT_OS_CKR6_PUBLIC_GUIDANCE_DIGESTS"
 _MATCH_V7_FLAG = "AGENT_OS_CKR6_SELECTION_MATCH_V7"
 _CARD_PAYLOAD_SUFFIX = " -->"
+# Every known card marker is "<!-- agent-os-ckr6-card-data:v<N> "; N may grow past one digit.
+_CARD_MARKER = re.compile(r"<!-- agent-os-ckr6-card-data:v[0-9]+ ")
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 _CARD_TECHNICAL_CI_PREFIX = "<!-- agent-os-ckr6-card-technical-ci:v1 "
 
@@ -1287,7 +1291,10 @@ def _admission_card(
     compact_header: bool = False,
 ) -> str:
     """Separate selection, source links and QA without inventing authority."""
-    from .ckr6_card_evidence import _PUBLIC_SOURCE, render_issue_scope, render_locations
+    from .ckr6_card_evidence import (
+        _PUBLIC_SOURCE, render_issue_scope, render_locations,
+        render_public_guidance, render_public_verification,
+    )
 
     rows = payload.get("selected_lessons")
     lesson_rows = rows[:MAX_HINTS] if isinstance(rows, list) else []
@@ -1355,8 +1362,17 @@ def _admission_card(
             f"#### {icon} Lesson {lesson_id} · {category}", "",
             f"**Why selected:** {why}.", "",
             *match_evidence,
-            f"**Review focus:** {next_step}", "",
         ])
+        if projection is not None and "public_guidance" in projection:
+            lesson_lines.extend(
+                render_public_guidance(projection, lesson_id)
+                or ["**What to check:** No approved Notion guidance is shown for this lesson.", ""]
+            )
+            lesson_lines.extend([
+                render_public_verification(projection, lesson_id, has_changed_line=bool(matches)), "",
+            ])
+        else:
+            lesson_lines.extend([f"**Review focus:** {next_step}", ""])
         if matches:
             first = matches[0]
             kind = "function" if first["kind"] == "function_definition" else "class"
@@ -1439,6 +1455,26 @@ def _admission_card(
             "Review the verified Notion source against the exact PR/head; "
             "obtain changed-code evidence and independent QA before claiming compliance."
         )
+    # The v9 card is an actionable review handoff, not a Coder provider receipt.
+    # Keep the use/QA obligation once per card; the original selected source
+    # and its guardrail remain displayed per lesson above.
+    application_steps = []
+    if projection is not None and "public_guidance" in projection and ids:
+        application_steps = [
+            "**Coder handoff:** Read the approved next-time instructions and guardrails "
+            "before changing code. Source verification and prompt construction "
+            "do not prove the coding provider received or applied them.", "",
+            "**Implementation evidence:** Explain how each selected lesson changed "
+            "the approach or why it was skipped. Link the code and behavioral tests. "
+            "Record the existing `agent-os-lesson-receipt:v1` with the exact CKR6 "
+            "result comment ID, lesson ID, source revision, applied/skipped decision, "
+            "and GitHub outcome reference. A receipt is a claim, not proof.", "",
+            "**Guardrail QA:** Independent QA must evaluate the guardrail against "
+            "the exact PR head and relevant tests. Only independently verified "
+            "approved CKR6 fulfillment criteria establish that check; "
+            "passing CI or Coder self-report does not prove application.", "",
+            "**Application status:** Not verified by this selection card.", "",
+        ]
     return "\n".join([
         f"### {icon} CKR6 · {title}", "",
         *([] if compact_header and ids else [f"> [!{alert}]", f"> {lead}", ""]),
@@ -1461,6 +1497,7 @@ def _admission_card(
             "does not establish provider receipt or application.", "",
         ] if v6 and ids else []),
         "**Independent QA:** Not verified in this result. Passing CI alone does not establish lesson compliance.", "",
+        *application_steps,
         f"**Next step:** {qa_action}", "",
         *proposal, "", "</details>",
     ])
@@ -1472,7 +1509,7 @@ def _card_result_body(
     compact_header: bool | None = None,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
-    encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
+    encoded = base64.b64encode(serialized.encode()).decode()
     evidence = ""
     if projection is not None:
         from .ckr6_card_evidence import validate_projection
@@ -1482,7 +1519,7 @@ def _card_result_body(
             raise ValueError("CKR6 card version does not match its evidence")
         if v5 and "pr" in projection or v6 and "pr" not in projection:
             raise ValueError("CKR6 card evidence scope does not match its version")
-        data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
+        data = base64.b64encode(_canonical_result_json(projection).encode()).decode()
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     # v6 postback technical CI is a separately encoded presentation-only
     # observation. It is never part of the selected-source MAC or result.
@@ -1494,22 +1531,22 @@ def _card_result_body(
         ) == ["**Technical CI:** Exact-head workflow/job evidence not verified."]:
             # An empty valid observation is allowed and explicitly unavailable.
             if not (
-                type(technical_ci) is dict and set(technical_ci) == {"head", "pr", "runs"}
-                and technical_ci["head"] == projection["head"]
-                and technical_ci["pr"] == projection["pr"]
-                and technical_ci["runs"] == []
+                type(technical_ci) is dict and technical_ci == {
+                    "head": projection["head"], "pr": projection["pr"], "runs": [],
+                }
             ):
                 raise ValueError("CKR6 technical CI observation is invalid")
         ci_json = _canonical_result_json(technical_ci)
         if len(ci_json.encode("utf-8")) > 8192:
             raise ValueError("CKR6 technical CI observation exceeds budget")
-        encoded_ci = base64.b64encode(ci_json.encode("utf-8")).decode("ascii")
+        encoded_ci = base64.b64encode(ci_json.encode()).decode()
         evidence += "\n" + _CARD_TECHNICAL_CI_PREFIX + encoded_ci + _CARD_PAYLOAD_SUFFIX
     # Keep historical v6 bytes unchanged. New evidence needs its own marker
     # because readers compare the complete canonical rendering.
     if compact_header is None:
-        compact_header = bool(v6 and projection and "match_basis" in projection)
+        compact_header = bool(projection and "public_guidance" in projection) or bool(v6 and projection and "match_basis" in projection)
     marker = (
+        _CARD_PUBLIC_GUIDANCE_PREFIX if projection is not None and "public_guidance" in projection else
         _CARD_V8_PREFIX if compact_header else
         _CARD_V7_PREFIX if v6 and projection and (
             "match_basis" in projection or "matches" in projection
@@ -1581,24 +1618,21 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         raise ValueError("comment is not a CKR6 result comment")
     serialized = body[len(prefix):]
     is_v5 = serialized.startswith(_CARD_V5_PREFIX)
+    is_v9 = serialized.startswith(_CARD_PUBLIC_GUIDANCE_PREFIX)
     is_v8 = serialized.startswith(_CARD_V8_PREFIX)
     is_v7 = serialized.startswith(_CARD_V7_PREFIX)
     is_v6 = is_v8 or is_v7 or serialized.startswith(_CARD_V6_PREFIX)
-    is_card = is_v5 or is_v6 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
+    is_card = is_v9 or is_v5 or is_v6 or serialized.startswith(_CARD_PAYLOAD_PREFIX)
     if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
-        data_line = serialized.split("\n", 1)[0]
+        data_line = serialized.partition("\n")[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        marker = (
-            _CARD_V8_PREFIX if is_v8 else _CARD_V7_PREFIX if is_v7 else
-            _CARD_V6_PREFIX if is_v6 else
-            _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
-        )
-        encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
+        # Slice by the marker that introduced this card, whatever its version width.
+        encoded = data_line[_CARD_MARKER.match(data_line).end():-len(_CARD_PAYLOAD_SUFFIX)]
         try:
-            serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
+            serialized = base64.b64decode(encoded, validate=True).decode()
         except ValueError as exc:
             raise ValueError("CKR6 result card data is malformed") from exc
         if len(prefix.encode("utf-8")) + len(serialized.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
@@ -1619,9 +1653,16 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
             encoded = evidence_line[len(_CARD_PROJECTION_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
             try:
-                projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+                projection = json.loads(base64.b64decode(encoded, validate=True).decode())
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
+        if is_v9:
+            if type(projection) is not dict or "public_guidance" not in projection or "readback" not in projection:
+                raise ValueError("CKR6 v9 requires approved-guidance evidence")
+            is_v6 = "pr" in projection
+            is_v5 = not is_v6
+        elif isinstance(projection, dict) and "public_guidance" in projection:
+            raise ValueError("CKR6 public guidance requires v9 marker")
         if evidence_line.startswith(_CARD_PROJECTION_PREFIX):
             next_line = after_payload.partition("\n")[2].partition("\n")[0]
             if next_line.startswith(_CARD_TECHNICAL_CI_PREFIX):
@@ -1633,7 +1674,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 if not 0 < len(encoded_ci) <= 11000:
                     raise ValueError("CKR6 technical CI data exceeds budget")
                 try:
-                    decoded = base64.b64decode(encoded_ci, validate=True).decode("utf-8")
+                    decoded = base64.b64decode(encoded_ci, validate=True).decode()
                     if len(decoded.encode("utf-8")) > 8192:
                         raise ValueError("CKR6 technical CI data exceeds budget")
                     technical_ci = json.loads(decoded)
@@ -1655,7 +1696,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         # evidence, without changing the original v4 bytes.
         expected = _card_result_body(
             payload, serialized, projection=projection, v5=is_v5, v6=is_v6,
-            technical_ci=technical_ci, compact_header=is_v8,
+            technical_ci=technical_ci, compact_header=is_v8 or is_v9,
         )
         if expected != body:
             raise ValueError("CKR6 result card does not match its canonical payload")
@@ -2388,6 +2429,23 @@ def _load_event(path: str) -> Mapping[str, object]:
     return data
 
 
+def _require_public_guidance_postback_approval(
+    projection: dict, trusted_payload: Mapping[str, object], approved_digests: str,
+) -> None:
+    """Recheck exact approved lesson digests after protected producer handoff.
+
+    This is one focused test/mutation seam for v9 publication. The caller
+    must still verify the same-job MAC and projection currency independently.
+    Missing approval is safe: historical cards without guidance continue.
+    """
+    from .ckr6_card_evidence import public_guidance_approvals, public_guidance_is_approved
+
+    if not public_guidance_is_approved(
+        projection, trusted_payload, public_guidance_approvals(approved_digests),
+    ):
+        raise ValueError("CKR6 public guidance is not approved at postback")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--phase", choices=("classify", "execute", "postback"), required=True)
@@ -2418,6 +2476,7 @@ def main() -> int:
             try:
                 from .ckr6_card_evidence import (
                     build_issue_scope_projection, github_reader, projection_is_current,
+                    public_guidance_approvals, public_guidance_is_approved,
                     source_only_allowed, validate_projection, verify_source_projection,
                 )
 
@@ -2452,6 +2511,10 @@ def main() -> int:
                             )
                         ):
                             raise ValueError("CKR6 selected-source producer proof invalid")
+                    _require_public_guidance_postback_approval(
+                        projection, trusted_payload,
+                        os.environ.get(_PUBLIC_GUIDANCE_APPROVAL_ENV, ""),
+                    )
                     if projection_is_current(event, envelope, projection, github):
                         card_projection = projection
                         if ("readback" in projection and "pr" in projection
@@ -2522,7 +2585,7 @@ def main() -> int:
     )
     if args.phase == "execute" and args.card_evidence and result.get("operation") in ("issue-start", "failed-repair"):
         from .ckr6_card_evidence import (
-            build_projection, github_reader, public_selection_matches, seal_source_projection,
+            build_projection, github_reader, public_selection_matches, public_guidance_approvals, seal_source_projection,
             source_only_allowed, source_projection_diagnostic, validate_projection,
         )
 
@@ -2545,11 +2608,13 @@ def main() -> int:
                     and os.environ.get("AGENT_OS_CKR6_COMBINED_V6") == "enabled"
                 )
                 card_request = _request(envelope)
+                approvals = public_guidance_approvals(os.environ.get(_PUBLIC_GUIDANCE_APPROVAL_ENV, ""))
                 projection = build_projection(
                     event, envelope, card_request, result,
                     github_reader(args.repository, token), route.execute_read if route else None,
                     **({"combined_sources": True} if combined else {}),
                     **({"selection_matches": match_evidence} if combined and match_evidence else {}),
+                    **({"approved_public_guidance": approvals} if approvals and (combined or source_only) else {}),
                 )
                 if projection is None:
                     print("ckr6-card: projection-no-verified-scope", file=sys.stderr)
