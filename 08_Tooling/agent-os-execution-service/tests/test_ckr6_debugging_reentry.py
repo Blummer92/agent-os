@@ -151,3 +151,28 @@ def test_diagnostic_prompt_is_bound_to_current_failure():
     assert not verify_debugging_failure(
         req.with_(prompt="Unrelated debugging task."), lambda _: event, lambda _: {},
     )
+
+
+def test_advisory_result_cannot_replay_as_authorized_scheduler_repair(tmp_path):
+    """One failed attempt cannot silently turn an advisory model receipt into a repair."""
+    event = failure()
+    with production(
+        tmp_path,
+        read_verified_failed_attempt=lambda attempt: event if attempt == event.attempt_id else None,
+    ) as (service, sim, provider, clock, *_):
+        host = service.host()
+        host.start_task(meta())
+        publish_pr_head(sim, clock, HEAD_A)
+        request = invocation_for_failure(event, "Reproduce the failing test.")
+        advisory = service.gateway.invoke(request, require_guidance=True)
+        assert advisory.admitted
+        started = []
+        retry = service.gateway.invoke(
+            request, require_guidance=True,
+            trusted_repair_runner=lambda *_: started.append(True) or "pass",
+        )
+        assert not retry.admitted
+        assert retry.reason == "invocation-id-reuse-mismatch"
+        assert started == []
+        assert len(provider.prompts) == 1
+        assert sim.posts == 2
