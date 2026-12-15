@@ -171,3 +171,28 @@ def test_missing_trusted_repair_runner_fails_before_ci_read(tmp_path):
         with pytest.raises(WorkerRefused, match="trusted-repair-runner-not-installed"):
             host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
         assert sim.requests == initial and provider.prompts == []
+
+
+def test_red_new_head_without_ckr6_proof_defers_to_existing_producer(monkeypatch):
+    """Missing head receipt must NOT starve the original producer dispatcher."""
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        Ckr6AutonomyService,
+    )
+
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = SimpleNamespace(
+        read_pull=lambda pr: {"head": {"sha": HEAD_A}},
+    )
+    service._latest_run = lambda *_: {
+        "status": "completed", "conclusion": "failure",
+        "head_sha": HEAD_A, "id": 9001,
+    }
+    service.verify_coding_head = lambda *_: (_ for _ in ()).throw(
+        ValueError("ckr6-producer-proof-not-yet-available")
+    )
+    service._on_verified_ci_failure = lambda *_: pytest.fail(
+        "Claude repair must NOT launch without the canonical head proof"
+    )
+    # Returning None allows _reconcile_target to run the *existing*
+    # reconcile_known_assignments + advance() producer path.
+    assert service._maybe_debug_failed_ci(meta(), PR) is None
