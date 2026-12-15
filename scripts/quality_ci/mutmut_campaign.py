@@ -151,6 +151,15 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
                 SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
                 SERVICE + "/tests/test_ckr6_v7_selection_match.py",
+                # Existing regressions that already pin these functions; the
+                # extended lane previously omitted them, so their survivors
+                # were a lane-membership artifact, not a missing behavior.
+                SERVICE + "/tests/test_ckr6_phase2_survivor_regressions.py",
+                SERVICE + "/tests/test_ckr6_p2_consolidation.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_ckr6_phase2_diagnostic_contracts.py",
+                SERVICE + "/tests/test_ckr6_result_parser_boundaries.py",
+                SERVICE + "/tests/test_ckr6_v6_technical_ci.py",
             ],
             "replay_pytest_args": [
                 "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6",
@@ -171,6 +180,11 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_v6_selection_evidence.py",
                 SERVICE + "/tests/test_ckr6_v6_field_provenance.py",
                 SERVICE + "/tests/test_ckr6_card_visual.py",
+                SERVICE + "/tests/test_ckr6_phase2_survivor_regressions.py",
+                SERVICE + "/tests/test_ckr6_p2_consolidation.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_ckr6_phase2_diagnostic_contracts.py",
+                SERVICE + "/tests/test_ckr6_p2_presentation_regressions.py",
                 "tests/test_ckr7_receipt_read_binding.py",
             ],
             "replay_pytest_args": [
