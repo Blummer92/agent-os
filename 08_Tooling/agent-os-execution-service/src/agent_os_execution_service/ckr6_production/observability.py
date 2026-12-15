@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping
 
+from ..ckr6_model_gateway.provider import PROVIDER_REQUEST_ID
 from .config import _is_private_directory
 
 _REASON = re.compile(r"[a-z0-9][a-z0-9:_\-]{0,95}")
@@ -37,7 +38,6 @@ AUDIT_EVENTS = frozenset({
     "model-stream-failed-after-partial", "session-opened", "child-session-opened", "launch-started",
     "launch-failed", "boundary-stopped", "provider-guidance-received", "provider-guidance-unverified",
 })
-_PROVIDER_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,128}")
 _SAFE_INT_FIELDS = frozenset({"comment_id", "request_comment_id", "lesson_count", "chunks_delivered",
                               "turns", "depth", "seq"})
 _SAFE_HASH_FIELDS = frozenset({"result_sha256", "body_sha256", "context_sha256", "guidance_identity_sha256"})
@@ -202,7 +202,7 @@ def sanitize_event(event: Mapping[str, Any]) -> dict[str, Any] | None:
         elif key in _SAFE_CODE_FIELDS:
             out[key] = finite_code(value)
         elif (key == "provider_request_id" and type(value) is str
-              and _PROVIDER_REQUEST_ID.fullmatch(value)):
+              and PROVIDER_REQUEST_ID.fullmatch(value)):
             out[key] = value
         elif key in ("expected_material",) and type(value) is bool:
             out[key] = value
@@ -296,6 +296,10 @@ class Ckr6Observer:
                     m.inc("ckr6_backend_calls_total")
                 elif e["event"] == "request-posted":
                     m.inc("ckr6_github_posts_total")
+                elif e["event"] == "provider-guidance-received":
+                    m.inc("ckr6_provider_guidance_received_total")
+                elif e["event"] == "provider-guidance-unverified":
+                    m.inc("ckr6_provider_guidance_unverified_total", finite_code(e.get("reason")))
             if latency_ms is not None:
                 m.observe_ms("ckr6_gateway_latency", latency_ms)
             self.alerts.record(code, denied=not admitted)

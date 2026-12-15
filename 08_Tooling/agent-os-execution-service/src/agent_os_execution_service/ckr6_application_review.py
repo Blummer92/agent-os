@@ -14,6 +14,7 @@ from typing import Mapping
 
 from .ckr6_lesson_fulfillment import CriterionProof, LandingSubject, LookupEvidence, LessonCheck
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
+from .ckr6_model_gateway.provider import PROVIDER_REQUEST_ID
 from .ckr_guidance_delivery import (
     LAUNCH_BOUND, PROVIDER_RECEIVED, ResolvedGuidance, SelectedLesson, guidance_identity_sha256,
     selection_from_verified_result, verify_guidance_delivery,
@@ -292,9 +293,6 @@ def review_lesson_application(
     return stop("application-evidence-complete-causality-unproven")
 
 
-_PROVIDER_REQUEST_ID_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
-
-
 def _hex64(value: object) -> bool:
     return type(value) is str and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
 
@@ -315,8 +313,7 @@ def _gateway_delivery_matches(delivery: object, claim: object, identity: str, co
             and delivery["guidance_identity_sha256"] == claim.get("guidance_identity_sha256") == identity
             and _hex64(delivery["body_sha256"])
             and type(delivery["provider_request_id"]) is str
-            and 8 <= len(delivery["provider_request_id"]) <= 128
-            and set(delivery["provider_request_id"]) <= _PROVIDER_REQUEST_ID_CHARS)
+            and PROVIDER_REQUEST_ID.fullmatch(delivery["provider_request_id"]) is not None)
 
 
 def gateway_delivery_inputs(events: object) -> dict[str, object]:
@@ -350,3 +347,17 @@ def gateway_delivery_inputs(events: object) -> dict[str, object]:
         "provider_claim": dict(claim),
         "provider_delivery": dict(delivery),
     }
+
+
+def gateway_audit_delivery_inputs(record: object, lookup: object) -> dict[str, object]:
+    """Review inputs from one durable ``ckr6-gateway`` audit record (sanitized trace).
+
+    The record must be an admitted invocation answered by exactly the CKR6
+    request and result this review's lookup names; otherwise nothing is proven.
+    """
+    if (type(record) is not dict or type(lookup) is not LookupEvidence
+            or record.get("kind") != "ckr6-gateway" or record.get("admitted") is not True
+            or record.get("request_comment_id") != lookup.request_comment_id
+            or record.get("result_sha256") != lookup.result_sha256):
+        return {}
+    return gateway_delivery_inputs(record.get("events"))

@@ -16,7 +16,7 @@ from contextlib import contextmanager
 import pytest
 
 from agent_os_execution_service.ckr6_application_review import (
-    gateway_delivery_inputs, review_lesson_application,
+    gateway_audit_delivery_inputs, gateway_delivery_inputs, review_lesson_application,
 )
 from agent_os_execution_service.ckr6_github_bridge import parse_ckr6_result_comment
 from agent_os_execution_service.ckr6_lesson_fulfillment import LandingSubject, LookupEvidence
@@ -328,3 +328,45 @@ def test_two_composition_claims_in_one_trace_are_never_provider_received():
 def test_incomplete_or_reordered_trace_proves_nothing(tmp_path, mutate):
     outcome, _ = review_inputs(tmp_path)
     assert gateway_delivery_inputs(mutate(list(outcome.trace))) == {}
+
+
+def audit_review_inputs(tmp_path):
+    outcome, base = review_inputs(tmp_path)
+    (record,) = [line for line in audit_lines(tmp_path) if line.get("kind") == "ckr6-gateway"]
+    return outcome, base, record
+
+
+def test_durable_audit_record_proves_provider_received_for_the_same_lookup(tmp_path):
+    _, base, record = audit_review_inputs(tmp_path)
+    inputs = gateway_audit_delivery_inputs(record, base["lookup"])
+    assert inputs["provider_delivery"]["provider_request_id"] == REQUEST_ID
+    review = review_lesson_application(**base, **inputs)
+    assert dict(review.steps)["provider_received"] is True
+    assert review.lessons[0].delivery == "provider-received"
+
+
+@pytest.mark.parametrize("change", [
+    {"kind": "ckr6-task-start"}, {"admitted": False}, {"admitted": 1},
+    {"request_comment_id": 1}, {"result_sha256": "f" * 64}, {"events": None},
+])
+def test_audit_record_for_another_invocation_or_lookup_proves_nothing(tmp_path, change):
+    _, base, record = audit_review_inputs(tmp_path)
+    assert gateway_audit_delivery_inputs({**record, **change}, base["lookup"]) == {}
+
+
+def test_audit_record_requires_typed_inputs(tmp_path):
+    _, base, record = audit_review_inputs(tmp_path)
+    assert gateway_audit_delivery_inputs(json.dumps(record), base["lookup"]) == {}
+    assert gateway_audit_delivery_inputs(record, None) == {}
+
+
+def test_delivery_metrics_count_received_and_unverified(tmp_path):
+    with production(tmp_path, lambda p: provider_route(p)) as (service, *_):
+        service.gateway.invoke(issue_start())
+        assert service.observer.wait_for_output(2)
+        assert service.metrics.get("ckr6_provider_guidance_received_total") == 1
+    with production(tmp_path, lambda p: provider_route(p, request_id=None)) as (service, *_):
+        service.gateway.invoke(issue_start())
+        assert service.observer.wait_for_output(2)
+        assert service.metrics.get("ckr6_provider_guidance_unverified_total",
+                                   "provider-request-id-missing") == 1

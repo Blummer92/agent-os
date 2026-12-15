@@ -48,7 +48,8 @@ _MAX_TOKENS_CEILING = 128_000
 _BASE_PATH = re.compile(r"(/[A-Za-z0-9._~-]+)*")
 _HOST = re.compile(r"[A-Za-z0-9.-]{1,253}|::1")
 _OK_STOP_REASONS = frozenset({"end_turn", "stop_sequence"})
-_PROVIDER_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,128}")
+# The provider's own request identifier: the only provider-issued value kept.
+PROVIDER_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,128}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +225,7 @@ class HttpProviderBackend:
             value = response.getheader("request-id")
         except Exception:  # noqa: BLE001 - a missing header is evidence absence, not a call failure
             return None
-        return value if type(value) is str and _PROVIDER_REQUEST_ID.fullmatch(value) else None
+        return value if type(value) is str and PROVIDER_REQUEST_ID.fullmatch(value) else None
 
     def _sent_prompt(self, body: bytes) -> str:
         """The prompt as it exists in the transmitted bytes (independent of the caller's string)."""
