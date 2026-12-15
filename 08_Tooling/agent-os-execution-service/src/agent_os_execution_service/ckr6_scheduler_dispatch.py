@@ -720,9 +720,7 @@ def run_verified_ci_repair_stage(
     from .coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
     from .ckr6_production.debugging import VerifiedDebuggingFailure
     from .ckr6_model_gateway.contract import AdmissionProof, sha256_text
-    from .ckr_guidance_delivery import (
-        ResolvedGuidance, advisory_context, guidance_identity_sha256,
-    )
+    from .ckr_guidance_delivery import ResolvedGuidance
     from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
     from workflow_scheduler.models import TaskStatus
 
@@ -765,38 +763,31 @@ def run_verified_ci_repair_stage(
         # reconciler; never launch Claude a second time on uncertain output.
         raise CodingDispatchBlocked("ckr6-repair-reconcile-original-claim")
 
-    carriage = GuidanceCarriage(
-        status="sufficient", guidance=guidance,
-        identity_sha256=guidance_identity_sha256([
-            (g.lesson_id, g.source_revision, g.digest) for g in guidance
-        ]),
-        context=advisory_context(guidance),
-        context_sha256=sha256_text(advisory_context(guidance)),
-    )
-    # Reuse the actual Claude Code adapter and embed the CI failure evidence
-    # inside the provider's implementation packet, not just the CKR6 envelope.
+    # Reuse the established CKR6 Scheduler carriage, which already
+    # authenticates selected identities, independently rereads exact Notion
+    # revisions/digests, and builds the canonical text-free launch binding.
+    # The gateway's resolved objects must be identical to fresh readback.
+    if tuple(g.lesson_id for g in guidance) != admission.selected_lesson_ids:
+        raise CodingDispatchBlocked("ckr6-repair-selected-lessons-mismatch")
+    selected_result = {
+        "status": "sufficient",
+        "selected_lesson_ids": list(admission.selected_lesson_ids),
+        "selected_lessons": [
+            {"lesson_id": g.lesson_id, "source_revision": g.source_revision,
+             "guidance_sha256": g.digest} for g in guidance
+        ],
+    }
+
+    def reread_carriage() -> GuidanceCarriage:
+        require_current()
+        return _carriage("sufficient", selected_result, guidance_reader)
+
+    carriage = reread_carriage()
+    if carriage.guidance != guidance:
+        raise CodingDispatchBlocked("ckr6-repair-guidance-changed")
     launcher = lambda bound, current: protected_claude_host.guided_repair_launcher(
         bound, current, failure
     )
-
-    def reread_carriage() -> GuidanceCarriage:
-        # Reuse the canonical CKR11 readback at actual Claude launch. An
-        # updated Notion revision, digest or currentness must stop the call.
-        require_current()
-        from .ckr_guidance_delivery import SelectedLesson, resolve_guidance
-        fresh = resolve_guidance(
-            [SelectedLesson(g.lesson_id, g.source_revision, g.digest)
-             for g in carriage.guidance],
-            guidance_reader,
-        )
-        fresh_context = advisory_context(fresh)
-        now = GuidanceCarriage(
-            status="sufficient", guidance=fresh,
-            identity_sha256=guidance_identity_sha256([
-                (g.lesson_id, g.source_revision, g.digest) for g in fresh]),
-            context=fresh_context, context_sha256=sha256_text(fresh_context),
-        )
-        return now
 
     invoke = _guided_invoke(
         reread_carriage, carriage, launcher,
