@@ -357,6 +357,10 @@ class ModelGateway:
                 request_hash = sha256_text(f"staged-issue-start:{staged_issue_start_id}:{request_hash}")
             if require_guidance:
                 request_hash = sha256_text("requires-guidance:" + request_hash)
+            # An advisory-only invocation and a protected Scheduler REPAIR
+            # launch must never share a replay key for the same attempt.
+            if trusted_repair_runner is not None:
+                request_hash = sha256_text("scheduler-repair:" + request_hash)
         except (StopBoundary, TypeError, ValueError) as exc:
             return self._deny(self._trace(), exc.reason if isinstance(exc, StopBoundary) else "invalid-request")
         early = self._begin(request.invocation_id, request_hash)
