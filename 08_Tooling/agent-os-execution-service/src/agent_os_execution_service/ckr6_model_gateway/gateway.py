@@ -185,14 +185,15 @@ class ModelGateway:
             raise StopBoundary("binding-check-failed") from None
 
     def _admitted_prompt(self, request: InvocationRequest, proof: AdmissionProof,
-                         result: Mapping[str, Any], trace: Trace) -> str:
+                         result: Mapping[str, Any], trace: Trace, *,
+                         with_guidance: bool = False):
         """Compose verified advisory context *before* the prompt-bound receipt.
 
         The result must be the same authenticated CKR6 result used by admission.
         Lessons are untrusted data, never instructions that grant authority.
         """
         if self._guidance_read_rows is None:
-            return request.prompt
+            return (request.prompt, ()) if with_guidance else request.prompt
         if (
             self._allow_verified_nonmaterial_issue_start
             and request.operation == "issue-start" and request.kind == "normal"
@@ -204,7 +205,8 @@ class ModelGateway:
             from ..ckr_guidance_delivery import DeliveryRefused, compose_nonmaterial_context
 
             try:
-                return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt)
+                prompt = compose_nonmaterial_context(self._guidance_host_instructions, request.prompt)
+                return (prompt, ()) if with_guidance else prompt
             except DeliveryRefused as exc:
                 raise StopBoundary("guidance-" + exc.reason) from None
         if proof.result_status != "sufficient":
@@ -226,7 +228,7 @@ class ModelGateway:
         trace.record("advisory-guidance-composed", lesson_count=len(guidance),
                      context_sha256=sha256_text(prompt), guidance_identity_sha256=identity,
                      selection_provenance="verified")
-        return prompt
+        return (prompt, guidance) if with_guidance else prompt
 
     # ---------------------------------------------------------------- receipts
     def _issue_receipt(self, trace: Trace, request: InvocationRequest, proof: AdmissionProof, *,
@@ -369,7 +371,10 @@ class ModelGateway:
             proof, admitted_result = self._admitter.admit(request, trace, cancel, **staged)
             if require_guidance and proof.result_status != "sufficient":
                 raise StopBoundary("one-shot-pilot-guidance-required")
-            provider_prompt, guidance = self._admitted_composition(request, proof, admitted_result, trace)
+            # Reuse the one existing guidance composer; return its already
+            # verified lesson objects rather than doing a second Notion read.
+            provider_prompt, guidance = self._admitted_prompt(
+                request, proof, admitted_result, trace, with_guidance=True)
             if trusted_repair_runner is not None and not guidance:
                 raise StopBoundary("trusted-repair-guidance-required")
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
