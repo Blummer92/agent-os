@@ -1014,6 +1014,8 @@ _PUBLIC_GUIDANCE_APPROVAL_ENV = "AGENT_OS_CKR6_PUBLIC_GUIDANCE_DIGESTS"
 _CARD_V10_PREFIX = "<!-- agent-os-ckr6-card-data:v10 "
 _MATCH_V7_FLAG = "AGENT_OS_CKR6_SELECTION_MATCH_V7"
 _CARD_PAYLOAD_SUFFIX = " -->"
+# Every known card marker is "<!-- agent-os-ckr6-card-data:v<N> "; N may grow past one digit.
+_CARD_MARKER = re.compile(r"<!-- agent-os-ckr6-card-data:v[0-9]+ ")
 _CARD_PROJECTION_PREFIX = "<!-- agent-os-ckr6-card-evidence:v1 "
 _CARD_TECHNICAL_CI_PREFIX = "<!-- agent-os-ckr6-card-technical-ci:v1 "
 
@@ -1526,7 +1528,7 @@ def _card_result_body(
     compact_header: bool | None = None, lifecycle: bool | None = None,
 ) -> str:
     # Standard base64 cannot terminate an HTML comment or add Markdown syntax.
-    encoded = base64.b64encode(serialized.encode("utf-8")).decode("ascii")
+    encoded = base64.b64encode(serialized.encode()).decode()
     evidence = ""
     if projection is not None:
         from .ckr6_card_evidence import validate_projection
@@ -1536,7 +1538,7 @@ def _card_result_body(
             raise ValueError("CKR6 card version does not match its evidence")
         if v5 and "pr" in projection or v6 and "pr" not in projection:
             raise ValueError("CKR6 card evidence scope does not match its version")
-        data = base64.b64encode(_canonical_result_json(projection).encode("utf-8")).decode("ascii")
+        data = base64.b64encode(_canonical_result_json(projection).encode()).decode()
         evidence = "\n" + _CARD_PROJECTION_PREFIX + data + _CARD_PAYLOAD_SUFFIX
     # v6 postback technical CI is a separately encoded presentation-only
     # observation. It is never part of the selected-source MAC or result.
@@ -1548,16 +1550,15 @@ def _card_result_body(
         ) == ["**Technical CI:** Exact-head workflow/job evidence not verified."]:
             # An empty valid observation is allowed and explicitly unavailable.
             if not (
-                type(technical_ci) is dict and set(technical_ci) == {"head", "pr", "runs"}
-                and technical_ci["head"] == projection["head"]
-                and technical_ci["pr"] == projection["pr"]
-                and technical_ci["runs"] == []
+                type(technical_ci) is dict and technical_ci == {
+                    "head": projection["head"], "pr": projection["pr"], "runs": [],
+                }
             ):
                 raise ValueError("CKR6 technical CI observation is invalid")
         ci_json = _canonical_result_json(technical_ci)
         if len(ci_json.encode("utf-8")) > 8192:
             raise ValueError("CKR6 technical CI observation exceeds budget")
-        encoded_ci = base64.b64encode(ci_json.encode("utf-8")).decode("ascii")
+        encoded_ci = base64.b64encode(ci_json.encode()).decode()
         evidence += "\n" + _CARD_TECHNICAL_CI_PREFIX + encoded_ci + _CARD_PAYLOAD_SUFFIX
     # Keep historical v6 bytes unchanged. New evidence needs its own marker
     # because readers compare the complete canonical rendering.
@@ -1651,19 +1652,13 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
     if is_card:
         if len(body.encode("utf-8")) > 2 * MAX_RESULT_COMMENT_BYTES:
             raise ValueError("CKR6 result card exceeds the bounded comment size")
-        data_line = serialized.split("\n", 1)[0]
+        data_line = serialized.partition("\n")[0]
         if not data_line.endswith(_CARD_PAYLOAD_SUFFIX):
             raise ValueError("CKR6 result card data is malformed")
-        marker = (
-            _CARD_PUBLIC_GUIDANCE_PREFIX if is_v9 else
-            _CARD_V10_PREFIX if is_v10 else
-            _CARD_V8_PREFIX if is_v8 else _CARD_V7_PREFIX if is_v7 else
-            _CARD_V6_PREFIX if is_v6 else
-            _CARD_V5_PREFIX if is_v5 else _CARD_PAYLOAD_PREFIX
-        )
-        encoded = data_line[len(marker):-len(_CARD_PAYLOAD_SUFFIX)]
+        # Slice by the marker that introduced this card, whatever its version width.
+        encoded = data_line[_CARD_MARKER.match(data_line).end():-len(_CARD_PAYLOAD_SUFFIX)]
         try:
-            serialized = base64.b64decode(encoded, validate=True).decode("utf-8")
+            serialized = base64.b64decode(encoded, validate=True).decode()
         except ValueError as exc:
             raise ValueError("CKR6 result card data is malformed") from exc
         if len(prefix.encode("utf-8")) + len(serialized.encode("utf-8")) > MAX_RESULT_COMMENT_BYTES:
@@ -1684,7 +1679,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
         if evidence_line.startswith(_CARD_PROJECTION_PREFIX) and evidence_line.endswith(_CARD_PAYLOAD_SUFFIX):
             encoded = evidence_line[len(_CARD_PROJECTION_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
             try:
-                projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+                projection = json.loads(base64.b64decode(encoded, validate=True).decode())
             except (ValueError, RecursionError) as exc:
                 raise ValueError("CKR6 card evidence is malformed") from exc
         if is_v9:
@@ -1705,7 +1700,7 @@ def parse_ckr6_result_comment(body: object) -> dict[str, object]:
                 if not 0 < len(encoded_ci) <= 11000:
                     raise ValueError("CKR6 technical CI data exceeds budget")
                 try:
-                    decoded = base64.b64decode(encoded_ci, validate=True).decode("utf-8")
+                    decoded = base64.b64decode(encoded_ci, validate=True).decode()
                     if len(decoded.encode("utf-8")) > 8192:
                         raise ValueError("CKR6 technical CI data exceeds budget")
                     technical_ci = json.loads(decoded)
