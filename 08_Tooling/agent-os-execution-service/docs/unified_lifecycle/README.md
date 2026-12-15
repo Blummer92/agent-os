@@ -147,6 +147,10 @@ Running the checker in CI needs a workflow change, which is an excluded surface 
   and a workflow), #4378 (live linked architecture explorer), #4376, #4377 and #4379 touch nearby
   code. #4380 was a Draft at capture and merged at 20:29Z. This package creates only new files and shares no path with them. PROPOSED edges name #4374's
   symbols; if it merges, run `--write` and reclassify those edges by hand.
+* The PR head merges `main` at `eb5dddd` (after #4380) so the CI base-versus-head test comparison sees every
+  base test. The checker on the merged tree reports 0 errors and 1 warning: the call site in node
+  `autonomy.service` moved from line 128 to 142. The package stays pinned to `32cf19bc`; links and `--git-pin`
+  still resolve there, and no claim depended on the changed code.
 * The call graph is static. Import aliases and `getattr(obj, "name")` with a literal are followed;
   computed names, `importlib`, `python -c` in workflows, files outside the declared production roots,
   directories named `fixtures`, and the owner-installed bindings file are invisible.

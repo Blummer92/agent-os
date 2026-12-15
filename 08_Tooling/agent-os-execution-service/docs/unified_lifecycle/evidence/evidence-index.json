@@ -397,22 +397,23 @@
   },
   {
    "artifact": "qa/qa-001-checker-real-tree.json",
-   "artifact_sha256": "4aed45ce0bfcb8683a3122cd4cc406b05e91805e7163549a55511c5b6c054b08",
+   "artifact_sha256": "2e8e5bebc9a42099fba1b29d0804187e69cb353370ebeaa8a973d720245a343e",
    "attempt_number": 1,
    "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
-   "execution_id": "local-217b878830d6ff5d",
+   "execution_id": "local-ebb99404c9741f94",
    "id": "EV-QA-001",
    "limitations": [
     "Local replay of static analysis, not a GitHub execution; CI on the PR head is the GitHub evidence.",
-    "Run on the baseline commit plus the uncommitted package files; the package adds no Python the checker inspects."
+    "Run on the merged tree; the package adds no Python the checker inspects.",
+    "Before the merge, on the bare baseline tree, the same run had 0 errors and 0 warnings."
    ],
    "producer": "local shell session (python 3.13, likec4 1.61.1)",
    "provenance": "LOCAL_REPLAY",
    "repository": "Blummer92/agent-os",
    "source_reference": "python -m scripts.agent_os_lifecycle_architecture.check --git-pin",
-   "summary": "Checker run on the working tree at the baseline commit with the hardened rules: 74 nodes, 70 edges, 61 symbols, 0 errors, 0 warnings, pinned lines re-read from the baseline commit.",
+   "summary": "Checker run with the hardened rules on the tree that is the PR head: the baseline commit merged with main at eb5dddd, plus the package. 74 nodes, 70 edges, 61 symbols, 0 errors, 1 warning (one call site moved from line 128 to 142 in #4380's change); pinned lines re-read from the baseline commit.",
    "task_id": "lifecycle-architecture-audit-20261215",
-   "timestamp": "2026-12-15T20:51:02Z",
+   "timestamp": "2026-12-15T21:05:37Z",
    "verification_status": "VERIFIED"
   },
   {
