@@ -1,0 +1,6 @@
+{
+ "command": "python -m scripts.agent_os_lifecycle_architecture.check --git-pin",
+ "exit_code": 0,
+ "output": "lifecycle-architecture: 74 nodes, 70 edges, 61 symbols, 0 error(s), 0 warning(s)",
+ "seconds": 11.5
+}
