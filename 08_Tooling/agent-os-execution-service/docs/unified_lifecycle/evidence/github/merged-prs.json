@@ -1,0 +1,59 @@
+{
+ "pulls": {
+  "4358": {
+   "base_ref": "test/ckr6-selected-notion-guidance-handoff",
+   "head_sha": "4938bb30c845f33139fff894a2edb4763b21cccf",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4358",
+   "merge_commit_sha": "d42d152183870873297237a48e504b8b87f1f4ca",
+   "merged": true,
+   "merged_at": "2026-12-15T14:38:06Z",
+   "number": 4358,
+   "state": "closed",
+   "title": "feat(ckr6): per-lesson lifecycle dispositions in the existing application review"
+  },
+  "4359": {
+   "base_ref": "fix/ckr6-application-dispositions-20261214",
+   "head_sha": "3a97e4ca32a367519f40576f7b919ae60500b9ff",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4359",
+   "merge_commit_sha": "929bee947f8ec6a6c74dc57a762f0de163a1df3c",
+   "merged": true,
+   "merged_at": "2026-12-15T14:38:17Z",
+   "number": 4359,
+   "state": "closed",
+   "title": "ci(ckr6): observe per-lesson lifecycle in the mutation gate workflow (read-only, non-blocking)"
+  },
+  "4360": {
+   "base_ref": "ci/ckr6-application-observation-20261214",
+   "head_sha": "90a26d54f6b8b233ef78209f0199f4bda5d370d1",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4360",
+   "merge_commit_sha": "dc09561268e48fe4fe549f78f0b1b2a122539266",
+   "merged": true,
+   "merged_at": "2026-12-15T14:38:34Z",
+   "number": 4360,
+   "state": "closed",
+   "title": "feat(ckr6): verify guidance at the provider receiving boundary (PROVIDER_RECEIVED) and join it to the application review"
+  },
+  "4369": {
+   "base_ref": "main",
+   "head_sha": "a7a0d9ae81f0867a1761e4dbebc6d01e931ad46e",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4369",
+   "merge_commit_sha": "77b6a2eec4c7a286623deb2edb32961828070e42",
+   "merged": true,
+   "merged_at": "2026-12-15T14:56:11Z",
+   "number": 4369,
+   "state": "closed",
+   "title": "fix(ckr6): land v10 selection timing on main after stacked merge"
+  },
+  "4372": {
+   "base_ref": "main",
+   "head_sha": "e098b018bf1860399f32abaa19c80774744d996b",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4372",
+   "merge_commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "merged": true,
+   "merged_at": "2026-12-15T17:41:55Z",
+   "number": 4372,
+   "state": "closed",
+   "title": "feat(ckr6): consolidate lifecycle, CI observation and provider receipts on main"
+  }
+ }
+}

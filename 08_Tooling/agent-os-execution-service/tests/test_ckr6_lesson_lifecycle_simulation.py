@@ -31,7 +31,7 @@ from test_ckr6_learning_lifecycle import staged
 from test_ckr6_lesson_delivery_dispatch import (  # noqa: F401  (fixtures and helpers reused, not copied)
     A, B, PR, _protected_coding_fixture, _recorded_delivery, launcher_factory, ready, stage, world,
 )
-from test_ckr6_trusted_host import _complete_no_match_observation, _learning_outcome, build, meta
+from test_ckr6_trusted_host import _complete_no_match_observation, _learning_outcome, build, meta, publishable
 
 RELATED = dict(ecosystem_hints=("python",), capability_keywords=("testing",))
 UNRELATED = dict(ecosystem_hints=("writing",), capability_keywords=("newsletter",))
@@ -63,17 +63,15 @@ def test_full_offline_lifecycle_from_no_lesson_to_later_launch_with_the_new_guid
     qa_dir = tmp_path / "qa"
     qa_dir.mkdir()
     service, sim, _ = build(qa_dir)
-    woken = []
     host = service.host(read_verified_learning_outcome=lambda _: _learning_outcome(),
-                        publish_learning_event=lambda key, read: woken.append(key) or "learning-publication-queued",
                         read_existing_lessons=lambda: ([], True))
     assert host.after_verified_qa(meta(), trusted_no_match=_complete_no_match_observation()) == \
-        "learning-publication-queued"
+        "learning-proposal-staged"
     (record,) = staged(service)
     assert record["decision"]["label"] == "new-lesson-candidate"
     assert record["knowledge_gap"]["selection_basis"] == "no-relevant-signal"
     assert record["publication_authorized"] is False and record["activation_authorized"] is False
-    assert len(woken) == 1 and sim.posts == 0
+    assert len(publishable(service)) == 1 and sim.posts == 0
 
     # 3. SIMULATION ONLY: publication through the reviewed writer, then the owner activates the lesson.
     row = simulated_published_row(record)

@@ -35,8 +35,8 @@ AUDIT_EVENTS = frozenset({
     "failed-attempt-record-verified", "repository-r07-boundary-admitted", "advisory-guidance-composed",
     "receipt-issued", "receipt-consumed", "model-call-started", "model-call-completed", "model-call-failed",
     "model-stream-started", "model-stream-completed", "model-stream-cancelled",
-    "model-stream-failed-after-partial", "session-opened", "child-session-opened", "launch-started",
-    "launch-failed", "boundary-stopped", "provider-guidance-received", "provider-guidance-unverified",
+    "model-stream-failed-after-partial", "session-opened", "child-session-opened",
+    "boundary-stopped", "provider-guidance-received", "provider-guidance-unverified",
 })
 _SAFE_INT_FIELDS = frozenset({"comment_id", "request_comment_id", "lesson_count", "chunks_delivered",
                               "turns", "depth", "seq"})

@@ -108,7 +108,8 @@ existing required check.
    completion, never back into coding:
    - `coding-output-unpublished`: no new head yet.
    - `coding-output-unattributed`: GitHub's compare from the claim head to the
-     published head is not exactly the worker's verified files or result SHA.
+     published head is not exactly the worker's recorded files and content (or,
+     without that host check, the result SHA).
    - `qa-pending`: no authenticated independent QA v2 record for that exact
      head yet.
    - The verdict is staged once through `after_verified_qa`. Then:
@@ -229,8 +230,9 @@ document nor a green local mutation gate authorizes those operations.
      records with an explicit `verdict` and the
      `agent-os/engineering-independent-qa-v1` check run from a dedicated QA
      App (its own #4267 PR), plus QA key custody;
-   - `/opt` bindings exporting `load_autonomous_continuation`, with the
-     provider and Git publisher;
+   - `/opt` bindings exporting `load_autonomous_continuation` and
+     `load_result_publication` (`ckr6-autonomy-units/README.md`), plus the
+     publication grant issuer and a separate publish token;
    - a persistent Scheduler store and witness;
    - the credential split;
    - landing #4299.
