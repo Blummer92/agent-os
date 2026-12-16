@@ -82,6 +82,7 @@ class Store:
             head_sha=event_head, task_approval_id="original-intake:1",
             issue_digest=("b" if self.changed else "a") * 64,
             changed_paths=("code.py",),
+            criteria=(SimpleNamespace(text="Keep the scheduler lease check."),),
             approval=ScopedTaskApproval(
                 decision_id="original-intake:1", task_id="task-1", repository=repository,
                 issue_number=ISSUE, issue_digest="a" * 64, pr_number=pr_number,
@@ -189,6 +190,18 @@ def test_direct_evaluator_reuses_existing_engine_without_comment(env):
     assert p["status"] == "not-needed"
     assert p["head_sha"] == A and p["issue_digest"] == "a" * 64
     assert not p["result"]["merge_authorized"]
+
+
+@pytest.mark.parametrize("claim", [
+    "merge_authorized", "github_writes_authorized", "closure_authorized",
+    "execution_authorized", "side_effects_performed"])
+@pytest.mark.parametrize("value", [True, None], ids=["granted", "unstated"])
+def test_a_result_that_claims_or_omits_authority_is_never_sealed(env, monkeypatch, claim, value):
+    _, store, transport = env
+    monkeypatch.setattr(producer.bridge, "execute_envelope",
+                        lambda *a, **kw: {**valid_result(), claim: value})
+    with pytest.raises(producer.DirectCkr6Blocked, match="evaluation-incomplete"):
+        make_receipt(store, transport)
 
 
 def test_forged_receipt_mac_refused(env):

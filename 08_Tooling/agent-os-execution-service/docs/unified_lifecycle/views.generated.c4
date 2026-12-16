@@ -6,14 +6,14 @@ views {
   view production_architecture {
     title '1. Static call graph of main (what calls what, not what runs)'
     description 'Only VERIFIED_STATIC and VERIFIED_RUNTIME edges. A node tagged test_only has a static edge but no production caller. A static edge is not a deployment; see view 5.'
-    include owner, github.issue, github.comments, github.bridgeWf, github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.preflight, ckr6.retrieve, ckr6.plan, ckr6.select, ckr6.rows, ckr6.delivery, ckr6.verifyDelivery, ckr6.admits, ckr6.notion, admission.prewrite, admission.receipt, admission.claimBound, scheduler.dispatchPr, scheduler.carriage, scheduler.guided, scheduler.verifyLaunch, scheduler.record, scheduler.executor, scheduler.claim, scheduler.adapter, host.protectedHost, host.claudeHost, host.claudeCli, gateway.canary, gateway.trustedHost, gateway.rpc, gateway.invoke, gateway.receipt, publication.publisher, publication.atomic, autonomy.service, autonomy.completion, autonomy.latestRun, autonomy.verifyHead, autonomy.jobs, autonomy.repair, learning.afterQa, learning.afterTask, learning.capture, learning.review, learning.consume, learning.enroll, learning.publishNovel, writer.evaluate, writer.verify, writer.preview, writer.build, writer.qa
+    include owner, github.issue, github.comments, github.bridgeWf, github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.preflight, ckr6.retrieve, ckr6.plan, ckr6.select, ckr6.rows, ckr6.delivery, ckr6.verifyDelivery, ckr6.admits, ckr6.notion, admission.prewrite, admission.receipt, admission.claimBound, scheduler.dispatchPr, scheduler.dispatchHead, scheduler.carriage, scheduler.guided, scheduler.verifyLaunch, scheduler.record, scheduler.executor, scheduler.claim, scheduler.adapter, host.protectedHost, host.claudeHost, host.claudeCli, gateway.canary, gateway.trustedHost, gateway.rpc, gateway.invoke, gateway.receipt, publication.publisher, publication.verifiedHead, publication.atomic, autonomy.service, autonomy.completion, autonomy.connection, autonomy.latestRun, autonomy.verifyHead, autonomy.jobs, autonomy.repair, learning.afterQa, learning.afterTask, learning.capture, learning.review, learning.consume, learning.enroll, learning.publishNovel, writer.evaluate, writer.verify, writer.preview, writer.build, writer.qa
     exclude * -> * where kind is missing or kind is proposed or kind is test_only or kind is unverified
     autoLayout LeftRight
   }
   view gap_analysis {
     title '6. Before and after: what is missing, proposed, test-only or unverified'
     description 'MISSING edges have an owner and a next action. PROPOSED edges exist only in open Drafts. Nothing here is implemented on main.'
-    include github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.verifyDelivery, ckr6.notion, admission.prewrite, scheduler.dispatchPr, scheduler.dispatchHead, scheduler.guided, scheduler.verifyLaunch, host.protectedHost, host.bindings, host.claudeHost, gateway.trustedHost, gateway.invoke, gateway.provider, publication.publisher, publication.atomic, autonomy.ciSource, autonomy.onCi, autonomy.repair, learning.capture, learning.consume, learning.publishNovel, writer.evaluate, writer.hostAuthoring
+    include github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.verifyDelivery, ckr6.notion, admission.prewrite, scheduler.dispatchPr, scheduler.dispatchHead, scheduler.verifyLaunch, host.protectedHost, host.bindings, gateway.trustedHost, gateway.invoke, gateway.provider, publication.publisher, publication.atomic, autonomy.connection, autonomy.ciSource, autonomy.onCi, autonomy.repair, learning.capture, learning.consume, learning.publishNovel, writer.evaluate, writer.hostAuthoring
     exclude * -> * where kind is verified_static or kind is verified_runtime
     autoLayout LeftRight
   }
@@ -45,9 +45,9 @@ views {
     scheduler.guided -> scheduler.record '[E027 VERIFIED_STATIC] record LAUNCH_BOUND under the held claim'
     scheduler.dispatchPr -> scheduler.executor '[E028 VERIFIED_STATIC] Executor.execute(task) under the durable claim'
     scheduler.executor -> scheduler.claim '[E029 VERIFIED_STATIC] try_claim_execution (single winner)'
-    scheduler.guided -> host.claudeHost '[E030 TEST_ONLY] guided_launcher injected by host bindings (instantiated only in tests)'
+    scheduler.guided -> host.claudeHost '[E030 VERIFIED_STATIC] guided_launcher from trusted_scheduler_ports (wired by AssignmentConnection)'
     host.claudeHost -> host.claudeCli '[E031 VERIFIED_STATIC] run_bounded_posix_process spawns the Claude CLI'
-    scheduler.dispatchPr -> publication.publisher '[E044 MISSING] completed claim -> publish_scoped_result (no production caller)'
+    scheduler.dispatchPr -> publication.publisher '[E044 MISSING] owner-comment claim -> publish_scoped_result (no production caller)'
     publication.publisher -> publication.atomic '[E045 VERIFIED_STATIC] prepare/execute atomic commit (updateRefs CAS)'
     publication.atomic -> github.pr '[E046 UNVERIFIED] commits to the existing PR branch; PR creation is outside this publisher'
   }
@@ -64,7 +64,7 @@ views {
     autonomy.onCi -> autonomy.repair '[E053 PROPOSED] lesson-first failed-repair re-entry (open Draft #4374)'
     autonomy.repair -> ckr6.retrieve '[E054 VERIFIED_STATIC] repair retry re-runs lesson retrieval'
     autonomy.onCi -> scheduler.dispatchHead '[E055 PROPOSED] bounded repair re-dispatch (REPAIR is refused on main)'
-    scheduler.dispatchHead -> publication.publisher '[E056 MISSING] exact-head claim (9 keys) cannot feed the publisher (8 keys); no production caller'
+    autonomy.connection -> publication.verifiedHead '[E056 VERIFIED_STATIC] publish-result: settled output to the PR branch, at most once'
   }
   dynamic view lesson_writing_lifecycle {
     variant sequence

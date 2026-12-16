@@ -88,6 +88,32 @@ model {
     description 'consume_protected_event, publish_staged_reviewed_create, qa_draft.'
   }
 
+  // Added by the production connections. Links are pinned to the commit that added them.
+  binding = trust 'Owner-installed bindings' {
+    #owner_installed
+    description 'ckr6_host_bindings.py. Not installed on any observed host.'
+    link https://github.com/Blummer92/agent-os/blob/477079f2c2bbac8a3d3a7e8e5c47126275eaca84/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L337 'loaded by autonomous_cli'
+  }
+  connection = step 'AssignmentConnection' {
+    #source_wired
+    description 'One assignment: claim, checkout, worker, receipts, completion and publication. No loop, retry or approval.'
+    link https://github.com/Blummer92/agent-os/blob/477079f2c2bbac8a3d3a7e8e5c47126275eaca84/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L73 'install'
+  }
+  publishResult = step 'publish-result' {
+    #source_wired
+    description 'Separate process and credential. One commit on the claim head; GitHub compares the grant ref atomically.'
+    link https://github.com/Blummer92/agent-os/blob/477079f2c2bbac8a3d3a7e8e5c47126275eaca84/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L112 'publish_verified_head_result'
+  }
+  resultGrant = trust 'Result publication grant' {
+    #owner_installed
+    description 'Exact record plus a Git ref. Separate from coding admission and from the Notion grant.'
+  }
+  qaSweep = step 'qa-sweep' {
+    #source_wired
+    description 'Finds the pinned QA run for the exact head and seals it with attest_independent_qa.'
+    link https://github.com/Blummer92/agent-os/blob/477079f2c2bbac8a3d3a7e8e5c47126275eaca84/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L296 'qa-sweep'
+  }
+
   approve -> autonomy 'authorizes coding'
   autonomy -> dispatch 'verified head'
   actions -> dispatch 'admitted comment'
@@ -98,6 +124,15 @@ model {
   journal -> publisher 'publisher scans'
   grant -> publisher 'authorizes publication'
   publisher -> writer 'one create'
+
+  binding -> connection 'constructs'
+  autonomy -> connection 'verified head'
+  connection -> dispatch 'launch under the original claim'
+  connection -> completion 'installs'
+  connection -> publishResult 'recorded files'
+  resultGrant -> publishResult 'authorizes the branch update'
+  publishResult -> autonomy 'new head'
+  qaSweep -> qa 'signs'
 
   oldRegister -[duplicate]-> dispatch 'second admission copy'
   oldGate -[duplicate]-> dispatch 'second launch admission'
@@ -113,10 +148,18 @@ views {
   view before {
     title 'Before: the kept path plus the overlapping copies (red)'
     include *
+    exclude binding, connection, publishResult, resultGrant, qaSweep
     autoLayout TopBottom
   }
   view after {
     title 'After: one path, with coding admission and publication permission separate'
+    include *
+    exclude oldRegister, oldGate, oldHandoff, oldWake, oldConsumer
+    exclude binding, connection, publishResult, resultGrant, qaSweep
+    autoLayout TopBottom
+  }
+  view connected {
+    title 'Connected: coding output, QA and completion now have callers (default off)'
     include *
     exclude oldRegister, oldGate, oldHandoff, oldWake, oldConsumer
     autoLayout TopBottom

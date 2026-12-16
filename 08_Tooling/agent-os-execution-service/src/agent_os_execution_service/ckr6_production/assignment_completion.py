@@ -98,14 +98,17 @@ class AssignmentCompletion:
     def __init__(self, *, scheduler_repository: Any, scheduler_claim: dict,
                  task_metadata: Any, trusted_coder_host: Any,
                  read_verified_qa: Callable[[str], Any], transport: Any,
-                 audit_log: Any) -> None:
+                 audit_log: Any,
+                 verify_published_output: Callable[[str], bool] | None = None) -> None:
         from .host import TrustedTaskMetadata
 
         if (type(scheduler_claim) is not dict or set(scheduler_claim) != _CLAIM_KEYS
                 or type(task_metadata) is not TrustedTaskMetadata
                 or not callable(read_verified_qa)
                 or not callable(getattr(trusted_coder_host, "after_verified_qa", None))
-                or not callable(getattr(audit_log, "write", None))):
+                or not callable(getattr(audit_log, "write", None))
+                or (verify_published_output is not None
+                    and not callable(verify_published_output))):
             raise ValueError("ckr6-completion-bindings-invalid")
         task_metadata.validate()
         if (task_metadata.task_id != scheduler_claim["task_id"]
@@ -122,6 +125,7 @@ class AssignmentCompletion:
         self._read_qa = read_verified_qa
         self._transport = transport
         self._audit = audit_log
+        self._verify_published_output = verify_published_output
 
     # ------------------------------------------------------------------ shared
     def _owns(self, assignment: Any) -> bool:
@@ -152,12 +156,19 @@ class AssignmentCompletion:
         base = result.get("coding_worker_base_sha")
         result_sha = result.get("coding_worker_result_sha")
         start = self._claim["head_sha"]
-        # File-name equality does not prove that the worker produced the
-        # published commit. Optional result SHA means unattributed, not pass.
         if (type(files) is not list or not files
                 or any(type(value) is not str or _SHA.fullmatch(value) is None
-                       for value in (base, result_sha, published_head, start))
-                or result_sha != published_head or published_head == start):
+                       for value in (base, published_head, start))
+                or published_head == start):
+            return False
+        # File-name equality does not prove that the worker produced the
+        # published commit. A worker without Git access cannot know the commit,
+        # so an installed host check decides by recorded content instead of any
+        # SHA the worker reports. Without one, a missing SHA is unattributed.
+        if self._verify_published_output is not None:
+            if self._verify_published_output(published_head) is not True:
+                return False
+        elif result_sha != published_head:
             return False
         lineage = self._transport.read_base_comparison(base, start)
         if lineage.get("status") not in ("ahead", "identical"):

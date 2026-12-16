@@ -304,6 +304,10 @@ class World(SimpleNamespace):
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    return make_world(tmp_path, monkeypatch)
+
+
+def make_world(tmp_path, monkeypatch):
     # The protected producer's new relevance obligation must have an honest,
     # complete canonical read in this fake-GitHub acceptance environment.
     # An unavailable real reader remains a blocked outcome in production.
@@ -706,6 +710,20 @@ def test_status_from_another_writer_does_not_count(world):
                              "description": "ckr6 receipt sha256:" + "0" * 64,
                              "creator": {"login": "mallory"}}]
     assert world.host.read_status(A, _CONTEXT, "success", "0" * 64) is False
+
+
+def test_a_verified_head_is_refused_once_its_status_belongs_to_another_writer(world):
+    from agent_os_execution_service.ckr6_production.autonomous_aggregate import AggregateBlocked
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.host.verify_coding_head(PR, A)[0].head_sha == A
+    for status in world.gh.statuses[A]:
+        status["creator"] = {"login": "mallory"}
+    with pytest.raises(AggregateBlocked, match="success-unconfirmed"):
+        world.host.verify_coding_head(PR, A)
 
 
 # ------------------------------------------------------- crash / restart
