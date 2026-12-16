@@ -576,9 +576,9 @@ def scheduler_claim_guard(
 def require_completed_coding_task(repository: Any, scheduler_claim: dict) -> Any:
     """Return the original settled Scheduler coding task, or None.
 
-    Route-neutral: shared by the Actions QA recovery and the autonomous
-    completion path. A COMPLETED task proves only that coding settled; it is
-    never QA, validation, merge or closure evidence. Never re-dispatches.
+    Used by assignment completion, whichever route did the coding. A COMPLETED
+    task proves only that coding settled; it is never QA, validation, merge or
+    closure evidence. Never re-dispatches.
     """
     from .coding_worker_contract import CodingWorkerOperation
     from workflow_scheduler.models import TaskMode, TaskStatus

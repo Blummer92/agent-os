@@ -147,7 +147,7 @@ def test_passed_qa_cannot_claim_merge_handoff_without_staged_learning(ctx, learn
 
 @pytest.mark.parametrize("learning", [
     "learning-outcome-recorded", "learning-event-already-staged",
-    "learning-proposal-staged", "learning-publication-queued",
+    "learning-proposal-staged",
 ])
 def test_verified_staged_lesson_decision_allows_governed_merge_handoff(ctx, learning):
     ctx.learning = learning
@@ -291,14 +291,24 @@ def test_terminal_never_retires_before_every_obligation(ctx, setup, state):
 
 
 @pytest.mark.parametrize("learning", [
-    "learning-publication-verified", "learning-publication-blocked",
-    "learning-existing-lesson-verified", "learning-publication-queued",
-    "learning-publication-unconfirmed", "learning-event-already-staged",
+    "learning-proposal-staged", "learning-outcome-recorded", "learning-event-already-staged",
 ])
-def test_publisher_dispatch_outcome_never_blocks_terminal(ctx, learning):
+def test_recorded_learning_retires_the_assignment_whatever_the_publisher_does(ctx, learning):
     ctx.learning = learning
     step = ctx.completion.terminal(ASSIGNMENT, _merged())
     assert step.state == "terminal-completed" and step.terminal["learning_status"] == learning
+
+
+@pytest.mark.parametrize("learning", [
+    "learning-publication-verified", "learning-publication-blocked",
+    "learning-existing-lesson-verified", "learning-publication-queued",
+    "learning-publication-unconfirmed",
+])
+def test_a_publisher_outcome_is_never_evidence_that_learning_was_recorded(ctx, learning):
+    ctx.learning = learning
+    assert ctx.completion.after_coding(ASSIGNMENT, _proof()).state == "learning-pending"
+    assert ctx.completion.terminal(ASSIGNMENT, _merged()).state == "learning-pending"
+    assert ctx.audit == []
 
 
 @pytest.mark.parametrize("learning", [

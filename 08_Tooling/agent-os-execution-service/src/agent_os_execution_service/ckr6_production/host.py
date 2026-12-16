@@ -472,12 +472,7 @@ class TrustedCoderHost:
         try:
             session = self.start_task(metadata)
             self._require_preflight(session)
-            try:
-                return work(self, session)
-            finally:
-                # Task failure is a wake, not evidence. Only the protected
-                # outcome reader can supply a finding; never pass work output.
-                self._record_learning(session.metadata)
+            return work(self, session)
         finally:
             self._queue_metrics()
 
@@ -506,7 +501,7 @@ class TrustedCoderHost:
         if trusted_no_match is not None:
             no_match = trusted_no_match
         # OFF may change during the independently authenticated evidence read.
-        # Recheck before staging and before any protected publisher wake.
+        # Recheck before staging.
         status = intake.after_task(
             metadata, trusted_no_match=no_match, trusted_head_proof=trusted_head_proof,
             learning_enabled=lambda: self._service.mode.current() is not Ckr6Mode.OFF,
