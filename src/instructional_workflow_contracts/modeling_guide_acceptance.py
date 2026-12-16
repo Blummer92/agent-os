@@ -102,13 +102,6 @@ class ModelingGuideAcceptance:
     evidence: Mapping[str, str] = field(default_factory=dict)
 
 
-def _snip(match: re.Match[str] | None) -> str:
-    if match is None:
-        return ""
-    text = match.group(0)
-    return text[:120]
-
-
 def _check_artifact_present(text: str) -> tuple[bool, str, str]:
     if not text or not text.strip():
         return False, "artifact-missing", ""
@@ -128,7 +121,7 @@ def _check_moment_structure(text: str) -> tuple[bool, str, str]:
     says_count = len(hits["teacher says"])
     if says_count < _MIN_MOMENTS:
         return False, "moment-structure-single-moment", ""
-    return True, "", _snip(hits["teacher says"][0])
+    return True, "", hits["teacher says"][0].group(0)[:120]
 
 
 def _check_worked_example_construction(text: str) -> tuple[bool, str, str]:

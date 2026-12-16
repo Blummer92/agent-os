@@ -13,29 +13,22 @@ from instructional_workflow_contracts.material_requirement import (
     validate_material_requirement,
 )
 
-
-def _ref(stable_id: str, owner: str) -> dict[str, object]:
-    return {"stable_id": stable_id, "owner": owner, "contract_version": "curriculum-workflow-handoff-v1", "record_revision": 1, "fingerprint": "a" * 64}
+from tests.fixtures.instructional_workflow_contracts import material_requirement_with_local_handoff
 
 
 def _requirement() -> dict[str, object]:
-    value: dict[str, object] = {
-        "identity": {"contract_version": "curriculum-material-requirement-v1", "requirement_id": "requirement-1", "record_revision": 1, "course_ref": "course-1", "unit_ref": "unit-1", "lesson_ref": "lesson-1", "created_at": "2026-09-06T00:00:00Z", "created_by": "instructional-materials-coach", "source_fingerprint": "0" * 64},
-        "artifact": {"artifact_type": "worksheet", "subject_metadata": "neutral"},
-        "instructional": {"purpose": "Guided practice", "audience": "students", "required_sections": ["directions"]},
-        "handoff_reference": {"handoff_id": "handoff-1", "contract_version": "curriculum-workflow-handoff-v1", "record_revision": 1, "fingerprint": "b" * 64},
-        "learning_evidence": {"learning_objective_ref": _ref("objective-1", "unit-alignment-agent"), "success_criteria_ref": _ref("criteria-1", "unit-alignment-agent"), "evidence_target_ref": _ref("evidence-1", "unit-alignment-agent"), "alignment_owner": "unit-alignment-agent"},
-        "modeling": {"modeling_readiness_ref": _ref("modeling-1", "teacher-modeling-coach"), "materials_extract_ref": _ref("extract-1", "teacher-modeling-coach"), "modeling_owner": "teacher-modeling-coach"},
-        "requirements": {"vocabulary_references": [_ref("vocab-1", "unit-alignment-agent")], "accessibility_requirements": ["plain-language"], "content_requirements": ["cite-sources"], "classroom_use_requirements": ["teacher-review"]},
-        "assets": [],
-        "templates": [{"template_id": "template-1", "stable_ref": "template-ref-1", "access_state": "verified", "permission_state": "cleared-internal"}],
-        "destination": {"destination_id": "destination-1", "destination_class": "approved-google-drive-folder", "verification_state": "verified", "exact_reference": "folder-evidence"},
-        "ai_review": {"ai_assisted_generation_permitted": True, "human_review_owner": "instructional-materials-coach", "accessibility_review_required": True, "nondiscrimination_review_required": True},
-        "provenance": {"citation_expectations": "Cite sources", "provenance_state": "confirmed", "copyright_state": "permission-documented", "license_state": "licensed", "asset_permission_state": "permission-documented"},
-        "prohibited_data": {"student_identifying_data": False, "protected_attributes": False, "raw_student_work": False, "permanent_learner_profile": False},
-        "completeness": {"state": "ready-for-planning", "blockers": [], "reason_codes": []},
-        "authority": {"execution_authorized": False, "external_write_authorized": False, "production_authorized": False, "publication_authorized": False, "side_effects_performed": False},
-    }
+    value = material_requirement_with_local_handoff()
+    value["identity"]["created_at"] = "2026-09-06T00:00:00Z"  # type: ignore[index]
+    value["instructional"].update(purpose="Guided practice", required_sections=["directions"])  # type: ignore[attr-defined]
+    value["requirements"].update(  # type: ignore[attr-defined]
+        accessibility_requirements=["plain-language"],
+        content_requirements=["cite-sources"],
+        classroom_use_requirements=["teacher-review"],
+    )
+    value["requirements"]["vocabulary_references"][0]["stable_id"] = "vocab-1"  # type: ignore[index]
+    value["assets"] = []
+    value["destination"]["exact_reference"] = "folder-evidence"  # type: ignore[index]
+    value["provenance"]["citation_expectations"] = "Cite sources"  # type: ignore[index]
     value["identity"]["source_fingerprint"] = material_requirement_source_fingerprint(value)  # type: ignore[index]
     return value
 
