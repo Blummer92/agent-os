@@ -293,3 +293,75 @@ def test_producer_never_answering_leaves_a_clean_unselected_report(tmp_path):
                                    spawner=canary.plain_worker_spawner)
     assert report["task_start"] != "result-consumed" and report["selected"] == [] and report["worker"] is None
     assert provider.prompts == [] and report["provider_received"] is False
+
+
+# ------------------------------------------------------------------ failure reports, not crashes
+def _fake_canary(monkeypatch, *, spawn=None, selection=()):
+    import types
+    from agent_os_execution_service.ckr_guidance_delivery import DeliveryRefused
+    observation = types.SimpleNamespace(
+        reason="result-consumed", request_comment_id=7,
+        result={"status": "sufficient", "selected_lesson_ids": [], "selected_lessons": []})
+    host = types.SimpleNamespace(
+        start_task=lambda metadata: types.SimpleNamespace(observation=observation),
+        spawn_worker=spawn or (lambda *a, **k: (_ for _ in ()).throw(AssertionError("no spawn"))))
+    service = types.SimpleNamespace(host=lambda **kwargs: host)
+    if isinstance(selection, Exception):
+        monkeypatch.setattr(canary, "selection_from_verified_result",
+                            lambda result: (_ for _ in ()).throw(selection))
+    else:
+        monkeypatch.setattr(canary, "selection_from_verified_result", lambda result: selection)
+    monkeypatch.setattr(canary, "_audit_records", lambda service: [])
+    return service
+
+
+def test_incoherent_selection_reports_refusal_without_spawning(monkeypatch):
+    from agent_os_execution_service.ckr_guidance_delivery import DeliveryRefused
+    service = _fake_canary(monkeypatch, selection=DeliveryRefused("selection-incoherent-with-result"))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["review"] == {"reason": "selection-incoherent-with-result"}
+    assert report["worker"] is None and report["provider_received"] is False
+
+
+def test_worker_refusal_reports_reason_without_crashing(monkeypatch):
+    from agent_os_execution_service.ckr6_production.host import WorkerRefused
+    def refuse(*a, **k):
+        raise WorkerRefused("ckr6-not-enforcing")
+    service = _fake_canary(monkeypatch, spawn=refuse)
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"] == {"returncode": None, "reason": "ckr6-not-enforcing"}
+    assert report["provider_received"] is False
+
+
+def test_worker_timeout_kills_worker_and_reports(monkeypatch):
+    import subprocess
+    class Proc:
+        returncode = None
+        killed = False
+        def communicate(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("worker", timeout)
+            self.returncode = -9
+            return "", "secret-stderr-text"
+        def kill(self):
+            self.killed = True
+    proc = Proc()
+    service = _fake_canary(monkeypatch, spawn=lambda *a, **k: (proc, None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"], timeout=0.01)
+    assert proc.killed is True
+    assert report["worker"]["reason"] == "worker-timeout"
+    assert report["worker"]["stderr_bytes"] == len("secret-stderr-text")
+    assert "secret-stderr-text" not in json.dumps(report)
+    assert report["provider_received"] is False
+
+
+def test_non_object_worker_output_reports_reason_and_stderr_digest(monkeypatch):
+    class Proc:
+        returncode = 0
+        def communicate(self, timeout=None):
+            return "[]", "boom"
+    service = _fake_canary(monkeypatch, spawn=lambda *a, **k: (Proc(), None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"]["reason"] == "worker-output-not-object"
+    assert report["worker"]["stderr_sha256"] == hashlib.sha256(b"boom").hexdigest()
+    assert "boom" not in json.dumps(report)
