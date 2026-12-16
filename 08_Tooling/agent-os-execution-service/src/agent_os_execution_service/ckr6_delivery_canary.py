@@ -25,6 +25,8 @@ import argparse
 import json
 import os
 import shutil
+import hashlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -130,12 +132,24 @@ def _result_comment_id(service, issue: int, request_comment_id: int, result_sha2
     return found[0] if len(found) == 1 else None
 
 
+_REASON_CODE = re.compile(r"[a-z][a-z0-9-]{0,63}")
+
+
+def _bounded_reason(value: Any) -> str:
+    """A worker-supplied reason only if it is a finite lowercase code."""
+    return value if type(value) is str and _REASON_CODE.fullmatch(value) else "worker-reason-invalid"
+
+
 def _stderr_evidence(err: Any) -> dict[str, Any]:
-    """Text-free worker stderr evidence: size and digest only, never the text."""
-    raw = err.encode("utf-8", "replace") if type(err) is str else (err or b"")
+    """Text-free worker stderr evidence: size and digest only, never the text.
+
+    The digest is over the original bytes exactly; lossy UTF-8 decoding
+    would hash different bytes than the worker actually wrote.
+    """
+    raw = err.encode("utf-8") if type(err) is str else (err or b"")
     if not raw:
         return {}
-    return {"stderr_bytes": len(raw), "stderr_sha256": sha256_text(raw.decode("utf-8", "replace"))}
+    return {"stderr_bytes": len(raw), "stderr_sha256": hashlib.sha256(raw).hexdigest()}
 
 
 def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, worker_argv: Sequence[str], *,
@@ -166,7 +180,7 @@ def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, 
     try:
         proc, _server = host.spawn_worker(metadata.task_id, list(worker_argv), prompt_binding=prompt_binding)
     except (TaskNotStarted, WorkerRefused) as exc:
-        report["worker"] = {"returncode": None, "reason": str(exc)}
+        report["worker"] = {"returncode": None, "reason": _bounded_reason(str(exc))}
         return report
     try:
         out, err = proc.communicate(timeout=timeout)
@@ -181,7 +195,13 @@ def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, 
     except (TypeError, ValueError):
         parsed = None
     if type(parsed) is dict:
-        report["worker"] = {"returncode": proc.returncode, **parsed}
+        # Allowlist only: arbitrary worker stdout fields (e.g. model text
+        # under a custom key) must never enter the text-free report.
+        report["worker"] = {
+            "returncode": proc.returncode,
+            "admitted": parsed.get("admitted") is True,
+            "reason": _bounded_reason(parsed.get("reason")),
+        }
     else:
         report["worker"] = {"returncode": proc.returncode, "reason": "worker-output-not-object"}
     report["worker"].update(_stderr_evidence(err))

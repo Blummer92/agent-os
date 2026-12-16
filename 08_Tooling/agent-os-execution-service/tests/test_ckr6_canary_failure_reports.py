@@ -131,3 +131,33 @@ def test_non_sufficient_result_dispatches_no_worker(monkeypatch, status):
     assert report["worker"] is None
     assert report["selected"] == []
     assert report["provider_received"] is False
+
+
+def test_arbitrary_worker_fields_never_enter_report(monkeypatch):
+    """QA probe: synthetic model_output in worker JSON was serialized."""
+    proc = FakeProc(out='{"admitted": true, "reason": "admitted", '
+                        '"model_output": "SECRET-MODEL-TEXT", "extra": [1, 2]}')
+    service = fake_service(monkeypatch, spawn=lambda *a, **k: (proc, None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"]["admitted"] is True
+    assert report["worker"]["reason"] == "admitted"
+    assert "model_output" not in report["worker"]
+    assert "extra" not in report["worker"]
+    assert "SECRET-MODEL-TEXT" not in json.dumps(report)
+
+
+def test_unbounded_worker_reason_is_replaced_not_copied(monkeypatch):
+    proc = FakeProc(out='{"admitted": false, "reason": "SECRET MARKER TEXT!"}')
+    service = fake_service(monkeypatch, spawn=lambda *a, **k: (proc, None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"]["reason"] == "worker-reason-invalid"
+    assert "SECRET" not in json.dumps(report)
+
+
+def test_stderr_digest_is_over_original_non_utf8_bytes(monkeypatch):
+    raw = b"\xff\xfe\x80binary-stderr"
+    proc = FakeProc(out='{"admitted": false, "reason": "denied"}', err=raw)
+    service = fake_service(monkeypatch, spawn=lambda *a, **k: (proc, None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"]["stderr_bytes"] == len(raw)
+    assert report["worker"]["stderr_sha256"] == hashlib.sha256(raw).hexdigest()
