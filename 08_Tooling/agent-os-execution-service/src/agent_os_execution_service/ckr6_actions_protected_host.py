@@ -115,15 +115,20 @@ def _read_bounded_json(path: str) -> object:
 
 
 def _load_protected_host() -> Any:
+    """The owner-installed CKR6 host bindings."""
+    return load_owner_installed_module(_HOST_BINDINGS_FILE)
+
+
+def load_owner_installed_module(path: Path) -> Any:
     """Load a fixed, private owner-installed module outside any checkout.
 
     This is a deployment seam, never an automatic fallback to a PR package.
-    No protected runner or provider currently ships with this PR.
+    No protected runner or provider currently ships with this repository.
     """
-    root = _HOST_BINDINGS_FILE.parent
+    root = path.parent
     try:
         parent = os.lstat(root)
-        file = os.lstat(_HOST_BINDINGS_FILE)
+        file = os.lstat(path)
     except OSError:
         raise ProtectedHostBlocked("ckr6-host-installation-missing") from None
     if (not stat.S_ISDIR(parent.st_mode)
@@ -133,7 +138,7 @@ def _load_protected_host() -> Any:
             or stat.S_IMODE(parent.st_mode) & 0o022
             or stat.S_IMODE(file.st_mode) & 0o022):
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
-    spec = importlib.util.spec_from_file_location("agent_os_protected_ckr6_bindings", _HOST_BINDINGS_FILE)
+    spec = importlib.util.spec_from_file_location("agent_os_protected_ckr6_bindings", path)
     if spec is None or spec.loader is None:
         raise ProtectedHostBlocked("ckr6-host-installation-invalid")
     module = importlib.util.module_from_spec(spec)

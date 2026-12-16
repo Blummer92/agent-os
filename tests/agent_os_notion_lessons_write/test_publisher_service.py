@@ -265,3 +265,55 @@ def test_report_writes_exactly_one_line(status, code):
     assert service.report(status, out) == code
     assert out.getvalue() == json.dumps({"component": "learning-publisher", "state": status},
                                         sort_keys=True) + "\n"
+
+
+
+# ------------------------------------------------- owner-installed providers
+def _install(monkeypatch, tmp_path, body, *, mode=0o600):
+    folder = tmp_path / "owner"
+    folder.mkdir(mode=0o755, exist_ok=True)
+    path = folder / "learning_publisher_bindings.py"
+    path.write_text(body)
+    path.chmod(mode)
+    monkeypatch.setattr(service, "PROVIDERS_FILE", path)
+    seen = []
+    monkeypatch.setattr(runtime, "run_protected_publisher",
+                        lambda **ports: seen.append(ports) or "learning-publication-blocked")
+    return seen
+
+
+_PROVIDERS = """
+def load_publication_ports():
+    return dict.fromkeys((
+        "policy_is_current", "novel_policy_is_current", "novel_grant_is_current",
+        "read_novel_qualification"), print)
+"""
+
+
+def test_the_installed_providers_reach_the_publisher_only_when_switched_on(monkeypatch, tmp_path):
+    seen = _install(monkeypatch, tmp_path, _PROVIDERS)
+    monkeypatch.setenv(SWITCHES[0], "true")
+    service.main([])
+    assert seen.pop() == {name: print for name in _current()}
+    for value in ("false", "", "TRUE", "1"):
+        monkeypatch.setenv(SWITCHES[0], value)
+        service.main([])
+        assert seen.pop() == {"policy_is_current": None}
+    monkeypatch.delenv(SWITCHES[0])
+    service.main([])
+    assert seen.pop() == {"policy_is_current": None}
+
+
+@pytest.mark.parametrize("body, mode", [
+    (_PROVIDERS, 0o620),
+    ("pass", 0o600),
+    ("raise RuntimeError('broken')", 0o600),
+    (_PROVIDERS.replace('"novel_grant_is_current",', ''), 0o600),
+    (_PROVIDERS.replace('"policy_is_current",', '"policy_is_current", "window",', 1), 0o600),
+    (_PROVIDERS.replace("print", "True"), 0o600),
+], ids=["writable-by-group", "empty", "raises", "missing-port", "extra-port", "not-callable"])
+def test_an_untrusted_or_incomplete_installation_supplies_nothing(monkeypatch, tmp_path, body, mode):
+    seen = _install(monkeypatch, tmp_path, body, mode=mode)
+    monkeypatch.setenv(SWITCHES[0], "true")
+    assert service.main([]) == 1
+    assert seen == [{"policy_is_current": None}]

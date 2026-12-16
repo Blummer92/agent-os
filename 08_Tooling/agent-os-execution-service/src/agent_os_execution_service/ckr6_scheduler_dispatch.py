@@ -372,35 +372,22 @@ def run_admitted_coding_stage(
     )
 
 
-def run_verified_head_coding_stage(
+def verified_head_binding(
     *, service: Any, pr_number: int, head_sha: str,
-    scheduler_claim: object, worker_request: object, repository: Any,
-    provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
-    verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
-    read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None = None,
-    guidance_reader: Callable[[str], Any] | None = None,
-    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None = None,
-) -> Any:
-    """Use the original approved Scheduler claim after protected direct CKR6.
+    scheduler_claim: object, worker_request: object,
+) -> tuple[dict, Callable[[], tuple[Any, Any]]]:
+    """Validate one host-owned claim and return the live check that it is still admitted.
 
-    A ``sufficient`` verified result launches only through ``guided_launcher``, with the signed selection
-    re-resolved by ``guidance_reader`` before the claim and again before provider I/O. ``provider_invoke`` serves
-    ``not-needed`` only; there is no plain-prompt fallback for a material task.
-
-    This host-only route consumes no GitHub comment or user-authored receipt.
-    The existing Ckr6AutonomyService independently verifies signed producer
-    evidence, trusted-run origin, the current head, and the live owner grant.
-    It cannot create a Scheduler task or approve an unapproved one.
-    Failed-repair operations retain their separate exact-attempt preflight.
+    Shared by the coding launch and the publication of that launch's result, so
+    both are bound to the same original grant, claim, request, scope and head.
+    Each call re-verifies through ``verify_coding_head``; it grants nothing.
     """
     from .ckr6_production.autonomous_aggregate import AggregateReceipt
     from .ckr6_production.autonomous_service import Ckr6AutonomyService
     from .ckr6_production.task_approval import ScopedTaskApproval, task_approval_identity
     from .coding_worker_contract import CodingWorkerOperation
-    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
 
     if (type(service) is not Ckr6AutonomyService
-            or not callable(provider_invoke) or not callable(verify_result)
             or type(worker_request) is not CodingWorkerRequest
             or worker_request.operation is CodingWorkerOperation.REPAIR
             or type(scheduler_claim) is not dict
@@ -410,8 +397,6 @@ def run_verified_head_coding_stage(
             }):
         raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
 
-    # Snapshot the exact claim before any protected read. Scheduler and the
-    # Executor still own every durable approval and single-use reservation.
     scheduler_claim = dict(scheduler_claim)
     if (any(type(scheduler_claim[k]) is not str or not scheduler_claim[k].strip()
             for k in ("workflow_id", "task_id", "owner", "request_id", "repository",
@@ -448,6 +433,40 @@ def run_verified_head_coding_stage(
                 }):
             raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
         return proof, approval
+
+    return scheduler_claim, require_current
+
+
+def run_verified_head_coding_stage(
+    *, service: Any, pr_number: int, head_sha: str,
+    scheduler_claim: object, worker_request: object, repository: Any,
+    provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
+    verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None = None,
+    guidance_reader: Callable[[str], Any] | None = None,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None = None,
+) -> Any:
+    """Use the original approved Scheduler claim after protected direct CKR6.
+
+    A ``sufficient`` verified result launches only through ``guided_launcher``, with the signed selection
+    re-resolved by ``guidance_reader`` before the claim and again before provider I/O. ``provider_invoke`` serves
+    ``not-needed`` only; there is no plain-prompt fallback for a material task.
+
+    This host-only route consumes no GitHub comment or user-authored receipt.
+    The existing Ckr6AutonomyService independently verifies signed producer
+    evidence, trusted-run origin, the current head, and the live owner grant.
+    It cannot create a Scheduler task or approve an unapproved one.
+    Failed-repair operations retain their separate exact-attempt preflight.
+    """
+    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+
+    if not callable(provider_invoke) or not callable(verify_result):
+        raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
+    # Snapshot the exact claim before any protected read. Scheduler and the
+    # Executor still own every durable approval and single-use reservation.
+    scheduler_claim, require_current = verified_head_binding(
+        service=service, pr_number=pr_number, head_sha=head_sha,
+        scheduler_claim=scheduler_claim, worker_request=worker_request)
 
     require_protected_scheduler_store(repository)
     preclaim = require_current()
