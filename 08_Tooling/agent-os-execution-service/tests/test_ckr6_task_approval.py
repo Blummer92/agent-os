@@ -12,9 +12,8 @@ from types import SimpleNamespace
 import pytest
 
 from agent_os_execution_service.ckr6_github_bridge import GITHUB_REPOSITORY as REPO
-from agent_os_execution_service.ckr6_production.config import Ckr6Mode
+from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
 from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
-from agent_os_execution_service.ckr6_production.host import TrustedCoderHost, TrustedTaskMetadata
 from agent_os_execution_service.ckr6_production.http import HttpResponse
 from agent_os_execution_service.ckr6_production.task_approval import (
     ScopedTaskApproval,
@@ -130,23 +129,7 @@ def path(tmp_path):
     )
 
 
-@pytest.fixture
-def active_host(path):
-    state = path.state
-    mode = SimpleNamespace(value=Ckr6Mode.OFF)
-    service = SimpleNamespace(
-        transport=state.transport, clock=lambda: NOW,
-        mode=SimpleNamespace(current=lambda: mode.value),
-        config=SimpleNamespace(enabled=False),
-        observer=SimpleNamespace(task_start=lambda **kwargs: None),
-    )
-    host = TrustedCoderHost(service)
-    host.start_task(TrustedTaskMetadata("task:1", REPO, (ISSUE,), "Fix exact-head handling"))
-    mode.value = Ckr6Mode.OBSERVE
-    return host
-
-
-def test_one_intake_registration_covers_a_and_b_but_a_cannot_stand_for_b(path, active_host, tmp_path):
+def test_one_intake_registration_covers_a_and_b_but_a_cannot_stand_for_b(path, tmp_path):
     state = path.state
     protected_record = tmp_path / "protected-active.json"
 
@@ -155,10 +138,13 @@ def test_one_intake_registration_covers_a_and_b_but_a_cannot_stand_for_b(path, a
         with protected_record.open("xb") as handle:
             handle.write(record)
 
-    first = active_host.register_pr_task_approval(
-        "task:1", pr_number=PR, head_sha=path.a,
-        read_intake_approval=lambda _: path.approval, publish_active=publish, key=KEY,
+    service = Ckr6AutonomyService(
+        transport=state.transport, status_transport=object(), dispatcher=None,
+        store=SimpleNamespace(publish_active=publish),
+        intake=SimpleNamespace(read_intake_approval=lambda proposal: proposal),
+        approval_key=KEY, receipt_key=KEY, clock=lambda: NOW, status_writer_login="status[bot]",
     )
+    first = service.register(path.approval)
     path.move(path.b)
 
     def read_protected(repo, pr):
@@ -255,23 +241,6 @@ def test_other_pr_cannot_reuse_record_even_from_protected_reader(path):
         bind_current_task_head(
             path.state.transport, read_active=lambda *_: path.state.record, key=KEY, repository=REPO,
             pr_number=PR + 1, event_head=path.a, clock=lambda: NOW,
-        )
-    assert path.state.reads == []
-
-
-@pytest.mark.parametrize(
-    ("source", "reason"),
-    [
-        (lambda _: None, "missing"),
-        (lambda original: replace(original, task_id="another:task"), "intake-mismatch"),
-    ],
-)
-def test_registered_session_is_not_itself_approval(path, active_host, source, reason):
-    with pytest.raises(TaskApprovalBlocked, match=f"^ckr6-task-approval-{reason}$"):
-        active_host.register_pr_task_approval(
-            "task:1", pr_number=PR, head_sha=path.a,
-            read_intake_approval=lambda _: source(path.approval), key=KEY,
-            publish_active=lambda *_: pytest.fail("No record may be published"),
         )
     assert path.state.reads == []
 

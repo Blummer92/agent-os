@@ -17,7 +17,7 @@ from agent_os_execution_service.ckr6_production.learning import (
 )
 from agent_os_execution_service.ckr6_task_start import TaskStartObservation
 from test_ckr6_trusted_host import (  # noqa: F401  (existing fixtures reused, not copied)
-    _complete_no_match_observation, _learning_outcome, build, meta,
+    _complete_no_match_observation, _learning_outcome, build, meta, publishable,
 )
 
 REPO = "Blummer92/agent-os"
@@ -42,17 +42,16 @@ def staged(service):
     return [json.loads(f.read_text())["payload"] for f in files]
 
 
-def run_qa(tmp_path, *, outcome=None, existing=None, dispatch=None,
+def run_qa(tmp_path, *, outcome=None, existing=None,
            head_verifier=None, **kw):
     service, sim, _ = build(tmp_path)
     outcome = outcome or _learning_outcome()
-    publish = None if dispatch is None else (lambda key, read: dispatch(key, read))
     if head_verifier is None and "trusted_head_proof" in kw:
         # Synthetic, independently supplied positive proof for local contract
         # testing only. Production MUST install a trusted live readback port.
         head_verifier = lambda _pr, _sha: kw["trusted_head_proof"]
     host = service.host(
-        read_verified_learning_outcome=lambda _: outcome, publish_learning_event=publish,
+        read_verified_learning_outcome=lambda _: outcome,
         read_verified_learning_head=head_verifier,
         **({} if existing is None else {"read_existing_lessons": existing}))
     return service, sim, host, host.after_verified_qa(meta(), **kw)
@@ -60,11 +59,9 @@ def run_qa(tmp_path, *, outcome=None, existing=None, dispatch=None,
 
 # --------------------------------------------------------------------------------------- the decision
 def test_novel_verified_failure_with_a_trusted_complete_catalogue_is_a_staged_new_candidate(tmp_path):
-    woken = []
-    service, sim, host, status = run_qa(tmp_path, existing=lambda: ([], True),
-                                        dispatch=lambda key, read: woken.append(key) or "learning-publication-queued")
+    service, sim, host, status = run_qa(tmp_path, existing=lambda: ([], True))
     (record,) = staged(service)
-    assert status == "learning-publication-queued" and len(woken) == 1
+    assert status == "learning-proposal-staged" and len(publishable(service)) == 1
     assert record["decision"]["label"] == NEW_LESSON_CANDIDATE
     assert record["publication_authorized"] is False and record["activation_authorized"] is False
     assert record["outcome"]["lesson_proposal"]["owner_activation_required"] == ["Status", "Surface Before Work?"]
@@ -82,40 +79,34 @@ def test_a_single_incident_does_not_claim_validation_across_cases(tmp_path):
 
 def test_existing_identical_lesson_is_linked_not_republished(tmp_path):
     outcome = _learning_outcome()
-    woken = []
     service, _, _, status = run_qa(
-        tmp_path, outcome=outcome, existing=lambda: ([existing_from(outcome)], True),
-        dispatch=lambda key, read: woken.append(key) or "learning-publication-queued")
+        tmp_path, outcome=outcome, existing=lambda: ([existing_from(outcome)], True))
     (record,) = staged(service)
     assert record["decision"]["label"] == LINK_EXISTING_LESSON
     assert record["decision"]["matched_lesson_id"] == "LL-7" and record["decision"]["expected_revision"] == REVISION
-    assert woken == [] and status == "learning-proposal-staged"
+    assert publishable(service) == [] and status == "learning-proposal-staged"
 
 
 def test_same_guidance_with_new_evidence_revises_the_existing_lesson_without_publishing(tmp_path):
     outcome = _learning_outcome()
     other = "https://github.com/Blummer92/agent-os/pull/1"
     summary = existing_from(outcome, canonical_github_refs=[other])
-    woken = []
-    service, _, _, _ = run_qa(tmp_path, outcome=outcome, existing=lambda: ([summary], True),
-                              dispatch=lambda key, read: woken.append(key) or "learning-publication-queued")
+    service, _, _, _ = run_qa(tmp_path, outcome=outcome, existing=lambda: ([summary], True))
     (record,) = staged(service)
     assert record["decision"]["label"] == REVISE_EXISTING_LESSON
     assert record["decision"]["matched_lesson_id"] == "LL-7"
-    assert woken == []
+    assert publishable(service) == []
 
 
 def test_ordinary_task_with_no_reusable_rule_warrants_no_lesson_but_keeps_the_gap(tmp_path):
     base = _learning_outcome()
     ordinary = replace(base, candidate={**base.candidate, "reusable_rule_proven": False}, issue_start_observation=_complete_no_match_observation())
-    woken = []
-    service, _, _, status = run_qa(tmp_path, outcome=ordinary, existing=lambda: ([], True),
-                                   dispatch=lambda key, read: woken.append(key) or "learning-publication-queued")
+    service, _, _, status = run_qa(tmp_path, outcome=ordinary, existing=lambda: ([], True))
     (record,) = staged(service)
     assert record["decision"]["label"] == NO_LESSON_WARRANTED
     assert record["outcome"]["lesson_proposal"] is None
     assert record["knowledge_gap"]["selection_basis"] == "no-relevant-signal"
-    assert woken == [] and status == "learning-outcome-recorded"
+    assert publishable(service) == [] and status == "learning-outcome-recorded"
 
 
 @pytest.mark.parametrize("patch", [
@@ -125,30 +116,25 @@ def test_ordinary_task_with_no_reusable_rule_warrants_no_lesson_but_keeps_the_ga
 def test_weak_evidence_is_held_not_published(tmp_path, patch):
     base = _learning_outcome()
     weak = replace(base, candidate={**base.candidate, **patch})
-    woken = []
-    service, _, _, _ = run_qa(tmp_path, outcome=weak, existing=lambda: ([], True),
-                              dispatch=lambda key, read: woken.append(key) or "learning-publication-queued")
+    service, _, _, _ = run_qa(tmp_path, outcome=weak, existing=lambda: ([], True))
     for record in staged(service):
         assert record["decision"]["label"] != NEW_LESSON_CANDIDATE
-    assert woken == []
+    assert publishable(service) == []
 
 
 # ------------------------------------------------------------- the producer cannot assert catalogue facts
 def test_producer_asserted_complete_empty_catalogue_is_stripped_and_held(tmp_path):
     base = _learning_outcome()
     forged = replace(base, candidate={**base.candidate, "existing_lessons": [], "existing_set_complete": True})
-    woken = []
     service, _, _, _ = run_qa(
         tmp_path, outcome=forged,
         # Production now installs its canonical reader by default. Simulate
         # an independently incomplete trusted read, never a producer claim.
-        existing=lambda: ([], False),
-        dispatch=lambda key, read: woken.append(key) or "learning-publication-queued",
-    )
+        existing=lambda: ([], False))
     (record,) = staged(service)
     review = record["outcome"]["lesson_proposal"]["publication_review"]
     assert review["verdict"] == "human-review" and "existing-set-incomplete" in review["reason_codes"]
-    assert record["decision"]["label"] == HOLD and woken == []
+    assert record["decision"]["label"] == HOLD and publishable(service) == []
 
 
 def test_producer_cannot_hide_a_duplicate_by_omitting_the_existing_lesson(tmp_path):
@@ -197,14 +183,13 @@ def test_publication_disabled_stages_and_never_reports_published(tmp_path):
 
 
 def test_publisher_failure_leaves_one_recoverable_stage_and_no_repeat_write(tmp_path):
-    calls = []
-
-    def flaky(key, read):
-        calls.append(key)
-        raise RuntimeError("provider down")
-    service, _, host, status = run_qa(tmp_path, existing=lambda: ([], True), dispatch=flaky)
-    assert status in ("learning-publication-unconfirmed", "learning-handoff-unavailable")
-    assert len(staged(service)) == 1 and len(calls) == 1
+    """A publisher outage is invisible here: the record waits, unchanged, for the next scan."""
+    service, sim, host, status = run_qa(tmp_path, existing=lambda: ([], True))
+    assert status == "learning-proposal-staged"
+    (key,), before = publishable(service), staged(service)
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    assert publishable(service) == [key] and staged(service) == before
+    assert sim.posts == 0
 
 
 def test_worker_reported_qa_is_not_evidence(tmp_path):

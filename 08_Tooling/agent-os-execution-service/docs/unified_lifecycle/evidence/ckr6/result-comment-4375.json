@@ -1,0 +1,41 @@
+{
+ "comment": {
+  "created_at": "2026-12-15T17:49:25Z",
+  "html_url": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744389995",
+  "id": 7744389995,
+  "len": 4080,
+  "user": "github-actions[bot]"
+ },
+ "decoded_card_fields": {
+  "closure_authorized": false,
+  "execution_authorized": false,
+  "github_writes_authorized": false,
+  "issue_number": 4375,
+  "materiality_source": "caller-asserted-material",
+  "merge_authorized": false,
+  "mutation_admissible": false,
+  "notion_read_performed": true,
+  "operation": "issue-start",
+  "reason_codes": [
+   "knowledge-sufficient"
+  ],
+  "request_comment_id": 7744359682,
+  "retrieval_required": true,
+  "selected_lesson_ids": [
+   "LL-103"
+  ],
+  "selected_lessons": [
+   {
+    "guidance_sha256": "b9b086065b910ad8e376b9f90c2118716d346daca11c2d0af0ad6f4bbae04ad1",
+    "lesson_id": "LL-103",
+    "selection_reason_codes": [
+     "applicability-evidence-text-match"
+    ]
+   }
+  ],
+  "side_effects_performed": false,
+  "status": "sufficient",
+  "substantial_hypothesis_admissible": true
+ },
+ "run": "actions-run-49606969083"
+}

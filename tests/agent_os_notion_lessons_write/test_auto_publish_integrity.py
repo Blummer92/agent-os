@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.agent_os_notion_lessons_write import auto_publish as auto, catalog, writer
+from scripts.agent_os_notion_lessons_write import auto_publish as auto, catalog
 from scripts.agent_os_notion_lessons_write.admission import OWNER_ID, WriteBlocked
 from scripts.agent_os_notion_lessons_write.verify_live_write import verify_persisted_write
 from tests.agent_os_notion_lessons_write.test_auto_publish import (
@@ -307,22 +307,34 @@ def test_active_readback_requires_independent_target_context():
         assert verify_persisted_write({}, factory, **args)["reason_code"] == "active-readback-context-invalid"
 
 
-def _staged_reviewed_create(client, *, grant=lambda *_: True, reader_factory=None,
-                            main_is_protected=lambda: True, change_entry=None, record_verified=lambda *_: True,
-                            reviewed_manifest=lambda *_: manifest(KEY), current_main=lambda: HEAD):
-    entry = catalog.entry_for(KEY)
+# What CKR5 stages for a new lesson; the reviewer's metadata is never part of it.
+STAGED_OUTCOME = {
+    "status": "reusable-new",
+    "lesson_proposal": {
+        "operation": "create", "catalog_ready": True,
+        "catalog_entry_draft": {"target_lesson_id": None, "properties": {}},
+        "publication_review": {"verdict": "no-lexical-match"},
+    },
+}
+
+
+def _staged_create(client, *, grant=lambda *_: True, reader_factory=None,
+                   main_is_protected=lambda: True, change_entry=None, record_verified=lambda *_: True,
+                   current_main=lambda: HEAD):
+    """The one staged publication route, called with the reviewer's exact approved digest."""
+    event_key = "ckr6-learning-v1:" + "1" * 64
     staged = {
         "repository": auto.REPOSITORY, "assignment_id": "assignment-1", "issue_number": 4254,
         "pr_number": 4268, "head_sha": BASE, "publication_authorized": False, "activation_authorized": False,
-        "outcome": {"status": "reusable-new", "lesson_proposal": {
-            "catalog_ready": True, "operation": "create",
-            "catalog_entry_draft": {"target_lesson_id": None, "properties": dict(entry["properties"])},
-        }},
+        "outcome": STAGED_OUTCOME,
     }
+    draft = dict(catalog.entry_for(KEY)["properties"])
+    approved = auto.reviewed_entry_digest({"target_lesson_id": None, "properties": draft})
     if change_entry is not None:
-        change_entry(staged["outcome"]["lesson_proposal"]["catalog_entry_draft"]["properties"])
-    return auto.publish_staged_reviewed_create(
-        "ckr6-learning-v1:" + "1" * 64, lambda _key: deepcopy(staged), read_reviewed_manifest=reviewed_manifest,
+        change_entry(draft)
+    return auto.publish_staged_novel_create(
+        event_key, lambda _key: deepcopy(staged), request_id=auto.enrollment_request_id(event_key),
+        expected_digest=approved, verified_draft=draft,
         head=HEAD, source_id=client.source_id, policy=POLICY, client=client,
         current_main=current_main, main_is_protected=main_is_protected, grant_is_current=grant,
         reader_factory=reader_factory or (lambda _key: deepcopy(client)), record_verified=record_verified,
@@ -332,14 +344,14 @@ def _staged_reviewed_create(client, *, grant=lambda *_: True, reader_factory=Non
 @pytest.mark.parametrize("protection,grant", [(True, False), (False, True)])
 def test_staged_create_requires_live_protection_and_grant(protection, grant):
     client = DraftClient()
-    assert _staged_reviewed_create(client, grant=lambda *_: grant,
+    assert _staged_create(client, grant=lambda *_: grant,
                                    main_is_protected=lambda: protection) == "learning-publication-blocked"
     assert client.calls == []
 
 
 def test_staged_create_refuses_different_content_before_client_access():
     client = DraftClient()
-    assert _staged_reviewed_create(client, change_entry=lambda values: values.update({
+    assert _staged_create(client, change_entry=lambda values: values.update({
         "Guardrail": "Not the reviewed guardrail",
     })) == "learning-publication-blocked"
     assert client.calls == []
@@ -348,7 +360,7 @@ def test_staged_create_refuses_different_content_before_client_access():
 def test_staged_create_rechecks_revocation_after_reservation():
     client = DraftClient()
     grants = iter([True, True, False])
-    assert _staged_reviewed_create(client, grant=lambda *_: next(grants)) == "learning-publication-blocked"
+    assert _staged_create(client, grant=lambda *_: next(grants)) == "learning-publication-blocked"
     assert client.calls.count("reserve") == 1
     assert "write" not in client.calls
 
@@ -364,14 +376,14 @@ def test_staged_create_checks_current_grant_last_before_provider_write():
         client.calls.append("grant")
         return True
 
-    assert _staged_reviewed_create(client, grant=grant, current_main=current_main) == "learning-publication-verified"
+    assert _staged_create(client, grant=grant, current_main=current_main) == "learning-publication-verified"
     assert client.calls[client.calls.index("write") - 1] == "grant"
 
 
 def test_staged_create_replays_by_readback_without_another_post():
     client = DraftClient()
-    assert _staged_reviewed_create(client) == "learning-publication-verified"
-    assert _staged_reviewed_create(client) == "learning-existing-lesson-verified"
+    assert _staged_create(client) == "learning-publication-verified"
+    assert _staged_create(client) == "learning-existing-lesson-verified"
     assert client.calls.count("reserve") == client.calls.count("write") == 1
 
 
@@ -383,11 +395,11 @@ def test_staged_create_requires_independent_readback_even_after_post():
     def record(key, receipt):
         receipts.append((key, receipt))
         return True
-    assert _staged_reviewed_create(client, reader_factory=read_unavailable,
+    assert _staged_create(client, reader_factory=read_unavailable,
                                    record_verified=record) == "learning-publication-unconfirmed"
     assert receipts == []
     assert client.calls.count("write") == 1
-    assert _staged_reviewed_create(client, record_verified=record) == "learning-existing-lesson-verified"
+    assert _staged_create(client, record_verified=record) == "learning-existing-lesson-verified"
     assert len(receipts) == 1 and receipts[0][1]["existing"] is True
     assert receipts[0][1]["page_id"] == client.page["id"]
     assert client.calls.count("write") == 1
@@ -396,16 +408,10 @@ def test_staged_create_requires_independent_readback_even_after_post():
 
 def test_staged_create_without_durable_success_record_is_unconfirmed():
     client = DraftClient()
-    assert _staged_reviewed_create(client, record_verified=lambda *_: False) == "learning-publication-unconfirmed"
-    assert _staged_reviewed_create(client) == "learning-existing-lesson-verified"
+    assert _staged_create(client, record_verified=lambda *_: False) == "learning-publication-unconfirmed"
+    assert _staged_create(client) == "learning-existing-lesson-verified"
     assert client.calls.count("write") == 1
 
-
-
-def test_staged_create_requires_existing_reviewed_enrollment():
-    client = DraftClient()
-    assert _staged_reviewed_create(client, reviewed_manifest=lambda *_: manifest()) == "learning-publication-blocked"
-    assert client.calls == []
 
 
 @pytest.mark.parametrize(("fault", "reason"), [
@@ -468,7 +474,7 @@ def test_novel_lost_receipt_reconciles_existing_page_without_second_post(monkeyp
         "repository": "Blummer92/agent-os", "assignment_id": "task-1",
         "issue_number": 4269, "pr_number": 4292, "head_sha": head,
         "publication_authorized": False, "activation_authorized": False,
-        "outcome": {"status": "reusable-new"},
+        "outcome": STAGED_OUTCOME,
     }
     calls, verification, receipts = [], [], []
 
@@ -539,7 +545,7 @@ def test_novel_replay_requires_event_bound_request_and_verified_content(monkeypa
             "assignment_id": "task-1", "issue_number": 4269,
             "pr_number": 4292, "head_sha": head,
             "publication_authorized": False, "activation_authorized": False,
-            "outcome": {"status": "reusable-new"},
+            "outcome": STAGED_OUTCOME,
         },
         request_id=auto.enrollment_request_id("ckr6-learning-v1:" + ("e" if different_request else "c") * 64),
         expected_digest=auto_publish.reviewed_entry_digest(item),
@@ -556,20 +562,52 @@ def test_novel_replay_requires_event_bound_request_and_verified_content(monkeypa
     assert reads == ([] if different_request else ["checked"])
     assert receipts == []
 
-def test_reviewed_manifest_bytes_are_rechecked_without_reparsing(monkeypatch):
+
+def test_semantic_duplicate_with_different_title_never_reaches_create():
+    """A new title over an existing lesson's guidance is a duplicate, not a create."""
     client = DraftClient()
-    seen, parsed = [], []
-    parse = auto._manifest
-    original = manifest(KEY)
-    def watch(raw):
-        parsed.append(raw)
-        return parse(raw)
-    def read(head):
-        assert head == HEAD
-        seen.append(head)
-        return original
-    monkeypatch.setattr(auto, "_manifest", watch)
-    assert _staged_reviewed_create(client, reviewed_manifest=read) == "learning-publication-verified"
-    assert parsed == [original]
-    assert len(seen) == 4
-    assert client.calls.count("write") == 1
+    assert _staged_create(client) == "learning-publication-verified"
+    renamed = deepcopy(client.page)
+    renamed["properties"]["Lesson Learned"]["title"][0]["text"]["content"] += " today"
+    client.page, client.rows = renamed, [renamed]
+    client.find_exact = lambda _title: {"results": [], "has_more": False}
+    client.calls.clear()
+    assert _staged_create(client) == "learning-publication-blocked"
+    assert "reserve" not in client.calls and "write" not in client.calls
+
+
+@pytest.mark.parametrize("terminal", [True, False], ids=["later-duplicate", "scan-not-terminal"])
+def test_dormant_create_never_trusts_only_the_first_catalog_page(terminal):
+    """LL-18: prove the bounded scan reached the end before reserving or creating."""
+    from scripts.agent_os_notion_lessons_write.live import LiveLessonsClient
+    from tests.agent_os_notion_lessons_write.test_semantic_snapshot import OTHER, row
+    from tests.agent_os_notion_lessons_write.test_writer import SOURCE_ID
+    from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+
+    cursors = []
+    duplicate = row(222, catalog.lesson_for(KEY)["Lesson Learned"] + " today", 222)
+    first_page = [row(i, OTHER, i) for i in range(1, 101)]
+
+    def query(url, _headers, body, _timeout):
+        assert url.endswith(f"/data_sources/{SOURCE_ID}/query") and body["page_size"] == 100
+        cursors.append(body.get("start_cursor"))
+        if len(cursors) == 1:
+            return {"results": first_page, "has_more": True, "next_cursor": "page-two"}
+        if terminal:
+            return {"results": [duplicate], "has_more": False, "next_cursor": None}
+        return {"results": [], "has_more": True, "next_cursor": "page-three"}
+
+    class PaginatedClient(DraftClient):
+        request_id = KEY  # Only selects the existing create-only scan contract.
+        source_id = SOURCE_ID
+        find_create_candidates = LiveLessonsClient.find_create_candidates
+        _read = LiveLessonsClient._read
+
+        def __init__(self):
+            super().__init__()
+            self._reader = NotionReadOnlyAdapter(token="", http_post_query_data_source=query)
+
+    client = PaginatedClient()
+    assert _staged_create(client) == "learning-publication-blocked"
+    assert cursors == [None, "page-two"]
+    assert "reserve" not in client.calls and "write" not in client.calls

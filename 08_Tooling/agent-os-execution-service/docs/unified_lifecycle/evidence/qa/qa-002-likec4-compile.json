@@ -1,0 +1,16 @@
+{
+ "compiled_views": [
+  "ci_debugging_loop",
+  "deployment_trust_boundaries",
+  "gap_analysis",
+  "index",
+  "issue_to_pr_sequence",
+  "lesson_writing_lifecycle",
+  "production_architecture"
+ ],
+ "cross_check_exit_code": 0,
+ "cross_check_output": "lifecycle-architecture: 74 nodes, 70 edges, 61 symbols, 0 error(s), 0 warning(s)",
+ "export_exit_code": 0,
+ "validate_exit_code": 0,
+ "validate_output": "20:51:02.769 INFO  likec4.lang layout wasm\n20:51:02.787 INFO  likec4.lang workspace: /home/claude/agent-os/08_Tooling/agent-os-execution-service/docs/unified_lifecycle\n20:51:03.273 INFO  likec4.lang workspace: found 3 source files\n20:51:04.097 INFO  likec4.c4:validate ✓ Valid (3 files)\n20:51:04.098 INFO  likec4.c4:validate validate 1.3s"
+}

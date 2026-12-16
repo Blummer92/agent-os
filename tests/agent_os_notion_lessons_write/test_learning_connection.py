@@ -1,14 +1,12 @@
 """Synthetic boundary tests; no credential, GitHub mutation or Notion call."""
 from copy import deepcopy
 from dataclasses import replace
-import sys
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from scripts.agent_os_notion_lessons_write.learning_connection import (
-    ProtectedPublicationConfig, connect_trusted_host, bind_private_journal_wake,
-    load_protected_publication_config, consume_protected_event,
+    ProtectedPublicationConfig, consume_protected_novel_event, load_protected_publication_config,
 )
 
 from tests.agent_os_notion_lessons_write.test_writer import SOURCE_ID as SOURCE
@@ -19,41 +17,83 @@ EVENT = "ckr6-learning-v1:" + "d" * 64
 CONFIG = ProtectedPublicationConfig(HEAD, SOURCE, POLICY, "standing-grant-r1", enabled=True)
 
 
+QUALIFIED_KEY = "ckr-4202-copy-versus-rename-scope"
+# CKR5 never authors these. Only the independent qualification supplies them.
+_QA_METADATA = ("Area", "Supporting Cases", "Supporting Source Links")
+
+
 def stage():
+    """One staged record in the shape the CKR5 intake writes, before any QA metadata."""
+    from scripts.agent_os_notion_lessons_write import catalog
+
+    draft = {name: value for name, value in catalog.lesson_for(QUALIFIED_KEY).items()
+             if name not in _QA_METADATA}
     return {"repository": "Blummer92/agent-os", "assignment_id": "assignment-1",
-            "issue_number": 4269, "pr_number": 4268, "head_sha": "b" * 40,
+            "issue_number": 4202, "pr_number": 4202, "head_sha": "b" * 40,
             "publication_authorized": False, "activation_authorized": False,
+            "knowledge_gap": {"selection_basis": "no-relevant-signal", "request_comment_id": 1},
             "outcome": {"status": "reusable-new", "lesson_proposal": {
                 "operation": "create", "catalog_ready": True,
-                "catalog_entry_draft": {"target_lesson_id": None,
-                                        "properties": {"Lesson Learned": "Demonstrate a valid reviewed item"}},
+                "catalog_entry_draft": {"target_lesson_id": None, "properties": draft},
+                "publication_review": {"verdict": "no-lexical-match", "publication_authorized": False,
+                                       "authority_created": False},
             }}}
 
 
-class Host:
-    def __init__(self):
-        self.kwargs = None
+def qualification(event_key=None, staged=None):
+    """The independent reviewer's proof for exactly that staged record."""
+    from scripts.agent_os_notion_lessons_write import catalog
+    from scripts.agent_os_notion_lessons_write.auto_publish import reviewed_entry_digest
+    from scripts.agent_os_notion_lessons_write.learning_connection import VerifiedNovelQualification
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import _automatic_requests
 
-    def host(self, **kwargs):
-        self.kwargs = kwargs
-        return self
+    staged = stage() if staged is None else staged
+    lesson = catalog.lesson_for(QUALIFIED_KEY)
+    metadata = {name: list(lesson[name]) if type(lesson[name]) is tuple else lesson[name]
+                for name in _QA_METADATA}
+    positive, negative = _automatic_requests(QUALIFIED_KEY)
+    return VerifiedNovelQualification(
+        EVENT if event_key is None else event_key, staged["assignment_id"], staged["repository"],
+        staged["issue_number"], staged["pr_number"], staged["head_sha"],
+        reviewed_entry_digest(staged["outcome"]["lesson_proposal"]["catalog_entry_draft"]),
+        SOURCE, metadata, positive, negative, True,
+    )
+
+
+def approved_draft():
+    """The staged narrative plus the reviewer's metadata, exactly as approved."""
+    from scripts.agent_os_notion_lessons_write import auto_publish, catalog
+
+    draft = dict(catalog.lesson_for(QUALIFIED_KEY))
+    return draft, auto_publish.reviewed_entry_digest({"target_lesson_id": None, "properties": draft})
+
+
+def protected_sources():
+    from pathlib import Path
+    from scripts.agent_os_notion_lessons_write import reviewed_enrollment
+
+    source = Path(reviewed_enrollment.__file__).parent
+    return dict(catalog_source=(source / "catalog.py").read_text(),
+                relevance_source=(source / "relevance_qualification.py").read_text(),
+                manifest_bytes=(source / "auto_publish_ids.json").read_bytes())
 
 
 class PublisherPorts:
     def __init__(self):
         self.staged = stage()
+        self.qualification = qualification()
         self.main = HEAD
         self.protected = True
         self.policy = True
         self.grant = True
-        self.request_id = "reviewed-key"
+        self.draft, self.digest = approved_draft()
         self.factory = []
         self.published = []
         self.grants = []
 
     def kwargs(self):
         def factory(key, draft):
-            assert draft is None
+            assert draft == self.draft
             self.factory.append(key)
             return SimpleNamespace(source_id=SOURCE)
 
@@ -65,67 +105,35 @@ class PublisherPorts:
             self.published.append((key, kwargs))
             # Simulate the existing writer calling its final mutation-boundary
             # authority read; it must still be independently scoped.
-            assert kwargs["grant_is_current"](key, read(key), HEAD, SOURCE, "f" * 64)
+            assert kwargs["grant_is_current"](key, read(key), HEAD, SOURCE, self.digest)
             return "learning-publication-verified"
 
         return publish, dict(read_staged=lambda _key: deepcopy(self.staged),
                     current_main=lambda: self.main,
                     main_is_protected=lambda: self.protected,
                     policy_is_current=lambda policy, source: self.policy,
-                    grant_is_current=grant,
-                    read_reviewed_manifest=lambda _head: b"fake-repo-checked-manifest",
+                    novel_policy_is_current=lambda policy, source, digest: True,
+                    novel_grant_is_current=grant,
+                    read_qualification=lambda _key: self.qualification,
+                    read_protected_sources=lambda _head: protected_sources(),
                     client_factory=factory, reader_factory=lambda _key: {},
                     record_verified=lambda _key, receipt: True)
 
 
 class ConnectionTests(unittest.TestCase):
     def setUp(self):
-        self.fake_auto = ModuleType("scripts.agent_os_notion_lessons_write.auto_publish")
-        self.fake_auto.reviewed_entry_digest = lambda entry: "f" * 64
-        self.fake_auto._manifest = lambda raw: {"reviewed-key": "f" * 64}
-        self.fake_auto.publish_staged_reviewed_create = lambda *_args, **_kw: None
-        self.fake_module = patch.dict(sys.modules, {
-            "scripts.agent_os_notion_lessons_write.auto_publish": self.fake_auto,
-        })
-        self.fake_module.start()
-        self.addCleanup(self.fake_module.stop)
+        from scripts.agent_os_notion_lessons_write import auto_publish
+
+        # Everything up to the writer call is real; only that call is replaced.
+        self.auto = auto_publish
+        patcher = patch.object(auto_publish, "publish_staged_novel_create")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def consume(self, ports, *, config=CONFIG, key=EVENT):
         publish, ports = ports.kwargs()
-        self.fake_auto.publish_staged_reviewed_create = publish
-        return consume_protected_event(config, key, **ports)
-
-    def test_host_wake_uses_only_opaque_key_and_durable_ack(self):
-        service = Host()
-        wakes = []
-        result = connect_trusted_host(service, read_verified_outcome=lambda _: None,
-                                      enqueue_durable=lambda key: wakes.append(key) or True)
-        self.assertIs(result, service)
-        wake = service.kwargs["publish_learning_event"]
-        self.assertEqual(wake(EVENT, lambda _: stage()),
-                         "learning-publication-queued")
-        self.assertEqual(wakes, [EVENT])
-        self.assertEqual(wake("wrong-key", lambda _: None), "learning-publication-blocked")
-        self.assertEqual(wakes, [EVENT])
-
-    def test_failed_or_uncertain_queue_ack_never_claims_success(self):
-        host = Host()
-        connect_trusted_host(host, read_verified_outcome=lambda _: None,
-                             enqueue_durable=lambda _: False)
-        self.assertEqual(host.kwargs["publish_learning_event"](EVENT, lambda _: stage()),
-                         "learning-publication-unconfirmed")
-        with self.assertRaises(ValueError):
-            connect_trusted_host(Host(), read_verified_outcome=None, enqueue_durable=lambda _: True)
-
-    def test_private_journal_wake_acknowledges_only_durable_stage(self):
-        class Journal:
-            def read_staged_learning(self, key):
-                return stage() if key == EVENT else None
-        wake = bind_private_journal_wake(Journal())
-        self.assertTrue(wake(EVENT))
-        self.assertFalse(wake("not-an-event"))
-        self.assertFalse(bind_private_journal_wake(type("J", (), {
-            "read_staged_learning": lambda self, key: None})())(EVENT))
+        self.auto.publish_staged_novel_create = publish
+        return consume_protected_novel_event(config, key, **ports)
 
     def test_protected_configuration_requires_exact_switch(self):
         env = {"AGENT_OS_LEARNING_MAIN_SHA": HEAD,
@@ -190,10 +198,10 @@ class ConnectionTests(unittest.TestCase):
 
     def test_mismatched_digest_and_grant_do_not_load_credentials(self):
         ports = PublisherPorts()
-        self.fake_auto._manifest = lambda raw: {"another-key": "1" * 64}
+        ports.qualification = replace(ports.qualification, proposal_digest="1" * 64)
         self.assertEqual(self.consume(ports), "learning-publication-blocked")
         self.assertEqual(ports.factory, [])
-        self.fake_auto._manifest = lambda raw: {"reviewed-key": "f" * 64}
+        ports.qualification = qualification()
         ports.grant = False
         self.assertEqual(self.consume(ports), "learning-publication-blocked")
         self.assertEqual(ports.factory, [])
@@ -201,7 +209,7 @@ class ConnectionTests(unittest.TestCase):
     def test_exact_reviewed_id_bound_to_writer_and_rechecked_policy(self):
         ports = PublisherPorts()
         self.assertEqual(self.consume(ports), "learning-publication-verified")
-        self.assertEqual(ports.factory, ["reviewed-key"])
+        self.assertEqual(ports.factory, [self.auto.enrollment_request_id(EVENT)])
         self.assertEqual(ports.published[0][0], EVENT)
         self.assertEqual(len(ports.grants), 2)
         self.assertTrue(all(g[4] == "standing-grant-r1" for g in ports.grants))
@@ -211,8 +219,8 @@ class ConnectionTests(unittest.TestCase):
     def test_publisher_exception_is_not_success(self):
         ports = PublisherPorts()
         _, kw = ports.kwargs()
-        self.fake_auto.publish_staged_reviewed_create = lambda *_args, **_kwargs: (_ for _ in ()).throw(TimeoutError())
-        self.assertEqual(consume_protected_event(CONFIG, EVENT, **kw),
+        self.auto.publish_staged_novel_create = lambda *_args, **_kwargs: (_ for _ in ()).throw(TimeoutError())
+        self.assertEqual(consume_protected_novel_event(CONFIG, EVENT, **kw),
                          "learning-publication-unconfirmed")
 
     def test_config_refuses_noncanonical_source_zero_head_short_revision_and_wrong_policy(self):
@@ -228,54 +236,46 @@ class ConnectionTests(unittest.TestCase):
                                    draft_defaults_policy=value.lower() + ":new-surface-off-v1")
                 replace(base, **{name: value})
 
-    def test_malformed_durable_stage_never_acknowledges_or_enqueues(self):
-        host, queued = Host(), []
-        connect_trusted_host(host, read_verified_outcome=lambda _: None,
-                             enqueue_durable=lambda key: queued.append(key) or True)
-        wake = host.kwargs["publish_learning_event"]
-        for bad in (
-            None, {**stage(), "repository": "other/project"}, {**stage(), "assignment_id": ""},
-            {k: v for k, v in stage().items() if k not in ("outcome",)}, {**stage(), "outcome": {}},
+    def test_only_a_new_lesson_candidate_reaches_the_qualification_reader(self):
+        """The journal scan is the only wake, so the publisher itself must apply CKR5's label."""
+        for review in (
+            {"verdict": "duplicate", "matched_lesson_id": "LL-1"},
+            {"verdict": "update-existing", "matched_lesson_id": "LL-1"},
+            {"verdict": "existing-set-incomplete"},
+            {},
+            None,
         ):
-            with self.subTest(missing=bad is None):
-                read = lambda _: bad
-                self.assertFalse(bind_private_journal_wake(SimpleNamespace(read_staged_learning=read))(EVENT))
-                self.assertEqual(wake(EVENT, read), "learning-publication-blocked")
-        self.assertEqual(wake(EVENT), "learning-publication-blocked")
-        self.assertEqual(queued, [])
-
-    def test_wake_contains_read_and_enqueue_errors(self):
-        def unavailable(*_):
-            raise TimeoutError("synthetic unavailable")
-
-        for queue in (lambda _: None, lambda _: False, unavailable):
-            host = Host()
-            connect_trusted_host(host, read_verified_outcome=lambda _: None, enqueue_durable=queue)
-            wake = host.kwargs["publish_learning_event"]
-            self.assertEqual(wake(EVENT, unavailable), "learning-publication-blocked")
-            self.assertEqual(wake(EVENT, lambda _: stage()), "learning-publication-unconfirmed")
-        with self.assertRaisesRegex(ValueError, "learning-connection-port-unbound"):
-            connect_trusted_host(None, read_verified_outcome=lambda _: None, enqueue_durable=lambda _: True)
+            with self.subTest(review=review):
+                ports = PublisherPorts()
+                ports.staged["outcome"]["lesson_proposal"]["publication_review"] = review
+                # A stored label is prose; only the outcome it was derived from counts.
+                ports.staged["decision"] = {"label": "new-lesson-candidate", "reason_codes": []}
+                asked = []
+                _, kwargs = ports.kwargs()
+                kwargs["read_qualification"] = lambda key: asked.append(key) or ports.qualification
+                self.assertEqual(consume_protected_novel_event(CONFIG, EVENT, **kwargs),
+                                 "learning-publication-blocked")
+                self.assertEqual((asked, ports.factory, ports.published), ([], [], []))
 
     def test_same_object_and_replacement_drift_refused_before_grant_or_client(self):
         for shared in (False, True):
             ports = PublisherPorts()
             publish, kwargs = ports.kwargs()
-            self.fake_auto.publish_staged_reviewed_create = publish
+            self.auto.publish_staged_novel_create = publish
             def after_first_read(_):
                 ports.staged["outcome"]["lesson_proposal"]["catalog_entry_draft"]["properties"]["Lesson Learned"] = "changed"
-                return b"fixture"
-            kwargs["read_reviewed_manifest"] = after_first_read
+                return protected_sources()
+            kwargs["read_protected_sources"] = after_first_read
             if shared:
                 kwargs["read_staged"] = lambda _: ports.staged
-            self.assertEqual(consume_protected_event(CONFIG, EVENT, **kwargs), "learning-publication-blocked")
+            self.assertEqual(consume_protected_novel_event(CONFIG, EVENT, **kwargs), "learning-publication-blocked")
             self.assertEqual((ports.grants, ports.factory, ports.published), ([], [], []))
 
     def test_exact_grant_binds_every_field_before_external_reader(self):
         ports = PublisherPorts()
         _, kwargs = ports.kwargs()
         def publisher(key, read, **kw):
-            original = [key, read(key), HEAD, SOURCE, "f" * 64]
+            original = [key, read(key), HEAD, SOURCE, ports.digest]
             wrong_values = (
                 EVENT[:-1] + "0", {**original[1], "assignment_id": "different"},
                 "e" * 40, "00000000-0000-4000-8000-000000000009", "9" * 64,
@@ -287,19 +287,20 @@ class ConnectionTests(unittest.TestCase):
             # Only the already verified exact tuple reached the grant recorder.
             self.assertEqual(len(ports.grants), 1)
             return "learning-publication-blocked"
-        self.fake_auto.publish_staged_reviewed_create = publisher
-        self.assertEqual(consume_protected_event(CONFIG, EVENT, **kwargs), "learning-publication-blocked")
+        self.auto.publish_staged_novel_create = publisher
+        self.assertEqual(consume_protected_novel_event(CONFIG, EVENT, **kwargs), "learning-publication-blocked")
 
-    def test_manifest_ambiguity_and_revocation_before_client(self):
+    def test_missing_qualification_and_revocation_before_client(self):
         ports = PublisherPorts()
-        self.fake_auto._manifest = lambda _: {"reviewed-key": "f" * 64, "other-key": "f" * 64}
-        self.assertEqual(self.consume(ports), "learning-publication-blocked")
-        self.fake_auto._manifest = lambda _: {"reviewed-key": "f" * 64}
+        for unproven in (None, {"event_key": EVENT}, replace(ports.qualification, existing_set_complete=False)):
+            ports.qualification = unproven
+            self.assertEqual(self.consume(ports), "learning-publication-blocked")
+        ports.qualification = qualification()
         publish, kw = ports.kwargs()
-        self.fake_auto.publish_staged_reviewed_create = publish
+        self.auto.publish_staged_novel_create = publish
         policy = iter((True, False))
         kw["policy_is_current"] = lambda *_: next(policy)
-        self.assertEqual(consume_protected_event(CONFIG, EVENT, **kw), "learning-publication-blocked")
+        self.assertEqual(consume_protected_novel_event(CONFIG, EVENT, **kw), "learning-publication-blocked")
         self.assertEqual((ports.grants, ports.factory, ports.published), ([], [], []))
 
     def test_pre_dispatch_exception_wrong_arity_or_destination_is_blocked(self):
@@ -313,73 +314,39 @@ class ConnectionTests(unittest.TestCase):
         ):
             ports = PublisherPorts()
             publish, kw = ports.kwargs()
-            self.fake_auto.publish_staged_reviewed_create = publish
+            self.auto.publish_staged_novel_create = publish
             kw[name] = replacement
-            self.assertEqual(consume_protected_event(CONFIG, EVENT, **kw), "learning-publication-blocked")
+            self.assertEqual(consume_protected_novel_event(CONFIG, EVENT, **kw), "learning-publication-blocked")
             self.assertEqual(ports.published, [])
 
     def test_two_argument_factory_and_only_bounded_publisher_disposition(self):
         ports = PublisherPorts()
         _, kw = ports.kwargs()
         # Something other than the canonical disposition is never relayed.
-        self.fake_auto.publish_staged_reviewed_create = lambda *_args, **_kw: "arbitrary private detail"
-        self.assertEqual(consume_protected_event(CONFIG, EVENT, **kw), "learning-publication-unconfirmed")
-        self.assertEqual(ports.factory, ["reviewed-key"])
-
-    def test_regular_ports_recheck_policy_and_original_record_at_dispatch(self):
-        ports = PublisherPorts()
-        _, kw = ports.kwargs()
-        calls = dict(stage=0, main=0, protected=0, policy=0, manifest=0)
-        def observed(name, value):
-            def read(*_):
-                calls[name] += 1
-                return deepcopy(value)
-            return read
-        for name, key, value in (
-            ("stage", "read_staged", stage()), ("main", "current_main", HEAD),
-            ("protected", "main_is_protected", True), ("policy", "policy_is_current", True),
-            ("manifest", "read_reviewed_manifest", b"fixture"),
-        ):
-            kw[key] = observed(name, value)
-        def publish(key, read, **args):
-            assert args["read_reviewed_manifest"](HEAD) == b"fixture"
-            assert args["grant_is_current"](key, read(key), HEAD, SOURCE, "f" * 64)
-            return "learning-publication-verified"
-        self.fake_auto.publish_staged_reviewed_create = publish
-        self.assertEqual(consume_protected_event(CONFIG, EVENT, **kw), "learning-publication-verified")
-        self.assertEqual(calls, dict(stage=4, main=3, protected=1, policy=3, manifest=2))
-        self.assertEqual(len(ports.grants), 2)
+        self.auto.publish_staged_novel_create = lambda *_args, **_kw: "arbitrary private detail"
+        self.assertEqual(consume_protected_novel_event(CONFIG, EVENT, **kw), "learning-publication-unconfirmed")
+        self.assertEqual(ports.factory, [self.auto.enrollment_request_id(EVENT)])
 
 
 class NovelConnectionTests(unittest.TestCase):
     def setUp(self):
-        from pathlib import Path
         from scripts.agent_os_notion_lessons_write import auto_publish, catalog, reviewed_enrollment
         from scripts.agent_os_notion_lessons_write.learning_connection import VerifiedNovelQualification
         from scripts.agent_os_notion_lessons_write.relevance_qualification import _automatic_requests
 
         self.auto, self.enrollment = auto_publish, reviewed_enrollment
         self.staged = stage()
-        self.staged.update(issue_number=4202, pr_number=4202,
-                           knowledge_gap={"selection_basis": "no-relevant-signal", "request_comment_id": 1})
-        proposal = self.staged["outcome"]["lesson_proposal"]
-        key = "ckr-4202-copy-versus-rename-scope"
-        draft = dict(catalog.lesson_for(key))
-        self.metadata = {k: draft.pop(k) for k in ("Area", "Supporting Cases", "Supporting Source Links")}
+        lesson = catalog.lesson_for(QUALIFIED_KEY)
+        self.metadata = {name: lesson[name] for name in _QA_METADATA}
         self.metadata["Supporting Source Links"] = list(self.metadata["Supporting Source Links"])
-        proposal.update(catalog_entry_draft={"target_lesson_id": None, "properties": draft},
-                        publication_review={"verdict": "no-lexical-match", "publication_authorized": False,
-                                            "authority_created": False})
-        pos, neg = _automatic_requests(key)
+        proposal = self.staged["outcome"]["lesson_proposal"]
+        pos, neg = _automatic_requests(QUALIFIED_KEY)
         self.verified = VerifiedNovelQualification(
             EVENT, self.staged["assignment_id"], self.staged["repository"], 4202, 4202,
             self.staged["head_sha"], auto_publish.reviewed_entry_digest(proposal["catalog_entry_draft"]),
             SOURCE, self.metadata, pos, neg, True,
         )
-        source = Path(reviewed_enrollment.__file__).parent
-        self.sources = dict(catalog_source=(source / "catalog.py").read_text(),
-                            relevance_source=(source / "relevance_qualification.py").read_text(),
-                            manifest_bytes=(source / "auto_publish_ids.json").read_bytes())
+        self.sources = protected_sources()
         self.factory, self.grants, self.published = [], [], []
         self.counts = dict(stage=0, main=0, protected=0, policy=0, novel_policy=0, qualification=0, sources=0)
 

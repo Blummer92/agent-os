@@ -236,6 +236,88 @@ def _parses_to(body: str, payload: Mapping[str, Any], parse: Callable[[str], Any
         return False
 
 
+def _run_claimed_stage(
+    *, repository: Any, scheduler_claim: dict, worker_request: CodingWorkerRequest,
+    require_current: Callable[[], object],
+    first_carriage: Callable[[], GuidanceCarriage],
+    carriage_now: Callable[[], GuidanceCarriage],
+    recovery_result: Callable[[], Mapping[str, Any]],
+    build_adapter: Callable[..., Any],
+    provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult],
+    verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None,
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None,
+    before_claim: Callable[[], None] = lambda: None,
+) -> Any:
+    """Launch, or after a restart reconcile, one stage an admission route has already admitted.
+
+    The routes differ only in what proves admission is still current, where the verified CKR6 result is read
+    from, and which adapter checks their claim. Those arrive as ports. Everything after admission happens here once.
+    """
+    from workflow_scheduler.models import TaskStatus
+
+    def running() -> bool:
+        task = repository.get_task(worker_request.task_id)
+        return task is not None and task.status is TaskStatus.RUNNING
+
+    if running():
+        # Reconciling an already-launched claim never starts a provider, so it neither needs a launcher nor depends
+        # on the lesson still resolving; currentness is still enforced by ``require_current`` below.
+        carriage, invoke = GuidanceCarriage("reconcile-only"), provider_invoke
+    else:
+        carriage = first_carriage()
+        if carriage.guidance and not callable(guided_launcher):
+            raise CodingDispatchBlocked("ckr6-guided-provider-required")
+        invoke = (_guided_invoke(
+            carriage_now, carriage, guided_launcher,
+            lambda bound, current: _record_guided_launch(
+                repository, scheduler_claim, bound, current,
+            ),
+        ) if carriage.guidance else provider_invoke)
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        # The Executor has already reserved the one-use launch. A refusal
+        # after a provider call leaves its durable claim for reconciliation.
+        require_current()
+        result = invoke(bound)
+        require_current()
+        return result
+
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        # Verification may outlive the original head/grant. Never accept an
+        # independently read result without another currentness check.
+        require_current()
+        verified = verify_result(bound, result)
+        require_current()
+        return verified
+
+    adapter = build_adapter(guarded_invoke, guarded_verify, carriage.binding())
+    before_claim()
+    if not running():
+        return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+
+    # Never call Executor.execute on an already claimed stage: it would reject
+    # RUNNING and strand the one-use claim after a host restart. Recovery is
+    # read-only against the provider and settles the SAME held token.
+    _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
+    token = repository.read_unconfirmed_coding_worker_claim(
+        worker_request.task_id, worker_request.request_id,
+        workflow_id=scheduler_claim["workflow_id"],
+        owner=scheduler_claim["owner"],
+        operation=worker_request.operation.value,
+    )
+    if token is None:
+        raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
+    if read_result is None or not callable(read_result):
+        raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
+    require_current()
+    adapter = build_adapter(
+        guarded_invoke, guarded_verify,
+        _check_recovery_delivery(repository, worker_request, recovery_result()),
+    )
+    return adapter.reconcile(repository, claim_token=token, read_result=read_result)
+
+
 def run_admitted_coding_stage(
     receipt: object,
     event: object,
@@ -263,94 +345,31 @@ def run_admitted_coding_stage(
         raise CodingDispatchBlocked("ckr6-scheduler-prewrite-refused")
     require_protected_scheduler_store(repository)
 
+    def verified_result() -> dict:
+        return _authenticated_result(receipt, event, transport, reader)
+
     def carriage_now() -> GuidanceCarriage:
-        result = _authenticated_result(receipt, event, transport, reader)
+        result = verified_result()
         return _carriage(result.get("status"), result, guidance_reader)
 
-    from workflow_scheduler.models import TaskStatus as _TaskStatus
-
-    existing = repository.get_task(worker_request.task_id)
-    if existing is not None and existing.status is _TaskStatus.RUNNING:
-        # Reconciling an already-launched claim never starts a provider, so it neither needs a launcher nor depends
-        # on the lesson still resolving; currentness is still enforced by ``require_current`` below.
-        preclaim_carriage, invoke = GuidanceCarriage("reconcile-only"), provider_invoke
-    else:
-        preclaim_carriage = carriage_now()
-        if preclaim_carriage.guidance and not callable(guided_launcher):
-            raise CodingDispatchBlocked("ckr6-guided-provider-required")
-        invoke = (_guided_invoke(
-            carriage_now, preclaim_carriage, guided_launcher,
-            lambda bound, current: _record_guided_launch(
-                repository, scheduler_claim, bound, current,
-            ),
-        ) if preclaim_carriage.guidance else provider_invoke)
-
-    def require_current() -> None:
+    def require_current(refusal: str = "ckr6-scheduler-admission-revoked") -> None:
         # Re-read the owner selector, exact PR head, scope and CKR6 proof.
         # Equality is against the original admitted receipt, not a new grant.
         if prewrite_decision(event, transport=transport, reader=reader) != receipt:
-            raise CodingDispatchBlocked("ckr6-scheduler-admission-revoked")
+            raise CodingDispatchBlocked(refusal)
 
-    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
-        # The Executor has already reserved the one-use launch. A refusal
-        # after a provider call leaves its durable claim for reconciliation.
-        require_current()
-        result = invoke(bound)
-        require_current()
-        return result
-
-    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
-        # Verification may outlive the original head/grant. Never accept an
-        # independently read result without another currentness check.
-        require_current()
-        verified = verify_result(bound, result)
-        require_current()
-        return verified
-
-    adapter = require_claim_bound_worker(
-        receipt, event,
-        scheduler_claim=scheduler_claim,
-        worker_request=worker_request,
-        provider_invoke=guarded_invoke,
-        verify_result=guarded_verify,
-        delivery_binding=preclaim_carriage.binding(),
+    return _run_claimed_stage(
+        repository=repository, scheduler_claim=scheduler_claim, worker_request=worker_request,
+        require_current=require_current, first_carriage=carriage_now, carriage_now=carriage_now,
+        recovery_result=verified_result,
+        build_adapter=lambda invoke, verify, delivery: require_claim_bound_worker(
+            receipt, event, scheduler_claim=scheduler_claim, worker_request=worker_request,
+            provider_invoke=invoke, verify_result=verify, delivery_binding=delivery),
+        provider_invoke=provider_invoke, verify_result=verify_result,
+        read_result=read_result, guided_launcher=guided_launcher,
+        # Refuse stale admission before a claim is taken.
+        before_claim=lambda: require_current("ckr6-scheduler-admission-stale"),
     )
-    # Refuse stale admission before a claim is taken. Recovery is intentionally
-    # read-only against the external provider and consumes the SAME held token.
-    if prewrite_decision(event, transport=transport, reader=reader) != receipt:
-        raise CodingDispatchBlocked("ckr6-scheduler-admission-stale")
-    from workflow_scheduler.models import TaskStatus
-
-    persisted = repository.get_task(worker_request.task_id)
-    if persisted is not None and persisted.status is TaskStatus.RUNNING:
-        _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
-        token = repository.read_unconfirmed_coding_worker_claim(
-            worker_request.task_id, worker_request.request_id,
-            workflow_id=scheduler_claim["workflow_id"],
-            owner=scheduler_claim["owner"],
-            operation=worker_request.operation.value,
-        )
-        if token is None:
-            raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
-        if read_result is None or not callable(read_result):
-            raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
-        require_current()
-        recovery_binding = _check_recovery_delivery(
-            repository, worker_request, _authenticated_result(
-                receipt, event, transport, reader,
-            ),
-        )
-        adapter = require_claim_bound_worker(
-            receipt, event, scheduler_claim=scheduler_claim,
-            worker_request=worker_request,
-            provider_invoke=guarded_invoke,
-            verify_result=guarded_verify,
-            delivery_binding=recovery_binding,
-        )
-        return adapter.reconcile(
-            repository, claim_token=token, read_result=read_result,
-        )
-    return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
 
 
 def run_verified_head_coding_stage(
@@ -433,90 +452,26 @@ def run_verified_head_coding_stage(
     require_protected_scheduler_store(repository)
     preclaim = require_current()
 
-    def carriage_now() -> GuidanceCarriage:
-        proof = require_current()[0]
+    def carriage_of(proof: Any) -> GuidanceCarriage:
         return _carriage(proof.status, _result_of(proof), guidance_reader)
-
-    from workflow_scheduler.models import TaskStatus
-    persisted_before = repository.get_task(worker_request.task_id)
-    recovering = persisted_before is not None and persisted_before.status is TaskStatus.RUNNING
-    if recovering:
-        # Restart recovery does not resolve mutable lesson text or make a new launch.
-        preclaim_carriage, invoke = GuidanceCarriage("reconcile-only"), provider_invoke
-    else:
-        preclaim_carriage = _carriage(preclaim[0].status, _result_of(preclaim[0]), guidance_reader)
-        if preclaim_carriage.guidance and not callable(guided_launcher):
-            raise CodingDispatchBlocked("ckr6-guided-provider-required")
-        invoke = (_guided_invoke(
-            carriage_now, preclaim_carriage, guided_launcher,
-            lambda bound, current: _record_guided_launch(
-                repository, scheduler_claim, bound, current,
-            ),
-        ) if preclaim_carriage.guidance else provider_invoke)
 
     def require_same_binding() -> None:
         if require_current() != preclaim:
             raise CodingDispatchBlocked("ckr6-autonomous-worker-binding-mismatch")
 
-    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
-        # Both sides of the potentially long provider call must remain bound.
-        # A post-call refusal leaves the original durable claim unconfirmed.
-        require_same_binding()
-        result = invoke(bound)
-        require_same_binding()
-        return result
-
-    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
-        # This also protects the period spent independently reading evidence.
-        require_same_binding()
-        independently_verified = verify_result(bound, result)
-        require_same_binding()
-        return independently_verified
-
-    adapter = GovernedCodingWorkerTaskAdapter(
-        request=worker_request,
-        workflow_id=scheduler_claim["workflow_id"],
-        expected_owner=scheduler_claim["owner"],
-        invoke=guarded_invoke,
-        verify=guarded_verify,
-        delivery_binding=preclaim_carriage.binding(),
-    )
-    from workflow_scheduler.models import TaskStatus
-
-    persisted = repository.get_task(worker_request.task_id)
-    if persisted is not None and persisted.status is TaskStatus.RUNNING:
-        # Never call Executor.execute on an already claimed stage: it would
-        # reject RUNNING and strand the one-use claim after a host restart.
-        _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
-        token = repository.read_unconfirmed_coding_worker_claim(
-            worker_request.task_id, worker_request.request_id,
-            workflow_id=scheduler_claim["workflow_id"],
-            owner=scheduler_claim["owner"],
-            operation=worker_request.operation.value,
-        )
-        if token is None:
-            raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
-        if read_result is None or not callable(read_result):
-            raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
-        require_same_binding()
-        recovery_binding = _check_recovery_delivery(
-            repository, worker_request, _result_of(require_current()[0]),
-        )
-        adapter = GovernedCodingWorkerTaskAdapter(
-            request=worker_request,
-            workflow_id=scheduler_claim["workflow_id"],
+    return _run_claimed_stage(
+        repository=repository, scheduler_claim=scheduler_claim, worker_request=worker_request,
+        require_current=require_same_binding,
+        first_carriage=lambda: carriage_of(preclaim[0]),
+        carriage_now=lambda: carriage_of(require_current()[0]),
+        recovery_result=lambda: _result_of(require_current()[0]),
+        build_adapter=lambda invoke, verify, delivery: GovernedCodingWorkerTaskAdapter(
+            request=worker_request, workflow_id=scheduler_claim["workflow_id"],
             expected_owner=scheduler_claim["owner"],
-            invoke=guarded_invoke,
-            verify=guarded_verify,
-            delivery_binding=recovery_binding,
-        )
-        # Read-only against the provider; adapter/repository enforce CAS on
-        # the original held token before settling any independently proven result.
-        return adapter.reconcile(
-            repository, claim_token=token, read_result=read_result,
-        )
-    return _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
-
+            invoke=invoke, verify=verify, delivery_binding=delivery),
+        provider_invoke=provider_invoke, verify_result=verify_result,
+        read_result=read_result, guided_launcher=guided_launcher,
+    )
 
 
 def scheduler_claim_guard(
@@ -576,9 +531,9 @@ def scheduler_claim_guard(
 def require_completed_coding_task(repository: Any, scheduler_claim: dict) -> Any:
     """Return the original settled Scheduler coding task, or None.
 
-    Route-neutral: shared by the Actions QA recovery and the autonomous
-    completion path. A COMPLETED task proves only that coding settled; it is
-    never QA, validation, merge or closure evidence. Never re-dispatches.
+    Used by assignment completion, whichever route did the coding. A COMPLETED
+    task proves only that coding settled; it is never QA, validation, merge or
+    closure evidence. Never re-dispatches.
     """
     from .coding_worker_contract import CodingWorkerOperation
     from workflow_scheduler.models import TaskMode, TaskStatus

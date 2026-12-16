@@ -69,7 +69,8 @@ def run_and_report(*, stream=None, **ports):
     """Run one publisher wake with the supervisor's ports and report it.
 
     The protected supervisor passes its independently authenticated providers
-    (``policy_is_current``, ``grant_is_current`` and any novel-route ports) and
+    (``policy_is_current`` and the exact-content qualification, policy and
+    grant ports) and
     exits with the returned value: ``sys.exit(run_and_report(...))``.
     """
     try:
@@ -91,7 +92,7 @@ def main(argv=None):
     """
     if argv:
         return report(_INVALID_STATUS)
-    return run_and_report(policy_is_current=None, grant_is_current=None)
+    return run_and_report(policy_is_current=None)
 
 
 if __name__ == "__main__":

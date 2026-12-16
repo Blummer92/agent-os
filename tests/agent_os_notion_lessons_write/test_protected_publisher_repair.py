@@ -3,18 +3,18 @@ from copy import deepcopy
 import json
 import multiprocessing
 import os
+from pathlib import Path
 import signal
 import sqlite3
 import urllib.error
 
 import pytest
 
-from scripts.agent_os_notion_lessons_write import catalog, protected_publisher as runtime
-from scripts.agent_os_notion_lessons_write.learning_connection import bind_private_journal_wake
+from scripts.agent_os_notion_lessons_write import catalog, protected_publisher as runtime, relevance_qualification
 from scripts.agent_os_notion_lessons_write.live import LessonsReadback
 from tests.agent_os_notion_lessons_write.test_auto_publish import BASE, KEY, POLICY, manifest
-from tests.agent_os_notion_lessons_write.test_auto_publish_boundaries import OfflineTransport, Reply, repo  # noqa: F401
-from tests.agent_os_notion_lessons_write.test_learning_connection import stage
+from tests.agent_os_notion_lessons_write.test_auto_publish_boundaries import OfflineTransport, Reply, git, repo  # noqa: F401
+from tests.agent_os_notion_lessons_write.test_learning_connection import qualification, stage
 from tests.agent_os_notion_lessons_write.test_protected_journal_recovery import journal
 from tests.agent_os_notion_lessons_write.test_protected_publisher_runtime import key
 from tests.agent_os_notion_lessons_write.test_writer import SOURCE_ID
@@ -76,19 +76,23 @@ class Transport(OfflineTransport):
 
 @pytest.fixture
 def protected(monkeypatch, repo, tmp_path):
-    _, _, head = repo
     # Keep test state outside the protected runtime's immutable checkout.
     state = tmp_path.parent / (tmp_path.name + "-state")
     state.mkdir(mode=0o700)
     log = journal(state / "staging")
     receipts = journal(state / "receipts")
     payload = stage()
-    payload["outcome"]["lesson_proposal"]["catalog_entry_draft"] = {
-        "target_lesson_id": None, "properties": dict(catalog.entry_for(KEY)["properties"]),
-    }
+    # The publisher reads its reviewed sources from the pinned commit.
+    for module in (catalog, relevance_qualification):
+        target = Path("scripts/agent_os_notion_lessons_write", Path(module.__file__).name)
+        target.write_bytes(Path(module.__file__).read_bytes())
+        git("add", str(target))
+    git("commit", "-qm", "Reviewed publisher sources")
+    head = git("rev-parse", "HEAD")
     transport = Transport(state / "provider.sqlite", head)
     env = {
         "AGENT_OS_LEARNING_PUBLISH_ENABLED": "true",
+        "AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED": "true",
         "AGENT_OS_LEARNING_MAIN_SHA": head,
         "AGENT_OS_LEARNING_POLICY_REVISION": "policy-r1",
         "AGENT_OS_AUTO_DRAFT_SOURCE_POLICY": POLICY,
@@ -121,14 +125,31 @@ def protected(monkeypatch, repo, tmp_path):
     return log, receipts, payload, transport
 
 
+def providers(grant=lambda *_: True):
+    """The protected supervisor's authenticated providers, all current by default."""
+    return dict(policy_is_current=lambda *_: True,
+                read_novel_qualification=qualification,
+                novel_policy_is_current=lambda *_: True, novel_grant_is_current=grant)
+
+
 def publish(grant=lambda *_: True):
-    return runtime.run_protected_publisher(policy_is_current=lambda *_: True, grant_is_current=grant)
+    return runtime.run_protected_publisher(**providers(grant))
+
+
+def test_content_already_enrolled_for_the_owner_lane_is_never_created_here(protected):
+    """One route per lesson: a manifest entry is published by the owner's push lane."""
+    log, receipts, payload, transport = protected
+    payload["outcome"]["lesson_proposal"]["catalog_entry_draft"]["properties"] = dict(
+        catalog.entry_for(KEY)["properties"])
+    log.stage_learning_once(EVENT, payload)
+    assert publish() == "learning-publication-unconfirmed"
+    assert transport.counts() == (0, 0)
+    assert receipts.read_staged_learning(EVENT) is None
 
 
 def test_protected_reservation_uses_pinned_sha_and_dedicated_token(protected):
     log, receipts, payload, transport = protected
     log.stage_learning_once(EVENT, payload)
-    assert bind_private_journal_wake(log)(EVENT)
     assert publish() == "learning-recovery-scan-complete"
     receipt = receipts.read_staged_learning(EVENT)
     assert receipt["runtime_head"] == transport.head
@@ -300,7 +321,7 @@ def test_scan_status_and_late_arrivals_across_restarts(protected, monkeypatch):
         return ("learning-publication-unconfirmed" if event_key == key(1)
                 else "learning-existing-lesson-verified")
 
-    monkeypatch.setattr(runtime, "consume_protected_event", recover)
+    monkeypatch.setattr(runtime, "consume_protected_novel_event", recover)
     assert publish() == "learning-publication-unconfirmed"
     assert visited == [key(n) for n in range(1, 129)]
     log.stage_learning_once(key(0), payload)
@@ -338,7 +359,7 @@ def test_deadline_exhausted_during_paging_does_not_start_first_event(
     log.stage_learning_once(EVENT, payload)
     visited = []
     monkeypatch.setattr(
-        runtime, "consume_protected_event",
+        runtime, "consume_protected_novel_event",
         lambda config, event_key, **ports: visited.append(event_key)
         or "learning-existing-lesson-verified",
     )
@@ -372,14 +393,14 @@ def test_nonregular_journal_entry_does_not_stall_other_events(
     """One damaged journal entry stays unresolved; the other events still run."""
     log, receipts, payload, transport = protected
     seen = []
-    real = runtime.consume_protected_event
+    real = runtime.consume_protected_novel_event
 
     def spy(config, event_key, **ports):
         result = real(config, event_key, **ports)
         seen.append((event_key, result))
         return result
 
-    monkeypatch.setattr(runtime, "consume_protected_event", spy)
+    monkeypatch.setattr(runtime, "consume_protected_novel_event", spy)
     for n in (1, 3):
         log.stage_learning_once(key(n), payload)
     damaged = os.path.join(log._dir, "learning-" + key(2).split(":")[1] + ".json")
@@ -434,14 +455,14 @@ def test_malformed_record_does_not_starve_later_events(monkeypatch, protected):
     """A poisoned middle record stays unresolved and visible; later keys still run."""
     log, receipts, payload, transport = protected
     seen = []
-    real = runtime.consume_protected_event
+    real = runtime.consume_protected_novel_event
 
     def spy(config, event_key, **ports):
         result = real(config, event_key, **ports)
         seen.append((event_key, result))
         return result
 
-    monkeypatch.setattr(runtime, "consume_protected_event", spy)
+    monkeypatch.setattr(runtime, "consume_protected_novel_event", spy)
     for n in (1, 2, 3):
         log.stage_learning_once(key(n), payload)
     slot = os.path.join(log._dir, "learning-" + key(2).split(":")[1] + ".json")
@@ -523,13 +544,8 @@ def test_novel_event_uses_existing_protected_recovery_when_enabled(protected, mo
             "learning-publication-verified",
         )[1],
     )
-    monkeypatch.setattr(
-        runtime, "consume_protected_event",
-        lambda *_a, **_kw: pytest.fail("novel event must not use reviewed writer"),
-    )
     output = runtime.run_protected_publisher(
         policy_is_current=lambda *_: True,
-        grant_is_current=lambda *_: True,
         read_novel_qualification=lambda *_: object(),
         novel_policy_is_current=lambda *_: True,
         novel_grant_is_current=lambda *_: True,
@@ -549,36 +565,29 @@ def test_novel_path_disabled_or_missing_authenticated_provider_refuses(protected
         runtime, "consume_protected_novel_event",
         lambda *_a, **_kw: pytest.fail("novel path must remain disabled"),
     )
+    monkeypatch.delenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED")
     assert publish() == "learning-publication-unconfirmed"
     monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
-    assert publish() == "learning-publication-blocked"
+    for provider in ("read_novel_qualification", "novel_policy_is_current", "novel_grant_is_current"):
+        assert runtime.run_protected_publisher(
+            **{**providers(), provider: None}) == "learning-publication-blocked"
     assert transport.counts() == (0, 0)
 
 
 def test_reviewed_uncertainty_never_falls_back_to_novel_create(protected, monkeypatch):
+    """Enrolled content stays with the owner's lane even if that lane left no receipt."""
+    from scripts.agent_os_notion_lessons_write.auto_publish import reviewed_entry_digest
+
     log, receipts, payload, transport = protected
     log.stage_learning_once(EVENT, payload)
-    monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
-    from scripts.agent_os_notion_lessons_write.auto_publish import reviewed_entry_digest
     digest = reviewed_entry_digest(payload["outcome"]["lesson_proposal"]["catalog_entry_draft"])
     monkeypatch.setattr(runtime, "_manifest", lambda _: {"reviewed-key": digest})
-    calls = []
-    monkeypatch.setattr(
-        runtime, "consume_protected_event",
-        lambda *_a, **_kw: calls.append("reviewed") or "learning-publication-unconfirmed",
-    )
     monkeypatch.setattr(
         runtime, "consume_protected_novel_event",
         lambda *_a, **_kw: pytest.fail("reviewed uncertainty must never issue a new POST"),
     )
-    assert runtime.run_protected_publisher(
-        policy_is_current=lambda *_: True,
-        grant_is_current=lambda *_: True,
-        read_novel_qualification=lambda *_: object(),
-        novel_policy_is_current=lambda *_: True,
-        novel_grant_is_current=lambda *_: True,
-    ) == "learning-publication-unconfirmed"
-    assert calls == ["reviewed"] and transport.counts() == (0, 0)
+    assert publish() == "learning-publication-unconfirmed"
+    assert transport.counts() == (0, 0)
 
 
 def test_visible_page_after_lost_post_response_is_not_a_confirmed_publication(protected):
@@ -599,7 +608,7 @@ def test_visible_page_after_lost_post_response_is_not_a_confirmed_publication(pr
 
 
 def test_novel_route_refuses_changed_selected_journal_record(protected, monkeypatch):
-    """Novel as well as reviewed consumers must recheck the routing snapshot."""
+    """The consumer rechecks the admission snapshot before any client exists."""
     log, receipts, payload, transport = protected
     log.stage_learning_once(EVENT, payload)
     monkeypatch.setenv("AGENT_OS_LEARNING_NOVEL_CREATE_ENABLED", "true")
@@ -625,11 +634,8 @@ def test_novel_route_refuses_changed_selected_journal_record(protected, monkeypa
         return "learning-publication-unconfirmed"
 
     monkeypatch.setattr(runtime, "consume_protected_novel_event", novel_consumer)
-    monkeypatch.setattr(runtime, "consume_protected_event",
-                        lambda *_a, **_kw: pytest.fail("wrong publication route"))
     result = runtime.run_protected_publisher(
         policy_is_current=lambda *_: True,
-        grant_is_current=lambda *_: True,
         read_novel_qualification=lambda *_: object(),
         novel_policy_is_current=lambda *_: True,
         novel_grant_is_current=lambda *_: True,
