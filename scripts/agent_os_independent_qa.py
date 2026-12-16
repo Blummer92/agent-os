@@ -117,6 +117,8 @@ def _executed(directory: Path) -> tuple[dict[str, set[str]], bool]:
     for row in rows:
         if row["suite_name"].startswith("test selection completeness: "):
             continue
+        if row["exit_code"] not in ("0", "1"):  # For example 124, the suite time limit.
+            raise ValueError("test-suite-did-not-finish")
         name = row["junit_file"]
         report = directory / name
         if Path(name).name != name or report.is_symlink():

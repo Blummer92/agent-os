@@ -175,6 +175,16 @@ def test_an_unfinished_runner_gives_no_verdict(tmp_path):
             qa.judge(base, head, base_exit=codes[0], head_exit=codes[1])
 
 
+@pytest.mark.parametrize("code", ["124", "2", "", "killed"])
+@pytest.mark.parametrize("side", ["base", "head"])
+def test_one_unfinished_suite_gives_no_verdict(tmp_path, side, code):
+    """The runner reports 1 overall even when a suite hit its time limit (124)."""
+    for name in ("base", "head"):
+        results(tmp_path / name, ["a"], **(dict(status="FAIL", code=code) if name == side else {}))
+    with pytest.raises(ValueError, match="did-not-finish"):
+        qa.judge(tmp_path / "base", tmp_path / "head", base_exit=0, head_exit=1)
+
+
 def run(command, tmp_path, github, **env):
     (tmp_path / "event.json").write_text(json.dumps(EVENT))
     return qa.main(command, transport=github, clock=lambda: NOW, env={
