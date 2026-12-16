@@ -4,7 +4,8 @@ Pinned to `Blummer92/agent-os@32cf19bc4b52348f3cb696ba0a3e095c1754c6b1` (`main`,
 `main` has moved since (it was `eb5dddd` at 20:45Z on 2026-12-15, after #4380 merged); every link and
 record stays pinned to the baseline until `--rebaseline`.
 The [lifecycle simplification](../lifecycle_simplification/README.md) then removed duplicate paths and
-updated only the nodes and edges it changed. Source links and `--git-pin` still resolve at the baseline
+updated only the nodes and edges it changed. The production connections that followed did the same
+(E030, E044, E045, E056, E072 to E077). Source links and `--git-pin` still resolve at the baseline
 commit; the files in `evidence/` describe that baseline, including the launch gate removed since.
 The audit itself was documentation and verification only: no dispatch, host, worker, workflow, setting or credential
 was changed, and nothing here makes a path production-reachable.
@@ -17,7 +18,7 @@ are not joined on `main` (edges E032, E042 in the manifest):
 | Route | What it holds | What it lacks |
 |---|---|---|
 | A, Gateway: `TrustedCoderHost.spawn_worker` -> `ModelGateway.invoke` -> `_record_provider_delivery` -> `verify_guidance_delivery` | Can verify the guidance digest reached a provider (`PROVIDER_RECEIVED`), in the canary | No Scheduler claim or lease, no link to the publisher. Only `ckr6_delivery_canary.run_canary` starts it |
-| B, Scheduler: `run_guarded_host` -> `run_admitted_coding_stage` -> `_run_claimed_stage` -> `_guided_invoke` -> `ProtectedClaudeCodingWorkerHost.guided_launcher` | Holds the SQLite claim (`try_claim_execution`); its launch can carry verified guidance when owner-installed bindings supply `ProtectedClaudeCodingWorkerHost`, a class this repository never instantiates outside tests | The CLI's provider traffic is unobservable, so it records only `LAUNCH_BOUND` (`launch-bound-provider-receipt-unverified`) |
+| B, Scheduler: `run_guarded_host` -> `run_admitted_coding_stage` -> `_run_claimed_stage` -> `_guided_invoke` -> `ProtectedClaudeCodingWorkerHost.guided_launcher` | Holds the SQLite claim (`try_claim_execution`); its launch can carry verified guidance when an owner-installed binding builds `AssignmentConnection`, which constructs `ProtectedClaudeCodingWorkerHost` | The CLI's provider traffic is unobservable, so it records only `LAUNCH_BOUND` (`launch-bound-provider-receipt-unverified`) |
 
 The audit named a possible join, `gated_claude_launch` -> `ModelGateway.gate_launch`. It had no
 production caller and refused every launch once guidance was configured, so it has been removed. Joining
@@ -38,9 +39,10 @@ Four further gaps sit behind that one:
 2. **Host bindings live outside the repository.** `run_guarded_host` needs `load_admitted_execution`
    from an owner-installed `/opt/agent-os/ckr6_host_bindings.py` and fails closed with
    `ckr6-host-installation-missing` without it (E017). Whether the dispatch variable is on could not be read (EV-GH-006).
-3. **No production caller for the publisher in this repository.** `publish_scoped_result` and
-   `run_verified_head_coding_stage` are called only from tests, and their claims differ in shape (8 keys
-   vs 9 keys with `assignment_id`) (E044, E056). `publish_scoped_result` commits to an existing PR branch;
+3. **The publisher is connected on one route only.** `autonomous_cli publish-result` reaches
+   `publish_verified_head_result` through `AssignmentConnection` (E056, E072). An owner-installed binding
+   must still construct that connection (E077, MISSING). `publish_scoped_result`, the owner-comment route
+   with its own 8-key claim, is still called only from tests (E044). Both end in the same publication body, which commits to an existing PR branch;
    it does not create PRs. The lower-level `execute_atomic_commit_from_blobs` does have another caller,
    the plan/confirm CLI at `scripts/agent_os_github_git_objects/cli.py:113`, which is not the scoped publisher path.
 4. **CI is observed, not acted on.** `Ckr6AutonomyService._latest_run` and `list_run_jobs` are read-only.
@@ -48,8 +50,8 @@ Four further gaps sit behind that one:
 
 The mission's premise that the lesson never reaches the worker is therefore partly outdated. Route B's
 source can carry guidance and record launch binding, but only when owner-installed bindings supply a host
-class nothing in this repository instantiates, and no run has been observed. What is missing is the join,
-the provider receipt, the issue dispatcher, the publisher caller and the CI trigger. The first four are
+class that only an owner-installed binding builds, and no run has been observed. What is missing is the join,
+the provider receipt, the issue dispatcher, the installed bindings and the CI trigger. The first four are
 `MISSING` edges with an owner and next action; the CI trigger is a `PROPOSED` edge that depends on #4374.
 
 Two more entry routes exist and are not modelled as edges, because their effect could not be observed:
@@ -87,7 +89,7 @@ No Mermaid is used.
 | `MISSING` | An absence assertion, an owner and a next action | A defect in existing code |
 | `UNVERIFIED` | A stated reason | False |
 
-Counts: 40 VERIFIED_STATIC, 11 VERIFIED_RUNTIME, 1 TEST_ONLY, 4 PROPOSED, 7 MISSING, 6 UNVERIFIED (69 edges, 74 nodes, 60 symbols).
+Counts: 47 VERIFIED_STATIC, 11 VERIFIED_RUNTIME, 0 TEST_ONLY, 4 PROPOSED, 7 MISSING, 6 UNVERIFIED (75 edges, 76 nodes, 60 symbols).
 
 ## Reproduce
 
@@ -137,6 +139,7 @@ Running the checker in CI needs a workflow change, which is an excluded surface 
 | Prewrite admission to protected-host dispatch | yes | not run here | n/a | admission on PR #4376 succeeded (run 49609853163, attempt 2); dispatch skipped; skipped for the issue comment | unverified (variable not readable) | no for issues; PR path admits, dispatch not observed |
 | Guided Scheduler launch (Route B) | yes | not run here | no (LAUNCH_BOUND only) | no | unverified | needs owner host bindings |
 | Gateway delivery receipt (Route A) | yes | not run here | no | no | no | canary only |
+| Publication (`publish_verified_head_result`) | yes | yes, simulated GitHub | n/a | no | no | no (needs owner bindings, a grant and a credential) |
 | Publication (`publish_scoped_result`) | yes | not run here | n/a | no | no | no |
 | CI observation (read-only) | yes | not run here | n/a | no (the observer was not run; CI runs do exist on the baseline head, E047) | unverified | unverified |
 | CI failure to repair trigger | open Draft #4374 only | no | no | no | no | no |
@@ -152,7 +155,7 @@ Running the checker in CI needs a workflow change, which is an excluded surface 
   code. #4380 was a Draft at capture and merged at 20:29Z. This package creates only new files and shares no path with them. PROPOSED edges name #4374's
   symbols; if it merges, run `--write` and reclassify those edges by hand.
 * The PR head merges `main` at `eb5dddd` (after #4380) so the CI base-versus-head test comparison sees every
-  base test. After the simplification the checker reports 0 errors and 13 warnings, all
+  base test. The checker now reports 0 errors and 15 warnings, all
   `SYMBOL_STALE_LINE`: those definitions moved, and their links stay on the baseline line. The package stays pinned to `32cf19bc`; links and `--git-pin`
   still resolve there, and no claim depended on the changed code.
 * The call graph is static. Import aliases and `getattr(obj, "name")` with a literal are followed;

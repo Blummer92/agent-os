@@ -2,7 +2,7 @@
 
 Companion to the [system map](../unified_lifecycle/README.md). The map shows what calls what. This page
 says who owns each step, where to look when an assignment stops, and which duplicates were removed.
-`before_after.c4` has the two small views.
+`before_after.c4` has the small views: `before`, `after`, and `connected` for the production connections.
 
 Everything here is source and test evidence. No part of the automatic path was observed running live.
 
@@ -14,9 +14,9 @@ Everything here is source and test evidence. No part of the automatic path was o
 | Coding admission | `Ckr6AutonomyService.verify_coding_head` | Signed receipt in `heads.db` and the exact-head status | `reconcile` (`due_stage`) |
 | Claim | `Executor` / `try_claim_execution` | Scheduler SQLite row | Same held token, `adapter.reconcile` |
 | Guided execution | `_run_claimed_stage` -> `_guided_invoke` | `guidance_delivery` on the Scheduler task | `_check_recovery_delivery`; never a relaunch |
-| Result to PR head | `publish_scoped_result` (**no production caller**) | GitHub ref compare-and-swap | Next `reconcile` re-reads the head |
+| Result to PR head | `autonomous_cli publish-result` -> `AssignmentConnection.publish` | GitHub ref compare-and-swap, which also compares the grant ref | Next run reads the branch; next `reconcile` re-reads the head |
 | CI | `Ckr6AutonomyService._latest_run` (read only) | GitHub runs for the exact head | Next `reconcile` |
-| Independent QA | `attest_independent_qa` | `qa_records.db`, keyed by assignment and head | Next `reconcile` re-reads it |
+| Independent QA | `autonomous_cli qa-sweep` -> `attest_independent_qa` | `qa_records.db`, keyed by assignment and head | Next `reconcile` re-reads it |
 | Completion or repair | `AssignmentCompletion` | Settled Scheduler task plus the QA record | Next `reconcile` |
 | Learning | `after_verified_qa` -> `EngineeringLearningIntake.after_task` | Private journal, one key per event | Same event key is idempotent |
 | Publication | `run_protected_publisher` (separate UID) | Title reservation ref plus private receipt | Publisher's own scan; reconciles by reading |
@@ -33,7 +33,8 @@ QA, and permission to publish. None of them implies another.
 1. The owner's record authorizes one scope. `register` seals it.
 2. `reconcile` admits head A with a signed, independently aggregated receipt.
 3. The Scheduler claims the task once. The launch carries verified guidance or refuses to start.
-4. The result is published as head B. The task is `COMPLETED`, so `advance` goes to completion, never back
+4. The host records the worker's exact files. A separate process with a separate credential and grant
+   publishes them as head B. Completion accepts B only if its content is that record. The task is `COMPLETED`, so `advance` goes to completion, never back
    into coding. With no QA record yet, the state is `qa-pending`.
 5. Signed QA for this assignment and head B arrives, possibly while the host is down.
 6. The next `reconcile` verifies it and calls `after_verified_qa`. CKR5 either finds nothing reusable,
@@ -88,16 +89,51 @@ admission to `_run_claimed_stage` instead.
 |---|---|
 | `task_qa_acceptance.py` repeats the signed-QA read | The mutation-gate workflow names its test file. Removal needs an owner-approved workflow edit, and its issue-criteria digest check must move first |
 | `Ckr6AutonomyService.advance` has its verify, complete, continue block twice | Open Drafts #4373, #4374 and #4379 edit that file |
-| 8-key and 9-key Scheduler claims | Needs the protected publisher host that does not exist yet (map edges E044, E056) |
+| 8-key and 9-key Scheduler claims | Two admission decisions. Merging them needs the owner-comment publisher host, which does not exist (map edge E044) |
+
+## Production connections
+
+The five gaps this page used to list, and what each one is now. Nothing is deployed.
+
+| Gap | In the repository now | Still outside it |
+|---|---|---|
+| `load_autonomous_continuation` bindings | `AssignmentConnection` composes the claim, checkout, worker, receipts and completion from existing parts | The installed file, its claim and checkout |
+| Scheduled `reconcile` | [Unit templates](../ckr6-autonomy-units/README.md), all off | Installing and enabling them |
+| Signed QA producer | `qa-sweep` finds the pinned run and calls the existing `attest_independent_qa` | The pinned QA workflow and the signing key |
+| Notion publisher supervisor | `publisher_service` loads the owner's four providers; timer template | The providers, the credentials and the second user |
+| Caller for the result publisher | `publish-result` calls `publish_verified_head_result`, which shares one body with `publish_scoped_result` | The grant issuer and the publish token |
+
+`publish_scoped_result` could not serve this route. It needs an owner comment per head, needs the worker's
+base to equal the PR head, and needs blobs that nothing uploaded. Completion also needed a commit SHA from
+a worker that has no Git access. So the admission step is separate and everything after it is shared.
+
+**Why this adds no second path.** There is no new Scheduler, queue, store, writer, QA engine, dispatch body
+or workflow. `AssignmentConnection` calls `run_verified_head_coding_stage` and `AssignmentCompletion`; it
+has no loop, retry or approval. Worker receipts use the existing private journal. The Notion writer, its
+reservation and its readback are unchanged.
+
+**One defect fixed on the way.** The direct producer told the lesson selector only a task number. With one
+active lesson in Notion it could neither match it nor rule it out, so every assignment would have stopped.
+It now passes the criteria the owner approved. More than 20 pieces of 512 characters stops the evaluation
+instead of reading part of it.
+
+## Lesson delivery, stage by stage
+
+| Stage | Test in `test_ckr6_production_connection.py` | What it shows |
+|---|---|---|
+| Selected | `test_stage_1_*` | A later assignment finds an active lesson without its ID. A dormant or unrelated one is not selected |
+| Exact revision | `test_stage_2_*` | Selection carries revision and digest. A lesson edited afterwards stops the launch |
+| Carried and received locally | `test_stage_3_and_4_*` | The launch record is bound, and the local worker process got the text |
+| Received by the model | none | **Unproven.** The CLI exposes no provider receipt (E032) |
+| Used | `test_stage_5_*` | **Unproven.** The existing review reports `provider-receipt-unverified` |
+
+The test switches the lesson on itself. **Activation is BLOCKED:** nothing here does it, because Notion
+documents no revision precondition for page updates and no exclusive-ownership contract is approved.
 
 ## Before this can run live
 
-- An owner-installed `load_autonomous_continuation` that supplies the Scheduler store and claim, coding
-  callback, signed-QA reader, `read_verified_learning_head` and `AssignmentCompletion`.
-- A scheduled `autonomous_cli reconcile`.
-- A deployed QA producer with its own signing key.
-- The publisher supervisor, with qualification, policy and grant providers.
-- A production caller for `publish_scoped_result`.
+Everything in the "Still outside it" column, plus a worker sandbox. The
+[install guide](../ckr6-autonomy-units/README.md) has the steps, limits and rollback.
 
 An installed `ckr6_host_bindings.py` that still passes `qa_handoff` is refused. Remove that argument and
 register the assignment with the autonomy service, or learning after QA will not resume for it.

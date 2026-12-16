@@ -19,7 +19,6 @@ from copy import deepcopy
 import hashlib
 import io
 import json
-import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -28,9 +27,7 @@ import zipfile
 import pytest
 
 from agent_os_execution_service import ckr6_actions_protected_host as protected_host
-from agent_os_execution_service import ckr6_scoped_publisher as publisher
 from agent_os_execution_service.ckr6_production import autonomous_cli as cli
-from agent_os_execution_service.ckr6_production.autonomous_dispatch import DispatchBlocked
 from agent_os_execution_service.ckr6_production.continuation import (
     AssignmentConnection, ConnectionInvalid, ResultPublication, git_objects,
 )
@@ -473,6 +470,15 @@ def test_an_owner_revocation_between_uploads_stops_the_branch_update(connected):
     run.current_grant = (lambda grant: lambda: grant)(run.current_grant())
     assert run.publish_result()[0] == 1
     assert run.git.writes == ["blob", "tree", "commit"] and run.world.gh.head == A
+
+
+def test_an_upload_stored_under_another_identity_stops_before_the_tree(connected):
+    run = connected()
+    run.code_at_a()
+    upload = run.git.create_blob
+    run.git.create_blob = lambda *args: upload(*args) and "0" * 40
+    assert run.publish_result()[0] == 1
+    assert run.git.writes == ["blob"] and run.world.gh.head == A
 
 
 def test_a_grant_revoked_at_github_loses_the_atomic_comparison(connected):
