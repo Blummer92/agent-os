@@ -107,13 +107,15 @@ The service user can read the signing keys, so the worker must never run without
 Still needed from outside this repository:
 
 - **A publication grant issuer.** The grant is an exact record plus a Git ref, `refs/heads/agent-os/ckr6-grants/<sha256 of the request id>`. GitHub compares that ref in the same atomic update that moves the PR branch, so deleting or advancing it revokes the grant.
-- **An independent QA workflow.** It must upload `agent-os-independent-qa-assessment/assessment.json` from a successful run at the exact PR head, and its definition must not be changeable by the PR it judges. Confirm that before pinning its ID: a workflow started by `pull_request` normally runs the PR's own copy of the file.
+- **Permission for the independent QA workflow to run.** `.github/workflows/agent-os-independent-qa.yml` is the workflow to pin: put its numeric ID in `AGENT_OS_QA_WORKFLOW_ID` and `Independent QA` in `AGENT_OS_QA_JOB_NAME`. It uses `pull_request_target`, because only that event records the PR head and takes the definition from `main`. GitHub blocks the event in public repositories, and every PR then shows a failed start, until the owner adds an Actions policy (Settings, Actions, Policies) that allows it. Target only this workflow file.
 - **A Scheduler claim, checkout and `assignment.json` for each assignment.** One connection serves one assignment.
 
 ## Limits to know first
 
 - The worker sandbox protects files, secrets and other processes' memory. It is not an egress firewall: the worker needs its model credential and could send that, or the checkout, to any HTTPS server or by UDP. Give it a credential of its own with a low spending limit. Before Landlock ABI 6 (Linux 6.12) it could also signal, and so stop, other processes of the service user.
 - The QA record uses a shared-key signature, so the process that checks it could also forge it. `reconcile` and `qa-sweep` are separate processes with separate environments, but the stores require one user for both.
+- The QA workflow passes a head only if the full suite is green and every test that ran on the base still runs, so renaming or skipping a test fails it. It gives no verdict, and nothing is signed, without a current owner record on the linked issue, if the PR changes test or CI configuration or any path in `touches_authority`, or if a suite did not finish. The tests run the PR's own code, so a worker that set out to forge test results could: this is evidence about honest mistakes, not proof against a hostile author.
+- That workflow never claims a reusable rule, because running tests cannot prove one. Its outcome is journaled once as `learning-outcome-recorded` with the label `no-lesson-warranted`. Staging a lesson draft (`learning-proposal-staged`) needs a reviewer that can state and support a rule, and none exists yet.
 - A deleted file cannot be published. The existing Git writer supports only added and changed regular files.
 - A hard timeout leaves the claim or the branch update uncertain. The next run reads the receipt or the branch. It never launches the worker again or retries an unread write.
 
