@@ -1,0 +1,284 @@
+"""Independent QA lane: admission, verdict, and the workflow's trust boundary."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from agent_os_execution_service.ckr6_mutation_gate import (
+    DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID,
+)
+from agent_os_execution_service.ckr6_production.learning import lesson_decision
+from agent_os_execution_service.ckr6_production.owner_authorization import (
+    owner_authorization_comment, owner_authorization_id,
+)
+from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
+from agent_os_execution_service.ckr6_production.qa_producer import (
+    ASSESSMENT_ARTIFACT_MEMBER, ASSESSMENT_ARTIFACT_NAME, parse_assessment_artifact,
+)
+from agent_os_execution_service.ckr6_production.task_approval import ScopedTaskApproval
+from agent_os_execution_service.lesson_learning_loop import capture_lesson_candidate
+from scripts import agent_os_independent_qa as qa
+
+ROOT = Path(__file__).resolve().parents[1]
+FLOW = ROOT / ".github/workflows/agent-os-independent-qa.yml"
+REPO, PR, ISSUE, TASK, RUN, JOB = "Blummer92/agent-os", 12, 34, "task-12", 56, 78
+BASE, FIRST, HEAD = "b" * 40, "1" * 40, "a" * 40
+NOW = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)
+
+
+def record(authorized=True, task=TASK, expires="2026-12-17T00:00:00Z"):
+    fields = dict(decision_id="pending", task_id=task, repository=REPO, issue_number=ISSUE,
+                  issue_digest="0" * 64, pr_number=PR, head_ref="work", base_ref="main",
+                  base_sha=BASE, first_head_sha=FIRST, allowed_paths=("docs/a.md",),
+                  approved_at="2026-12-16T00:00:00Z", expires_at=expires)
+    fields["decision_id"] = owner_authorization_id(
+        ScopedTaskApproval(**fields), owner_login=DEFAULT_ALLOWED_ACTOR)
+    return owner_authorization_comment(ScopedTaskApproval(**fields), owner_login=DEFAULT_ALLOWED_ACTOR,
+                                       execution_authorized=authorized)
+
+
+class GitHub:
+    def __init__(self, *bodies, path="docs/a.md"):
+        self.comments = [self.comment(i + 1, body) for i, body in enumerate(bodies)]
+        self.pull = {"number": PR, "state": "open", "body": f"Part of #{ISSUE}", "changed_files": 1,
+                     "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+                     "base": {"ref": "main", "sha": BASE}}
+        self.path, self.related = path, {FIRST: "ahead"}
+
+    @staticmethod
+    def comment(number, body, user=DEFAULT_ALLOWED_ACTOR_ID, login=DEFAULT_ALLOWED_ACTOR):
+        at = "2026-12-16T00:00:01Z"
+        return {"id": number, "user": {"id": user, "login": login}, "body": body,
+                "created_at": at, "updated_at": at}
+
+    def read_pull(self, number):
+        assert number == PR
+        return self.pull
+
+    def read_base_comparison(self, base, head):
+        assert head == HEAD
+        if base == BASE:
+            return {"status": "ahead", "merge_base_commit": {"sha": BASE},
+                    "files": [{"filename": self.path, "status": "modified"}]}
+        return {"status": self.related.get(base, "diverged")}
+
+    def read_json(self, path, params):
+        if path == f"/repos/{REPO}":
+            return {"owner": {"id": DEFAULT_ALLOWED_ACTOR_ID, "login": DEFAULT_ALLOWED_ACTOR,
+                              "type": "User"}}
+        assert path == f"/repos/{REPO}/issues/{ISSUE}/comments"
+        return self.comments if params["page"] == 1 else []
+
+    def list_run_jobs(self, run_id):
+        assert run_id == str(RUN)
+        return [{"id": 1, "name": "Check owner approval"}, {"id": JOB, "name": qa.JOB_NAME}]
+
+
+EVENT = {"pull_request": {"number": PR, "head": {"sha": HEAD}}}
+ADMISSION = {"assignment_id": TASK, "issue_number": ISSUE, "pr_number": PR, "head_sha": HEAD,
+             "base_sha": BASE}
+
+
+def test_current_owner_record_admits_the_exact_head():
+    assert qa.admit(EVENT, GitHub(record()), now=NOW) == ADMISSION
+
+
+@pytest.mark.parametrize("change, reason", [
+    (lambda g: g.comments.clear(), "no-current-owner-record"),
+    (lambda g: g.comments.append(g.comment(9, record(False))), "no-current-owner-record"),
+    (lambda g: g.comments.__setitem__(0, g.comment(1, record(expires="2026-12-16T01:00:00Z"))),
+     "no-current-owner-record"),
+    (lambda g: g.comments.__setitem__(0, g.comment(1, record(), user=5, login="someone")),
+     "no-current-owner-record"),
+    (lambda g: g.related.clear(), "no-current-owner-record"),
+    (lambda g: g.comments.append(g.comment(9, record(task="task-13"))), "owner-record-ambiguous"),
+    (lambda g: g.pull["head"].update(sha="c" * 40), "head-not-current"),
+    (lambda g: g.pull.update(state="closed"), "head-not-current"),
+    (lambda g: g.pull["head"].update(repo={"full_name": "x/agent-os"}), "fork"),
+    (lambda g: g.pull["head"].update(repo=None), "fork"),
+    (lambda g: g.pull["base"].update(ref="other"), "base-not-main"),
+    (lambda g: g.pull.update(body="no issue"), "no-single-linked-issue"),
+    (lambda g: g.pull.update(body=f"Part of #{ISSUE}\nPart of #99"), "no-single-linked-issue"),
+    (lambda g: setattr(g, "path", "tests/conftest.py"), "test-authority-changed"),
+    (lambda g: setattr(g, "path", ".github/workflows/x.yml"), "test-authority-changed"),
+])
+def test_anything_else_is_not_eligible(change, reason):
+    github = GitHub(record())
+    change(github)
+    with pytest.raises(qa.NotEligible, match=reason):
+        qa.admit(EVENT, github, now=NOW)
+
+
+def test_an_edited_owner_record_or_truncated_file_list_stops_the_run():
+    edited = GitHub(record())
+    edited.comments[0]["updated_at"] = "2026-12-16T00:00:09Z"
+    with pytest.raises(ValueError):
+        qa.admit(EVENT, edited, now=NOW)
+    truncated = GitHub(record())
+    truncated.pull["changed_files"] = 2
+    with pytest.raises(ValueError):
+        qa.admit(EVENT, truncated, now=NOW)
+
+
+def results(directory, tests, *, skipped=(), status="PASS", code="0", suite="root"):
+    directory.mkdir()
+    cases = "".join(f'<testcase classname="t" name="{name}">{"<skipped/>" if name in skipped else ""}'
+                    "</testcase>" for name in tests)
+    (directory / "root.xml").write_text(f'<testsuite tests="{len(tests)}">{cases}</testsuite>')
+    (directory / "manifest.tsv").write_text(
+        "suite_name\tjunit_file\tjunit_exists\tstatus\texit_code\tclassification\n"
+        f"{suite}\troot.xml\tyes\t{status}\t{code}\tEXECUTED_PASS\n")
+    (directory / "exit-code").write_text(code + "\n")
+    return directory
+
+
+@pytest.mark.parametrize("head, verdict", [
+    (dict(tests=["a", "b"]), "pass"),
+    (dict(tests=["a", "b", "new"]), "pass"),
+    (dict(tests=["a"]), "fail"),  # green, but a base test was deleted
+    (dict(tests=["a", "b"], skipped=["b"]), "fail"),  # green, but a base test is now skipped
+    (dict(tests=["a", "b"], suite="renamed"), "fail"),
+    (dict(tests=["a", "b"], status="FAIL", code="1"), "fail"),
+    (dict(tests=["a", "b"], status="FAIL", code="0"), "fail"),
+])
+def test_verdict(tmp_path, head, verdict):
+    base = results(tmp_path / "base", ["a", "b"])
+    got, _ = qa.judge(base, results(tmp_path / "head", **head), base_exit=0,
+                      head_exit=int(head.get("code", "0")))
+    assert got == verdict
+
+
+@pytest.mark.parametrize("damage", [
+    lambda d: (d / "manifest.tsv").unlink(),
+    lambda d: (d / "manifest.tsv").write_text("suite_name\tjunit_file\n"),
+    lambda d: (d / "root.xml").write_text("<testsuite"),
+    lambda d: (d / "root.xml").write_text('<!DOCTYPE x><testsuite tests="0"/>'),
+    lambda d: (d / "root.xml").unlink(),
+    lambda d: (d / "manifest.tsv").write_text(
+        (d / "manifest.tsv").read_text().replace("root.xml", "../base/root.xml")),
+])
+def test_missing_or_unreadable_results_give_no_verdict(tmp_path, damage):
+    base, head = (results(tmp_path / name, ["a"]) for name in ("base", "head"))
+    damage(head)
+    with pytest.raises((ValueError, OSError)):
+        qa.judge(base, head, base_exit=0, head_exit=0)
+
+
+def test_an_unfinished_runner_gives_no_verdict(tmp_path):
+    base, head = (results(tmp_path / name, ["a"]) for name in ("base", "head"))
+    for codes in ((2, 0), (0, 2), (0, 137)):
+        with pytest.raises(ValueError, match="did-not-finish"):
+            qa.judge(base, head, base_exit=codes[0], head_exit=codes[1])
+
+
+def run(command, tmp_path, github, **env):
+    (tmp_path / "event.json").write_text(json.dumps(EVENT))
+    return qa.main(command, transport=github, clock=lambda: NOW, env={
+        "GITHUB_EVENT_PATH": str(tmp_path / "event.json"), "GITHUB_OUTPUT": str(tmp_path / "out"),
+        "GITHUB_RUN_ID": str(RUN), **env})
+
+
+@pytest.mark.parametrize("tests, verdict", [(["a"], "pass"), ([], None), (["z"], "fail")])
+def test_admit_then_assess_produces_exactly_what_the_host_signs(tmp_path, tests, verdict):
+    github = GitHub(record())
+    assert run(["admit"], tmp_path, github) == 0
+    admission = (tmp_path / "out").read_text().removeprefix("admission=").strip()
+    base, head = results(tmp_path / "base", ["a"]), results(tmp_path / "head", tests)
+    command = ["assess", "--base", str(base), "--head", str(head), "--output", str(tmp_path / "a.json")]
+    if verdict is None:
+        with pytest.raises(ValueError):
+            run(command, tmp_path, github, ADMISSION=admission)
+        assert not (tmp_path / "a.json").exists()
+        return
+    assert run(command, tmp_path, github, ADMISSION=admission) == 0
+    value = parse_assessment_artifact((tmp_path / "a.json").read_bytes())
+    repo = {"full_name": REPO}
+    signed = sign_independent_qa_result(
+        task_id=TASK, repository=REPO, issue_number=ISSUE, pr_number=PR, head_sha=HEAD, event_id="e",
+        candidate=value["finding_candidate"], qa_run_id=RUN, qa_run_attempt=1, qa_job_id=JOB,
+        trusted_workflow_id=7, trusted_job_name=qa.JOB_NAME,
+        read_run=lambda _: {"id": RUN, "workflow_id": 7, "run_attempt": 1, "head_sha": HEAD,
+                            "repository": repo, "head_repository": repo, "status": "completed",
+                            "conclusion": "success"},
+        read_job=lambda _: {"id": JOB, "run_id": RUN, "head_sha": HEAD, "name": qa.JOB_NAME,
+                            "status": "completed", "conclusion": "success"},
+        read_current_head=lambda _: HEAD, read_independent_assessment=lambda _: value,
+        read_authorized_task=lambda _: {"assignment_id": TASK, "repository": REPO,
+                                        "issue_number": ISSUE, "pr_number": PR, "head_sha": HEAD},
+        read_live_linked_issue=lambda _: ISSUE, signing_key=b"k" * 32)
+    assert signed["payload"]["verdict"] == verdict
+    # A test run cannot prove a reusable rule: it is recorded as such, never as a lesson.
+    outcome = capture_lesson_candidate(value["finding_candidate"])
+    assert outcome["lesson_proposal"] is None
+    assert lesson_decision(outcome)["label"] == "no-lesson-warranted"
+
+
+def test_a_grant_revoked_while_tests_ran_gives_no_assessment(tmp_path):
+    github = GitHub(record())
+    run(["admit"], tmp_path, github)
+    github.comments.append(github.comment(9, record(False)))
+    base, head = (results(tmp_path / name, ["a"]) for name in ("base", "head"))
+    assert run(["assess", "--base", str(base), "--head", str(head), "--output", str(tmp_path / "a.json")],
+               tmp_path, github, ADMISSION="{}") == 1
+    assert not (tmp_path / "a.json").exists()
+
+
+def test_a_binding_that_changed_while_tests_ran_gives_no_assessment(tmp_path):
+    base, head = (results(tmp_path / name, ["a"]) for name in ("base", "head"))
+    stale = json.dumps({**ADMISSION, "base_sha": "d" * 40}, sort_keys=True, separators=(",", ":"))
+    with pytest.raises(ValueError, match="admission-changed"):
+        run(["assess", "--base", str(base), "--head", str(head), "--output", str(tmp_path / "a.json")],
+            tmp_path, GitHub(record()), ADMISSION=stale)
+    assert not (tmp_path / "a.json").exists()
+
+
+def test_ordinary_pull_requests_are_skipped_without_failing(tmp_path):
+    assert run(["admit"], tmp_path, GitHub()) == 0
+    assert (tmp_path / "out").read_text() == "admission=\n"
+
+
+# ------------------------------------------------------------ workflow file
+
+def flow():
+    return yaml.safe_load(FLOW.read_text(encoding="utf-8"))
+
+
+def test_the_definition_comes_from_main_and_holds_no_authority():
+    document, text = flow(), FLOW.read_text(encoding="utf-8")
+    assert set(document.get("on", document.get(True))) == {"pull_request_target"}
+    assert document["permissions"] == {}
+    for job in document["jobs"].values():
+        assert set(job["permissions"].values()) == {"read"}
+        assert "environment" not in job and "secrets" not in job
+        assert job["runs-on"] == "ubuntu-latest"
+    assert "secrets." not in text and "cache" not in json.dumps(document["jobs"])
+    assert "allow-unsafe-pr-checkout" not in text
+
+
+def test_only_the_head_job_sees_pull_request_code():
+    jobs = flow()["jobs"]
+    for name, job in jobs.items():
+        refs = [s["with"]["ref"] for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert all(s["with"]["persist-credentials"] is False for s in job["steps"]
+                   if s.get("uses", "").startswith("actions/checkout@"))
+        assert ("${{ github.event.pull_request.head.sha }}" in refs) == (name == "head")
+        # Event and PR values reach the shell only through the environment.
+        assert not any("${{" in s.get("run", "") for s in job["steps"])
+    assert jobs["head"]["permissions"] == jobs["base"]["permissions"] == {"contents": "read"}
+    assert "env" not in jobs["head"]
+    assert not any("GITHUB_TOKEN" in s.get("env", {}) for s in jobs["head"]["steps"])
+
+
+def test_the_assessment_matches_what_the_host_pins():
+    job = flow()["jobs"]["assess"]
+    assert job["name"] == qa.JOB_NAME and "if" not in job
+    assert set(job["needs"]) == {"admit", "base", "head"}
+    upload = job["steps"][-1]["with"]
+    assert upload["name"] == ASSESSMENT_ARTIFACT_NAME and "overwrite" not in upload
+    assert Path(upload["path"]).name == ASSESSMENT_ARTIFACT_MEMBER
+    downloads = [s["with"]["artifact-ids"] for s in job["steps"] if "download-artifact" in s.get("uses", "")]
+    assert downloads == ["${{ needs.base.outputs.artifact_id }}", "${{ needs.head.outputs.artifact_id }}"]

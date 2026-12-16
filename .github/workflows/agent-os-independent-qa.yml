@@ -1,0 +1,199 @@
+name: Agent OS Independent QA
+# Judges the exact head of an owner-approved assignment and uploads the
+# assessment that `autonomous_cli qa-sweep` signs on the trusted host.
+#
+# `pull_request_target` is required, not a convenience: the run must record the
+# PR head as its head_sha, and the PR must not be able to change this file.
+# GitHub blocks that event in public repositories until the owner adds an
+# Actions policy allowing it. Limit that policy to this workflow file.
+#
+# The `head` job executes pull request code. Therefore: no secret, environment,
+# cache or write permission may ever be added to this file, and no later job may
+# execute anything the pull request produced.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: agent-os-independent-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  admit:
+    name: Check owner approval
+    if: >-
+      github.repository == 'Blummer92/agent-os' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      admission: ${{ steps.admit.outputs.admission }}
+    steps:
+      - name: Check out trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.16"
+      - name: Install trusted runtime
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Bind the head to its current owner record
+        id: admit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/agent_os_independent_qa.py admit
+
+  base:
+    name: Full suite on the base
+    needs: admit
+    if: needs.admit.outputs.admission != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Check out trusted runner script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          persist-credentials: false
+      - name: Check out the base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ fromJSON(needs.admit.outputs.admission).base_sha }}
+          path: subject
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.16"
+      - name: Run the full suite
+        env:
+          EXPECTED_SHA: ${{ fromJSON(needs.admit.outputs.admission).base_sha }}
+        run: bash trusted/scripts/agent_os_independent_qa_suite.sh subject "$EXPECTED_SHA" "$RUNNER_TEMP/results"
+      - name: Upload raw results
+        id: upload
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: independent-qa-base-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 30
+
+  head:
+    name: Full suite on the pull request head
+    needs: admit
+    if: needs.admit.outputs.admission != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Check out trusted runner script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          persist-credentials: false
+      - name: Check out the pull request head (untrusted)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: subject
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.16"
+      - name: Run the full suite
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash trusted/scripts/agent_os_independent_qa_suite.sh subject "$EXPECTED_SHA" "$RUNNER_TEMP/results"
+      - name: Upload raw results
+        id: upload
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: independent-qa-head-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 30
+
+  assess:
+    # The host pins this exact name as AGENT_OS_QA_JOB_NAME.
+    name: Independent QA
+    needs: [admit, base, head]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.16"
+      - name: Install trusted runtime
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Download base results as data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.base.outputs.artifact_id }}
+          path: ${{ runner.temp }}/base
+          merge-multiple: true
+      - name: Download head results as data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.head.outputs.artifact_id }}
+          path: ${{ runner.temp }}/head
+          merge-multiple: true
+      - name: Judge the head
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ADMISSION: ${{ needs.admit.outputs.admission }}
+        run: |
+          python scripts/agent_os_independent_qa.py assess \
+            --base "$RUNNER_TEMP/base" --head "$RUNNER_TEMP/head" \
+            --output "$RUNNER_TEMP/assessment.json"
+      - name: Upload the assessment
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: agent-os-independent-qa-assessment
+          path: ${{ runner.temp }}/assessment.json
+          if-no-files-found: error
+          retention-days: 30
