@@ -187,7 +187,7 @@ model {
     description 'Durable claim, lease and guided-launch seam.'
     dispatchPr = component 'run_admitted_coding_stage' {
       #source_reachable
-      description 'Single orchestration entry point for the PR-comment path.'
+      description 'Admission for the PR-comment path; hands the admitted claim to the shared _run_claimed_stage body.'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L239 'run_admitted_coding_stage @ ckr6_scheduler_dispatch.py:239'
       metadata {
         status 'SOURCE_REACHABLE'
@@ -196,7 +196,7 @@ model {
     }
     dispatchHead = component 'run_verified_head_coding_stage' {
       #test_only
-      description 'Exact-head variant; refuses REPAIR; 9-key claim.'
+      description 'Admission for the exact-head path; refuses REPAIR; 9-key claim; hands over to the same _run_claimed_stage body.'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L356 'run_verified_head_coding_stage @ ckr6_scheduler_dispatch.py:356'
       metadata {
         status 'TEST_ONLY'
@@ -323,10 +323,10 @@ model {
       description 'Task, edit, run and spawn_worker lifecycle.'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L155 'TrustedCoderHost @ host.py:155'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L172 'TrustedCoderHost.start_task @ host.py:172'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L542 'TrustedCoderHost.spawn_worker @ host.py:542'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L464 'TrustedCoderHost.edit @ host.py:464'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L470 'TrustedCoderHost.run @ host.py:470'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L443 'TrustedCoderHost._require_preflight @ host.py:443'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L585 'TrustedCoderHost.spawn_worker @ host.py:585'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L507 'TrustedCoderHost.edit @ host.py:507'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L513 'TrustedCoderHost.run @ host.py:513'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L486 'TrustedCoderHost._require_preflight @ host.py:486'
       metadata {
         status 'SOURCE_REACHABLE'
         symbols 'S028,S029,S030,S031,S032,S033'
@@ -359,16 +359,6 @@ model {
       metadata {
         status 'SOURCE_REACHABLE'
         symbols 'S038'
-      }
-    }
-    launchGate = component 'gated_claude_launch' {
-      #test_only
-      description 'Session-start gate meant to join a Claude CLI launch to the gateway.'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py#L27 'gated_claude_launch @ claude_launch_gate.py:27'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L723 'ModelGateway.gate_launch @ gateway.py:723'
-      metadata {
-        status 'TEST_ONLY'
-        symbols 'S039,S040'
       }
     }
     provider = component 'Model provider backend' {
@@ -411,6 +401,15 @@ model {
       metadata {
         status 'SOURCE_REACHABLE'
         symbols 'S043,S044,S045'
+      }
+    }
+    completion = component 'AssignmentCompletion' {
+      #test_only
+      description 'The one resume point after coding: settled task, exact head, signed QA, then learning. Owner-installed bindings construct it; nothing in this repository does outside tests.'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L100 'AssignmentCompletion @ assignment_completion.py:100'
+      metadata {
+        status 'TEST_ONLY'
+        symbols 'S062'
       }
     }
     latestRun = component 'Ckr6AutonomyService._latest_run' {
@@ -469,7 +468,7 @@ model {
     afterQa = component 'TrustedCoderHost.after_verified_qa' {
       #source_reachable
       description 'Learning hook after verified QA.'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L519 'TrustedCoderHost.after_verified_qa @ host.py:519'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L562 'TrustedCoderHost.after_verified_qa @ host.py:562'
       metadata {
         status 'SOURCE_REACHABLE'
         symbols 'S050'
@@ -789,21 +788,7 @@ model {
       edge_id 'E032'
       classification 'MISSING'
       owner 'Repository owner'
-      next_action 'Needs a gateway-owned provider endpoint for the Claude CLI or an equivalent provider receipt; no supported Claude CLI proxy path exists (claude_launch_gate docstring).'
-    }
-  }
-  host.claudeHost .missing gateway.launchGate 'Claude CLI launch is not routed through gated_claude_launch' {
-    metadata {
-      edge_id 'E033'
-      classification 'MISSING'
-      owner 'Repository owner'
-      next_action 'Join the two lesson-delivery routes by binding the Scheduler launch to the gateway gate; blocked on the provider-endpoint limitation above.'
-    }
-  }
-  gateway.launchGate .verified_static gateway.invoke 'gated_claude_launch -> ModelGateway.gate_launch (session-start only)' {
-    metadata {
-      edge_id 'E034'
-      classification 'VERIFIED_STATIC'
+      next_action 'Needs a gateway-owned provider endpoint for the Claude CLI or an equivalent provider receipt; no supported Claude CLI proxy path exists.'
     }
   }
   gateway.canary .verified_static gateway.trustedHost 'start_task / spawn_worker' {
@@ -952,7 +937,13 @@ model {
       classification 'VERIFIED_STATIC'
     }
   }
-  host.protectedHost .verified_static learning.afterQa 'after verified QA handoff' {
+  autonomy.service .verified_static autonomy.completion 'reconcile: coding settled, continue the original assignment' {
+    metadata {
+      edge_id 'E071'
+      classification 'VERIFIED_STATIC'
+    }
+  }
+  autonomy.completion .verified_static learning.afterQa 'signed QA verified: resume learning for the original assignment' {
     metadata {
       edge_id 'E058'
       classification 'VERIFIED_STATIC'

@@ -6,14 +6,14 @@ views {
   view production_architecture {
     title '1. Static call graph of main (what calls what, not what runs)'
     description 'Only VERIFIED_STATIC and VERIFIED_RUNTIME edges. A node tagged test_only has a static edge but no production caller. A static edge is not a deployment; see view 5.'
-    include owner, github.issue, github.comments, github.bridgeWf, github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.preflight, ckr6.retrieve, ckr6.plan, ckr6.select, ckr6.rows, ckr6.delivery, ckr6.verifyDelivery, ckr6.admits, ckr6.notion, admission.prewrite, admission.receipt, admission.claimBound, scheduler.dispatchPr, scheduler.carriage, scheduler.guided, scheduler.verifyLaunch, scheduler.record, scheduler.executor, scheduler.claim, scheduler.adapter, host.protectedHost, host.claudeHost, host.claudeCli, gateway.canary, gateway.trustedHost, gateway.rpc, gateway.invoke, gateway.receipt, gateway.launchGate, publication.publisher, publication.atomic, autonomy.service, autonomy.latestRun, autonomy.verifyHead, autonomy.jobs, autonomy.repair, learning.afterQa, learning.afterTask, learning.capture, learning.review, learning.consume, learning.enroll, learning.publishNovel, writer.evaluate, writer.verify, writer.preview, writer.build, writer.qa
+    include owner, github.issue, github.comments, github.bridgeWf, github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.preflight, ckr6.retrieve, ckr6.plan, ckr6.select, ckr6.rows, ckr6.delivery, ckr6.verifyDelivery, ckr6.admits, ckr6.notion, admission.prewrite, admission.receipt, admission.claimBound, scheduler.dispatchPr, scheduler.carriage, scheduler.guided, scheduler.verifyLaunch, scheduler.record, scheduler.executor, scheduler.claim, scheduler.adapter, host.protectedHost, host.claudeHost, host.claudeCli, gateway.canary, gateway.trustedHost, gateway.rpc, gateway.invoke, gateway.receipt, publication.publisher, publication.atomic, autonomy.service, autonomy.completion, autonomy.latestRun, autonomy.verifyHead, autonomy.jobs, autonomy.repair, learning.afterQa, learning.afterTask, learning.capture, learning.review, learning.consume, learning.enroll, learning.publishNovel, writer.evaluate, writer.verify, writer.preview, writer.build, writer.qa
     exclude * -> * where kind is missing or kind is proposed or kind is test_only or kind is unverified
     autoLayout LeftRight
   }
   view gap_analysis {
     title '6. Before and after: what is missing, proposed, test-only or unverified'
     description 'MISSING edges have an owner and a next action. PROPOSED edges exist only in open Drafts. Nothing here is implemented on main.'
-    include github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.verifyDelivery, ckr6.notion, admission.prewrite, scheduler.dispatchPr, scheduler.dispatchHead, scheduler.guided, scheduler.verifyLaunch, host.protectedHost, host.bindings, host.claudeHost, gateway.trustedHost, gateway.invoke, gateway.launchGate, gateway.provider, publication.publisher, publication.atomic, autonomy.ciSource, autonomy.onCi, autonomy.repair, learning.capture, learning.consume, learning.publishNovel, writer.evaluate, writer.hostAuthoring
+    include github.prewriteWf, github.pr, github.ci, ckr6.bridge, ckr6.verifyDelivery, ckr6.notion, admission.prewrite, scheduler.dispatchPr, scheduler.dispatchHead, scheduler.guided, scheduler.verifyLaunch, host.protectedHost, host.bindings, host.claudeHost, gateway.trustedHost, gateway.invoke, gateway.provider, publication.publisher, publication.atomic, autonomy.ciSource, autonomy.onCi, autonomy.repair, learning.capture, learning.consume, learning.publishNovel, writer.evaluate, writer.hostAuthoring
     exclude * -> * where kind is verified_static or kind is verified_runtime
     autoLayout LeftRight
   }
@@ -70,7 +70,8 @@ views {
     variant sequence
     title '4. Lesson-writing lifecycle'
     description 'Verified QA outcome to lesson candidate to protected publication, plus the adjacent Writer.'
-    host.protectedHost -> learning.afterQa '[E058 VERIFIED_STATIC] after verified QA handoff'
+    autonomy.service -> autonomy.completion '[E071 VERIFIED_STATIC] reconcile: coding settled, continue the original assignment'
+    autonomy.completion -> learning.afterQa '[E058 VERIFIED_STATIC] signed QA verified: resume learning for the original assignment'
     learning.afterQa -> learning.afterTask '[E059 VERIFIED_STATIC] record learning'
     learning.afterTask -> learning.capture '[E060 VERIFIED_STATIC] capture a lesson candidate'
     learning.capture -> learning.review '[E061 VERIFIED_STATIC] publication review'
