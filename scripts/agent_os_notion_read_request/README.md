@@ -111,6 +111,28 @@ curriculum/asset requests can execute.
 Historical/exported page ids remain planning evidence only and are never copied
 into the executable catalog as verified-current identity.
 
+## Reviewed Lessons Learned current-revision inspection (#3418)
+
+The existing binding-verification ingress permits only the explicit
+`verify-ll-87-current-revision` and `verify-ll-93-current-revision` read requests.
+Adding a reviewed writer-catalog entry does **not** expand this allowlist;
+a new read capability requires separately authorized code and test changes.
+Owner-authored, first-attempt requests may originate on an ordinary non-PR
+repository issue. Unapproved IDs are rejected before credential access.
+
+The canonical Lessons Learned anchor verifies the current destination; a
+unique bounded Lesson ID query finds the target, then an exact page read and
+schema read verify identity, parent, archive state, protected fields and the
+minimal inspected Source Link and Surface Before Work? types, plus a
+writer-compatible current revision. Unrelated optional writer fields do not
+become inspection prerequisites. Surface Before Work? is observed, never an
+inspection eligibility gate. The result contains bounded identity, revision,
+state and verification fields only; no narrative, raw properties, or write
+operation. Source Link presence and writer-approved GitHub URL format are
+reported separately; format is not proof of live provenance or CKR6 eligibility.
+The canonical source schema is fetched once per inspection. No Notion write
+or activation authority is created.
+
 ## Fixed destination verification
 
 Issue #2871 adds one finite governance read for #249:
