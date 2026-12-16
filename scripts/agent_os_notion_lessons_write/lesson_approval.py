@@ -14,6 +14,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 import textwrap
 
 from .admission import (
@@ -116,7 +117,8 @@ def read_proposal(body: object) -> Proposal | None:
     try:
         raw = json.loads(match.group(1))
         proposal = _build(raw["pr"], raw["head_sha"], raw["evidence"], raw["properties"])
-    except (AttributeError, KeyError, TypeError, ValueError):
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+        # Anyone can comment, so a malformed record is skipped, never fatal.
         return None
     # Property order is presentation only; the record itself is sorted.
     return proposal if render(_sorted(proposal)) == body else None
@@ -256,10 +258,12 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--finding", type=Path, help="JSON with head_sha, candidate, metadata and evidence")
     source.add_argument("--revise", metavar="DIGEST", help="apply the owner's edit to this proposal")
     args = parser.parse_args(argv)
+    for name in ("agent-os-execution-service", "agent-memory-context-manager"):
+        sys.path.append(str(Path(__file__).resolve().parents[2] / "08_Tooling" / name / "src"))
     try:
         body = (draft(args.pr, json.loads(args.finding.read_text(encoding="utf-8")))
                 if args.finding else revise(args.pr, args.revise))
-    except (WriteBlocked, ValueError) as exc:
+    except (ValueError, OSError) as exc:
         parser.exit(1, f"No proposal: {exc}\n")
     if body is None:
         parser.exit(0, "No lesson: nothing reusable in this finding.\n")

@@ -99,6 +99,14 @@ and `lesson-approval-stale` (the merged revision or the proposal changed). The
 approval is read again just before the reservation. `Status` and
 `Surface Before Work?` stay owner-only, so a published lesson is not yet active.
 
+Other limits that refuse with no page written:
+
+- A text field over 512 characters is `lesson-proposal-invalid` when drafting.
+- Over 200 rows in the database, every create is `incomplete-duplicate-scan`.
+- A failure after the title reservation leaves that title permanently reserved.
+  Read Notion first. If no page exists, the same text cannot be sent again, and
+  `--revise` needs an open PR, so the lesson needs a new title on another PR.
+
 A comment is trusted by its GitHub account. An agent signed in as the owner can
 post these commands, so agents must never post an approval themselves.
 
