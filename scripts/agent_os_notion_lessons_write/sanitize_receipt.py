@@ -18,6 +18,7 @@ REASONS = frozenset((
     "canonical-readback-mismatch", "provider-capability-or-read-unavailable",
     "write-receipt-target-mismatch", "protected-field-present-after-create",
     "canonical-reader-contract-invalid", "non-routine-property-changed",
+    "malformed-supporting-cases", "legacy-source-link-would-be-lost",
     "event-byte-bound-exceeded", "event-invalid-structure", "event-invalid-json",
     "event-invalid-encoding", "untrusted-execution-context", "created-comment-required",
     "repository-mismatch", "ordinary-issue-request-required",
