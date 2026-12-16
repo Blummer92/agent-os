@@ -309,6 +309,15 @@ def test_a_duplicate_appearing_just_before_the_create_stops_it(assignment):
     assert run.writes()[1] == 0
 
 
+@pytest.mark.parametrize("fault", ["independent-content", "independent-surface", "independent-timeout"])
+def test_the_writers_own_success_is_not_verification(assignment, fault):
+    run = assignment()
+    _complete_with_qa(run)
+    run.provider.transport.fault = fault
+    assert run.publish() == "learning-publication-unconfirmed"
+    assert run.receipts() == [None] and run.writes() == (1, 1)
+
+
 def test_an_ambiguous_create_is_settled_by_reading_never_by_a_second_post(assignment):
     run = assignment()
     _complete_with_qa(run)
