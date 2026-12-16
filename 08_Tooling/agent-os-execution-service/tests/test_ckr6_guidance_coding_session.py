@@ -34,18 +34,18 @@ def make_outcome(**overrides):
         }],
         "dispatched": True,
     }
-    values = {"admitted": True, "reason": "admitted",
-              "output": GUIDANCE_TEXT, "report": report}
+    values = {"admitted": True, "reason": "admitted", "output": GUIDANCE_TEXT,
+              "report": report, "delivery_verified": True}
     values.update(overrides)
     return StartupOutcome(**values)
 
 
-def make_request(task_id="task-1"):
+def make_request(task_id="task-1", issue_identity="issue:4310"):
     return CodingWorkerRequest(
         schema_version=CODING_WORKER_SCHEMA_VERSION,
         task_id=task_id,
         repository="Blummer92/agent-os",
-        issue_or_handoff_identity="issue:4310",
+        issue_or_handoff_identity=issue_identity,
         base_sha=BASE_SHA,
         workspace_identity="workspace:task-1",
         operation=CodingWorkerOperation.IMPLEMENT,
@@ -60,7 +60,7 @@ def build(outcome=None, request=None, expected=None):
     outcome = outcome or make_outcome()
     return session.build_guidance_coding_session(
         outcome=outcome,
-        expected_guidance_sha256=expected or session.selected_guidance_digest(outcome),
+        expected_advisory_sha256=expected or session.advisory_content_digest(outcome),
         request=request or make_request(),
         implementation_packet={"goal": "wire the startup caller"},
         packet_source_fingerprint=FINGERPRINT,
@@ -158,3 +158,32 @@ def test_worker_reported_violation_is_believed():
         scope_violation_paths=("08_Tooling/agent-os-execution-service/secret.py",))
     assert session.check_result_scope(request, result) == (
         "08_Tooling/agent-os-execution-service/secret.py",)
+
+
+def test_replaced_model_reply_fails_content_digest():
+    """QA probe: replacing outcome.output passed the old selection digest."""
+    expected = session.advisory_content_digest(make_outcome())
+    tampered = make_outcome(output="Substituted guidance text.")
+    with pytest.raises(session.GuidanceSessionRefused, match="guidance-digest-mismatch"):
+        build(outcome=tampered, expected=expected)
+
+
+def test_same_task_different_issue_refuses():
+    """QA probe: same task ID, different issue identity built successfully."""
+    with pytest.raises(session.GuidanceSessionRefused, match="guidance-issue-mismatch"):
+        build(request=make_request(issue_identity="issue:9999"))
+
+
+def test_unverified_delivery_receipt_refuses():
+    outcome = make_outcome(delivery_verified=False)
+    with pytest.raises(session.GuidanceSessionRefused, match="guidance-not-delivered"):
+        build(outcome=outcome)
+
+
+def test_evidence_binds_invocation_and_launch_prompt():
+    built = build()
+    assert built.evidence.invocation_id == built.invocation.native_invocation.invocation_id
+    assert built.evidence.launch_prompt_sha256
+    binding = session.guidance_delivery_binding(built.evidence)
+    assert binding["launch_context_sha256"] == built.evidence.launch_prompt_sha256
+    assert binding["guidance_identity_sha256"] == built.evidence.guidance_sha256

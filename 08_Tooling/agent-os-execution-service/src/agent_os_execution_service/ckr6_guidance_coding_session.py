@@ -12,10 +12,12 @@ How, step by step
 1. Require an admitted startup outcome with model output and a non-empty
    selected-lesson list. Anything else refuses -- a coding session must
    never start on guidance that was not verified and delivered.
-2. Verify the guidance digest: the digest recorded at selection time
-   (in the startup report) must equal the digest the host expects for
-   this session. A mismatch means the guidance changed between selection
-   and launch, so the session refuses instead of coding on stale text.
+2. Verify the advisory-content digest: it covers the exact text that
+   will be inserted into the launch prompt (lesson identities, their
+   selection-time guidance digests, and the model output). The host's
+   expected digest must match it, so replacing the model reply after
+   delivery refuses instead of coding on substituted text. Delivery
+   must also be audit-verified (``outcome.delivery_verified``).
 3. Compose the advisory context: lesson identities and digests, then the
    guidance-bearing model output from PR2, clearly labelled advisory.
    Lessons inform the work; they grant no authority and override no
@@ -36,11 +38,16 @@ accepted.
 
 Honest remainder
 ----------------
-This is the repo-side composition. Actually launching Claude Code needs
-the protected host: authenticated executable, sandboxed workspace
+This is the repo-side composition. The scheduler launch path
+(``GovernedCodingWorkerTaskAdapter``) takes a host-supplied ``invoke``
+port and an optional ``delivery_binding``; ``guidance_delivery_binding``
+below produces that binding from session evidence so the host can wire
+this in without a second format. Actually launching Claude Code still
+needs the protected host: authenticated executable, sandboxed workspace
 (``coding_worker_sandbox`` / ``coding_worker_workspace``), and the
-scheduler host that owns admission and receipts. No credential is passed
-to the worker here, and isolation is not relaxed.
+scheduler host that owns admission, claim, and receipts. No credential
+is passed to the worker here, and isolation is not relaxed. Automatic
+invocation from the scheduler is host wiring/deployment, not claimed.
 """
 from __future__ import annotations
 
@@ -71,6 +78,8 @@ class GuidanceSessionEvidence:
     advisory_context_sha256: str
     request_id: str
     base_sha: str
+    invocation_id: str = ""
+    launch_prompt_sha256: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -81,6 +90,8 @@ class GuidanceSessionEvidence:
             "advisory_context_sha256": self.advisory_context_sha256,
             "request_id": self.request_id,
             "base_sha": self.base_sha,
+            "invocation_id": self.invocation_id,
+            "launch_prompt_sha256": self.launch_prompt_sha256,
         }
 
 
@@ -125,10 +136,29 @@ def compose_advisory_context(outcome: StartupOutcome) -> str:
     return "\n".join(lines)
 
 
+def advisory_content_digest(outcome: StartupOutcome) -> str:
+    """Digest over the exact advisory text inserted into the launch prompt.
+
+    Unlike ``selected_guidance_digest`` (lesson identities only), this
+    covers the composed block including the model output, so any
+    substitution of the reply changes the digest (QA 2026-12-16).
+    """
+    return _sha256_text(compose_advisory_context(outcome))
+
+
+def guidance_delivery_binding(evidence: GuidanceSessionEvidence) -> dict[str, str]:
+    """The scheduler adapter's ``delivery_binding`` shape, from evidence."""
+    return {
+        "classification": "guidance-bound-into-launch-prompt",
+        "guidance_identity_sha256": evidence.guidance_sha256,
+        "launch_context_sha256": evidence.launch_prompt_sha256,
+    }
+
+
 def build_guidance_coding_session(
     *,
     outcome: StartupOutcome,
-    expected_guidance_sha256: str,
+    expected_advisory_sha256: str,
     request: CodingWorkerRequest,
     implementation_packet: Mapping[str, object],
     packet_source_fingerprint: str,
@@ -146,25 +176,30 @@ def build_guidance_coding_session(
     what the host expects for this session.
     """
     # Step 1: guidance must have been verified and delivered (PR2).
-    if not outcome.admitted or not outcome.output:
+    # An unverified delivery receipt never enters a coding prompt.
+    if not outcome.admitted or not outcome.output or not outcome.delivery_verified:
         raise GuidanceSessionRefused("guidance-not-delivered")
     selected = outcome.report.get("selected") or []
     if not selected:
         raise GuidanceSessionRefused("guidance-selection-empty")
 
-    # Step 2: the guidance must be exactly what the host expects.
+    # Step 2: the exact inserted text must be what the host expects.
     guidance_sha256 = selected_guidance_digest(outcome)
-    if guidance_sha256 != expected_guidance_sha256:
+    advisory_context = compose_advisory_context(outcome)
+    if _sha256_text(advisory_context) != expected_advisory_sha256:
         raise GuidanceSessionRefused("guidance-digest-mismatch")
 
     # Step 3: the coding request must be for the same task, so guidance
     # selected for one task cannot leak into another task's session.
     if request.task_id != outcome.report.get("task_id"):
         raise GuidanceSessionRefused("guidance-task-mismatch")
+    issue = outcome.report.get("issue")
+    accepted_identities = {str(issue), f"#{issue}", f"issue:{issue}", f"issue-{issue}"}
+    if type(issue) is not int or request.issue_or_handoff_identity not in accepted_identities:
+        raise GuidanceSessionRefused("guidance-issue-mismatch")
 
     # Step 4: compose the advisory context and build the invocation
     # through the existing adapter seam.
-    advisory_context = compose_advisory_context(outcome)
     invocation = build_claude_coding_worker_invocation(
         request=request,
         implementation_packet=implementation_packet,
@@ -187,6 +222,8 @@ def build_guidance_coding_session(
         advisory_context_sha256=_sha256_text(advisory_context),
         request_id=request.request_id,
         base_sha=request.base_sha,
+        invocation_id=invocation.native_invocation.invocation_id,
+        launch_prompt_sha256=_sha256_text(invocation.native_invocation.argv[2]),
     )
     return GuidanceCodingSession(invocation=invocation, evidence=evidence)
 

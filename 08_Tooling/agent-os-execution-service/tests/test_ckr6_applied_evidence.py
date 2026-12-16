@@ -6,10 +6,11 @@ import json
 import pytest
 
 from agent_os_execution_service import ckr6_applied_evidence as evidence
+from agent_os_execution_service import ckr6_guidance_coding_session as session_mod
 from agent_os_execution_service.ckr6_guidance_coding_session import GuidanceSessionEvidence
 from agent_os_execution_service.ckr6_startup_caller import StartupOutcome
 
-GUIDANCE_SHA = "a" * 64
+GUIDANCE_SHA = None  # computed from the delivered selection below
 DIFF_SHA = "d" * 64
 HEAD_SHA = "b" * 40
 
@@ -21,37 +22,44 @@ def make_outcome(**overrides):
         "output": "guidance-bearing output",
         "report": {
             "task_id": "task-1",
+            "issue": 4310,
             "selected": [{"lesson_id": "LL-1", "source_revision": "rev-1",
                           "guidance_sha256": "e" * 64}],
         },
+        "delivery_verified": True,
     }
     values.update(overrides)
     return StartupOutcome(**values)
 
 
 def make_session(**overrides):
+    outcome = make_outcome()
     values = {
         "task_id": "task-1",
         "issue": 4310,
         "lesson_ids": ("LL-1",),
-        "guidance_sha256": GUIDANCE_SHA,
-        "advisory_context_sha256": "f" * 64,
+        "guidance_sha256": session_mod.selected_guidance_digest(outcome),
+        "advisory_context_sha256": session_mod.advisory_content_digest(outcome),
         "request_id": "request-1",
         "base_sha": "c" * 40,
+        "invocation_id": "invocation-1",
+        "launch_prompt_sha256": "1" * 64,
     }
     values.update(overrides)
     return GuidanceSessionEvidence(**values)
 
 
 def make_change(**overrides):
-    values = {"task_id": "task-1", "diff_sha256": DIFF_SHA, "head_sha": HEAD_SHA}
+    values = {"task_id": "task-1", "diff_sha256": DIFF_SHA, "head_sha": HEAD_SHA,
+              "invocation_id": "invocation-1", "launch_prompt_sha256": "1" * 64}
     values.update(overrides)
     return evidence.ChangeEvidence(**values)
 
 
 def make_qa(**overrides):
-    values = {"producer": "independent-qa", "diff_sha256": DIFF_SHA,
-              "head_sha": HEAD_SHA, "passed": True}
+    values = {"producer": "signed-independent-qa", "diff_sha256": DIFF_SHA,
+              "head_sha": HEAD_SHA, "passed": True, "task_id": "task-1",
+              "evidence_id": "qa-run:1.1:2", "attestation_verified": True}
     values.update(overrides)
     return evidence.IndependentQaVerdict(**values)
 
@@ -62,7 +70,7 @@ def build(**overrides):
         "session": make_session(),
         "change": make_change(),
         "qa": make_qa(),
-        "expected_guidance_sha256": GUIDANCE_SHA,
+        "expected_guidance_sha256": session_mod.selected_guidance_digest(make_outcome()),
     }
     inputs.update(overrides)
     return evidence.build_applied_evidence(**inputs)
@@ -120,3 +128,52 @@ def test_every_missing_piece_is_named_at_once():
     for name in ("delivery-not-admitted", "session-evidence-missing",
                  "change-evidence-missing", "independent-qa-missing"):
         assert name in record.missing
+
+
+def test_missing_output_and_different_lesson_not_proven():
+    """QA probe: proven=True with missing output + different delivered lesson."""
+    outcome = make_outcome(output=None)
+    outcome.report["selected"] = [{"lesson_id": "LL-OTHER", "source_revision": "rev-9",
+                                   "guidance_sha256": "9" * 64}]
+    record = build(outcome=outcome)
+    assert record.causal_application_proven is False
+    assert "delivery-output-missing" in record.missing
+    assert "delivered-lesson-ids-mismatch" in record.missing
+    assert "delivered-selection-digest-mismatch" in record.missing
+
+
+def test_empty_equal_heads_not_proven():
+    """QA probe: empty but equal head values returned proven=True."""
+    record = build(change=make_change(head_sha=""), qa=make_qa(head_sha=""))
+    assert record.causal_application_proven is False
+    assert "change-head-invalid" in record.missing
+    assert "qa-head-invalid" in record.missing
+
+
+def test_unverified_delivery_not_proven():
+    record = build(outcome=make_outcome(delivery_verified=False))
+    assert record.causal_application_proven is False
+    assert "delivery-not-verified" in record.missing
+
+
+def test_change_must_bind_to_session_invocation():
+    record = build(change=make_change(invocation_id="other-invocation"))
+    assert record.causal_application_proven is False
+    assert "change-session-binding-mismatch" in record.missing
+
+
+def test_bare_qa_producer_string_not_proven():
+    """QA probe: caller-supplied producer string + denylist was enough."""
+    record = build(qa=make_qa(attestation_verified=False, evidence_id=""))
+    assert record.causal_application_proven is False
+    assert "qa-attestation-unverified" in record.missing
+
+
+def test_qa_verdict_from_signed_outcome_adapter():
+    import types
+    outcome = types.SimpleNamespace(
+        assignment_id="task-1", head_sha=HEAD_SHA,
+        qa_verdict="pass", qa_evidence_id="qa-run:1.1:2")
+    # A look-alike namespace is not the signed reader's outcome type.
+    verdict = evidence.qa_verdict_from_outcome(outcome, diff_sha256=DIFF_SHA)
+    assert verdict.attestation_verified is False

@@ -25,6 +25,8 @@ import argparse
 import json
 import os
 import shutil
+import hashlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,8 +42,8 @@ from .ckr6_model_gateway import supervisor, worker_client
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr6_production.config import ConfigError, Ckr6Mode, ModeSwitch, load_config
 from .ckr6_production.factory import build_production_ckr6_service
-from .ckr6_production.host import TrustedTaskMetadata
-from .ckr_guidance_delivery import selection_from_verified_result
+from .ckr6_production.host import TaskNotStarted, TrustedTaskMetadata, WorkerRefused
+from .ckr_guidance_delivery import DeliveryRefused, selection_from_verified_result
 
 ANTHROPIC_HOST = "api.anthropic.com"
 _WORKER = textwrap.dedent("""
@@ -130,6 +132,26 @@ def _result_comment_id(service, issue: int, request_comment_id: int, result_sha2
     return found[0] if len(found) == 1 else None
 
 
+_REASON_CODE = re.compile(r"[a-z][a-z0-9-]{0,63}")
+
+
+def _bounded_reason(value: Any) -> str:
+    """A worker-supplied reason only if it is a finite lowercase code."""
+    return value if type(value) is str and _REASON_CODE.fullmatch(value) else "worker-reason-invalid"
+
+
+def _stderr_evidence(err: Any) -> dict[str, Any]:
+    """Text-free worker stderr evidence: size and digest only, never the text.
+
+    The digest is over the original bytes exactly; lossy UTF-8 decoding
+    would hash different bytes than the worker actually wrote.
+    """
+    raw = err.encode("utf-8") if type(err) is str else (err or b"")
+    if not raw:
+        return {}
+    return {"stderr_bytes": len(raw), "stderr_sha256": hashlib.sha256(raw).hexdigest()}
+
+
 def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, worker_argv: Sequence[str], *,
                spawner: Callable | None = None, prompt_binding: str = "Write the patch now.",
                timeout: float = 180) -> dict[str, Any]:
@@ -145,16 +167,44 @@ def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, 
     result = observation.result
     if type(result) is not dict or result.get("status") != "sufficient":
         return report
-    selected = selection_from_verified_result(result)
+    try:
+        selected = selection_from_verified_result(result)
+    except DeliveryRefused as exc:
+        # A sufficient-but-incoherent selection is a bounded refusal report,
+        # never a crash and never a worker dispatch.
+        report["review"] = {"reason": exc.reason}
+        return report
     report["selected"] = [{"lesson_id": s.lesson_id, "source_revision": s.source_revision,
                            "guidance_sha256": s.guidance_sha256} for s in selected]
     before = len(_audit_records(service))
-    proc, _server = host.spawn_worker(metadata.task_id, list(worker_argv), prompt_binding=prompt_binding)
-    out, _err = proc.communicate(timeout=timeout)
     try:
-        report["worker"] = {"returncode": proc.returncode, **json.loads(out)}
-    except ValueError:
-        report["worker"] = {"returncode": proc.returncode}
+        proc, _server = host.spawn_worker(metadata.task_id, list(worker_argv), prompt_binding=prompt_binding)
+    except (TaskNotStarted, WorkerRefused) as exc:
+        report["worker"] = {"returncode": None, "reason": _bounded_reason(str(exc))}
+        return report
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, err = proc.communicate()
+        report["worker"] = {"returncode": proc.returncode, "reason": "worker-timeout",
+                            **_stderr_evidence(err)}
+        return report
+    try:
+        parsed = json.loads(out)
+    except (TypeError, ValueError):
+        parsed = None
+    if type(parsed) is dict:
+        # Allowlist only: arbitrary worker stdout fields (e.g. model text
+        # under a custom key) must never enter the text-free report.
+        report["worker"] = {
+            "returncode": proc.returncode,
+            "admitted": parsed.get("admitted") is True,
+            "reason": _bounded_reason(parsed.get("reason")),
+        }
+    else:
+        report["worker"] = {"returncode": proc.returncode, "reason": "worker-output-not-object"}
+    report["worker"].update(_stderr_evidence(err))
     # The audit log is append-only: the one-shot worker's call is the one gateway record added since `before`.
     records = [r for r in _audit_records(service)[before:] if r.get("kind") == "ckr6-gateway"]
     if len(records) != 1:

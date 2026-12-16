@@ -37,7 +37,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .ckr6_guidance_coding_session import GuidanceSessionEvidence
+from .ckr6_guidance_coding_session import (
+    GuidanceSessionEvidence,
+    advisory_content_digest,
+    selected_guidance_digest,
+)
 from .ckr6_startup_caller import StartupOutcome
 
 # Producer identities that can never count as independent QA: the worker
@@ -53,6 +57,9 @@ class ChangeEvidence:
     diff_sha256: str
     head_sha: str
     scope_violation_paths: tuple[str, ...] = ()
+    # Binds the change to the exact launched session, not just the task.
+    invocation_id: str = ""
+    launch_prompt_sha256: str = ""
 
 
 @dataclass(frozen=True)
@@ -67,6 +74,14 @@ class IndependentQaVerdict:
     diff_sha256: str
     head_sha: str
     passed: bool
+    # Structured attestation, not a bare producer string: the verdict
+    # must carry the signed-QA evidence identity and a verification
+    # result from the existing attestation reader (qa_producer /
+    # AuthenticatedQAOutcomeReader). ``qa_verdict_from_outcome`` adapts
+    # that reader's VerifiedEngineeringOutcome into this shape.
+    task_id: str = ""
+    evidence_id: str = ""
+    attestation_verified: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +118,34 @@ def _is_digest(value: object) -> bool:
     )
 
 
+def qa_verdict_from_outcome(outcome: Any, *, diff_sha256: str) -> IndependentQaVerdict:
+    """Adapt the signed QA reader's outcome; never invent verification.
+
+    ``outcome`` is a ``VerifiedEngineeringOutcome`` returned only by the
+    authenticated QA source. Anything else yields an unverified verdict
+    that the join will reject by name.
+    """
+    verified = (
+        type(outcome).__name__ == "VerifiedEngineeringOutcome"
+        and getattr(outcome, "qa_verdict", None) in ("pass", "fail")
+        and bool(getattr(outcome, "qa_evidence_id", None))
+    )
+    return IndependentQaVerdict(
+        producer="signed-independent-qa",
+        diff_sha256=diff_sha256,
+        head_sha=getattr(outcome, "head_sha", "") or "",
+        passed=getattr(outcome, "qa_verdict", None) == "pass",
+        task_id=getattr(outcome, "assignment_id", "") or "",
+        evidence_id=getattr(outcome, "qa_evidence_id", "") or "",
+        attestation_verified=bool(verified),
+    )
+
+
+def _is_head(value: object) -> bool:
+    return (type(value) is str and len(value) == 40
+            and all(char in "0123456789abcdef" for char in value))
+
+
 def build_applied_evidence(
     *,
     outcome: StartupOutcome | None,
@@ -122,6 +165,10 @@ def build_applied_evidence(
     # Link 1: delivery. The lesson must have been admitted and selected.
     if outcome is None or not outcome.admitted:
         missing.append("delivery-not-admitted")
+    if outcome is not None and not outcome.delivery_verified:
+        missing.append("delivery-not-verified")
+    if outcome is not None and not outcome.output:
+        missing.append("delivery-output-missing")
     selected = (outcome.report.get("selected") or []) if outcome else []
     if not selected:
         missing.append("delivery-selection-empty")
@@ -133,6 +180,16 @@ def build_applied_evidence(
     else:
         if session.guidance_sha256 != expected_guidance_sha256:
             missing.append("guidance-digest-mismatch")
+        if outcome is not None and selected:
+            # Recompute from the delivered selection; never trust the
+            # session's recorded digest or lesson list alone.
+            if selected_guidance_digest(outcome) != session.guidance_sha256:
+                missing.append("delivered-selection-digest-mismatch")
+            delivered_ids = tuple(item.get("lesson_id") for item in selected)
+            if delivered_ids != session.lesson_ids:
+                missing.append("delivered-lesson-ids-mismatch")
+            if outcome.output and advisory_content_digest(outcome) != session.advisory_context_sha256:
+                missing.append("advisory-content-digest-mismatch")
         if outcome is not None and session.task_id != outcome.report.get("task_id"):
             missing.append("session-task-mismatch")
         if not session.lesson_ids:
@@ -145,6 +202,14 @@ def build_applied_evidence(
     else:
         if not _is_digest(change.diff_sha256):
             missing.append("change-diff-digest-invalid")
+        if not _is_head(change.head_sha):
+            missing.append("change-head-invalid")
+        if session is not None and (
+                not change.invocation_id
+                or change.invocation_id != session.invocation_id
+                or not _is_digest(change.launch_prompt_sha256)
+                or change.launch_prompt_sha256 != session.launch_prompt_sha256):
+            missing.append("change-session-binding-mismatch")
         if session is not None and change.task_id != session.task_id:
             missing.append("change-task-mismatch")
         if change.scope_violation_paths:
@@ -157,6 +222,12 @@ def build_applied_evidence(
     else:
         if qa.producer in SELF_ATTESTATION_PRODUCERS or not qa.producer.strip():
             missing.append("qa-not-independent")
+        if not qa.attestation_verified or not qa.evidence_id.strip():
+            missing.append("qa-attestation-unverified")
+        if session is not None and qa.task_id != session.task_id:
+            missing.append("qa-task-mismatch")
+        if not _is_head(qa.head_sha):
+            missing.append("qa-head-invalid")
         if not qa.passed:
             missing.append("independent-qa-not-passing")
         if change is not None and qa.diff_sha256 != change.diff_sha256:
