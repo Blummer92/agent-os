@@ -1,0 +1,11 @@
+# Template only: not installed, enabled or verified on any host. See README.md.
+[Unit]
+Description=Run the one Agent OS lifecycle reconciliation
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=60s
+Unit=agent-os-ckr6-reconcile.service
+
+[Install]
+WantedBy=timers.target
