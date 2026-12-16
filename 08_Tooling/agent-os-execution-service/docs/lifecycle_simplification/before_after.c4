@@ -1,0 +1,124 @@
+// Small before/after companion to ../unified_lifecycle (the system map).
+// Validate: npx likec4@1.61.1 validate 08_Tooling/agent-os-execution-service/docs/lifecycle_simplification
+specification {
+  element step
+  element trust {
+    style {
+      shape storage
+    }
+  }
+  element retired {
+    style {
+      color red
+    }
+  }
+  tag source_wired
+  tag test_only
+  tag owner_installed
+  relationship duplicate {
+    color red
+    line dashed
+  }
+}
+
+model {
+  approve = trust 'Owner record' {
+    #source_wired
+    description 'Coding authority. OwnerAuthorizedIntake rereads it at every protected step.'
+  }
+  autonomy = step 'Ckr6AutonomyService' {
+    #source_wired
+    description 'register, reconcile, advance, verify_coding_head. One entry for registration, per-head admission and resume.'
+  }
+  dispatch = step 'Scheduler claimed stage' {
+    #source_wired
+    description '_run_claimed_stage: one guided launch, guarded verify, recovery and Executor claim for both admission routes.'
+  }
+  actions = step 'Actions protected host' {
+    #source_wired
+    description 'run_guarded_host: admits an owner comment and runs coding. It stops there.'
+  }
+  completion = step 'AssignmentCompletion' {
+    #owner_installed
+    description 'The one resume point after coding. Constructed by owner-installed bindings; in this repository, only by tests.'
+  }
+  qa = trust 'Signed independent QA' {
+    #source_wired
+    description 'qa_records.db, keyed by assignment and exact head.'
+  }
+  host = step 'TrustedCoderHost.after_verified_qa' {
+    #source_wired
+    description 'EngineeringLearningIntake: CKR5 qualification and duplicate review.'
+  }
+  journal = trust 'Private journal' {
+    #source_wired
+    description 'One staged proposal per event key. Grants nothing.'
+  }
+  grant = trust 'Publication grant' {
+    #owner_installed
+    description 'Exact-content qualification, policy and grant. Separate from coding admission.'
+  }
+  publisher = step 'run_protected_publisher' {
+    #source_wired
+    description 'Own UID and own journal scan. Default off.'
+  }
+  writer = step 'Existing Notion writer' {
+    #source_wired
+    description 'Unchanged: permanent title reservation, at most one POST, separate readback, private receipt.'
+  }
+
+  oldRegister = retired 'Host registration and head evaluator' {
+    #test_only
+    description 'register_pr_task_approval, evaluate_authorized_pr_head, per-head pump.'
+  }
+  oldGate = retired 'Gateway launch gate' {
+    #test_only
+    description 'gated_claude_launch, ModelGateway.gate_launch.'
+  }
+  oldHandoff = retired 'Actions QA handoff' {
+    #owner_installed
+    description 'run_verified_qa_handoff ran only right after coding; resume_verified_qa_handoff had no caller.'
+  }
+  oldWake = retired 'Host publication wake' {
+    #owner_installed
+    description 'connect_trusted_host, bind_private_journal_wake, publish_learning_event.'
+  }
+  oldConsumer = retired 'Reviewed staged consumer' {
+    #source_wired
+    description 'consume_protected_event, publish_staged_reviewed_create, qa_draft.'
+  }
+
+  approve -> autonomy 'authorizes coding'
+  autonomy -> dispatch 'verified head'
+  actions -> dispatch 'admitted comment'
+  autonomy -> completion 'coding settled'
+  qa -> completion 'verdict for this assignment and head'
+  completion -> host 'resume learning'
+  host -> journal 'stage one proposal'
+  journal -> publisher 'publisher scans'
+  grant -> publisher 'authorizes publication'
+  publisher -> writer 'one create'
+
+  oldRegister -[duplicate]-> dispatch 'second admission copy'
+  oldGate -[duplicate]-> dispatch 'second launch admission'
+  actions -[duplicate]-> oldHandoff 'after coding'
+  oldHandoff -[duplicate]-> host 'second resume'
+  host -[duplicate]-> oldWake 'wake'
+  oldWake -[duplicate]-> publisher 'second trigger'
+  publisher -[duplicate]-> oldConsumer 'second route'
+  oldConsumer -[duplicate]-> writer 'second publish path'
+}
+
+views {
+  view before {
+    title 'Before: the kept path plus the overlapping copies (red)'
+    include *
+    autoLayout TopBottom
+  }
+  view after {
+    title 'After: one path, with coding admission and publication permission separate'
+    include *
+    exclude oldRegister, oldGate, oldHandoff, oldWake, oldConsumer
+    autoLayout TopBottom
+  }
+}

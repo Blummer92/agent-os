@@ -1,5 +1,14 @@
 # CKR6 #4254 — trusted per-head producer contract
 
+> **Superseded.** The host-side evaluator described here
+> (`TrustedCoderHost.evaluate_authorized_pr_head` and
+> `authorized_head_lifecycle`) never had a production caller and has been
+> removed. `Ckr6AutonomyService` owns per-head admission: `produce_direct_head`
+> seals a signed receipt, an independent aggregate verifies it, and
+> `verify_coding_head` rechecks the grant and head before coding. See
+> [CKR6_4254_DIRECT_AUTONOMY_ROLLOUT.md](CKR6_4254_DIRECT_AUTONOMY_ROLLOUT.md).
+> The rest of this page is kept as history.
+
 **Status: implementation candidate; not deployed, not a passing aggregate, and not a completed #4254.**
 
 ## Implemented source path

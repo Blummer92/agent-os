@@ -33,6 +33,10 @@ class Reply(io.BytesIO):
 class OfflineTransport:
     """Fake external effects. SQLite's unique key arbitrates persistent refs."""
 
+    # The one lesson this provider accepts; a subclass may expect another.
+    expected_reservation = reservation_ref(KEY)
+    expected_properties = staticmethod(lambda: properties(KEY))
+
     def __init__(self, store, head, fault, receipt):
         self.store, self.head, self.fault, self.receipt = store, head, fault, receipt
         with sqlite3.connect(store) as db:
@@ -49,7 +53,7 @@ class OfflineTransport:
         if request.full_url.endswith("/git/refs"):
             assert request.full_url == "https://api.github.com/repos/Blummer92/agent-os/git/refs"
             assert request.method == "POST" and timeout == 15
-            assert body == {"ref": reservation_ref(KEY), "sha": self.head}
+            assert body == {"ref": self.expected_reservation, "sha": self.head}
             self.trace.append("reserve-ref")
             try:
                 with sqlite3.connect(self.store) as db:
@@ -64,7 +68,7 @@ class OfflineTransport:
         assert request.full_url == "https://api.notion.com/v1/pages"
         assert request.method == "POST" and timeout == 25
         assert body == {"parent": {"type": "data_source_id", "data_source_id": SOURCE_ID},
-                        "properties": properties(KEY)}
+                        "properties": self.expected_properties()}
         assert not catalog.PROTECTED_FIELDS & body["properties"].keys()
         if self.receipt is not None:
             assert json.loads(self.receipt.read_text()) == {
@@ -79,10 +83,10 @@ class OfflineTransport:
             raise TimeoutError("synthetic POST response lost")
         return Reply(json.dumps({"id": PAGE_ID}).encode())
 
-    @staticmethod
-    def canonical_row():
+    @classmethod
+    def canonical_row(cls):
         row = page()
-        for name, payload in properties(KEY).items():
+        for name, payload in cls.expected_properties().items():
             kind = catalog.WRITABLE_TYPES[name]
             if kind in ("title", "rich_text"):
                 payload[kind] = [

@@ -92,7 +92,7 @@ def _provider_payload(
         },
     }
     if advisory_context is not None:
-        # Untrusted advisory lessons ride in the single launch prompt, so ``launch_binding_sha256`` binds them.
+        # Untrusted advisory lessons ride in the single launch prompt, so the recorded launch context digest covers them.
         payload["advisory_context"] = advisory_context
     return payload
 

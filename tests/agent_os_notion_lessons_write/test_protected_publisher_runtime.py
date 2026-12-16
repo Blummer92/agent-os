@@ -21,7 +21,7 @@ class RuntimeTests(unittest.TestCase):
             self.fail("default-off must not access provider")
         with patch.dict(os.environ, {}, clear=True), patch.object(runtime, "_git", forbidden):
             self.assertEqual(runtime.run_protected_publisher(
-                policy_is_current=forbidden, grant_is_current=forbidden),
+                policy_is_current=forbidden),
                 "learning-publication-disabled")
 
     def test_same_uid_peer_is_refused_before_read(self):

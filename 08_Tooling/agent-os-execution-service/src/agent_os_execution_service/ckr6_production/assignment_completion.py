@@ -26,14 +26,10 @@ from .autonomous_aggregate import AggregateReceipt
 TERMINAL_SCHEMA = "ckr6-assignment-terminal-v1"
 _MAX_COMPARE_FILES = 300
 _SHA = re.compile(r"[0-9a-f]{40}")
-# Every status returned after the event is durably in the CKR5 journal. The
-# publisher dispatch outcome (verified, blocked, queued, unconfirmed) belongs to
-# the publication path and never gates closure or retirement.
+# Every status the trusted host returns once the event is durably in the CKR5
+# journal. Publication is a separate process and never gates closure.
 _STAGED_LEARNING = frozenset({
-    "learning-proposal-staged", "learning-outcome-recorded",
-    "learning-event-already-staged", "learning-publication-verified",
-    "learning-publication-blocked", "learning-existing-lesson-verified",
-    "learning-publication-queued", "learning-publication-unconfirmed",
+    "learning-proposal-staged", "learning-outcome-recorded", "learning-event-already-staged",
 })
 _CLAIM_KEYS = frozenset({
     "workflow_id", "task_id", "owner", "request_id", "repository",
@@ -49,8 +45,7 @@ def verify_task_qa_outcome(
     """Independently re-read authenticated QA for one task, PR and exact head.
 
     Returns ``(None, outcome)`` only for a stable, bound outcome; otherwise a
-    reason status and ``None``. Shared by the Actions QA handoff and the
-    autonomous completion path. Reader exceptions propagate to the caller.
+    reason status and ``None``. Reader exceptions propagate to the caller.
     """
     if read_current_pr_head(pr) != head:
         return "learning-qa-head-stale", None
@@ -66,7 +61,7 @@ def verify_task_qa_outcome(
             or type(outcome.candidate) is not dict):
         return "learning-qa-evidence-binding-invalid", None
     # Both properties come from the authenticated v2 independent-QA record.
-    # The shared handoff must not allow a legacy verdict-less outcome through.
+    # A legacy verdict-less outcome must not get through.
     if type(outcome.qa_verdict) is not str or outcome.qa_verdict not in ("pass", "fail"):
         return "qa-verdict-missing", None
     if (type(outcome.qa_evidence_id) is not str

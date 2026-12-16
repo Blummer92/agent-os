@@ -80,10 +80,16 @@ def _allow(*_):
     return True
 
 
+def _current():
+    """Every authenticated provider the supervisor must supply, all current."""
+    return dict(policy_is_current=_allow, read_novel_qualification=_allow,
+                novel_policy_is_current=_allow, novel_grant_is_current=_allow)
+
+
 def _verified(monkeypatch):
     visited = []
     monkeypatch.setattr(
-        runtime, "consume_protected_event",
+        runtime, "consume_protected_novel_event",
         lambda config, event_key, **ports: visited.append(event_key)
         or "learning-existing-lesson-verified",
     )
@@ -138,7 +144,7 @@ def test_budget_exhaustion_gets_its_own_exit_status_and_alert(monkeypatch, prote
     monkeypatch.setattr(log, "staged_learning_page", slow_page)
     monkeypatch.setattr(runtime.time, "monotonic", lambda: clock[0])
     for _ in range(2):
-        code, lines = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+        code, lines = _run_service(**_current())
         assert code == service.EXIT_BUDGET_EXHAUSTED == 5
         assert _state(lines) == "learning-recovery-budget-exhausted"
         assert _unit_fails(code)
@@ -149,7 +155,7 @@ def test_budget_exhaustion_gets_its_own_exit_status_and_alert(monkeypatch, prote
 
     # A fast listing afterwards completes and raises no alert.
     monkeypatch.setattr(log, "staged_learning_page", real_page)
-    code, lines = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    code, lines = _run_service(**_current())
     assert (code, _state(lines)) == (0, "learning-recovery-scan-complete")
     assert not _unit_fails(code)
 
@@ -160,20 +166,19 @@ def test_success_and_other_failures_stay_distinct(monkeypatch, protected):
     results = {}
 
     _verified(monkeypatch)
-    results["complete"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["complete"] = _run_service(**_current())
 
-    monkeypatch.setattr(runtime, "consume_protected_event",
+    monkeypatch.setattr(runtime, "consume_protected_novel_event",
                         lambda config, event_key, **ports: "learning-publication-unconfirmed")
-    results["unconfirmed"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["unconfirmed"] = _run_service(**_current())
 
-    results["blocked"] = _run_service(policy_is_current=lambda *_: False,
-                                      grant_is_current=_allow)
+    results["blocked"] = _run_service(**{**_current(), "policy_is_current": lambda *_: False})
 
     monkeypatch.delenv("AGENT_OS_LEARNING_READBACK_TOKEN")
-    results["no-reader"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["no-reader"] = _run_service(**_current())
 
     monkeypatch.setenv("AGENT_OS_LEARNING_PUBLISH_ENABLED", "false")
-    results["disabled"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["disabled"] = _run_service(**_current())
 
     observed = {name: (code, _state(lines)) for name, (code, lines) in results.items()}
     assert observed == {
@@ -196,8 +201,7 @@ def test_unexpected_exception_reports_unconfirmed(monkeypatch):
 
     monkeypatch.setattr(runtime, "run_protected_publisher", boom)
     out = io.StringIO()
-    assert service.run_and_report(stream=out, policy_is_current=_allow,
-                                  grant_is_current=_allow) == 1
+    assert service.run_and_report(stream=out, **_current()) == 1
     assert json.loads(out.getvalue()) == {"component": "learning-publisher",
                                           "state": "learning-publication-unconfirmed"}
 

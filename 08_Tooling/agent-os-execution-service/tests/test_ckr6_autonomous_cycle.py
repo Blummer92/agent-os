@@ -214,6 +214,53 @@ def test_pre_retrieval_revocation_blocks_execution(env):
         make_receipt(store, transport)
 
 
+def test_infrastructure_fallback_is_never_sealed_as_a_completed_evaluation(env, monkeypatch):
+    _, store, transport = env
+    monkeypatch.setattr(producer.bridge, "execute_envelope",
+                        lambda *a, **kw: {**valid_result(), "status": "unavailable-safe-fallback"})
+    with pytest.raises(producer.DirectCkr6Blocked, match="^ckr6-direct-evaluation-incomplete$"):
+        make_receipt(store, transport)
+
+
+@pytest.mark.parametrize("change", [
+    lambda store, transport: setattr(store, "active", False),
+    lambda store, transport: setattr(store, "changed", True),
+    lambda store, transport: setattr(transport, "head", B),
+], ids=["grant-revoked", "criteria-changed", "head-superseded"])
+def test_grant_or_head_change_during_evaluation_seals_nothing(env, monkeypatch, change):
+    _, store, transport = env
+    evaluated = []
+
+    def evaluate(*args, **kwargs):
+        evaluated.append(True)
+        change(store, transport)
+        return valid_result()
+
+    monkeypatch.setattr(producer.bridge, "execute_envelope", evaluate)
+    with pytest.raises(producer.DirectCkr6Blocked, match="^ckr6-direct-head-or-grant-changed$"):
+        make_receipt(store, transport)
+    assert evaluated == [True]
+
+
+@pytest.mark.parametrize("after_evaluation", [False, True])
+def test_provider_failure_never_exposes_private_details(env, monkeypatch, after_evaluation):
+    _, store, transport = env
+
+    def evaluate(*args, **kwargs):
+        transport.unavailable = True
+        return valid_result()
+
+    if after_evaluation:
+        monkeypatch.setattr(producer.bridge, "execute_envelope", evaluate)
+    else:
+        transport.unavailable = True
+    with pytest.raises(producer.DirectCkr6Blocked) as stopped:
+        make_receipt(store, transport)
+    assert str(stopped.value) == (
+        "ckr6-direct-head-or-grant-changed" if after_evaluation
+        else "ckr6-direct-approval-unavailable")
+
+
 def test_aggregate_requires_independently_verified_run(env):
     _, store, transport = env
     receipt = make_receipt(store, transport)

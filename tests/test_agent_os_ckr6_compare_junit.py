@@ -113,3 +113,29 @@ def test_page_budget_mapping_does_not_waive_other_missing_tests(tmp_path):
     assert report["comparison_passed"] is False
     assert report["missing_baseline_tests"] == ["tests.other::security_check"]
     assert len(report["verified_test_migrations"]) == 1
+
+
+def test_reviewed_retirements_waive_only_their_exact_ids(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    retired = sorted(mod.REVIEWED_TEST_RETIREMENTS)[0]
+    _junit_exact_ids(old, [(retired, None), ("tests.other::security_check", None)])
+    _junit_exact_ids(new, [("tests.other::unrelated", None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is False
+    assert report["missing_baseline_tests"] == ["tests.other::security_check"]
+    assert report["verified_test_retirements"] == [retired]
+
+
+def test_every_reviewed_replacement_names_a_test_that_exists():
+    import ast
+
+    def defined(test_id):
+        module, name = test_id.split("::", 1)
+        path = ROOT.joinpath(*module.split(".")[:-1], module.split(".")[-1] + ".py")
+        names = {n.name for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.FunctionDef)}
+        return name.split("[", 1)[0] in names
+
+    # The first entry is the older page-budget migration, whose old and new
+    # parameter sets both exist only in their own revisions.
+    for previous, replacement in list(mod.REVIEWED_TEST_MIGRATIONS.items())[1:]:
+        assert defined(replacement), replacement
