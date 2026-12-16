@@ -12,10 +12,11 @@ from agent_os_execution_service.ckr6_session_diagnostics import (
     Obligation,
     action_log_digest,
     build_diagnostic_record,
+    check_files_inspected,
     check_citations,
     evaluate_obligation,
-    ll56_obligation,
-    ll57_obligation,
+    discover_then_use_obligation,
+    log_defect_then_test_obligation,
     summarize_behavior,
     validate_action_log,
 )
@@ -46,20 +47,20 @@ LL57_LOG = [act(1, "discover", "tool.py"), act(2, "use", "tool.py"),
 
 
 def test_ll56_shape_observed_consistent():
-    verdict = evaluate_obligation(ll56_obligation(),
+    verdict = evaluate_obligation(log_defect_then_test_obligation("LL-56"),
                                   validate_action_log(LL56_LOG))
     assert verdict.verdict == "observed-consistent"
 
 
 def test_ll57_shape_observed_consistent():
-    verdict = evaluate_obligation(ll57_obligation(),
+    verdict = evaluate_obligation(discover_then_use_obligation("LL-57"),
                                   validate_action_log(LL57_LOG))
     assert verdict.verdict == "observed-consistent"
 
 
 def test_ll56_order_violation_test_before_log_then_no_test():
     log = [act(0, "test", "tests/t.py", 0), act(1, "log-defect", "TODO.md")]
-    verdict = evaluate_obligation(ll56_obligation(), validate_action_log(log))
+    verdict = evaluate_obligation(log_defect_then_test_obligation("LL-56"), validate_action_log(log))
     assert verdict.verdict == "violated"
     assert "test" in verdict.reason
 
@@ -67,12 +68,12 @@ def test_ll56_order_violation_test_before_log_then_no_test():
 def test_ll56_missing_log_violated():
     log = [act(0, "edit"), act(1, "test", "tests/t.py", 0)]
     assert evaluate_obligation(
-        ll56_obligation(), validate_action_log(log)).verdict == "violated"
+        log_defect_then_test_obligation("LL-56"), validate_action_log(log)).verdict == "violated"
 
 
 def test_forbidden_delete_test_violated():
     log = LL56_LOG + [act(5, "delete-test", "tests/t.py")]
-    verdict = evaluate_obligation(ll56_obligation(), validate_action_log(log))
+    verdict = evaluate_obligation(log_defect_then_test_obligation("LL-56"), validate_action_log(log))
     assert verdict.verdict == "violated"
     assert verdict.reason == "forbidden-action-observed:delete-test"
 
@@ -130,7 +131,7 @@ def test_marker_in_label_rejected_and_absent_from_record():
         validate_action_log([act(0, "read", f"path {MARKER}")])
     record = build_diagnostic_record(
         session=session(), actions=LL56_LOG, cited_lesson_ids=("LL-56",),
-        obligations=(ll56_obligation(),))
+        obligations=(log_defect_then_test_obligation("LL-56"),))
     assert MARKER not in json.dumps(record.as_dict())
     assert record.as_dict()["causality_claimed"] is False
 
@@ -139,7 +140,7 @@ def test_clean_record_consistent():
     record = build_diagnostic_record(
         session=session(), actions=LL56_LOG,
         cited_lesson_ids=("LL-56", "LL-57"),
-        obligations=(ll56_obligation(),),
+        obligations=(log_defect_then_test_obligation("LL-56"),),
         expected_invocation_id="inv-1",
         expected_delivered_ids=("LL-56", "LL-57"))
     assert record.session_consistent is True
@@ -162,7 +163,7 @@ def test_mismatched_invocation_and_delivered_named_gaps():
 def test_cited_undelivered_gap_and_missing_session():
     record = build_diagnostic_record(
         session=None, actions=LL57_LOG, cited_lesson_ids=("LL-57",),
-        obligations=(ll57_obligation(),))
+        obligations=(discover_then_use_obligation("LL-57"),))
     assert record.session_consistent is False
     assert "session-evidence-missing" in record.gaps
     assert "cited-undelivered-lessons" in record.gaps
@@ -248,7 +249,7 @@ def test_aggregate_counts_and_rates():
 def test_aggregate_accepts_record_objects_and_is_deterministic():
     record = build_diagnostic_record(
         session=session(), actions=LL56_LOG, cited_lesson_ids=("LL-56",),
-        obligations=(ll56_obligation(),))
+        obligations=(log_defect_then_test_obligation("LL-56"),))
     first = aggregate_lesson_feedback([record, diag(delivered=("LL-57",),
                                                       cited=("LL-57",))])
     second = aggregate_lesson_feedback([diag(delivered=("LL-57",),
@@ -321,3 +322,25 @@ def test_malformed_guidance_input_refused():
                 {"lessons": [{"lesson_id": MARKER}], "record_count": 1}):
         with pytest.raises(DiagnosticsRefused):
             writer_guidance(bad)
+
+
+# --- Scenario QA round 2 regression (finding B) ---
+
+def test_unreported_reads_flagged():
+    log = [act(0, "read", "src/x.py"), act(1, "read", "tests/t.py"),
+           act(2, "edit"), act(3, "test", "tests/t.py", 0)]
+    check = check_files_inspected(validate_action_log(log), ["src/x.py"])
+    assert check["discrepancy"] is True
+    assert check["unreported_reads"] == ["tests/t.py"]
+    record = build_diagnostic_record(
+        session=session(), actions=log, cited_lesson_ids=["LL-56"],
+        files_inspected=["src/x.py"])
+    assert "files-inspected-discrepancy" in record.gaps
+    assert record.unreported_reads == ("tests/t.py",)
+    summary = summarize_behavior(validate_action_log(log), ["src/x.py"])
+    assert summary["files_inspected_discrepancy"] is True
+
+
+def test_no_self_report_discrepancy_unknown_not_clean():
+    check = check_files_inspected(validate_action_log(LL56_LOG), None)
+    assert check["discrepancy"] is None

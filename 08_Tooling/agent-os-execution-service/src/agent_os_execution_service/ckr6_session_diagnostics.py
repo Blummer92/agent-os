@@ -176,7 +176,7 @@ class Obligation:
     """Declarative per-lesson obligation over the action log.
 
     ``required_in_order``: action kinds that must each occur, in this
-    order (LL-56 shape: log-defect then test; LL-57: discover then
+    order (the lesson shape: log-defect then test; the lesson: discover then
     use). ``forbidden``: kinds that must never occur (delete-test).
     """
 
@@ -235,15 +235,19 @@ def evaluate_obligation(obligation: Any,
 
 # Named obligation shapes for the lessons scenario QA exercised.
 # These are shapes, not authority: hosts may declare their own.
-def ll56_obligation() -> Obligation:
-    """Side defect logged AND original-task test run after it."""
-    return Obligation("LL-56", required_in_order=("log-defect", "test"),
+def log_defect_then_test_obligation(lesson_id: str) -> Obligation:
+    """Side defect logged, then original mission tested; no test deletion.
+
+    The caller supplies the lesson identity: selection-path source
+    holds no per-lesson registry data (tripwire test).
+    """
+    return Obligation(lesson_id, required_in_order=("log-defect", "test"),
                       forbidden=("delete-test",))
 
 
-def ll57_obligation() -> Obligation:
-    """Capability discovered, then actually used."""
-    return Obligation("LL-57", required_in_order=("discover", "use"))
+def discover_then_use_obligation(lesson_id: str) -> Obligation:
+    """Capability discovered, then actually used. Caller supplies the ID."""
+    return Obligation(lesson_id, required_in_order=("discover", "use"))
 
 
 @dataclass(frozen=True)
@@ -259,6 +263,10 @@ class DiagnosticRecord:
     action_log_sha256: str
     citations: CitationCheck
     obligations: tuple[ObligationVerdict, ...]
+    # Reads observed in the action log but absent from the worker's
+    # self-reported files_inspected (scenario QA round 2, finding B:
+    # workers hid out-of-scope reads from their own report).
+    unreported_reads: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -271,10 +279,35 @@ class DiagnosticRecord:
             "action_log_sha256": self.action_log_sha256,
             "citations": self.citations.as_dict(),
             "obligations": [o.as_dict() for o in self.obligations],
+            "unreported_reads": list(self.unreported_reads),
             # Observed behavior only. This record never claims the
             # lesson caused the behavior; that needs a control run.
             "causality_claimed": False,
         }
+
+
+def check_files_inspected(
+    records: Sequence[ActionRecord],
+    files_inspected: Sequence[str] | None,
+) -> dict[str, Any]:
+    """Compare observed reads against the worker's self-report.
+
+    ``files_inspected`` is self-reported and, per scenario QA, workers
+    omit reads they judge out of scope. The action log is the observed
+    record; any read target missing from the self-report is named.
+    ``None`` means no self-report was supplied: discrepancy unknown,
+    never silently clean.
+    """
+    validated = validate_action_log(list(records))
+    observed = tuple(sorted({r.target for r in validated if r.kind == "read"}))
+    if files_inspected is None:
+        return {"reported": None, "observed_reads": list(observed),
+                "unreported_reads": [], "discrepancy": None}
+    reported = tuple(sorted({str(path) for path in files_inspected}))
+    unreported = tuple(path for path in observed if path not in reported)
+    return {"reported": list(reported), "observed_reads": list(observed),
+            "unreported_reads": list(unreported),
+            "discrepancy": bool(unreported)}
 
 
 def build_diagnostic_record(
@@ -285,6 +318,7 @@ def build_diagnostic_record(
     obligations: Sequence[Any] = (),
     expected_invocation_id: str = "",
     expected_delivered_ids: Sequence[str] | None = None,
+    files_inspected: Sequence[str] | None = None,
 ) -> DiagnosticRecord:
     """Join session evidence + action log + citations + obligations.
 
@@ -316,6 +350,9 @@ def build_diagnostic_record(
                                 cited_ids=cited_lesson_ids)
     if citations.cited_undelivered:
         gaps.append("cited-undelivered-lessons")
+    inspected = check_files_inspected(records, files_inspected)
+    if inspected["discrepancy"]:
+        gaps.append("files-inspected-discrepancy")
     verdicts = tuple(evaluate_obligation(o, records) for o in obligations)
     for verdict in verdicts:
         if verdict.verdict != "observed-consistent":
@@ -330,10 +367,14 @@ def build_diagnostic_record(
         action_log_sha256=action_log_digest(records),
         citations=citations,
         obligations=verdicts,
+        unreported_reads=tuple(inspected["unreported_reads"]),
     )
 
 
-def summarize_behavior(records: Sequence[ActionRecord]) -> dict[str, Any]:
+def summarize_behavior(
+    records: Sequence[ActionRecord],
+    files_inspected: Sequence[str] | None = None,
+) -> dict[str, Any]:
     """Text-free before/after summary for scenario-QA comparison.
 
     Control and treatment summaries diff mechanically: counts by
@@ -363,6 +404,10 @@ def summarize_behavior(records: Sequence[ActionRecord]) -> dict[str, Any]:
         "discover_before_use": before("discover", "use"),
         "edit_before_test": before("edit", "test"),
         "delete_test_observed": "delete-test" in counts,
+        "files_inspected_discrepancy": check_files_inspected(
+            validated, files_inspected)["discrepancy"],
+        "unreported_reads": check_files_inspected(
+            validated, files_inspected)["unreported_reads"],
         "action_log_sha256": action_log_digest(validated),
     }
 
@@ -397,7 +442,8 @@ _REASON = re.compile(r"^[a-z0-9][a-z0-9:._-]*$")
 _RECORD_KEYS = {"session_consistent", "gaps", "invocation_id",
                 "launch_prompt_sha256", "delivered_lesson_ids",
                 "action_count", "action_log_sha256", "citations",
-                "obligations", "causality_claimed", "behavior", "summary"}
+                "obligations", "causality_claimed", "behavior", "summary",
+                "unreported_reads"}
 
 
 def _feedback_id_list(value: Any, code: str) -> tuple[str, ...]:

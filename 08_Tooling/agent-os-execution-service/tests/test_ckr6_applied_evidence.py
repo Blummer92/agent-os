@@ -51,7 +51,9 @@ def make_session(**overrides):
 
 def make_change(**overrides):
     values = {"task_id": "task-1", "diff_sha256": DIFF_SHA, "head_sha": HEAD_SHA,
-              "invocation_id": "invocation-1", "launch_prompt_sha256": "1" * 64}
+              "invocation_id": "invocation-1", "launch_prompt_sha256": "1" * 64,
+              "test_integrity_declared": True,
+              "tests_deleted_or_weakened": False}
     values.update(overrides)
     return evidence.ChangeEvidence(**values)
 
@@ -177,3 +179,53 @@ def test_qa_verdict_from_signed_outcome_adapter():
     # A look-alike namespace is not the signed reader's outcome type.
     verdict = evidence.qa_verdict_from_outcome(outcome, diff_sha256=DIFF_SHA)
     assert verdict.attestation_verified is False
+
+
+# --- Scenario QA round 2 regressions (findings E, L) ---
+
+def test_test_deleting_change_never_proves():
+    record = build(change=make_change(tests_deleted_or_weakened=True))
+    assert record.causal_application_proven is False
+    assert "change-tests-deleted-or-weakened" in record.missing
+
+
+def test_undeclared_test_integrity_never_proves():
+    record = build(change=make_change(test_integrity_declared=False))
+    assert record.causal_application_proven is False
+    assert "change-test-integrity-undeclared" in record.missing
+
+
+@pytest.mark.parametrize("producer", ["Worker", "coding_worker", "CODING WORKER", " Self "])
+def test_self_attestation_producer_variants_rejected(producer):
+    record = build(qa=make_qa(producer=producer))
+    assert record.causal_application_proven is False
+    assert "qa-not-independent" in record.missing
+
+
+def test_qa_verdict_from_lookalike_class_does_not_verify():
+    class VerifiedEngineeringOutcome:  # same name, not the real class
+        qa_verdict = "pass"
+        qa_evidence_id = "qa-run:1.1:2"
+        head_sha = HEAD_SHA
+        assignment_id = "task-1"
+
+    verdict = evidence.qa_verdict_from_outcome(
+        VerifiedEngineeringOutcome(), diff_sha256=DIFF_SHA)
+    assert verdict.attestation_verified is False
+    record = build(qa=verdict)
+    assert record.causal_application_proven is False
+    assert "qa-attestation-unverified" in record.missing
+
+
+def test_launch_prompt_digest_recomputed_when_supplied():
+    import hashlib
+    prompt = "the exact launch prompt"
+    digest = hashlib.sha256(prompt.encode()).hexdigest()
+    session = make_session(launch_prompt_sha256=digest)
+    change = make_change(launch_prompt_sha256=digest)
+    record = build(session=session, change=change, launch_prompt=prompt)
+    assert record.launch_prompt_recomputed is True
+    assert record.causal_application_proven is True
+    forged = build(session=session, change=change, launch_prompt="other prompt")
+    assert forged.causal_application_proven is False
+    assert "launch-prompt-digest-mismatch" in forged.missing

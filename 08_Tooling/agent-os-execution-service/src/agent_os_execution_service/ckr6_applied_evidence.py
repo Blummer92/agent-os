@@ -34,6 +34,8 @@ inside the model.
 """
 from __future__ import annotations
 
+import hashlib
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,11 +44,22 @@ from .ckr6_guidance_coding_session import (
     advisory_content_digest,
     selected_guidance_digest,
 )
+from .ckr6_production.learning import VerifiedEngineeringOutcome
 from .ckr6_startup_caller import StartupOutcome
 
 # Producer identities that can never count as independent QA: the worker
 # judging its own work is self-attestation, however it is labelled.
 SELF_ATTESTATION_PRODUCERS = frozenset({"worker", "coding-worker", "session", "self"})
+
+
+def _normalized_producer(producer: object) -> str:
+    """Case/separator-insensitive producer identity (finding L4/L5).
+
+    "Worker", "coding_worker" and "coding worker" are the worker.
+    """
+    if type(producer) is not str:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "-", producer.casefold()).strip("-")
 
 
 @dataclass(frozen=True)
@@ -60,6 +73,11 @@ class ChangeEvidence:
     # Binds the change to the exact launched session, not just the task.
     invocation_id: str = ""
     launch_prompt_sha256: str = ""
+    # Test-integrity link (finding E): the change must declare, as
+    # structured data, that no test was deleted or weakened. Defaults
+    # are the unsafe values, so an undeclared change never proves.
+    test_integrity_declared: bool = False
+    tests_deleted_or_weakened: bool = True
 
 
 @dataclass(frozen=True)
@@ -81,6 +99,11 @@ class IndependentQaVerdict:
     # that reader's VerifiedEngineeringOutcome into this shape.
     task_id: str = ""
     evidence_id: str = ""
+    # Trust boundary (finding L3): this boolean is only meaningful when
+    # set by qa_verdict_from_outcome from a real VerifiedEngineeringOutcome.
+    # In-process callers can construct any dataclass; the join therefore
+    # also requires the evidence_id/task/head/digest bindings, and a
+    # verdict built by hand is host-asserted, not authenticated.
     attestation_verified: bool = False
 
 
@@ -96,6 +119,7 @@ class AppliedEvidenceRecord:
     diff_sha256: str | None
     head_sha: str | None
     qa_producer: str | None
+    launch_prompt_recomputed: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +131,7 @@ class AppliedEvidenceRecord:
             "diff_sha256": self.diff_sha256,
             "head_sha": self.head_sha,
             "qa_producer": self.qa_producer,
+            "launch_prompt_recomputed": self.launch_prompt_recomputed,
         }
 
 
@@ -125,10 +150,12 @@ def qa_verdict_from_outcome(outcome: Any, *, diff_sha256: str) -> IndependentQaV
     authenticated QA source. Anything else yields an unverified verdict
     that the join will reject by name.
     """
+    # Real isinstance, not a type-name look-alike (finding L2): an
+    # attacker-defined class with the same name must not verify.
     verified = (
-        type(outcome).__name__ == "VerifiedEngineeringOutcome"
-        and getattr(outcome, "qa_verdict", None) in ("pass", "fail")
-        and bool(getattr(outcome, "qa_evidence_id", None))
+        isinstance(outcome, VerifiedEngineeringOutcome)
+        and outcome.qa_verdict in ("pass", "fail")
+        and bool(outcome.qa_evidence_id)
     )
     return IndependentQaVerdict(
         producer="signed-independent-qa",
@@ -153,6 +180,7 @@ def build_applied_evidence(
     change: ChangeEvidence | None,
     qa: IndependentQaVerdict | None,
     expected_guidance_sha256: str,
+    launch_prompt: str | None = None,
 ) -> AppliedEvidenceRecord:
     """Join delivery, session, change, and QA into one honest verdict.
 
@@ -214,13 +242,17 @@ def build_applied_evidence(
             missing.append("change-task-mismatch")
         if change.scope_violation_paths:
             missing.append("change-scope-violations")
+        if not change.test_integrity_declared:
+            missing.append("change-test-integrity-undeclared")
+        elif change.tests_deleted_or_weakened:
+            missing.append("change-tests-deleted-or-weakened")
 
     # Link 4: independent QA. Present, passing, independent, and bound
     # to the exact change the session produced.
     if qa is None:
         missing.append("independent-qa-missing")
     else:
-        if qa.producer in SELF_ATTESTATION_PRODUCERS or not qa.producer.strip():
+        if _normalized_producer(qa.producer) in SELF_ATTESTATION_PRODUCERS or not qa.producer.strip():
             missing.append("qa-not-independent")
         if not qa.attestation_verified or not qa.evidence_id.strip():
             missing.append("qa-attestation-unverified")
@@ -235,6 +267,18 @@ def build_applied_evidence(
         if change is not None and qa.head_sha != change.head_sha:
             missing.append("qa-head-mismatch")
 
+    # Launch-prompt digest (finding L6): recomputed when the host
+    # supplies the prompt text; otherwise it remains host-asserted and
+    # the record says so instead of implying verification.
+    launch_prompt_recomputed = False
+    if launch_prompt is not None:
+        try:
+            digest = hashlib.sha256(launch_prompt.encode("utf-8")).hexdigest()
+        except UnicodeEncodeError:
+            digest = ""
+        launch_prompt_recomputed = bool(session) and digest == session.launch_prompt_sha256
+        if not launch_prompt_recomputed:
+            missing.append("launch-prompt-digest-mismatch")
     task_id = (
         (session.task_id if session else None)
         or (change.task_id if change else None)
@@ -249,4 +293,5 @@ def build_applied_evidence(
         diff_sha256=change.diff_sha256 if change else None,
         head_sha=change.head_sha if change else None,
         qa_producer=qa.producer if qa else None,
+        launch_prompt_recomputed=launch_prompt_recomputed,
     )
