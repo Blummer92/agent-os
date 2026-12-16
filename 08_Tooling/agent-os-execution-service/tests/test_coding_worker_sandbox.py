@@ -246,3 +246,67 @@ def test_the_documented_wrapper_runs_through_the_existing_launcher(host, tmp_pat
         cwd=str(host.checkout), env={"ANTHROPIC_API_KEY": "synthetic"}, timeout_seconds=30)
     assert outcome.return_code == 0, outcome.stderr_text
     assert json.loads(outcome.stdout_text) == [["refused", "PermissionError"], ["ok", "original"]]
+
+
+# ------------------------------------------------------- is it installed at all?
+@pytest.fixture
+def installed(host, monkeypatch):
+    """The launcher, program and checkout where an owner would have put them."""
+    monkeypatch.setattr(sandbox, "PROGRAM", str(host.worker))
+    monkeypatch.setattr(sandbox, "WORKSPACES", str(host.workspaces))
+    monkeypatch.setattr(sandbox, "landlock_abi", lambda: sandbox.MINIMUM_ABI)
+    host.launcher = host.worker.parent.parent / "launcher" / "claude"
+    host.launcher.parent.mkdir(mode=0o755)
+    host.launcher.write_text(sandbox.LAUNCHER)
+    host.launcher.chmod(0o755)
+    host.worker.parent.chmod(0o755)
+    host.check = lambda: sandbox.require_installed(str(host.launcher), str(host.checkout))
+    return host
+
+
+def test_the_documented_launcher_is_the_one_the_check_accepts(installed):
+    assert f"```python\n{sandbox.LAUNCHER}```" in README.read_text(encoding="utf-8")
+    assert 'executable="/opt/agent-os/worker/bin/claude"' in sandbox.LAUNCHER
+    assert 'workspaces="/var/lib/agent-os/workspaces"' in sandbox.LAUNCHER
+    assert installed.check() is None
+
+
+def _real_program(h):
+    h.launcher.write_text(HOSTILE)
+
+
+def _link_to_the_program(h):
+    h.launcher.unlink()
+    h.launcher.symlink_to(h.worker)
+
+
+def _other_workspaces(h):
+    h.launcher.write_text(sandbox.LAUNCHER.replace("/var/lib/agent-os/workspaces", "/"))
+
+
+@pytest.mark.parametrize("mistake, reason", [
+    (_real_program, "launcher-not-approved"),
+    (_other_workspaces, "launcher-not-approved"),
+    (lambda h: h.launcher.write_text(sandbox.LAUNCHER + "\n"), "launcher-not-approved"),
+    (lambda h: h.launcher.chmod(0o644), "launcher-not-approved"),
+    (_link_to_the_program, "launcher-untrusted"),
+    (lambda h: h.launcher.unlink(), "launcher-untrusted"),
+    (lambda h: h.launcher.chmod(0o775), "launcher-untrusted"),
+    (lambda h: h.launcher.parent.chmod(0o777), "launcher-untrusted"),
+    (lambda h: h.worker.unlink(), "executable-invalid"),
+    (lambda h: h.worker.chmod(0o644), "executable-invalid"),
+    (lambda h: h.worker.chmod(0o777), "executable-untrusted"),
+])
+def test_an_installation_mistake_is_refused_without_running_anything(installed, mistake, reason):
+    mistake(installed)
+    with pytest.raises(sandbox.SandboxUnavailable, match=f"^coding-worker-sandbox-{reason}$"):
+        installed.check()
+    assert list(installed.checkout.iterdir()) == [installed.checkout / "code.py"]
+
+
+def test_an_old_kernel_or_misplaced_checkout_is_refused_at_startup(installed, monkeypatch):
+    with pytest.raises(sandbox.SandboxUnavailable, match="checkout-invalid"):
+        sandbox.require_installed(str(installed.launcher), str(installed.git_dir))
+    monkeypatch.setattr(sandbox, "landlock_abi", lambda: 3)
+    with pytest.raises(sandbox.SandboxUnavailable, match="kernel-unsupported"):
+        installed.check()

@@ -25,6 +25,7 @@ from ..ckr6_scheduler_dispatch import (
 )
 from ..coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
 from ..coding_worker_contract import CodingWorkerRequest
+from ..coding_worker_sandbox import require_installed
 from ..coding_worker_workspace import GitWorkspace, WorkerOutputReceipts
 from ..lesson_reader_composition import SelectedLessonRowReader
 from .assignment_completion import AssignmentCompletion
@@ -64,6 +65,7 @@ class AssignmentConnection:
         self._metadata = task_metadata
         self._lesson_reader = lesson_reader
         self._receipts = WorkerOutputReceipts(output_journal, workspace)
+        self._launcher = (worker_settings.get("executable_path"), workspace.work_tree)
         self._worker = ProtectedClaudeCodingWorkerHost(
             request=worker_request, workflow_id=self._claim["workflow_id"],
             expected_owner=self._claim["owner"], working_directory=workspace.work_tree,
@@ -73,7 +75,12 @@ class AssignmentConnection:
     def install(self, service: Any, *, trusted_coder_host: Any,
                 read_verified_qa: Callable[[str], Any], read_transport: Any,
                 git_reader: Any, audit_log: Any) -> None:
-        """Bind coding and completion to ``reconcile``. Grants nothing by itself."""
+        """Bind coding and completion to ``reconcile``. Grants nothing by itself.
+
+        Refuses before any claim is used unless the worker would run in its sandbox.
+        """
+        require_installed(*self._launcher)
+
         def on_verified_head(proof: Any) -> bool:
             outcome = run_verified_head_coding_stage(
                 service=service, pr_number=self._claim["pr_number"], head_sha=proof.head_sha,
