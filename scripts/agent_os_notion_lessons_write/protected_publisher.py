@@ -18,11 +18,11 @@ from uuid import uuid4
 from .admission import _get
 from .auto_publish import _git, _main_sha, _read_manifest, _manifest, reviewed_entry_digest
 from .learning_connection import (
-    _EVENT, consume_protected_event, consume_protected_novel_event,
+    _EVENT, consume_protected_novel_event,
     load_protected_publication_config,
 )
 from .learning_journal_ipc import JournalReader, MAX_JOURNAL_KEYS, MAX_KEYS
-from .live import LessonsReadback, LiveLessonsClient
+from .live import LessonsReadback, ProtectedNovelLessonsClient
 
 
 def _main_protected():
@@ -176,7 +176,7 @@ def _save_cursor(directory, after, unresolved):
             pass
 
 
-def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
+def run_protected_publisher(*, policy_is_current, window=0,
                             read_novel_qualification=None,
                             novel_policy_is_current=None,
                             novel_grant_is_current=None):
@@ -195,7 +195,7 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
         return "learning-publication-blocked"
     novel_enabled = novel_switch == "true"
     try:
-        if (switch != "true" or not callable(policy_is_current) or not callable(grant_is_current)
+        if (switch != "true" or not callable(policy_is_current)
                 or (novel_enabled and not all(callable(port) for port in (
                     read_novel_qualification, novel_policy_is_current,
                     novel_grant_is_current)))
@@ -234,19 +234,15 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
 
         def client_factory(request_id, draft):
             from .admission import WriteBlocked
-            from .catalog import lesson_for
-            from .live import ProtectedNovelLessonsClient
             from .writer import _check_schema
 
             independent = reader(request_id)
             if independent.verify_binding() != config.source_id:
                 raise WriteBlocked("canonical-lessons-destination-mismatch")
-            _check_schema(independent.schema(), config.source_id,
-                          lesson_for(request_id) if draft is None else draft)
-            credentials = dict(reservation_token=reservation_token, reservation_sha=config.main_sha)
-            if draft is None:
-                return LiveLessonsClient(request_id, **credentials)
-            return ProtectedNovelLessonsClient(request_id, draft, **credentials)
+            _check_schema(independent.schema(), config.source_id, draft)
+            return ProtectedNovelLessonsClient(
+                request_id, draft, reservation_token=reservation_token,
+                reservation_sha=config.main_sha)
 
         def read_protected_sources(head):
             paths = (
@@ -276,32 +272,22 @@ def run_protected_publisher(*, policy_is_current, grant_is_current, window=0,
                         or type(proposal.get("catalog_entry_draft")) is not dict):
                     return False
                 digest = reviewed_entry_digest(proposal["catalog_entry_draft"])
-                reviewed = _manifest(_read_manifest(config.main_sha))
-                # Never fall back to a novel POST after a reviewed attempt,
-                # even when the reviewed receipt is lost or uncertain.
-                enrolled = digest in reviewed.values()
+                # Content the owner already enrolled belongs to the push lane.
+                # Never create it here, even when that lane's receipt is lost.
+                if (digest in _manifest(_read_manifest(config.main_sha)).values()
+                        or not novel_enabled):
+                    return False
             except Exception:
                 return False
+
             def read_selected(event_key):
-                # The route was selected from the first detached journal read.
-                # Refuse any changed record before either consumer creates a client.
+                # Admission used the first detached journal read. Refuse any
+                # changed record before the consumer creates a client.
                 if event_key != key:
                     return None
                 selected = journal.read_staged_learning(key)
                 return selected if selected == stage else None
 
-            if enrolled:
-                return consume_protected_event(
-                    config, key, read_staged=read_selected,
-                    current_main=_main_sha, main_is_protected=_main_protected,
-                    policy_is_current=policy_is_current,
-                    grant_is_current=grant_is_current,
-                    read_reviewed_manifest=_read_manifest,
-                    client_factory=client_factory, reader_factory=reader,
-                    record_verified=record,
-                ) in ("learning-publication-verified", "learning-existing-lesson-verified")
-            if not novel_enabled:
-                return False
             return consume_protected_novel_event(
                 config, key, read_staged=read_selected,
                 read_qualification=read_novel_qualification,
