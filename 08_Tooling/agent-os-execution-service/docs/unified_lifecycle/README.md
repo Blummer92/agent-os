@@ -3,21 +3,25 @@
 Pinned to `Blummer92/agent-os@32cf19bc4b52348f3cb696ba0a3e095c1754c6b1` (`main`, merge of #4372).
 `main` has moved since (it was `eb5dddd` at 20:45Z on 2026-12-15, after #4380 merged); every link and
 record stays pinned to the baseline until `--rebaseline`.
-Documentation and verification only. No dispatch, host, worker, workflow, setting or credential
-is changed, and nothing here makes a path production-reachable.
+The [lifecycle simplification](../lifecycle_simplification/README.md) then removed duplicate paths and
+updated only the nodes and edges it changed. Source links and `--git-pin` still resolve at the baseline
+commit; the files in `evidence/` describe that baseline, including the launch gate removed since.
+The audit itself was documentation and verification only: no dispatch, host, worker, workflow, setting or credential
+was changed, and nothing here makes a path production-reachable.
 
 ## Why admission and CKR6 evidence do not guarantee delivery to the worker
 
 Admission and lesson selection are one chain. Delivery to a coding worker is two chains that
-are not joined on `main` (edges E032, E033, E042 in the manifest):
+are not joined on `main` (edges E032, E042 in the manifest):
 
 | Route | What it holds | What it lacks |
 |---|---|---|
 | A, Gateway: `TrustedCoderHost.spawn_worker` -> `ModelGateway.invoke` -> `_record_provider_delivery` -> `verify_guidance_delivery` | Can verify the guidance digest reached a provider (`PROVIDER_RECEIVED`), in the canary | No Scheduler claim or lease, no link to the publisher. Only `ckr6_delivery_canary.run_canary` starts it |
-| B, Scheduler: `run_guarded_host` -> `run_admitted_coding_stage` -> `_guided_invoke` -> `ProtectedClaudeCodingWorkerHost.guided_launcher` | Holds the SQLite claim (`try_claim_execution`); its launch can carry verified guidance when owner-installed bindings supply `ProtectedClaudeCodingWorkerHost`, a class this repository never instantiates outside tests | The CLI's provider traffic is unobservable, so it records only `LAUNCH_BOUND` (`launch-bound-provider-receipt-unverified`) |
+| B, Scheduler: `run_guarded_host` -> `run_admitted_coding_stage` -> `_run_claimed_stage` -> `_guided_invoke` -> `ProtectedClaudeCodingWorkerHost.guided_launcher` | Holds the SQLite claim (`try_claim_execution`); its launch can carry verified guidance when owner-installed bindings supply `ProtectedClaudeCodingWorkerHost`, a class this repository never instantiates outside tests | The CLI's provider traffic is unobservable, so it records only `LAUNCH_BOUND` (`launch-bound-provider-receipt-unverified`) |
 
-The seam that would join them, `gated_claude_launch` -> `ModelGateway.gate_launch`, has no
-production caller. `TrustedCoderHost.edit` and `run` gate on result admission only, not on
+The audit named a possible join, `gated_claude_launch` -> `ModelGateway.gate_launch`. It had no
+production caller and refused every launch once guidance was configured, so it has been removed. Joining
+the routes still needs a provider receipt for the CLI (E032). `TrustedCoderHost.edit` and `run` gate on result admission only, not on
 guidance delivery. So a lesson can be selected, verified and posted (issue #4375, comment
 7744389995, LL-103) while nothing proves it reached a model.
 
@@ -83,7 +87,7 @@ No Mermaid is used.
 | `MISSING` | An absence assertion, an owner and a next action | A defect in existing code |
 | `UNVERIFIED` | A stated reason | False |
 
-Counts at this baseline: 40 VERIFIED_STATIC, 11 VERIFIED_RUNTIME, 1 TEST_ONLY, 4 PROPOSED, 8 MISSING, 6 UNVERIFIED (70 edges, 74 nodes, 61 symbols).
+Counts: 40 VERIFIED_STATIC, 11 VERIFIED_RUNTIME, 1 TEST_ONLY, 4 PROPOSED, 7 MISSING, 6 UNVERIFIED (69 edges, 74 nodes, 60 symbols).
 
 ## Reproduce
 
@@ -148,8 +152,8 @@ Running the checker in CI needs a workflow change, which is an excluded surface 
   code. #4380 was a Draft at capture and merged at 20:29Z. This package creates only new files and shares no path with them. PROPOSED edges name #4374's
   symbols; if it merges, run `--write` and reclassify those edges by hand.
 * The PR head merges `main` at `eb5dddd` (after #4380) so the CI base-versus-head test comparison sees every
-  base test. The checker on the merged tree reports 0 errors and 1 warning: the call site in node
-  `autonomy.service` moved from line 128 to 142. The package stays pinned to `32cf19bc`; links and `--git-pin`
+  base test. After the simplification the checker reports 0 errors and 13 warnings, all
+  `SYMBOL_STALE_LINE`: those definitions moved, and their links stay on the baseline line. The package stays pinned to `32cf19bc`; links and `--git-pin`
   still resolve there, and no claim depended on the changed code.
 * The call graph is static. Import aliases and `getattr(obj, "name")` with a literal are followed;
   computed names, `importlib`, `python -c` in workflows, files outside the declared production roots,
