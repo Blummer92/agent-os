@@ -27,6 +27,8 @@ REASONS = frozenset((
     "exact-update-binding-required", "reviewed-target-lesson-mismatch",
     "canonical-owner-request-unavailable", "canonical-comment-target-mismatch",
     "canonical-owner-request-changed",
+    "lesson-pr-not-merged", "lesson-approval-missing", "lesson-approval-stale",
+    "create-reservation-already-exists",
 ))
 
 def _read(path: Path) -> dict:

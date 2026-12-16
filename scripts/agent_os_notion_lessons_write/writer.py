@@ -663,8 +663,19 @@ def _routine_properties_unchanged(before: Mapping, after: Mapping, lesson: Mappi
     return True
 
 
-def execute(request: AdmittedRequest, client) -> dict:
-    """Consume owner admission under the existing policy, never infer authority."""
+def execute(request: AdmittedRequest, client, *, approved_draft=None, recheck_approval=None) -> dict:
+    """Consume owner admission under the existing policy, never infer authority.
+
+    ``approved_draft`` is the exact text the owner approved on a merged PR. The
+    approval is read again immediately before the permanent create reservation.
+    """
+    if approved_draft is not None:
+        def reserve(_source_id):
+            recheck_approval()
+            client.reserve_create(request.request_id)
+
+        return _execute_entry(client, request_id=request.request_id, comment_id=request.comment_id,
+                              draft_lesson=approved_draft, reserve_draft=reserve, require_new_status=False)
     return _execute_entry(
         client, request_id=request.request_id, comment_id=request.comment_id,
         expected_lesson_id=request.expected_lesson_id, expected_revision=request.expected_revision,
@@ -673,11 +684,14 @@ def execute(request: AdmittedRequest, client) -> dict:
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
                    expected_revision=None, draft_lesson=None, reserve_draft=None,
-                   require_reader_contract=False, before_draft_create=None) -> dict:
+                   require_reader_contract=False, before_draft_create=None,
+                   require_new_status=True) -> dict:
     """Shared guarded writer; the optional protected draft routes are create-only.
 
     ``require_reader_contract`` is the caller's policy: only a route whose
     reviewed payload carries explicit applicability may demand it.
+    ``require_new_status=False`` keeps the owner-command rule for a draft: the
+    database sets no Status default, so a new page may have none.
     """
     result = {
         "request_id": request_id, "comment_id": comment_id,
@@ -820,7 +834,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
         result["page_id"] = page_id
         readback = client.get_page(page_id)
         _page(readback, source_id, page_id)
-        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None):
+        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None and require_new_status):
             result.update(reason_code="protected-field-present-after-create")
             return result
         if receipt_mismatch:
