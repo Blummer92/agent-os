@@ -68,7 +68,9 @@ def test_each_timer_starts_only_its_own_service(path):
 
 
 def test_the_documented_binding_matches_the_code_it_calls():
-    (source,) = re.findall(r"```python\n(.*?)```", (UNITS / "README.md").read_text(encoding="utf-8"), re.S)
+    (source,) = [block for block in re.findall(
+        r"```python\n(.*?)```", (UNITS / "README.md").read_text(encoding="utf-8"), re.S)
+        if "def load_autonomous_continuation" in block]
     module = {}
     exec(compile(source, "README binding", "exec"), module)
     assert callable(module["load_autonomous_continuation"])
