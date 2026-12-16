@@ -472,6 +472,20 @@ def test_an_owner_revocation_between_uploads_stops_the_branch_update(connected):
     assert run.git.writes == ["blob", "tree", "commit"] and run.world.gh.head == A
 
 
+def test_qa_is_matched_to_its_own_assignment_when_several_are_active(monkeypatch):
+    heads = {1: {"assignment_id": "task-1"}, 2: {"assignment_id": "task-2"}, 3: None}
+    ports = {}
+    monkeypatch.setattr(cli, "_qa_identity", lambda _env: (1, "job"))
+    monkeypatch.setattr(cli, "_read_transport", lambda _env: SimpleNamespace(read_job=None))
+    for name in ("_qa_store", "_qa_key"):
+        monkeypatch.setattr(cli, name, lambda _env: None)
+    monkeypatch.setattr(cli, "qa_outcome_reader", lambda store, **kwargs: ports.update(kwargs))
+    cli.independent_qa_reader(
+        SimpleNamespace(active_pull_requests=lambda: tuple(heads), authorized_head=heads.get), {})
+    assert ports["read_authorized_task"]("task-2") == heads[2]
+    assert ports["read_authorized_task"]("task-3") is None
+
+
 def test_an_upload_stored_under_another_identity_stops_before_the_tree(connected):
     run = connected()
     run.code_at_a()
