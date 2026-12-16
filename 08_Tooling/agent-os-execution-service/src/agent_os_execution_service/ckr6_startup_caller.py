@@ -1,4 +1,4 @@
-"""Production startup caller: the first non-canary path from task to model.
+"""Startup caller library + guarded CLI: first non-canary path task -> model.
 
 Why this module exists
 ----------------------
@@ -35,6 +35,14 @@ used the lesson (that is the applied-evidence layer), does not run a
 multi-turn coding session, and does not deploy anything. Live use needs a
 protected host with ENFORCE config and credentials; the CLI refuses a live
 run unless ``--confirm-issue`` repeats the issue number.
+
+Honest wiring status (QA 2026-12-16): no governed agent-startup entry
+point calls ``run_startup`` yet. The MCP server, scheduler dispatch, and
+autonomous host each own admission/authority decisions this module must
+not bypass, and the autonomous host files are owned by draft #4379.
+So this ships as a library plus the installed ``agent-os-ckr6-startup``
+console entry a protected host invokes; automatic invocation from agent
+startup is deployment/host wiring, not claimed here.
 """
 from __future__ import annotations
 
@@ -42,6 +50,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -52,7 +61,9 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from . import ckr6_github_bridge as bridge
-from .ckr6_delivery_canary import preflight
+from .ckr6_application_review import gateway_delivery_inputs, gateway_delivery_state
+from .ckr6_delivery_canary import _audit_records, preflight
+from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr6_model_gateway import worker_client
 from .ckr6_production.factory import build_production_ckr6_service
 from .ckr6_production.host import TaskNotStarted, TrustedTaskMetadata, WorkerRefused
@@ -89,6 +100,10 @@ class StartupOutcome:
     reason: str
     output: str | None
     report: dict[str, Any]
+    # True only when the gateway audit record proves the provider
+    # received the guidance (receiving-boundary pass). Downstream
+    # coding sessions must require this, not ``admitted`` alone.
+    delivery_verified: bool = False
 
 
 def build_metadata(
@@ -162,6 +177,56 @@ def _text_evidence(text: str | None) -> dict[str, Any]:
     return {"output_bytes": len(raw), "output_sha256": hashlib.sha256(raw).hexdigest()}
 
 
+_REASON_CODE = re.compile(r"[a-z][a-z0-9-]{0,63}")
+
+
+def _bounded_reason(value: Any) -> str:
+    """A worker-supplied reason only if it is a finite lowercase code."""
+    return value if type(value) is str and _REASON_CODE.fullmatch(value) else "worker-reason-invalid"
+
+
+def _delivery_evidence(service, *, before: int, request_comment_id: Any,
+                       result: Any) -> dict[str, Any]:
+    """Verified-delivery evidence from the gateway's durable audit log.
+
+    Exactly one new ``ckr6-gateway`` record must answer this request and
+    result, and its trace must show the receiving-boundary pass
+    (``gateway_delivery_inputs``). Anything else -- no record, several
+    records, an unverified receipt -- is named and not verified. This
+    mirrors the canary's audit machinery; the worker's own claim of
+    admission is never delivery evidence.
+    """
+    try:
+        records = [r for r in _audit_records(service)[before:]
+                   if type(r) is dict and r.get("kind") == "ckr6-gateway"]
+    except Exception:  # noqa: BLE001 - unreadable audit log proves nothing
+        return {"state": "audit-unreadable", "provider_received": False,
+                "audit_records": 0}
+    if len(records) != 1:
+        return {"state": "audit-record-count-invalid", "provider_received": False,
+                "audit_records": len(records)}
+    (record,) = records
+    state = gateway_delivery_state(record.get("events"))
+    inputs = gateway_delivery_inputs(record.get("events"))
+    bound = (
+        record.get("admitted") is True
+        and record.get("request_comment_id") == request_comment_id
+        and record.get("result_sha256") == sha256_text(canonical_json(result))
+        and bool(inputs)
+        and state.get("state") == "provider-received"
+    )
+    claim = inputs.get("provider_claim", {}) if bound else {}
+    delivery = inputs.get("provider_delivery", {}) if bound else {}
+    return {
+        "state": state.get("state", "invalid-trace"),
+        "provider_received": bool(bound),
+        "audit_records": 1,
+        "guidance_identity_sha256": claim.get("guidance_identity_sha256"),
+        "context_sha256": claim.get("context_sha256"),
+        "provider_request_id": delivery.get("provider_request_id"),
+    }
+
+
 def run_startup(
     service,
     metadata: TrustedTaskMetadata,
@@ -190,13 +255,18 @@ def run_startup(
         "selected": [],
         "worker": None,
         "dispatched": False,
+        "delivery": {"state": "not-dispatched", "provider_received": False},
         "applied_proven": False,
     }
 
     # Step 2: start the task. The host posts the CKR6 request and
     # consumes the verified result; we only read the observation.
     host = service.host(**({} if spawner is None else {"spawn_worker": spawner}))
-    observation = host.start_task(metadata).observation
+    try:
+        observation = host.start_task(metadata).observation
+    except (TaskNotStarted, WorkerRefused) as exc:
+        # A refused task start is a bounded outcome, never an escape.
+        return StartupOutcome(False, _bounded_reason(str(exc)), None, report)
     report["task_start"] = observation.reason
     report["request_comment_id"] = observation.request_comment_id
 
@@ -227,14 +297,19 @@ def run_startup(
         for item in selected
     ]
 
+    try:
+        audit_before = len(_audit_records(service))
+    except Exception:  # noqa: BLE001 - delivery check will fail closed
+        audit_before = 0
+
     # Step 5: spawn the one-shot worker. The gateway composes the
     # selected guidance into the provider request behind this call.
     try:
         proc, _server = host.spawn_worker(
             metadata.task_id, list(worker_argv), prompt_binding=prompt_binding)
     except (TaskNotStarted, WorkerRefused) as exc:
-        report["worker"] = {"returncode": None, "reason": str(exc)}
-        return StartupOutcome(False, str(exc), None, report)
+        report["worker"] = {"returncode": None, "reason": _bounded_reason(str(exc))}
+        return StartupOutcome(False, _bounded_reason(str(exc)), None, report)
     report["dispatched"] = True
 
     # Step 6: wait with a deadline. A hung worker is killed and reaped,
@@ -260,9 +335,27 @@ def run_startup(
                             **_stderr_evidence(err)}
         return StartupOutcome(False, "worker-output-not-object", None, report)
 
-    admitted = parsed.get("admitted") is True
-    reason = parsed.get("reason") if type(parsed.get("reason")) is str else "worker-reason-missing"
+    # Step 8: the worker does not get to declare itself admitted. All
+    # three must hold: clean exit, admitted flag, bounded reason code --
+    # and the gateway audit must prove the provider received guidance.
+    worker_admitted = (
+        proc.returncode == 0
+        and parsed.get("admitted") is True
+        and type(parsed.get("reason")) is str
+        and _REASON_CODE.fullmatch(parsed["reason"]) is not None
+    )
+    reason = _bounded_reason(parsed.get("reason"))
+    if proc.returncode != 0:
+        reason = "worker-exit-nonzero"
     output = parsed.get("output") if type(parsed.get("output")) is str else None
+    delivery = _delivery_evidence(
+        service, before=audit_before,
+        request_comment_id=observation.request_comment_id, result=result)
+    report["delivery"] = delivery
+    delivery_verified = bool(delivery["provider_received"])
+    admitted = worker_admitted and delivery_verified
+    if worker_admitted and not delivery_verified:
+        reason = "delivery-unverified"
     report["worker"] = {
         "returncode": proc.returncode,
         "admitted": admitted,
@@ -270,7 +363,8 @@ def run_startup(
         **_text_evidence(output),
         **_stderr_evidence(err),
     }
-    return StartupOutcome(admitted, reason, output if admitted else None, report)
+    return StartupOutcome(admitted, reason, output if admitted else None,
+                          report, delivery_verified=delivery_verified)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

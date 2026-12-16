@@ -16,7 +16,8 @@ import types
 import pytest
 
 from agent_os_execution_service import ckr6_startup_caller as startup
-from agent_os_execution_service.ckr6_production.host import WorkerRefused
+from agent_os_execution_service.ckr6_model_gateway.contract import canonical_json, sha256_text
+from agent_os_execution_service.ckr6_production.host import TaskNotStarted, WorkerRefused
 from agent_os_execution_service.ckr_guidance_delivery import DeliveryRefused
 
 SECRET_OUTPUT = "model-text-that-must-not-enter-the-report"
@@ -67,11 +68,37 @@ def fake_service(*, status="sufficient", spawn=None, selection=()):
     return service, calls
 
 
+RESULT = {"status": "sufficient", "selected_lesson_ids": [], "selected_lessons": []}
+
+
+def verified_audit_record():
+    """One gateway audit record proving the receiving-boundary pass."""
+    claim = {"event": "advisory-guidance-composed", "lesson_count": 1,
+             "context_sha256": "b" * 64, "guidance_identity_sha256": "c" * 64,
+             "selection_provenance": "verified"}
+    delivery = {"event": "provider-guidance-received",
+                "classification": "provider-received-verified",
+                "context_sha256": "b" * 64, "guidance_identity_sha256": "c" * 64,
+                "body_sha256": "d" * 64, "provider_request_id": "req_011CPCanaryDryRun01"}
+    events = [claim, {"event": "receipt-consumed"}, {"event": "model-call-started"},
+              {"event": "model-call-completed"}, delivery]
+    return {"kind": "ckr6-gateway", "admitted": True, "request_comment_id": 7,
+            "result_sha256": sha256_text(canonical_json(RESULT)), "events": events}
+
+
 @pytest.fixture(autouse=True)
 def coherent_selection(monkeypatch):
     selected = [types.SimpleNamespace(
         lesson_id="LL-1", source_revision="rev-1", guidance_sha256="a" * 64)]
     monkeypatch.setattr(startup, "selection_from_verified_result", lambda result: selected)
+    # Audit log starts empty; the worker's call appends the verified record.
+    calls = {"n": 0}
+
+    def audit_records(service):
+        calls["n"] += 1
+        return [] if calls["n"] == 1 else [verified_audit_record()]
+
+    monkeypatch.setattr(startup, "_audit_records", audit_records)
 
 
 def test_sufficient_result_dispatches_once_and_returns_output():
@@ -202,3 +229,77 @@ def test_blank_task_prompt_fails_before_dispatch():
     with pytest.raises(startup.StartupRefused, match="task-prompt-invalid"):
         startup.run_startup(service, make_metadata(), ["worker"], task_prompt="  ")
     assert calls["spawn"] == []
+
+
+def test_nonzero_exit_worker_cannot_declare_itself_admitted():
+    """QA probe: exit 7 + admitted:true + marker reason returned admitted."""
+    payload = {"admitted": True, "reason": "SECRET MARKER", "output": SECRET_OUTPUT}
+    proc = FakeProc(out=json.dumps(payload), returncode=7)
+    service, _calls = fake_service(spawn=lambda *a, **k: (proc, None))
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement the caller.")
+    assert outcome.admitted is False
+    assert outcome.reason == "worker-exit-nonzero"
+    assert outcome.output is None
+    assert "SECRET" not in json.dumps(outcome.report)
+
+
+def test_unbounded_reason_at_clean_exit_is_not_admitted():
+    payload = {"admitted": True, "reason": "SECRET MARKER TEXT!", "output": SECRET_OUTPUT}
+    proc = FakeProc(out=json.dumps(payload), returncode=0)
+    service, _calls = fake_service(spawn=lambda *a, **k: (proc, None))
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement the caller.")
+    assert outcome.admitted is False
+    assert outcome.output is None
+    assert "SECRET" not in json.dumps(outcome.report)
+
+
+def test_task_not_started_at_start_is_bounded_outcome():
+    """QA probe: TaskNotStarted at start_task escaped StartupOutcome."""
+    service, _calls = fake_service()
+    host = service.host()
+
+    def refuse_start(metadata):
+        raise TaskNotStarted("task-start-required-before-edit")
+
+    host.start_task = refuse_start
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement the caller.")
+    assert outcome.admitted is False
+    assert outcome.reason == "task-start-required-before-edit"
+    assert outcome.report["dispatched"] is False
+
+
+def test_unverified_delivery_receipt_is_not_admitted_for_coding(monkeypatch):
+    """QA probe: admitted output while audit said provider-guidance-unverified."""
+    record = verified_audit_record()
+    record["events"][-1] = {"event": "provider-guidance-unverified",
+                            "reason": "provider-request-id-missing"}
+    calls = {"n": 0}
+
+    def audit_records(service):
+        calls["n"] += 1
+        return [] if calls["n"] == 1 else [record]
+
+    monkeypatch.setattr(startup, "_audit_records", audit_records)
+    service, _calls = fake_service()
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement the caller.")
+    assert outcome.admitted is False
+    assert outcome.delivery_verified is False
+    assert outcome.reason == "delivery-unverified"
+    assert outcome.output is None
+    assert outcome.report["delivery"]["state"] == "attempted-unverified"
+    assert outcome.report["delivery"]["provider_received"] is False
+
+
+def test_verified_delivery_is_carried_into_outcome_and_report():
+    service, _calls = fake_service()
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement the caller.")
+    assert outcome.admitted is True
+    assert outcome.delivery_verified is True
+    assert outcome.report["delivery"]["provider_received"] is True
+    assert outcome.report["delivery"]["guidance_identity_sha256"] == "c" * 64
+    assert outcome.report["delivery"]["provider_request_id"] == "req_011CPCanaryDryRun01"
