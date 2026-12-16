@@ -77,8 +77,39 @@ def _text(items: object) -> str:
     return "".join(texts)
 
 
-def _values(page: Mapping, names, *, allow_empty_old_cases: bool = False) -> dict:
-    """Comparable values for the named reviewed fields only."""
+# Before applicability clauses, Supporting Cases held only labelled evidence links.
+_LEGACY_CASE_LINE = re.compile(r"(?:DIRECT|SUPPORTING): (" + SOURCE_LINK.pattern + ")")
+
+
+def _legacy_case_links(items: object) -> tuple[str, ...] | None:
+    """Links of an old ``DIRECT:``/``SUPPORTING:`` value; None for anything else.
+
+    Every line must be exactly one label and one canonical link, so no note,
+    mention or hidden link target can be mistaken for replaceable text.
+    """
+    if type(items) is not list or not 1 <= len(items) <= 20:
+        return None
+    try:
+        lines = _text(items).split("\n")
+    except WriteBlocked:
+        return None
+    for item in items:
+        text = item.get("text", {})
+        content, link = text.get("content"), text.get("link")
+        if (type(content) is not str
+                or (link is not None and (not isinstance(link, Mapping) or link.get("url") != content))
+                or item.get("href") not in (None, content)):
+            return None
+    matches = [_LEGACY_CASE_LINE.fullmatch(line) for line in lines]
+    return tuple(match.group(1) for match in matches) if all(matches) else None
+
+
+def _values(page: Mapping, names, *, allow_old_cases: bool = False) -> dict:
+    """Comparable values for the named reviewed fields only.
+
+    ``allow_old_cases`` is for the page BEFORE an update: an empty or legacy
+    Supporting Cases value then compares as empty instead of being refused.
+    """
     raw = page.get("properties")
     if not isinstance(raw, Mapping):
         raise WriteBlocked("malformed-page-properties")
@@ -93,7 +124,7 @@ def _values(page: Mapping, names, *, allow_empty_old_cases: bool = False) -> dic
             raise WriteBlocked("incomplete-page-property")
         if name == SUPPORTING_CASES:
             items = prop.get("rich_text")
-            if allow_empty_old_cases and type(items) is list and not items:
+            if allow_old_cases and (items == [] or _legacy_case_links(items) is not None):
                 values[name] = ""
                 continue
             if type(items) is not list or not 1 <= len(items) <= 20:
@@ -348,6 +379,26 @@ def _check_evidence_append(existing: Mapping, lesson: Mapping) -> tuple[str, ...
     if not set(old).issubset(wanted):
         raise WriteBlocked("supporting-evidence-would-be-lost")
     return tuple(value for value in wanted if value not in old)
+
+
+def _check_legacy_links_kept(existing: Mapping, lesson: Mapping) -> None:
+    """Replacing legacy Supporting Cases may never drop a link saved nowhere else.
+
+    The link must remain in Source Link or Supporting Source Links once this
+    update is applied. Unrelated fields are guarded by the exact readback.
+    """
+    if SUPPORTING_CASES not in lesson:
+        return
+    prop = existing["properties"].get(SUPPORTING_CASES)
+    links = _legacy_case_links(prop.get("rich_text")) if isinstance(prop, Mapping) else None
+    if not links:
+        return
+    missing = set(links) - {lesson.get("Source Link") or _primary_source(existing)}
+    if missing:
+        missing -= set(lesson[SUPPORTING_SOURCE_LINKS] if SUPPORTING_SOURCE_LINKS in lesson
+                       else _values(existing, (SUPPORTING_SOURCE_LINKS,))[SUPPORTING_SOURCE_LINKS])
+    if missing:
+        raise WriteBlocked("legacy-source-link-would-be-lost")
 
 
 def _direct_duplicate(row: Mapping, lesson: Mapping) -> bool:
@@ -682,7 +733,8 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             result.update(page_id=page_id, lesson_id=_lesson_id(existing),
                           revision=existing["last_edited_time"])
             added_supporting_refs = _check_evidence_append(existing, lesson)
-            if _values(existing, lesson, allow_empty_old_cases=True) == lesson:
+            _check_legacy_links_kept(existing, lesson)
+            if _values(existing, lesson, allow_old_cases=True) == lesson:
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
                               activation_prerequisites=activation_prerequisites(existing))
                 return result
