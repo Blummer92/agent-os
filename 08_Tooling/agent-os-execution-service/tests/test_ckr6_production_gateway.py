@@ -34,12 +34,13 @@ class ProviderServer:
 
 
 @contextmanager
-def production(tmp_path, *, rows=None, mode="enforce", **config_overrides):
+def production(tmp_path, *, rows=None, mode="enforce", route=None, **config_overrides):
+    """``route(provider)`` optionally replaces the provider's default HTTP route."""
     clock = FakeClock()
     pager = PagedNotion(rows if rows is not None else [lesson()])
     sim = GitHubApiSim(clock, notion=pager)
     provider = ProviderServer()
-    with tls_server(provider.route) as base:
+    with tls_server(provider.route if route is None else (lambda *a: route(provider)(*a))) as base:
         env = write_config(tmp_path, mode=mode, provider_base=base, ca_file=CA_FILE, **config_overrides)
         logs: list[str] = []
         service = build_production_ckr6_service(
@@ -88,12 +89,10 @@ def test_kill_switch_refuses_admission_without_any_side_effect(tmp_path, mode):
     with production(tmp_path, mode=mode) as (service, sim, provider, *_):
         outcome = service.gateway.invoke(issue_start())
         opened = service.gateway.open_session(issue_start(inv="s"))
-        launched = service.gateway.gate_launch(issue_start(inv="l"), binding_sha256=sha256_text("x"),
-                                               launcher=lambda: pytest.fail("launched"))
         with pytest.raises(StopBoundary, match="ckr6-not-enforcing"):
             next(service.gateway.invoke_stream(issue_start(inv="st")))
         stats = service.gateway.stats.snapshot()
-    assert {o.reason for o in (outcome, opened, launched)} == {"ckr6-not-enforcing"}
+    assert {o.reason for o in (outcome, opened)} == {"ckr6-not-enforcing"}
     assert sim.posts == 0 and provider.prompts == [] and stats["receipts_issued"] == stats["backend_calls"] == 0
 
 

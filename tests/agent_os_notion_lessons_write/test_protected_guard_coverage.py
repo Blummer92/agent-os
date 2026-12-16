@@ -15,13 +15,14 @@ import pytest
 
 from scripts.agent_os_notion_lessons_write import learning_journal_ipc as ipc
 from scripts.agent_os_notion_lessons_write import protected_publisher as runtime
-from tests.agent_os_notion_lessons_write.test_auto_publish import BASE, KEY, digest, manifest
+from scripts.agent_os_notion_lessons_write.auto_publish import reviewed_entry_digest
+from tests.agent_os_notion_lessons_write.test_auto_publish import BASE, KEY
 from tests.agent_os_notion_lessons_write.test_auto_publish_boundaries import repo  # noqa: F401
 from tests.agent_os_notion_lessons_write.test_auto_publish_integrity import (
-    DraftClient, _staged_reviewed_create,
+    DraftClient, _staged_create,
 )
 from tests.agent_os_notion_lessons_write.test_protected_journal_recovery import journal
-from tests.agent_os_notion_lessons_write.test_protected_publisher_repair import EVENT, protected, publish  # noqa: F401
+from tests.agent_os_notion_lessons_write.test_protected_publisher_repair import EVENT, protected, providers, publish  # noqa: F401
 from tests.agent_os_notion_lessons_write.test_protected_publisher_runtime import key
 from tests.agent_os_notion_lessons_write.test_learning_connection import stage
 
@@ -30,7 +31,7 @@ from tests.agent_os_notion_lessons_write.test_learning_connection import stage
 def spy(monkeypatch):
     """Record every event the publisher hands to the provider-facing consumer."""
     handed = []
-    monkeypatch.setattr(runtime, "consume_protected_event",
+    monkeypatch.setattr(runtime, "consume_protected_novel_event",
                         lambda config, event_key, **ports: handed.append(event_key)
                         or "learning-publication-verified")
     return handed
@@ -113,8 +114,8 @@ def test_reader_refuses_unordered_duplicate_or_regressing_page(monkeypatch, keys
 @pytest.fixture
 def client_spy(monkeypatch):
     built = []
-    real = runtime.LiveLessonsClient
-    monkeypatch.setattr(runtime, "LiveLessonsClient",
+    real = runtime.ProtectedNovelLessonsClient
+    monkeypatch.setattr(runtime, "ProtectedNovelLessonsClient",
                         lambda *a, **kw: built.append(a) or real(*a, **kw))
     return built
 
@@ -149,19 +150,20 @@ def test_policy_revoked_at_grant_boundary_blocks_before_reservation(protected):
         calls.append(1)
         return len(calls) < 3  # preflight and consumer pass; the grant boundary is revoked
 
-    runtime.run_protected_publisher(policy_is_current=policy, grant_is_current=lambda *_: True)
+    runtime.run_protected_publisher(**{**providers(), "policy_is_current": policy})
     assert len(calls) >= 3
     assert transport.counts() == (0, 0)
     assert receipts.read_staged_learning(EVENT) is None
 
 
-# M19 -- an ambiguous reviewed digest (two enrolled ids, one digest) never builds a client.
+# M19 -- content the owner enrolled (here twice, ambiguously) never builds a client.
 def test_ambiguous_reviewed_digest_never_builds_a_client(protected, monkeypatch, client_spy):
     log, receipts, payload, transport = protected
     log.stage_learning_once(EVENT, payload)
+    pinned = reviewed_entry_digest(payload["outcome"]["lesson_proposal"]["catalog_entry_draft"])
     twin = KEY + "-twin"
     ambiguous = json.dumps({"version": 2, "request_ids": sorted([KEY, twin]),
-                            "entry_sha256": {KEY: digest(KEY), twin: digest(KEY)}}).encode()
+                            "entry_sha256": {KEY: pinned, twin: pinned}}).encode()
     monkeypatch.setattr(runtime, "_read_manifest", lambda head: ambiguous)
     publish()
     assert client_spy == [] and transport.counts() == (0, 0)
@@ -176,7 +178,7 @@ def test_main_moving_after_admission_blocks_at_recheck():
         reads.append(1)
         return "a" * 40 if len(reads) == 1 else "c" * 40
 
-    assert _staged_reviewed_create(client, current_main=moving_main) == "learning-publication-blocked"
+    assert _staged_create(client, current_main=moving_main) == "learning-publication-blocked"
     assert client.calls == []
 
 
@@ -184,7 +186,7 @@ def test_main_moving_after_admission_blocks_at_recheck():
 @pytest.mark.parametrize("forged", [None, 1, "yes", [True]])
 def test_non_boolean_grant_result_is_not_a_grant(forged):
     client = DraftClient()
-    assert _staged_reviewed_create(client, grant=lambda *_: forged) == "learning-publication-blocked"
+    assert _staged_create(client, grant=lambda *_: forged) == "learning-publication-blocked"
     assert client.calls == []
 
 

@@ -100,3 +100,34 @@ def test_consolidated_review_targets_have_mutation_and_independent_replay_covera
     assert "projection_is_current" in negative["targets"][
         "agent_os_execution_service.ckr6_card_evidence"
     ]
+
+
+def test_4351_mutation_lanes_cover_every_modified_behavior_owner():
+    """Guard the PR-specific mutation plan against silently dropping v9 seams."""
+    core = c.CAMPAIGNS["ckr6-4351"]
+    extended = c.CAMPAIGNS["ckr6-4351-extended"]
+    assert set(core) == set(extended) == {"positive", "negative"}
+    combined = {}
+    for campaign in (core, extended):
+        for lane in ("positive", "negative"):
+            cfg = campaign[lane]
+            assert cfg["tests"]
+            assert all(pattern.endswith("__mutmut_*") for pattern in c.patterns(cfg))
+            assert set(cfg.get("replay_tests", cfg["tests"])).issubset(set(cfg["tests"]))
+            for module, functions in c.campaign_targets(cfg).items():
+                combined.setdefault(module, set()).update(functions)
+
+    service = "agent_os_execution_service."
+    assert {
+        "public_guidance_approvals", "_guidance_fields",
+        "_validate_public_guidance", "public_guidance_is_approved",
+        "_notion_source_link", "render_public_verification",
+        "render_public_guidance", "seal_source_projection",
+        "verify_source_projection", "validate_projection",
+        "build_projection", "render_locations",
+    } <= combined[service + "ckr6_card_evidence"]
+    assert {
+        "_admission_card", "_card_result_body",
+        "parse_ckr6_result_comment", "_require_public_guidance_postback_approval",
+    } <= combined[service + "ckr6_github_bridge"]
+    assert "review_lesson_application" in combined[service + "ckr6_application_review"]

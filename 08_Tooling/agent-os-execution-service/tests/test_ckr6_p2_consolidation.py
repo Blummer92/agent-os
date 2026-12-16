@@ -141,8 +141,8 @@ def test_currentness_rechecks_hint_and_exact_head_diff(monkeypatch):
 
 def test_part_of_is_display_scope_never_closure():
     parsed = parse_linked_issue_result("Part of #4309")
-    assert evidence._report_only_parent_context(parsed, 4309) == 4309
-    assert evidence._report_only_parent_context(parsed, 4310) is None
+    assert evidence._report_only_parent_context(parsed, 4309, "Part of #4309") == 4309
+    assert evidence._report_only_parent_context(parsed, 4310, "Part of #4309") is None
     assert parsed.issue_number is None
 
 
@@ -155,7 +155,7 @@ def test_part_of_is_display_scope_never_closure():
 ])
 def test_conflicting_issue_context_stays_denied(body):
     assert evidence._report_only_parent_context(
-        parse_linked_issue_result(body), 4309,
+        parse_linked_issue_result(body), 4309, body,
     ) is None
 
 

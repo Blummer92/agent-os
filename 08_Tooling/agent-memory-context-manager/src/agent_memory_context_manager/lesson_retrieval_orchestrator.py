@@ -519,8 +519,11 @@ def orchestrate_lesson_retrieval(
         # One complete bounded snapshot of the canonical data source. Only a
         # complete snapshot is returned; a partial one never reaches
         # normalization, the CKR2 bound, or selection. Cursor discipline and
-        # the shared read budget are unchanged from read_known_reference; page and
-        # row bounds are the snapshot's own.
+        # the shared read budget are unchanged from read_known_reference. The
+        # snapshot's page bound equals MAX_PREFLIGHT_READS, so reads already
+        # spent on a known-reference lookup reduce the pages left here: a large
+        # catalogue then stops as read-budget-exceeded, not page-bound-exceeded.
+        # Both fail closed.
         rows: list[Mapping[str, Any]] = []
         cursor: str | None = None
         seen_cursors: set[str | None] = set()

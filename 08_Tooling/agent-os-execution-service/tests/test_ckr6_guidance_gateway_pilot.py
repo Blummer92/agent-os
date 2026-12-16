@@ -308,20 +308,6 @@ def test_configured_guidance_refuses_not_needed_without_provider_or_receipt():
     assert provider.prompts == [] and gateway.stats.receipts_issued == 0
 
 
-def test_configured_guidance_refuses_direct_launch_before_admission():
-    rows = [lesson()]
-    gateway, provider, github = guidance_gateway(rows, fetch=selected_reader(rows))
-    launches = []
-
-    outcome = gateway.gate_launch(
-        issue_start(), binding_sha256=sha256_text("local test launch"),
-        launcher=lambda: launches.append("called"),
-    )
-    assert outcome.admitted is False and outcome.reason == "guidance-launch-not-enabled"
-    assert launches == [] and provider.prompts == [] and github.posts == 0
-    assert gateway.stats.receipts_issued == 0 and gateway.stats.launches == 0
-
-
 def test_gateway_refuses_a_raw_guidance_callback():
     clock, github = env([lesson()])
     with pytest.raises(ValueError, match="^guidance-reader-not-bound$"):

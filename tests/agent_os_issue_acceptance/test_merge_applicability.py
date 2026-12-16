@@ -33,6 +33,8 @@ from scripts.agent_os_issue_acceptance.merge_authorization import (  # noqa: E40
     changed_scope_fingerprint,
     pr_metadata_fingerprint,
 )
+from scripts import agent_os_aggregate_gate as _gate  # noqa: E402
+from scripts.agent_os_issue_acceptance import merge_authorization as _mauth  # noqa: E402
 from scripts.agent_os_issue_acceptance.merge_applicability import (  # noqa: E402
     evaluate_merge_dispatch_applicability,
     _unresolved_review_threads,
@@ -74,7 +76,7 @@ def _authorized_record(bundle, decision_at="2026-07-26T14:30:00Z",
                 tested_sha=HEAD, evidence_id="", state="success"),
             MergeCheckEvidence(
                 context="agent-os/authoritative-aggregate",
-                app_identity="github-actions",
+                app_identity=_mauth.AUTHORITATIVE_AGGREGATE_APP_IDENTITY,
                 tested_sha=HEAD, evidence_id="", state="success"),
         ),
         review_evidence=MergeReviewEvidence(
@@ -127,12 +129,26 @@ class _CheckRun:
         self.id = run_id
 
 
+# The authoritative aggregate's publisher and attempt binding come from the
+# identity contract, so these fixtures hold in every cutover phase.
+CURRENT_RUN, CURRENT_ATTEMPT = 7, 1
+
+
+def _aggregate_publisher():
+    return _gate.AUTHORITATIVE_PUBLISHER
+
+
 class _Status:
-    def __init__(self, context, state, creator="github-actions[bot]",
-                 creator_id=41898282, status_id=100):
+    def __init__(self, context, state, creator=None, creator_id=None, status_id=100,
+                 target_url=None):
+        if creator is None:
+            publisher = (_aggregate_publisher() if context == _gate.AUTHORITATIVE_STATUS_CONTEXT
+                         else _gate.GITHUB_ACTIONS_PUBLISHER)
+            creator, creator_id = publisher.login, publisher.user_id
         self.context = context
         self.state = state
         self.id = status_id
+        self.target_url = target_url or _gate.attempt_url(REPO, CURRENT_RUN, CURRENT_ATTEMPT)
         self.creator = type("Creator", (), {
             "login": creator, "id": creator_id
         })()
@@ -229,7 +245,24 @@ class _Owner:
         self.type = "User"
 
 
+class _ValidationRun:
+    def __init__(self, head):
+        self.id, self.run_attempt = CURRENT_RUN, CURRENT_ATTEMPT
+        self.head_sha, self.event, self.path = head, "pull_request", _gate.VALIDATION_WORKFLOW_PATH
+        self.created_at, self.status, self.conclusion = "2026-07-26T14:00:00Z", "completed", "success"
+
+
+class _ValidationWorkflow:
+    def __init__(self, head):
+        self._head = head
+
+    def get_runs(self, head_sha, event):
+        return [_ValidationRun(head_sha)] if head_sha == self._head else []
+
+
 class _Repo:
+    full_name = REPO
+
     def __init__(self, pr, comments, commit=None, include_aggregate=True):
         self.owner = _Owner(OWNER)
         self._pr = pr
@@ -252,6 +285,10 @@ class _Repo:
     def get_commit(self, sha):
         assert sha == self._pr.head.sha
         return self._commit
+
+    def get_workflow(self, name):
+        assert name == _gate.VALIDATION_WORKFLOW_PATH.rsplit("/", 1)[1]
+        return _ValidationWorkflow(self._pr.head.sha)
 
 
 class _Requester:
@@ -462,6 +499,28 @@ def test_governed_executor_refuses_mutated_receipt_before_human_card(field, valu
     with pytest.raises(GovernedMergeBlocked):
         execute_governed_merge(
             old, evaluate_current=lambda: _run(),
+            request_human_approval=lambda binding: calls.append(binding) or True,
+            native_merge=lambda **kw: calls.append(kw),
+        )
+    assert calls == []
+
+
+@pytest.mark.parametrize("base_sha", ["g" * 40, "A" * 40, " " * 40])
+def test_governed_executor_rejects_non_hex_observed_base_sha(base_sha):
+    from scripts.agent_os_issue_acceptance.governed_merge_executor import (
+        GovernedMergeBlocked, execute_governed_merge,
+    )
+    from copy import deepcopy
+    # The human-approval binding and the current evaluation both carry the
+    # same malformed base, so no equality check can refuse it: only the
+    # executor's own lowercase-hex check stands between it and the merge.
+    old = deepcopy(_run())
+    old["observed_base_sha"] = base_sha
+    old["human_origin_attestation"]["binding"]["base_sha"] = base_sha
+    calls = []
+    with pytest.raises(GovernedMergeBlocked, match="merge-executor-binding-invalid"):
+        execute_governed_merge(
+            old, evaluate_current=lambda: dict(old),
             request_human_approval=lambda binding: calls.append(binding) or True,
             native_merge=lambda **kw: calls.append(kw),
         )
@@ -948,7 +1007,9 @@ def test_forged_aggregate_commit_status_is_not_authority():
         _transport(), repository=REPO, github_client=client, evaluated_at=NOW,
     )
     assert receipt["merge_authorized"] is False
-    assert "checks.publisher-unverifiable" in receipt["reason_codes"]
+    # Filtered by source before selection: a forged aggregate is invisible,
+    # so the trusted aggregate is simply missing.
+    assert "checks.missing" in receipt["reason_codes"]
 
 
 def test_missing_live_aggregate_blocks():
@@ -973,7 +1034,7 @@ def test_latest_commit_status_overrides_old_failure():
         _Status("agent-os/authoritative-aggregate", "failure", status_id=2),
     ])
     assert _latest_evidence(commit)["agent-os/authoritative-aggregate"] == (
-        "success", "github-actions", True,
+        "success", _mauth.AUTHORITATIVE_AGGREGATE_APP_IDENTITY, True,
     )
 
 

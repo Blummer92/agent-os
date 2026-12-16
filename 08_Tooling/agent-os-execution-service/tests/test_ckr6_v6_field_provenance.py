@@ -57,7 +57,7 @@ def test_v6_independent_field_provenance_and_roundtrip():
             original, request_comment_id=777,
             presentation_card=True, card_projection=signed,
         )
-        assert "agent-os-ckr6-card-data:v6" in body
+        assert "agent-os-ckr6-card-data:v10 " in body
         assert bridge.parse_ckr6_result_comment(body) == payload
         for lesson_id, status, notion in (
             ("LL-53", s53, NOTION_53), ("LL-54", s54, NOTION_54)
@@ -106,8 +106,11 @@ def test_selection_evidence_preserves_legacy_v6_bytes_and_receipt():
     signed = evidence.seal_source_projection(
         _projection("verified", "verified", False), payload, "qualification-test-token",
     )
-    legacy = bridge.serialize_ckr6_result_comment(
-        original, request_comment_id=777, presentation_card=True, card_projection=signed,
+    # New cards use v10; readers still render historical v6 comments with
+    # the explicit legacy header, which must keep main's golden bytes.
+    legacy = bridge._card_result_body(
+        payload, bridge._canonical_result_json(payload), projection=signed,
+        v5=False, v6=True, compact_header=False, lifecycle=False,
     )
     # Golden bytes from main's v6 renderer before adding per-lesson evidence.
     assert sha256(legacy.encode()).hexdigest() == "12267096d91bc1bbf3b91e4b267f768dedc90aac9548ced44eb189c85ced4573"
@@ -195,11 +198,11 @@ def test_enabled_postback_shows_only_authenticated_case_evidence(monkeypatch, tm
         return bodies[-1]
 
     legacy = post(evidence.seal_source_projection(view, payload, token))
-    assert "ckr6-card-data:v6 " in legacy
+    assert "ckr6-card-data:v10 " in legacy
     assert "**Matched case:**" not in legacy
     rich = evidence.seal_source_projection({**view, "match_basis": {"LL-53": case}}, payload, token)
     explanation = post(rich)
-    assert "ckr6-card-data:v8 " in explanation
+    assert "ckr6-card-data:v10 " in explanation
     assert "**Matched case:** 1" in explanation
     assert "**Matched task terms:** " + ", ".join(chr(96) + term + chr(96) for term in ("cursor", "pagination")) in explanation
     for field in ("matched_cases", "matched_terms", "revision", "source"):

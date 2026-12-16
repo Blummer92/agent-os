@@ -1,0 +1,30 @@
+{
+ "answer": "Admission and lesson selection are one chain; delivery is two chains that are not joined. The gateway chain can verify a provider-received digest but holds no Scheduler claim and no publisher link; the Scheduler chain holds the claim but launches a CLI whose provider traffic is unobservable, so it records only LAUNCH_BOUND. The seam that would make the Scheduler launch go through the gateway has no production caller.",
+ "join_seam": "gated_claude_launch -> ModelGateway.gate_launch",
+ "join_seam_production_callers": [],
+ "route_a_gateway": [
+  "TrustedCoderHost.spawn_worker",
+  "GatewayRpcServer",
+  "ModelGateway.invoke",
+  "ModelGateway._admitted_composition",
+  "ModelGateway._record_provider_delivery",
+  "verify_guidance_delivery"
+ ],
+ "route_b_scheduler": [
+  "run_guarded_host",
+  "run_admitted_coding_stage",
+  "_guided_invoke",
+  "ProtectedClaudeCodingWorkerHost.guided_launcher",
+  "run_bounded_posix_process"
+ ],
+ "verify_guidance_delivery_callers": [
+  [
+   "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_review.py",
+   "review_lesson_application"
+  ],
+  [
+   "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+   "ModelGateway._record_provider_delivery"
+  ]
+ ]
+}

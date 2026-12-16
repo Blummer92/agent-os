@@ -101,11 +101,11 @@ class EngineeringLearningIntake:
     stage_once atomically records one proposal under the stable event key; it
     returns False for an identical replay and must refuse a conflicting payload.
     This adapter does not implement persistence or imply a configured source.
+    The staged record is the whole handoff: a separate publisher scans for it.
     """
 
     read_verified: Callable[[str], VerifiedEngineeringOutcome | None]
     stage_once: Callable[[str, dict], bool]
-    dispatch_staged: Callable[[str], str] | None = None
     # Host-installed read of the *complete* existing-lesson catalogue as ``(summaries, complete)``. The producer's own
     # candidate can never assert it: without this port every candidate holds at ``existing-set-incomplete``.
     read_existing_lessons: Callable[[], tuple[list[dict], bool]] | None = None
@@ -254,8 +254,8 @@ class EngineeringLearningIntake:
                       "issue_number": outcome.issue_number, "pr_number": outcome.pr_number,
                       "head_sha": outcome.head_sha, "outcome": qualified,
                       "publication_authorized": False, "activation_authorized": False}
-            decision = lesson_decision(qualified)
-            report["decision"] = decision
+            # Informational: a publisher recomputes this label from the outcome.
+            report["decision"] = lesson_decision(qualified)
             if knowledge_gap is not None:
                 report["knowledge_gap"] = knowledge_gap
             # The event identity can be replayed after restart; mutable payload,
@@ -303,20 +303,6 @@ class EngineeringLearningIntake:
             staged = self.stage_once(event_key, report)
             if staged is not True and staged is not False:
                 return "learning-stage-unconfirmed"
-            if (self.dispatch_staged is not None and qualified.get("status") == "reusable-new"
-                    and type(proposal) is dict and proposal.get("operation") == "create"
-                    and proposal.get("catalog_ready") is True):
-                # Replay is a wake for reconciliation, not permission to repeat a POST.
-                if learning_enabled is not None and not learning_enabled():
-                    return "learning-host-disabled"
-                if decision["label"] != NEW_LESSON_CANDIDATE:
-                    # Duplicate, update, held or unreviewed: staged for a human, never sent to the publisher.
-                    return "learning-event-already-staged" if staged is False else "learning-proposal-staged"
-                dispatch = self.dispatch_staged(event_key)
-                if dispatch in ("learning-publication-verified", "learning-publication-blocked",
-                                "learning-existing-lesson-verified", "learning-publication-queued"):
-                    return dispatch
-                return "learning-publication-unconfirmed"
             if staged is False:
                 return "learning-event-already-staged"
             return "learning-proposal-staged" if proposal is not None else "learning-outcome-recorded"

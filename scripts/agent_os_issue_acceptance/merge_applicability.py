@@ -209,7 +209,35 @@ def _receipt(*, repository: str, pr_number: int | None, logical_trigger_id: str 
     return payload
 
 
-_GITHUB_ACTIONS_BOT_ID = 41898282
+from scripts.agent_os_required_check import (  # noqa: E402
+    AUTHORITATIVE_STATUS_CONTEXT as _AUTHORITATIVE_CONTEXT,
+    CANDIDATE_STATUS_CONTEXT as _CANDIDATE_CONTEXT,
+    GITHUB_ACTIONS_PUBLISHER as _ACTIONS,
+    STATUS_APP_PUBLISHER as _STATUS_APP,
+    VALIDATION_WORKFLOW_PATH as _VALIDATION_WORKFLOW_PATH,
+    certification_is_current as _certification_is_current,
+    certified_attempt as _certified_attempt,
+    consumer_identity as _consumer_identity,
+    newest_validation_run as _newest_validation_run,
+    publisher_is_configured as _publisher_is_configured,
+    select_trusted_status as _select_trusted_status,
+    trusted_publisher_for as _trusted_publisher_for,
+)
+
+
+def _status_record(status: Any) -> dict[str, Any]:
+    """Plain mapping of a commit status, as the identity contract reads it."""
+    creator = getattr(status, "creator", None)
+    return {
+        "id": getattr(status, "id", None),
+        "context": getattr(status, "context", None),
+        "state": getattr(status, "state", None),
+        "target_url": getattr(status, "target_url", None),
+        "creator": None if creator is None else {
+            "login": getattr(creator, "login", None),
+            "id": getattr(creator, "id", None),
+        },
+    }
 
 
 def _status_identity(status: Any) -> str | None:
@@ -219,8 +247,12 @@ def _status_identity(status: Any) -> str | None:
         return None
     login = getattr(creator, "login", None)
     user_id = getattr(creator, "id", None)
-    if login == "github-actions[bot]" and user_id == _GITHUB_ACTIONS_BOT_ID:
-        return "github-actions"
+    for publisher in (_ACTIONS, _STATUS_APP):
+        if (_publisher_is_configured(publisher) and login == publisher.login
+                and type(user_id) is int and user_id == publisher.user_id):
+            return _consumer_identity(publisher)
+    if login in (_ACTIONS.login, _STATUS_APP.login):
+        return None  # a contract login with the wrong account id
     if not isinstance(login, str) or not login:
         return None
     if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
@@ -236,9 +268,53 @@ def _check_run_identity(run: Any) -> str | None:
         return None
     if not isinstance(app_id, int) or isinstance(app_id, bool) or app_id <= 0:
         return None
-    if slug == "github-actions" and app_id != 15368:
-        return None
+    for publisher in (_ACTIONS, _STATUS_APP):
+        if _publisher_is_configured(publisher) and slug == publisher.app_slug:
+            # A contract App's check runs and commit statuses are one identity.
+            if app_id != publisher.integration_id:
+                return None
+            return _consumer_identity(publisher)
     return slug
+
+
+_SOURCE_BOUND_CONTEXTS = frozenset({_AUTHORITATIVE_CONTEXT, _CANDIDATE_CONTEXT})
+
+
+def _requires_certification(context: str) -> bool:
+    """True for a required context whose trusted source is the status App."""
+    return _trusted_publisher_for(context) == _STATUS_APP
+
+
+def _certification_current(repo: Any, head: str, context: str) -> bool:
+    """Fail closed unless an App-certified success names the newest attempt.
+
+    Applies to contexts whose trusted source is the dedicated App: its status
+    must name a validation run attempt, and that attempt must still be the
+    newest Validation Gate attempt on this exact head and have succeeded.
+    """
+    statuses = [_status_record(status) for status in repo.get_commit(head).get_statuses()]
+    trusted = _select_trusted_status(statuses, context)
+    if trusted is None or trusted.get("state") != "success":
+        return False
+    certified = _certified_attempt(trusted, repo.full_name)
+    workflow = repo.get_workflow(_VALIDATION_WORKFLOW_PATH.rsplit("/", 1)[1])
+    runs = [
+        {
+            "id": run.id, "run_attempt": run.run_attempt, "head_sha": run.head_sha,
+            "event": run.event, "path": run.path,
+            "created_at": run.created_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+            if hasattr(run.created_at, "strftime") else run.created_at,
+            "status": run.status, "conclusion": run.conclusion,
+        }
+        for run in workflow.get_runs(head_sha=head, event="pull_request")
+    ]
+    newest = _newest_validation_run(runs, head)
+    if newest is None:
+        return False
+    return _certification_is_current(
+        certified, (newest["id"], newest["run_attempt"]),
+        newest["conclusion"] if newest["status"] == "completed" else None,
+    )
 
 
 def _latest_evidence(commit: Any) -> dict[str, tuple[str, str | None, bool]]:
@@ -274,6 +350,13 @@ def _latest_evidence(commit: Any) -> dict[str, tuple[str, str | None, bool]]:
         context = getattr(status, "context", None)
         if not isinstance(context, str) or not context:
             raise ValueError("commit-status context unavailable")
+        if context in _SOURCE_BOUND_CONTEXTS and _select_trusted_status(
+            [_status_record(status)], context,
+        ) is None:
+            # Required-check contexts: filter by the contract's trusted source
+            # BEFORE newest selection, exactly as the aggregate gate does, so
+            # another source's later status can neither mask nor replace it.
+            continue
         raw_id = getattr(status, "id", None)
         status_id = raw_id if type(raw_id) is int and raw_id > 0 else None
         state = _COMMIT_STATUS_STATES.get(getattr(status, "state", None), "unknown")
@@ -591,6 +674,13 @@ def evaluate_merge_dispatch_applicability(
                 or publisher != AUTHORITATIVE_AGGREGATE_APP_IDENTITY
             ):
                 check_failures.append("checks.authoritative-aggregate-unverifiable")
+            if state == "success" and _requires_certification(required.context):
+                try:
+                    current = _certification_current(repo, head, required.context)
+                except Exception:
+                    current = False
+                if not current:
+                    check_failures.append("checks.certification-stale")
         if check_failures:
             return _receipt(**{**base_kwargs, "reason_codes": sorted(set(check_failures))})
         verified.append("checks")
