@@ -301,7 +301,7 @@
    "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
    "qualname": "TrustedCoderHost.spawn_worker",
    "kind": "def",
-   "line": 585,
+   "line": 542,
    "signature": "def spawn_worker(self, task_id: str, argv: Sequence[str], *, prompt_binding: str='') -> tuple[Any, GatewayRpcServer]",
    "signature_sha256": "e42b82d19e023bcc10a053aed3f95bcfeb4c5ac420914c5d5a80841c9f1ca0db"
   },
@@ -310,7 +310,7 @@
    "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
    "qualname": "TrustedCoderHost.edit",
    "kind": "def",
-   "line": 507,
+   "line": 464,
    "signature": "def edit(self, task_id: str, path: str, data: bytes) -> None",
    "signature_sha256": "387300e9215ef021762192419fa3c0fc67806ce3e648f6d0c529a894f271de85"
   },
@@ -319,7 +319,7 @@
    "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
    "qualname": "TrustedCoderHost.run",
    "kind": "def",
-   "line": 513,
+   "line": 470,
    "signature": "def run(self, metadata: TrustedTaskMetadata, work: Callable[['TrustedCoderHost', TaskSession], Any]) -> Any",
    "signature_sha256": "524f0ce50f253a3c746218ffd07267e63e6a8fa56f692cdcc060f35e4e48bcf1"
   },
@@ -328,7 +328,7 @@
    "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
    "qualname": "TrustedCoderHost._require_preflight",
    "kind": "def",
-   "line": 486,
+   "line": 443,
    "signature": "def _require_preflight(self, session: TaskSession) -> None",
    "signature_sha256": "20d346fd8bc09900d853b78da3799af4df5c34d470746219925b716511391a75"
   },
@@ -481,7 +481,7 @@
    "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
    "qualname": "TrustedCoderHost.after_verified_qa",
    "kind": "def",
-   "line": 562,
+   "line": 519,
    "signature": "def after_verified_qa(self, metadata: TrustedTaskMetadata, *, expected_outcome=None, trusted_no_match=None, trusted_head_proof=None) -> str",
    "signature_sha256": "5da3484693e4af0b1403ebc50f876f31818dcd8c7bf79154cc3722ad59694248"
   },
@@ -902,7 +902,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost._require_preflight",
      "callee": "ckr6_result_admits_boundary",
-     "line": 503
+     "line": 460
     }
    ],
    "symbols": [
@@ -1387,7 +1387,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost.spawn_worker",
      "callee": "GatewayRpcServer",
-     "line": 609
+     "line": 566
     }
    ],
    "symbols": [
@@ -1556,7 +1556,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
      "caller": "build_service",
      "callee": "Ckr6AutonomyService",
-     "line": 128
+     "line": 142
     }
    ],
    "symbols": [
@@ -1737,7 +1737,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost._record_learning",
      "callee": "after_task",
-     "line": 553
+     "line": 510
     }
    ],
    "symbols": [
@@ -2989,7 +2989,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost.spawn_worker",
      "callee": "GatewayRpcServer",
-     "line": 609
+     "line": 566
     }
    ],
    "views": [
@@ -3117,7 +3117,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost._require_preflight",
      "callee": "ckr6_result_admits_boundary",
-     "line": 503
+     "line": 460
     },
     {
      "type": "callers_exact",
@@ -3152,7 +3152,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost._require_preflight",
      "callee": "ckr6_result_admits_boundary",
-     "line": 503
+     "line": 460
     }
    ],
    "views": [
@@ -3586,14 +3586,14 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost.after_verified_qa",
      "callee": "_record_learning",
-     "line": 575
+     "line": 532
     },
     {
      "type": "call_site",
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
      "caller": "TrustedCoderHost._record_learning",
      "callee": "after_task",
-     "line": 553
+     "line": 510
     }
    ],
    "views": [

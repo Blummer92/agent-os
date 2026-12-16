@@ -323,10 +323,10 @@ model {
       description 'Task, edit, run and spawn_worker lifecycle.'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L155 'TrustedCoderHost @ host.py:155'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L172 'TrustedCoderHost.start_task @ host.py:172'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L585 'TrustedCoderHost.spawn_worker @ host.py:585'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L507 'TrustedCoderHost.edit @ host.py:507'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L513 'TrustedCoderHost.run @ host.py:513'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L486 'TrustedCoderHost._require_preflight @ host.py:486'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L542 'TrustedCoderHost.spawn_worker @ host.py:542'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L464 'TrustedCoderHost.edit @ host.py:464'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L470 'TrustedCoderHost.run @ host.py:470'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L443 'TrustedCoderHost._require_preflight @ host.py:443'
       metadata {
         status 'SOURCE_REACHABLE'
         symbols 'S028,S029,S030,S031,S032,S033'
@@ -469,7 +469,7 @@ model {
     afterQa = component 'TrustedCoderHost.after_verified_qa' {
       #source_reachable
       description 'Learning hook after verified QA.'
-      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L562 'TrustedCoderHost.after_verified_qa @ host.py:562'
+      link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L519 'TrustedCoderHost.after_verified_qa @ host.py:519'
       metadata {
         status 'SOURCE_REACHABLE'
         symbols 'S050'
