@@ -102,7 +102,7 @@ sys.exit(main(
     workspaces="/var/lib/agent-os/workspaces"))
 ```
 
-The service user can read the signing keys, so the worker must never run without this wrapper. It gives the worker its checkout and a new private home (read and write), the system programs and libraries (read), and outgoing TCP to port 443. Of the variables in `worker_environment`, only `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_MODEL` are passed on. It needs Linux 6.7 or later with Landlock switched on, and no root or host setup. Without that, or from any directory that is not inside `workspaces`, it exits with 126 and starts nothing.
+The service user can read the signing keys, so the worker must never run without this wrapper. Copy it exactly: `reconcile` compares the installed file with `coding_worker_sandbox.LAUNCHER` each time it starts, and refuses with a `coding-worker-sandbox-…` reason, before using the claim, if the file differs, if it or the program can be changed by another user, or if the sandbox could not work. The wrapper gives the worker its checkout and a new private home (read and write), the system programs and libraries (read), and outgoing TCP to port 443. Of the variables in `worker_environment`, only `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_MODEL` are passed on. It needs Linux 6.7 or later with Landlock switched on, and no root or host setup. Without that, or from any directory that is not inside `workspaces`, it exits with 126 and starts nothing.
 
 Still needed from outside this repository:
 

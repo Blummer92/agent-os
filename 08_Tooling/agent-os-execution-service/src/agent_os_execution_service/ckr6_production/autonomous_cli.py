@@ -172,6 +172,7 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
     if flag != "enabled":
         raise ConfigError("agent_os_ckr6_continuation-invalid")
     from ..ckr6_actions_protected_host import _load_protected_host
+    from ..coding_worker_sandbox import SandboxUnavailable
 
     try:
         load = getattr(_load_protected_host(), "load_autonomous_continuation", None)
@@ -180,6 +181,8 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         load(service)
     except ConfigError:
         raise
+    except SandboxUnavailable as error:
+        raise ConfigError(str(error)) from None  # a fixed reason that names the mistake
     except Exception:
         raise ConfigError("agent_os_ckr6_continuation-unavailable") from None
     if (service._on_verified_head is None or service._scheduler_claim_ready is None

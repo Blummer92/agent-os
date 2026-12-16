@@ -28,6 +28,7 @@ import pytest
 
 from agent_os_execution_service import ckr6_actions_protected_host as protected_host
 from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+from agent_os_execution_service.ckr6_production import continuation
 from agent_os_execution_service.ckr6_production.continuation import (
     AssignmentConnection, ConnectionInvalid, ResultPublication, git_objects,
 )
@@ -292,6 +293,11 @@ class Connected(replay.Assignment):
             cli._install_continuation(env, service)
             return service
 
+        # The stand-in worker is not the approved launcher. The real check has its
+        # own tests, and the one below shows that this command depends on it.
+        self.sandbox_check = continuation.require_installed
+        self.checked = []
+        self.monkeypatch.setattr(continuation, "require_installed", lambda *a: self.checked.append(a))
         self.monkeypatch.setattr(cli, "build_service", build)
         self.monkeypatch.setattr(cli, "_read_transport", lambda _env: self.world.host._transport)
         self.monkeypatch.setattr(cli, "git_objects", lambda token: self.git)
@@ -401,6 +407,33 @@ def test_a_worker_that_would_inherit_or_receive_host_credentials_is_refused(conn
     run = connected()
     with pytest.raises(ConnectionInvalid, match="worker-environment"):
         run.connection(worker_environment=environment)
+
+
+def test_nothing_starts_until_the_worker_sandbox_is_installed(connected, monkeypatch):
+    run = connected()
+    Path(run.binary).parent.chmod(0o755)
+    assert run.reconcile()[0] == "producer-dispatched"
+    run.world.run_producer()
+    run.world.tick()
+    assert set(run.checked) == {(run.binary, str(run.tree))}
+    with monkeypatch.context() as patch:
+        patch.setattr(continuation, "require_installed", run.sandbox_check)
+        for _ in range(2):
+            code, (outcome,) = run.command("reconcile")
+            assert code == 4 and outcome["reason"] == "coding-worker-sandbox-launcher-not-approved"
+    assert run.launches() == []
+
+    # The claim was not spent, so the same assignment continues once it is fixed.
+    assert run.reconcile()[0] == "verified-current-head"
+    run.world.tick()
+    assert run.reconcile()[0] == "coding-output-unpublished" and len(run.launches()) == 1
+
+
+def test_publishing_never_launches_a_worker_so_it_does_not_need_the_sandbox(connected):
+    run = connected()
+    run.code_at_a()
+    run.checked.clear()
+    assert run.publish_result() == (0, "result-published") and run.checked == []
 
 
 # -------------------------------------------------------------- result publication

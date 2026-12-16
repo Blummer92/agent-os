@@ -7,6 +7,9 @@ the system's programs and libraries (read), and outgoing TCP to the HTTPS port.
 Landlock needs no root, no setuid helper and no user namespace. A process can
 never lift it. If any part of it is unavailable, no worker starts.
 
+``require_installed`` is the host's check, before it uses a claim, that the worker
+path really is this launcher and not the Claude program itself.
+
 Not covered: the worker holds its own model credential and may send data to any
 HTTPS server or by UDP, so this is not an egress firewall. Before Landlock ABI 6
 it can also signal other processes of the same user.
@@ -15,12 +18,26 @@ from __future__ import annotations
 
 import ctypes
 import os
+from pathlib import Path
 import struct
 import sys
 import tempfile
 
 MINIMUM_ABI = 4  # Linux 6.7: the first with network rules
 REFUSED = 126
+PROGRAM = "/opt/agent-os/worker/bin/claude"
+WORKSPACES = "/var/lib/agent-os/workspaces"
+# The whole file the owner installs as ``/opt/agent-os/worker/claude``.
+LAUNCHER = f"""\
+#!/opt/agent-os/venv/bin/python -I
+import sys
+from agent_os_execution_service.coding_worker_sandbox import main
+
+sys.exit(main(
+    sys.argv[1:],
+    executable="{PROGRAM}",
+    workspaces="{WORKSPACES}"))
+"""
 _CREATE, _ADD, _ENFORCE = 444, 445, 446  # landlock_* system call numbers
 _RULE_PATH, _RULE_PORT = 1, 2
 _EXECUTE, _WRITE, _READ, _LIST, _TRUNCATE = 1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 14
@@ -89,8 +106,9 @@ def _inside(path: str, root: str) -> bool:
     return path != root and os.path.commonpath((path, root)) == root
 
 
-def _launch(argv: list[str], executable: str, workspaces: str, scratch: str, ports: tuple[int, ...]) -> None:
-    program, root, checkout = (os.path.realpath(p) for p in (executable, workspaces, os.getcwd()))
+def _checked(executable: str, workspaces: str, checkout: str) -> tuple[str, str, int]:
+    """The real program, the real checkout and the Landlock version, or no worker at all."""
+    program, root, checkout = (os.path.realpath(p) for p in (executable, workspaces, checkout))
     if not _inside(checkout, root):
         raise SandboxUnavailable("coding-worker-sandbox-checkout-invalid")
     if not os.path.isfile(program) or not os.access(program, os.X_OK) or _inside(program, root):
@@ -98,6 +116,38 @@ def _launch(argv: list[str], executable: str, workspaces: str, scratch: str, por
     abi = landlock_abi()
     if abi < MINIMUM_ABI:
         raise SandboxUnavailable("coding-worker-sandbox-kernel-unsupported")
+    return program, checkout, abi
+
+
+def require_installed(launcher: str, checkout: str) -> None:
+    """Refuse unless ``launcher`` is exactly ``LAUNCHER`` and could confine a worker here.
+
+    The file is compared, never run: at this path the Claude program itself would
+    start unconfined.
+    """
+    from .ckr6_actions_protected_host import ProtectedHostBlocked, require_owner_installed
+
+    def trusted(path: str, reason: str) -> None:
+        try:
+            require_owner_installed(Path(path))
+        except ProtectedHostBlocked:
+            raise SandboxUnavailable(reason) from None
+
+    trusted(launcher, "coding-worker-sandbox-launcher-untrusted")
+    approved = LAUNCHER.encode()
+    try:
+        with open(launcher, "rb") as file:
+            same = file.read(len(approved) + 1) == approved
+    except OSError:
+        same = False
+    if not same or not os.access(launcher, os.X_OK):
+        raise SandboxUnavailable("coding-worker-sandbox-launcher-not-approved")
+    program, _, _ = _checked(PROGRAM, WORKSPACES, checkout)
+    trusted(program, "coding-worker-sandbox-executable-untrusted")
+
+
+def _launch(argv: list[str], executable: str, workspaces: str, scratch: str, ports: tuple[int, ...]) -> None:
+    program, checkout, abi = _checked(executable, workspaces, os.getcwd())
     home = os.path.realpath(tempfile.mkdtemp(prefix="agent-os-worker-", dir=scratch))
     environment = {name: os.environ[name] for name in _PASSED_ON if name in os.environ}
     environment.update(PATH="/usr/bin:/bin", LANG="C.UTF-8", HOME=home, TMPDIR=home, CLAUDE_CODE_TMPDIR=home,
@@ -120,4 +170,5 @@ def main(argv: list[str], *, executable: str, workspaces: str, scratch: str = "/
     return REFUSED
 
 
-__all__ = ["MINIMUM_ABI", "REFUSED", "SandboxUnavailable", "landlock_abi", "main"]
+__all__ = ["LAUNCHER", "MINIMUM_ABI", "REFUSED", "SandboxUnavailable", "landlock_abi", "main",
+           "require_installed"]
