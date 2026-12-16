@@ -993,12 +993,57 @@ def _applicability_tokens(text: str, *, exclusion: bool = False) -> frozenset[st
     )
 
 
+# Negation-aware hint reading (scenario QA round 2, finding C/K): a hint
+# that negates a condition ("no failed repair attempt exists", "re-entry
+# is not required", "without a prior attempt") must not evidence that
+# condition by bag-of-tokens overlap. The hint is split into clauses;
+# a clause with an odd number of negation markers contributes no tokens,
+# an even number (double negation) contributes normally. Quoted spans are
+# not evidence: quoting a lesson's own text cannot select it. Pre-state
+# phrasing ("first triage", "before any ...") scopes like negation,
+# because the condition has not happened yet.
+_HINT_NEGATION_WORDS = frozenset({
+    "no", "not", "never", "without", "none", "neither", "unnecessary",
+    "unneeded", "n't",
+})
+_HINT_PRE_STATE = re.compile(
+    r"\b(?:(?:first|initial)\s+(?:triage|diagnosis|look|pass)|before any)\b"
+)
+_HINT_QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
+_HINT_CLAUSE_SPLIT = re.compile(r"[;,.:\u2014-]|\band\b|\bbut\b")
+
+
+def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
+    """Tokens a capability hint actually asserts, negation removed."""
+    unquoted = _HINT_QUOTED.sub(" ", hint.casefold())
+    tokens: set[str] = set()
+    for clause in _HINT_CLAUSE_SPLIT.split(unquoted):
+        words = _CONTEXT_TOKEN.findall(clause)
+        if _HINT_PRE_STATE.search(clause):
+            continue  # pre-state: the condition has not happened yet
+        markers = sum(1 for word in words if word in _HINT_NEGATION_WORDS)
+        if markers % 2 == 1:
+            continue  # negated clause: asserts the opposite, evidences nothing
+        tokens |= _applicability_tokens(clause, exclusion=exclusion)
+    return frozenset(tokens)
+
+
 def _strongest_case_evidence(
     case_tokens: frozenset[str], task_signals: tuple[frozenset[str], ...],
 ) -> tuple[str, ...]:
     # Resolve equally strong signals deterministically without merging them.
+    # Specificity guard (finding K1): a stuffed hint naming every lesson's
+    # vocabulary evidences none of them. A long signal must share a real
+    # fraction of its tokens with the case, not an incidental few.
+    def _specific(match: tuple[str, ...], signal: frozenset[str]) -> bool:
+        return len(signal) <= 24 or len(match) / len(signal) >= 0.2
+
     return max(
-        (tuple(sorted(case_tokens & signal)) for signal in task_signals),
+        (
+            tuple(sorted(case_tokens & signal))
+            for signal in task_signals
+            if _specific(tuple(sorted(case_tokens & signal)), signal)
+        ),
         key=lambda match: (len(match), match),
         default=(),
     )
@@ -1132,12 +1177,21 @@ def evaluate_applicability(
     if len(cases) > _APPLICABILITY_MAX_CASES:
         return _result(False, ("oversized-applicability-record",), (), (), (), (), ())
 
-    task_signals = tuple(_applicability_tokens(hint) for hint in request.capability_keywords)
+    kinds = [_applicability_case_kind(case) for case in cases]
+    task_signals = tuple(_hint_tokens(hint) for hint in request.capability_keywords)
     # As for positives, only one coherent task hint may evidence an exclusion.
     exclusion_signals = tuple(
-        _applicability_tokens(hint, exclusion=True) for hint in request.capability_keywords
+        _hint_tokens(hint, exclusion=True) for hint in request.capability_keywords
     )
-    kinds = [_applicability_case_kind(case) for case in cases]
+    # An exclusion may only fire on tokens distinctive to it. Tokens it
+    # shares with a positive case describe the positive condition itself;
+    # counting them lets the exclusion veto every genuine match whose
+    # wording overlaps (finding C, shape A). An exclusion with fewer
+    # than two distinctive tokens restates the positive and cannot fire.
+    positive_tokens = frozenset().union(*(
+        _applicability_tokens(case)
+        for case, kind in zip(cases, kinds, strict=True) if kind == "positive"
+    )) if "positive" in kinds else frozenset()
     satisfied: list[int] = []
     unsatisfied: list[int] = []
     abstained: list[int] = []
@@ -1146,10 +1200,18 @@ def evaluate_applicability(
     for index, case in enumerate(cases):
         kind = kinds[index]
         if kind == "exclusion":
-            shared = _strongest_case_evidence(
-                _applicability_tokens(case, exclusion=True), exclusion_signals
-            )
-            if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
+            exclusion_tokens = _applicability_tokens(case, exclusion=True)
+            distinctive = exclusion_tokens - positive_tokens
+            shared = _strongest_case_evidence(exclusion_tokens, exclusion_signals)
+            distinctive_shared = _strongest_case_evidence(
+                distinctive, exclusion_signals)
+            # Fire on distinctive evidence, or on a near-verbatim
+            # restatement of the positive case inside the exclusion
+            # (the contradiction bar). Partial overlap with the
+            # positive wording alone never vetoes a genuine match.
+            near_verbatim = bool(positive_tokens) and len(shared) >= max(
+                3, len(positive_tokens) - 1)
+            if len(distinctive_shared) >= _APPLICABILITY_MIN_SHARED_TOKENS or near_verbatim:
                 fired.append(index)
                 evidence.append((index, shared))
             continue
