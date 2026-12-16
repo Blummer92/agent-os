@@ -190,3 +190,134 @@ def test_summary_empty_and_digest_order_sensitive():
     forward = validate_action_log([act(0, "read"), act(1, "edit")])
     reverse = validate_action_log([act(0, "edit"), act(1, "read")])
     assert action_log_digest(forward) != action_log_digest(reverse)
+
+
+# --- Lesson-writer feedback loop -------------------------------------------
+
+from agent_os_execution_service.ckr6_session_diagnostics import (
+    MIN_FEEDBACK_SAMPLE,
+    aggregate_lesson_feedback,
+    writer_guidance,
+)
+
+
+def diag(delivered=("LL-56",), cited=("LL-56",), undelivered=(),
+         verdict="observed-consistent", reason="required-actions-observed-in-order",
+         flags=None):
+    uncited = tuple(i for i in delivered if i not in cited)
+    record = {
+        "delivered_lesson_ids": list(delivered),
+        "citations": {"cited_delivered": list(cited),
+                      "cited_undelivered": list(undelivered),
+                      "delivered_uncited": list(uncited),
+                      "claim_only": True},
+        "obligations": [{"lesson_id": delivered[0], "verdict": verdict,
+                         "reason": reason}] if delivered else [],
+        "causality_claimed": False,
+    }
+    if flags is not None:
+        record["behavior"] = flags
+    return record
+
+
+def codes(guidance, lesson="LL-56"):
+    return [r["code"] for r in guidance["recommendations"]
+            if r["lesson_id"] == lesson]
+
+
+def test_aggregate_counts_and_rates():
+    records = ([diag(flags={"log_defect_before_test": True})] * 6
+               + [diag(cited=(), verdict="violated",
+                       reason="required-action-missing-or-out-of-order:test",
+                       flags={"log_defect_before_test": False})] * 4)
+    feedback = aggregate_lesson_feedback(records)
+    assert feedback["record_count"] == 10
+    assert feedback["causality_claimed"] is False
+    lesson = feedback["lessons"][0]
+    assert lesson["delivered"] == 10 and lesson["cited"] == 6
+    assert lesson["uncited"] == 4 and lesson["citation_rate"] == 0.6
+    assert lesson["obligation_verdicts"]["violated"] == 4
+    assert lesson["violation_rate"] == 0.4
+    assert lesson["violation_reasons"] == {
+        "required-action-missing-or-out-of-order:test": 4}
+    flag = lesson["ordering_flags"]["log_defect_before_test"]
+    assert flag == {"true": 6, "observed": 10, "rate": 0.6}
+    assert feedback["ordering_flags"]["log_defect_before_test"]["rate"] == 0.6
+
+
+def test_aggregate_accepts_record_objects_and_is_deterministic():
+    record = build_diagnostic_record(
+        session=session(), actions=LL56_LOG, cited_lesson_ids=("LL-56",),
+        obligations=(ll56_obligation(),))
+    first = aggregate_lesson_feedback([record, diag(delivered=("LL-57",),
+                                                      cited=("LL-57",))])
+    second = aggregate_lesson_feedback([diag(delivered=("LL-57",),
+                                             cited=("LL-57",)), record])
+    assert [l["lesson_id"] for l in first["lessons"]] == ["LL-56", "LL-57"]
+    assert first == second
+    assert MARKER not in json.dumps(first)
+
+
+def test_small_sample_no_guidance():
+    guidance = writer_guidance(aggregate_lesson_feedback(
+        [diag(cited=())] * (MIN_FEEDBACK_SAMPLE - 1)))
+    assert codes(guidance) == ["insufficient-sample"]
+
+
+def test_never_cited_guidance():
+    guidance = writer_guidance(aggregate_lesson_feedback(
+        [diag(cited=())] * MIN_FEEDBACK_SAMPLE))
+    assert "lesson-never-cited" in codes(guidance)
+
+
+def test_often_violated_and_cited_but_violated():
+    records = [diag(verdict="violated",
+                    reason="forbidden-action-observed:delete-test")] * 5
+    records += [diag()] * 5
+    guidance = writer_guidance(aggregate_lesson_feedback(records))
+    assert "obligation-often-violated" in codes(guidance)
+    assert "cited-but-violated" in codes(guidance)
+    lesson = aggregate_lesson_feedback(records)["lessons"][0]
+    assert lesson["cited_but_violated"] == 5
+
+
+def test_not_evaluable_often_guidance():
+    records = [diag(verdict="not-evaluable",
+                    reason="obligation-shape-unknown")] * 5 + [diag()] * 5
+    guidance = writer_guidance(aggregate_lesson_feedback(records))
+    assert codes(guidance) == ["not-evaluable-often"]
+
+
+def test_cited_undelivered_seen_guidance():
+    records = [diag(undelivered=("LL-999",))] * MIN_FEEDBACK_SAMPLE
+    guidance = writer_guidance(aggregate_lesson_feedback(records))
+    assert "cited-undelivered-seen" in codes(guidance, "LL-999")
+
+
+def test_healthy_guidance():
+    guidance = writer_guidance(aggregate_lesson_feedback(
+        [diag()] * MIN_FEEDBACK_SAMPLE))
+    assert codes(guidance) == ["healthy"]
+    assert guidance["observational"] is True
+    assert guidance["causality_claimed"] is False
+
+
+@pytest.mark.parametrize("bad", [
+    "not-records",
+    [{"delivered_lesson_ids": ["LL-56"]}],                      # no citations
+    [diag(cited=("LL-57",))],                                   # inconsistent
+    [{**diag(), "note": MARKER}],                               # unknown field
+    [diag(verdict="passed")],                                   # bad verdict
+    [diag(flags={"log_defect_before_test": "yes"})],            # bad flag
+    [diag(delivered=(MARKER,), cited=())],                      # bad lesson id
+])
+def test_malformed_feedback_input_refused(bad):
+    with pytest.raises(DiagnosticsRefused):
+        aggregate_lesson_feedback(bad)
+
+
+def test_malformed_guidance_input_refused():
+    for bad in (None, {}, {"lessons": "x", "record_count": 1},
+                {"lessons": [{"lesson_id": MARKER}], "record_count": 1}):
+        with pytest.raises(DiagnosticsRefused):
+            writer_guidance(bad)

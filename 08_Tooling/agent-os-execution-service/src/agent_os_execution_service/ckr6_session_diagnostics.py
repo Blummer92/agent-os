@@ -28,6 +28,10 @@ What it does, step by step
 5. Summarize for scenario-QA comparison: counts by kind, first/last
    action, ordering flags (log-before-fix and friends), so control
    and treatment runs can be diffed mechanically.
+6. Aggregate many records into lesson-writer feedback: per-lesson
+   delivered/cited/violated rates and finite-code guidance for how
+   to write the next version of a lesson. Observational only; small
+   samples yield ``insufficient-sample``, never a recommendation.
 
 Honest limits
 -------------
@@ -361,3 +365,279 @@ def summarize_behavior(records: Sequence[ActionRecord]) -> dict[str, Any]:
         "delete_test_observed": "delete-test" in counts,
         "action_log_sha256": action_log_digest(validated),
     }
+
+
+# ---------------------------------------------------------------------------
+# Lesson-writer feedback loop: aggregate diagnostics -> writing guidance.
+#
+# Diagnostics should inform how lessons are written next time, not just
+# whether one session behaved. A lesson delivered often but never cited
+# may have a weak apply-when; one cited but often violated may be
+# unclear or conflicting; one whose obligation is usually
+# not-evaluable has no checkable shape yet. All of that is
+# observational: rates over sessions, never proof the lesson caused
+# anything. Guidance is finite codes only, and a minimum sample gates
+# every recommendation so three sessions cannot rewrite a lesson.
+# ---------------------------------------------------------------------------
+
+MAX_FEEDBACK_RECORDS = 1000
+MAX_FEEDBACK_LESSONS = 200
+MIN_FEEDBACK_SAMPLE = 10          # deliveries (or records) before guidance
+VIOLATION_RATE_THRESHOLD = 0.3    # of evaluable obligations
+VIOLATION_MIN_COUNT = 3
+CITED_VIOLATED_MIN_COUNT = 2
+CITED_VIOLATED_RATE_THRESHOLD = 0.2   # of cited deliveries
+NOT_EVALUABLE_RATE_THRESHOLD = 0.3    # of all obligations
+NOT_EVALUABLE_MIN_COUNT = 3
+
+_VERDICTS = ("observed-consistent", "violated", "not-evaluable")
+_ORDERING_FLAGS = ("log_defect_before_test", "log_defect_before_edit",
+                   "discover_before_use", "edit_before_test")
+_REASON = re.compile(r"^[a-z0-9][a-z0-9:._-]*$")
+_RECORD_KEYS = {"session_consistent", "gaps", "invocation_id",
+                "launch_prompt_sha256", "delivered_lesson_ids",
+                "action_count", "action_log_sha256", "citations",
+                "obligations", "causality_claimed", "behavior", "summary"}
+
+
+def _feedback_id_list(value: Any, code: str) -> tuple[str, ...]:
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise DiagnosticsRefused(code)
+    ids = tuple(value)
+    if any(type(i) is not str or not _LESSON_ID.match(i) for i in ids):
+        raise DiagnosticsRefused(code)
+    if len(set(ids)) != len(ids):
+        raise DiagnosticsRefused(code)
+    return ids
+
+
+def _normalize_feedback_record(raw: Any) -> dict[str, Any]:
+    """One record (object or dict) -> validated plain shape, or refuse."""
+    if isinstance(raw, DiagnosticRecord):
+        raw = raw.as_dict()
+    if not isinstance(raw, Mapping) or set(raw) - _RECORD_KEYS:
+        raise DiagnosticsRefused("feedback-record-invalid")
+    delivered = _feedback_id_list(raw.get("delivered_lesson_ids"),
+                                  "feedback-delivered-invalid")
+    citations = raw.get("citations")
+    if not isinstance(citations, Mapping) or set(citations) - {
+            "cited_delivered", "cited_undelivered", "delivered_uncited",
+            "claim_only"}:
+        raise DiagnosticsRefused("feedback-citations-invalid")
+    cited = _feedback_id_list(citations.get("cited_delivered"),
+                              "feedback-citations-invalid")
+    undelivered = _feedback_id_list(citations.get("cited_undelivered"),
+                                    "feedback-citations-invalid")
+    uncited = _feedback_id_list(citations.get("delivered_uncited"),
+                                "feedback-citations-invalid")
+    # Citation buckets must partition reality: cited+uncited is exactly
+    # delivered, and cited-undelivered never overlaps delivered.
+    if set(cited) | set(uncited) != set(delivered) or set(cited) & set(uncited):
+        raise DiagnosticsRefused("feedback-citations-inconsistent")
+    if set(undelivered) & set(delivered):
+        raise DiagnosticsRefused("feedback-citations-inconsistent")
+    obligations_raw = raw.get("obligations")
+    if isinstance(obligations_raw, (str, bytes)) or not isinstance(
+            obligations_raw, Sequence):
+        raise DiagnosticsRefused("feedback-obligations-invalid")
+    obligations = []
+    seen: set[str] = set()
+    for item in obligations_raw:
+        if isinstance(item, ObligationVerdict):
+            item = item.as_dict()
+        if not isinstance(item, Mapping) or set(item) != {
+                "lesson_id", "verdict", "reason"}:
+            raise DiagnosticsRefused("feedback-obligations-invalid")
+        lesson_id, verdict, reason = (item["lesson_id"], item["verdict"],
+                                      item["reason"])
+        if verdict == "not-evaluable" and lesson_id == "":
+            continue  # unknown-shape verdicts carry no lesson to credit
+        if (type(lesson_id) is not str or not _LESSON_ID.match(lesson_id)
+                or verdict not in _VERDICTS or type(reason) is not str
+                or len(reason) > MAX_LABEL_CHARS or not _REASON.match(reason)
+                or lesson_id in seen):
+            raise DiagnosticsRefused("feedback-obligations-invalid")
+        seen.add(lesson_id)
+        obligations.append((lesson_id, verdict, reason))
+    behavior = raw.get("behavior", raw.get("summary"))
+    flags: dict[str, bool | None] = {}
+    if behavior is not None:
+        if not isinstance(behavior, Mapping):
+            raise DiagnosticsRefused("feedback-behavior-invalid")
+        for flag in _ORDERING_FLAGS:
+            value = behavior.get(flag)
+            if value is not None and type(value) is not bool:
+                raise DiagnosticsRefused("feedback-behavior-invalid")
+            flags[flag] = value
+    return {"delivered": delivered, "cited": cited,
+            "cited_undelivered": undelivered, "uncited": uncited,
+            "obligations": obligations, "flags": flags}
+
+
+def _rate(numerator: int, denominator: int) -> float | None:
+    if denominator == 0:
+        return None
+    return round(numerator / denominator, 6)
+
+
+def aggregate_lesson_feedback(records: Sequence[Any]) -> dict[str, Any]:
+    """Aggregate diagnostic records into per-lesson writer feedback.
+
+    Text-free and deterministic: lessons sorted by ID, reason codes
+    sorted, rates rounded. Malformed records refuse with a bounded
+    code -- silently dropping bad records would bias every rate.
+    """
+    if isinstance(records, (str, bytes)) or not isinstance(records, Sequence):
+        raise DiagnosticsRefused("feedback-records-not-sequence")
+    if len(records) > MAX_FEEDBACK_RECORDS:
+        raise DiagnosticsRefused("feedback-records-oversized")
+    normalized = [_normalize_feedback_record(r) for r in records]
+    lessons: dict[str, dict[str, Any]] = {}
+
+    def entry(lesson_id: str) -> dict[str, Any]:
+        if lesson_id not in lessons:
+            if len(lessons) >= MAX_FEEDBACK_LESSONS:
+                raise DiagnosticsRefused("feedback-lessons-oversized")
+            lessons[lesson_id] = {
+                "lesson_id": lesson_id, "delivered": 0, "cited": 0,
+                "uncited": 0, "cited_undelivered": 0,
+                "cited_but_violated": 0,
+                "obligation_verdicts": {v: 0 for v in _VERDICTS},
+                "violation_reasons": {},
+                "ordering_flags": {f: {"true": 0, "observed": 0}
+                                   for f in _ORDERING_FLAGS},
+            }
+        return lessons[lesson_id]
+
+    global_flags = {f: {"true": 0, "observed": 0} for f in _ORDERING_FLAGS}
+    for record in normalized:
+        for flag, value in record["flags"].items():
+            if value is not None:
+                global_flags[flag]["observed"] += 1
+                global_flags[flag]["true"] += int(value)
+        for lesson_id in record["delivered"]:
+            e = entry(lesson_id)
+            e["delivered"] += 1
+            for flag, value in record["flags"].items():
+                if value is not None:
+                    e["ordering_flags"][flag]["observed"] += 1
+                    e["ordering_flags"][flag]["true"] += int(value)
+        for lesson_id in record["cited"]:
+            entry(lesson_id)["cited"] += 1
+        for lesson_id in record["uncited"]:
+            entry(lesson_id)["uncited"] += 1
+        for lesson_id in record["cited_undelivered"]:
+            entry(lesson_id)["cited_undelivered"] += 1
+        cited = set(record["cited"])
+        for lesson_id, verdict, reason in record["obligations"]:
+            e = entry(lesson_id)
+            e["obligation_verdicts"][verdict] += 1
+            if verdict == "violated":
+                e["violation_reasons"][reason] = (
+                    e["violation_reasons"].get(reason, 0) + 1)
+                if lesson_id in cited:
+                    e["cited_but_violated"] += 1
+    for e in lessons.values():
+        verdicts = e["obligation_verdicts"]
+        evaluable = verdicts["observed-consistent"] + verdicts["violated"]
+        e["citation_rate"] = _rate(e["cited"], e["delivered"])
+        e["violation_rate"] = _rate(verdicts["violated"], evaluable)
+        e["not_evaluable_rate"] = _rate(verdicts["not-evaluable"],
+                                        sum(verdicts.values()))
+        e["violation_reasons"] = dict(sorted(e["violation_reasons"].items()))
+        for flag in e["ordering_flags"].values():
+            flag["rate"] = _rate(flag["true"], flag["observed"])
+    for flag in global_flags.values():
+        flag["rate"] = _rate(flag["true"], flag["observed"])
+    return {
+        "record_count": len(normalized),
+        "lessons": [lessons[k] for k in sorted(lessons)],
+        "ordering_flags": global_flags,
+        "observational": True,
+        "causality_claimed": False,
+    }
+
+
+# Finite guidance vocabulary: code -> writer action code. No prose
+# recommendations, so guidance can be diffed and tracked over time.
+_GUIDANCE_ACTIONS = {
+    "insufficient-sample": "collect-more-sessions",
+    "lesson-never-cited": "sharpen-apply-when-or-check-surface",
+    "obligation-often-violated": "rewrite-as-checkable-step-or-split",
+    "cited-but-violated": "clarify-guidance-or-resolve-conflict",
+    "not-evaluable-often": "declare-checkable-obligation-shape",
+    "cited-undelivered-seen": "investigate-selection-or-reporting-mismatch",
+    "healthy": "no-action",
+}
+
+
+def writer_guidance(feedback: Any) -> dict[str, Any]:
+    """Finite-code writing guidance from aggregated feedback.
+
+    Minimum sample first: below ``MIN_FEEDBACK_SAMPLE`` deliveries
+    (or records, for a lesson only ever cited-undelivered) the only
+    guidance is ``insufficient-sample``. Thresholds are the module
+    constants above. Observational, never causal.
+    """
+    if not isinstance(feedback, Mapping) or not isinstance(
+            feedback.get("lessons"), Sequence) or type(
+            feedback.get("record_count")) is not int:
+        raise DiagnosticsRefused("feedback-invalid")
+    record_count = feedback["record_count"]
+    recommendations = []
+    for lesson in feedback["lessons"]:
+        if not isinstance(lesson, Mapping):
+            raise DiagnosticsRefused("feedback-invalid")
+        try:
+            lesson_id = lesson["lesson_id"]
+            delivered, cited = lesson["delivered"], lesson["cited"]
+            undelivered = lesson["cited_undelivered"]
+            cited_violated = lesson["cited_but_violated"]
+            verdicts = lesson["obligation_verdicts"]
+            violated = verdicts["violated"]
+            not_evaluable = verdicts["not-evaluable"]
+            total_obligations = sum(verdicts[v] for v in _VERDICTS)
+        except (KeyError, TypeError):
+            raise DiagnosticsRefused("feedback-invalid") from None
+        counts = (delivered, cited, undelivered, cited_violated,
+                  violated, not_evaluable, total_obligations)
+        if (type(lesson_id) is not str or not _LESSON_ID.match(lesson_id)
+                or any(type(c) is not int or c < 0 for c in counts)):
+            raise DiagnosticsRefused("feedback-invalid")
+        sample = max(delivered, record_count if undelivered else 0)
+        codes: list[str] = []
+        if sample < MIN_FEEDBACK_SAMPLE:
+            codes = ["insufficient-sample"]
+        else:
+            evaluable = total_obligations - not_evaluable
+            if delivered >= MIN_FEEDBACK_SAMPLE and cited == 0:
+                codes.append("lesson-never-cited")
+            if (violated >= VIOLATION_MIN_COUNT and evaluable
+                    and violated / evaluable >= VIOLATION_RATE_THRESHOLD):
+                codes.append("obligation-often-violated")
+            if (cited_violated >= CITED_VIOLATED_MIN_COUNT and cited
+                    and cited_violated / cited
+                    >= CITED_VIOLATED_RATE_THRESHOLD):
+                codes.append("cited-but-violated")
+            if (not_evaluable >= NOT_EVALUABLE_MIN_COUNT
+                    and total_obligations
+                    and not_evaluable / total_obligations
+                    >= NOT_EVALUABLE_RATE_THRESHOLD):
+                codes.append("not-evaluable-often")
+            if undelivered:
+                codes.append("cited-undelivered-seen")
+            if not codes:
+                codes = ["healthy"]
+        for code in codes:
+            recommendations.append({
+                "lesson_id": lesson_id, "code": code,
+                "action": _GUIDANCE_ACTIONS[code],
+                "sample_size": sample, "delivered": delivered,
+                "cited": cited, "violated": violated,
+                "not_evaluable": not_evaluable,
+                "cited_undelivered": undelivered,
+                "observational": True,
+            })
+    recommendations.sort(key=lambda r: (r["lesson_id"], r["code"]))
+    return {"recommendations": recommendations,
+            "observational": True, "causality_claimed": False}
