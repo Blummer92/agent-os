@@ -340,7 +340,8 @@ def world(tmp_path, monkeypatch):
     store.bootstrap()
     DurableHeadDispatcher(state / "heads.db").bootstrap()
     producer, _ = make_service()  # separate process sharing the protected volume
-    return World(gh=gh, now=now, host=host, producer=producer, store=store, state=state)
+    return World(gh=gh, now=now, host=host, producer=producer, store=store, state=state,
+                 make_service=lambda: make_service()[0])
 
 
 def registered(world):
@@ -1828,8 +1829,12 @@ def test_interrupted_coding_stage_reconciles_original_claim_without_relaunch(
 
 
 # ------------------------------------------- post-coding completion (#4254 P1)
-def _completion_world(world, tmp_path, *, result_sha=B, verdict="pass"):
-    """Public continuation path: original claim at A, worker publishes B."""
+def _completion_world(world, tmp_path, *, result_sha=B, verdict="pass", trusted_host=None, read_qa=None):
+    """Public continuation path: original claim at A, worker publishes B.
+
+    ``trusted_host`` and ``read_qa`` replace the recording learning host and the
+    in-memory QA reader with real components.
+    """
     from agent_os_execution_service.ckr6_production.assignment_completion import AssignmentCompletion
     from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
     from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
@@ -1879,14 +1884,17 @@ def _completion_world(world, tmp_path, *, result_sha=B, verdict="pass"):
     audit_dir = tmp_path / "audit"
     audit_dir.mkdir(mode=0o700)
     audit_path = audit_dir / "terminal.jsonl"
-    completion = AssignmentCompletion(
-        scheduler_repository=repository, scheduler_claim=claim,
-        task_metadata=TrustedTaskMetadata(
-            task_id=claim["task_id"], repository=REPO, linked_issue_numbers=(ISSUE,),
-            task_reference="Implement the owner-approved stage"),
-        trusted_coder_host=Learning(), read_verified_qa=lambda _task: qa["outcome"],
-        transport=world.host._transport, audit_log=AuditLog(str(audit_path)))
-    def install(service):
+    audit_log = AuditLog(str(audit_path))
+    default_host = Learning() if trusted_host is None else trusted_host
+
+    def install(service, host=default_host):
+        completion = AssignmentCompletion(
+            scheduler_repository=repository, scheduler_claim=claim,
+            task_metadata=TrustedTaskMetadata(
+                task_id=claim["task_id"], repository=REPO, linked_issue_numbers=(ISSUE,),
+                task_reference="Implement the owner-approved stage"),
+            trusted_coder_host=host, read_verified_qa=read_qa or (lambda _task: qa["outcome"]),
+            transport=world.host._transport, audit_log=audit_log)
         service.install_continuation(
             on_verified_head=on_head,
             scheduler_claim_ready=scheduler_claim_guard(
