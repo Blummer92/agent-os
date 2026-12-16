@@ -42,6 +42,9 @@ dependencies = [
 # Installing the command grants no host registration, deployment, credentials,
 # external-write, merge, or lifecycle authority.
 agent-os-mcp = "agent_os_execution_service.mcp_server:main"
+# Guarded CKR6 startup caller for a protected host to invoke at task start;
+# installing grants no deployment, credential, or dispatch authority.
+agent-os-ckr6-startup = "agent_os_execution_service.ckr6_startup_caller:main"
 
 # The ``scripts.*`` packages below stay canonical where they are and are
 # imported only by this distribution's runtime (``agent_os_candidate_packet``
