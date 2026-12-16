@@ -5,6 +5,7 @@ PR). Low-trust comments cannot supply content, properties, destinations, targets
 or authorization booleans; they may only name a reviewed request id and, for an
 update entry, bind the exact current revision of its reviewed target lesson.
 """
+from collections.abc import Mapping
 from types import MappingProxyType
 import re
 
@@ -1246,6 +1247,13 @@ def _valid_value(name: str, value: object) -> bool:
     if kind == "select":
         return value.strip() == value and len(value) <= 100
     return True
+
+
+def entry_values(properties: Mapping) -> dict:
+    """JSON has no tuples: give each list field the type ``validate_entry`` requires."""
+    return {name: tuple(value) if type(value) is list and (
+                name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select") else value
+            for name, value in properties.items()}
 
 
 def validate_entry(entry: object) -> MappingProxyType:

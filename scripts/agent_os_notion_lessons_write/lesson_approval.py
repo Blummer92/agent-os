@@ -18,9 +18,9 @@ import sys
 import textwrap
 
 from .admission import (
-    COMMAND_PREFIX, OWNER_ID, PR_LESSON_REQUEST, REPOSITORY, REPOSITORY_ID, WriteBlocked, _get,
+    COMMAND_PREFIX, PR_LESSON_REQUEST, REPOSITORY, REPOSITORY_ID, WriteBlocked, _get, is_owner,
 )
-from .catalog import SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
+from .catalog import SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, entry_values, validate_entry
 
 MARKER = "<!-- agent-os-lesson-proposal:v1 -->"
 MAX_COMMENT_PAGES = 10
@@ -64,9 +64,7 @@ def _build(pr, head, evidence, properties) -> Proposal:
         raise WriteBlocked("lesson-evidence-invalid")
     if type(properties) is not dict:
         raise WriteBlocked("lesson-proposal-invalid")
-    values = {name: tuple(value) if type(value) is list and (
-                  name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select") else value
-              for name, value in properties.items()}
+    values = entry_values(properties)
     try:
         validate_entry({"target_lesson_id": None, "properties": values})
     except (ValueError, TypeError):
@@ -157,15 +155,15 @@ def _latest_decision(comments: list, proposal: Proposal) -> tuple[str, str] | No
     """The owner's newest decision on this text. An edited comment never approves."""
     latest = None
     for comment in sorted(comments, key=lambda row: row["id"]):
-        user = comment["user"] or {}
-        if (user.get("id"), user.get("login"), user.get("type")) != (OWNER_ID, "Blummer92", "User"):
+        # GitHub sends no user once an account is deleted.
+        if not is_owner(comment["user"] or {}):
             continue
         match = _DECISION.fullmatch((comment["body"] or "").replace("\r\n", "\n").strip())
         if match is None or match.group(3) != proposal.digest:
             continue
         verb, head, rest = match.group(1), match.group(2), match.group(4) or ""
         valid = comment["created_at"] == comment["updated_at"] and head == proposal.head
-        if verb == "approve" and (not valid or rest):
+        if verb == "approve" and not valid:
             verb = "invalid"
         latest = (verb, rest)
     return latest
@@ -241,7 +239,7 @@ def revise(pr: int, digest: str) -> str:
     changes = {}
     for line in decision[1].strip().splitlines():
         name, separator, text = line.partition(":")
-        if (not separator or name in changes or name == "Source Link"
+        if (not separator or name in changes
                 or WRITABLE_TYPES.get(name) not in ("title", "rich_text", "select")
                 or name == SUPPORTING_SOURCE_LINKS):
             raise WriteBlocked("lesson-edit-invalid")

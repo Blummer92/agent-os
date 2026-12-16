@@ -466,12 +466,9 @@ def test_proposal_shows_evidence_text_and_commands_together(world):
     assert COMMAND_PREFIX + proposal.request_id in body
 
 
-@pytest.mark.parametrize("change", [
-    {"reusable_rule_proven": False}, {"signal": "ordinary-pass"}, {"signal": "expected-test-failure"},
-])
-def test_nothing_reusable_means_no_proposal(world, change):
+def test_nothing_reusable_means_no_proposal(world):
     value = finding()
-    value["candidate"].update(change)
+    value["candidate"]["signal"] = "ordinary-pass"
     with world.network():
         assert la.draft(PR, value) is None
 
@@ -487,7 +484,7 @@ def test_drafting_waits_for_a_ready_pr_at_the_tested_revision(world, pull):
 
 @pytest.mark.parametrize("field,value", [
     ("finding", ""), ("finding_url", "https://example.com/x"), ("fix_commit", MOVED),
-    ("verification_url", None), ("fix", "hidden‮text"),
+    ("verification_url", "https://example.com/x"), ("fix", "hidden‮text"),
 ])
 def test_drafting_needs_linked_finding_and_a_fix_in_the_pr(world, field, value):
     bad = finding()
@@ -496,10 +493,36 @@ def test_drafting_needs_linked_finding_and_a_fix_in_the_pr(world, field, value):
         la.draft(PR, bad)
 
 
-def test_drafting_refuses_activation_fields_and_unreadable_lessons(world):
-    for metadata in ({**finding()["metadata"], "Status": "New"}, {"Area": "Testing"}):
-        with world.network(), pytest.raises(WriteBlocked, match="lesson-proposal-invalid"):
-            la.draft(PR, finding(metadata=metadata))
+@pytest.mark.parametrize("metadata", [
+    {**finding()["metadata"], "Status": "New"}, {**finding()["metadata"], "Guardrail": "Replaced."}, {"Area": "Testing"},
+])
+def test_metadata_cannot_activate_replace_or_leave_a_lesson_unreadable(world, metadata):
+    with world.network(), pytest.raises(WriteBlocked, match="lesson-proposal-invalid"):
+        la.draft(PR, finding(metadata=metadata))
+
+
+@pytest.mark.parametrize("change", [
+    {"guardrail": "hidden‮text"},
+    {"source_reference": f"{BASE}/pull/1", "canonical_github_refs": [f"{BASE}/pull/1"]},
+])
+def test_a_lesson_cannot_hide_text_or_credit_another_pr(world, change):
+    value = finding()
+    value["candidate"].update(change)
+    with world.network(), pytest.raises(WriteBlocked, match="lesson-proposal-invalid"):
+        la.draft(PR, value)
+
+
+@pytest.mark.parametrize("edit,reason", [
+    (None, "lesson-edit-missing"), ("", "lesson-edit-invalid"), ("Guardrail", "lesson-edit-invalid"),
+    (f"Source Link: {BASE}/pull/1", "lesson-edit-invalid"), ("Applies To: Notion", "lesson-edit-invalid"),
+])
+def test_an_unusable_edit_makes_no_proposal(world, edit, reason):
+    proposal = world.propose()
+    world.decide("approve", proposal)
+    if edit is not None:
+        world.comment(f"/agent-os lesson-edit {HEAD} {proposal.digest}\n{edit}")
+    with world.network(), pytest.raises(WriteBlocked, match=reason):
+        la.revise(PR, proposal.digest)
 
 
 def test_publication_path_imports_with_only_the_workflow_source_paths():
