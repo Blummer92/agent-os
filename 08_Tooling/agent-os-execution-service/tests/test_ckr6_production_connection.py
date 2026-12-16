@@ -51,11 +51,15 @@ from workflow_scheduler.repository import SQLiteRepository
 
 import test_ckr6_assignment_learning_replay as replay
 import test_ckr6_qa_producer as qa
-from ckr_v2_fixtures import selected_reader
+from agent_os_execution_service import ckr6_github_bridge as bridge
+from agent_os_execution_service.ckr_guidance_delivery import LAUNCH_BOUND, guidance_identity_sha256
+from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+from ckr_v2_fixtures import PagedNotion, read_route, selected_reader
 from test_ckr6_assignment_learning_replay import ASSIGNMENT, assignment  # noqa: F401
 from test_ckr6_autonomous_e2e import (  # noqa: F401
     A, B, BASE, C, ISSUE, MAIN, PR, REPO, FakeGitHub, _protected_coding_fixture, _terminal_lines,
-    registered, world,
+    make_world, registered, world,
 )
 from test_coding_worker_workspace import checkout
 from tests.agent_os_notion_lessons_write.test_auto_publish_boundaries import repo  # noqa: F401
@@ -187,8 +191,10 @@ class Connected(replay.Assignment):
     """One assignment installed the way an owner would, driven only by the commands."""
 
     def __init__(self, world, tmp_path, provider, *, monkeypatch, finding=replay.FINDING, verdict="pass",
-                 existing=([], True), edit=EDIT, changed=("src/b.py",), claimed=None):
+                 existing=([], True), edit=EDIT, changed=("src/b.py",), claimed=None,
+                 lessons=()):
         self.world, self.tmp_path, self.provider = world, tmp_path, provider
+        self.lessons = list(lessons)
         self.existing, self.finding, self.monkeypatch = existing, finding, monkeypatch
         self.qa = qa.world(verdict)
         self.observe_qa_at(B)
@@ -241,7 +247,7 @@ class Connected(replay.Assignment):
             task_metadata=TrustedTaskMetadata(
                 task_id=self.claim["task_id"], repository=REPO, linked_issue_numbers=(ISSUE,),
                 task_reference="Implement the owner-approved stage"),
-            lesson_reader=selected_reader([]), workspace=workspace,
+            lesson_reader=selected_reader(self.lessons), workspace=workspace,
             output_journal=FileTaskRequestJournal(str(self.tmp_path / "worker" / "receipts"),
                                                   task_id="coding-worker-output"),
             worker_environment={"PATH": "/usr/bin:/bin"},
@@ -676,6 +682,154 @@ def test_merged_evidence_needs_the_accepted_head_and_a_current_grant(connected):
     run.world.authorize(run.world.proposal(), active=False)
     with pytest.raises(Exception):
         service.authorized_head(PR)
+
+
+# ------------------------------------------------ a later, ordinary assignment
+#
+# Five separate facts, each with its own test: the lesson is selected, its exact
+# revision is verified, the launch carries it, a process received it, and it was
+# used. None of them implies the next. The last stays unproven here on purpose.
+MATCHING = "Deduplicate the dispatch lease readback checked twice around a claim."
+UNRELATED = "Render the display-only lease history as a table."
+
+
+@pytest.fixture
+def later(connected, tmp_path, monkeypatch):
+    """Publish a lesson with one assignment, then start another that knows nothing about it."""
+    first = connected()
+    first.publish_b()
+    first.reconcile()
+    first.deliver_signed_qa()
+    first.reconcile()
+    first.publish()
+    page = {**deepcopy(first.provider.transport.row), "object": "page"}  # as Notion always returns
+
+    def start(criterion=MATCHING, *, active=True):
+        # Stands in for the separate owner activation, which nothing in this repository performs.
+        page["properties"]["Surface Before Work?"]["checkbox"] = active
+        folder = tmp_path / "state" / "later"
+        folder.mkdir()
+        world = make_world(folder, monkeypatch)
+        body = f"## Acceptance criteria\n- [ ] {criterion}\n"
+        world.gh.issue_body = body
+        propose = world.proposal
+        world.proposal = lambda **changes: propose(
+            **{"task_id": "task-later", "issue_digest": issue_body_digest(body), **changes})
+        asked = []
+        parse = bridge.parse_envelope
+        monkeypatch.setattr(bridge, "parse_envelope", lambda payload: asked.append(payload) or parse(payload))
+        run = Connected(world, folder, first.provider, monkeypatch=monkeypatch, lessons=[page])
+        monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: read_route(PagedNotion(run.lessons)))
+        run.asked, run.page = asked, page
+        assert run.reconcile()[0] == "producer-dispatched"
+        run.produced = world.run_producer()
+        world.tick()
+        return run
+
+    return start
+
+
+def _delivery(task):
+    from test_ckr6_lesson_delivery_dispatch import _recorded_delivery
+    return _recorded_delivery(task)
+
+
+def _selection(run):
+    return run.world.host.verify_coding_head(PR, A)[0]
+
+
+def _expected(page):
+    lesson = f"LL-{page['properties']['Lesson ID']['unique_id']['number']}"
+    revision = page["last_edited_time"]
+    return lesson, revision, guidance_digest(
+        lesson, revision, replay.LESSON["What To Do Next Time"], replay.LESSON["Guardrail"])
+
+
+def test_stage_1_a_later_assignment_selects_the_active_lesson_without_being_told_its_id(later):
+    run = later()
+    assert run.reconcile()[0] == "verified-current-head"
+    proof = _selection(run)
+    lesson = _expected(run.page)[0]
+    assert proof.status == "sufficient" and proof.selected_lesson_ids == (lesson,)
+    (payload,) = run.asked
+    assert payload["capability_keywords"] == [MATCHING]
+    assert "known_knowledge_refs" not in payload and lesson not in json.dumps(payload)
+
+
+@pytest.mark.parametrize("criterion, active", [(MATCHING, False), (UNRELATED, True)],
+                         ids=["still-dormant", "unrelated-work"])
+def test_stage_1_a_dormant_or_irrelevant_lesson_is_not_selected(later, criterion, active):
+    run = later(criterion, active=active)
+    assert run.reconcile()[0] == "verified-current-head"
+    proof = _selection(run)
+    assert proof.status == "not-needed" and proof.selected_lesson_ids == ()
+    (launch,) = run.launches()
+    assert replay.LESSON["Guardrail"] not in launch["prompt"]
+
+
+def test_stage_1_long_criteria_are_read_whole_or_not_at_all():
+    from agent_os_execution_service.ckr6_production.autonomous_producer import DirectCkr6Blocked, _criterion_hints
+    words = " ".join(f"word{n}" for n in range(300))
+    pieces = _criterion_hints((SimpleNamespace(text=words), SimpleNamespace(text="Short.")))
+    assert " ".join(pieces) == words + " Short." and max(map(len, pieces)) <= bridge.MAX_TEXT
+    with pytest.raises(DirectCkr6Blocked, match="criteria-oversized"):
+        _criterion_hints(tuple(SimpleNamespace(text=f"Criterion {n}") for n in range(bridge.MAX_HINTS + 1)))
+
+
+def test_stage_2_the_selection_names_the_exact_revision_and_digest(later):
+    run = later()
+    run.reconcile()
+    assert tuple(tuple(item) for item in _selection(run).selection) == (_expected(run.page),)
+
+
+def test_stage_2_a_lesson_edited_after_selection_is_never_launched(later):
+    run = later()
+    run.page["last_edited_time"] = "2027-01-01T00:00:00.000Z"
+    assert run.reconcile()[0] == "coding-continuation-pending"
+    assert run.launches() == []
+
+
+def test_stage_3_and_4_the_launch_is_bound_and_the_worker_process_received_that_text(later):
+    run = later()
+    run.reconcile()
+    repository = SQLiteRepository(str(run.tmp_path / "scheduler" / "tasks.sqlite"))
+    task = repository.get_task(run.request.task_id)
+    repository.close()
+    recorded = _delivery(task)
+    assert recorded["guidance_identity_sha256"] == guidance_identity_sha256([_expected(run.page)])
+    # Received by the local process. What the model behind the real executable saw is not observable,
+    # so the durable record claims a bound launch and nothing more.
+    (launch,) = run.launches()
+    assert replay.LESSON["Guardrail"] in launch["prompt"]
+    assert recorded["classification"] == LAUNCH_BOUND == "launch-bound-provider-receipt-unverified"
+
+
+def test_stage_5_receiving_a_lesson_is_not_evidence_of_using_it(later):
+    """The existing review, fed this run's real selection, launch record and worker output."""
+    from agent_os_execution_service.ckr6_application_review import review_lesson_application
+    from agent_os_execution_service.ckr6_lesson_fulfillment import LandingSubject, LookupEvidence
+    from agent_os_execution_service.ckr6_model_gateway.contract import canonical_json, sha256_text
+    from agent_os_execution_service.ckr_guidance_delivery import SelectedLesson
+
+    run = later()
+    run.reconcile()
+    assert len(run.launches()) == 1
+    lesson, revision, digest = _expected(run.page)
+    result = {"status": "sufficient", "operation": "issue-start", "repository": REPO, "issue_number": PR,
+              "request_comment_id": 1, "selected_lesson_ids": [lesson],
+              "selected_lessons": [{"lesson_id": lesson, "source_revision": revision, "guidance_sha256": digest}]}
+    repository = SQLiteRepository(str(run.tmp_path / "scheduler" / "tasks.sqlite"))
+    recorded = _delivery(repository.get_task(run.request.task_id))
+    repository.close()
+    review = review_lesson_application(
+        lookup=LookupEvidence(LandingSubject(REPO, (ISSUE,), PR, A, "task-later"), 1,
+                              sha256_text(canonical_json(result)), (SelectedLesson(lesson, revision, digest),)),
+        result=result, result_comment_id=2, launch_binding=recorded,
+        worker_request=run.request, worker_result=run.connection()._receipts.read(run.request))
+    assert dict(review.steps) == {
+        "selection_verified": True, "launch_bound": True, "provider_received": False,
+        "coder_change_reported": False, "use_receipts_correlated": False, "guardrail_qa_verified": False}
+    assert review.reason == "provider-receipt-unverified"
 
 
 # ---------------------------------------------------------------------- installation
