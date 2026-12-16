@@ -16,6 +16,7 @@ OWNER_ID = 32861845
 WORKFLOW_REF = REPOSITORY + "/.github/workflows/agent-os-notion-lessons-write.yml@refs/heads/main"
 COMMAND_PREFIX = "/agent-os notion-write "
 MAX_EVENT_BYTES = 64 * 1024
+PR_LESSON_REQUEST = re.compile(r"pr-lesson-([1-9][0-9]{0,4})-([a-f0-9]{64})")
 
 
 class WriteBlocked(ValueError):
@@ -75,6 +76,12 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     request_id = parts.pop(0)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", request_id):
         raise WriteBlocked("finite-request-required")
+    if PR_LESSON_REQUEST.fullmatch(request_id):
+        # Names one lesson proposed on a PR. Its text, merge and separate owner
+        # approval are read by lesson_approval before any Notion client exists.
+        if parts:
+            raise WriteBlocked("update-binding-not-applicable")
+        return AdmittedRequest(comment["id"], request_id=request_id, issue_number=issue["number"])
     try:
         target = entry_for(request_id)["target_lesson_id"]
     except ValueError:
@@ -98,7 +105,8 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     return AdmittedRequest(comment["id"], lesson_id, revision, request_id, issue["number"])
 
 
-def _get(path: str, *, qa_read_token: str | None = None) -> dict:
+def _get(path: str, *, qa_read_token: str | None = None,
+         max_bytes: int = 64 * 1024, expect: type = dict):
     # Fixed internal paths only, never a user-provided URL. Refuse redirects.
     from .live import _NoRedirect
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "agent-os-lessons-write"}
@@ -112,11 +120,11 @@ def _get(path: str, *, qa_read_token: str | None = None) -> dict:
         "https://api.github.com/repos/" + REPOSITORY + path, headers=headers, method="GET"
     )
     with urllib.request.build_opener(_NoRedirect()).open(request, timeout=15) as response:
-        raw = response.read(64 * 1024 + 1)
-    if len(raw) > 64 * 1024:
+        raw = response.read(max_bytes + 1)
+    if len(raw) > max_bytes:
         raise WriteBlocked("canonical-owner-request-unavailable")
     value = json.loads(raw)
-    if type(value) is not dict:
+    if type(value) is not expect:
         raise WriteBlocked("canonical-owner-request-unavailable")
     return value
 

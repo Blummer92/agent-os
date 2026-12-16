@@ -40,6 +40,7 @@ def verify_persisted_write(
     expected_source_id: str | None = None,
     include_dormant_binding: bool = False,
     verified_novel_draft: Mapping[str, object] | None = None,
+    approved_draft: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Verify current state after an authorized, reported write attempt.
 
@@ -101,7 +102,10 @@ def verify_persisted_write(
             or type(revision) is not str or not revision):
         return _outcome("unverified", "writer-receipt-identity-invalid")
     try:
-        if verified_novel_draft is None:
+        if approved_draft is not None:
+            # Exact text the owner approved on a merged PR; not a catalog entry.
+            expected = approved_draft
+        elif verified_novel_draft is None:
             expected = lesson_for(request_id)
         else:
             from .catalog import validate_entry

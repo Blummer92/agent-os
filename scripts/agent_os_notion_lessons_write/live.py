@@ -159,7 +159,7 @@ class LiveLessonsClient(LessonsReadback):
 
 
 class ProtectedNovelLessonsClient(LiveLessonsClient):
-    """Create-only adapter for one independently qualified protected event.
+    """Create-only adapter for one protected event or one owner-approved PR lesson.
 
     Reuses the existing LiveLessonsClient transport and create-once title
     reservation. No mutable event can select an arbitrary URL, method, source,
@@ -170,11 +170,12 @@ class ProtectedNovelLessonsClient(LiveLessonsClient):
     def __init__(self, request_id: str, reviewed_draft: Mapping, *,
                  reservation_token: str, reservation_sha: str) -> None:
         from .catalog import validate_entry
-        from .admission import WriteBlocked
+        from .admission import PR_LESSON_REQUEST, WriteBlocked
         import re
 
         if (type(request_id) is not str
-                or re.fullmatch(r"verified-learning-[a-f0-9]{32}", request_id) is None
+                or (re.fullmatch(r"verified-learning-[a-f0-9]{32}", request_id) is None
+                    and PR_LESSON_REQUEST.fullmatch(request_id) is None)
                 or type(reviewed_draft) is not dict
                 or type(reservation_token) is not str or not reservation_token.strip()
                 or type(reservation_sha) is not str
