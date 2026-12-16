@@ -164,7 +164,7 @@ def strict_owner_read_json(read_json: Callable[..., object]) -> Callable[..., ob
 class OwnerAuthorizedIntake:
     """Read-only adapter from the owner authorization source to CKR6 intake.
 
-    ``read_intake_approval`` serves ``TrustedCoderHost.register_pr_task_approval``
+    ``read_intake_approval`` serves ``Ckr6AutonomyService.register``
     and ``original_is_active`` serves ``ProtectedApprovalState``.
     """
 
