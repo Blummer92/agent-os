@@ -324,6 +324,7 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_repair_publication.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
             tests/agent_os_github_git_objects/test_transport.py
       - name: Run protected Scheduler worker and lease regressions
