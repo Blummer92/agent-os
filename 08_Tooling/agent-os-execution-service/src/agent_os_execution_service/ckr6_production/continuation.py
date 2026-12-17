@@ -81,7 +81,19 @@ class AssignmentConnection:
         """
         require_installed(*self._launcher)
 
+        # REPAIR is resumed only after independent failed-CI observation,
+        # not by the ordinary successful-head coding callback. Both modes
+        # reuse the same protected host, Scheduler and original owner claim.
+        from ..coding_worker_contract import CodingWorkerOperation
+        from .autonomous_service import bind_ci_debugging_callback
+        ci_callback = (
+            bind_ci_debugging_callback(trusted_coder_host)
+            if self._request.operation is CodingWorkerOperation.REPAIR else None
+        )
+
         def on_verified_head(proof: Any) -> bool:
+            if self._request.operation is CodingWorkerOperation.REPAIR:
+                return False
             outcome = run_verified_head_coding_stage(
                 service=service, pr_number=self._claim["pr_number"], head_sha=proof.head_sha,
                 scheduler_claim=self._claim, worker_request=self._request,
@@ -99,7 +111,8 @@ class AssignmentConnection:
                 scheduler_repository=self._repository, scheduler_claim=self._claim,
                 task_metadata=self._metadata, trusted_coder_host=trusted_coder_host,
                 read_verified_qa=read_verified_qa, transport=read_transport, audit_log=audit_log,
-                verify_published_output=lambda head: self._published(git_reader, head)))
+                verify_published_output=lambda head: self._published(git_reader, head)),
+            on_verified_ci_failure=ci_callback)
 
     def _published(self, git_reader: Any, head: str) -> bool:
         from ..ckr6_scoped_publisher import published_output_matches
