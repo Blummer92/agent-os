@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -14,7 +15,10 @@ from agent_os_execution_service import ckr6_scoped_publisher as publisher
 from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
 from agent_os_execution_service.ckr_guidance_delivery import LAUNCH_BOUND
 from _scheduler_coding_worker_fixtures import worker_request, verified_result
+from workflow_scheduler.models import TaskMode, TaskStatus
 from test_ckr6_autonomous_e2e import A, B, ISSUE, PR, REPO, registered, world  # noqa: F401
+
+_REAL_SHARED_GIT_WRITER = publisher._publish_settled_result
 
 
 @pytest.fixture
@@ -149,3 +153,30 @@ def test_no_false_publish_grant_is_inferred_from_repair_admission(ready):
     # callback unchanged; the existing shared Git writer must assess it.
     assert ready.run(current_publish_grant=lambda: None) == "publisher-admitted"
     assert ready.state["calls"][0]["current_publish_grant"]() is None
+
+
+@pytest.mark.parametrize("grant", [None, {"authorized": True}])
+def test_repair_shared_writer_refuses_missing_publish_grant_before_git(ready, monkeypatch, grant):
+    """Do not stop at the admission mock: the actual common Git writer refuses."""
+    monkeypatch.setattr(publisher, "_publish_settled_result", _REAL_SHARED_GIT_WRITER)
+    request, result, claim = ready.request, ready.result, ready.claim
+    task = ready.state["task"]
+    task.id = request.task_id
+    task.status = TaskStatus.COMPLETED
+    task.mode = TaskMode.PRODUCTION
+    task.workflow_id = claim["workflow_id"]
+    task.owner = claim["owner"]
+    task.idempotency_key = request.request_id
+    task.payload["result"].update(
+        coding_worker_request_id=request.request_id,
+        coding_worker_result_id=result.result_id,
+        external_write_authorized=False, parent_acceptance_verified=False,
+    )
+    git = Mock()
+    with pytest.raises(PublicationBlocked, match="ckr6-publish-owner-grant-missing"):
+        ready.run(
+            verified_worker_readback=lambda *_: True,
+            read_verified_file_bytes=lambda *_: {"src/b.py": ("100644", b"b = 2\\n")},
+            current_publish_grant=lambda: grant, git_transport=git,
+        )
+    assert git.mock_calls == [], "a missing or incomplete grant must refuse before blob upload"
