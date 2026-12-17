@@ -404,7 +404,8 @@ def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_pro
     assert failure.result_summary in prompt
     assert "Reproduce red before editing" in prompt
 
-    with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
+    # An unrelated request fails the common exact-host identity guard first.
+    with pytest.raises(ValueError, match="guided-Claude-launch-unbound"):
         host.guided_launcher(old.request, carriage, failure=failure)
     with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
         host.guided_launcher(repair, carriage, failure=replace(failure, attempt_id="ci-other"))
