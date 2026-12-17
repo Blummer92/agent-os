@@ -913,3 +913,76 @@ def test_the_git_client_never_retries_a_write_by_itself():
     assert client.requester._Requester__retry is None
     with pytest.raises(ConnectionInvalid):
         git_objects("")
+
+
+def test_repair_connection_installs_existing_ci_callback_without_normal_launch(monkeypatch):
+    """The protected REPAIR assignment must reach the original CI host callback.
+
+    This is a local composition test, not an owner approval or a real Claude
+    launch. The autonomous head-success callback may never run a REPAIR task.
+    """
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production import autonomous_service
+
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._repository = object()
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    conn._worker = object()
+    conn._lesson_reader = object()
+    conn._metadata = object()
+    conn._receipts = object()
+    host = object()
+    current = {}
+    installed = {}
+    fake_callback = lambda *_: True
+
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    monkeypatch.setattr(continuation, "scheduler_claim_guard",
+                        lambda **_: lambda *_: True)
+    monkeypatch.setattr(continuation, "AssignmentCompletion",
+                        lambda **_: object())
+    monkeypatch.setattr(autonomous_service, "bind_ci_debugging_callback",
+                        lambda value: (current.update(host=value) or fake_callback))
+    monkeypatch.setattr(continuation, "run_verified_head_coding_stage",
+                        lambda **_: pytest.fail("repair must not launch on green head"))
+    service = SimpleNamespace(install_continuation=lambda **kwargs: installed.update(kwargs))
+    conn.install(
+        service, trusted_coder_host=host,
+        read_verified_qa=lambda *_: None, read_transport=object(),
+        git_reader=object(), audit_log=object(),
+    )
+    assert current["host"] is host
+    assert installed["on_verified_ci_failure"] is fake_callback
+    assert installed["on_verified_head"](SimpleNamespace(head_sha="a" * 40)) is False
+
+
+def test_implementation_connection_retains_original_head_callback(monkeypatch):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=CodingWorkerOperation.IMPLEMENT)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._repository = object()
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    conn._worker = SimpleNamespace(trusted_scheduler_ports=lambda _: {})
+    conn._lesson_reader = object()
+    conn._metadata = object()
+    conn._receipts = object()
+    installed = {}
+    invoked = []
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    monkeypatch.setattr(continuation, "scheduler_claim_guard",
+                        lambda **_: lambda *_: True)
+    monkeypatch.setattr(continuation, "AssignmentCompletion", lambda **_: object())
+    monkeypatch.setattr(continuation, "run_verified_head_coding_stage",
+                        lambda **kwargs: (invoked.append(kwargs) or SimpleNamespace(status="pass")))
+    service = SimpleNamespace(install_continuation=lambda **kwargs: installed.update(kwargs))
+    conn.install(
+        service, trusted_coder_host=object(), read_verified_qa=lambda *_: None,
+        read_transport=object(), git_reader=object(), audit_log=object(),
+    )
+    assert installed["on_verified_ci_failure"] is None
+    assert installed["on_verified_head"](SimpleNamespace(head_sha="a" * 40)) is True
+    assert len(invoked) == 1
