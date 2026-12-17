@@ -14,31 +14,6 @@ from scripts.agent_os_notion_lessons_write.catalog import (
 )
 from tests.agent_os_notion_lessons_write import test_semantic_snapshot as scan
 from tests.agent_os_notion_lessons_write import test_writer as fixtures
-from tests.agent_os_notion_lessons_write.test_duplicate_scan_limits import TITLE_BOUNDARY_CASES
-
-
-@pytest.mark.parametrize(
-    "left,right,expected",
-    TITLE_BOUNDARY_CASES,
-)
-def test_title_matching_boundary(left, right, expected):
-    assert writer._possible_same_lesson(left, right) is expected
-
-
-@pytest.mark.parametrize(
-    "rows,expected",
-    [
-        ([(82, scan.OTHER, 82), (83, scan.OTHER, 82)], "ambiguous-duplicate-scan"),
-        (
-            [(n, scan.OTHER, n) for n in range(1, writer._MAX_DUPLICATE_ROWS + 2)],
-            "incomplete-duplicate-scan",
-        ),
-        ([(n, scan.MATCH, n) for n in range(1, 12)], "ambiguous-duplicate-scan"),
-    ],
-)
-def test_snapshot_boundaries(rows, expected):
-    client = scan.client_for(scan.snap([scan.row(*row) for row in rows]))
-    scan.verify_stop(client, expected)
 
 
 def test_snapshot_sorts_lesson_ids_numerically():
