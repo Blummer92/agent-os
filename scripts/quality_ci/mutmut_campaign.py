@@ -41,6 +41,16 @@ LANES = {
 # where upper-layer modules do not exist yet. The cumulative
 # "ckr6-lesson-delivery" campaign and the per-PR "ckr6-prNNNN" campaigns
 # are both built from this one table, so they cannot drift apart.
+# Coverage is exhaustive, not sampled: every top-level function and every
+# class method (named "Class.method") of each layer module is partitioned
+# across the positive/negative lanes exactly once -- no duplicates within
+# a layer. Nested functions need no entry of their own: mutmut mutates
+# them under the enclosing top-level function's name. Entry points such
+# as main() are included even where the layer tests do not cover them
+# yet; their survivors are intended signal for the next CI run, not a
+# reason to drop the target. The harness test re-derives this partition
+# from the module sources by AST, so a new function or method fails the
+# test until it is assigned to a lane.
 # Selector (#4398, agent_memory_context_manager) is a different package:
 # campaign_targets requires the execution-service prefix and the scratch
 # mirror copies only that package, so it needs a separate harness lane.
@@ -48,52 +58,71 @@ LESSON_DELIVERY_LAYERS = {
     4389: {
         "positive": {
             "targets": {
-                PACKAGE + ".ckr6_delivery_canary": ["_bounded_reason", "_stderr_evidence"],
+                PACKAGE + ".ckr6_delivery_canary": [
+                    "stage_worker", "plain_worker_spawner",
+                    "_audit_records", "_result_comment_id",
+                ],
+                PACKAGE + ".ckr6_worker_process": [
+                    "sha256_bytes", "bounded_reason",
+                    "stderr_evidence", "text_evidence",
+                ],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_delivery_canary.py",
                 SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
             ],
-            "intent": "canary failures report bounded, text-free evidence instead of crashing",
+            "intent": "canary staging, audit lookup and bounded text-free evidence are exact",
         },
         "negative": {
             "targets": {
-                PACKAGE + ".ckr6_delivery_canary": ["run_canary", "_kill_and_reap"],
+                PACKAGE + ".ckr6_delivery_canary": [
+                    "preflight", "run_canary", "main",
+                ],
+                PACKAGE + ".ckr6_worker_process": ["kill_and_reap"],
+                PACKAGE + ".ckr6_refused": ["Ckr6Refused.reason"],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_delivery_canary.py",
                 SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
             ],
-            "intent": "refused or timed-out canary workers never spawn or leak output",
+            "intent": "preflight, refused or timed-out canary workers and CLI refusal never spawn or leak output",
         },
     },
     4393: {
         "positive": {
             "targets": {
                 PACKAGE + ".ckr6_startup_caller": [
-                    "build_metadata", "task_prompt_binding", "_delivery_evidence",
+                    "build_metadata", "task_prompt_binding",
+                    "stage_startup_worker", "_delivery_evidence",
                 ],
             },
             "tests": [SERVICE + "/tests/test_ckr6_startup_caller.py"],
-            "intent": "startup metadata, task-derived prompt binding and verified delivery evidence are exact",
+            "intent": "startup metadata, worker staging, task-derived prompt binding and verified delivery evidence are exact",
         },
         "negative": {
             "targets": {
-                PACKAGE + ".ckr6_startup_caller": ["run_startup", "_bounded_reason"],
+                PACKAGE + ".ckr6_startup_caller": ["run_startup", "main"],
             },
             "tests": [SERVICE + "/tests/test_ckr6_startup_caller.py"],
-            "intent": "only a sufficient, audit-verified selection dispatches a worker",
+            "intent": "only a sufficient, audit-verified selection dispatches a worker, including via the CLI entry point",
         },
     },
     4394: {
         "positive": {
             "targets": {
                 PACKAGE + ".ckr6_guidance_coding_session": [
+                    "GuidanceSessionEvidence.as_dict", "_sha256_text",
+                    "_selected_items", "selected_guidance_digest",
                     "compose_advisory_context", "advisory_content_digest",
-                    "selected_guidance_digest", "guidance_delivery_binding",
+                    "guidance_delivery_binding",
                 ],
+                PACKAGE + ".ckr6_text_normalize": ["fold_confusables"],
                 PACKAGE + ".coding_worker_claude_adapter": [
-                    "_provider_response_contract", "_parse_result_payload",
+                    "_diagnostic_id", "_provider_response_contract",
+                    "_provider_payload",
+                    "build_claude_coding_worker_invocation",
+                    "_parse_result_payload",
+                    "normalize_claude_coding_worker_result",
                 ],
             },
             "tests": [
@@ -101,17 +130,23 @@ LESSON_DELIVERY_LAYERS = {
                 SERVICE + "/tests/test_coding_worker_claude_adapter.py",
                 SERVICE + "/tests/test_coding_worker_result_contract.py",
             ],
-            "intent": "delivered guidance binds into the launch prompt by exact digest and real coder results parse",
+            "intent": "delivered guidance binds into the launch prompt by exact digest, evidence serializes exactly, and real coder results parse and normalize",
         },
         "negative": {
             "targets": {
                 PACKAGE + ".ckr6_guidance_coding_session": [
+                    "_normalized_for_delimiter_check",
                     "_contains_relay_forgery", "_output_is_empty",
-                    "build_guidance_coding_session", "check_result_scope",
+                    "build_guidance_coding_session", "_within",
+                    "check_result_scope",
                 ],
+                PACKAGE + ".ckr6_text_normalize": ["is_sha256_hex"],
                 PACKAGE + ".coding_worker_claude_adapter": [
-                    "_validate_result_payload_shape", "_extract_provider_result",
-                    "_scope_violations",
+                    "_validate_result_field_spec", "_path_within",
+                    "_scope_violations", "_failure_result",
+                    "_outside_fence_has_result_object",
+                    "_validate_result_payload_shape",
+                    "_extract_provider_result",
                 ],
             },
             "tests": [
@@ -119,14 +154,15 @@ LESSON_DELIVERY_LAYERS = {
                 SERVICE + "/tests/test_coding_worker_claude_adapter.py",
                 SERVICE + "/tests/test_coding_worker_result_contract.py",
             ],
-            "intent": "forged delimiters, empty output, malformed results and out-of-scope changes never pass",
+            "intent": "forged delimiters, empty output, malformed results, bad digests and out-of-scope changes never pass",
         },
     },
     4395: {
         "positive": {
             "targets": {
                 PACKAGE + ".ckr6_applied_evidence": [
-                    "build_applied_evidence", "qa_verdict_from_outcome",
+                    "AppliedEvidenceRecord.as_dict",
+                    "qa_verdict_from_outcome", "build_applied_evidence",
                 ],
             },
             "tests": [SERVICE + "/tests/test_ckr6_applied_evidence.py"],
@@ -136,33 +172,39 @@ LESSON_DELIVERY_LAYERS = {
             "targets": {
                 PACKAGE + ".ckr6_applied_evidence": [
                     "_normalized_producer", "_producer_is_self_attestation",
-                    "build_applied_evidence",
+                    "_outcome_field", "_is_head",
                 ],
             },
             "tests": [SERVICE + "/tests/test_ckr6_applied_evidence.py"],
-            "intent": "self-attestation and broken or mismatched links never prove application",
+            "intent": "self-attestation, malformed producers or heads, and broken or mismatched links never prove application",
         },
     },
     4397: {
         "positive": {
             "targets": {
                 PACKAGE + ".ckr6_session_diagnostics": [
-                    "evaluate_obligation", "check_citations",
-                    "aggregate_lesson_feedback", "writer_guidance",
+                    "ActionRecord.as_dict", "action_log_digest",
+                    "CitationCheck.as_dict", "check_citations",
+                    "ObligationVerdict.as_dict", "evaluate_obligation",
+                    "log_defect_then_test_obligation",
+                    "discover_then_use_obligation",
+                    "DiagnosticRecord.as_dict", "summarize_behavior",
+                    "_rate", "aggregate_lesson_feedback", "writer_guidance",
                 ],
             },
             "tests": [SERVICE + "/tests/test_ckr6_session_diagnostics.py"],
-            "intent": "obligations, citations and writer feedback describe observed behavior exactly",
+            "intent": "obligations, citations, digests, summaries and writer feedback describe observed behavior exactly",
         },
         "negative": {
             "targets": {
                 PACKAGE + ".ckr6_session_diagnostics": [
-                    "validate_action_log", "check_files_inspected",
-                    "_normalize_feedback_record",
+                    "_normalized_target", "validate_action_log",
+                    "check_files_inspected", "build_diagnostic_record",
+                    "_feedback_id_list", "_normalize_feedback_record",
                 ],
             },
             "tests": [SERVICE + "/tests/test_ckr6_session_diagnostics.py"],
-            "intent": "malformed logs and feedback records are refused, never read as clean",
+            "intent": "malformed logs, diagnostic records and feedback records are refused, never read as clean",
         },
     },
 }
@@ -413,7 +455,15 @@ def campaign_targets(config: dict) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
         isinstance(module, str) and module.startswith(PACKAGE + ".")
         and isinstance(functions, list) and functions
-        and all(isinstance(fn, str) and fn for fn in functions)
+        and all(
+            isinstance(fn, str)
+            # A target is a top-level function ("name") or one class
+            # method ("Class.method"); deeper qualnames are not mutated
+            # under their own mutmut name.
+            and 1 <= len(fn.split(".")) <= 2
+            and all(part.isidentifier() for part in fn.split("."))
+            for fn in functions
+        )
         for module, functions in targets.items()
     ):
         raise ValueError("Invalid mutation target manifest")
@@ -425,8 +475,12 @@ def module_source(module: str) -> str:
 
 
 def patterns(config: dict) -> list[str]:
+    # Mutmut names top-level mutants "x_<fn>__mutmut_<n>" but method
+    # mutants "xǁ<Class>ǁ<method>__mutmut_<n>" (verified in hosted
+    # results artifacts, e.g. xǁAppliedEvidenceRecordǁas_dict).
     return [
-        f"{module}.x_{name}__mutmut_*"
+        f"{module}.xǁ{name.replace('.', 'ǁ')}__mutmut_*"
+        if "." in name else f"{module}.x_{name}__mutmut_*"
         for module, functions in campaign_targets(config).items()
         for name in functions
     ]
@@ -452,6 +506,9 @@ def classify_results(lines: list[str], targets: list[str]) -> tuple[dict, list[s
         states[status] += 1
         if status == "survived":
             findings.append(mutant)
+    # Method patterns ("...xǁClassǁmethod__mutmut_*") need no special
+    # case: ǁ is not an fnmatch metacharacter, and stripping the
+    # "__mutmut_*" suffix yields exactly the matched mutant prefix.
     missing = [p for p in targets if p.removesuffix("__mutmut_*") not in matched]
     if missing:
         raise ValueError(f"No mutants generated for configured targets: {missing}")
@@ -491,6 +548,28 @@ from pathlib import Path
 import pytest
 
 
+def _instrumented(module, fn):
+    if "." not in fn:
+        return hasattr(module, "x_" + fn + "__mutmut_orig")
+    # Method target "Class.method": mutmut names its mutants
+    # xǁClassǁmethod__mutmut_<n>, but the __mutmut_orig trampoline may
+    # live on the module under that full name or as an attribute of the
+    # class itself. Accept either home (and the class-local spellings)
+    # so the guard proves instrumentation without false-failing on
+    # where mutmut chose to park the original; an uninstrumented module
+    # has none of these names.
+    cls_name, method = fn.split(".", 1)
+    full = "xǁ" + cls_name + "ǁ" + method + "__mutmut_orig"
+    if hasattr(module, full):
+        return True
+    cls = getattr(module, cls_name, None)
+    return cls is not None and any(
+        hasattr(cls, name)
+        for name in (full, "xǁ" + method + "__mutmut_orig",
+                     "x_" + method + "__mutmut_orig")
+    )
+
+
 def pytest_sessionstart(session):
     targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])
     for module_name, functions in targets.items():
@@ -499,7 +578,7 @@ def pytest_sessionstart(session):
             "src/" + module_name.replace(".", "/") + ".py")
         if Path(module.__file__).resolve() != expected.resolve():
             raise pytest.UsageError("Uninstrumented mutation import: " + module_name)
-        if not all(hasattr(module, "x_" + fn + "__mutmut_orig") for fn in functions):
+        if not all(_instrumented(module, fn) for fn in functions):
             raise pytest.UsageError("Missing mutation instrumentation: " + module_name)
 '''
 

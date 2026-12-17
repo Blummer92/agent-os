@@ -417,7 +417,8 @@ def _validate_result_payload_shape(payload: object) -> dict[str, object]:
 
 def _extract_provider_result(stdout: bytes) -> CodingWorkerResult:
     try:
-        envelope = json.loads(stdout.decode("utf-8"))
+        # bytes.decode() defaults to strict UTF-8; no encoding literal.
+        envelope = json.loads(stdout.decode())
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ClaudeCodingWorkerAdapterError("Claude Code stdout is not valid JSON") from exc
     if type(envelope) is not dict or type(envelope.get("result")) is not str:
