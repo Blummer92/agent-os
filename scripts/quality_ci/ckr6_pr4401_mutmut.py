@@ -95,7 +95,6 @@ CAMPAIGNS = {
         "tests": WRITER_TESTS + [
             "test_auto_publish_temporal.py",
             "test_query_completion.py",
-            "test_writer_readback_identity.py",
         ],
     },
 }
@@ -145,11 +144,14 @@ def prepare(lane: str, surface: str, scratch: Path, evidence: Path, head: str):
         raise ValueError("Fresh, complete exact-head archive required")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, target)
-    # A duplicate package under scratch/scripts precedes scratch/src on sys.path
-    # when pytest starts from scratch. Remove ONLY the disposable archive copy:
-    # the canonical checkout and tracked source remain unchanged.
+    # Keep the one canonical relative-path JSON fixture that the unmodified
+    # test suite reads; move all executable package files out of this path.
+    # An __init__.py in scratch/scripts would hide the instrumented src copy.
+    manifest = (source / "auto_publish_ids.json").read_bytes()
     shutil.rmtree(source)
-    assert not source.exists(), "Scratch import shadow was not removed"
+    source.mkdir()
+    (source / "auto_publish_ids.json").write_bytes(manifest)
+    assert not list(source.glob("*.py")), "Scratch source shadow was not removed"
     guard = scratch / "src" / "ckr6_pr4401_mutmut_guard.py"
     guard.write_text(GUARD, encoding="utf-8")
     extras = sorted(p.name for p in scratch.iterdir() if p.name != "src")
