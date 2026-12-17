@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -50,16 +51,48 @@ from .ckr6_startup_caller import StartupOutcome
 # Producer identities that can never count as independent QA: the worker
 # judging its own work is self-attestation, however it is labelled.
 SELF_ATTESTATION_PRODUCERS = frozenset({"worker", "coding-worker", "session", "self"})
+# Any producer token containing one of these names the worker side, not
+# independent QA: "worker-qa", "self-qa", "coding-agent", "claude-code",
+# "the worker" all refuse. "signed-independent-qa" contains none.
+_SELF_ATTESTATION_TOKENS = ("worker", "self", "coder", "coding",
+                            "claude", "session")
+_INVISIBLE = dict.fromkeys(
+    map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
+_HOMOGLYPHS = str.maketrans({
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H",
+    "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "а": "a",
+    "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y",
+    "Α": "A", "Β": "B", "Ε": "E", "Η": "H", "Ι": "I", "Κ": "K",
+    "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Χ": "X",
+    "Ζ": "Z", "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v",
+    "ο": "o", "ρ": "p", "τ": "t", "χ": "x", "υ": "u", "ω": "w",
+})
 
 
 def _normalized_producer(producer: object) -> str:
     """Case/separator-insensitive producer identity (finding L4/L5).
 
     "Worker", "coding_worker" and "coding worker" are the worker.
+    Round-3 QA: normalization is NFKC + invisible stripping + homoglyph
+    folding first, so "Wоrker" (Cyrillic о), "sеlf", fullwidth
+    "ｗｏｒｋｅｒ", "work\u200ber" and "wor\u00adker" are the worker too.
+    A producer with no alphanumeric content ("---", "—", "!!!", "＿＿",
+    a lone zero-width space) normalizes to "" and is rejected as empty.
     """
     if type(producer) is not str:
         return ""
-    return re.sub(r"[^a-z0-9]+", "-", producer.casefold()).strip("-")
+    folded = unicodedata.normalize("NFKC", producer)
+    folded = folded.translate(_INVISIBLE).translate(_HOMOGLYPHS)
+    return re.sub(r"[^a-z0-9]+", "-", folded.casefold()).strip("-")
+
+
+def _producer_is_self_attestation(producer: object) -> bool:
+    normalized = _normalized_producer(producer)
+    if not normalized or normalized in SELF_ATTESTATION_PRODUCERS:
+        return True
+    return any(banned in token
+               for token in normalized.split("-")
+               for banned in _SELF_ATTESTATION_TOKENS)
 
 
 @dataclass(frozen=True)
@@ -120,6 +153,12 @@ class AppliedEvidenceRecord:
     head_sha: str | None
     qa_producer: str | None
     launch_prompt_recomputed: bool = False
+    # Honest provenance (round-3 QA): the test-integrity declaration is
+    # the change author's own structured claim, never independently
+    # verified here; QA is "authenticated" only when the verdict
+    # carries a verified attestation, else it is host-asserted.
+    test_integrity_self_declared: bool = True
+    qa_provenance: str = "host-asserted"
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -132,6 +171,8 @@ class AppliedEvidenceRecord:
             "head_sha": self.head_sha,
             "qa_producer": self.qa_producer,
             "launch_prompt_recomputed": self.launch_prompt_recomputed,
+            "test_integrity_self_declared": self.test_integrity_self_declared,
+            "qa_provenance": self.qa_provenance,
         }
 
 
@@ -150,10 +191,12 @@ def qa_verdict_from_outcome(outcome: Any, *, diff_sha256: str) -> IndependentQaV
     authenticated QA source. Anything else yields an unverified verdict
     that the join will reject by name.
     """
-    # Real isinstance, not a type-name look-alike (finding L2): an
-    # attacker-defined class with the same name must not verify.
+    # Exact type, not isinstance (finding L2, round-3 QA): a subclass
+    # of VerifiedEngineeringOutcome is constructible by the worker
+    # side, so only the reader's own exact type verifies. A same-name
+    # look-alike class likewise never verifies.
     verified = (
-        isinstance(outcome, VerifiedEngineeringOutcome)
+        type(outcome) is VerifiedEngineeringOutcome
         and outcome.qa_verdict in ("pass", "fail")
         and bool(outcome.qa_evidence_id)
     )
@@ -210,13 +253,18 @@ def build_applied_evidence(
             missing.append("guidance-digest-mismatch")
         if outcome is not None and selected:
             # Recompute from the delivered selection; never trust the
-            # session's recorded digest or lesson list alone.
-            if selected_guidance_digest(outcome) != session.guidance_sha256:
+            # session's recorded digest or lesson list alone. A
+            # non-dict selected item is a named gap, not a crash.
+            if not isinstance(selected, (list, tuple)) or any(
+                    not isinstance(item, dict) for item in selected):
+                missing.append("delivery-selection-invalid")
+                selected = []
+            elif selected_guidance_digest(outcome) != session.guidance_sha256:
                 missing.append("delivered-selection-digest-mismatch")
             delivered_ids = tuple(item.get("lesson_id") for item in selected)
             if delivered_ids != session.lesson_ids:
                 missing.append("delivered-lesson-ids-mismatch")
-            if outcome.output and advisory_content_digest(outcome) != session.advisory_context_sha256:
+            if selected and outcome.output and advisory_content_digest(outcome) != session.advisory_context_sha256:
                 missing.append("advisory-content-digest-mismatch")
         if outcome is not None and session.task_id != outcome.report.get("task_id"):
             missing.append("session-task-mismatch")
@@ -242,9 +290,11 @@ def build_applied_evidence(
             missing.append("change-task-mismatch")
         if change.scope_violation_paths:
             missing.append("change-scope-violations")
-        if not change.test_integrity_declared:
+        # Strict bools (round-3 QA): a truthy "yes" declaration or a
+        # falsy 0 for deleted/weakened is not the structured claim.
+        if change.test_integrity_declared is not True:
             missing.append("change-test-integrity-undeclared")
-        elif change.tests_deleted_or_weakened:
+        elif change.tests_deleted_or_weakened is not False:
             missing.append("change-tests-deleted-or-weakened")
 
     # Link 4: independent QA. Present, passing, independent, and bound
@@ -252,15 +302,16 @@ def build_applied_evidence(
     if qa is None:
         missing.append("independent-qa-missing")
     else:
-        if _normalized_producer(qa.producer) in SELF_ATTESTATION_PRODUCERS or not qa.producer.strip():
+        if _producer_is_self_attestation(qa.producer):
             missing.append("qa-not-independent")
-        if not qa.attestation_verified or not qa.evidence_id.strip():
+        if qa.attestation_verified is not True or not (
+                type(qa.evidence_id) is str and qa.evidence_id.strip()):
             missing.append("qa-attestation-unverified")
         if session is not None and qa.task_id != session.task_id:
             missing.append("qa-task-mismatch")
         if not _is_head(qa.head_sha):
             missing.append("qa-head-invalid")
-        if not qa.passed:
+        if qa.passed is not True:
             missing.append("independent-qa-not-passing")
         if change is not None and qa.diff_sha256 != change.diff_sha256:
             missing.append("qa-diff-digest-mismatch")
@@ -294,4 +345,10 @@ def build_applied_evidence(
         head_sha=change.head_sha if change else None,
         qa_producer=qa.producer if qa else None,
         launch_prompt_recomputed=launch_prompt_recomputed,
+        test_integrity_self_declared=True,
+        qa_provenance=(
+            "authenticated"
+            if qa is not None and qa.attestation_verified is True
+            and type(qa.evidence_id) is str and qa.evidence_id.strip()
+            else "host-asserted"),
     )

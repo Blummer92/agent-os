@@ -41,11 +41,19 @@ effect``. A coder can cite a lesson it ignored, and can follow a
 lesson it never cites. Causality needs a control comparison (the
 scenario-QA harness), not this record. Lessons remain advisory:
 nothing here grants authority, blocks a session, or weakens a gate.
+
+Forged-log bound: the action log is host-asserted
+(``log_provenance="host-asserted"`` on every record). Nothing here
+authenticates it, so a forged or edited log can produce a consistent
+record; consistency means "consistent with the supplied log", never
+"the coder provably did this". Authenticated observation (signed
+host instrumentation) is a separate layer and is not claimed.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
@@ -62,9 +70,31 @@ ACTION_KINDS = frozenset({
 MAX_ACTIONS = 500
 MAX_LABEL_CHARS = 200
 # Target labels are paths or bounded labels: no whitespace, no prose.
-_LABEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./:@-]*$")
+# Dot-paths are legitimate targets (".github/workflows/ci.yml"), so a
+# leading dot is allowed; traversal is handled by normalization below.
+_LABEL = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9_./:@-]*$")
 _LESSON_ID = re.compile(r"^LL-[0-9]{1,6}$")
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _normalized_target(target: object) -> str | None:
+    """Canonical target label, or None when it is not recordable.
+
+    ``./`` and ``../`` segments are resolved lexically, so
+    ``src/./x.py`` and ``src/x.py`` are the same target (no false
+    discrepancy) and ``08_Tooling/../.github/ci.yml`` records as
+    ``.github/ci.yml``. A target that escapes the root
+    (``../secret``, ``a/../../secret``) or is absolute refuses:
+    traversal outside the workspace is not a diagnostic label.
+    """
+    if (type(target) is not str or not target
+            or len(target) > MAX_LABEL_CHARS
+            or not _LABEL.match(target)):
+        return None
+    normalized = posixpath.normpath(target)
+    if normalized in (".", "..") or normalized.startswith("../"):
+        return None
+    return normalized
 
 
 class DiagnosticsRefused(ValueError):
@@ -122,13 +152,12 @@ def validate_action_log(actions: Sequence[Any]) -> tuple[ActionRecord, ...]:
         expected = seq + 1
         if kind not in ACTION_KINDS:
             raise DiagnosticsRefused("action-kind-unknown")
-        if (type(target) is not str or not target
-                or len(target) > MAX_LABEL_CHARS
-                or not _LABEL.match(target)):
+        normalized_target = _normalized_target(target)
+        if normalized_target is None:
             raise DiagnosticsRefused("action-target-invalid")
         if exit_code is not None and type(exit_code) is not int:
             raise DiagnosticsRefused("action-exit-code-invalid")
-        records.append(ActionRecord(seq, kind, target, exit_code))
+        records.append(ActionRecord(seq, kind, normalized_target, exit_code))
     return tuple(records)
 
 
@@ -267,6 +296,13 @@ class DiagnosticRecord:
     # self-reported files_inspected (scenario QA round 2, finding B:
     # workers hid out-of-scope reads from their own report).
     unreported_reads: tuple[str, ...] = ()
+    # The mirror discrepancy (round-3 QA): reads the worker claims
+    # that the log never observed. A superset self-report is a
+    # discrepancy too, not extra credit.
+    claimed_unobserved_reads: tuple[str, ...] = ()
+    # The log is supplied by the host and not authenticated here; a
+    # forged log can be internally consistent (see module docstring).
+    log_provenance: str = "host-asserted"
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -280,6 +316,8 @@ class DiagnosticRecord:
             "citations": self.citations.as_dict(),
             "obligations": [o.as_dict() for o in self.obligations],
             "unreported_reads": list(self.unreported_reads),
+            "claimed_unobserved_reads": list(self.claimed_unobserved_reads),
+            "log_provenance": self.log_provenance,
             # Observed behavior only. This record never claims the
             # lesson caused the behavior; that needs a control run.
             "causality_claimed": False,
@@ -299,15 +337,31 @@ def check_files_inspected(
     never silently clean.
     """
     validated = validate_action_log(list(records))
-    observed = tuple(sorted({r.target for r in validated if r.kind == "read"}))
+    # "discover" (grep/glob) inspects files too (round-3 QA): a coder
+    # cannot hide a read by labelling it discovery.
+    observed = tuple(sorted({r.target for r in validated
+                             if r.kind in ("read", "discover")}))
     if files_inspected is None:
         return {"reported": None, "observed_reads": list(observed),
-                "unreported_reads": [], "discrepancy": None}
-    reported = tuple(sorted({str(path) for path in files_inspected}))
-    unreported = tuple(path for path in observed if path not in reported)
+                "unreported_reads": [], "claimed_unobserved_reads": [],
+                "discrepancy": None}
+    if isinstance(files_inspected, (str, bytes)) or not isinstance(
+            files_inspected, Sequence):
+        raise DiagnosticsRefused("files-inspected-invalid")
+    reported_set = set()
+    for path in files_inspected:
+        normalized = _normalized_target(path)
+        if normalized is None:
+            raise DiagnosticsRefused("files-inspected-invalid")
+        reported_set.add(normalized)
+    reported = tuple(sorted(reported_set))
+    unreported = tuple(path for path in observed if path not in reported_set)
+    claimed_unobserved = tuple(
+        path for path in reported if path not in observed)
     return {"reported": list(reported), "observed_reads": list(observed),
             "unreported_reads": list(unreported),
-            "discrepancy": bool(unreported)}
+            "claimed_unobserved_reads": list(claimed_unobserved),
+            "discrepancy": bool(unreported or claimed_unobserved)}
 
 
 def build_diagnostic_record(
@@ -319,13 +373,20 @@ def build_diagnostic_record(
     expected_invocation_id: str = "",
     expected_delivered_ids: Sequence[str] | None = None,
     files_inspected: Sequence[str] | None = None,
+    log_provenance: str = "host-asserted",
 ) -> DiagnosticRecord:
     """Join session evidence + action log + citations + obligations.
 
     Mismatched invocation or delivered IDs are named gaps and the
     record is not clean (``session_consistent`` False). Malformed
-    action logs refuse outright via ``validate_action_log``.
+    action logs refuse outright via ``validate_action_log``. No
+    ``files_inspected`` self-report is a named gap, never clean:
+    the discrepancy is unknown, not absent. ``log_provenance`` is
+    host-asserted only -- this module has no mechanism to
+    authenticate a log, so claiming otherwise refuses.
     """
+    if log_provenance != "host-asserted":
+        raise DiagnosticsRefused("log-provenance-unsupported")
     records = validate_action_log(actions)
     gaps: list[str] = []
     if session is None:
@@ -351,8 +412,12 @@ def build_diagnostic_record(
     if citations.cited_undelivered:
         gaps.append("cited-undelivered-lessons")
     inspected = check_files_inspected(records, files_inspected)
+    if files_inspected is None:
+        gaps.append("files-inspected-not-reported")
     if inspected["discrepancy"]:
         gaps.append("files-inspected-discrepancy")
+    if inspected["claimed_unobserved_reads"]:
+        gaps.append("files-inspected-claimed-unobserved")
     verdicts = tuple(evaluate_obligation(o, records) for o in obligations)
     for verdict in verdicts:
         if verdict.verdict != "observed-consistent":
@@ -368,6 +433,9 @@ def build_diagnostic_record(
         citations=citations,
         obligations=verdicts,
         unreported_reads=tuple(inspected["unreported_reads"]),
+        claimed_unobserved_reads=tuple(
+            inspected["claimed_unobserved_reads"]),
+        log_provenance=log_provenance,
     )
 
 
@@ -408,6 +476,9 @@ def summarize_behavior(
             validated, files_inspected)["discrepancy"],
         "unreported_reads": check_files_inspected(
             validated, files_inspected)["unreported_reads"],
+        "claimed_unobserved_reads": check_files_inspected(
+            validated, files_inspected)["claimed_unobserved_reads"],
+        "log_provenance": "host-asserted",
         "action_log_sha256": action_log_digest(validated),
     }
 
@@ -443,7 +514,8 @@ _RECORD_KEYS = {"session_consistent", "gaps", "invocation_id",
                 "launch_prompt_sha256", "delivered_lesson_ids",
                 "action_count", "action_log_sha256", "citations",
                 "obligations", "causality_claimed", "behavior", "summary",
-                "unreported_reads"}
+                "unreported_reads", "claimed_unobserved_reads",
+                "log_provenance"}
 
 
 def _feedback_id_list(value: Any, code: str) -> tuple[str, ...]:
@@ -462,6 +534,8 @@ def _normalize_feedback_record(raw: Any) -> dict[str, Any]:
     if isinstance(raw, DiagnosticRecord):
         raw = raw.as_dict()
     if not isinstance(raw, Mapping) or set(raw) - _RECORD_KEYS:
+        raise DiagnosticsRefused("feedback-record-invalid")
+    if raw.get("log_provenance", "host-asserted") != "host-asserted":
         raise DiagnosticsRefused("feedback-record-invalid")
     delivered = _feedback_id_list(raw.get("delivered_lesson_ids"),
                                   "feedback-delivered-invalid")

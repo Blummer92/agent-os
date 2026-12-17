@@ -142,7 +142,8 @@ def test_clean_record_consistent():
         cited_lesson_ids=("LL-56", "LL-57"),
         obligations=(log_defect_then_test_obligation("LL-56"),),
         expected_invocation_id="inv-1",
-        expected_delivered_ids=("LL-56", "LL-57"))
+        expected_delivered_ids=("LL-56", "LL-57"),
+        files_inspected=["src/x.py"])
     assert record.session_consistent is True
     assert record.gaps == ()
     assert record.action_count == 5
@@ -344,3 +345,71 @@ def test_unreported_reads_flagged():
 def test_no_self_report_discrepancy_unknown_not_clean():
     check = check_files_inspected(validate_action_log(LL56_LOG), None)
     assert check["discrepancy"] is None
+
+
+# --- Scenario QA round 3 regressions (diagnostics honesty) ---
+
+def test_missing_files_inspected_is_named_gap_not_clean():
+    record = build_diagnostic_record(
+        session=session(), actions=LL56_LOG,
+        cited_lesson_ids=("LL-56", "LL-57"),
+        obligations=(log_defect_then_test_obligation("LL-56"),),
+        files_inspected=None)
+    assert record.session_consistent is False
+    assert "files-inspected-not-reported" in record.gaps
+    assert record.log_provenance == "host-asserted"
+    assert record.as_dict()["log_provenance"] == "host-asserted"
+
+
+def test_superset_files_inspected_claimed_unobserved_flagged():
+    log = [act(0, "read", "src/x.py"), act(1, "report", "report")]
+    check = check_files_inspected(
+        validate_action_log(log), ["src/x.py", "src/never-read.py"])
+    assert check["discrepancy"] is True
+    assert check["claimed_unobserved_reads"] == ["src/never-read.py"]
+    record = build_diagnostic_record(
+        session=session(), actions=log, cited_lesson_ids=["LL-56"],
+        files_inspected=["src/x.py", "src/never-read.py"])
+    assert record.session_consistent is False
+    assert "files-inspected-claimed-unobserved" in record.gaps
+    assert record.claimed_unobserved_reads == ("src/never-read.py",)
+
+
+def test_discover_counts_as_inspected():
+    log = [act(0, "discover", "src/grepped.py"), act(1, "report", "report")]
+    check = check_files_inspected(validate_action_log(log), [])
+    assert check["observed_reads"] == ["src/grepped.py"]
+    assert check["unreported_reads"] == ["src/grepped.py"]
+    assert check["discrepancy"] is True
+
+
+def test_dot_path_target_recordable():
+    records = validate_action_log(
+        [act(0, "read", ".github/workflows/ci.yml")])
+    assert records[0].target == ".github/workflows/ci.yml"
+
+
+def test_target_normalization_no_false_discrepancy():
+    log = [act(0, "read", "src/./x.py"),
+           act(1, "read", "08_Tooling/../.github/ci.yml")]
+    records = validate_action_log(log)
+    assert [r.target for r in records] == ["src/x.py", ".github/ci.yml"]
+    check = check_files_inspected(
+        records, ["./src/x.py", ".github/./ci.yml"])
+    assert check["discrepancy"] is False
+
+
+@pytest.mark.parametrize("target", ["../secret.py", "a/../../secret.py",
+                                    "..", "."])
+def test_traversal_escape_target_refused(target):
+    with pytest.raises(DiagnosticsRefused) as exc:
+        validate_action_log([act(0, "read", target)])
+    assert str(exc.value) == "action-target-invalid"
+
+
+def test_authenticated_log_provenance_claim_refused():
+    with pytest.raises(DiagnosticsRefused) as exc:
+        build_diagnostic_record(
+            session=session(), actions=LL56_LOG,
+            files_inspected=["src/x.py"], log_provenance="authenticated")
+    assert str(exc.value) == "log-provenance-unsupported"
