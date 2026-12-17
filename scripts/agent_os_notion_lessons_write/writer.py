@@ -77,8 +77,39 @@ def _text(items: object) -> str:
     return "".join(texts)
 
 
-def _values(page: Mapping, names, *, allow_empty_old_cases: bool = False) -> dict:
-    """Comparable values for the named reviewed fields only."""
+# Before applicability clauses, Supporting Cases held only labelled evidence links.
+_LEGACY_CASE_LINE = re.compile(r"(?:DIRECT|SUPPORTING): (" + SOURCE_LINK.pattern + ")")
+
+
+def _legacy_case_links(items: object) -> tuple[str, ...] | None:
+    """Links of an old ``DIRECT:``/``SUPPORTING:`` value; None for anything else.
+
+    Every line must be exactly one label and one canonical link, so no note,
+    mention or hidden link target can be mistaken for replaceable text.
+    """
+    if type(items) is not list or not 1 <= len(items) <= 20:
+        return None
+    try:
+        lines = _text(items).split("\n")
+    except WriteBlocked:
+        return None
+    for item in items:
+        text = item.get("text", {})
+        content, link = text.get("content"), text.get("link")
+        if (type(content) is not str
+                or (link is not None and (not isinstance(link, Mapping) or link.get("url") != content))
+                or item.get("href") not in (None, content)):
+            return None
+    matches = [_LEGACY_CASE_LINE.fullmatch(line) for line in lines]
+    return tuple(match.group(1) for match in matches) if all(matches) else None
+
+
+def _values(page: Mapping, names, *, allow_old_cases: bool = False) -> dict:
+    """Comparable values for the named reviewed fields only.
+
+    ``allow_old_cases`` is for the page BEFORE an update: an empty or legacy
+    Supporting Cases value then compares as empty instead of being refused.
+    """
     raw = page.get("properties")
     if not isinstance(raw, Mapping):
         raise WriteBlocked("malformed-page-properties")
@@ -93,7 +124,7 @@ def _values(page: Mapping, names, *, allow_empty_old_cases: bool = False) -> dic
             raise WriteBlocked("incomplete-page-property")
         if name == SUPPORTING_CASES:
             items = prop.get("rich_text")
-            if allow_empty_old_cases and type(items) is list and not items:
+            if allow_old_cases and (items == [] or _legacy_case_links(items) is not None):
                 values[name] = ""
                 continue
             if type(items) is not list or not 1 <= len(items) <= 20:
@@ -348,6 +379,26 @@ def _check_evidence_append(existing: Mapping, lesson: Mapping) -> tuple[str, ...
     if not set(old).issubset(wanted):
         raise WriteBlocked("supporting-evidence-would-be-lost")
     return tuple(value for value in wanted if value not in old)
+
+
+def _check_legacy_links_kept(existing: Mapping, lesson: Mapping) -> None:
+    """Replacing legacy Supporting Cases may never drop a link saved nowhere else.
+
+    The link must remain in Source Link or Supporting Source Links once this
+    update is applied. Unrelated fields are guarded by the exact readback.
+    """
+    if SUPPORTING_CASES not in lesson:
+        return
+    prop = existing["properties"].get(SUPPORTING_CASES)
+    links = _legacy_case_links(prop.get("rich_text")) if isinstance(prop, Mapping) else None
+    if not links:
+        return
+    missing = set(links) - {lesson.get("Source Link") or _primary_source(existing)}
+    if missing:
+        missing -= set(lesson[SUPPORTING_SOURCE_LINKS] if SUPPORTING_SOURCE_LINKS in lesson
+                       else _values(existing, (SUPPORTING_SOURCE_LINKS,))[SUPPORTING_SOURCE_LINKS])
+    if missing:
+        raise WriteBlocked("legacy-source-link-would-be-lost")
 
 
 def _direct_duplicate(row: Mapping, lesson: Mapping) -> bool:
@@ -612,8 +663,19 @@ def _routine_properties_unchanged(before: Mapping, after: Mapping, lesson: Mappi
     return True
 
 
-def execute(request: AdmittedRequest, client) -> dict:
-    """Consume owner admission under the existing policy, never infer authority."""
+def execute(request: AdmittedRequest, client, *, approved_draft=None, recheck_approval=None) -> dict:
+    """Consume owner admission under the existing policy, never infer authority.
+
+    ``approved_draft`` is the exact text the owner approved on a merged PR. The
+    approval is read again immediately before the permanent create reservation.
+    """
+    if approved_draft is not None:
+        def reserve(_source_id):
+            recheck_approval()
+            client.reserve_create(request.request_id)
+
+        return _execute_entry(client, request_id=request.request_id, comment_id=request.comment_id,
+                              draft_lesson=approved_draft, reserve_draft=reserve, require_new_status=False)
     return _execute_entry(
         client, request_id=request.request_id, comment_id=request.comment_id,
         expected_lesson_id=request.expected_lesson_id, expected_revision=request.expected_revision,
@@ -622,11 +684,14 @@ def execute(request: AdmittedRequest, client) -> dict:
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
                    expected_revision=None, draft_lesson=None, reserve_draft=None,
-                   require_reader_contract=False, before_draft_create=None) -> dict:
+                   require_reader_contract=False, before_draft_create=None,
+                   require_new_status=True) -> dict:
     """Shared guarded writer; the optional protected draft routes are create-only.
 
     ``require_reader_contract`` is the caller's policy: only a route whose
     reviewed payload carries explicit applicability may demand it.
+    ``require_new_status=False`` keeps the owner-command rule for a draft: the
+    database sets no Status default, so a new page may have none.
     """
     result = {
         "request_id": request_id, "comment_id": comment_id,
@@ -682,7 +747,8 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             result.update(page_id=page_id, lesson_id=_lesson_id(existing),
                           revision=existing["last_edited_time"])
             added_supporting_refs = _check_evidence_append(existing, lesson)
-            if _values(existing, lesson, allow_empty_old_cases=True) == lesson:
+            _check_legacy_links_kept(existing, lesson)
+            if _values(existing, lesson, allow_old_cases=True) == lesson:
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
                               activation_prerequisites=activation_prerequisites(existing))
                 return result
@@ -768,7 +834,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
         result["page_id"] = page_id
         readback = client.get_page(page_id)
         _page(readback, source_id, page_id)
-        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None):
+        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None and require_new_status):
             result.update(reason_code="protected-field-present-after-create")
             return result
         if receipt_mismatch:

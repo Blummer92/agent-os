@@ -1,0 +1,11 @@
+# Template only: not installed, enabled or verified on any host. See README.md.
+[Unit]
+Description=Run the protected lesson publisher's own journal scan
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=5min
+Unit=agent-os-learning-publisher.service
+
+[Install]
+WantedBy=timers.target

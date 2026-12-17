@@ -14,8 +14,11 @@ Native ChatGPT host enforcement (#2425, #3559) is a different surface and is
 | B. SDK adapter wrapper | Calls routed through it | T12's counterexample: any retained provider reference bypasses it |
 | **C. Gateway that exclusively holds the provider capability (chosen)** | Every provider call | Needs OS isolation of workers; documented below |
 
-A is applied only to the existing Claude launch seam and labelled
-`session-start-only`. The generic POSIX launcher is not modified.
+A is not offered by the gateway. A Claude coding process starts only through the
+Scheduler's one-use claim (`ckr6_scheduler_dispatch`), which verifies the exact
+guidance in the launch prompt and records `LAUNCH_BOUND` evidence before the
+process starts. That proves what the launch carried, not what the process later
+sent to its provider. The generic POSIX launcher is not modified.
 
 ## Trust boundary
 
@@ -87,7 +90,7 @@ A is applied only to the existing Claude launch seam and labelled
 | `open_session` + `session_turn` | One admission, bounded turns/expiry, **one receipt per provider call** |
 | `session_child` (subagent) | Inherits binding/expiry; budget comes out of the parent; dies with it; depth bounded |
 | retry / resume inside a session | Refused: needs a new admission |
-| Claude launch (`gated_claude_launch`) | **Session-start only**; launch receipt cannot buy a provider call |
+| Claude process launch | Not a gateway entry; the Scheduler's guided dispatch owns it. A receipt issued for any other scope cannot buy a provider call |
 
 ## What this does NOT enforce
 

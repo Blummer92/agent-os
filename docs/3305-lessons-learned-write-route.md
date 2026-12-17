@@ -31,7 +31,8 @@ Each entry is `{target_lesson_id, properties}`:
   writes (`stale-revision-refused`).
 
 New or refined lessons enter **only** through an ordinary reviewed catalog PR by
-GitHub Service Agent; admission, reconciliation, transport and readback need no
+GitHub Service Agent, or as one new lesson the owner approved on its source PR
+(next section); admission, reconciliation, transport and readback need no
 executor change. Comment text cannot supply narrative, property names, values,
 destinations, API paths, targets or authorization. Catalog payloads are write
 proposals, never a replacement canonical lesson store. Review must exclude
@@ -64,6 +65,50 @@ narrative) and `ll-93-descriptive-metadata-2026-10-08` (update of LL-93:
 Area=Governance, Learning Type=Mistake, Applies To=Notion, Source Link=#3305).
 Executing the latter still requires the owner's per-action command and does not
 set Status or Surface Before Work?.
+
+## Lesson approved on its source PR
+
+A PR that taught something reusable can carry its own lesson, with no catalog PR.
+Most PRs have none. Passing QA or merging is never lesson approval.
+
+1. When the PR is ready to merge (open, not Draft, required checks met), describe
+   the QA finding and its verified fix in a JSON file and print the proposal:
+
+   ```text
+   python -m scripts.agent_os_notion_lessons_write.lesson_approval --pr <n> --finding <file>
+   ```
+
+   The file holds `head_sha` (the revision QA tested), `candidate` (the CKR5
+   `lesson-candidate` fields), `metadata` (`Area`, `Supporting Cases`, optional
+   `Applies To`) and `evidence` (`finding`, `finding_url`, `fix`, `fix_commit`,
+   `verification`, `verification_url`). CKR5 decides whether the finding is
+   reusable; if not, the command prints `No lesson` and there is nothing to post.
+   It only reads GitHub. Post its output unchanged as a comment on the PR.
+2. The owner posts one of the commands shown in that comment: approve, reject or
+   edit. For an edit, run the command again with `--revise <digest>` and post the
+   result. The edited text is a new proposal and needs its own approval.
+3. After the merge, the owner posts the `/agent-os notion-write pr-lesson-...`
+   command shown in the proposal on any ordinary issue. The writer described here
+   runs unchanged: owner admission, duplicate scan, permanent create reservation,
+   one POST and independent readback.
+
+The digest in each command covers the PR revision, the evidence and the exact
+text. Publication is refused, with no write, for `lesson-pr-not-merged`,
+`lesson-approval-missing` (none, edited, rejected, withdrawn or not the owner's)
+and `lesson-approval-stale` (the merged revision or the proposal changed). The
+approval is read again just before the reservation. `Status` and
+`Surface Before Work?` stay owner-only, so a published lesson is not yet active.
+
+Other limits that refuse with no page written:
+
+- A text field over 512 characters is `lesson-proposal-invalid` when drafting.
+- Over 200 rows in the database, every create is `incomplete-duplicate-scan`.
+- A failure after the title reservation leaves that title permanently reserved.
+  Read Notion first. If no page exists, the same text cannot be sent again, and
+  `--revise` needs an open PR, so the lesson needs a new title on another PR.
+
+A comment is trusted by its GitHub account. An agent signed in as the owner can
+post these commands, so agents must never post an approval themselves.
 
 ## #3690 continuation consumer lesson candidate (2026-10-30)
 

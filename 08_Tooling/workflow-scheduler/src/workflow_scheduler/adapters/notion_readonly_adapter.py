@@ -431,6 +431,9 @@ class NotionReadOnlyAdapter(TaskAdapter):
             "created_time": data.get("created_time"),
             "last_edited_time": data.get("last_edited_time"),
             "request_id": data.get("request_id"),
+            # Query rows carry this flag, so dropping it here makes an unchanged
+            # page differ from its own row and hides that a page is archived.
+            **({"is_archived": data["is_archived"]} if "is_archived" in data else {}),
         }
 
     def _action_get_block_children(self, payload: Dict[str, Any]) -> Dict[str, Any]:

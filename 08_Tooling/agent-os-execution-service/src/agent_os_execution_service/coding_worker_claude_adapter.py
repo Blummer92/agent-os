@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, fields as dataclass_fields
 from typing import Mapping
 
 from workflow_scheduler.execution.claude_code_executor_adapter import (
@@ -21,6 +22,7 @@ from workflow_scheduler.execution.claude_code_executor_adapter import (
     normalize_claude_code_result,
 )
 
+from .ckr6_refused import Ckr6Refused
 from .coding_worker_contract import (
     CODING_WORKER_SCHEMA_VERSION,
     CodingWorkerOperation,
@@ -33,8 +35,122 @@ CLAUDE_CODING_WORKER_ADAPTER_SCHEMA_VERSION = "1.0"
 _PROVIDER_NAME = "claude-code"
 _UNSUPPORTED_OPERATIONS = {CodingWorkerOperation.TEST}
 
+# The required result field set is derived from the contract dataclass itself so
+# the provider-facing contract below cannot silently drift from what
+# ``CodingWorkerResult.from_dict`` accepts. Every field must carry exactly one
+# type description and exactly one JSON type category; a contract change that
+# adds/removes a field without updating this adapter fails at import time
+# (and in the parity test) instead of refusing real coder output at runtime.
+_RESULT_FIELD_NAMES: tuple[str, ...] = tuple(
+    item.name for item in dataclass_fields(CodingWorkerResult)
+)
+_RESULT_FIELD_SET = frozenset(_RESULT_FIELD_NAMES)
 
-class ClaudeCodingWorkerAdapterError(ValueError):
+_RESULT_STRING_FIELDS = frozenset(
+    {
+        "schema_version",
+        "request_id",
+        "task_id",
+        "repository",
+        "base_sha",
+        "workspace_identity",
+        "status",
+        "summary",
+        "result_id",
+    }
+)
+_RESULT_LIST_FIELDS = frozenset(
+    {
+        "files_inspected",
+        "files_changed",
+        "commands_run",
+        "tests_run",
+        "test_result_ids",
+        "diagnostic_ids",
+        "assumption_ids",
+        "unresolved_question_ids",
+        "scope_violation_paths",
+    }
+)
+_RESULT_NULLABLE_STRING_FIELDS = frozenset(
+    {"blocked_reason_or_none", "patch_identity_or_none", "result_sha_or_none"}
+)
+_RESULT_BOOLEAN_FIELDS = frozenset(
+    {
+        "execution_authorized",
+        "validation_authorized",
+        "ready_for_review_authorized",
+        "merge_authorized",
+        "closure_authorized",
+        "external_writes_authorized",
+    }
+)
+
+_STATUS_VALUES = "|".join(status.value for status in CodingWorkerStatus)
+_COPY_EXACTLY = "string, copy exactly"
+_ID_LIST_TYPE = "array of identifier strings, [] if none"
+_AUTHORITY_TYPE = "boolean, exactly false"
+
+# Type strings stay terse: the whole prompt rides in one argv argument capped
+# at 4096 bytes by the bounded POSIX host, alongside the packet and any
+# advisory lessons, so this contract cannot afford prose per field.
+_RESULT_FIELD_TYPES: dict[str, str] = {
+    "schema_version": f'string, exactly "{CODING_WORKER_SCHEMA_VERSION}"',
+    "request_id": _COPY_EXACTLY,
+    "task_id": _COPY_EXACTLY,
+    "repository": _COPY_EXACTLY,
+    "base_sha": _COPY_EXACTLY,
+    "workspace_identity": _COPY_EXACTLY,
+    "status": f"string, one of {_STATUS_VALUES}",
+    "summary": "non-empty string",
+    "files_inspected": "array of relative path strings",
+    "files_changed": "array of relative path strings",
+    "commands_run": "array of strings, must be []",
+    "tests_run": "array of strings, must be []",
+    "test_result_ids": _ID_LIST_TYPE,
+    "diagnostic_ids": _ID_LIST_TYPE,
+    "assumption_ids": _ID_LIST_TYPE,
+    "unresolved_question_ids": _ID_LIST_TYPE,
+    "scope_violation_paths": "array of path strings; [] unless status=scope-violation",
+    "blocked_reason_or_none": "identifier slug or null; required iff blocked/needs-decision",
+    "patch_identity_or_none": "identifier string or null",
+    "result_sha_or_none": "40-hex string or null; null if no commit",
+    "result_id": 'string, exactly "" (server-computed, do not invent)',
+    "execution_authorized": _AUTHORITY_TYPE,
+    "validation_authorized": _AUTHORITY_TYPE,
+    "ready_for_review_authorized": _AUTHORITY_TYPE,
+    "merge_authorized": _AUTHORITY_TYPE,
+    "closure_authorized": _AUTHORITY_TYPE,
+    "external_writes_authorized": _AUTHORITY_TYPE,
+}
+
+
+def _validate_result_field_spec() -> None:
+    categories = (
+        _RESULT_STRING_FIELDS,
+        _RESULT_LIST_FIELDS,
+        _RESULT_NULLABLE_STRING_FIELDS,
+        _RESULT_BOOLEAN_FIELDS,
+    )
+    categorized = frozenset().union(*categories)
+    if (
+        categorized != _RESULT_FIELD_SET
+        or sum(len(category) for category in categories) != len(_RESULT_FIELD_SET)
+        or set(_RESULT_FIELD_TYPES) != _RESULT_FIELD_SET
+    ):
+        raise RuntimeError(
+            "coding-worker result field descriptions drifted from CodingWorkerResult: "
+            f"missing descriptions={sorted(_RESULT_FIELD_SET - set(_RESULT_FIELD_TYPES))}, "
+            f"unknown descriptions={sorted(set(_RESULT_FIELD_TYPES) - _RESULT_FIELD_SET)}, "
+            f"uncategorized={sorted(_RESULT_FIELD_SET - categorized)}, "
+            f"unknown categories={sorted(categorized - _RESULT_FIELD_SET)}"
+        )
+
+
+_validate_result_field_spec()
+
+
+class ClaudeCodingWorkerAdapterError(Ckr6Refused):
     """Raised when request/provider evidence cannot be translated safely."""
 
 
@@ -49,8 +165,31 @@ class ClaudeCodingWorkerInvocation:
 
 
 def _diagnostic_id(invocation_id: str, terminal_status: ClaudeCodeTerminalStatus) -> str:
-    material = f"{invocation_id}\0{terminal_status.value}".encode("utf-8")
+    # str.encode() defaults to strict UTF-8; no encoding literal, so the
+    # equivalent "utf-8" -> "UTF-8" case mutation is not generated.
+    material = f"{invocation_id}\0{terminal_status.value}".encode()
     return f"claude-code-diagnostic:{hashlib.sha256(material).hexdigest()}"
+
+
+def _provider_response_contract() -> dict[str, object]:
+    # Bound identity values are not repeated here: coding_worker_request in the
+    # same packet already carries them for the coder to copy exactly, and the
+    # prompt argv budget (see _RESULT_FIELD_TYPES) cannot afford duplicates.
+    return {
+        "output_rule": (
+            "Final message: exactly one bare JSON object and nothing else - no prose, "
+            "no markdown code fence, no commentary, no missing fields, no extra keys. "
+            "Copy bound identity fields exactly from coding_worker_request."
+        ),
+        "required_field_count": len(_RESULT_FIELD_NAMES),
+        "required_fields": {
+            name: _RESULT_FIELD_TYPES[name] for name in _RESULT_FIELD_NAMES
+        },
+        "scope_rule": (
+            "files_inspected/files_changed inside allowed_paths and outside "
+            "forbidden_paths, else status=scope-violation with the paths listed"
+        ),
+    }
 
 
 def _provider_payload(
@@ -74,25 +213,10 @@ def _provider_payload(
     payload: dict[str, object] = {
         "implementation_packet": dict(implementation_packet),
         "coding_worker_request": request.to_dict(),
-        "provider_response_contract": {
-            "format": "CodingWorkerResult JSON encoded as the Claude JSON result string",
-            "schema_version": CODING_WORKER_SCHEMA_VERSION,
-            "request_id": request.request_id,
-            "task_id": request.task_id,
-            "repository": request.repository,
-            "base_sha": request.base_sha,
-            "workspace_identity": request.workspace_identity,
-            "commands_run_must_be_empty": True,
-            "tests_run_must_be_empty": True,
-            "authority_fields_must_be_false": True,
-            "scope_rule": (
-                "files_changed and files_inspected must stay inside allowed_paths and outside "
-                "forbidden_paths; report scope-violation with explicit paths if this is not true"
-            ),
-        },
+        "provider_response_contract": _provider_response_contract(),
     }
     if advisory_context is not None:
-        # Untrusted advisory lessons ride in the single launch prompt, so ``launch_binding_sha256`` binds them.
+        # Untrusted advisory lessons ride in the single launch prompt, so the recorded launch context digest covers them.
         payload["advisory_context"] = advisory_context
     return payload
 
@@ -179,24 +303,136 @@ def _failure_result(
     )
 
 
+_FENCED_BLOCK_RE = re.compile(
+    r"```([A-Za-z0-9_-]*)[ \t]*(?:\r?\n)?(.*?)```", re.DOTALL
+)
+_BARE_JSON_RULE = (
+    f"emit exactly one bare JSON object with the {len(_RESULT_FIELD_NAMES)} required "
+    "CodingWorkerResult fields (no prose, no markdown fence, no extra keys)"
+)
+
+
+def _outside_fence_has_result_object(outside: str) -> bool:
+    """True when prose around a fence carries a second result-shaped object."""
+
+    decoder = json.JSONDecoder()
+    for index, char in enumerate(outside):
+        # Only a "{" can start a result object; try decoding there.
+        # (Guard-if form, not continue: removing a continue guard is an
+        # equivalent mutant, since a dict can only start at "{".)
+        if char == "{":
+            try:
+                value, _end = decoder.raw_decode(outside[index:])
+            except json.JSONDecodeError:
+                continue
+            if type(value) is dict and {"schema_version", "request_id", "status"} & set(value):
+                return True
+    return False
+
+
+def _parse_result_payload(text: str) -> object:
+    """Parse bare JSON, tolerating exactly one fenced block as a fallback.
+
+    The contract requires bare JSON only; the fence tolerance exists because
+    real coders wrap results in prose plus a ```json fence. Ambiguity (more
+    than one fence, a second result object outside the fence, a non-JSON
+    fence, an unterminated fence) is refused by name rather than guessed at.
+    """
+
+    try:
+        return json.loads(text.strip())
+    except json.JSONDecodeError:
+        pass
+
+    fences = list(_FENCED_BLOCK_RE.finditer(text))
+    if not fences:
+        detail = (
+            "unterminated markdown fence in provider result"
+            if "```" in text
+            else "Claude Code result string is not canonical CodingWorkerResult JSON"
+        )
+        raise ClaudeCodingWorkerAdapterError(f"{detail}: {_BARE_JSON_RULE}")
+    if len(fences) > 1:
+        raise ClaudeCodingWorkerAdapterError(
+            f"ambiguous provider result: {len(fences)} fenced blocks found; {_BARE_JSON_RULE}"
+        )
+    fence = fences[0]
+    language = fence.group(1).lower()
+    if language not in {"", "json"}:
+        raise ClaudeCodingWorkerAdapterError(
+            f"ambiguous provider result: fenced block language {language!r} is not json; "
+            f"{_BARE_JSON_RULE}"
+        )
+    if _outside_fence_has_result_object(text[: fence.start()] + text[fence.end() :]):
+        raise ClaudeCodingWorkerAdapterError(
+            "ambiguous provider result: a second result object appears outside the "
+            f"fenced block; {_BARE_JSON_RULE}"
+        )
+    try:
+        return json.loads(fence.group(2).strip())
+    except json.JSONDecodeError as exc:
+        raise ClaudeCodingWorkerAdapterError(
+            f"fenced json block is not valid JSON ({exc.msg} at line {exc.lineno} "
+            f"column {exc.colno}); {_BARE_JSON_RULE}"
+        ) from exc
+
+
+def _validate_result_payload_shape(payload: object) -> dict[str, object]:
+    """Exact-field and JSON-type gate with named refusals, before from_dict."""
+
+    if type(payload) is not dict:
+        raise ClaudeCodingWorkerAdapterError(
+            "Claude Code result must be a JSON object with the "
+            f"{len(_RESULT_FIELD_NAMES)} required CodingWorkerResult fields, "
+            f"got {type(payload).__name__}"
+        )
+    missing = sorted(_RESULT_FIELD_SET - set(payload))
+    extra = sorted(set(payload) - _RESULT_FIELD_SET)
+    if missing or extra:
+        problems = []
+        if missing:
+            problems.append(f"missing required fields: {', '.join(missing)}")
+        if extra:
+            problems.append(f"unknown fields: {', '.join(extra)}")
+        raise ClaudeCodingWorkerAdapterError(
+            "Claude Code result does not satisfy CodingWorkerResult: " + "; ".join(problems)
+        )
+
+    type_problems: list[str] = []
+    for name in _RESULT_FIELD_NAMES:
+        value = payload[name]
+        if name in _RESULT_STRING_FIELDS and type(value) is not str:
+            type_problems.append(f"{name} must be a string")
+        elif name in _RESULT_LIST_FIELDS and (
+            type(value) is not list or any(type(item) is not str for item in value)
+        ):
+            type_problems.append(f"{name} must be an array of strings")
+        elif name in _RESULT_NULLABLE_STRING_FIELDS and value is not None and type(value) is not str:
+            type_problems.append(f"{name} must be a string or null")
+        elif name in _RESULT_BOOLEAN_FIELDS and value is not False:
+            type_problems.append(f"{name} must be boolean false")
+    if type_problems:
+        raise ClaudeCodingWorkerAdapterError(
+            "Claude Code result does not satisfy CodingWorkerResult: "
+            + "; ".join(type_problems)
+        )
+    return payload
+
+
 def _extract_provider_result(stdout: bytes) -> CodingWorkerResult:
     try:
-        envelope = json.loads(stdout.decode("utf-8"))
+        # bytes.decode() defaults to strict UTF-8; no encoding literal.
+        envelope = json.loads(stdout.decode())
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ClaudeCodingWorkerAdapterError("Claude Code stdout is not valid JSON") from exc
     if type(envelope) is not dict or type(envelope.get("result")) is not str:
         raise ClaudeCodingWorkerAdapterError("Claude Code output is missing the result string")
-    try:
-        payload = json.loads(envelope["result"])
-    except json.JSONDecodeError as exc:
-        raise ClaudeCodingWorkerAdapterError(
-            "Claude Code result string is not canonical CodingWorkerResult JSON"
-        ) from exc
+    payload = _validate_result_payload_shape(_parse_result_payload(envelope["result"]))
     try:
         return CodingWorkerResult.from_dict(payload)
     except (TypeError, ValueError) as exc:
         raise ClaudeCodingWorkerAdapterError(
-            "Claude Code result does not satisfy CodingWorkerResult"
+            f"Claude Code result does not satisfy CodingWorkerResult: {str(exc)[:300]}"
         ) from exc
 
 

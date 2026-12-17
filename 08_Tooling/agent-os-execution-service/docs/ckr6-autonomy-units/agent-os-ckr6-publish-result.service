@@ -1,0 +1,34 @@
+# Template only: not installed, enabled or verified on any host. See README.md.
+[Unit]
+Description=Publish one settled coding result to its PR branch
+After=network-online.target
+Wants=network-online.target
+# Missing until the owner installs the host bindings, so the unit is skipped.
+ConditionPathExists=/opt/agent-os/ckr6_host_bindings.py
+
+[Service]
+Type=oneshot
+User=agent-os-ckr6
+Group=agent-os-ckr6
+# A root-owned checkout of a reviewed main commit, never a PR checkout.
+WorkingDirectory=/opt/agent-os/checkout
+Environment=AGENT_OS_CKR6_AUTONOMY=disabled
+Environment=AGENT_OS_CKR6_RESULT_PUBLISH=disabled
+# This unit's own credentials only. Overrides the shipped-off switches above.
+EnvironmentFile=/etc/agent-os/agent-os-ckr6-publish-result.env
+ExecStart=/opt/agent-os/venv/bin/python -m agent_os_execution_service.ckr6_production.autonomous_cli publish-result
+# Disabled (3) is logged but is not a failure.
+SuccessExitStatus=3
+# A hard kill leaves an uncertain outcome. The next run reads before it acts.
+TimeoutStartSec=300
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/agent-os /var/lib/agent-os-witness
+# This process launches no worker and must not change its checkout.
+ReadOnlyPaths=/var/lib/agent-os/workspaces
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
