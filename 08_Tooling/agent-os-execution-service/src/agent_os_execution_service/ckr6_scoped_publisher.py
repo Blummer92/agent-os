@@ -180,6 +180,7 @@ def publish_verified_repair_result(
     read_verified_file_bytes: Callable[[CodingWorkerRequest, CodingWorkerResult], object],
     current_publish_grant: Callable[[], object],
     read_verified_failure: Callable[[str], object],
+    task_metadata: object,
     git_transport: Any,
 ) -> Any:
     """Publish one settled CI REPAIR through the existing protected Git writer.
@@ -195,6 +196,7 @@ def publish_verified_repair_result(
     from .ckr6_production.autonomous_aggregate import AggregateReceipt
     from .ckr6_production.task_approval import ScopedTaskApproval, task_approval_identity
     from .ckr6_production.debugging import VerifiedDebuggingFailure
+    from .ckr6_production.host import TrustedTaskMetadata
     from .coding_worker_contract import CodingWorkerOperation
     from .ckr_guidance_delivery import LAUNCH_BOUND
 
@@ -205,12 +207,18 @@ def publish_verified_repair_result(
             or type(worker_request) is not CodingWorkerRequest
             or worker_request.operation is not CodingWorkerOperation.REPAIR
             or type(worker_result) is not CodingWorkerResult
+            or type(task_metadata) is not TrustedTaskMetadata
             or not callable(verified_worker_readback)
             or not callable(read_verified_file_bytes)
             or not callable(current_publish_grant)
             or not callable(read_verified_failure)
             or not callable(getattr(git_transport, "create_blob", None))):
         raise PublicationBlocked("ckr6-repair-publish-inputs-untrusted")
+
+    try:
+        task_metadata.validate()
+    except Exception:
+        raise PublicationBlocked("ckr6-repair-publish-task-metadata-invalid") from None
 
     attempt_id = worker_request.normalized_failure_evidence_id_or_none
     if (type(attempt_id) is not str
@@ -243,7 +251,11 @@ def publish_verified_repair_result(
                 or failure.repair_context != "ci-diagnosis"
                 or failure.attempt_id != attempt_id
                 or failure.task_id != approval.task_id
-                or failure.task_reference != metadata.task_reference
+                or failure.task_reference != task_metadata.task_reference
+                or dict(failure.hints) != dict(task_metadata.hints)
+                or task_metadata.task_id != approval.task_id
+                or task_metadata.repository != approval.repository
+                or task_metadata.linked_issue_numbers != (approval.issue_number,)
                 or metadata.task_id != approval.task_id
                 or metadata.linked_issue_numbers != (approval.issue_number,)
                 or failure.repository != approval.repository
