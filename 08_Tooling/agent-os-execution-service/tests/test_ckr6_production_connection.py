@@ -1031,3 +1031,70 @@ def test_repair_connection_rejects_coder_host_for_other_service(monkeypatch):
             trusted_coder_host=host, read_verified_qa=lambda *_: None,
             read_transport=object(), git_reader=object(), audit_log=object(),
         )
+
+
+def test_repair_publish_command_composes_independent_failure_reader(monkeypatch):
+    """A new publisher process uses the verified head, not the coder's cache."""
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production import ci_failure_source
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from _scheduler_coding_worker_fixtures import worker_request
+
+    request = replace(worker_request(), operation=CodingWorkerOperation.REPAIR,
+                      normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
+                      request_id="")
+    reads = []
+    sentinel = object()
+    def verified(self, service, *, pr_number):
+        reads.append(("verify", service, pr_number, self._transport))
+        return lambda _: sentinel
+
+    monkeypatch.setattr(ci_failure_source.TrustedCIFailureSource,
+                        "bind_publisher_reader", verified)
+    published = []
+    conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374})
+    def publish(service, **kwargs):
+        published.append((service, kwargs))
+        assert kwargs["read_verified_failed_attempt"]("ci-9001-attempt-1") is sentinel
+        return "result-published"
+    conn.publish = publish
+    owner_grant = lambda: None
+    monkeypatch.setattr(protected_host, "_load_protected_host",
+                        lambda: SimpleNamespace(
+                            load_result_publication=lambda _: ResultPublication(
+                                conn, owner_grant)))
+    monkeypatch.setattr(cli, "_read_transport", lambda _env: object())
+    monkeypatch.setattr(cli, "git_objects", lambda token: ("git", token))
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = object()
+    assert cli._publish_result({"AGENT_OS_CKR6_PUBLISH_TOKEN": "separate-token"}, service) == 0
+    assert reads == [("verify", service, 4374, service._transport)]
+    assert len(published) == 1
+    assert published[0][1]["current_publish_grant"] is owner_grant
+
+
+def test_repair_publish_command_refuses_untrusted_current_attempt_reader(monkeypatch):
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production import ci_failure_source
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from _scheduler_coding_worker_fixtures import worker_request
+
+    request = replace(worker_request(), operation=CodingWorkerOperation.REPAIR,
+                      normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
+                      request_id="")
+    conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374},
+                           publish=lambda *_a, **_k: pytest.fail("no publisher on reader error"))
+    monkeypatch.setattr(protected_host, "_load_protected_host",
+                        lambda: SimpleNamespace(
+                            load_result_publication=lambda _: ResultPublication(
+                                conn, lambda: None)))
+    def unavailable(self, *args, **kwargs):
+        raise ValueError("protected owner context unavailable")
+    monkeypatch.setattr(ci_failure_source.TrustedCIFailureSource,
+                        "bind_publisher_reader", unavailable)
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = object()
+    with pytest.raises(cli.ConfigError, match="agent_os_ckr6_repair_publish-reader-unavailable"):
+        cli._publish_result({"AGENT_OS_CKR6_PUBLISH_TOKEN": "separate-token"}, service)
