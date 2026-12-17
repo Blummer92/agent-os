@@ -86,10 +86,13 @@ class AssignmentConnection:
         # reuse the same protected host, Scheduler and original owner claim.
         from ..coding_worker_contract import CodingWorkerOperation
         from .autonomous_service import bind_ci_debugging_callback
-        ci_callback = (
-            bind_ci_debugging_callback(trusted_coder_host)
-            if self._request.operation is CodingWorkerOperation.REPAIR else None
-        )
+        ci_callback = None
+        if self._request.operation is CodingWorkerOperation.REPAIR:
+            from .host import TrustedCoderHost
+            if (type(trusted_coder_host) is not TrustedCoderHost
+                    or not callable(getattr(trusted_coder_host, "_trusted_repair_runner", None))):
+                raise ConnectionInvalid("ckr6-repair-runner-not-installed")
+            ci_callback = bind_ci_debugging_callback(trusted_coder_host)
 
         def on_verified_head(proof: Any) -> bool:
             if self._request.operation is CodingWorkerOperation.REPAIR:
