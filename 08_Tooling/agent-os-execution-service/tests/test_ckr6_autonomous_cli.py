@@ -305,3 +305,17 @@ def test_reconcile_intake_conflicting_proposals_refuse_before_registration(world
     with pytest.raises(cli.ConfigError, match="proposal-conflict"):
         cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"})
     assert world.store.active_targets() == () and world.gh.dispatches == []
+
+
+def test_registered_pr_reconcile_refuses_non_positive_or_non_int_number(world, monkeypatch):
+    calls = []
+    monkeypatch.setattr(world.host, "_reconcile_target",
+                        lambda repository, pr, now: calls.append(pr) or "reached")
+    for bad in (0, -1, "1", 1.0, None):
+        with pytest.raises(ValueError) as refused:
+            world.host.reconcile_registered_pr(bad)
+        assert refused.value.args == ("ckr6-autonomy-pr-invalid",)
+    assert calls == []
+    # The smallest valid number passes the guard and reaches the reconciler.
+    assert world.host.reconcile_registered_pr(1) == "reached"
+    assert calls == [1]
