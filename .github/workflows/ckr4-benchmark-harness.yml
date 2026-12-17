@@ -57,7 +57,7 @@ jobs:
           PYTHONPATH: 08_Tooling/agent-memory-context-manager/src
         run: |
           python 08_Tooling/ckr4-benchmark-harness/harness.py --tasks "$CKR4_TASKS" --out ckr4-evidence.json
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ckr4-bounded-evidence

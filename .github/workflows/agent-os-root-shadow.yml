@@ -40,7 +40,7 @@ jobs:
           python -m pip install -e "./08_Tooling/notion-navigation-client[test]"
       - name: Collect root files and assign whole modules
         run: python -m scripts.ci_perf.root_shadow plan "$RUNNER_TEMP/root-shadow.json"
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: root-shadow-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/root-shadow.json
@@ -87,7 +87,7 @@ jobs:
           python scripts/agent_os_ci_test_completeness.py --suite-dir "$GITHUB_WORKSPACE" \
             --suite-name root --python-bin "$(command -v python)" \
             --junit "$RUNNER_TEMP/root-shadow/root.xml" --receipt "$RUNNER_TEMP/root-shadow/completeness.json"
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: root-shadow-lane-${{ matrix.lane }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/root-shadow/

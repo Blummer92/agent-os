@@ -54,7 +54,7 @@ jobs:
         run: |
           f="$RUNNER_TEMP/ckr11-stage1/result.json"
           { echo '## CKR11 Learning Observatory (sanitized counts only; may be public)'; if [ -f "$f" ]; then echo '```json'; cat "$f"; echo '```'; else echo 'No result file.'; fi; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
           name: ckr11-stage1-probe-${{ github.run_id }}

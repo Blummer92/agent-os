@@ -103,7 +103,7 @@ jobs:
           PY
       - name: Upload scoped mutation evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr6-4372-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/ckr6-4372-${{ matrix.lane }}-evidence/
@@ -261,7 +261,7 @@ jobs:
           PY
       - name: Upload advisory quality evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr6-4372-desloppify-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/ckr6-4372-quality/
@@ -311,7 +311,7 @@ jobs:
           echo "Synthetic provider boundary only: no real Claude call or live deployment." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload independent hosted regression evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr6-4372-properties-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/ckr6-4372-properties-junit.xml

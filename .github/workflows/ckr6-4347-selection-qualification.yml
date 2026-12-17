@@ -48,7 +48,7 @@ jobs:
             | tee "$RUNNER_TEMP/ckr6-4347-hypothesis/qualification.log"
       - name: Upload immutable Hypothesis evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr6-4347-hypothesis-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/ckr6-4347-hypothesis/
@@ -138,7 +138,7 @@ jobs:
             --scratch "$SCRATCH" --evidence "$EVIDENCE"
       - name: Upload exact-head mutation evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr6-4347-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/ckr6-4347-${{ matrix.lane }}-evidence/
