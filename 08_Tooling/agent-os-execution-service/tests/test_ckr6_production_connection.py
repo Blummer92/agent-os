@@ -1041,20 +1041,26 @@ def test_repair_publish_command_composes_independent_failure_reader(monkeypatch)
     from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
     from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
     from _scheduler_coding_worker_fixtures import worker_request
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
 
     request = replace(worker_request(), operation=CodingWorkerOperation.REPAIR,
                       normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
                       request_id="")
+    owner_metadata = TrustedTaskMetadata(
+        task_id=request.task_id, repository=request.repository,
+        linked_issue_numbers=(4267,), task_reference="Original owner-approved repair task",
+    )
     reads = []
     sentinel = object()
-    def verified(self, service, *, pr_number):
-        reads.append(("verify", service, pr_number, self._transport))
+    def verified(self, service, *, pr_number, task_metadata):
+        reads.append(("verify", service, pr_number, task_metadata, self._transport))
         return lambda _: sentinel
 
     monkeypatch.setattr(ci_failure_source.TrustedCIFailureSource,
                         "bind_publisher_reader", verified)
     published = []
-    conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374})
+    conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374},
+                           _metadata=owner_metadata)
     def publish(service, **kwargs):
         published.append((service, kwargs))
         assert kwargs["read_verified_failed_attempt"]("ci-9001-attempt-1") is sentinel
@@ -1070,7 +1076,7 @@ def test_repair_publish_command_composes_independent_failure_reader(monkeypatch)
     service = object.__new__(Ckr6AutonomyService)
     service._transport = object()
     assert cli._publish_result({"AGENT_OS_CKR6_PUBLISH_TOKEN": "separate-token"}, service) == 0
-    assert reads == [("verify", service, 4374, service._transport)]
+    assert reads == [("verify", service, 4374, owner_metadata, service._transport)]
     assert len(published) == 1
     assert published[0][1]["current_publish_grant"] is owner_grant
 
@@ -1085,7 +1091,13 @@ def test_repair_publish_command_refuses_untrusted_current_attempt_reader(monkeyp
     request = replace(worker_request(), operation=CodingWorkerOperation.REPAIR,
                       normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
                       request_id="")
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+    owner_metadata = TrustedTaskMetadata(
+        task_id=request.task_id, repository=request.repository,
+        linked_issue_numbers=(4267,), task_reference="Original owner-approved repair task",
+    )
     conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374},
+                           _metadata=owner_metadata,
                            publish=lambda *_a, **_k: pytest.fail("no publisher on reader error"))
     monkeypatch.setattr(protected_host, "_load_protected_host",
                         lambda: SimpleNamespace(
