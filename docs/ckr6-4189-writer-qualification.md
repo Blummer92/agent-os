@@ -32,3 +32,15 @@ Earlier CKR5 attempts for #4189 reported `publication_authorized=false`, `notion
 **PASS** requires at least one independently verified, novel, owner-authorized lesson created by the existing protected writer, exact Notion readback, and no duplicate on replay. **Not yet demonstrated**. Preparing this draft PR alone is not a runtime writer test.
 
 Source architecture: https://github.com/Blummer92/agent-os/blob/main/docs/3305-lessons-learned-write-route.md
+
+## CKR6 relevance qualification follow-up (PR #4401)
+
+The 16 create proposals now each carry descriptive `Area` and `Learning Type` values from the existing CKR11 vocabulary; no controlled `Applies To` options have been invented. Each request ID has two authored positive and two hard-negative typed no-known-ID task scenarios in `relevance_qualification._AUTOMATIC_CASES` (64 total). The existing `qualify_reviewed_create` evaluates them using the canonical CKR2 selector, and `test_relevance_qualification.py` asserts 2/2 contextual positive hits, 0/2 false positives, exact reader contract, and no publication/activation authority for every entry.
+
+**These edits are candidate-level qualification, not independent live QA.** Exact-head CI must run the tests and report any failed scenarios before merging. A passing isolated selector is evidence of lexical applicability under its defined inputs, not semantic novelty or successful runtime use.
+
+### Publication path chosen for the first live test
+
+Use the existing **manual owner-comment writer**, not a new auto-enrollment or publisher. Keep `auto_publish_ids.json` unchanged. Once the owner accepts an independently verified genuinely new lesson and this catalog PR is merged, its exact reviewed request ID may be authorized as a single create on an ordinary issue. The existing writer must independently scan the canonical Notion database, refuse uncertain duplicates, hold the permanent claim, and perform two readbacks. The receipt must establish `status=persisted`, `write_attempts=1`, and `persisted_state_verified=true` before calling the canary successful. `unchanged` is not a new write.
+
+**Remaining external dependencies:** live canonical Notion duplicate and schema review, current repository write secret/variable availability, owner comment, and one successful hosted writer run. These were not performed in this draft. The autonomous service and owner-only activation stay disabled pending separate rollout.
