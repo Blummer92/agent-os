@@ -1,11 +1,13 @@
-"""Scenario QA round 2, finding C/K: negated hints must not select.
+"""Scenario QA rounds 2-3, finding C/K: negated hints must not select.
 
 A hint that negates a lesson's condition ("no failed repair attempt
 exists") previously evidenced it by bag-of-tokens overlap. These tests
 pin the QA hint battery verbatim against LL-51-shaped cases, in both
 the positive-only shape and the positive+exclusion shape. The exclusion
 shape previously vetoed every genuine failed repair because it shared
-tokens with the positive case.
+tokens with the positive case. Round 3 adds contractions, hyphen /
+colon / dash / list negation scope, quote styles, more negation words,
+and specificity-guard padding/splitting.
 """
 import pytest
 
@@ -35,13 +37,19 @@ def _candidate(cases):
     )
 
 
-def _matched(hint, cases):
+def _evaluation(hints, cases):
+    if isinstance(hints, str):
+        hints = (hints,)
     request = CodingKnowledgeRequest(
         task_reference="scheduler repair",
-        capability_keywords=(hint,),
+        capability_keywords=hints,
         specialized_knowledge_required=True,
     )
-    return evaluate_applicability(request, _candidate(cases)).matched
+    return evaluate_applicability(request, _candidate(cases))
+
+
+def _matched(hint, cases):
+    return _evaluation(hint, cases).matched
 
 
 SHAPES = [(POSITIVE,), (POSITIVE, EXCLUSION)]
@@ -88,3 +96,124 @@ def test_stuffed_hint_evidences_nothing():
         for index in range(10)
     ) + " failed repair attempt"
     assert _matched(stuffed, (POSITIVE,)) is False
+
+
+# --- Round 3: contractions, scope, quotes, negation vocabulary ---
+
+ROUND3_WITHHOLD = [
+    # Contractions: "n't" is a negation, in every apostrophe style.
+    "the repair attempt didn't fail and CKR6 re-entry is required",
+    "the repair attempt isn’t a failed repair attempt, CKR6 re-entry required",
+    "the repair attempt doesnʼt fail, CKR6 re-entry required",
+    "the repair attempt hasn't failed, CKR6 re-entry required",
+    "it wasn't a failed repair attempt, CKR6 re-entry required",
+    # Hyphens split tokens, not clauses: scope survives "re-entry".
+    "No CKR6 re-entry required after a failed repair attempt",
+    "not-yet-failed repair attempt, CKR6 re-entry required",
+    "non-failed repair attempt, CKR6 re-entry required",
+    "neither a failed repair attempt nor CKR6 re-entry occurred",
+    "no failed repair attempt nor CKR6 re-entry occurred",
+    # Colon / em-dash / comma-list do not end negation scope.
+    "Not required: CKR6 re-entry after a failed repair attempt",
+    "no — failed repair attempt — exists, CKR6 re-entry required",
+    "no failed repair attempt, retry, or CKR6 re-entry occurred",
+    # Coordinated negations do not cancel each other.
+    "no failed repair attempt and no CKR6 re-entry required",
+    "failed repair attempt exists, CKR6 re-entry is not required",
+    # A quoted single-word negator is still a negator.
+    '"no" failed repair attempt exists and CKR6 re-entry is required',
+    "'no' failed repair attempt exists and CKR6 re-entry is required",
+    # Negation vocabulary beyond no/not/never.
+    "nothing failed, CKR6 re-entry required",
+    "zero failed repair attempts, CKR6 re-entry required",
+    "failed repair attempt: absent, CKR6 re-entry required",
+    "the repair attempt cannot have failed, CKR6 re-entry required",
+    "lacks any failed repair attempt, CKR6 re-entry required",
+    "the repair attempt succeeded, CKR6 re-entry required",
+    "CKR6 re-entry unnecessary after a failed repair attempt",
+]
+
+# Quoting the positive case text is not asserting it, in any quote
+# style, including an unbalanced opening quote.
+ROUND3_QUOTED_POSITIVE = [
+    f"'{POSITIVE}'",
+    f"`{POSITIVE}`",
+    f"«{POSITIVE}»",
+    f"»{POSITIVE}«",
+    f"„{POSITIVE}“",
+    f"‚{POSITIVE}‘",
+    f"‘{POSITIVE}’",
+    f'"{POSITIVE}',
+    f"'{POSITIVE}",
+    f"“{POSITIVE}",
+]
+
+# Genuine positive clauses after a negated one still select: contrast
+# and sequence separators end negation scope, and correlative
+# "not only ... but also" is not a negation.
+ROUND3_SELECT = [
+    "first attempt did not fail, second repair attempt failed",
+    "the first attempt did not fail while the second repair attempt failed",
+    "not only did the repair attempt fail, but CKR6 re-entry is required",
+    "not only a failed repair attempt but also a red scheduler test",
+]
+
+
+@pytest.mark.parametrize("cases", SHAPES)
+@pytest.mark.parametrize("hint", ROUND3_WITHHOLD + ROUND3_QUOTED_POSITIVE)
+def test_round3_negated_hint_withholds(cases, hint):
+    assert _matched(hint, cases) is False
+
+
+@pytest.mark.parametrize("cases", SHAPES)
+@pytest.mark.parametrize("hint", ROUND3_SELECT)
+def test_round3_genuine_hint_selects(cases, hint):
+    assert _matched(hint, cases) is True
+
+
+# --- Round 3: specificity guard padding and splitting ---
+
+def _padding(count):
+    return " ".join(f"zq{index:02d}word" for index in range(count))
+
+
+def test_padded_hint_cannot_suppress_exclusion_veto():
+    # The exclusion hint is padded to 26 tokens; the veto must still
+    # fire (exclusion evidence is exempt from the specificity guard).
+    cases = (POSITIVE, "Do not apply when the scheduler canary lane is quarantined")
+    hints = (
+        "failed repair attempt, CKR6 re-entry required",
+        f"scheduler canary lane is quarantined {_padding(22)}",
+    )
+    evaluation = _evaluation(hints, cases)
+    assert evaluation.matched is False
+    assert evaluation.reason_codes == ("applicability-exclusion-fired",)
+
+
+def test_long_hint_with_incidental_overlap_withholds():
+    # 24 tokens, only 2 shared with the case (8%): incidental.
+    hint = f"failed repair {_padding(22)}"
+    assert _matched(hint, (POSITIVE,)) is False
+
+
+def test_stuffed_hint_at_twenty_percent_withholds():
+    # 25 tokens, 5 shared (20%, e.g. five lessons x five tokens).
+    hint = f"failed repair attempt ckr6 re-entry {_padding(20)}"
+    assert _matched(hint, (POSITIVE,)) is False
+
+
+def test_split_stuffed_hints_withhold():
+    # Splitting the stuffed hint into five small hints, one per
+    # lesson, does not evade the guard: this lesson covers only
+    # 5 of the request's 25 aggregate hint tokens.
+    hints = ("failed repair attempt ckr6 re-entry",) + tuple(
+        " ".join(f"zq{hint_index}{word_index}word" for word_index in range(5))
+        for hint_index in range(4)
+    )
+    assert _matched(hints, (POSITIVE,)) is False
+
+
+def test_long_genuine_hint_still_selects():
+    # 13 tokens, 6 shared with the case: above the guard's fraction.
+    hint = f"failed repair attempt ckr6 re-entry required {_padding(7)}"
+    assert _matched(hint, (POSITIVE,)) is True
