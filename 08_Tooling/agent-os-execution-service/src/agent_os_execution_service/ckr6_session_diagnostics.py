@@ -51,14 +51,15 @@ host instrumentation) is a separate layer and is not claimed.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import posixpath
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from .ckr6_guidance_coding_session import GuidanceSessionEvidence
+from .ckr6_model_gateway.contract import canonical_json, sha256_text
+from .ckr6_refused import Ckr6Refused
+from .ckr6_text_normalize import is_sha256_hex
 
 # Finite action vocabulary. Anything outside it is refused, so the log
 # stays a diagnostic record instead of becoming a transcript channel.
@@ -74,7 +75,6 @@ MAX_LABEL_CHARS = 200
 # leading dot is allowed; traversal is handled by normalization below.
 _LABEL = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9_./:@-]*$")
 _LESSON_ID = re.compile(r"^LL-[0-9]{1,6}$")
-_DIGEST = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _normalized_target(target: object) -> str | None:
@@ -97,7 +97,7 @@ def _normalized_target(target: object) -> str | None:
     return normalized
 
 
-class DiagnosticsRefused(ValueError):
+class DiagnosticsRefused(Ckr6Refused):
     """The diagnostic input is malformed. ``args[0]`` is a bounded code."""
 
 
@@ -163,9 +163,10 @@ def validate_action_log(actions: Sequence[Any]) -> tuple[ActionRecord, ...]:
 
 def action_log_digest(records: Sequence[ActionRecord]) -> str:
     """Digest over the canonical log, so order is part of identity."""
-    canonical = json.dumps([r.as_dict() for r in records],
-                           sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    # Shared canonical form + digest (model-gateway contract). For
+    # validated records -- bounded ASCII labels, int/None exit codes
+    # -- this is byte-identical to the former inline json.dumps.
+    return sha256_text(canonical_json([r.as_dict() for r in records]))
 
 
 @dataclass(frozen=True)
@@ -398,7 +399,7 @@ def build_diagnostic_record(
         delivered = tuple(session.lesson_ids)
         if not invocation_id:
             gaps.append("invocation-id-missing")
-        if not _DIGEST.match(launch_digest or ""):
+        if not is_sha256_hex(launch_digest):
             gaps.append("launch-digest-invalid")
         if not delivered:
             gaps.append("delivered-lessons-empty")
