@@ -338,8 +338,10 @@ def test_worker_timeout_kills_worker_and_reports(monkeypatch):
     class Proc:
         returncode = None
         killed = False
+        calls = 0
         def communicate(self, timeout=None):
-            if timeout is not None:
+            type(self).calls += 1
+            if type(self).calls == 1:
                 raise subprocess.TimeoutExpired("worker", timeout)
             self.returncode = -9
             return "", "secret-stderr-text"
