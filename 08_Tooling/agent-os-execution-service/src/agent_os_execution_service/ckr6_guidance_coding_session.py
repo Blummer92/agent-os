@@ -51,13 +51,20 @@ invocation from the scheduler is host wiring/deployment, not claimed.
 """
 from __future__ import annotations
 
-import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+from .ckr6_model_gateway.contract import sha256_text
+from .ckr6_refused import Ckr6Refused
 from .ckr6_startup_caller import StartupOutcome
+from .ckr6_text_normalize import (
+    _INVISIBLE,
+    _SPACES,
+    fold_confusables,
+    is_sha256_hex,
+)
 from .coding_worker_claude_adapter import (
     ClaudeCodingWorkerInvocation,
     build_claude_coding_worker_invocation,
@@ -65,7 +72,7 @@ from .coding_worker_claude_adapter import (
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult
 
 
-class GuidanceSessionRefused(ValueError):
+class GuidanceSessionRefused(Ckr6Refused):
     """The session cannot start on this guidance. ``args[0]`` is a code."""
 
 
@@ -107,7 +114,7 @@ class GuidanceCodingSession:
 
 def _sha256_text(text: str) -> str:
     try:
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return sha256_text(text)
     except UnicodeEncodeError:
         # Lone surrogates etc. fail closed with a named code (finding J4),
         # never a raw codec exception leaking out of the session build.
@@ -131,23 +138,7 @@ _BOUNDED_FIELD = re.compile(r"^\S{1,128}$")
 # NFKC, invisible characters stripped, dashes/spaces/case folded, and
 # Cyrillic/Greek homoglyphs folded to their Latin lookalikes. This is
 # detection only -- the relayed text itself is inserted verbatim.
-_INVISIBLE = dict.fromkeys(
-    map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
-_HOMOGLYPHS = str.maketrans({
-    # Cyrillic lookalikes -> Latin.
-    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H",
-    "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "а": "a",
-    "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y",
-    # Greek lookalikes -> Latin.
-    "Α": "A", "Β": "B", "Ε": "E", "Η": "H", "Ι": "I", "Κ": "K",
-    "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Χ": "X",
-    "Ζ": "Z", "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v",
-    "ο": "o", "ρ": "p", "τ": "t", "χ": "x", "υ": "u", "ω": "w",
-})
-_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
-_SPACES = dict.fromkeys(
-    map(ord, "\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
-             "\u2007\u2008\u2009\u200a\u202f\u205f\u3000"), " ")
+# The fold itself is shared: ckr6_text_normalize.fold_confusables.
 # After normalization: "-- begin/end relayed" with any spacing (the
 # whitespace-collapsed check below also catches split-across-lines and
 # no-space forms). "relayed" alone suffices -- a partial delimiter
@@ -157,10 +148,7 @@ _RELAY_FORGERY_COMPACT = re.compile(r"-{2,}(?:begin|end)relayed")
 
 
 def _normalized_for_delimiter_check(text: str) -> str:
-    folded = unicodedata.normalize("NFKC", text)
-    folded = folded.translate(_INVISIBLE).translate(_HOMOGLYPHS)
-    folded = folded.translate(_DASHES).translate(_SPACES)
-    return folded.casefold()
+    return fold_confusables(text)
 
 
 def _contains_relay_forgery(output: str) -> bool:
@@ -225,9 +213,11 @@ def compose_advisory_context(outcome: StartupOutcome) -> str:
             "its scope rules win, and scope does not expand.")
     for item in selected:
         # A newline-bearing lesson_id would forge header lines (J3b).
+        # The guidance digest must be a sha256 hex digest, not merely
+        # a bounded field; source_revision stays a bounded field.
         if not _LESSON_ID.fullmatch(str(item.get("lesson_id", ""))) or not (
             _BOUNDED_FIELD.fullmatch(str(item.get("source_revision", "")))
-            and _BOUNDED_FIELD.fullmatch(str(item.get("guidance_sha256", "")))
+            and is_sha256_hex(item.get("guidance_sha256"))
         ):
             raise GuidanceSessionRefused("guidance-lesson-identity-invalid")
         lines.append(

@@ -22,6 +22,7 @@ from workflow_scheduler.execution.claude_code_executor_adapter import (
     normalize_claude_code_result,
 )
 
+from .ckr6_refused import Ckr6Refused
 from .coding_worker_contract import (
     CODING_WORKER_SCHEMA_VERSION,
     CodingWorkerOperation,
@@ -149,7 +150,7 @@ def _validate_result_field_spec() -> None:
 _validate_result_field_spec()
 
 
-class ClaudeCodingWorkerAdapterError(ValueError):
+class ClaudeCodingWorkerAdapterError(Ckr6Refused):
     """Raised when request/provider evidence cannot be translated safely."""
 
 

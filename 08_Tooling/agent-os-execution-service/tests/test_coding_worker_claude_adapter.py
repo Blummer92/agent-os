@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from agent_os_execution_service import coding_worker_claude_adapter as adapter
 from agent_os_execution_service.coding_worker_claude_adapter import (
     ClaudeCodingWorkerAdapterError,
     build_claude_coding_worker_invocation,
@@ -232,3 +234,70 @@ def test_malformed_semantic_result_fails_closed_after_native_success() -> None:
             stderr=b"",
             timed_out=False,
         )
+
+
+# --- PR4394 mutmut survivors: exact tuples / exact error messages ---
+
+def test_scope_violations_exact_tuples() -> None:
+    # A valid CodingWorkerRequest forbids allowed/forbidden overlap, so
+    # the allowed-and-forbidden legs are pinned with a duck-typed
+    # request: the function itself must still report such paths.
+    request = SimpleNamespace(
+        allowed_paths=("src",), forbidden_paths=("src/secret",))
+    actual = adapter._scope_violations(request, (
+        "src/ok.py",          # allowed, not forbidden: excluded
+        "src/secret/x.py",    # allowed and under a forbidden root
+        "src/secret",         # allowed and exactly the forbidden root
+        "other.py",           # neither allowed nor forbidden
+        "src",                # allowed, but an ancestor of a forbidden root
+    ))
+    assert actual == ("src/secret/x.py", "src/secret", "other.py", "src")
+
+    # Duplicates collapse, order is first-seen, empty stays empty.
+    assert adapter._scope_violations(
+        request, ("other.py", "other.py", "src/ok.py")) == ("other.py",)
+    assert adapter._scope_violations(request, ()) == ()
+    assert adapter._scope_violations(request, ("src/ok.py",)) == ()
+
+
+@pytest.mark.parametrize("stdout", [b"not json", b"\xff\xfe", b""])
+def test_extract_provider_result_invalid_json_exact_message(stdout) -> None:
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        adapter._extract_provider_result(stdout)
+    assert str(excinfo.value) == "Claude Code stdout is not valid JSON"
+
+
+@pytest.mark.parametrize("stdout", [
+    b'{"result": 123}',     # dict envelope, non-string result
+    b'{"result": null}',
+    b'{"x": 1}',            # dict envelope, result missing
+    b"[]",                  # non-dict envelope
+    b'"hi"',
+    b"7",
+])
+def test_extract_provider_result_missing_result_exact_message(stdout) -> None:
+    # Either leg alone (non-dict envelope OR non-string result) refuses.
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        adapter._extract_provider_result(stdout)
+    assert str(excinfo.value) == "Claude Code output is missing the result string"
+
+
+def test_extract_provider_result_semantic_error_truncated_at_exactly_300() -> None:
+    request = _request()
+    payload = _result(request).to_dict()
+    payload["status"] = "x" * 400
+    payload["result_id"] = ""
+    stdout = json.dumps({"result": json.dumps(payload)}).encode("utf-8")
+
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        adapter._extract_provider_result(stdout)
+
+    # The from_dict error is "'xxx...x' is not a valid CodingWorkerStatus";
+    # exactly its first 300 characters ride in the adapter message, so
+    # the message ends with the opening quote plus 299 x's and nothing else.
+    expected = (
+        "Claude Code result does not satisfy CodingWorkerResult: '"
+        + "x" * 299
+    )
+    assert str(excinfo.value) == expected
+    assert len(str(excinfo.value)) == 356

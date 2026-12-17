@@ -297,3 +297,163 @@ def test_invalid_status_inside_fence_is_refused_by_name() -> None:
 
     with pytest.raises(ClaudeCodingWorkerAdapterError, match="CodingWorkerStatus"):
         _normalize(request, result_text)
+
+
+# --- PR4394 mutmut survivors: exact contract text / exact messages ---
+
+BARE_JSON_RULE = (
+    "emit exactly one bare JSON object with the 27 required "
+    "CodingWorkerResult fields (no prose, no markdown fence, no extra keys)"
+)
+
+
+def test_provider_response_contract_exact_full_text() -> None:
+    _prompt, contract = _provider_contract(_request())
+    assert contract == {
+        "output_rule": (
+            "Final message: exactly one bare JSON object and nothing else - "
+            "no prose, no markdown code fence, no commentary, no missing "
+            "fields, no extra keys. Copy bound identity fields exactly "
+            "from coding_worker_request."
+        ),
+        "required_field_count": 27,
+        "required_fields": {
+            "schema_version": 'string, exactly "1.0"',
+            "request_id": "string, copy exactly",
+            "task_id": "string, copy exactly",
+            "repository": "string, copy exactly",
+            "base_sha": "string, copy exactly",
+            "workspace_identity": "string, copy exactly",
+            "status": "string, one of completed|no-change-needed|needs-repair|"
+                      "blocked|needs-decision|scope-violation|execution-failure",
+            "summary": "non-empty string",
+            "files_inspected": "array of relative path strings",
+            "files_changed": "array of relative path strings",
+            "commands_run": "array of strings, must be []",
+            "tests_run": "array of strings, must be []",
+            "test_result_ids": "array of identifier strings, [] if none",
+            "diagnostic_ids": "array of identifier strings, [] if none",
+            "assumption_ids": "array of identifier strings, [] if none",
+            "unresolved_question_ids": "array of identifier strings, [] if none",
+            "scope_violation_paths":
+                "array of path strings; [] unless status=scope-violation",
+            "blocked_reason_or_none":
+                "identifier slug or null; required iff blocked/needs-decision",
+            "patch_identity_or_none": "identifier string or null",
+            "result_sha_or_none": "40-hex string or null; null if no commit",
+            "result_id": 'string, exactly "" (server-computed, do not invent)',
+            "execution_authorized": "boolean, exactly false",
+            "validation_authorized": "boolean, exactly false",
+            "ready_for_review_authorized": "boolean, exactly false",
+            "merge_authorized": "boolean, exactly false",
+            "closure_authorized": "boolean, exactly false",
+            "external_writes_authorized": "boolean, exactly false",
+        },
+        "scope_rule": (
+            "files_inspected/files_changed inside allowed_paths and outside "
+            "forbidden_paths, else status=scope-violation with the paths listed"
+        ),
+    }
+
+
+@pytest.mark.parametrize("result_text,expected_message", [
+    (
+        "All done, the change is in place.",
+        "Claude Code result string is not canonical CodingWorkerResult "
+        f"JSON: {BARE_JSON_RULE}",
+    ),
+    (
+        "```json\n{\"status\": \"completed\"}\n",
+        f"unterminated markdown fence in provider result: {BARE_JSON_RULE}",
+    ),
+    (
+        "```json\n{bad}\n```",
+        "fenced json block is not valid JSON (Expecting property name "
+        f"enclosed in double quotes at line 1 column 2); {BARE_JSON_RULE}",
+    ),
+])
+def test_parse_result_payload_exact_error_messages(
+        result_text, expected_message) -> None:
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        _normalize(_request(), result_text)
+    assert str(excinfo.value) == expected_message
+
+
+def test_second_result_object_exact_error_message() -> None:
+    request = _request()
+    payload = json.dumps(_coder_payload(request))
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        _normalize(request, f"{payload}\n\n```json\n{payload}\n```")
+    assert str(excinfo.value) == (
+        "ambiguous provider result: a second result object appears "
+        f"outside the fenced block; {BARE_JSON_RULE}")
+
+
+@pytest.mark.parametrize("payload,expected_type", [
+    ([], "list"),
+    ("text", "str"),
+    (7, "int"),
+    (True, "bool"),
+    (None, "NoneType"),
+])
+def test_non_object_result_exact_error_message(payload, expected_type) -> None:
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        _normalize(_request(), json.dumps(payload))
+    assert str(excinfo.value) == (
+        "Claude Code result must be a JSON object with the 27 required "
+        f"CodingWorkerResult fields, got {expected_type}")
+
+
+def test_missing_and_unknown_fields_exact_error_messages() -> None:
+    request = _request()
+
+    missing_only = _coder_payload(request)
+    del missing_only["result_id"]
+    del missing_only["summary"]
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        _normalize(request, json.dumps(missing_only))
+    assert str(excinfo.value) == (
+        "Claude Code result does not satisfy CodingWorkerResult: "
+        "missing required fields: result_id, summary")
+
+    unknown_only = _coder_payload(request)
+    unknown_only["notes"] = "also refactored a helper"
+    unknown_only["confidence"] = 0.9
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        _normalize(request, json.dumps(unknown_only))
+    assert str(excinfo.value) == (
+        "Claude Code result does not satisfy CodingWorkerResult: "
+        "unknown fields: confidence, notes")
+
+    both = _coder_payload(request)
+    del both["result_id"]
+    del both["summary"]
+    both["notes"] = "also refactored a helper"
+    both["confidence"] = 0.9
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        _normalize(request, json.dumps(both))
+    assert str(excinfo.value) == (
+        "Claude Code result does not satisfy CodingWorkerResult: "
+        "missing required fields: result_id, summary; "
+        "unknown fields: confidence, notes")
+
+
+def test_wrong_types_exact_error_message() -> None:
+    request = _request()
+    payload = _coder_payload(request)
+    payload["task_id"] = 8
+    payload["summary"] = 7
+    payload["files_changed"] = "example.py"
+    payload["blocked_reason_or_none"] = 7
+    payload["validation_authorized"] = "false"
+
+    with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
+        _normalize(request, json.dumps(payload))
+
+    assert str(excinfo.value) == (
+        "Claude Code result does not satisfy CodingWorkerResult: "
+        "task_id must be a string; "
+        "summary must be a string; "
+        "files_changed must be an array of strings; "
+        "blocked_reason_or_none must be a string or null; "
+        "validation_authorized must be boolean false")

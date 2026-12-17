@@ -34,9 +34,7 @@ inside the model.
 """
 from __future__ import annotations
 
-import hashlib
 import re
-import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -45,8 +43,15 @@ from .ckr6_guidance_coding_session import (
     advisory_content_digest,
     selected_guidance_digest,
 )
+from .ckr6_model_gateway.contract import sha256_text
 from .ckr6_production.learning import VerifiedEngineeringOutcome
 from .ckr6_startup_caller import StartupOutcome
+from .ckr6_text_normalize import (
+    _HOMOGLYPHS,  # noqa: F401 - formerly defined here; name kept resolving
+    _INVISIBLE,  # noqa: F401 - formerly defined here; name kept resolving
+    fold_confusables,
+    is_sha256_hex,
+)
 
 # Producer identities that can never count as independent QA: the worker
 # judging its own work is self-attestation, however it is labelled.
@@ -56,17 +61,6 @@ SELF_ATTESTATION_PRODUCERS = frozenset({"worker", "coding-worker", "session", "s
 # "the worker" all refuse. "signed-independent-qa" contains none.
 _SELF_ATTESTATION_TOKENS = ("worker", "self", "coder", "coding",
                             "claude", "session")
-_INVISIBLE = dict.fromkeys(
-    map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
-_HOMOGLYPHS = str.maketrans({
-    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H",
-    "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "а": "a",
-    "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y",
-    "Α": "A", "Β": "B", "Ε": "E", "Η": "H", "Ι": "I", "Κ": "K",
-    "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Χ": "X",
-    "Ζ": "Z", "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v",
-    "ο": "o", "ρ": "p", "τ": "t", "χ": "x", "υ": "u", "ω": "w",
-})
 
 
 def _normalized_producer(producer: object) -> str:
@@ -81,9 +75,11 @@ def _normalized_producer(producer: object) -> str:
     """
     if type(producer) is not str:
         return ""
-    folded = unicodedata.normalize("NFKC", producer)
-    folded = folded.translate(_INVISIBLE).translate(_HOMOGLYPHS)
-    return re.sub(r"[^a-z0-9]+", "-", folded.casefold()).strip("-")
+    # Shared fold (ckr6_text_normalize): NFKC, invisible stripping,
+    # homoglyph/dash/space folding, case folding. The separator
+    # collapse below absorbs the dash/space folds unchanged.
+    folded = fold_confusables(producer)
+    return re.sub(r"[^a-z0-9]+", "-", folded).strip("-")
 
 
 def _producer_is_self_attestation(producer: object) -> bool:
@@ -176,12 +172,8 @@ class AppliedEvidenceRecord:
         }
 
 
-def _is_digest(value: object) -> bool:
-    return (
-        type(value) is str
-        and len(value) == 64
-        and all(char in "0123456789abcdef" for char in value)
-    )
+# One digest-shape definition, shared with the guidance session.
+_is_digest = is_sha256_hex
 
 
 def qa_verdict_from_outcome(outcome: Any, *, diff_sha256: str) -> IndependentQaVerdict:
@@ -324,7 +316,7 @@ def build_applied_evidence(
     launch_prompt_recomputed = False
     if launch_prompt is not None:
         try:
-            digest = hashlib.sha256(launch_prompt.encode("utf-8")).hexdigest()
+            digest = sha256_text(launch_prompt)
         except UnicodeEncodeError:
             digest = ""
         launch_prompt_recomputed = bool(session) and digest == session.launch_prompt_sha256
