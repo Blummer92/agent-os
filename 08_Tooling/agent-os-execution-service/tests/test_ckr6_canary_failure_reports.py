@@ -205,3 +205,13 @@ def test_grandchild_holding_stdout_timeout_returns_bounded(monkeypatch):
     elapsed = time.monotonic() - started
     assert report["worker"]["reason"] == "worker-timeout"
     assert elapsed < 5
+
+
+@pytest.mark.parametrize("reason", [["admitted"], {"code": "admitted"}])
+def test_malformed_reason_returns_bounded_canary_report(monkeypatch, reason):
+    proc = FakeProc(out=json.dumps({"admitted": True, "reason": reason}))
+    service = fake_service(monkeypatch, spawn=lambda *a, **kw: (proc, None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"] == {
+        "returncode": 0, "admitted": False, "reason": "worker-reason-invalid",
+    }

@@ -993,12 +993,191 @@ def _applicability_tokens(text: str, *, exclusion: bool = False) -> frozenset[st
     )
 
 
+# Negation-aware hint reading (scenario QA rounds 2-3, finding C/K): a
+# hint that negates a condition ("no failed repair attempt exists",
+# "re-entry is not required", "without a prior attempt") must not
+# evidence that condition by bag-of-tokens overlap.
+#
+# Segment model: a hint is split only on genuine clause separators
+# (sentence punctuation, semicolon, contrast words, and a comma before
+# a sequenced next attempt). Commas, colons, em-dashes, hyphens, "and"
+# and "or" do NOT end negation scope, so list/colon/dash phrasing such
+# as "Not required: CKR6 re-entry", "no — failed repair attempt —
+# exists" and "no failed repair attempt, retry, or CKR6 re-entry
+# occurred" stays inside the negated segment. A segment in which any
+# subclause (split on commas/colons/dashes/"and"/"or" for this check
+# only) carries a negation contributes no tokens: coordinated
+# negations ("no failed attempt and CKR6 re-entry is not required")
+# negate their own subclauses and never cancel each other. The only
+# exception is a recognized double negation inside one subclause
+# ("not true that no ...", "never without ..."). Quoted spans are not
+# evidence: quoting a lesson's own text cannot select it, in any quote
+# style, balanced or not. Pre-state phrasing ("first triage", "before
+# any ...") scopes like negation, because the condition has not
+# happened yet.
+_HINT_NEGATION_WORDS = frozenset({
+    "absent", "absence", "cannot", "exempt", "lack", "lacking", "lacks",
+    "missing", "neither", "never", "no", "none", "nonfailed", "not",
+    "nothing", "optional", "passed", "succeeded", "succeeds",
+    "successful", "unable", "unfailed", "unnecessary", "unneeded",
+    "unrequired", "waived", "without", "zero",
+})
+# Contractions written without an apostrophe negate the same way.
+_HINT_UNAPOSTROPHIZED_NEGATIONS = frozenset({
+    "arent", "cant", "couldnt", "didnt", "doesnt", "dont", "hadnt",
+    "hasnt", "havent", "isnt", "mustnt", "neednt", "shouldnt", "wasnt",
+    "werent", "wont", "wouldnt",
+})
+# "not only/merely/just/simply ... but also" is correlative, not a
+# negation of what follows.
+_HINT_NOT_ONLY_FOLLOWERS = frozenset({"only", "merely", "just", "simply"})
+_HINT_PRE_STATE = re.compile(
+    r"\b(?:(?:first|initial)\s+(?:triage|diagnosis|look|pass)|before any)\b"
+)
+_HINT_CLAUSE_SPLIT = re.compile(
+    r"[.!?;]|\b(?:but|while|whereas|however)\b"
+    r"|,\s*(?=(?:second|third|fourth|another|later|subsequently|then)\b)"
+)
+# Subclause boundaries for the coordinated-negation check only; they do
+# not end negation scope (see segment model above).
+_HINT_SUBCLAUSE_SPLIT = re.compile(r"[,:\u2014\u2013]|\b(?:and|or)\b")
+_HINT_DOUBLE_NEGATION = re.compile(r"\bnot true that\b|\b(?:not|never) without\b")
+# "non-failed" / "non-required" negate the word they prefix; a bare
+# "non" elsewhere ("non-blocking") does not negate the segment.
+_HINT_NON_PREFIX = re.compile(r"\bnon[-\s]?(failed|failure|required)\b")
+# Apostrophe variants inside contractions (didn’t, doesnʼt), normalized
+# after quoted spans are stripped so curly quotes stay recognizable.
+_HINT_APOSTROPHES = str.maketrans({char: "'" for char in "‘’ʼ′´"})
+# Opening quote -> its closing quote: straight, curly, single, backtick,
+# guillemets (both directions) and German low-high quotes.
+_HINT_QUOTE_PAIRS = {
+    '"': '"', "'": "'", "`": "`",
+    "“": "”", "‘": "’", "«": "»", "»": "«",
+    "„": "“", "‚": "‘", "‹": "›", "›": "‹",
+}
+
+
+def _find_closing_quote(text: str, start: int, closing: str) -> int | None:
+    index = text.find(closing, start)
+    while index != -1:
+        # A single-quote mark followed by a letter is a contraction
+        # apostrophe inside the quoted span, not its closing quote.
+        if closing in {"'", "’"} and index + 1 < len(text) and text[index + 1].isalnum():
+            index = text.find(closing, index + 1)
+            continue
+        return index
+    return None
+
+
+def _strip_quoted_spans(text: str) -> str:
+    """Remove quoted spans; quoted text is not asserted evidence.
+
+    A single-word quoted span is kept: quoting a negator ('"no" failed
+    repair attempt exists') must not delete the negation, and one word
+    alone cannot evidence a case. An unbalanced opening quote quotes
+    the rest of the hint.
+    """
+    kept: list[str] = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        closing = _HINT_QUOTE_PAIRS.get(char)
+        # An apostrophe inside a word (didn't, lessons') opens no quote.
+        if closing is None or (char == "'" and index and text[index - 1].isalnum()):
+            kept.append(char)
+            index += 1
+            continue
+        end = _find_closing_quote(text, index + 1, closing)
+        if end is None:
+            break  # unbalanced opening quote: the rest is quoted
+        quoted = text[index + 1:end]
+        quoted_words = _CONTEXT_TOKEN.findall(quoted)
+        if len(quoted_words) <= 1 or quoted.strip().translate(_HINT_APOSTROPHES) == "n't":
+            kept.append(f" {quoted} ")
+        else:
+            kept.append(" ")
+        index = end + 1
+    return "".join(kept)
+
+
+def _negation_marker_count(words: list[str]) -> int:
+    count = 0
+    nor_seen = False
+    for index, word in enumerate(words):
+        if word == "nor":
+            nor_seen = True  # handled below: correlative, not additive
+            continue
+        if word == "not" and index + 1 < len(words) and (
+            words[index + 1] in _HINT_NOT_ONLY_FOLLOWERS
+        ):
+            continue
+        if word in _HINT_NEGATION_WORDS or word in _HINT_UNAPOSTROPHIZED_NEGATIONS:
+            count += 1
+    if nor_seen and count == 0:
+        # Bare "nor" negates; "neither/no/not ... nor" is ONE negation,
+        # not a double negation that would re-assert the condition.
+        count = 1
+    return count
+
+
+def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
+    """Tokens a capability hint actually asserts, negation removed."""
+    unquoted = _strip_quoted_spans(hint.casefold())
+    # Tokenize "n't" as the negation it is: didn't -> "did not",
+    # doesn't -> "does not", can't -> "ca not" (the stem evidences
+    # nothing). Hyphens still split tokens ("re-entry" -> re, entry)
+    # but no longer split clauses, so "No CKR6 re-entry required"
+    # negates the whole segment.
+    normalized = unquoted.translate(_HINT_APOSTROPHES).replace("n't", " not")
+    normalized = _HINT_NON_PREFIX.sub(r"not \1", normalized)
+    def _subclause_negated(subclause: str) -> bool:
+        markers = _negation_marker_count(_CONTEXT_TOKEN.findall(subclause))
+        if markers == 0:
+            return False
+        # A recognized double negation re-asserts its subclause.
+        return not (markers == 2 and _HINT_DOUBLE_NEGATION.search(subclause))
+
+    tokens: set[str] = set()
+    for clause in _HINT_CLAUSE_SPLIT.split(normalized):
+        subclauses = _HINT_SUBCLAUSE_SPLIT.split(clause)
+        if any(_subclause_negated(subclause) for subclause in subclauses):
+            continue  # negated segment: asserts the opposite, evidences nothing
+        pre_state_seen = False
+        for subclause in subclauses:
+            if _HINT_PRE_STATE.search(subclause):
+                pre_state_seen = True  # condition has not happened yet
+            if not pre_state_seen:
+                tokens |= _applicability_tokens(subclause, exclusion=exclusion)
+    return frozenset(tokens)
+
+
 def _strongest_case_evidence(
-    case_tokens: frozenset[str], task_signals: tuple[frozenset[str], ...],
+    case_tokens: frozenset[str],
+    task_signals: tuple[frozenset[str], ...],
+    *,
+    veto: bool = False,
 ) -> tuple[str, ...]:
-    # Resolve equally strong signals deterministically without merging them.
+    # Resolve equally strong signals deterministically without merging
+    # them: evidence must come from one coherent hint. Specificity
+    # guard (finding K1): a stuffed hint naming every lesson's
+    # vocabulary evidences none of them. Once the request's hints carry
+    # more than 12 distinct tokens in aggregate, a match must cover at
+    # least a quarter of that aggregate, not an incidental few. The
+    # aggregate denominator also closes splitting a stuffed hint into
+    # small per-lesson hints (5 hints x 5 tokens: each lesson covers
+    # only 5/25 of the request). Exclusion (veto) evidence is exempt:
+    # padding a hint must never suppress a veto, because withholding
+    # is the fail-closed direction.
+    matches = [tuple(sorted(case_tokens & signal)) for signal in task_signals]
+    if veto:
+        return max(matches, key=lambda match: (len(match), match), default=())
+    aggregate = frozenset().union(*task_signals) if task_signals else frozenset()
+
+    def _specific(match: tuple[str, ...]) -> bool:
+        return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
+
     return max(
-        (tuple(sorted(case_tokens & signal)) for signal in task_signals),
+        (match for match in matches if _specific(match)),
         key=lambda match: (len(match), match),
         default=(),
     )
@@ -1132,12 +1311,21 @@ def evaluate_applicability(
     if len(cases) > _APPLICABILITY_MAX_CASES:
         return _result(False, ("oversized-applicability-record",), (), (), (), (), ())
 
-    task_signals = tuple(_applicability_tokens(hint) for hint in request.capability_keywords)
+    kinds = [_applicability_case_kind(case) for case in cases]
+    task_signals = tuple(_hint_tokens(hint) for hint in request.capability_keywords)
     # As for positives, only one coherent task hint may evidence an exclusion.
     exclusion_signals = tuple(
-        _applicability_tokens(hint, exclusion=True) for hint in request.capability_keywords
+        _hint_tokens(hint, exclusion=True) for hint in request.capability_keywords
     )
-    kinds = [_applicability_case_kind(case) for case in cases]
+    # An exclusion may only fire on tokens distinctive to it. Tokens it
+    # shares with a positive case describe the positive condition itself;
+    # counting them lets the exclusion veto every genuine match whose
+    # wording overlaps (finding C, shape A). An exclusion with fewer
+    # than two distinctive tokens restates the positive and cannot fire.
+    positive_tokens = frozenset().union(*(
+        _applicability_tokens(case)
+        for case, kind in zip(cases, kinds, strict=True) if kind == "positive"
+    )) if "positive" in kinds else frozenset()
     satisfied: list[int] = []
     unsatisfied: list[int] = []
     abstained: list[int] = []
@@ -1146,10 +1334,21 @@ def evaluate_applicability(
     for index, case in enumerate(cases):
         kind = kinds[index]
         if kind == "exclusion":
+            exclusion_tokens = _applicability_tokens(case, exclusion=True)
+            distinctive = exclusion_tokens - positive_tokens
+            # Veto evidence is exempt from the specificity guard: a
+            # padded hint must not suppress an exclusion.
             shared = _strongest_case_evidence(
-                _applicability_tokens(case, exclusion=True), exclusion_signals
-            )
-            if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
+                exclusion_tokens, exclusion_signals, veto=True)
+            distinctive_shared = _strongest_case_evidence(
+                distinctive, exclusion_signals, veto=True)
+            # Fire on distinctive evidence, or on a near-verbatim
+            # restatement of the positive case inside the exclusion
+            # (the contradiction bar). Partial overlap with the
+            # positive wording alone never vetoes a genuine match.
+            near_verbatim = bool(positive_tokens) and len(shared) >= max(
+                3, len(positive_tokens) - 1)
+            if len(distinctive_shared) >= _APPLICABILITY_MIN_SHARED_TOKENS or near_verbatim:
                 fired.append(index)
                 evidence.append((index, shared))
             continue

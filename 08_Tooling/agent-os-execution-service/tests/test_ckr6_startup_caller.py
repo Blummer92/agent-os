@@ -18,6 +18,7 @@ import pytest
 from agent_os_execution_service import ckr6_startup_caller as startup
 from agent_os_execution_service.ckr6_model_gateway.contract import canonical_json, sha256_text
 from agent_os_execution_service.ckr6_production.host import TaskNotStarted, WorkerRefused
+from agent_os_execution_service.ckr6_worker_process import WORKER_REASONS
 from agent_os_execution_service.ckr_guidance_delivery import DeliveryRefused
 
 SECRET_OUTPUT = "model-text-that-must-not-enter-the-report"
@@ -540,7 +541,7 @@ def test_task_prompt_binding_rejects_str_subclass():
 # _bounded_reason: exact table including slug boundaries.
 
 def test_worker_reasons_vocabulary_is_exact():
-    assert startup.WORKER_REASONS == frozenset({
+    assert WORKER_REASONS == frozenset({
         "admitted", "denied", "guidance-mismatch", "closed", "bad-frame",
         "gateway-connection-closed", "dispatch-refused",
         "provider-call-failed", "admitted-model-failed", "invalid-request",
@@ -561,7 +562,7 @@ def test_worker_reasons_vocabulary_is_exact():
     })
 
 
-@pytest.mark.parametrize("value", sorted(startup.WORKER_REASONS))
+@pytest.mark.parametrize("value", sorted(WORKER_REASONS))
 def test_bounded_reason_known_vocabulary_passes_through(value):
     assert startup._bounded_reason(value) == value
 
@@ -1126,6 +1127,10 @@ def _final_worker(*, returncode=0, admitted=False, reason="denied",
         ({"admitted": True, "reason": "unknown-clean-slug",
           "output": SECRET_OUTPUT}, 7, False, "worker-exit-nonzero", None),
         ({"admitted": True, "reason": None, "output": SECRET_OUTPUT},
+         0, False, "worker-reason-invalid", None),
+        ({"admitted": True, "reason": ["admitted"], "output": SECRET_OUTPUT},
+         0, False, "worker-reason-invalid", None),
+        ({"admitted": True, "reason": {"code": "admitted"}, "output": SECRET_OUTPUT},
          0, False, "worker-reason-invalid", None),
         ({"admitted": True, "reason": 4310, "output": SECRET_OUTPUT},
          0, False, "worker-reason-invalid", None),

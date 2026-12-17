@@ -212,9 +212,10 @@ def qa_verdict_from_outcome(outcome: Any, *, diff_sha256: str) -> IndependentQaV
         and outcome.qa_verdict in ("pass", "fail")
         and bool(outcome.qa_evidence_id)
     )
-    # Absent or falsy verdict reads as "" (see _outcome_field): it is
-    # never "pass", exactly as a missing attribute behaved before.
-    qa_verdict = _outcome_field(outcome, "qa_verdict")
+    try:
+        qa_verdict = outcome.qa_verdict
+    except AttributeError:
+        qa_verdict = None
     return IndependentQaVerdict(
         producer="signed-independent-qa",
         diff_sha256=diff_sha256,

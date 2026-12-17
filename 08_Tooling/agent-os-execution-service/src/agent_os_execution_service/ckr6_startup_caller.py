@@ -67,7 +67,6 @@ from .ckr6_production.factory import build_production_ckr6_service
 from .ckr6_production.host import TaskNotStarted, TrustedTaskMetadata, WorkerRefused
 from .ckr6_refused import Ckr6Refused
 from .ckr6_worker_process import (
-    WORKER_REASONS,
     bounded_reason as _bounded_reason,
     kill_and_reap as _kill_and_reap,
     stderr_evidence as _stderr_evidence,
@@ -319,12 +318,13 @@ def run_startup(
     # Step 8: the worker does not get to declare itself admitted. All
     # three must hold: clean exit, admitted flag, bounded reason code --
     # and the gateway audit must prove the provider received guidance.
+    raw_reason = parsed.get("reason")
+    reason = _bounded_reason(raw_reason)
     worker_admitted = (
         proc.returncode == 0
         and parsed.get("admitted") is True
-        and parsed.get("reason") in WORKER_REASONS
+        and raw_reason == reason
     )
-    reason = _bounded_reason(parsed.get("reason"))
     if proc.returncode != 0:
         reason = "worker-exit-nonzero"
     output = parsed.get("output") if type(parsed.get("output")) is str else None

@@ -130,6 +130,16 @@ def test_archive_and_trash_compatibility_fields_are_preserved():
     assert result["output"]["in_trash"] is True
 
 
+def test_get_page_keeps_is_archived_so_a_page_matches_its_own_query_row():
+    page = {"id": "page-1", "is_archived": True, "in_trash": False}
+    output = NotionReadOnlyAdapter(http_get=FakeGet([page])).execute(make_task({"action": "get_page", "page_id": "page-1"}))["output"]
+    assert output["is_archived"] is True
+    # Never invented: a consumer may treat a present, non-false flag as archived.
+    del page["is_archived"]
+    output = NotionReadOnlyAdapter(http_get=FakeGet([page])).execute(make_task({"action": "get_page", "page_id": "page-1"}))["output"]
+    assert "is_archived" not in output
+
+
 @pytest.mark.parametrize("status", [401, 403, 404])
 def test_permanent_http_errors_are_failures(status):
     error = urllib.error.HTTPError("https://api.notion.com/v1/pages/p", status, "denied", {}, None)
