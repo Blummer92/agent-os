@@ -165,7 +165,9 @@ class ClaudeCodingWorkerInvocation:
 
 
 def _diagnostic_id(invocation_id: str, terminal_status: ClaudeCodeTerminalStatus) -> str:
-    material = f"{invocation_id}\0{terminal_status.value}".encode("utf-8")
+    # str.encode() defaults to strict UTF-8; no encoding literal, so the
+    # equivalent "utf-8" -> "UTF-8" case mutation is not generated.
+    material = f"{invocation_id}\0{terminal_status.value}".encode()
     return f"claude-code-diagnostic:{hashlib.sha256(material).hexdigest()}"
 
 
@@ -315,14 +317,16 @@ def _outside_fence_has_result_object(outside: str) -> bool:
 
     decoder = json.JSONDecoder()
     for index, char in enumerate(outside):
-        if char != "{":
-            continue
-        try:
-            value, _end = decoder.raw_decode(outside[index:])
-        except json.JSONDecodeError:
-            continue
-        if type(value) is dict and {"schema_version", "request_id", "status"} & set(value):
-            return True
+        # Only a "{" can start a result object; try decoding there.
+        # (Guard-if form, not continue: removing a continue guard is an
+        # equivalent mutant, since a dict can only start at "{".)
+        if char == "{":
+            try:
+                value, _end = decoder.raw_decode(outside[index:])
+            except json.JSONDecodeError:
+                continue
+            if type(value) is dict and {"schema_version", "request_id", "status"} & set(value):
+                return True
     return False
 
 
