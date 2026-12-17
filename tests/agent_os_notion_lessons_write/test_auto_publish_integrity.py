@@ -611,3 +611,56 @@ def test_dormant_create_never_trusts_only_the_first_catalog_page(terminal):
     assert _staged_create(client) == "learning-publication-blocked"
     assert cursors == [None, "page-two"]
     assert "reserve" not in client.calls and "write" not in client.calls
+
+
+# PR #4189 reviewed-catalog drafts: no-id CKR2 positive/hard-negative
+# qualification evidence. This test is in the hosted Notion-publisher
+# focused suite; it does not grant publication or mutate Notion.
+_PR4189_REQUESTS = (
+    "ckr4189-workflow-owner-20261217",
+    "ckr4189-verifier-before-job-20261217",
+    "ckr4189-stale-run-early-20261217",
+    "ckr4189-exact-provider-receipt-20261217",
+    "ckr4189-ca-by-descriptor-20261217",
+    "ckr4189-default-off-complete-20261217",
+    "ckr4189-prepost-retry-20261217",
+    "ckr4189-journal-time-20261217",
+    "ckr4189-journal-write-all-20261217",
+    "ckr4189-fifo-before-check-20261217",
+    "ckr4189-observer-nonblocking-20261217",
+    "ckr4189-audit-write-all-20261217",
+    "ckr4189-rpc-frame-size-20261217",
+    "ckr4189-strict-junit-20261217",
+    "ckr4189-real-isolated-worker-20261217",
+    "ckr4189-recursive-input-20261217",
+)
+
+
+@pytest.mark.parametrize("request_id", _PR4189_REQUESTS)
+def test_4189_qualified_reader_metadata_and_no_id_scenarios(request_id):
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    entry = catalog.entry_for(request_id)
+    fields = entry["properties"]
+    assert entry["target_lesson_id"] is None
+    assert {"Area", "Learning Type", "Source Link", "Supporting Cases"} <= set(fields)
+    assert fields["Source Link"] == "https://github.com/Blummer92/agent-os/pull/4189"
+    assert relevance.reviewed_reader_contract(fields), request_id
+
+    positive, negative = relevance._automatic_requests(request_id)
+    assert len(positive) == len(negative) == 2
+    assert all(not req.known_knowledge_refs for req in (*positive, *negative))
+    result = relevance.qualify_reviewed_create(
+        request_id, positive_requests=positive, hard_negative_requests=negative,
+    )
+    assert result.qualified, (request_id, result.reason_codes)
+    assert (result.positive_hits, result.positive_total) == (2, 2)
+    assert (result.hard_negative_false_positives, result.hard_negative_total) == (0, 2)
+    assert result.publication_authorized is False
+    assert result.activation_authorized is False
+
+
+def test_4189_proposals_are_not_auto_enrolled():
+    metadata = json.loads(Path(auto.MANIFEST).read_text(encoding="utf-8"))
+    assert set(metadata["request_ids"]).isdisjoint(_PR4189_REQUESTS)
+    assert set(metadata["entry_sha256"]).isdisjoint(_PR4189_REQUESTS)
