@@ -145,6 +145,11 @@ def prepare(lane: str, surface: str, scratch: Path, evidence: Path, head: str):
         raise ValueError("Fresh, complete exact-head archive required")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, target)
+    # A duplicate package under scratch/scripts precedes scratch/src on sys.path
+    # when pytest starts from scratch. Remove ONLY the disposable archive copy:
+    # the canonical checkout and tracked source remain unchanged.
+    shutil.rmtree(source)
+    assert not source.exists(), "Scratch import shadow was not removed"
     guard = scratch / "src" / "ckr6_pr4401_mutmut_guard.py"
     guard.write_text(GUARD, encoding="utf-8")
     extras = sorted(p.name for p in scratch.iterdir() if p.name != "src")
@@ -222,7 +227,9 @@ def report(scratch: Path, evidence: Path):
     distinct = set()
     found = set()
     for line in p.stdout.splitlines():
-        key, sep, state = line.partition(": ")
+        # mutmut 3.10 indents result lines. Unstripped names otherwise
+        # produce a false zero-mutant report even after thousands ran.
+        key, sep, state = line.strip().partition(": ")
         if not sep or not any(fnmatchcase(key, pattern) for pattern in targets):
             continue
         if key in distinct:
