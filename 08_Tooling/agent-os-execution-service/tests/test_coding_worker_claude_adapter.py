@@ -102,7 +102,8 @@ def test_build_translates_canonical_request_into_existing_claude_invocation() ->
     prompt = invocation.native_invocation.argv[2]
     assert request.request_id in prompt
     assert '"operation":"implement"' in prompt
-    assert '"authority_fields_must_be_false":true' in prompt
+    assert '"validation_authorized":"boolean, exactly false"' in prompt
+    assert "exactly one bare JSON object" in prompt
     assert invocation.native_invocation.provider_execution_authorized is False
 
 

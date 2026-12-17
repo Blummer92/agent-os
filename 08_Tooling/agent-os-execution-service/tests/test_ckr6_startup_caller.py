@@ -178,8 +178,12 @@ def test_worker_refusal_is_a_named_outcome_not_a_crash():
 
 def test_worker_timeout_kills_and_reaps():
     class SlowProc(FakeProc):
+        def __init__(self):
+            super().__init__()
+            self.calls = 0
         def communicate(self, timeout=None):
-            if timeout is not None:
+            self.calls += 1
+            if self.calls == 1:
                 raise subprocess.TimeoutExpired("worker", timeout)
             self.returncode = -9
             return "", SECRET_STDERR
@@ -303,3 +307,49 @@ def test_verified_delivery_is_carried_into_outcome_and_report():
     assert outcome.report["delivery"]["provider_received"] is True
     assert outcome.report["delivery"]["guidance_identity_sha256"] == "c" * 64
     assert outcome.report["delivery"]["provider_request_id"] == "req_011CPCanaryDryRun01"
+
+
+# --- Scenario QA round 3 regressions (findings M + reason channel) ---
+
+def test_unknown_clean_reason_slug_collapses_to_other_not_admitted():
+    payload = {"admitted": True, "reason": "exfiltrated-secret-slug",
+               "output": SECRET_OUTPUT}
+    proc = FakeProc(out=json.dumps(payload), returncode=0)
+    service, _calls = fake_service(spawn=lambda *a, **k: (proc, None))
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement.")
+    assert outcome.admitted is False
+    assert outcome.reason == "other"
+    assert "exfiltrated" not in json.dumps(outcome.report)
+
+
+def test_grandchild_holding_stdout_timeout_returns_bounded():
+    """Worker spawns a child inheriting stdout; both sleep. The
+    timeout must kill the process group and return, not hang on
+    the pipe the grandchild holds open."""
+    import os
+    import sys
+    import time
+
+    from agent_os_execution_service import ckr6_delivery_canary as canary
+
+    script = ("import subprocess, sys, time; "
+              "subprocess.Popen([sys.executable, '-c', "
+              "'import time; time.sleep(30)']); "
+              "time.sleep(30)")
+
+    def spawn(task_id, argv, *, prompt_binding):
+        proc = canary.plain_worker_spawner(
+            [sys.executable, "-c", script],
+            pass_fds=(), env={"AOS_GATEWAY_FD": "3"})
+        assert os.getpgid(proc.pid) == proc.pid  # own session/group
+        return proc, None
+
+    service, _calls = fake_service(spawn=spawn)
+    started = time.monotonic()
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement.",
+        timeout=0.5)
+    elapsed = time.monotonic() - started
+    assert outcome.reason == "worker-timeout"
+    assert elapsed < 5

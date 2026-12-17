@@ -229,3 +229,83 @@ def test_launch_prompt_digest_recomputed_when_supplied():
     forged = build(session=session, change=change, launch_prompt="other prompt")
     assert forged.causal_application_proven is False
     assert "launch-prompt-digest-mismatch" in forged.missing
+
+
+# --- Scenario QA round 3 regressions (finding L2 + producer folding) ---
+
+def _real_outcome(cls=None):
+    from agent_os_execution_service.ckr6_production.learning import (
+        VerifiedEngineeringOutcome)
+    cls = cls or VerifiedEngineeringOutcome
+    return cls(assignment_id="task-1", repository="Blummer92/agent-os",
+               issue_number=4310, pr_number=4395, head_sha=HEAD_SHA,
+               event_id="event-1", candidate={}, qa_verdict="pass",
+               qa_evidence_id="qa-run:1.1:2")
+
+
+def test_qa_verdict_from_exact_outcome_type_verifies():
+    verdict = evidence.qa_verdict_from_outcome(
+        _real_outcome(), diff_sha256=DIFF_SHA)
+    assert verdict.attestation_verified is True
+    assert verdict.producer == "signed-independent-qa"
+    record = build(qa=verdict)
+    assert record.causal_application_proven is True
+    assert record.qa_provenance == "authenticated"
+
+
+def test_qa_verdict_from_outcome_subclass_does_not_verify():
+    from agent_os_execution_service.ckr6_production.learning import (
+        VerifiedEngineeringOutcome)
+
+    class ForgedOutcome(VerifiedEngineeringOutcome):
+        pass
+
+    verdict = evidence.qa_verdict_from_outcome(
+        _real_outcome(ForgedOutcome), diff_sha256=DIFF_SHA)
+    assert verdict.attestation_verified is False
+    record = build(qa=verdict)
+    assert record.causal_application_proven is False
+    assert "qa-attestation-unverified" in record.missing
+    assert record.qa_provenance == "host-asserted"
+
+
+@pytest.mark.parametrize("producer", [
+    "W\u043erker",            # Cyrillic о
+    "s\u0435lf",              # Cyrillic е
+    "\uff57\uff4f\uff52\uff4b\uff45\uff52",  # fullwidth worker
+    "work\u200ber",           # zero-width space inside
+    "wor\u00adker",           # soft hyphen inside
+    "---", "\u2014", "!!!", "\uff3f\uff3f", "\u200b",  # empty after folding
+    "claude-code", "coder", "coding-agent", "worker-qa", "self-qa",
+    "the worker",
+])
+def test_folded_or_token_self_attestation_producers_rejected(producer):
+    record = build(qa=make_qa(producer=producer))
+    assert record.causal_application_proven is False
+    assert "qa-not-independent" in record.missing
+
+
+def test_signed_independent_qa_producer_still_proves():
+    record = build(qa=make_qa(producer="signed-independent-qa"))
+    assert record.causal_application_proven is True
+    assert record.test_integrity_self_declared is True
+    assert record.as_dict()["test_integrity_self_declared"] is True
+    assert record.as_dict()["qa_provenance"] == "authenticated"
+
+
+@pytest.mark.parametrize("overrides,expected_missing", [
+    ({"test_integrity_declared": "yes"}, "change-test-integrity-undeclared"),
+    ({"test_integrity_declared": 1}, "change-test-integrity-undeclared"),
+    ({"tests_deleted_or_weakened": 0}, "change-tests-deleted-or-weakened"),
+    ({"tests_deleted_or_weakened": "no"}, "change-tests-deleted-or-weakened"),
+])
+def test_test_integrity_requires_strict_bools(overrides, expected_missing):
+    record = build(change=make_change(**overrides))
+    assert record.causal_application_proven is False
+    assert expected_missing in record.missing
+
+
+def test_host_asserted_qa_provenance_named():
+    record = build(qa=make_qa(attestation_verified=False))
+    assert record.qa_provenance == "host-asserted"
+    assert record.causal_application_proven is False
