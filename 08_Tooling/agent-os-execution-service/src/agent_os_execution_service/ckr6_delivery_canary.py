@@ -42,7 +42,6 @@ from .ckr6_production.config import ConfigError, Ckr6Mode, ModeSwitch, load_conf
 from .ckr6_production.factory import build_production_ckr6_service
 from .ckr6_production.host import TaskNotStarted, TrustedTaskMetadata, WorkerRefused
 from .ckr6_worker_process import (
-    WORKER_REASONS,
     bounded_reason as _bounded_reason,
     kill_and_reap as _kill_and_reap,
     stderr_evidence as _stderr_evidence,
@@ -187,12 +186,14 @@ def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, 
     if type(parsed) is dict:
         # Allowlist only: arbitrary worker stdout fields (e.g. model text
         # under a custom key) must never enter the text-free report.
+        raw_reason = parsed.get("reason")
+        reason = _bounded_reason(raw_reason)
         report["worker"] = {
             "returncode": proc.returncode,
-            # An unknown reason vocabulary cannot declare admission.
+            # An invalid or unknown reason is sanitized, never admitted.
             "admitted": (parsed.get("admitted") is True
-                         and parsed.get("reason") in WORKER_REASONS),
-            "reason": _bounded_reason(parsed.get("reason")),
+                         and raw_reason == reason),
+            "reason": reason,
         }
     else:
         report["worker"] = {"returncode": proc.returncode, "reason": "worker-output-not-object"}
