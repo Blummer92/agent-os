@@ -14,12 +14,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 import textwrap
 
 from .admission import (
-    COMMAND_PREFIX, OWNER_ID, PR_LESSON_REQUEST, REPOSITORY, REPOSITORY_ID, WriteBlocked, _get,
+    COMMAND_PREFIX, PR_LESSON_REQUEST, REPOSITORY, REPOSITORY_ID, WriteBlocked, _get, is_owner,
 )
-from .catalog import SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
+from .catalog import SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, entry_values, validate_entry
 
 MARKER = "<!-- agent-os-lesson-proposal:v1 -->"
 MAX_COMMENT_PAGES = 10
@@ -63,9 +64,7 @@ def _build(pr, head, evidence, properties) -> Proposal:
         raise WriteBlocked("lesson-evidence-invalid")
     if type(properties) is not dict:
         raise WriteBlocked("lesson-proposal-invalid")
-    values = {name: tuple(value) if type(value) is list and (
-                  name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select") else value
-              for name, value in properties.items()}
+    values = entry_values(properties)
     try:
         validate_entry({"target_lesson_id": None, "properties": values})
     except (ValueError, TypeError):
@@ -116,7 +115,8 @@ def read_proposal(body: object) -> Proposal | None:
     try:
         raw = json.loads(match.group(1))
         proposal = _build(raw["pr"], raw["head_sha"], raw["evidence"], raw["properties"])
-    except (AttributeError, KeyError, TypeError, ValueError):
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+        # Anyone can comment, so a malformed record is skipped, never fatal.
         return None
     # Property order is presentation only; the record itself is sorted.
     return proposal if render(_sorted(proposal)) == body else None
@@ -155,15 +155,15 @@ def _latest_decision(comments: list, proposal: Proposal) -> tuple[str, str] | No
     """The owner's newest decision on this text. An edited comment never approves."""
     latest = None
     for comment in sorted(comments, key=lambda row: row["id"]):
-        user = comment["user"] or {}
-        if (user.get("id"), user.get("login"), user.get("type")) != (OWNER_ID, "Blummer92", "User"):
+        # GitHub sends no user once an account is deleted.
+        if not is_owner(comment["user"] or {}):
             continue
         match = _DECISION.fullmatch((comment["body"] or "").replace("\r\n", "\n").strip())
         if match is None or match.group(3) != proposal.digest:
             continue
         verb, head, rest = match.group(1), match.group(2), match.group(4) or ""
         valid = comment["created_at"] == comment["updated_at"] and head == proposal.head
-        if verb == "approve" and (not valid or rest):
+        if verb == "approve" and not valid:
             verb = "invalid"
         latest = (verb, rest)
     return latest
@@ -239,7 +239,7 @@ def revise(pr: int, digest: str) -> str:
     changes = {}
     for line in decision[1].strip().splitlines():
         name, separator, text = line.partition(":")
-        if (not separator or name in changes or name == "Source Link"
+        if (not separator or name in changes
                 or WRITABLE_TYPES.get(name) not in ("title", "rich_text", "select")
                 or name == SUPPORTING_SOURCE_LINKS):
             raise WriteBlocked("lesson-edit-invalid")
@@ -256,10 +256,12 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--finding", type=Path, help="JSON with head_sha, candidate, metadata and evidence")
     source.add_argument("--revise", metavar="DIGEST", help="apply the owner's edit to this proposal")
     args = parser.parse_args(argv)
+    for name in ("agent-os-execution-service", "agent-memory-context-manager"):
+        sys.path.append(str(Path(__file__).resolve().parents[2] / "08_Tooling" / name / "src"))
     try:
         body = (draft(args.pr, json.loads(args.finding.read_text(encoding="utf-8")))
                 if args.finding else revise(args.pr, args.revise))
-    except (WriteBlocked, ValueError) as exc:
+    except (ValueError, OSError) as exc:
         parser.exit(1, f"No proposal: {exc}\n")
     if body is None:
         parser.exit(0, "No lesson: nothing reusable in this finding.\n")

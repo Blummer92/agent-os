@@ -12,6 +12,8 @@ from .catalog import LESSON_ID, REQUEST_ID, lesson_for, target_for
 
 DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
 MAX_RESPONSE_BYTES = 512 * 1024
+# Every create reads the whole database first and refuses if it cannot.
+FULL_SCAN = {"page_size": 100, "max_pages": 2, "max_results": 200}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -88,7 +90,7 @@ class LiveLessonsClient(LessonsReadback):
         if target_for(self.request_id) is not None:
             raise WriteBlocked("create-only-duplicate-scan")
         return self._read("query_data_source", data_source_id=self.source_id,
-                          page_size=100, max_pages=2, max_results=200)
+                          **FULL_SCAN)
 
     def find_lesson(self, number: int) -> Mapping:
         # Only the reviewed target of this request's update entry is queryable.
@@ -202,7 +204,7 @@ class ProtectedNovelLessonsClient(LiveLessonsClient):
 
     def find_create_candidates(self) -> Mapping:
         return self._read("query_data_source", data_source_id=self.source_id,
-                          page_size=100, max_pages=2, max_results=200)
+                          **FULL_SCAN)
 
     def reserve_create(self, request_id: str) -> None:
         if request_id != self.request_id:

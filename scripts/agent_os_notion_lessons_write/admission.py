@@ -1,6 +1,7 @@
 """Credential-free admission of one explicit owner request, not a scheduler."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 import re
@@ -32,6 +33,11 @@ def notion_id(value: object) -> str:
         raise WriteBlocked("invalid-notion-identity") from None
 
 
+def is_owner(user: Mapping) -> bool:
+    """The one GitHub identity whose comment can request or approve a write."""
+    return (user.get("id"), user.get("login"), user.get("type")) == (OWNER_ID, "Blummer92", "User")
+
+
 @dataclass(frozen=True)
 class AdmittedRequest:
     comment_id: int
@@ -61,8 +67,7 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
             or issue["number"] < 1 or "pull_request" in issue):
         raise WriteBlocked("ordinary-issue-request-required")
     comment = event.get("comment", {})
-    user = comment.get("user", {})
-    if (user.get("id"), user.get("login"), user.get("type")) != (OWNER_ID, "Blummer92", "User"):
+    if not is_owner(comment.get("user", {})):
         raise WriteBlocked("explicit-owner-request-required")
     if type(comment.get("id")) is not int or comment["id"] < 1:
         raise WriteBlocked("comment-identity-required")

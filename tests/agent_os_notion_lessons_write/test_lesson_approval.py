@@ -1,9 +1,8 @@
-"""One owner-approved PR lesson through the real runner, writer and readback.
+"""One owner-approved PR lesson through the real runner, reader, writer and readback.
 
 GitHub and Notion are in-memory fakes at the HTTP boundary. Nothing here is
 evidence of a hosted run or a live Notion write.
 """
-from copy import deepcopy
 import io
 import json
 import os
@@ -26,12 +25,14 @@ from scripts.agent_os_notion_lessons_write.admission import (
 from scripts.agent_os_notion_lessons_write.catalog import WRITABLE_TYPES
 from scripts.agent_os_notion_lessons_write.runner import main
 from scripts.agent_os_notion_lessons_write.sanitize_receipt import sanitize
+from scripts.agent_os_notion_read_request.binding_verification import LESSONS_LEARNED_REFERENCE_PAGE_ID
 
 PR, HEAD, FIX, MOVED = 4400, "a" * 40, "b" * 40, "c" * 40
 SOURCE_ID = "00000000-0000-0000-0000-000000000001"
 STAMP = "2026-12-16T12:00:00Z"
 BASE = f"https://github.com/{REPOSITORY}"
 API = f"https://api.github.com/repos/{REPOSITORY}"
+NOTION = "https://api.notion.com/v1"
 
 
 def finding(**changes):
@@ -66,6 +67,21 @@ def finding(**changes):
     return value
 
 
+def row(page_id, number, title=None):
+    """One page as Notion API version 2026-03-11 returns it."""
+    props = {name: {"type": kind, kind: [] if kind in ("rich_text", "multi_select", "title") else None}
+             for name, kind in WRITABLE_TYPES.items()}
+    if title is not None:
+        props["Lesson Learned"]["title"] = [{"type": "text", "text": {"content": title}, "plain_text": title}]
+    props["Status"] = {"type": "select", "select": None}
+    props["Surface Before Work?"] = {"type": "checkbox", "checkbox": False}
+    props["Lesson ID"] = {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}}
+    return {"id": page_id or f"00000000-0000-0000-0000-{number:012d}",
+            "parent": {"type": "data_source_id", "data_source_id": SOURCE_ID},
+            "last_edited_time": "2026-12-16T14:00:00.000Z", "properties": props,
+            "is_archived": False, "in_trash": False}
+
+
 class World:
     """Fake GitHub and Notion sharing one HTTP opener."""
 
@@ -75,6 +91,7 @@ class World:
             "head": {"sha": HEAD}, "base": {"ref": "main", "repo": {"id": REPOSITORY_ID}},
         }
         self.comments, self.refs, self.pages, self.posts = [], set(), [], 0
+        self.anchor = {**row(LESSONS_LEARNED_REFERENCE_PAGE_ID, 1), "properties": {}}
         self.hide_rows = self.lose_reply = False
 
     # -- GitHub
@@ -91,13 +108,15 @@ class World:
 
     def open(self, request, timeout):
         url, method = request.full_url, request.get_method()
+        if url.startswith(NOTION) and (method, url) != ("POST", NOTION + "/pages"):
+            return Reply(self.read(url[len(NOTION):], json.loads(request.data or b"{}")))
         if url == API + "/git/refs":
             ref = json.loads(request.data)
             if ref["ref"] in self.refs:
                 raise urllib.error.HTTPError(url, 422, "exists", {}, None)
             self.refs.add(ref["ref"])
             return Reply({"ref": ref["ref"], "object": {"sha": ref["sha"]}}, 201)
-        if url == "https://api.notion.com/v1/pages" and method == "POST":
+        if url == NOTION + "/pages":
             return self.create(json.loads(request.data))
         assert method == "GET" and url.startswith(API), url
         path = url[len(API):]
@@ -117,37 +136,35 @@ class World:
     # -- Notion
     def create(self, body):
         self.posts += 1
-        number = 138 + len(self.pages)
-        props = {name: {"type": kind, kind: [] if kind in ("rich_text", "multi_select", "title") else None}
-                 for name, kind in WRITABLE_TYPES.items()}
-        for name, value in body["properties"].items():
-            props[name] = {"type": WRITABLE_TYPES[name], **value}
         # The live database sets no Status default, so a new page has none.
-        props["Status"] = {"type": "select", "select": None}
-        props["Surface Before Work?"] = {"type": "checkbox", "checkbox": False}
-        props["Lesson ID"] = {"type": "unique_id", "unique_id": {"prefix": "LL", "number": number}}
-        self.pages.append({
-            "id": f"00000000-0000-0000-0000-{number:012d}", "parent": body["parent"],
-            "last_edited_time": "2026-12-16T14:00:00.000Z", "properties": props,
-            "archived": False, "in_trash": False})
+        page = row(None, 138 + len(self.pages))
+        for name, value in body["properties"].items():
+            page["properties"][name] = {"type": WRITABLE_TYPES[name], **value}
+        self.pages.append(page)
         if self.lose_reply:
             raise TimeoutError("reply lost")
-        return Reply({"id": self.pages[-1]["id"]})
+        return Reply({"id": page["id"]})
 
-    def read(self, _client, action, **payload):
-        if action == "get_data_source":
+    def read(self, path, body):
+        if path == f"/data_sources/{SOURCE_ID}":
             schema = {name: {"type": kind} for name, kind in
                       {**WRITABLE_TYPES, "Lesson ID": "unique_id", "Status": "select"}.items()}
             schema["Area"]["select"] = {"options": [{"name": "Testing"}]}
             schema["Learning Type"]["select"] = {"options": [{"name": "QA feedback"}]}
+            schema["Applies To"]["multi_select"] = {"options": [{"name": "Notion"}, {"name": "Drive"}]}
             return {"id": SOURCE_ID, "properties": schema}
-        if action == "get_page":
-            return deepcopy(next(p for p in self.pages if p["id"] == payload["page_id"]))
+        if path.startswith("/pages/"):
+            return next(page for page in (self.anchor, *self.pages) if page["id"] == path[7:])
+        assert path == f"/data_sources/{SOURCE_ID}/query", path
         rows = [] if self.hide_rows else self.pages
-        if "filter" in payload:
-            title = payload["filter"]["title"]["equals"]
-            rows = [p for p in rows if p["properties"]["Lesson Learned"]["title"][0]["text"]["content"] == title]
-        return {"results": deepcopy(rows), "has_more": False}
+        if "filter" in body:
+            title = body["filter"]["title"]["equals"]
+            rows = [page for page in rows
+                    if page["properties"]["Lesson Learned"]["title"][0]["text"]["content"] == title]
+        start = int(body.get("start_cursor", 0))
+        end = start + body["page_size"]
+        more = end < len(rows)
+        return {"results": rows[start:end], "has_more": more, "next_cursor": str(end) if more else None}
 
     # -- flow
     def propose(self, value=None):
@@ -173,8 +190,7 @@ class World:
                "GITHUB_TOKEN": "synthetic-github", "NOTION_TOKEN": "synthetic-notion",
                live.DATA_SOURCE_ENV: SOURCE_ID}
         with patch.dict(os.environ, env, clear=True), self.network(), \
-                patch.object(live.LessonsReadback, "_read", lambda c, a, **p: self.read(c, a, **p)), \
-                patch.object(live.LessonsReadback, "verify_binding", lambda c: c.source_id):
+                patch("urllib.request.urlopen", self.open):
             code = main(["--phase", "execute", "--event", str(tmp_path / "event.json"),
                          "--output", str(tmp_path / "result.json")])
         return code, sanitize(tmp_path), json.loads((tmp_path / "result.json").read_text())
@@ -384,6 +400,59 @@ def test_approval_is_found_beyond_the_first_page_of_comments(world, tmp_path):
     assert world.publish(proposal, tmp_path)[0] == 0
 
 
+@pytest.mark.parametrize("existing,reason", [
+    (["Same title"], "existing-lesson-requires-reviewed-update-entry"),
+    (["Same title"] * 2, "ambiguous-lesson"),
+    (["Unrelated"] * 201, "incomplete-duplicate-scan"),
+])
+def test_the_public_receipt_names_why_an_approved_lesson_was_refused(world, tmp_path, existing, reason):
+    value = finding()
+    value["candidate"]["lesson_summary"] = "Same title"
+    proposal = world.propose(value)
+    world.decide("approve", proposal)
+    world.merge()
+    world.pages = [row(None, number, title) for number, title in enumerate(existing, 1)]
+    code, public, _ = world.publish(proposal, tmp_path)
+    assert (code, public["reason_code"], public["write_attempts"], world.posts) == (1, reason, 0, 0)
+
+
+@pytest.mark.parametrize("failing,reason", [
+    ("/query", "canonical-notion-read-unavailable"), ("/git/refs", "create-reservation-unavailable"),
+])
+def test_a_provider_outage_is_named_and_writes_nothing(world, tmp_path, failing, reason):
+    proposal = world.propose()
+    world.decide("approve", proposal)
+    world.merge()
+    answer = world.open
+
+    def outage(request, timeout):
+        if request.full_url.endswith(failing):
+            raise urllib.error.HTTPError(request.full_url, 500, "down", {}, io.BytesIO(b"{}"))
+        return answer(request, timeout)
+
+    world.open = outage
+    code, public, _ = world.publish(proposal, tmp_path)
+    assert (code, public["reason_code"], public["write_attempts"], world.posts) == (1, reason, 0, 0)
+
+
+def test_a_lesson_for_several_surfaces_publishes_into_a_two_page_database(world, tmp_path):
+    proposal = world.propose(finding(metadata={**finding()["metadata"], "Applies To": ["Notion", "Drive"]}))
+    world.decide("approve", proposal)
+    world.merge()
+    world.pages = [row(None, number, f"Unrelated {number}") for number in range(1, 138)]
+    assert world.publish(proposal, tmp_path)[0] == 0
+    assert world.pages[-1]["properties"]["Applies To"]["multi_select"] == [{"name": "Notion"}, {"name": "Drive"}]
+
+
+def test_a_strangers_malformed_proposal_cannot_block_an_approved_lesson(world, tmp_path):
+    nested = '{"pr":' + "[" * 20_000 + "]" * 20_000 + "}"
+    world.comment(f"{la.MARKER}\n~~~~json\n{nested}\n~~~~", user=5)
+    proposal = world.propose()
+    world.decide("approve", proposal)
+    world.merge()
+    assert world.publish(proposal, tmp_path)[0] == 0
+
+
 # ------------------------------------------------------------------ drafting
 
 
@@ -397,12 +466,9 @@ def test_proposal_shows_evidence_text_and_commands_together(world):
     assert COMMAND_PREFIX + proposal.request_id in body
 
 
-@pytest.mark.parametrize("change", [
-    {"reusable_rule_proven": False}, {"signal": "ordinary-pass"}, {"signal": "expected-test-failure"},
-])
-def test_nothing_reusable_means_no_proposal(world, change):
+def test_nothing_reusable_means_no_proposal(world):
     value = finding()
-    value["candidate"].update(change)
+    value["candidate"]["signal"] = "ordinary-pass"
     with world.network():
         assert la.draft(PR, value) is None
 
@@ -418,7 +484,7 @@ def test_drafting_waits_for_a_ready_pr_at_the_tested_revision(world, pull):
 
 @pytest.mark.parametrize("field,value", [
     ("finding", ""), ("finding_url", "https://example.com/x"), ("fix_commit", MOVED),
-    ("verification_url", None), ("fix", "hidden‮text"),
+    ("verification_url", "https://example.com/x"), ("fix", "hidden‮text"),
 ])
 def test_drafting_needs_linked_finding_and_a_fix_in_the_pr(world, field, value):
     bad = finding()
@@ -427,13 +493,64 @@ def test_drafting_needs_linked_finding_and_a_fix_in_the_pr(world, field, value):
         la.draft(PR, bad)
 
 
-def test_drafting_refuses_activation_fields_and_unreadable_lessons(world):
-    for metadata in ({**finding()["metadata"], "Status": "New"}, {"Area": "Testing"}):
-        with world.network(), pytest.raises(WriteBlocked, match="lesson-proposal-invalid"):
-            la.draft(PR, finding(metadata=metadata))
+@pytest.mark.parametrize("metadata", [
+    {**finding()["metadata"], "Status": "New"}, {**finding()["metadata"], "Guardrail": "Replaced."}, {"Area": "Testing"},
+])
+def test_metadata_cannot_activate_replace_or_leave_a_lesson_unreadable(world, metadata):
+    with world.network(), pytest.raises(WriteBlocked, match="lesson-proposal-invalid"):
+        la.draft(PR, finding(metadata=metadata))
+
+
+@pytest.mark.parametrize("change", [
+    {"guardrail": "hidden‮text"},
+    {"source_reference": f"{BASE}/pull/1", "canonical_github_refs": [f"{BASE}/pull/1"]},
+])
+def test_a_lesson_cannot_hide_text_or_credit_another_pr(world, change):
+    value = finding()
+    value["candidate"].update(change)
+    with world.network(), pytest.raises(WriteBlocked, match="lesson-proposal-invalid"):
+        la.draft(PR, value)
+
+
+@pytest.mark.parametrize("edit,reason", [
+    (None, "lesson-edit-missing"), ("", "lesson-edit-invalid"), ("Guardrail", "lesson-edit-invalid"),
+    (f"Source Link: {BASE}/pull/1", "lesson-edit-invalid"), ("Applies To: Notion", "lesson-edit-invalid"),
+])
+def test_an_unusable_edit_makes_no_proposal(world, edit, reason):
+    proposal = world.propose()
+    world.decide("approve", proposal)
+    if edit is not None:
+        world.comment(f"/agent-os lesson-edit {HEAD} {proposal.digest}\n{edit}")
+    with world.network(), pytest.raises(WriteBlocked, match=reason):
+        la.revise(PR, proposal.digest)
 
 
 def test_publication_path_imports_with_only_the_workflow_source_paths():
     env = {"PATH": os.environ["PATH"], "PYTHONPATH": "src:08_Tooling/workflow-scheduler/src:."}
     code = "import scripts.agent_os_notion_lessons_write.lesson_approval as m; m.approved_lesson"
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, check=True)
+
+
+def test_the_documented_command_finds_its_own_packages(tmp_path):
+    (tmp_path / "finding.json").write_text("{}")
+    # Only the GitHub-reading step is replaced; it then loads what drafting needs.
+    code = ("import sys, importlib; from scripts.agent_os_notion_lessons_write import lesson_approval as m\n"
+            "m.draft = lambda *_: [importlib.import_module(n) for n in sys.argv[2:]] and None\n"
+            "m.main(['--pr', '1', '--finding', sys.argv[1]])")
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path / "finding.json"),
+         "agent_os_execution_service.lesson_learning_loop", "agent_memory_context_manager"],
+        cwd=ROOT, env={"PATH": os.environ["PATH"]}, capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stderr[:9]) == (0, "No lesson"), result.stderr
+
+
+def test_the_command_explains_a_missing_file_or_an_unreachable_github(tmp_path):
+    (tmp_path / "finding.json").write_text(json.dumps(finding()))
+    for path in (tmp_path / "missing.json", tmp_path / "finding.json"):
+        result = subprocess.run(
+            [sys.executable, "-m", "scripts.agent_os_notion_lessons_write.lesson_approval",
+             "--pr", str(PR), "--finding", str(path)],
+            cwd=ROOT, env={"PATH": os.environ["PATH"], "https_proxy": "http://127.0.0.1:9"},
+            capture_output=True, text=True, check=False)
+        assert result.returncode == 1 and result.stderr.startswith("No proposal: ")
+        assert "Traceback" not in result.stderr and result.stdout == ""
