@@ -319,3 +319,105 @@ def test_registered_pr_reconcile_refuses_non_positive_or_non_int_number(world, m
     # The smallest valid number passes the guard and reaches the reconciler.
     assert world.host.reconcile_registered_pr(1) == "reached"
     assert calls == [1]
+
+
+def _intake_host(monkeypatch, listing):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    monkeypatch.setattr(protected, '_load_protected_host',
+                        lambda: SimpleNamespace(list_autonomous_intake_proposals=listing))
+
+
+def _intake_refusal(service, env=None):
+    with pytest.raises(cli.ConfigError) as refused:
+        cli._reconcile_owner_intake(service, env or {"AGENT_OS_CKR6_INTAKE": "enabled"})
+    return refused.value.args
+
+
+def test_reconcile_intake_mode_is_off_when_empty_and_exact_when_unknown(world, monkeypatch):
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: pytest.fail('must not load'))
+    assert cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": ""}) == ()
+    assert cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "disabled"}) == ()
+    for mode in ("on", "Enabled", "true"):
+        assert _intake_refusal(world.host, {"AGENT_OS_CKR6_INTAKE": mode}) == (
+            "ckr6-intake-mode-invalid",)
+
+
+def test_reconcile_intake_host_failures_have_fixed_reasons(world, monkeypatch):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+
+    def broken_install():
+        raise OSError("secret host detail")
+
+    monkeypatch.setattr(protected, '_load_protected_host', broken_install)
+    assert _intake_refusal(world.host) == ("ckr6-intake-installation-unavailable",)
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace())
+    assert _intake_refusal(world.host) == ("ckr6-intake-listing-not-installed",)
+
+    def broken_listing():
+        raise RuntimeError("secret listing detail")
+
+    _intake_host(monkeypatch, broken_listing)
+    assert _intake_refusal(world.host) == ("ckr6-intake-listing-unavailable",)
+    assert world.gh.dispatches == [] and world.store.active_targets() == ()
+
+
+def test_reconcile_intake_inventory_must_be_a_bounded_tuple_or_list(world, monkeypatch):
+    approval = world.proposal()
+    seen = []
+    monkeypatch.setattr(world.host, "reconcile_owner_intake",
+                        lambda proposal: seen.append(proposal) or "stub")
+    for inventory in (set(), frozenset(), {}, iter(()), [approval] * 101, (approval,) * 101):
+        _intake_host(monkeypatch, lambda inventory=inventory: inventory)
+        assert _intake_refusal(world.host) == ("ckr6-intake-inventory-invalid",)
+    assert seen == []
+    # Exactly 100 entries is within the bound; identical repeats collapse to one.
+    _intake_host(monkeypatch, lambda: [approval] * 100)
+    assert cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"}) == ({
+        "pr_number": PR, "state": "stub",
+        "execution_authorized": False, "merge_authorized": False,
+    },)
+    assert seen == [approval]
+
+
+def test_reconcile_intake_refusal_reasons_are_exact(world, monkeypatch):
+    a = world.proposal()
+    _intake_host(monkeypatch, lambda: [dict(task_id='fake')])
+    assert _intake_refusal(world.host) == ("ckr6-intake-proposal-invalid",)
+    _intake_host(monkeypatch, lambda: (a, world.proposal(allowed_paths=("src/a.py",))))
+    assert _intake_refusal(world.host) == ("ckr6-intake-proposal-conflict",)
+    # Two pull requests may not share one task identity.
+    _intake_host(monkeypatch, lambda: (a, world.proposal(pr_number=PR + 1)))
+    assert _intake_refusal(world.host) == ("ckr6-intake-task-conflict",)
+    assert world.gh.dispatches == [] and world.store.active_targets() == ()
+
+
+def test_reconcile_intake_results_never_authorize_execution_or_merge(world, monkeypatch):
+    a = world.proposal()
+    b = world.proposal(pr_number=PR + 1, task_id="task-4254-other")
+    monkeypatch.setattr(world.host, "reconcile_owner_intake",
+                        lambda proposal: f"stub-{proposal.pr_number}")
+    _intake_host(monkeypatch, lambda: (b, a, a))
+    assert cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"}) == (
+        {"pr_number": PR, "state": f"stub-{PR}",
+         "execution_authorized": False, "merge_authorized": False},
+        {"pr_number": PR + 1, "state": f"stub-{PR + 1}",
+         "execution_authorized": False, "merge_authorized": False},
+    )
+
+
+def test_service_owner_intake_refusals_are_exact(world):
+    from agent_os_execution_service.ckr6_production.task_approval import TaskApprovalBlocked
+    approval = world.proposal()
+    raw = {f: getattr(approval, f) for f in approval.__slots__}
+    with pytest.raises(TaskApprovalBlocked) as refused:
+        world.host.reconcile_owner_intake(raw)
+    assert refused.value.args == ("ckr6-task-approval-invalid",)
+    world.authorize(approval)
+    assert world.host.reconcile_owner_intake(approval) == "registered"
+    with pytest.raises(TaskApprovalBlocked) as refused:
+        world.host.reconcile_owner_intake(world.proposal(allowed_paths=("src/a.py",)))
+    assert refused.value.args == ("ckr6-autonomy-intake-conflict",)
+    assert world.host.reconcile_owner_intake(approval) == "already-registered"
