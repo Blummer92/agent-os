@@ -1,0 +1,177 @@
+# PR-local, advisory, exact-head mutation QA; no provider call, deployment, or publication.
+name: CKR6 4374 positive and negative mutmut
+on:
+  pull_request:
+    types: [synchronize, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr6-4374-mutation-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    if: ${{ github.event.pull_request.number == 4374 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4374 ${{ matrix.lane }} mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      LANE: ${{ matrix.lane }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+
+    steps:
+      - name: Checkout exact PR head without persisted Git credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Verify head and install existing canonical mutation harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          mutmut --version
+      - name: Prepare independent positive or negative scoped campaign
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr6-4374-$LANE"
+          evidence="$RUNNER_TEMP/ckr6-4374-$LANE-evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          mkdir -p "$scratch" "$evidence"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.quality_ci import mutmut_campaign as qa
+
+          svc = qa.SERVICE + "/tests/"
+          pkg = qa.PACKAGE + "."
+          # Reuse the canonical mutmut runner, import guard, baseline
+          # comparison, results classifier and survivor-diff exporter.
+          # Both lanes have disjoint function targets and actual PR4374 tests.
+          qa.CAMPAIGNS["ckr6-pr4374"] = {
+              "positive": {
+                  "targets": {
+                      pkg + "ckr6_production.debugging": [
+                          "invocation_for_failure", "verify_debugging_failure"],
+                      pkg + "ckr6_scheduler_dispatch": ["bind_ci_repair_runner"],
+                      pkg + "ckr6_production.autonomous_service": [
+                          "bind_ci_debugging_callback"],
+                      pkg + "ckr6_scoped_publisher": [
+                          "published_output_matches"],
+                  },
+                  "tests": [
+                      svc + "test_ckr6_debugging_reentry.py",
+                      svc + "test_ckr6_scheduler_dispatch.py",
+                      svc + "test_ckr6_production_connection.py",
+                      svc + "test_ckr6_repair_publication.py",
+                  ],
+                  "intent": "valid verified CI failure yields bound Claude repair and independently verified settled publication evidence",
+              },
+              "negative": {
+                  "targets": {
+                      pkg + "ckr6_production.ci_failure_source": [
+                          "TrustedCIFailureSource._observe",
+                          "TrustedCIFailureSource.bind_publisher_reader"],
+                      pkg + "ckr6_production.debugging": [
+                          "VerifiedDebuggingFailure.validate"],
+                      pkg + "ckr6_scoped_publisher": [
+                          "publish_verified_repair_result"],
+                  },
+                  "tests": [
+                      svc + "test_ckr6_ci_failure_source.py",
+                      svc + "test_ckr6_debugging_reentry.py",
+                      svc + "test_ckr6_production_connection.py",
+                      svc + "test_ckr6_repair_publication.py",
+                  ],
+                  "intent": "stale, unapproved, wrong-run and unverified repair publication must fail closed",
+              },
+          }
+          qa.prepare(os.environ["LANE"], Path(os.environ["SCRATCH"]),
+                     Path(os.environ["EVIDENCE"]), campaign="ckr6-pr4374")
+          PY
+      - name: Verify canonical and disposable isolation baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          python -m pytest -q -rs "${tests[@]}" \
+            --junitxml="$EVIDENCE/canonical.xml" > "$EVIDENCE/canonical.log" 2>&1 || {
+              cat "$EVIDENCE/canonical.log"; exit 1;
+            }
+          (
+            cd "$SCRATCH"
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python -m pytest -q -rs "${tests[@]}" \
+              --junitxml="$EVIDENCE/isolated.xml" > "$EVIDENCE/isolated.log" 2>&1
+          ) || {
+            cat "$EVIDENCE/isolated.log"; exit 1;
+          }
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$EVIDENCE"
+      - name: Run actual scoped mutmut mutations against isolated PR tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=20s 43m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo "Mutation execution failed or timed out; do not assert pass."
+              tail -n 60 "$EVIDENCE/mutation.log"
+              exit 1
+            }
+      - name: Publish exact-head mutation counts and survivor diffs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants" || {
+            echo "No instrumented mutation run; results cannot be asserted."
+            exit 1
+          }
+          cd "$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report --evidence "$EVIDENCE"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          summary = json.loads((Path(os.environ["EVIDENCE"]) / "summary.json").read_text())
+          print("PR4374_MUTATION_EVIDENCE", json.dumps({
+              "head": summary["head"], "lane": summary["lane"],
+              "states": summary["states"], "target_results": summary["reported_target_results"]
+          }, sort_keys=True))
+          if summary["states"].get("survived", 0):
+              raise SystemExit("Mutation survivors require independent triage; not a QA pass")
+          PY
+      - name: Preserve evidence even when a lane fails
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ckr6-pr4374-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4374-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14
