@@ -1111,3 +1111,126 @@ def test_repair_publish_command_refuses_untrusted_current_attempt_reader(monkeyp
     service._transport = object()
     with pytest.raises(cli.ConfigError, match="agent_os_ckr6_repair_publish-reader-unavailable"):
         cli._publish_result({"AGENT_OS_CKR6_PUBLISH_TOKEN": "separate-token"}, service)
+
+
+@pytest.mark.parametrize("case", [
+    "valid", "empty_files", "wrong_commit_sha", "wrong_parent",
+    "wrong_compare_status", "multiple_commits", "missing_change",
+    "removed_change", "extra_change", "wrong_blob", "wrong_mode",
+    "truncated_tree", "missing_tree_entry",
+])
+def test_published_output_matches_rechecks_exact_git_objects(case, monkeypatch):
+    """Direct oracle for the existing GitObjects fixture, not a second Git fake.
+
+    A passing worker receipt is not enough: read back the exact Git delta,
+    including its parent, paths, blob identities and file modes.
+    """
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_scoped_publisher import published_output_matches
+    from scripts.agent_os_github_git_objects.models import GitTreeEntry
+
+    git = GitObjects(SimpleNamespace(head=B))
+    git.parent = A
+    expected = GitTreeEntry(path="src/b.py", mode="100644", type="blob", sha="d" * 40)
+    git.entries = (expected,)
+    files = {expected.path: (expected.mode, expected.sha)}
+    if case == "empty_files":
+        files = {}
+    elif case == "wrong_commit_sha":
+        original = git.get_commit
+        monkeypatch.setattr(git, "get_commit", lambda *a, **k: replace(
+            original(*a, **k), sha="f" * 40))
+    elif case == "wrong_parent":
+        git.parent = BASE
+    elif case in {"wrong_compare_status", "multiple_commits",
+                  "missing_change", "removed_change"}:
+        original = git.compare
+        def compared(*a, **k):
+            result = original(*a, **k)
+            if case == "wrong_compare_status":
+                return replace(result, status="behind")
+            if case == "multiple_commits":
+                return replace(result, total_commits=2)
+            if case == "missing_change":
+                return replace(result, changed_files=())
+            return replace(result, changed_files=(
+                replace(result.changed_files[0], status="removed"),))
+        monkeypatch.setattr(git, "compare", compared)
+    elif case == "extra_change":
+        git.entries = (expected, GitTreeEntry(
+            path="src/extra.py", mode="100644", type="blob", sha="e" * 40))
+    elif case == "wrong_blob":
+        git.entries = (replace(expected, sha="e" * 40),)
+    elif case == "wrong_mode":
+        git.entries = (replace(expected, mode="100755"),)
+    elif case in {"truncated_tree", "missing_tree_entry"}:
+        original = git.get_tree
+        def tree(*a, **k):
+            result = original(*a, **k)
+            if case == "truncated_tree":
+                return replace(result, truncated=True)
+            return replace(result, entries=())
+        monkeypatch.setattr(git, "get_tree", tree)
+    assert published_output_matches(
+        git, repository=REPO, start=A, head=B, files=files
+    ) is (case == "valid")
+
+
+def test_ci_debugging_callback_uses_original_host_and_rejects_stale_assignments():
+    """Exercise the real callback; installation tests previously stubbed it out."""
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        AssignmentMetadata, bind_ci_debugging_callback,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    from test_ckr6_trusted_host import meta
+
+    owner = meta()
+    host = TrustedCoderHost(SimpleNamespace())
+    host._sessions[owner.task_id] = SimpleNamespace(metadata=owner)
+    calls = []
+    state = {"result": SimpleNamespace(
+        admitted=True, reason="repair-stage-executed", output="pass",
+    )}
+
+    def completed(task_id, *, pr_number, run_id):
+        calls.append((task_id, pr_number, run_id))
+        return state["result"]
+    host.on_ci_run_completed = completed
+    wake = bind_ci_debugging_callback(host)
+    assigned = AssignmentMetadata(
+        task_id=owner.task_id, repository=owner.repository,
+        linked_issue_numbers=owner.linked_issue_numbers,
+        pr_number=PR, task_reference="separate descriptive assignment prose",
+        hints=owner.hints,
+    )
+    assert wake(assigned, PR, "9001") is True
+    assert calls == [(owner.task_id, PR, "9001")]
+    assert wake(replace(assigned, task_reference="other harmless prose"),
+                PR, "9002") is True
+    assert calls[-1] == (owner.task_id, PR, "9002")
+    count = len(calls)
+    for wrong in (
+        replace(assigned, task_id="different-task"),
+        replace(assigned, repository="different/repository"),
+        replace(assigned, linked_issue_numbers=(4027,)),
+        replace(assigned, pr_number=PR + 1),
+    ):
+        assert wake(wrong, PR, "9001") is False
+    assert wake(assigned, PR + 1, "9001") is False
+    assert wake(object(), PR, "9001") is False
+    assert len(calls) == count, "invalid assignment must never dispatch CI repair"
+    for rejected in (
+        None,
+        SimpleNamespace(admitted=False, reason="repair-stage-executed", output="pass"),
+        SimpleNamespace(admitted=True, reason="admitted", output="pass"),
+        SimpleNamespace(admitted=True, reason="repair-stage-executed", output="failure"),
+    ):
+        state["result"] = rejected
+        assert wake(assigned, PR, "9001") is False
+    host.on_ci_run_completed = lambda *a, **k: (_ for _ in ()).throw(
+        RuntimeError("provider unavailable"))
+    assert wake(assigned, PR, "9001") is False
+    with pytest.raises(TypeError, match="ckr6-ci-debugging-host-untrusted"):
+        bind_ci_debugging_callback(object())
+

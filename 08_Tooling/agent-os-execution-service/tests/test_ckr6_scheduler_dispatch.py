@@ -600,3 +600,66 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
             assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
     finally:
         repository.close()
+
+
+def test_ci_repair_runner_passes_only_owner_installed_existing_ports(monkeypatch):
+    """Exercise the public repair binding, using the already-tested stage."""
+    verified_failure, repository, claim = object(), object(), {"task_id": "approved"}
+    request, claude_host = object(), object()
+    binding = dispatch.ProtectedCIRepairBindings(
+        repository=repository, scheduler_claim=claim,
+        worker_request=request, protected_claude_host=claude_host,
+    )
+    current_reader = lambda _: verified_failure
+    guidance_reader = lambda _: ("verified-lesson",)
+    selected = []
+    state = {"binding": binding}
+    calls = []
+
+    def stage(failure, prompt, guidance, admission, **kwargs):
+        calls.append((failure, prompt, guidance, admission, kwargs))
+        return "pass"
+
+    monkeypatch.setattr(dispatch, "run_verified_ci_repair_stage", stage)
+    def approved_owner(failure):
+        selected.append(failure)
+        return state["binding"] if failure is verified_failure else None
+
+    run_ci_repair = dispatch.bind_ci_repair_runner(
+        read_existing_repair=approved_owner,
+        verify_current_failure=current_reader,
+        guidance_reader=guidance_reader,
+    )
+    proof, guidance = object(), (object(),)
+    assert run_ci_repair(verified_failure, "verified prompt", guidance, proof) == "pass"
+    assert selected == [verified_failure]
+    assert calls == [(verified_failure, "verified prompt", guidance, proof, {
+        "scheduler_claim": claim,
+        "worker_request": request,
+        "repository": repository,
+        "protected_claude_host": claude_host,
+        "verify_current_failure": current_reader,
+        "guidance_reader": guidance_reader,
+    })]
+    with pytest.raises(dispatch.CodingDispatchBlocked, match="ckr6-repair-task-not-approved"):
+        run_ci_repair(object(), "untrusted prompt", guidance, proof)
+    assert len(calls) == 1
+    state["binding"] = None
+    with pytest.raises(dispatch.CodingDispatchBlocked, match="ckr6-repair-task-not-approved"):
+        run_ci_repair(verified_failure, "unapproved", guidance, proof)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("missing", [
+    "read_existing_repair", "verify_current_failure", "guidance_reader",
+])
+def test_ci_repair_runner_requires_all_protected_ports(missing):
+    ports = {
+        "read_existing_repair": lambda _: None,
+        "verify_current_failure": lambda _: None,
+        "guidance_reader": lambda _: None,
+    }
+    ports[missing] = None
+    with pytest.raises(dispatch.CodingDispatchBlocked, match="ckr6-repair-bindings-unavailable"):
+        dispatch.bind_ci_repair_runner(**ports)
+
