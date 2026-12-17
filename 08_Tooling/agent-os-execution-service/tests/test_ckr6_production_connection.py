@@ -933,7 +933,12 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
     conn._lesson_reader = object()
     conn._metadata = object()
     conn._receipts = object()
-    host = object()
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    # Only the host's type and existing protected runner port are relevant
+    # to this install-level test. No worker is launched and no authorization
+    # is synthesized.
+    host = object.__new__(TrustedCoderHost)
+    host._trusted_repair_runner = lambda *_: "pass"
     current = {}
     installed = {}
     fake_callback = lambda *_: True
@@ -986,3 +991,22 @@ def test_implementation_connection_retains_original_head_callback(monkeypatch):
     assert installed["on_verified_ci_failure"] is None
     assert installed["on_verified_head"](SimpleNamespace(head_sha="a" * 40)) is True
     assert len(invoked) == 1
+
+
+def test_repair_connection_refuses_missing_owner_installed_runner(monkeypatch):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    host = object.__new__(TrustedCoderHost)
+    host._trusted_repair_runner = None
+    with pytest.raises(ConnectionInvalid, match="ckr6-repair-runner-not-installed"):
+        conn.install(
+            SimpleNamespace(install_continuation=lambda **_: pytest.fail("cannot install")),
+            trusted_coder_host=host, read_verified_qa=lambda *_: None,
+            read_transport=object(), git_reader=object(), audit_log=object(),
+        )
