@@ -174,7 +174,7 @@ jobs:
 
       - name: Set up Node for focused validation
         if: ${{ steps.plan.outputs.profile == 'focused' && steps.plan.outputs.needs_node == 'true' && steps.plan.outputs.needs_node_cache == 'true' }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -182,7 +182,7 @@ jobs:
 
       - name: Set up Node for focused validation (no lockfile cache)
         if: ${{ steps.plan.outputs.profile == 'focused' && steps.plan.outputs.needs_node == 'true' && steps.plan.outputs.needs_node_cache == 'false' }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -271,7 +271,7 @@ jobs:
           python-version: "3.11"
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -1184,7 +1184,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: Set up Python
