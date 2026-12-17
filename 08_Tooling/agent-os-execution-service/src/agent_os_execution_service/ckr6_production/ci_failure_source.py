@@ -127,3 +127,61 @@ class TrustedCIFailureSource:
             return current if current == registered.failure else None
         except Exception:
             return None
+
+
+    def bind_publisher_reader(self, service: object, *, pr_number: int):
+        """Reconstruct CI failure evidence in a separate protected publisher.
+
+        Unlike `read_verified_failed_attempt`, this read does not depend on
+        process-local `register()` state. It takes its identity from the
+        *current protected owner assignment*, reuses the canonical newest
+        validation-run selector and independently re-reads GitHub's PR, run
+        and jobs for every call (including each Git CAS admission check).
+
+        The owner-installed publisher must construct its own read-only
+        GitHub transport and service from protected credentials. Supplying a
+        proof, worker result or cached event cannot authorize this reader.
+        """
+        from .autonomous_service import Ckr6AutonomyService, VALIDATION_WORKFLOW_FILE
+
+        if (type(service) is not Ckr6AutonomyService
+                or type(pr_number) is not int or pr_number < 1
+                or service._transport is not self._transport):
+            raise TypeError("ckr6-ci-publisher-reader-untrusted")
+
+        def read(attempt_id: str) -> VerifiedDebuggingFailure | None:
+            if type(attempt_id) is not str:
+                return None
+            identity = re.fullmatch(
+                r"ci-([1-9][0-9]{0,18})-attempt-([1-9][0-9]*)", attempt_id
+            )
+            if identity is None:
+                return None
+            run_id, attempt_number = identity.groups()
+            try:
+                # A new process has no shared registration dictionary. The
+                # existing protected service must verify the original owner
+                # approval against the live head before returning evidence.
+                metadata = service.assignment(GITHUB_REPOSITORY, pr_number)
+                metadata.validate()
+                if metadata.pr_number != pr_number:
+                    return None
+                pull = self._transport.read_pull(pr_number)
+                head = pull["head"]["sha"]
+                service.verify_coding_head(pr_number, head)
+                latest = service._latest_run(pull, VALIDATION_WORKFLOW_FILE)
+                if (not isinstance(latest, Mapping)
+                        or type(latest.get("id")) is not int
+                        or str(latest["id"]) != run_id
+                        or type(latest.get("run_attempt")) is not int
+                        or str(latest["run_attempt"]) != attempt_number
+                        or latest.get("head_sha") != head):
+                    return None
+                observed = self._observe(metadata, pr_number, run_id)
+                return observed if observed is not None and observed.attempt_id == attempt_id else None
+            except Exception:
+                # Authentication failures, truncated run inventory, revoked
+                # approval and uncertain GitHub reads all refuse publication.
+                return None
+
+        return read
