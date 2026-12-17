@@ -1,9 +1,9 @@
 {
- "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+ "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.HeadLifecycleBlocked",
    "incoming": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 38,
@@ -33,10 +33,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle._stopped",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.HeadLifecycleBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L38"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L38"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 65,
@@ -44,10 +44,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.HeadLifecycleBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L65"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L65"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 94,
@@ -55,7 +55,7 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_grant",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.HeadLifecycleBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L94"
     }
    ],
    "incoming_not_shown": 0,
@@ -65,7 +65,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L20"
+   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L20"
   },
   {
    "fields": [],
@@ -73,7 +73,7 @@
    "id": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.VerifiedHeadLearning",
    "incoming": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 54,
@@ -81,7 +81,7 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.VerifiedHeadLearning",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L54"
     }
    ],
    "incoming_not_shown": 0,
@@ -91,7 +91,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L25"
+   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L25"
   },
   {
    "fields": [],
@@ -99,7 +99,7 @@
    "id": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle._stopped",
    "incoming": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -107,7 +107,7 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle._stopped",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -116,7 +116,7 @@
    "line": 37,
    "outgoing": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 38,
@@ -124,14 +124,14 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle._stopped",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.HeadLifecycleBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L38"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L38"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "reason"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L37"
+   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L37"
   },
   {
    "fields": [],
@@ -139,7 +139,7 @@
    "id": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
    "incoming": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 346,
@@ -147,7 +147,7 @@
      "source": "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.evaluate_authorized_pr_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L346"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L346"
     }
    ],
    "incoming_not_shown": 0,
@@ -156,7 +156,7 @@
    "line": 44,
    "outgoing": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 140,
@@ -164,10 +164,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_github_reader.read_bounded_comment_pages",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L140"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L140"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 148,
@@ -175,10 +175,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_mutation_gate.evaluate_mutation_boundary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L148"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 65,
@@ -186,10 +186,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.HeadLifecycleBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L65"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L65"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 54,
@@ -197,10 +197,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.VerifiedHeadLearning",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L54"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -208,10 +208,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle._stopped",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L103"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -219,10 +219,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_grant",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L99"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 98,
@@ -230,10 +230,10 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_live",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L98"
     },
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 102,
@@ -241,7 +241,7 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.protected_state.ProtectedStateBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L102"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L102"
     }
    ],
    "outgoing_not_shown": 0,
@@ -255,7 +255,7 @@
     "store",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L44"
+   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L44"
   },
   {
    "fields": [],
@@ -263,7 +263,7 @@
    "id": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_live",
    "incoming": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 98,
@@ -271,7 +271,7 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_live",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L98"
     }
    ],
    "incoming_not_shown": 0,
@@ -280,7 +280,7 @@
    "line": 78,
    "outgoing": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 79,
@@ -288,12 +288,12 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_live",
      "target": "agent_os_execution_service.ckr6_production.github_transport.bind_live_pull_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L79"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L79"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L78"
+   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L78"
   },
   {
    "fields": [],
@@ -301,7 +301,7 @@
    "id": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_grant",
    "incoming": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -309,7 +309,7 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_grant",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L99"
     }
    ],
    "incoming_not_shown": 0,
@@ -318,7 +318,7 @@
    "line": 84,
    "outgoing": [
     {
-     "commit": "65662a1754a97dbb848cb69867d123ff67aa813d",
+     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 94,
@@ -326,12 +326,12 @@
      "source": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.evaluate_authorized_head.check_grant",
      "target": "agent_os_execution_service.ckr6_production.authorized_head_lifecycle.HeadLifecycleBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L94"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65662a1754a97dbb848cb69867d123ff67aa813d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L84"
+   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/authorized_head_lifecycle.py#L84"
   }
  ]
 }
