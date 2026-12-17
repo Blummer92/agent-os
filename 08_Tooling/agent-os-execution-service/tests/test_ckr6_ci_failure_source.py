@@ -228,7 +228,10 @@ def _protected_publisher_reader():
     def require_owner(_pr, _head):
         if not transport.owner_approved:
             raise ValueError("owner-approval-revoked")
-        return ("current-proof", "original-owner-approval")
+        return ("current-proof", SimpleNamespace(
+            task_id=verified_owner.task_id, repository=verified_owner.repository,
+            issue_number=verified_owner.linked_issue_numbers[0], pr_number=PR,
+        ))
 
     verified_owner = meta()
     service.assignment = lambda repository, pr: (
@@ -247,7 +250,9 @@ def _protected_publisher_reader():
         }
         if workflow == VALIDATION_WORKFLOW_FILE else None
     )
-    return transport, source.bind_publisher_reader(service, pr_number=PR)
+    return transport, source.bind_publisher_reader(
+        service, pr_number=PR, task_metadata=verified_owner,
+    )
 
 
 def test_separate_publisher_process_recovers_failure_without_registered_cache():
@@ -290,9 +295,16 @@ def test_publisher_reader_requires_exact_protected_service_and_transport():
     from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
     transport = RunTransport()
     source = TrustedCIFailureSource(transport)
-    with pytest.raises(TypeError, match="ci-publisher-reader-untrusted"):
-        source.bind_publisher_reader(object(), pr_number=PR)
+    with pytest.raises(TypeError, match="ckr6-ci-publisher-reader-untrusted"):
+        source.bind_publisher_reader(object(), pr_number=PR, task_metadata=meta())
     service = object.__new__(Ckr6AutonomyService)
     service._transport = RunTransport()
-    with pytest.raises(TypeError, match="ci-publisher-reader-untrusted"):
+    with pytest.raises(TypeError, match="ckr6-ci-publisher-reader-untrusted"):
+        source.bind_publisher_reader(service, pr_number=PR, task_metadata=meta())
+    service._transport = transport
+    with pytest.raises(TypeError, match="ckr6-ci-publisher-reader-untrusted"):
+        source.bind_publisher_reader(service, pr_number=PR, task_metadata=object())
+    # A caller cannot omit the original owner/Coder task. There is no
+    # unprotected fallback to reconstructed or generated task metadata.
+    with pytest.raises(TypeError):
         source.bind_publisher_reader(service, pr_number=PR)
