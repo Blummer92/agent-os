@@ -371,7 +371,8 @@ def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int
         try:
             source = TrustedCIFailureSource(service._transport)
             current = source.bind_publisher_reader(
-                service, pr_number=publication.connection._claim["pr_number"])
+                service, pr_number=publication.connection._claim["pr_number"],
+                task_metadata=publication.connection._metadata)
         except Exception:
             raise ConfigError("agent_os_ckr6_repair_publish-reader-unavailable") from None
         owner_read = publication.read_verified_failed_attempt
