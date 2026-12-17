@@ -131,3 +131,39 @@ def test_4351_mutation_lanes_cover_every_modified_behavior_owner():
         "parse_ckr6_result_comment", "_require_public_guidance_postback_approval",
     } <= combined[service + "ckr6_github_bridge"]
     assert "review_lesson_application" in combined[service + "ckr6_application_review"]
+
+
+def test_lesson_delivery_per_pr_campaigns_scope_to_own_layer():
+    """Each stack PR mutates only its own layer; together they equal cumulative."""
+    # 1. Every stack PR has its own campaign with both lanes.
+    expected_prs = [4389, 4393, 4394, 4395, 4397]
+    for pr_number in expected_prs:
+        assert set(c.CAMPAIGNS[f"ckr6-pr{pr_number}"]) == {"positive", "negative"}
+
+    # 2. Per-PR targets and tests union to exactly the cumulative campaign,
+    #    lane by lane: nothing dropped, nothing added.
+    for lane in ("positive", "negative"):
+        per_pr_targets = {}
+        per_pr_tests = []
+        for pr_number in expected_prs:
+            config = c.CAMPAIGNS[f"ckr6-pr{pr_number}"][lane]
+            for module, functions in c.campaign_targets(config).items():
+                per_pr_targets.setdefault(module, []).extend(functions)
+            per_pr_tests.extend(
+                test for test in config["tests"] if test not in per_pr_tests
+            )
+        cumulative = c.CAMPAIGNS["ckr6-lesson-delivery"][lane]
+        assert per_pr_targets == c.campaign_targets(cumulative), (
+            f"{lane}: per-PR targets {per_pr_targets} != "
+            f"cumulative {c.campaign_targets(cumulative)}"
+        )
+        assert per_pr_tests == cumulative["tests"], (
+            f"{lane}: per-PR tests {per_pr_tests} != cumulative {cumulative['tests']}"
+        )
+        # 17 behavior-critical functions per lane across the stack.
+        assert sum(len(fns) for fns in per_pr_targets.values()) == 17
+
+    # 3. A lower PR never targets an upper layer's module (it does not
+    #    exist on that branch yet).
+    canary_modules = set(c.campaign_targets(c.CAMPAIGNS["ckr6-pr4389"]["positive"]))
+    assert canary_modules == {"agent_os_execution_service.ckr6_delivery_canary"}
