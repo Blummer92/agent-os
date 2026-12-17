@@ -1119,7 +1119,7 @@ def test_repair_publish_command_refuses_untrusted_current_attempt_reader(monkeyp
     "valid", "empty_files", "wrong_commit_sha", "wrong_parent",
     "wrong_compare_status", "multiple_commits", "missing_change",
     "removed_change", "extra_change", "wrong_blob", "wrong_mode",
-    "truncated_tree", "missing_tree_entry",
+    "truncated_tree", "missing_tree_entry", "unexpected_path_same_file_count",
 ])
 def test_published_output_matches_rechecks_exact_git_objects(case, monkeypatch):
     """Direct oracle for the existing GitObjects fixture, not a second Git fake.
@@ -1161,6 +1161,10 @@ def test_published_output_matches_rechecks_exact_git_objects(case, monkeypatch):
     elif case == "extra_change":
         git.entries = (expected, GitTreeEntry(
             path="src/extra.py", mode="100644", type="blob", sha="e" * 40))
+    elif case == "unexpected_path_same_file_count":
+        # Same number and blob hash, but a different path: must reject rather
+        # than index an untrusted changed-file name into the allowlisted map.
+        git.entries = (replace(expected, path="src/unexpected.py"),)
     elif case == "wrong_blob":
         git.entries = (replace(expected, sha="e" * 40),)
     elif case == "wrong_mode":
