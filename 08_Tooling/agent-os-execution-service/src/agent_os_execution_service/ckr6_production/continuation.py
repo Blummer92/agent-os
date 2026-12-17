@@ -92,6 +92,8 @@ class AssignmentConnection:
             if (type(trusted_coder_host) is not TrustedCoderHost
                     or not callable(getattr(trusted_coder_host, "_trusted_repair_runner", None))):
                 raise ConnectionInvalid("ckr6-repair-runner-not-installed")
+            if trusted_coder_host._service is not service:
+                raise ConnectionInvalid("ckr6-repair-host-service-mismatch")
             ci_callback = bind_ci_debugging_callback(trusted_coder_host)
 
         def on_verified_head(proof: Any) -> bool:
