@@ -1,8 +1,8 @@
 {
- "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
+ "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
  "evidence_class": "workflow-observed",
  "meaning": "GitHub reported these runs and job results. A successful or skipped job proves only that GitHub ran or skipped it; it never proves that Coder executed, received a lesson or contacted ModelGateway.",
- "observed_at": "2026-12-17T22:44:39Z",
+ "observed_at": "2026-12-17T22:44:44Z",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
  "workflows": [
@@ -162,11 +162,11 @@
        "conclusion": null,
        "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
        "name": "CKR6 mutation boundary gate",
-       "status": "queued"
+       "status": "in_progress"
       }
      ],
      "run_id": 50175857113,
-     "status": "queued",
+     "status": "in_progress",
      "url": "https://github.com/Blummer92/agent-os/actions/runs/50175857113"
     },
     {
