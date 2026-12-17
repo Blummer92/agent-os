@@ -244,6 +244,199 @@ _AUTOMATIC_CASES = {
             ("Review unconditional style checks", ("qa feedback", "unconditional lint and formatting checks")),
         ),
     ),
+    "ckr4189-workflow-owner-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("The PR-run verifier loads main, but an unprotected workflow declares the check", ("quality-assurance","CI checks claim protected authority while its workflow comes from a candidate revision",)),
+            ("A code review flags trusted checkout as insufficient proof of check ownership", ("quality-assurance","CI job claim of protected authority has no workflow-owner validation",)),
+        ),
+        (
+            ("Review advisory workflow formatting only", ("quality-assurance","purely advisory checks with no authority verdict",)),
+            ("Repair pipeline notification labels, leaving the verification boundary intact", ("testing","workflow naming and presentation lint",)),
+        ),
+    ),
+    "ckr4189-verifier-before-job-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A protected main checkout cannot import the verifier during a required CI check", ("quality-assurance","checks load verifier code from protected ref before module exists",)),
+            ("The policy checker starts before its independently hosted verifier is landed", ("quality-assurance","load protected verifier module after enabling CI check",)),
+        ),
+        (
+            ("Refactor candidate-only unit test fixtures", ("testing","candidate-owned unit tests for parser formatting",)),
+            ("Add a test file for a self-contained candidate package", ("testing","local packaging unit tests",)),
+        ),
+    ),
+    "ckr4189-stale-run-early-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("The old SHA's CI check enters the job reader even though the run-head guard should reject it", ("testing","CI run head filters fail before job artifact retrieval",)),
+            ("A verifier fetches jobs for a stale run after head checking", ("testing","stale run-head filter bypass before artifact retrieval",)),
+        ),
+        (
+            ("Review ordinary CI artifact compression", ("testing","store compressed test reports",)),
+            ("Write an offline markdown summary with no downstream fetch", ("testing","no downstream calls needed for offline summary",)),
+        ),
+    ),
+    "ckr4189-exact-provider-receipt-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("A Coder was launched on a changed PR revision and its model receipt was not correlated", ("quality-assurance","lesson must guide model on pinned PR head and prove context receipt",)),
+            ("An independent reviewer asks whether the provider received the selected lesson", ("quality-assurance","specific PR head lesson guide to model needs receiving proof",)),
+        ),
+        (
+            ("Audit only which records rank in a search response", ("quality-assurance","retrieval only audit of search ranking",)),
+            ("Document lesson taxonomy choices without a running model", ("testing","metadata classification without model invocation",)),
+        ),
+    ),
+    "ckr4189-ca-by-descriptor-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("A service loads its private trusted root after the CA path was swapped", ("quality-assurance","custom TLS CA files replaced between validation and load",)),
+            ("Certificate validation fails because an operator trust-anchor file is not parseable", ("quality-assurance","operator supplied TLS CA files invalid and missing",)),
+        ),
+        (
+            ("Update the platform CA store without a custom file", ("quality-assurance","ordinary system CA trust maintenance",)),
+            ("Change a web UI stylesheet", ("testing","CSS layout and font sizing",)),
+        ),
+    ),
+    "ckr4189-default-off-complete-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("An OFF switch still creates audit files and an overlong mode is interpreted as valid", ("failure-avoidance","optional enforcement mode files with trailing bytes",)),
+            ("A valid mode-file prefix followed by extra content activates a guarded service", ("failure-avoidance","enforcement mode files contain valid prefix then junk",)),
+        ),
+        (
+            ("Adjust an unrelated feature flag", ("testing","unprivileged feature flags for menus",)),
+            ("Replace user interface labels", ("testing","translation labels for UI",)),
+        ),
+    ),
+    "ckr4189-prepost-retry-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("GitHub GET failed before POST while a journal claim remains pending", ("quality-assurance","durable claim precedes external POST and preflight GET failed",)),
+            ("Remote currentness check refuses before the write while the original reservation stays consumed", ("quality-assurance","external POST requires durable claim and proven prewrite failure",)),
+        ),
+        (
+            ("The POST timed out with unknown commit state", ("quality-assurance","write attempt status unknown after HTTP timeout",)),
+            ("Tune a pure selection function with no network", ("testing","pure function no external write",)),
+        ),
+    ),
+    "ckr4189-journal-time-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A restarted workflow accepts an impossible future-dated GitHub receipt", ("quality-assurance","durable remote receipt reconciliation with future timestamp",)),
+            ("A pending claim has a naive UTC timestamp and cannot be safely recovered", ("quality-assurance","remote receipt reconciliation when journal timestamp is invalid",)),
+        ),
+        (
+            ("Refactor in-memory queue iteration", ("testing","memory only tasks without remote state",)),
+            ("Validate a function returning local integers", ("testing","local pure arithmetic inputs",)),
+        ),
+    ),
+    "ckr4189-journal-write-all-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("The claim journal receives a short syscall write and is then renamed as complete", ("quality-assurance","low level journal persistence with partial os.write",)),
+            ("Crash recovery cannot parse a durable claim after a partial write", ("quality-assurance","journal persistence fsync rename after short write",)),
+        ),
+        (
+            ("Use storage with verified complete-write guarantees", ("testing","storage interfaces with verified complete write guarantees",)),
+            ("Change unit test data names", ("testing","refactor labels in fixtures",)),
+        ),
+    ),
+    "ckr4189-fifo-before-check-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("Journal recovery hangs because a FIFO appears in a private state directory", ("quality-assurance","private state directories contain replaceable FIFO entries",)),
+            ("Audit open blocks on substituted special file before type validation", ("quality-assurance","private replaceable entries in audit state directory",)),
+        ),
+        (
+            ("Read immutable bundled configuration resources", ("testing","immutable packaged resources only",)),
+            ("Generate a CSS bundle", ("testing","frontend styling build",)),
+        ),
+    ),
+    "ckr4189-observer-nonblocking-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("An audit sink stalls the gateway's shared invocation lock", ("quality-assurance","logging and metrics block execution gateway calls",)),
+            ("Unrelated model sessions wait on a slow diagnostic append", ("quality-assurance","execution gateway logging metrics sink blocked",)),
+        ),
+        (
+            ("Inspect a mandatory authorization log", ("quality-assurance","mandatory authorization logging policy",)),
+            ("Build images for a dashboard", ("testing","graphic export pipeline",)),
+        ),
+    ),
+    "ckr4189-audit-write-all-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A short append writes only half of the audit JSON line", ("quality-assurance","direct low level audit appends truncate evidence",)),
+            ("A completed audit fsync is followed by unparsable partial record", ("quality-assurance","audit appends use low level os.write without loop",)),
+        ),
+        (
+            ("Use a transactional audit store that guarantees completeness", ("testing","verified complete write storage abstraction",)),
+            ("Update a UI accessibility caption", ("testing","interface caption support",)),
+        ),
+    ),
+    "ckr4189-rpc-frame-size-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A worker sends an oversized newline-terminated JSON frame and bypasses the cap", ("testing","line delimited worker RPC frame size overflow",)),
+            ("The RPC transport reads the entire huge line before applying its size check", ("testing","worker RPC line delimited oversized newline",)),
+        ),
+        (
+            ("Audit a protocol with built-in framing byte caps", ("testing","externally size enforced framed protocols",)),
+            ("Fix a CLI help string", ("testing","readme typo and usage text",)),
+        ),
+    ),
+    "ckr4189-strict-junit-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("CI reports success while fewer JUnit testcases are emitted than declared", ("testing","CI gates consuming JUnit evidence with missing tests",)),
+            ("Mandatory privileged witness skipped but the aggregate job still passes", ("testing","JUnit evidence count for CI gates missing witness",)),
+        ),
+        (
+            ("Run one exploratory local calculation", ("testing","exploratory local tests only",)),
+            ("Improve a release notes paragraph", ("testing","documentation punctuation fixes",)),
+        ),
+    ),
+    "ckr4189-real-isolated-worker-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A test launcher bypasses the production sandbox and claims worker isolation succeeded", ("quality-assurance","sandboxed coding worker claims using fake spawn",)),
+            ("Privileged CI witness is skipped while the host spawner is untested", ("quality-assurance","coding worker sandboxed claims without real host isolation",)),
+        ),
+        (
+            ("Unit test an ordinary helper process", ("testing","ordinary test only subprocesses",)),
+            ("Change README examples for a subprocess library", ("testing","documentation for subprocess options",)),
+        ),
+    ),
+    "ckr4189-recursive-input-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("External nested Mapping causes a RecursionError during guidance receipt validation", ("quality-assurance","nested external structured evidence with recursive mappings",)),
+            ("Reader accepts a self-referential evidence map even though it should emit a bounded refusal", ("quality-assurance","structured evidence nested recursive input",)),
+        ),
+        (
+            ("Validate known-flat numbers and strings", ("testing","prevalidated flat scalar records",)),
+            ("Reformat documentation prose", ("testing","markdown list cleanup",)),
+        ),
+    ),
+
 }
 
 
