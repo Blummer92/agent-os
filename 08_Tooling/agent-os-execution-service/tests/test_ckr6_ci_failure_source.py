@@ -212,7 +212,7 @@ def test_red_new_head_without_ckr6_proof_defers_to_existing_producer(monkeypatch
     assert events == ["existing-head-reconcile", "existing-producer-advance"]
 
 
-def _protected_publisher_reader():
+def _protected_publisher_reader(*, with_service=False):
     """The publisher gets its own process-local CI source and trusted owner service."""
     from agent_os_execution_service.ckr6_production.autonomous_service import (
         AssignmentMetadata, Ckr6AutonomyService, VALIDATION_WORKFLOW_FILE,
@@ -250,9 +250,10 @@ def _protected_publisher_reader():
         }
         if workflow == VALIDATION_WORKFLOW_FILE else None
     )
-    return transport, source.bind_publisher_reader(
+    read = source.bind_publisher_reader(
         service, pr_number=PR, task_metadata=verified_owner,
     )
+    return (transport, read, service, verified_owner) if with_service else (transport, read)
 
 
 def test_separate_publisher_process_recovers_failure_without_registered_cache():
@@ -361,3 +362,144 @@ def test_ci_observer_requires_exact_run_id_for_job_read():
     transport.list_run_jobs = jobs
     assert TrustedCIFailureSource(transport)._observe(meta(), PR, "9001") is not None
     assert seen == ["9001"]
+
+def test_ci_failure_includes_verified_failed_steps_without_reading_logs():
+    transport = RunTransport()
+    transport.list_run_jobs = lambda run_id: [
+        {"name": "Run validation plan", "conclusion": "failure", "steps": [
+            {"name": "Install dependencies", "conclusion": "success"},
+            {"name": "Test typed repair contracts", "conclusion": "failure"},
+            {"name": "Read scheduler receipts", "conclusion": "failure"},
+            {"name": "Third failing step", "conclusion": "failure"},
+        ]},
+        {"name": "Run frontend checks", "conclusion": "failure", "steps": [
+            {"name": "Typecheck", "conclusion": "failure"},
+        ]},
+        {"name": "CKR6 mutation boundary gate", "conclusion": "failure"},
+    ]
+    event = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert event.result_summary == (
+        "Validation run 9001 failed: Run frontend checks (failed step: Typecheck), "
+        "Run validation plan (failed step: Test typed repair contracts, Read scheduler receipts)"
+    )
+    assert event.failed_hypothesis == "The current PR implementation passes validation"
+
+
+@pytest.mark.parametrize("steps,expected", [
+    ([{"name": "X" * 100, "conclusion": "failure"}],
+     "Run validation plan (failed step: " + "X" * 100 + ")"),
+    ([{"name": "X" * 101, "conclusion": "failure"}], "Run validation plan"),
+    ([{"name": "", "conclusion": "failure"}], "Run validation plan"),
+    ([{"name": 123, "conclusion": "failure"}], "Run validation plan"),
+    ([{"name": "Ignored success", "conclusion": "success"}], "Run validation plan"),
+    (["not-a-step-mapping"], "Run validation plan"),
+    ([{"name": "Valid", "conclusion": "failure"},
+      {"name": "Ignored", "conclusion": "cancelled"}],
+     "Run validation plan (failed step: Valid)"),
+])
+def test_ci_failure_step_details_filter_untrusted_data(steps, expected):
+    transport = RunTransport()
+    transport.list_run_jobs = lambda run_id: [
+        {"name": "Run validation plan", "conclusion": "failure", "steps": steps},
+    ]
+    event = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert event is not None
+    assert event.result_summary == "Validation run 9001 failed: " + expected
+
+
+def test_ci_observer_accepts_positive_pr_one_without_treating_as_invalid_identifier():
+    transport = RunTransport()
+    assert TrustedCIFailureSource(transport)._observe(meta(), 1, "9001") is None
+    assert transport.reads != []
+
+
+def test_publisher_reader_calls_exact_protected_live_ports():
+    transport, read, service, _owner = _protected_publisher_reader(with_service=True)
+    seen = []
+    original_pull = transport.read_pull
+    original_verify = service.verify_coding_head
+    original_jobs = transport.list_run_jobs
+    def pull(pr):
+        seen.append(("pull", pr))
+        return original_pull(pr)
+    def verify(pr, head):
+        seen.append(("verify", pr, head))
+        return original_verify(pr, head)
+    def jobs(run):
+        seen.append(("jobs", run))
+        return original_jobs(run)
+    transport.read_pull = pull
+    service.verify_coding_head = verify
+    transport.list_run_jobs = jobs
+    assert read("ci-9001-attempt-1") is not None
+    assert seen == [
+        ("pull", PR), ("verify", PR, HEAD_A),
+        ("pull", PR), ("jobs", "9001"),
+    ]
+
+
+@pytest.mark.parametrize("change", [
+    {"task_id": "other-owner-task"},
+    {"repository": "different/repository"},
+    {"pr_number": PR + 1},
+    {"linked_issue_numbers": (4027,)},
+])
+def test_publisher_reader_refuses_individually_mismatched_assignment(change):
+    transport, read, service, _owner = _protected_publisher_reader(with_service=True)
+    original = service.assignment
+    service.assignment = lambda *a: replace(original(*a), **change)
+    assert read("ci-9001-attempt-1") is None
+
+
+@pytest.mark.parametrize("change", [
+    {"task_id": "other-approved-task"},
+    {"repository": "different/repository"},
+    {"issue_number": 4027},
+    {"pr_number": PR + 1},
+])
+def test_publisher_reader_refuses_individually_mismatched_approval(change):
+    transport, read, service, _owner = _protected_publisher_reader(with_service=True)
+    original = service.verify_coding_head
+    def approval(*args):
+        proof, approved = original(*args)
+        return proof, SimpleNamespace(**{**vars(approved), **change})
+    service.verify_coding_head = approval
+    assert read("ci-9001-attempt-1") is None
+
+
+@pytest.mark.parametrize("change", [
+    {"id": 9002},
+    {"run_attempt": 2},
+    {"run_attempt": True},
+    {"head_sha": HEAD_B},
+])
+def test_publisher_reader_refuses_individually_mismatched_latest_run(change):
+    _transport, read, service, _owner = _protected_publisher_reader(with_service=True)
+    original = service._latest_run
+    service._latest_run = lambda *args: {**original(*args), **change}
+    assert read("ci-9001-attempt-1") is None
+
+
+@pytest.mark.parametrize("invalid", [None, 0, True, -1, str(PR)])
+def test_publisher_reader_rejects_bad_pr_before_network_read(invalid):
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = transport
+    with pytest.raises(TypeError) as exc:
+        source.bind_publisher_reader(service, pr_number=invalid, task_metadata=meta())
+    assert str(exc.value) == "ckr6-ci-publisher-reader-untrusted"
+    assert transport.reads == []
+
+
+def test_publisher_reader_rejects_invalid_owner_metadata_reason():
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = transport
+    with pytest.raises(TypeError) as exc:
+        source.bind_publisher_reader(
+            service, pr_number=PR, task_metadata=replace(meta(), task_reference=" "))
+    assert str(exc.value) == "ckr6-ci-publisher-task-metadata-invalid"
