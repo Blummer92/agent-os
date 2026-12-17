@@ -934,6 +934,7 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
     conn._metadata = object()
     conn._receipts = object()
     from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    from agent_os_execution_service.ckr6_production.factory import ProductionCkr6Service
     # Only the host's type and existing protected runner port are relevant
     # to this install-level test. No worker is launched and no authorization
     # is synthesized.
@@ -953,7 +954,7 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
     monkeypatch.setattr(continuation, "run_verified_head_coding_stage",
                         lambda **_: pytest.fail("repair must not launch on green head"))
     service = SimpleNamespace(install_continuation=lambda **kwargs: installed.update(kwargs))
-    host._service = service
+    host._service = object.__new__(ProductionCkr6Service)
     conn.install(
         service, trusted_coder_host=host,
         read_verified_qa=lambda *_: None, read_transport=object(),
