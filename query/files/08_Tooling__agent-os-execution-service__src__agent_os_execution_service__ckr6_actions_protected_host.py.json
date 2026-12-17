@@ -1,9 +1,9 @@
 {
- "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+ "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_actions_protected_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
   },
   {
    "fields": [],
@@ -36,7 +36,7 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -44,10 +44,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host._read_bounded_json",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L97"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 148,
@@ -55,10 +55,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.load_owner_installed_module",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L148"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 164,
@@ -66,10 +66,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L164"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 129,
@@ -77,10 +77,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L129"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 67,
@@ -88,10 +88,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L67"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 133,
@@ -99,10 +99,10 @@
      "source": "agent_os_execution_service.coding_worker_sandbox.require_installed",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L133"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L133"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 133,
@@ -110,7 +110,7 @@
      "source": "agent_os_execution_service.coding_worker_sandbox.require_installed.trusted",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L133"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L133"
     }
    ],
    "incoming_not_shown": 0,
@@ -120,7 +120,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L34"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L34"
   },
   {
    "fields": [],
@@ -128,7 +128,7 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host.ExecutionBindings",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 76,
@@ -136,7 +136,7 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ExecutionBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L76"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L76"
     }
    ],
    "incoming_not_shown": 0,
@@ -146,7 +146,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L39"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L39"
   },
   {
    "fields": [],
@@ -154,7 +154,7 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -162,7 +162,7 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L184"
     }
    ],
    "incoming_not_shown": 0,
@@ -171,7 +171,7 @@
    "line": 52,
    "outgoing": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 70,
@@ -179,10 +179,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "target": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L70"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L70"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 76,
@@ -190,10 +190,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ExecutionBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L76"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L76"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 67,
@@ -201,10 +201,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L67"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -212,10 +212,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "target": "agent_os_execution_service.ckr6_actions_receipt_guard.receipt_is_admitted",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L66"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 82,
@@ -223,7 +223,7 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L82"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L82"
     }
    ],
    "outgoing_not_shown": 0,
@@ -234,7 +234,7 @@
     "receipt",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L52"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L52"
   },
   {
    "fields": [],
@@ -242,7 +242,7 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host._read_bounded_json",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 165,
@@ -250,7 +250,7 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host._read_bounded_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L165"
     }
    ],
    "incoming_not_shown": 0,
@@ -259,7 +259,7 @@
    "line": 94,
    "outgoing": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -267,14 +267,14 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host._read_bounded_json",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L97"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L94"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L94"
   },
   {
    "fields": [],
@@ -282,7 +282,7 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host._load_protected_host",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 183,
@@ -290,10 +290,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host._load_protected_host",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L183"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L183"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 178,
@@ -301,10 +301,10 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli._install_continuation",
      "target": "agent_os_execution_service.ckr6_actions_protected_host._load_protected_host",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L178"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 349,
@@ -312,7 +312,7 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli._publish_result",
      "target": "agent_os_execution_service.ckr6_actions_protected_host._load_protected_host",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L349"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L349"
     }
    ],
    "incoming_not_shown": 0,
@@ -321,7 +321,7 @@
    "line": 117,
    "outgoing": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 119,
@@ -329,12 +329,12 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host._load_protected_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.load_owner_installed_module",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L119"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L119"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L117"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L117"
   },
   {
    "fields": [],
@@ -342,7 +342,7 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 145,
@@ -350,10 +350,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.load_owner_installed_module",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L145"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -361,10 +361,10 @@
      "source": "agent_os_execution_service.coding_worker_sandbox.require_installed",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L132"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -372,7 +372,7 @@
      "source": "agent_os_execution_service.coding_worker_sandbox.require_installed.trusted",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py#L132"
     }
    ],
    "incoming_not_shown": 0,
@@ -381,7 +381,7 @@
    "line": 122,
    "outgoing": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 129,
@@ -389,14 +389,14 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L129"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L122"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L122"
   },
   {
    "fields": [],
@@ -404,7 +404,7 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host.load_owner_installed_module",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 119,
@@ -412,7 +412,7 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host._load_protected_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.load_owner_installed_module",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L119"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L119"
     }
    ],
    "incoming_not_shown": 0,
@@ -421,7 +421,7 @@
    "line": 139,
    "outgoing": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 148,
@@ -429,10 +429,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.load_owner_installed_module",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L148"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 145,
@@ -440,14 +440,14 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.load_owner_installed_module",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L145"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L139"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L139"
   },
   {
    "fields": [],
@@ -455,24 +455,24 @@
    "id": "agent_os_execution_service.ckr6_actions_protected_host.main",
    "incoming": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_actions_protected_host",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
      "line": 173,
      "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/.github/workflows/agent-os-ckr6-prewrite.yml#L173"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/.github/workflows/agent-os-ckr6-prewrite.yml#L173"
     }
    ],
    "incoming_not_shown": 0,
@@ -481,7 +481,7 @@
    "line": 154,
    "outgoing": [
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 178,
@@ -489,10 +489,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L178"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 164,
@@ -500,10 +500,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.ProtectedHostBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L164"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 183,
@@ -511,10 +511,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host._load_protected_host",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L183"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L183"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 165,
@@ -522,10 +522,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host._read_bounded_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L165"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -533,10 +533,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L184"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 176,
@@ -544,10 +544,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_actions_receipt_guard.receipt_is_admitted",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L176"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L176"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 174,
@@ -555,10 +555,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_mutation_gate.PaginatedIssueCommentReader",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 174,
@@ -566,10 +566,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_mutation_gate.PaginatedIssueCommentReader.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 174,
@@ -577,10 +577,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_mutation_gate._EnvTokenProvider",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 174,
@@ -588,10 +588,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_mutation_gate._EnvTokenProvider.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L174"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 170,
@@ -599,10 +599,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L170"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L170"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -610,10 +610,10 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_production.github_transport.env_token_source",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L172"
     },
     {
-     "commit": "50e039b492c8b97be0b644657701013a9970ca8c",
+     "commit": "64e1c453895cdfe38153d42be22f7645a7183c81",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 171,
@@ -621,14 +621,14 @@
      "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
      "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L171"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "argv"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/50e039b492c8b97be0b644657701013a9970ca8c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L154"
+   "url": "https://github.com/Blummer92/agent-os/blob/64e1c453895cdfe38153d42be22f7645a7183c81/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L154"
   }
  ]
 }
