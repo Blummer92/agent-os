@@ -1205,6 +1205,198 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when verifying a CKR result read from the selected repository conversation for a request; Do not apply to satisfying a PR thread result with a result found only on the linked issue",
         }),
     }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-workflow-owner-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Verify CI workflow ownership independently from its verifier checkout",
+            "What Happened": "PR #4189 used a PR-defined workflow with a verifier checked out from main; the checkout did not prove the workflow itself was trusted.",
+            "What To Do Next Time": "Verify the trigger and protected workflow revision separately from verifier/policy provenance, then authenticate the evidence-producing job.",
+            "Guardrail": "A trusted checkout or green check alone cannot establish workflow or producer authority.",
+            "Supporting Cases": "Applies to CI checks that claim protected authority; Do not apply to purely advisory checks.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-verifier-before-job-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Install trusted verifiers before the CI jobs that invoke them",
+            "What Happened": "The fulfillment check started before its trusted verifier was available on main, causing a setup error instead of a real verdict.",
+            "What To Do Next Time": "Land the verifier and policy first; run positive and negative controls through the exact protected job.",
+            "Guardrail": "Do not run a candidate-owned verifier as a fallback for missing trusted code.",
+            "Supporting Cases": "Applies to checks that load verifier code from a separate protected ref; Do not apply to candidate-owned unit tests.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-stale-run-early-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Test rejection of stale CI runs before downstream job lookups",
+            "What Happened": "A stale-run filter mutation survived because an unrelated later job lookup also failed, hiding the filter regression.",
+            "What To Do Next Time": "Return an otherwise valid old-head run and assert the verifier makes no downstream job or artifact request for it.",
+            "Guardrail": "A final red verdict does not prove which upstream identity guard refused the evidence.",
+            "Supporting Cases": "Applies to CI run-head filters before job or artifact retrieval; Do not apply without downstream calls.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-exact-provider-receipt-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Bind delivered guidance to the exact head and provider context",
+            "What Happened": "PR #4189 added head binding and a guidance identity hash but initial delivery tests used fake provider observations.",
+            "What To Do Next Time": "Recheck head and lesson revision at dispatch; compare the context digest against independent provider-received evidence.",
+            "Guardrail": "Selection, composition, invocation and actual receipt are separate claims; never substitute one for another.",
+            "Supporting Cases": "Applies when a lesson must guide a model on a specific PR head; Do not apply to retrieval-only audits.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-ca-by-descriptor-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Load custom TLS CA bytes from the trusted verified descriptor",
+            "What Happened": "PR #4189 exposed unusable CA paths and replacement races. Validation and TLS construction could otherwise observe different files.",
+            "What To Do Next Time": "Open and validate a private regular CA file once, construct TLS from its verified bytes, and test invalid and valid controls.",
+            "Guardrail": "Path existence is not trust; keep hostname and certificate validation enabled.",
+            "Supporting Cases": "Applies to custom operator-supplied TLS CA files; Do not apply to ordinary system CA trust.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-default-off-complete-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Keep default-off startup inert and validate complete mode-file contents",
+            "What Happened": "The disabled gateway initially performed audit-related I/O, and a valid mode-file prefix with trailing bytes could be accepted.",
+            "What To Do Next Time": "Prove startup with missing opt-in creates no transport or audit I/O; read past maximum mode-file length to reject trailing bytes.",
+            "Guardrail": "A file-based switch may lower but never raise the authorized enforcement ceiling.",
+            "Supporting Cases": "Applies to optional enforcement mode files; Do not apply to unrelated unprivileged feature flags.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-prepost-retry-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Retry durable write claims only after proven pre-POST failure",
+            "What Happened": "The request journal could remain pending after identity or currentness GET failures before any GitHub POST, permanently blocking the task.",
+            "What To Do Next Time": "Distinguish typed pre-POST failures and release only the caller's fresh claim; keep ambiguous POST attempts terminal.",
+            "Guardrail": "Unknown POST outcome must never authorize another external write.",
+            "Supporting Cases": "Applies when a durable claim precedes an external POST; Do not apply when write attempt status is unknown.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-journal-time-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Preserve uncertain journal claims with invalid recovery timestamps",
+            "What Happened": "Missing, naive or future-dated journal and remote timestamps could crash reconciliation or adopt invalid receipts.",
+            "What To Do Next Time": "Reject untrustworthy timestamps, preserve pending state, and prove a valid matching receipt is adopted only once after restart.",
+            "Guardrail": "An invalid timestamp never grants permission to retry the write.",
+            "Supporting Cases": "Applies to durable remote receipt reconciliation; Do not apply to memory-only tasks.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-journal-write-all-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Persist every byte of a journal claim before fsync and rename",
+            "What Happened": "A short os.write could leave truncated journal JSON while the process treated fsync and atomic replacement as a successful claim.",
+            "What To Do Next Time": "Loop until all bytes are written or fail; inject short writes and verify complete records from a fresh journal instance.",
+            "Guardrail": "One successful low-level write call does not prove the record is complete.",
+            "Supporting Cases": "Applies to low-level journal persistence; Do not apply to storage interfaces with verified complete-write guarantees.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-fifo-before-check-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Open untrusted files nonblockingly before checking their type",
+            "What Happened": "Opening substituted FIFO entries could hang journal recovery or the audit sink before the regular-file check ran.",
+            "What To Do Next Time": "Use no-follow and nonblocking opens, then verify descriptor type, permissions and ownership. Exercise FIFO and link replacements.",
+            "Guardrail": "A security check after a blocking open cannot protect against hostile special files.",
+            "Supporting Cases": "Applies to private state directories with replaceable entries; Do not apply to immutable packaged resources.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-observer-nonblocking-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Keep diagnostic sinks outside gateway decision locks",
+            "What Happened": "Independent QA reproduced slow or blocked logging delaying model invocations and unrelated callers through shared locks.",
+            "What To Do Next Time": "Count decisions inline; enqueue bounded sanitized diagnostic records asynchronously and test a blocked sink.",
+            "Guardrail": "Observability must not change the admission decision or indefinitely delay unrelated calls.",
+            "Supporting Cases": "Applies to logging and metrics on an execution gateway; Do not apply to mandatory authorization logging.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-audit-write-all-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Verify complete audit record writes rather than assuming one os.write is enough",
+            "What Happened": "Append-only audit records could be truncated after a short positive os.write despite a later fsync.",
+            "What To Do Next Time": "Loop until each serialized audit line is written and test partial writes with exact parseable readback.",
+            "Guardrail": "A successful open and fsync are not evidence that every audit byte was persisted.",
+            "Supporting Cases": "Applies to direct low-level audit appends; Do not apply to a verified complete-write storage abstraction.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-rpc-frame-size-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Enforce RPC frame limits even when a newline is already present",
+            "What Happened": "The gateway RPC size check originally rejected oversized reads only if the line lacked a newline; complete oversized lines passed parsing.",
+            "What To Do Next Time": "Reject bytes above the bound regardless of the terminator; test exact-limit and over-limit newline-terminated controls.",
+            "Guardrail": "Framing completeness must not override a worker trust-boundary byte limit.",
+            "Supporting Cases": "Applies to line-delimited worker RPC; Do not apply to externally size-enforced framed protocols.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-strict-junit-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Validate emitted JUnit completeness instead of trusting test exit status",
+            "What Happened": "PR #4189 showed 16 declared focused regression tests but nine emitted testcase elements; aggregate success did not establish a complete report.",
+            "What To Do Next Time": "Compare expected testcase identities and emitted JUnit, reject missing or skipped mandatory witnesses, and verify the exact CI artifact.",
+            "Guardrail": "A green job or pytest collected count cannot certify an incomplete evidence report.",
+            "Supporting Cases": "Applies to CI gates consuming JUnit evidence; Do not apply to exploratory nonqualifying local runs.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-real-isolated-worker-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Exercise the real production worker isolation boundary",
+            "What Happened": "End-to-end coverage used a plain test spawner and privileged tests used helpers, leaving the actual trusted host composition less directly tested.",
+            "What To Do Next Time": "Drive TrustedCoderHost.spawn_worker on a capable host; record UID, forbidden network and filesystem access, and the single bound invoke.",
+            "Guardrail": "Fake provider tests or skipped isolation witnesses cannot prove runtime isolation.",
+            "Supporting Cases": "Applies to sandboxed coding-worker claims; Do not apply to ordinary test-only subprocesses.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-recursive-input-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Convert recursive structured evidence into explicit finite refusals",
+            "What Happened": "Recursive JSON and Mapping inputs escaped from config, journal, GitHub and guidance verification boundaries despite size limits.",
+            "What To Do Next Time": "Map recursion at every independent reader to stable refusal codes; cover deeply nested bytes and recursive in-memory mappings.",
+            "Guardrail": "Byte limits alone do not bound depth, and handling recursion in one reader does not protect another.",
+            "Supporting Cases": "Applies to nested external or structured evidence; Do not apply to flat prevalidated scalar records.",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
 })
 
 
