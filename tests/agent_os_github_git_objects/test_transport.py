@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+
 from unittest.mock import MagicMock
 
 import pytest
@@ -307,6 +310,7 @@ def test_transport_has_no_generic_request_or_endpoint_parameter() -> None:
     assert public == {
         "client",
         "compare",
+        "create_blob",
         "create_commit",
         "create_tree",
         "get_blob",
@@ -411,3 +415,20 @@ def test_update_ref_cas_refuses_guard_same_as_publication_branch():
             guard_branch=BRANCH, expected_guard_sha="e" * 40,
         )
     assert client.requester.requestJsonAndCheck.call_count == 0
+
+
+def test_create_blob_accepts_only_the_identity_computed_from_the_bytes_sent():
+    data = b"verified \x00 bytes\n"
+    expected = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    target, client = transport_with({"sha": expected})
+    assert target.create_blob(REPO, data) == expected
+    (method, path), kwargs = client.requester.requestJsonAndCheck.call_args
+    assert (method, path) == ("POST", f"/repos/{REPO}/git/blobs")
+    assert kwargs["input"] == {"content": base64.b64encode(data).decode(), "encoding": "base64"}
+
+    target, _ = transport_with({"sha": "f" * 40})
+    with pytest.raises(GitObjectTransportError) as excinfo:
+        target.create_blob(REPO, data)
+    assert excinfo.value.mutation_state is MutationState.UNCERTAIN
+    with pytest.raises(TypeError):
+        target.create_blob(REPO, "text")

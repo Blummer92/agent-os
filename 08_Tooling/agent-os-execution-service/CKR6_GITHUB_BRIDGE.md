@@ -428,9 +428,9 @@ canonical GitHub state and follow the existing CKR6 and governance gates.
 ## Trusted task approval across PR heads (#4254)
 
 A CKR6 host can register one existing task-intake decision after it binds the
-task to a PR. `TrustedCoderHost.register_pr_task_approval` reads the original
-decision from the trusted intake adapter, checks it against the registered
-task and live PR, and passes authenticated bytes to the protected active-record
+task to a PR. `Ckr6AutonomyService.register` admits the proposal only when the
+owner's current record authorizes exactly that scope, checks it against the
+live PR, and passes authenticated bytes to the protected active-record
 publisher. It does not approve the task, post a command, or expose a signing
 operation to a worker.
 

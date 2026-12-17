@@ -42,124 +42,11 @@ class ExecutionBindings:
     worker_request: Any
     provider_invoke: Callable[..., Any]
     verify_result: Callable[..., bool]
-    qa_handoff: VerifiedQAHandoffPorts | None = None
     # Required for a ``sufficient`` CKR6 result; absent ports fail closed there and are unused for ``not-needed``.
     guidance_reader: Callable[[str], Any] | None = None
     guided_launcher: Callable[..., Any] | None = None
     # Host-owned read-only provider receipt used for original-claim recovery.
     read_result: Callable[..., Any] | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class VerifiedQAHandoffPorts:
-    """Owner-installed independent QA completion ports, never worker-derived."""
-
-    metadata: Any
-    trusted_coder_host: Any
-    read_verified_qa: Callable[[str], Any]
-    read_current_pr_head: Callable[[int], str]
-
-
-def run_verified_qa_handoff(event: object, receipt: object, *,
-                            task_id: str, stage_result: Any,
-                            ports: VerifiedQAHandoffPorts) -> str:
-    """Re-enter the original trusted learning intake after authenticated QA.
-
-    Worker PASS is not independent QA. The protected host's installed reader
-    must independently authenticate the final run, exact task and PR head.
-    The original host then re-reads that source before staging a lesson.
-    """
-    from .ckr6_production.assignment_completion import verify_task_qa_outcome
-    from .ckr6_production.host import TrustedTaskMetadata
-
-    if (not receipt_is_admitted(receipt, event)
-            or getattr(stage_result, "status", None) != "pass"
-            or type(ports) is not VerifiedQAHandoffPorts
-            or type(ports.metadata) is not TrustedTaskMetadata
-            or not callable(ports.read_verified_qa)
-            or not callable(ports.read_current_pr_head)
-            or not callable(getattr(ports.trusted_coder_host, "after_verified_qa", None))
-            or type(task_id) is not str or not task_id):
-        return "learning-qa-handoff-blocked"
-    metadata = ports.metadata
-    metadata.validate()
-    if (metadata.task_id != task_id
-            or metadata.repository != GITHUB_REPOSITORY
-            or metadata.linked_issue_numbers != (receipt.get("linked_issue_number"),)):
-        return "learning-qa-handoff-blocked"
-    pr, head = receipt.get("pr_number"), receipt.get("head_sha")
-    if type(pr) is not int or pr < 1 or type(head) is not str:
-        return "learning-qa-handoff-blocked"
-    try:
-        # Route-neutral core shared with the autonomous completion path.
-        status, outcome = verify_task_qa_outcome(
-            metadata, task_id=task_id, pr=pr, head=head,
-            read_verified_qa=ports.read_verified_qa,
-            read_current_pr_head=ports.read_current_pr_head)
-        if outcome is None:
-            return status
-        return ports.trusted_coder_host.after_verified_qa(metadata, expected_outcome=outcome)
-    except Exception:
-        return "learning-qa-handoff-unconfirmed"
-
-
-
-@dataclass(frozen=True, slots=True)
-class CompletedQaRecoveryBindings:
-    """Private verified-QA recovery ports for the original Scheduler claim."""
-
-    repository: Any
-    scheduler_claim: dict[str, object]
-    qa_handoff: VerifiedQAHandoffPorts
-
-
-def resume_verified_qa_handoff(
-    event: object, receipt: object, *, transport: Any, reader: Any, host: Any,
-) -> str:
-    """Re-enter the original independently verified QA after worker exit.
-
-    The protected #4267 completion producer or its existing recovery controller
-    may invoke this only after QA is independently available. Read the original
-    durable Scheduler completion. Do NOT redispatch Coder or create a second
-    task, Notion writer, authority ledger, queue, or workflow.
-    """
-    from .ckr6_scheduler_dispatch import require_completed_coding_task
-    from types import SimpleNamespace
-
-    if not receipt_is_admitted(receipt, event):
-        return "learning-qa-recovery-admission-refused"
-    if prewrite_decision(event, transport=transport, reader=reader) != receipt:
-        return "learning-qa-recovery-head-stale"
-    load = getattr(host, "load_completed_qa_recovery", None)
-    if not callable(load):
-        return "learning-qa-recovery-producer-not-installed"
-    try:
-        bound = load(receipt)
-        if (type(bound) is not CompletedQaRecoveryBindings
-                or type(bound.scheduler_claim) is not dict
-                or type(bound.qa_handoff) is not VerifiedQAHandoffPorts):
-            return "learning-qa-recovery-bindings-invalid"
-        claim = bound.scheduler_claim
-        task_id = claim.get("task_id")
-        if (type(task_id) is not str or not task_id
-                or type(claim.get("workflow_id")) is not str
-                or type(claim.get("owner")) is not str
-                or type(claim.get("request_id")) is not str):
-            return "learning-qa-recovery-bindings-invalid"
-        if require_completed_coding_task(bound.repository, claim) is None:
-            return "learning-qa-recovery-task-not-verified"
-        if prewrite_decision(event, transport=transport, reader=reader) != receipt:
-            return "learning-qa-recovery-head-stale"
-        # A completed Scheduler task is only evidence that coding settled.
-        # The regular protected handoff still independently verifies QA,
-        # same task and exact head, before touching the CKR5 journal.
-        return run_verified_qa_handoff(
-            event, receipt, task_id=task_id,
-            stage_result=SimpleNamespace(status="pass"),
-            ports=bound.qa_handoff,
-        )
-    except Exception:
-        return "learning-qa-recovery-unconfirmed"
 
 
 def run_guarded_host(
@@ -190,7 +77,9 @@ def run_guarded_host(
             or not callable(bindings.provider_invoke)
             or not callable(bindings.verify_result)):
         raise ProtectedHostBlocked("ckr6-host-bindings-invalid")
-    result = run_admitted_coding_stage(
+    # Coding only. The original assignment resumes through its own completion
+    # sweep (``AssignmentCompletion``) when independent QA arrives.
+    return run_admitted_coding_stage(
         receipt, event, scheduler_claim=bindings.scheduler_claim,
         worker_request=bindings.worker_request, repository=bindings.repository,
         transport=transport, reader=reader,
@@ -200,15 +89,6 @@ def run_guarded_host(
         guided_launcher=bindings.guided_launcher,
         read_result=bindings.read_result,
     )
-    # This is only a wake after a completed coding stage: missing independent
-    # QA never creates a candidate. Later QA can invoke this same protected
-    # entrypoint with a current independently authenticated outcome.
-    if bindings.qa_handoff is not None and getattr(result, "status", None) == "pass":
-        run_verified_qa_handoff(
-            event, receipt, task_id=bindings.scheduler_claim.get("task_id"),
-            stage_result=result, ports=bindings.qa_handoff,
-        )
-    return result
 
 
 def _read_bounded_json(path: str) -> object:
@@ -235,15 +115,16 @@ def _read_bounded_json(path: str) -> object:
 
 
 def _load_protected_host() -> Any:
-    """Load a fixed, private owner-installed module outside any checkout.
+    """The owner-installed CKR6 host bindings."""
+    return load_owner_installed_module(_HOST_BINDINGS_FILE)
 
-    This is a deployment seam, never an automatic fallback to a PR package.
-    No protected runner or provider currently ships with this PR.
-    """
-    root = _HOST_BINDINGS_FILE.parent
+
+def require_owner_installed(path: Path) -> None:
+    """A regular file that only root or the service user can change or replace."""
+    root = path.parent
     try:
         parent = os.lstat(root)
-        file = os.lstat(_HOST_BINDINGS_FILE)
+        file = os.lstat(path)
     except OSError:
         raise ProtectedHostBlocked("ckr6-host-installation-missing") from None
     if (not stat.S_ISDIR(parent.st_mode)
@@ -253,7 +134,16 @@ def _load_protected_host() -> Any:
             or stat.S_IMODE(parent.st_mode) & 0o022
             or stat.S_IMODE(file.st_mode) & 0o022):
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
-    spec = importlib.util.spec_from_file_location("agent_os_protected_ckr6_bindings", _HOST_BINDINGS_FILE)
+
+
+def load_owner_installed_module(path: Path) -> Any:
+    """Load a fixed, private owner-installed module outside any checkout.
+
+    This is a deployment seam, never an automatic fallback to a PR package.
+    No protected runner or provider currently ships with this repository.
+    """
+    require_owner_installed(path)
+    spec = importlib.util.spec_from_file_location("agent_os_protected_ckr6_bindings", path)
     if spec is None or spec.loader is None:
         raise ProtectedHostBlocked("ckr6-host-installation-invalid")
     module = importlib.util.module_from_spec(spec)

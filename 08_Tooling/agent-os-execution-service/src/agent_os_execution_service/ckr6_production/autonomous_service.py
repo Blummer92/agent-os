@@ -636,6 +636,37 @@ class Ckr6AutonomyService:
             raise DispatchBlocked("ckr6-coding-authorization-not-current") from None
         return proof, approval
 
+    def authorized_head(self, pr_number: int) -> dict[str, object] | None:
+        """The owner-approved assignment bound to the PR's live head, for QA evidence.
+
+        An open PR needs full coding-head verification. A merged one can no
+        longer pass it (the PR and then the issue are closed), so its head must
+        be the one this service already accepted, and the owner's grant must
+        still be current. Closed without merging, or anything else: ``None``.
+        """
+        pull = self._transport.read_pull(pr_number)
+        head = pull["head"]["sha"]
+        if pull.get("state") == "open":
+            approval = self.verify_coding_head(pr_number, head)[1]
+        else:
+            snapshot = self._store.snapshot(GITHUB_REPOSITORY, pr_number)
+            if (pull.get("merged") is not True or snapshot is None
+                    or snapshot.latest_accepted_head != head):
+                return None
+            approval = _open_record(snapshot.record, self._approval_key)
+        return {"assignment_id": approval.task_id, "repository": approval.repository,
+                "issue_number": approval.issue_number, "pr_number": approval.pr_number,
+                "head_sha": head}
+
+    def active_pull_requests(self) -> tuple[int, ...]:
+        """Every assignment still in the sweep. Being listed authorizes nothing."""
+        pulls, cursor = [], None
+        while True:
+            page, cursor = self._store.active_targets_page(after=cursor)
+            pulls.extend(pr for _, pr in page)
+            if cursor is None:
+                return tuple(pulls)
+
     def read_trusted_run(self, run_id: str) -> Mapping[str, object]:
         return verify_producer_run_artifact(
             run_id=run_id, receipt_key=self._receipt_key,

@@ -17,6 +17,7 @@ _ADMISSION_REASONS = frozenset({
     "update-binding-not-applicable", "exact-update-binding-required",
     "reviewed-target-lesson-mismatch", "canonical-owner-request-unavailable",
     "canonical-comment-target-mismatch", "canonical-owner-request-changed",
+    "lesson-pr-not-merged", "lesson-approval-missing", "lesson-approval-stale",
 })
 
 
@@ -58,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     result = {"request_id": None, "status": "blocked", "reason_code": "admission-failed",
               "write_attempts": 0, "readback_verified": False}
     admitted_request_id = None
+    approved_draft = None
     phase = "transport"
     try:
         with args.event.open("rb") as source:
@@ -86,9 +88,19 @@ def main(argv: list[str] | None = None) -> int:
         else:
             phase = "current-request"
             verify_current_request(event, request, context=context)
-            from .live import LiveLessonsClient
+            from .lesson_approval import approved_lesson
+            from .live import LiveLessonsClient, ProtectedNovelLessonsClient
             from .writer import execute
-            client = LiveLessonsClient(request.request_id)
+            approved_draft = approved_lesson(request.request_id)
+            if approved_draft is None:
+                client, approval = LiveLessonsClient(request.request_id), {}
+            else:
+                client = ProtectedNovelLessonsClient(
+                    request.request_id, approved_draft,
+                    reservation_token=os.environ.get("GITHUB_TOKEN", ""),
+                    reservation_sha=os.environ.get("GITHUB_SHA", ""))
+                approval = {"approved_draft": approved_draft,
+                            "recheck_approval": lambda: approved_lesson(request.request_id)}
             # A credential-bearing execution can terminate abruptly after the
             # remote mutation. Persist a fail-closed provisional receipt BEFORE
             # invoking the writer; never fall back to "admitted, zero writes".
@@ -98,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             if not _save_receipt(args.output, result):
                 return 1  # No write if the provisional receipt cannot be stored.
             phase = "execution"
-            candidate = execute(request, client)
+            candidate = execute(request, client, **approval)
             if type(candidate) is not dict:
                 raise RuntimeError("invalid writer result")
             result = candidate
@@ -132,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
                 and result.get("request_id") == admitted_request_id):
             try:
                 verification = verify_persisted_write(
-                    result, live_client, expected_request_id=admitted_request_id
+                    result, live_client, expected_request_id=admitted_request_id,
+                    **({} if approved_draft is None else {"approved_draft": approved_draft}),
                 )
             except Exception:
                 verification = _unverified("independent-verifier-unavailable")

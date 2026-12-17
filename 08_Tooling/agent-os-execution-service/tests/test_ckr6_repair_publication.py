@@ -1,0 +1,151 @@
+"""Repair-specific publication admission: real owner and head contracts, no Git write."""
+from __future__ import annotations
+
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+from agent_os_execution_service.ckr6_scoped_publisher import (
+    PublicationBlocked, publish_verified_repair_result,
+)
+from agent_os_execution_service import ckr6_scoped_publisher as publisher
+from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+from agent_os_execution_service.ckr_guidance_delivery import LAUNCH_BOUND
+from _scheduler_coding_worker_fixtures import worker_request, verified_result
+from test_ckr6_autonomous_e2e import A, B, ISSUE, PR, REPO, registered, world  # noqa: F401
+
+
+@pytest.fixture
+def ready(world, monkeypatch):
+    approval = registered(world)
+    world.cycle()
+    metadata = world.host.assignment(REPO, PR)
+    request = replace(
+        worker_request(), task_id="task:ci-repair",
+        issue_or_handoff_identity=f"issue:{ISSUE}", base_sha=A,
+        operation=CodingWorkerOperation.REPAIR,
+        normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
+        allowed_paths=("src/b.py",), request_id="",
+    )
+    result = verified_result(
+        request, files_inspected=("src/b.py",), files_changed=("src/b.py",),
+    )
+    failure = VerifiedDebuggingFailure(
+        task_id=approval.task_id, repository=REPO, issue_number=ISSUE,
+        task_reference=metadata.task_reference, pr_number=PR, head_sha=A,
+        attempt_id="ci-9001-attempt-1",
+        failed_hypothesis="The bounded code change passes CI",
+        result_summary="Validation run 9001 failed: Run validation plan",
+        repair_context="ci-diagnosis",
+    )
+    failure.validate()
+    claim = {
+        "workflow_id": "workflow-ci", "task_id": request.task_id,
+        "owner": "system", "request_id": request.request_id,
+        "repository": REPO, "pr_number": PR, "head_sha": A,
+        "issue_number": ISSUE, "assignment_id": approval.task_id,
+    }
+    state = {
+        "task": SimpleNamespace(
+            action="coding-worker:repair",
+            payload={"result": {"guidance_delivery": {
+                "classification": LAUNCH_BOUND,
+                "guidance_identity_sha256": "1" * 64,
+                "launch_context_sha256": "2" * 64,
+            }}},
+        ),
+        "failure": failure,
+        "calls": [],
+    }
+    repository = SimpleNamespace(get_task=lambda _: state["task"])
+    # Only intercept the shared Git writer. The new production admission
+    # verifies real owner/head semantics and is re-invoked as before every
+    # actual Git write; these tests never mutate a remote branch.
+    def capture(**kwargs):
+        state["calls"].append(kwargs)
+        kwargs["admission"]()
+        return "publisher-admitted"
+
+    monkeypatch.setattr(publisher, "_publish_settled_result", capture)
+    def run(**changes):
+        args = dict(
+            service=world.host, scheduler_claim=claim,
+            worker_request=request, worker_result=result,
+            repository=repository,
+            verified_worker_readback=lambda *_: True,
+            read_verified_file_bytes=lambda *_: {},
+            current_publish_grant=lambda: {"authorized": True},
+            read_verified_failure=lambda _: state["failure"],
+            git_transport=SimpleNamespace(create_blob=lambda *_: None),
+        )
+        args.update(changes)
+        return publish_verified_repair_result(**args)
+
+    return SimpleNamespace(
+        world=world, claim=claim, request=request, result=result,
+        failure=failure, state=state, run=run,
+    )
+
+
+def test_current_original_grant_and_failed_attempt_reach_shared_writer(ready):
+    assert ready.run() == "publisher-admitted"
+    assert len(ready.state["calls"]) == 1
+    claim = ready.state["calls"][0]
+    assert claim["head"] == A
+    assert claim["issue"] == ISSUE
+    assert claim["admission_identity"]["failed_attempt_id"] == "ci-9001-attempt-1"
+    assert claim["branch"] == "ckr6-work"
+    # Existing publisher rechecks right before every Git mutation.
+    claim["admission"]()
+
+
+def test_missing_or_superseded_failure_never_reaches_writer(ready):
+    ready.state["failure"] = None
+    with pytest.raises(PublicationBlocked, match="failure-unverified"):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+def test_head_changed_before_or_after_admission_is_refused(ready):
+    assert ready.run() == "publisher-admitted"
+    admitted = ready.state["calls"][0]["admission"]
+    ready.world.gh.head = B
+    with pytest.raises(PublicationBlocked, match="current-head-unverified"):
+        admitted()
+
+
+def test_wrong_scheduler_assignment_never_reaches_writer(ready):
+    wrong = dict(ready.claim, assignment_id="another-assignment")
+    with pytest.raises(PublicationBlocked, match="binding-mismatch"):
+        ready.run(scheduler_claim=wrong)
+    assert ready.state["calls"] == []
+
+
+def test_mismatched_attempt_reader_never_reaches_writer(ready):
+    other = replace(ready.failure, attempt_id="ci-9001-attempt-2")
+    ready.state["failure"] = other
+    with pytest.raises(PublicationBlocked, match="binding-mismatch"):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+def test_advisory_only_result_is_not_a_guided_repair(ready):
+    ready.state["task"].payload["result"]["guidance_delivery"] = None
+    with pytest.raises(PublicationBlocked, match="guidance-unverified"):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+def test_reader_is_mandatory_for_repair(ready):
+    with pytest.raises(PublicationBlocked, match="inputs-untrusted"):
+        ready.run(read_verified_failure=None)
+    assert ready.state["calls"] == []
+
+
+def test_no_false_publish_grant_is_inferred_from_repair_admission(ready):
+    # Admission and real publication are distinct. Capture the real grant
+    # callback unchanged; the existing shared Git writer must assess it.
+    assert ready.run(current_publish_grant=lambda: None) == "publisher-admitted"
+    assert ready.state["calls"][0]["current_publish_grant"]() is None
