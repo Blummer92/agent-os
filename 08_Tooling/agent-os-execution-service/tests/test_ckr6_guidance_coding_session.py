@@ -10,6 +10,7 @@ import pytest
 
 from agent_os_execution_service import ckr6_guidance_coding_session as session
 from agent_os_execution_service.ckr6_startup_caller import StartupOutcome
+from agent_os_execution_service.ckr6_text_normalize import is_sha256_hex
 from agent_os_execution_service.coding_worker_contract import (
     CODING_WORKER_SCHEMA_VERSION,
     CodingWorkerOperation,
@@ -554,3 +555,89 @@ def test_check_result_scope_exact_tuples():
 
     clean = make_result(make_request(), ("src/ok.py", "src/also-ok.py"))
     assert session.check_result_scope(request, clean) == ()
+
+
+# --- PR4394 mutmut kill3 (negative lane): _within / is_sha256_hex ---
+# _within survivors sat on the root.rstrip("/") line: dropping the
+# strip, stripping whitespace instead (rstrip(None)), or stripping
+# "XX/XX" all agree with the original on slash-free roots, so the
+# table pins trailing-slash, trailing-space, and trailing-X roots.
+# is_sha256_hex's survivor is `<=` -> `<` on the hex alphabet: only a
+# digest using all 16 hex characters separates the two.
+
+@pytest.mark.parametrize("path,root,expected", [
+    ("src", "src", True),
+    ("src/ok.py", "src", True),
+    ("src2/ok.py", "src", False),
+    ("SRC/ok.py", "src", False),
+    ("src/ok.py", "SRC", False),
+    # Trailing slashes on the root are stripped, all of them.
+    ("src", "src/", True),
+    ("src/ok.py", "src/", True),
+    ("src/ok.py", "src//", True),
+    ("src", "src//", True),
+    ("src2/ok.py", "src/", False),
+    # Only "/" is stripped: a trailing space or X stays part of root.
+    ("src", "src ", False),
+    ("src/ok.py", "src ", False),
+    ("src/ok.py", "srcX", False),
+    ("srcX/ok.py", "srcX", True),
+    ("src/ok.py", "srcX/", False),
+    ("srcX/ok.py", "srcX/", True),
+    ("srcX", "srcX/", True),
+    # Prefix semantics exactly: no normalization of the path itself.
+    ("src/", "src", True),
+    ("src//ok.py", "src", True),
+    ("src/./ok.py", "src", True),
+    ("", "", True),
+    ("a", "", False),
+    ("/a", "/", True),
+    ("/", "/", True),
+])
+def test_within_exact_table(path, root, expected):
+    actual = session._within(path, root)
+    assert actual is expected, (
+        f"path={path!r} root={root!r}: "
+        f"expected {expected!r}, got {actual!r}")
+
+
+def test_check_result_scope_trailing_slash_roots():
+    from types import SimpleNamespace
+
+    request = SimpleNamespace(
+        allowed_paths=("src/",), forbidden_paths=("src/secret/",))
+    result = make_result(
+        make_request(),
+        ("src/ok.py", "src/secret/x.py", "other.py"))
+    assert session.check_result_scope(request, result) == (
+        "src/secret/x.py", "other.py")
+
+
+class _DigestText(str):
+    """A str subclass: not an exact str, so never a sha256 digest."""
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("a" * 64, True),
+    # All 16 hex characters present: set(value) == the alphabet, so
+    # this row separates `<=` (True) from `<` (False).
+    ("0123456789abcdef" * 4, True),
+    ("0123456789abcdef" * 3 + "0123456789abcdeg", False),
+    ("A" * 64, False),
+    ("a" * 63 + "A", False),
+    ("a" * 63, False),
+    ("a" * 65, False),
+    ("", False),
+    ("g" * 64, False),
+    ("a" * 64 + "\n", False),
+    (None, False),
+    (123, False),
+    (True, False),
+    (b"a" * 64, False),
+    (_DigestText("a" * 64), False),
+    (["a" * 64], False),
+])
+def test_is_sha256_hex_exact_table(value, expected):
+    actual = is_sha256_hex(value)
+    assert actual is expected, (
+        f"value={value!r}: expected {expected!r}, got {actual!r}")
