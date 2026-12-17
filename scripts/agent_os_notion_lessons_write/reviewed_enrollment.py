@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from .auto_publish import _manifest, enrollment_request_id, reviewed_entry_digest, MAX_ENTRIES, _DIGEST
-from .catalog import LESSONS, SOURCE_LINK, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
+from .catalog import LESSONS, SOURCE_LINK, entry_values, validate_entry
 from .relevance_qualification import qualify_unenrolled_create
 
 _EVENT = re.compile(r"ckr6-learning-v1:[a-f0-9]{64}\Z")
@@ -149,13 +149,7 @@ def prepare_reviewed_enrollment(
             {"Area", "Learning Type", "Applies To", "Supporting Cases", "Supporting Source Links"}
             or set(independent_metadata) & set(entry["properties"])):
         raise EnrollmentBlocked("enrollment-independent-metadata-invalid")
-    full_values = {**entry["properties"], **independent_metadata}
-    values = {
-        name: tuple(value) if type(value) is list and (
-            name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select"
-        ) else value
-        for name, value in full_values.items()
-    }
+    values = entry_values({**entry["properties"], **independent_metadata})
     try:
         validated = validate_entry({"target_lesson_id": entry.get("target_lesson_id"),
                                     "properties": values})
