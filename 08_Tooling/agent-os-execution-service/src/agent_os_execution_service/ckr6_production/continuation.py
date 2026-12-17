@@ -169,6 +169,7 @@ class AssignmentConnection:
                     raise PublicationBlocked("ckr6-repair-publish-failure-reader-missing")
                 publisher = publish_verified_repair_result
                 options["read_verified_failure"] = read_verified_failed_attempt
+                options["task_metadata"] = self._metadata
             outcome = publisher(
                 service=service, scheduler_claim=self._claim, worker_request=self._request,
                 worker_result=result, repository=self._repository,
