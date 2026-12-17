@@ -79,15 +79,20 @@ def _normalized_producer(producer: object) -> str:
     # homoglyph/dash/space folding, case folding. The separator
     # collapse below absorbs the dash/space folds unchanged.
     folded = fold_confusables(producer)
-    return re.sub(r"[^a-z0-9]+", "-", folded).strip("-")
+    collapsed = re.sub(r"[^a-z0-9]+", "-", folded)
+    # Strip leading/trailing separators ("--worker--" -> "worker").
+    return re.sub(r"^-+|-+$", "", collapsed)
 
 
 def _producer_is_self_attestation(producer: object) -> bool:
     normalized = _normalized_producer(producer)
     if not normalized or normalized in SELF_ATTESTATION_PRODUCERS:
         return True
-    return any(banned in token
-               for token in normalized.split("-")
+    # Banned names contain no "-", so a banned substring of the
+    # hyphen-joined normalized form lies within one token, and a
+    # banned substring of a token is one of the whole form: checking
+    # the whole form is exactly the per-token check.
+    return any(banned in normalized
                for banned in _SELF_ATTESTATION_TOKENS)
 
 
@@ -152,8 +157,10 @@ class AppliedEvidenceRecord:
     # Honest provenance (round-3 QA): the test-integrity declaration is
     # the change author's own structured claim, never independently
     # verified here; QA is "authenticated" only when the verdict
-    # carries a verified attestation, else it is host-asserted.
-    test_integrity_self_declared: bool = True
+    # carries a verified attestation, else it is host-asserted. The
+    # default is the unsafe value: only build_applied_evidence, which
+    # joins the change's own declaration, sets this True explicitly.
+    test_integrity_self_declared: bool = False
     qa_provenance: str = "host-asserted"
 
     def as_dict(self) -> dict[str, Any]:
@@ -176,6 +183,19 @@ class AppliedEvidenceRecord:
 _is_digest = is_sha256_hex
 
 
+def _outcome_field(outcome: Any, name: str) -> Any:
+    """``outcome.<name>``, or "" when the attribute is absent or falsy.
+
+    A look-alike outcome's fields copy across exactly as before; only
+    ``attestation_verified`` is gated on the exact reader type.
+    """
+    try:
+        value = getattr(outcome, name)
+    except AttributeError:
+        return ""
+    return value or ""
+
+
 def qa_verdict_from_outcome(outcome: Any, *, diff_sha256: str) -> IndependentQaVerdict:
     """Adapt the signed QA reader's outcome; never invent verification.
 
@@ -192,13 +212,17 @@ def qa_verdict_from_outcome(outcome: Any, *, diff_sha256: str) -> IndependentQaV
         and outcome.qa_verdict in ("pass", "fail")
         and bool(outcome.qa_evidence_id)
     )
+    try:
+        qa_verdict = outcome.qa_verdict
+    except AttributeError:
+        qa_verdict = None
     return IndependentQaVerdict(
         producer="signed-independent-qa",
         diff_sha256=diff_sha256,
-        head_sha=getattr(outcome, "head_sha", "") or "",
-        passed=getattr(outcome, "qa_verdict", None) == "pass",
-        task_id=getattr(outcome, "assignment_id", "") or "",
-        evidence_id=getattr(outcome, "qa_evidence_id", "") or "",
+        head_sha=_outcome_field(outcome, "head_sha"),
+        passed=qa_verdict == "pass",
+        task_id=_outcome_field(outcome, "assignment_id"),
+        evidence_id=_outcome_field(outcome, "qa_evidence_id"),
         attestation_verified=bool(verified),
     )
 
