@@ -260,7 +260,11 @@ def test_scope_violations_exact_tuples() -> None:
     assert adapter._scope_violations(request, ("src/ok.py",)) == ()
 
 
-@pytest.mark.parametrize("stdout", [b"not json", b"\xff\xfe", b""])
+@pytest.mark.parametrize("stdout", [
+    b"not json", b"\xff\xfe", b"",
+    b'{"result": "\xc3\x28"}',  # invalid UTF-8 sequence inside the JSON
+    '{"result": "x"}'.encode("utf-16"),  # strict UTF-8, never UTF-16
+])
 def test_extract_provider_result_invalid_json_exact_message(stdout) -> None:
     with pytest.raises(ClaudeCodingWorkerAdapterError) as excinfo:
         adapter._extract_provider_result(stdout)

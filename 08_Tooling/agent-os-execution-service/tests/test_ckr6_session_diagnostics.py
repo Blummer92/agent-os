@@ -1649,6 +1649,8 @@ def test_writer_guidance_sorts_lessons_and_ignores_extra_keys():
     {"lessons": "LL-56", "record_count": 10},
     {"lessons": [], "record_count": "10"},
     {"lessons": [], "record_count": True},
+    {"lessons": [], "record_count": False},
+    {"lessons": [], "record_count": -1},
     {"lessons": [], "record_count": 10.0},
     {"lessons": [], "record_count": None},
     {"lessons": [123], "record_count": 10},
@@ -1683,13 +1685,21 @@ def test_writer_guidance_top_level_refusals_exact(feedback):
     lambda l: l.update(delivered=10.0),
     lambda l: l.update(cited=-1),
     lambda l: l.update(cited=None),
+    lambda l: l.update(cited=True),
     lambda l: l.update(cited_undelivered=-1),
     lambda l: l.update(cited_undelivered="1"),
+    lambda l: l.update(cited_undelivered=False),
     lambda l: l.update(cited_but_violated=-1),
     lambda l: l.update(cited_but_violated=False),
     lambda l: l["obligation_verdicts"].update(violated=-1),
     lambda l: l["obligation_verdicts"].update(violated="3"),
+    lambda l: l["obligation_verdicts"].update(violated=True),
     lambda l: l["obligation_verdicts"].update(**{"not-evaluable": -1}),
+    lambda l: l["obligation_verdicts"].update(**{"not-evaluable": False}),
+    lambda l: l["obligation_verdicts"].update(
+        **{"observed-consistent": True}),
+    lambda l: l["obligation_verdicts"].update(
+        **{"observed-consistent": False}),
     lambda l: l["obligation_verdicts"].update(
         **{"observed-consistent": -1}),
     lambda l: l["obligation_verdicts"].update(
@@ -1724,13 +1734,21 @@ def test_writer_guidance_from_aggregate_exact_codes_and_order():
     assert guidance["causality_claimed"] is False
 
 
-def test_writer_guidance_consistent_count_only_enters_via_total():
-    # observed-consistent is validated only through total_obligations:
-    # True sums to a total of 1 and is accepted exactly as healthy.
-    lesson = guidance_lesson()
-    lesson["obligation_verdicts"]["observed-consistent"] = True
-    actual = guidance_codes([lesson], 10)
-    assert actual == [("LL-56", "healthy", 10)]
+@pytest.mark.parametrize("consistent,violated", [
+    (True, 0),    # bool must not sum in as 1
+    (False, 0),   # bool must not sum in as 0
+    (-5, 10),     # negative consistent must not hide behind violated
+    (10.0, 0),
+])
+def test_writer_guidance_consistent_count_validated_exactly(
+        consistent, violated):
+    # observed-consistent is an exact-int count like every other
+    # verdict count, not merely a term in total_obligations.
+    lesson = guidance_lesson(consistent=consistent, violated=violated)
+    actual = refused_code(lambda: writer_guidance(
+        {"lessons": [lesson], "record_count": 10}))
+    assert actual == "feedback-invalid", \
+        f"expected 'feedback-invalid', got {actual!r}"
 
 
 def test_aggregate_repeated_violation_reason_counts_exactly():
@@ -1782,3 +1800,34 @@ def test_evaluate_obligation_subclass_accepted_exactly():
     assert verdict.as_dict() == {
         "lesson_id": "LL-56", "verdict": "observed-consistent",
         "reason": "required-actions-observed-in-order"}
+
+
+@pytest.mark.parametrize("required,kinds,expected", [
+    # First action can satisfy the first required kind.
+    (("read",), ("read", "edit"),
+     ("observed-consistent", "required-actions-observed-in-order")),
+    # Adjacent required kinds each consume exactly one action.
+    (("log-defect", "test"), ("log-defect", "test"),
+     ("observed-consistent", "required-actions-observed-in-order")),
+    # A repeated required kind needs a repeated action: one test
+    # cannot satisfy both legs.
+    (("test", "test"), ("test",),
+     ("violated", "required-action-missing-or-out-of-order:test")),
+    (("test", "test"), ("test", "edit", "test"),
+     ("observed-consistent", "required-actions-observed-in-order")),
+    # Out of order: the later kind cannot reuse the earlier action.
+    (("log-defect", "test"), ("test", "log-defect"),
+     ("violated", "required-action-missing-or-out-of-order:test")),
+    (("read", "edit", "test"), ("read", "test", "edit"),
+     ("violated", "required-action-missing-or-out-of-order:test")),
+    # Empty log violates on the first required kind, by name.
+    (("discover", "use"), (),
+     ("violated", "required-action-missing-or-out-of-order:discover")),
+])
+def test_evaluate_obligation_subsequence_exact(required, kinds, expected):
+    verdict = evaluate_obligation(
+        Obligation("LL-56", required_in_order=required),
+        records_of(*kinds))
+    actual = (verdict.verdict, verdict.reason)
+    assert actual == expected, f"expected {expected!r}, got {actual!r}"
+    assert verdict.lesson_id == "LL-56"

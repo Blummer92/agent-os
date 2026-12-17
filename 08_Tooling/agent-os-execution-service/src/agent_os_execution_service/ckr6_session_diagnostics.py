@@ -250,15 +250,15 @@ def evaluate_obligation(obligation: Any,
             return ObligationVerdict(lesson_id, "violated",
                                      f"forbidden-action-observed:{kind}")
     # Required kinds must occur as a subsequence: order matters, other
-    # actions may sit between them.
+    # actions may sit between them. Each search starts just past the
+    # previous match, so a repeated required kind needs a repeat.
     position = 0
     for kind in required:
-        while position < len(kinds) and kinds[position] != kind:
-            position += 1
-        if position == len(kinds):
+        try:
+            position = kinds.index(kind, position) + 1
+        except ValueError:
             return ObligationVerdict(lesson_id, "violated",
                                      f"required-action-missing-or-out-of-order:{kind}")
-        position += 1
     return ObligationVerdict(lesson_id, "observed-consistent",
                              "required-actions-observed-in-order")
 
@@ -700,11 +700,14 @@ def writer_guidance(feedback: Any) -> dict[str, Any]:
     guidance is ``insufficient-sample``. Thresholds are the module
     constants above. Observational, never causal.
     """
-    if not isinstance(feedback, Mapping) or not isinstance(
-            feedback.get("lessons"), Sequence) or type(
-            feedback.get("record_count")) is not int:
+    record_count = (feedback.get("record_count")
+                    if isinstance(feedback, Mapping) else None)
+    # Short-circuit order matters: the ``< 0`` leg only runs once
+    # record_count is known to be an exact int (bools refused).
+    if (not isinstance(feedback, Mapping)
+            or not isinstance(feedback.get("lessons"), Sequence)
+            or type(record_count) is not int or record_count < 0):
         raise DiagnosticsRefused("feedback-invalid")
-    record_count = feedback["record_count"]
     recommendations = []
     for lesson in feedback["lessons"]:
         if not isinstance(lesson, Mapping):
@@ -715,16 +718,20 @@ def writer_guidance(feedback: Any) -> dict[str, Any]:
             undelivered = lesson["cited_undelivered"]
             cited_violated = lesson["cited_but_violated"]
             verdicts = lesson["obligation_verdicts"]
+            consistent = verdicts["observed-consistent"]
             violated = verdicts["violated"]
             not_evaluable = verdicts["not-evaluable"]
-            total_obligations = sum(verdicts[v] for v in _VERDICTS)
         except (KeyError, TypeError):
             raise DiagnosticsRefused("feedback-invalid") from None
+        # Every verdict count is validated on its own, exact int only.
+        # Validating consistent only through the total let True/False
+        # sum in as 1/0 and a negative consistent hide behind violated.
         counts = (delivered, cited, undelivered, cited_violated,
-                  violated, not_evaluable, total_obligations)
+                  consistent, violated, not_evaluable)
         if (type(lesson_id) is not str or not _LESSON_ID.match(lesson_id)
                 or any(type(c) is not int or c < 0 for c in counts)):
             raise DiagnosticsRefused("feedback-invalid")
+        total_obligations = consistent + violated + not_evaluable
         sample = max(delivered, record_count if undelivered else 0)
         codes: list[str] = []
         if sample < MIN_FEEDBACK_SAMPLE:

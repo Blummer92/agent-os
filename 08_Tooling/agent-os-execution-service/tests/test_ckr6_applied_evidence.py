@@ -373,6 +373,20 @@ def test_complete_chain_exact_record():
     }
 
 
+def test_applied_evidence_record_defaults_are_unsafe_exact():
+    # A hand-built record claims nothing by default: only
+    # build_applied_evidence sets test_integrity_self_declared=True
+    # (pinned True in the complete-chain record above).
+    record = evidence.AppliedEvidenceRecord(
+        causal_application_proven=False, missing=("x",), task_id="t",
+        lesson_ids=(), guidance_sha256=None, diff_sha256=None,
+        head_sha=None, qa_producer=None)
+    assert record.launch_prompt_recomputed is False
+    assert record.test_integrity_self_declared is False
+    assert record.qa_provenance == "host-asserted"
+    assert record.as_dict()["test_integrity_self_declared"] is False
+
+
 # (label, build kwargs, expected-record overrides). One broken link at a
 # time where the chain allows isolating it, plus the combinations where
 # one break necessarily names a second gap, in exact tuple order.
@@ -940,6 +954,8 @@ _NORMALIZED_PRODUCER_CASES = [
     ("signed-independent-qa", "signed-independent-qa"),
     ("Signed Independent QA!", "signed-independent-qa"),
     ("--worker--", "worker"), ("-x-", "x"), ("x-worker-x", "x-worker-x"),
+    # Leading and trailing separator runs strip independently.
+    ("---x---", "x"), ("---x", "x"), ("x---", "x"), ("-x-y-", "x-y"),
     ("X", "x"), ("xx", "xx"), ("a--b__c  d", "a-b-c-d"),
     ("qa2", "qa2"), ("2qa", "2qa"), ("worker.qa", "worker-qa"),
     ("the worker", "the-worker"), ("claude-code", "claude-code"),
@@ -978,7 +994,10 @@ _SELF_ATTESTATION_CASES = [
     ("work\u200ber", True), ("wor\u00adker", True),
     # Substring semantics: a token merely containing the name refuses.
     ("workerness", True), ("selfish", True), ("sessional", True),
-    ("encoding", True),
+    ("encoding", True), ("xworkerx", True),
+    # A banned name split across tokens is not a substring of any
+    # token (nor of the hyphen-joined form): not self-attestation.
+    ("work-er", False), ("sel-f", False), ("cod-ing", False),
     ("signed-independent-qa", False), ("independent-qa", False),
     ("qa", False), ("external-reviewer", False),
     ("human-reviewer", False), ("ci", False),
