@@ -249,7 +249,7 @@ _AUTOMATIC_CASES = {
         "agent-os",
         (
             ("The PR-run verifier loads main, but an unprotected workflow declares the check", ("quality-assurance","CI checks claim protected authority while its workflow comes from a candidate revision",)),
-            ("A code review flags trusted checkout as insufficient proof of check ownership", ("quality-assurance","CI job claim of protected authority has no workflow-owner validation",)),
+            ("A code review flags trusted checkout as insufficient proof of check ownership", ("quality-assurance","CI job asserts protected authority yet workflow producer remains unverified",)),
         ),
         (
             ("Review advisory workflow formatting only", ("quality-assurance","purely advisory checks with no authority verdict",)),
@@ -297,7 +297,7 @@ _AUTOMATIC_CASES = {
         "agent-os",
         (
             ("A service loads its private trusted root after the CA path was swapped", ("quality-assurance","custom TLS CA files replaced between validation and load",)),
-            ("Certificate validation fails because an operator trust-anchor file is not parseable", ("quality-assurance","operator supplied TLS CA files invalid and missing",)),
+            ("Certificate validation fails because an operator trust-anchor file is not parseable", ("quality-assurance","operator supplied TLS CA files unreadable PEM",)),
         ),
         (
             ("Update the platform CA store without a custom file", ("quality-assurance","ordinary system CA trust maintenance",)),
@@ -308,7 +308,7 @@ _AUTOMATIC_CASES = {
         "https://github.com/Blummer92/agent-os/pull/4189",
         "agent-os",
         (
-            ("An OFF switch still creates audit files and an overlong mode is interpreted as valid", ("failure-avoidance","optional enforcement mode files with trailing bytes",)),
+            ("An OFF switch still creates audit files and an overlong mode is interpreted as valid", ("failure-avoidance","enforcement mode files contain trailing bytes",)),
             ("A valid mode-file prefix followed by extra content activates a guarded service", ("failure-avoidance","enforcement mode files contain valid prefix then junk",)),
         ),
         (
@@ -381,7 +381,7 @@ _AUTOMATIC_CASES = {
         "python",
         (
             ("A short append writes only half of the audit JSON line", ("quality-assurance","direct low level audit appends truncate evidence",)),
-            ("A completed audit fsync is followed by unparsable partial record", ("quality-assurance","audit appends use low level os.write without loop",)),
+            ("A completed audit fsync is followed by unparsable partial record", ("quality-assurance","audit appends use low level os.write single short call",)),
         ),
         (
             ("Use a transactional audit store that guarantees completeness", ("testing","verified complete write storage abstraction",)),
@@ -404,8 +404,8 @@ _AUTOMATIC_CASES = {
         "https://github.com/Blummer92/agent-os/pull/4189",
         "python",
         (
-            ("CI reports success while fewer JUnit testcases are emitted than declared", ("testing","CI gates consuming JUnit evidence with missing tests",)),
-            ("Mandatory privileged witness skipped but the aggregate job still passes", ("testing","JUnit evidence count for CI gates missing witness",)),
+            ("CI reports success while fewer JUnit testcases are emitted than declared", ("testing","CI gates consuming JUnit evidence with fewer emitted testcases",)),
+            ("Mandatory privileged witness skipped but the aggregate job still passes", ("testing","JUnit evidence count for CI gates omits witness testcase",)),
         ),
         (
             ("Run one exploratory local calculation", ("testing","exploratory local tests only",)),
@@ -417,7 +417,7 @@ _AUTOMATIC_CASES = {
         "python",
         (
             ("A test launcher bypasses the production sandbox and claims worker isolation succeeded", ("quality-assurance","sandboxed coding worker claims using fake spawn",)),
-            ("Privileged CI witness is skipped while the host spawner is untested", ("quality-assurance","coding worker sandboxed claims without real host isolation",)),
+            ("Privileged CI witness is skipped while the host spawner is untested", ("quality-assurance","coding worker sandboxed claims exercised by a fake host",)),
         ),
         (
             ("Unit test an ordinary helper process", ("testing","ordinary test only subprocesses",)),
