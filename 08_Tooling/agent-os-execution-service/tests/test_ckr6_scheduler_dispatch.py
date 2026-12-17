@@ -579,7 +579,8 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
             status = dispatch.run_verified_ci_repair_stage(
                 failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
             )
-            assert status == "pass"
+            assert status == "pass", (status, repository.get_task(request.task_id).status,
+                                      repository.get_task(request.task_id).payload, launched, reading)
             assert len(launched) == 1
             assert "Reproduce before editing" in launched[0][2]
             assert "verified_ci_failure" in launched[0][2]
