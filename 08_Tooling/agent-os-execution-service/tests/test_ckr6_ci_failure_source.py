@@ -215,7 +215,7 @@ def test_red_new_head_without_ckr6_proof_defers_to_existing_producer(monkeypatch
 def _protected_publisher_reader():
     """The publisher gets its own process-local CI source and trusted owner service."""
     from agent_os_execution_service.ckr6_production.autonomous_service import (
-        Ckr6AutonomyService, VALIDATION_WORKFLOW_FILE,
+        AssignmentMetadata, Ckr6AutonomyService, VALIDATION_WORKFLOW_FILE,
     )
 
     transport = RunTransport()
@@ -230,8 +230,13 @@ def _protected_publisher_reader():
             raise ValueError("owner-approval-revoked")
         return ("current-proof", "original-owner-approval")
 
+    verified_owner = meta()
     service.assignment = lambda repository, pr: (
-        meta() if repository == "Blummer92/agent-os" and pr == PR else None
+        AssignmentMetadata(
+            task_id=verified_owner.task_id, repository=verified_owner.repository,
+            pr_number=pr, linked_issue_numbers=verified_owner.linked_issue_numbers,
+            task_reference=verified_owner.task_reference, hints=verified_owner.hints,
+        ) if repository == "Blummer92/agent-os" and pr == PR else None
     )
     service.verify_coding_head = require_owner
     service._latest_run = lambda pull, workflow: (
