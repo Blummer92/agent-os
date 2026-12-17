@@ -1,4 +1,7 @@
 """Quality campaign safety tests."""
+import ast
+from pathlib import Path
+import types
 import xml.etree.ElementTree as ET
 import pytest
 from scripts.quality_ci import mutmut_campaign as c
@@ -131,3 +134,198 @@ def test_4351_mutation_lanes_cover_every_modified_behavior_owner():
         "parse_ckr6_result_comment", "_require_public_guidance_postback_approval",
     } <= combined[service + "ckr6_github_bridge"]
     assert "review_lesson_application" in combined[service + "ckr6_application_review"]
+
+
+def test_lesson_delivery_per_pr_campaigns_scope_to_own_layer():
+    """Each stack PR mutates only its own layer; together they equal cumulative."""
+    # 1. Every stack PR has its own campaign with both lanes.
+    expected_prs = [4389, 4393, 4394, 4395, 4397]
+    for pr_number in expected_prs:
+        assert set(c.CAMPAIGNS[f"ckr6-pr{pr_number}"]) == {"positive", "negative"}
+
+    # 2. Per-PR targets and tests union to exactly the cumulative campaign,
+    #    lane by lane: nothing dropped, nothing added.
+    for lane in ("positive", "negative"):
+        per_pr_targets = {}
+        per_pr_tests = []
+        for pr_number in expected_prs:
+            config = c.CAMPAIGNS[f"ckr6-pr{pr_number}"][lane]
+            for module, functions in c.campaign_targets(config).items():
+                per_pr_targets.setdefault(module, []).extend(functions)
+            per_pr_tests.extend(
+                test for test in config["tests"] if test not in per_pr_tests
+            )
+        cumulative = c.CAMPAIGNS["ckr6-lesson-delivery"][lane]
+        assert per_pr_targets == c.campaign_targets(cumulative), (
+            f"{lane}: per-PR targets {per_pr_targets} != "
+            f"cumulative {c.campaign_targets(cumulative)}"
+        )
+        assert per_pr_tests == cumulative["tests"], (
+            f"{lane}: per-PR tests {per_pr_tests} != cumulative {cumulative['tests']}"
+        )
+
+    # 3. A lower PR never targets an upper layer's module (it does not
+    #    exist on that branch yet).
+    canary_modules = set()
+    for lane in ("positive", "negative"):
+        canary_modules.update(c.campaign_targets(c.CAMPAIGNS["ckr6-pr4389"][lane]))
+    assert canary_modules == {
+        "agent_os_execution_service.ckr6_delivery_canary",
+        "agent_os_execution_service.ckr6_worker_process",
+        "agent_os_execution_service.ckr6_refused",
+    }
+
+
+# The modules each stack PR introduces. Every top-level function and
+# class method in these modules must be mutation-targeted exactly once
+# across the layer's two lanes (see the AST test below).
+LESSON_DELIVERY_LAYER_MODULES = {
+    4389: ["ckr6_delivery_canary", "ckr6_worker_process", "ckr6_refused"],
+    4393: ["ckr6_startup_caller"],
+    4394: [
+        "ckr6_guidance_coding_session", "ckr6_text_normalize",
+        "coding_worker_claude_adapter",
+    ],
+    4395: ["ckr6_applied_evidence"],
+    4397: ["ckr6_session_diagnostics"],
+}
+
+
+def _ast_function_and_method_names(module_short_name):
+    """Top-level defs plus class methods ("Class.method") of one module.
+
+    Nested functions are excluded on purpose: mutmut mutates them under
+    the enclosing top-level function's name.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    source = (
+        repo_root / c.SERVICE / "src" / c.PACKAGE
+        / f"{module_short_name}.py"
+    )
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    names = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.append(node.name)
+        elif isinstance(node, ast.ClassDef):
+            names.extend(
+                f"{node.name}.{item.name}"
+                for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            )
+    return names
+
+
+def test_lesson_delivery_targets_every_layer_function_and_method_exactly_once():
+    """Exhaustive coverage: union of both lanes == AST, no duplicates."""
+    for pr_number, module_short_names in LESSON_DELIVERY_LAYER_MODULES.items():
+        # 1. Expected: every function/method the layer modules define.
+        expected_by_module = {
+            f"{c.PACKAGE}.{short}": _ast_function_and_method_names(short)
+            for short in module_short_names
+        }
+
+        # 2. Actual: the layer's targets across positive + negative.
+        actual_by_module = {}
+        for lane in ("positive", "negative"):
+            layer = c.LESSON_DELIVERY_LAYERS[pr_number][lane]
+            for module, functions in c.campaign_targets(layer).items():
+                actual_by_module.setdefault(module, []).extend(functions)
+
+        # 3. Same modules, and per module the same names exactly once:
+        #    a missing name is unmutated behavior, a duplicate wastes a
+        #    lane slot, an extra name targets nothing real.
+        assert set(actual_by_module) == set(expected_by_module), (
+            f"PR {pr_number}: targeted modules {sorted(actual_by_module)} "
+            f"!= layer modules {sorted(expected_by_module)}"
+        )
+        for module, expected_names in expected_by_module.items():
+            actual_names = actual_by_module[module]
+            assert sorted(actual_names) == sorted(expected_names), (
+                f"PR {pr_number} {module}: missing="
+                f"{sorted(set(expected_names) - set(actual_names))} "
+                f"extra={sorted(set(actual_names) - set(expected_names))} "
+                f"duplicated="
+                f"{sorted(n for n in set(actual_names) if actual_names.count(n) > 1)}"
+            )
+
+    # Entry points are targeted even where layer tests may not cover
+    # them yet; their survivors are intended next-CI signal.
+    for pr_number, module in (
+        (4389, "ckr6_delivery_canary"),
+        (4393, "ckr6_startup_caller"),
+    ):
+        targeted = [
+            fn
+            for lane in ("positive", "negative")
+            for fn in c.LESSON_DELIVERY_LAYERS[pr_number][lane]["targets"][
+                f"{c.PACKAGE}.{module}"
+            ]
+        ]
+        assert targeted.count("main") == 1
+
+    # build_applied_evidence is partitioned once (positive), not both.
+    applied = [
+        fn
+        for lane in ("positive", "negative")
+        for functions in c.LESSON_DELIVERY_LAYERS[4395][lane]["targets"].values()
+        for fn in functions
+    ]
+    assert applied.count("build_applied_evidence") == 1
+
+
+def test_method_targets_use_mutmut_class_pattern_and_classify():
+    """Method mutants are xǁClassǁmethod__mutmut_<n>, functions x_<fn>."""
+    module = "agent_os_execution_service.ckr6_applied_evidence"
+    config = {"targets": {module: [
+        "AppliedEvidenceRecord.as_dict", "build_applied_evidence",
+    ]}}
+    expected_patterns = [
+        module + ".xǁAppliedEvidenceRecordǁas_dict__mutmut_*",
+        module + ".x_build_applied_evidence__mutmut_*",
+    ]
+    assert c.patterns(config) == expected_patterns
+
+    # classify_results matches the ǁ pattern and its missing-pattern
+    # check is satisfied by a method mutant result.
+    counts, findings = c.classify_results([
+        module + ".xǁAppliedEvidenceRecordǁas_dict__mutmut_1: killed",
+        module + ".x_build_applied_evidence__mutmut_1: survived",
+    ], expected_patterns)
+    assert counts == {"killed": 1, "survived": 1}
+    assert findings == [module + ".x_build_applied_evidence__mutmut_1"]
+
+    # A method target with no generated mutants still fails closed.
+    with pytest.raises(ValueError, match="No mutants generated"):
+        c.classify_results([
+            module + ".x_build_applied_evidence__mutmut_1: killed",
+        ], expected_patterns)
+
+
+def test_import_guard_accepts_method_orig_on_module_or_class():
+    """The guard must not false-fail wherever mutmut parks __mutmut_orig."""
+    namespace = {}
+    exec(c.IMPORT_GUARD, namespace)
+    instrumented = namespace["_instrumented"]
+    full = "xǁAppliedEvidenceRecordǁas_dict__mutmut_orig"
+
+    # 1. Original parked on the module under the full ǁ name.
+    module = types.SimpleNamespace(**{full: object()})
+    assert instrumented(module, "AppliedEvidenceRecord.as_dict")
+
+    # 2. Original parked on the class (full or class-local spelling).
+    for attr in (full, "xǁas_dict__mutmut_orig", "x_as_dict__mutmut_orig"):
+        cls = type("AppliedEvidenceRecord", (), {attr: object()})
+        module = types.SimpleNamespace(AppliedEvidenceRecord=cls)
+        assert instrumented(module, "AppliedEvidenceRecord.as_dict"), attr
+
+    # 3. No instrumentation anywhere: refused, method and function alike.
+    bare = types.SimpleNamespace(
+        AppliedEvidenceRecord=type("AppliedEvidenceRecord", (), {}),
+    )
+    assert not instrumented(bare, "AppliedEvidenceRecord.as_dict")
+    assert not instrumented(bare, "build_applied_evidence")
+    assert instrumented(
+        types.SimpleNamespace(x_build_applied_evidence__mutmut_orig=object()),
+        "build_applied_evidence",
+    )

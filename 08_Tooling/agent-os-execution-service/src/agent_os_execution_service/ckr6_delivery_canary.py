@@ -25,8 +25,6 @@ import argparse
 import json
 import os
 import shutil
-import hashlib
-import re
 import subprocess
 import sys
 import tempfile
@@ -43,6 +41,11 @@ from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr6_production.config import ConfigError, Ckr6Mode, ModeSwitch, load_config
 from .ckr6_production.factory import build_production_ckr6_service
 from .ckr6_production.host import TaskNotStarted, TrustedTaskMetadata, WorkerRefused
+from .ckr6_worker_process import (
+    bounded_reason as _bounded_reason,
+    kill_and_reap as _kill_and_reap,
+    stderr_evidence as _stderr_evidence,
+)
 from .ckr_guidance_delivery import DeliveryRefused, selection_from_verified_result
 
 ANTHROPIC_HOST = "api.anthropic.com"
@@ -96,10 +99,17 @@ def stage_worker(directory: Path) -> list[str]:
 
 
 def plain_worker_spawner(argv, *, pass_fds, env):
-    """Credential-free subprocess for hosts without kernel isolation (reported as such)."""
+    """Credential-free subprocess for hosts without kernel isolation (reported as such).
+
+    ``start_new_session=True`` puts the worker in its own process
+    group so a timeout can kill the whole group -- a grandchild
+    inheriting stdout otherwise keeps the pipe open and hangs the
+    reap (round-3 QA, finding M).
+    """
     assert set(env) == {"AOS_GATEWAY_FD"}
     return subprocess.Popen(argv, pass_fds=pass_fds, env={"PATH": "/usr/bin:/bin", **env},
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
 
 
 def _audit_records(service) -> list[dict[str, Any]]:
@@ -130,26 +140,6 @@ def _result_comment_id(service, issue: int, request_comment_id: int, result_sha2
                 and sha256_text(canonical_json(parsed)) == result_sha256):
             found.append(comment["id"])
     return found[0] if len(found) == 1 else None
-
-
-_REASON_CODE = re.compile(r"[a-z][a-z0-9-]{0,63}")
-
-
-def _bounded_reason(value: Any) -> str:
-    """A worker-supplied reason only if it is a finite lowercase code."""
-    return value if type(value) is str and _REASON_CODE.fullmatch(value) else "worker-reason-invalid"
-
-
-def _stderr_evidence(err: Any) -> dict[str, Any]:
-    """Text-free worker stderr evidence: size and digest only, never the text.
-
-    The digest is over the original bytes exactly; lossy UTF-8 decoding
-    would hash different bytes than the worker actually wrote.
-    """
-    raw = err.encode("utf-8") if type(err) is str else (err or b"")
-    if not raw:
-        return {}
-    return {"stderr_bytes": len(raw), "stderr_sha256": hashlib.sha256(raw).hexdigest()}
 
 
 def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, worker_argv: Sequence[str], *,
@@ -185,8 +175,7 @@ def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, 
     try:
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        proc.kill()
-        out, err = proc.communicate()
+        out, err = _kill_and_reap(proc)
         report["worker"] = {"returncode": proc.returncode, "reason": "worker-timeout",
                             **_stderr_evidence(err)}
         return report
@@ -197,10 +186,14 @@ def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, 
     if type(parsed) is dict:
         # Allowlist only: arbitrary worker stdout fields (e.g. model text
         # under a custom key) must never enter the text-free report.
+        raw_reason = parsed.get("reason")
+        reason = _bounded_reason(raw_reason)
         report["worker"] = {
             "returncode": proc.returncode,
-            "admitted": parsed.get("admitted") is True,
-            "reason": _bounded_reason(parsed.get("reason")),
+            # An invalid or unknown reason is sanitized, never admitted.
+            "admitted": (parsed.get("admitted") is True
+                         and raw_reason == reason),
+            "reason": reason,
         }
     else:
         report["worker"] = {"returncode": proc.returncode, "reason": "worker-output-not-object"}

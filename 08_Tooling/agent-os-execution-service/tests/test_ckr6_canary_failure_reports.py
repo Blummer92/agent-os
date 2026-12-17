@@ -78,8 +78,12 @@ def test_spawn_refusals_are_reports_not_crashes(monkeypatch, refusal):
 
 def test_worker_timeout_kills_and_reaps_the_worker(monkeypatch):
     class SlowProc(FakeProc):
+        def __init__(self):
+            super().__init__()
+            self.calls = 0
         def communicate(self, timeout=None):
-            if timeout is not None:
+            self.calls += 1
+            if self.calls == 1:
                 raise subprocess.TimeoutExpired("worker", timeout)
             self.returncode = -9
             return "", "secret-stderr-text"
@@ -161,3 +165,53 @@ def test_stderr_digest_is_over_original_non_utf8_bytes(monkeypatch):
     report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
     assert report["worker"]["stderr_bytes"] == len(raw)
     assert report["worker"]["stderr_sha256"] == hashlib.sha256(raw).hexdigest()
+
+
+# --- Scenario QA round 3 regressions (findings M + reason channel) ---
+
+def test_unknown_clean_reason_slug_collapses_to_other(monkeypatch):
+    proc = FakeProc(
+        out='{"admitted": true, "reason": "exfiltrated-secret-slug"}')
+    service = fake_service(monkeypatch, spawn=lambda *a, **k: (proc, None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"]["reason"] == "other"
+    assert report["worker"]["admitted"] is False
+    assert "exfiltrated" not in json.dumps(report)
+
+
+def test_grandchild_holding_stdout_timeout_returns_bounded(monkeypatch):
+    """Worker spawns a child inheriting stdout; both sleep. The
+    timeout must kill the process group and return bounded."""
+    import os
+    import sys
+    import time
+
+    script = ("import subprocess, sys, time; "
+              "subprocess.Popen([sys.executable, '-c', "
+              "'import time; time.sleep(30)']); "
+              "time.sleep(30)")
+
+    def spawn(task_id, argv, *, prompt_binding):
+        proc = canary.plain_worker_spawner(
+            [sys.executable, "-c", script],
+            pass_fds=(), env={"AOS_GATEWAY_FD": "3"})
+        assert os.getpgid(proc.pid) == proc.pid  # own session/group
+        return proc, None
+
+    service = fake_service(monkeypatch, spawn=spawn)
+    started = time.monotonic()
+    report = canary.run_canary(
+        service, meta(), SUBJECT, ["worker"], timeout=0.5)
+    elapsed = time.monotonic() - started
+    assert report["worker"]["reason"] == "worker-timeout"
+    assert elapsed < 5
+
+
+@pytest.mark.parametrize("reason", [["admitted"], {"code": "admitted"}])
+def test_malformed_reason_returns_bounded_canary_report(monkeypatch, reason):
+    proc = FakeProc(out=json.dumps({"admitted": True, "reason": reason}))
+    service = fake_service(monkeypatch, spawn=lambda *a, **kw: (proc, None))
+    report = canary.run_canary(service, meta(), SUBJECT, ["worker"])
+    assert report["worker"] == {
+        "returncode": 0, "admitted": False, "reason": "worker-reason-invalid",
+    }
